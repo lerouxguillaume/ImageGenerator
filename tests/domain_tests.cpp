@@ -109,6 +109,10 @@ static void testPrompt() {
             CHECK(std::isfinite(q.subject->weight) && q.subject->weight >= 0.f && q.subject->weight <= 2.0f);
     }
 
+    // A non-finite weight is dropped, not kept as literal ":nan" prompt text.
+    auto nanW = PromptParser::parse("(a knight:nan)");
+    CHECK(nanW.subject && nanW.subject->value == "a knight" && nanW.subject->weight == 1.0f);
+
     // Unbalanced parentheses do not crash and keep the text.
     auto u = PromptParser::parse("(foo:1.2, bar)), ((");
     CHECK(u.subject.has_value());

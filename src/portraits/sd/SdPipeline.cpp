@@ -453,7 +453,10 @@ void runPipeline(const std::string& prompt,
         } else {
             cv::Mat initImg = cv::imread(params.initImagePath, cv::IMREAD_COLOR);
             if (initImg.empty()) {
-                Logger::error("img2img: could not read '" + params.initImagePath + "' — falling back to txt2img.");
+                // Never fall back to txt2img here: the caller asked to edit a
+                // specific image and would get an unrelated one reported as success.
+                throw std::runtime_error("Could not read the source image for img2img: "
+                                         + params.initImagePath);
             } else {
                 if (stage) stage->store(GenerationStage::EncodingImage);
                 const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));

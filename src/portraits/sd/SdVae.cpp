@@ -3,6 +3,7 @@
 #include "../../managers/Logger.hpp"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace sd {
 
@@ -41,40 +42,63 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
 
     const char* vae_in_names[]  = {ctx.vae_in.c_str()};
     const char* vae_out_names[] = {ctx.vae_out.c_str()};
-    auto tVae = Clock::now();
-    Logger::info("VAE decoding latent → image...");
-    // Intentionally use RunOptions{nullptr}, not ctx.run_opts, so that
-    // SetTerminate() from the cancel watcher does not abort the VAE.
-    auto vae_out = ctx.vae_decoder.Run(Ort::RunOptions{nullptr},
-                                       vae_in_names, &vae_input, 1, vae_out_names, 1);
-    Logger::info("VAE decode done in " + fmtMs(tVae));
+    std::vector<float> img_float;
+    int img_w = 0, img_h = 0;
 
-    auto& vae_tensor  = vae_out.front();
-    auto  shape_info  = vae_tensor.GetTensorTypeAndShapeInfo();
-    auto  shape       = shape_info.GetShape();
-    int   img_h       = static_cast<int>(shape[2]);
-    int   img_w       = static_cast<int>(shape[3]);
-    size_t elem_count = shape_info.GetElementCount();
-    auto   elem_type  = shape_info.GetElementType();
-    Logger::info("VAE output shape: [1, 3, " + std::to_string(img_h) + ", " + std::to_string(img_w) + "]"
-                 + "  dtype=" + ((elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) ? "fp16" : "fp32"));
+    // One decoder Run(); returns false when the output holds NaN/Inf.
+    auto runOnce = [&]() -> bool {
+        auto tVae = Clock::now();
+        Logger::info("VAE decoding latent → image...");
+        // Intentionally use RunOptions{nullptr}, not ctx.run_opts, so that
+        // SetTerminate() from the cancel watcher does not abort the VAE.
+        auto vae_out = ctx.vae_decoder.Run(Ort::RunOptions{nullptr},
+                                           vae_in_names, &vae_input, 1, vae_out_names, 1);
+        Logger::info("VAE decode done in " + fmtMs(tVae));
 
-    std::vector<float> img_float(elem_count);
-    if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-        const auto* raw = vae_tensor.GetTensorData<Ort::Float16_t>();
-        for (size_t j = 0; j < elem_count; ++j)
-            img_float[j] = static_cast<float>(raw[j]);
-    } else {
-        const auto* raw = vae_tensor.GetTensorData<float>();
-        std::copy(raw, raw + elem_count, img_float.begin());
-    }
+        auto& vae_tensor  = vae_out.front();
+        auto  shape_info  = vae_tensor.GetTensorTypeAndShapeInfo();
+        auto  shape       = shape_info.GetShape();
+        img_h             = static_cast<int>(shape[2]);
+        img_w             = static_cast<int>(shape[3]);
+        size_t elem_count = shape_info.GetElementCount();
+        auto   elem_type  = shape_info.GetElementType();
+        Logger::info("VAE output shape: [1, 3, " + std::to_string(img_h) + ", " + std::to_string(img_w) + "]"
+                     + "  dtype=" + ((elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) ? "fp16" : "fp32"));
 
-    {
-        float mn = 1e9f, mx = -1e9f, sum = 0.0f;
-        for (float v : img_float) { mn = std::min(mn, v); mx = std::max(mx, v); sum += v; }
+        img_float.resize(elem_count);
+        if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+            const auto* raw = vae_tensor.GetTensorData<Ort::Float16_t>();
+            for (size_t j = 0; j < elem_count; ++j)
+                img_float[j] = static_cast<float>(raw[j]);
+        } else {
+            const auto* raw = vae_tensor.GetTensorData<float>();
+            std::copy(raw, raw + elem_count, img_float.begin());
+        }
+
+        float  mn = 1e9f, mx = -1e9f, sum = 0.0f;
+        size_t nonFinite = 0;
+        for (float v : img_float) {
+            if (!std::isfinite(v)) { ++nonFinite; continue; }
+            mn = std::min(mn, v); mx = std::max(mx, v); sum += v;
+        }
+        const size_t finite = elem_count - nonFinite;
         Logger::info("VAE output stats: min=" + std::to_string(mn)
                      + "  max=" + std::to_string(mx)
-                     + "  mean=" + std::to_string(sum / static_cast<float>(elem_count)));
+                     + "  mean=" + std::to_string(finite ? sum / static_cast<float>(finite) : 0.0f)
+                     + "  non-finite=" + std::to_string(nonFinite) + "/" + std::to_string(elem_count));
+        return nonFinite == 0;
+    };
+
+    // A NaN/Inf decode would be clamped to a solid black PNG and reported as a
+    // success. Retry once (tells a transient failure from a deterministic one in
+    // the log), then fail the generation instead of saving a black image.
+    if (!runOnce()) {
+        Logger::error("VAE decoder produced NaN/Inf values — retrying the decode once.");
+        if (!runOnce())
+            throw std::runtime_error(
+                "The VAE decoder produced an invalid (NaN) image for this latent. "
+                "Try another seed or a lower resolution / hires scale.");
+        Logger::info("VAE decode retry succeeded.");
     }
 
     return latentToImage(img_float.data(), img_w, img_h);

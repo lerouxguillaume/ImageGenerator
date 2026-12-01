@@ -41,6 +41,9 @@ Token parseToken(const std::string& s) {
                 // multiplied straight into the text embeddings (NaN image).
                 if (std::isfinite(w))
                     return {inner.substr(0, colon), std::clamp(w, 0.0f, kMaxTokenWeight)};
+                // "(text:nan)" / "(text:inf)": a weight was meant — drop it rather
+                // than feeding the literal ":nan" to the tokenizer.
+                return {inner.substr(0, colon), 1.0f};
             } catch (...) {}
         }
         return {inner, 1.1f}; // bare (text) → A1111 convention weight
