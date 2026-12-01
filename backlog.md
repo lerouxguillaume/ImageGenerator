@@ -8,16 +8,34 @@
   generation and makes future background work fragile. Introduce an immutable `LoadedModel`
   for sessions/config/tokenizer-facing assets and a fresh `RunContext` per generation.
 
-- Add bounded eviction to model and LoRA caches.
-  `ModelManager` and the static LoRA injector cache both grow without limits as models and
-  LoRA combinations accumulate. Add explicit ownership plus LRU or size-based eviction so the
-  app degrades gracefully instead of drifting toward OOM on long sessions.
+- Bound the LoRA injector cache.
+  `ModelManager` now keeps one resident model, but the static `s_injectors` cache
+  (`LoraInjector.hpp`, `SdLoader.cpp`) is never erased: each entry keeps `baseWeights_` (the
+  companion weights upcast to fp32) plus one `mergeCache_` entry per distinct LoRA set and scale
+  step. Nudging a LoRA strength N times stores N full copies of the patched tensors, and model
+  eviction frees none of it. Clear injectors for other models on eviction and cap `mergeCache_`
+  to one or two entries.
 
-- Add a headless test harness for domain logic.
-  The project currently has no test target (`ctest --test-dir build` reports no tests). Add a
-  small CTest-enabled executable covering prompt parse/merge/compile behavior, the prompt DSL,
-  registry capability loading, and output-path/gallery resolution — without opening SFML windows
-  or loading ONNX models — so cleanup can proceed with regression coverage.
+- Replace `rand()` noise with a seeded 64-bit generator.
+  (`SdUtils.hpp`) The seed is truncated to 32 bits (seeds `s` and `s + 2^32` give the same
+  image) and noise comes from the global `rand()`/`srand()`. On Windows `RAND_MAX` is 32767, so
+  the noise is 15-bit quantised and seeds are not reproducible across platforms. Use a local
+  `std::mt19937_64` + `normal_distribution`. This changes every image for a given seed, so do it
+  deliberately and re-capture the goldens.
+
+- Make import ids collision-safe and resume trustworthy.
+  (`ModelImporter.cpp`) The model id is only the sanitized file stem: `my model.safetensors` and
+  `my_model.safetensors` (and all non-ASCII stems) map to the same directory. After a cancelled
+  import, the next one runs with `--resume` and skips components whose files exist, so the result
+  can mix model A's text encoder with model B's UNet and still pass validation. Re-importing an
+  existing id also re-exports in place over a registered, possibly loaded model. Write a source
+  fingerprint (path, size, mtime) into the output dir and resume only on a match; otherwise wipe
+  or pick a unique id.
+
+- Extend `domain_tests` coverage.
+  A headless CTest target now exists (`tests/domain_tests.cpp`: tokenizer, prompt DSL, scheduler,
+  safetensors loader, registry). Still uncovered: `AppConfig` / `PresetManager` load-save round
+  trips, output-path / gallery resolution, `OnnxParser` on truncated input, LoRA key matching.
 
 ## Medium Priority
 
@@ -44,7 +62,84 @@
   pair it with the arena-shrinkage option (release the UNet arena before decode) if pursued.
   Related: the "split cached model state from per-run mutable state" high-priority item.
 
+- Make venv setup and LLM enhancement cancellable.
+  (`ModelImporter.cpp`, `PythonEnvManager.cpp`, `OrtLlmEnhancer.cpp`) `activeSubprocess_` is only
+  set for the export step, so Cancel during "Setting up Python" does nothing until pip finishes,
+  and closing the app then blocks in `~ModelImporter` for minutes. The LLM generation loop has no
+  stop flag or deadline, so closing the app mid-enhance blocks in the `std::async` future
+  destructor. Pass a cancel flag into `runCommand`, and check an atomic stop flag + deadline per
+  token. Also kill the whole process group on cancel (`setpgid` + `killpg`, a Job object on
+  Windows): `verify_model.py` spawned by `import_model.py` is currently orphaned.
+
+- Check the LLM token budget and stop faking a response on failure.
+  (`OrtLlmEnhancer.cpp`, reported by review — not verified) `max_length=800` probably counts
+  prompt + output while the system prompt alone is ~600 tokens, so longer outputs truncate
+  mid-JSON. The silent fallback returns the original prompt plus `defaultNeg`, which is then
+  merged into the user's negative prompt ("enhance did nothing but changed my negative"). Set
+  `max_length = inputTokens + N` and return a failure flag instead.
+
+- Tolerate a wrong-typed field in `config.json` / `presets.json`.
+  (`AppConfig.cpp`, `PresetManager.cpp`, `PromptJson.hpp`) One wrong-typed value (`"numSteps":
+  "30"`, a non-array `positive`) throws, the whole file falls back to defaults / an empty preset
+  list, and the next save overwrites the user's file (the single `.bak` is lost on the save after
+  that). Parse per field / per preset, and skip saving (or keep a `.corrupt` copy) after a failed
+  load.
+
+- Store registry paths relative to the registry directory.
+  (`ImportedModelRegistry.cpp`) `onnxPath` is absolute, so moving the app folder or changing the
+  drive letter makes every model "missing". Unresolved entries are now preserved on save rather
+  than erased, but they stay hidden until the path is valid again.
+
+- Make a silent `model.json` parse failure an error.
+  (`SdLoader.cpp`) A corrupt SDXL `model.json` silently falls back to SD1.5 defaults and surfaces
+  later as obscure ORT input errors. Throw with the file name instead.
+
+- Responsive layout for small windows.
+  The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
+  to under 300 px. Scale the rail (or collapse it) below a width threshold.
+
+- Confirm before Delete (or move to trash).
+  The gallery Delete button removes the file permanently on a single click.
+
+- Scrollable model dropdown and LoRA list.
+  Both overlays draw every row; long lists run off-screen and the off-screen rows are unclickable.
+
+- Prompt editing gaps in `MultiLineTextArea`.
+  No undo, no partial selection, no Ctrl+X; non-ASCII input is dropped silently on typing and
+  paste; Enter does nothing. The Settings and preset-name fields have no paste at all.
+
+- Edit mode on a model without a VAE encoder.
+  The button still reads "Edit Image" and the pipeline silently falls back to txt2img. Disable
+  Edit with a note when `currentModelVaeEncoderAvailable()` is false.
+
 ## Low Priority
+
+- Keyboard shortcuts and Escape behaviour.
+  Add Ctrl+Enter to generate. Escape still navigates back to the menu while a prompt field is
+  focused or a run is active (it now closes the dropdown / LoRA panel / seed field first).
+
+- Show a cancelled run's partial results immediately.
+  A cancelled multi-image run that already saved images does not refresh the gallery until the
+  next refresh.
+
+- Enhance overwrites edits made while it ran.
+  The merged LLM result replaces the prompt fields from the text captured at launch; edits typed
+  during the enhancement are lost.
+
+- Non-blocking import file picker with a typed-path fallback.
+  The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.
+
+- Draggable scrollbar on the settings rail.
+  The rail scrolls by wheel only; the scrollbar is a hint, not a control.
+
+- Rebuild a broken Python venv automatically.
+  (`PythonEnvManager.cpp`, plausible) `isReady()` only checks the sentinel file; a venv whose
+  `bin/python3` symlink broke after a distro Python upgrade fails forever with "Venv Python not
+  found". Also check `exists(pythonPath())` and rebuild.
+
+- Windows path robustness in `Subprocess`.
+  (plausible) Quoting mishandles an argument ending in `\`, and the ANSI APIs probably fail on
+  non-ASCII paths (accented user name or model file name). Move to the wide-char APIs.
 
 - Clean local/project hygiene entries.
   The repo has an untracked `.codex` file, an empty `src/services` directory, and an unignored
