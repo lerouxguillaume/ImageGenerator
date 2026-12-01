@@ -1,18 +1,7 @@
 #include "GenerationService.hpp"
 
+#include "../gallery/OutputGallery.hpp"
 #include "../managers/Logger.hpp"
-
-namespace {
-
-std::string nthImagePath(const std::string& firstPath, int index) {
-    if (index <= 1) return firstPath;
-    const auto dot = firstPath.rfind('.');
-    if (dot == std::string::npos)
-        return firstPath + "_" + std::to_string(index);
-    return firstPath.substr(0, dot) + "_" + std::to_string(index) + firstPath.substr(dot);
-}
-
-} // namespace
 
 void GenerationService::run(const GenerationJob& job,
                             GenerationProgress progress,
@@ -38,7 +27,8 @@ void GenerationService::run(const GenerationJob& job,
 
         GenerationResult result;
         for (int i = 1; i <= effectiveParams.numImages; ++i)
-            result.rawPaths.push_back(nthImagePath(job.outputPath, i));
+            result.rawPaths.push_back(
+                gallery::batchImagePath(job.outputPath, i, effectiveParams.numImages));
 
         if (progress.stage) progress.stage->store(GenerationStage::Done);
         if (callbacks.onResult) callbacks.onResult(std::move(result));

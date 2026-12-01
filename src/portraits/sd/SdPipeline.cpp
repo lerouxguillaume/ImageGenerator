@@ -1,3 +1,4 @@
+#include "../../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
 #include "SdLoader.hpp"
@@ -609,15 +610,8 @@ void runPipeline(const std::string& prompt,
                     });
             }
 
-            // Insert _N before the extension for multi-image runs.
-            std::string outPath = outputPath;
-            if (num_images > 1) {
-                const auto dot     = outputPath.rfind('.');
-                const std::string idx = std::to_string(i + 1);
-                outPath = (dot == std::string::npos)
-                    ? outputPath + "_" + idx
-                    : outputPath.substr(0, dot) + "_" + idx + outputPath.substr(dot);
-            }
+            // Multi-image runs write <stem>_N<ext> for every image.
+            const std::string outPath = gallery::batchImagePath(outputPath, i + 1, num_images);
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
             bool produced = false;

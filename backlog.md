@@ -32,11 +32,6 @@
   fingerprint (path, size, mtime) into the output dir and resume only on a match; otherwise wipe
   or pick a unique id.
 
-- Extend `domain_tests` coverage: output-path / gallery resolution.
-  The remaining uncovered piece. The logic (`img_<timestamp>.png` naming, the newest-first
-  scan, the "direct child of outputDir" delete guard) lives inside
-  `ImageGeneratorController`, which depends on SFML — extract it into a headless helper first.
-
 ## Medium Priority
 
 - Import script: detect actual LoRA compatibility.
@@ -113,12 +108,6 @@
   (`ImageGeneratorController.hpp`) Each new configurable path requires a new enum value, a new
   switch case in `update()`, and a new entry in `openSettings()`. A map of browse targets and
   their descriptions removes all three edits.
-
-- Sort the model dropdown by most recently imported.
-  `ImportedModel::importedAt` is populated on import and round-tripped through `registry.json`
-  but never used. Sort the model list by descending `importedAt` when populating
-  `SettingsPanel::models` so the most recently imported model is pre-selected. Optionally show
-  the date in the dropdown.
 
 - Replace `GLOB_RECURSE` in CMake with explicit file lists (or document the tradeoff).
   (`CMakeLists.txt`) Any `.cpp` dropped in `src/` compiles automatically, including accidental

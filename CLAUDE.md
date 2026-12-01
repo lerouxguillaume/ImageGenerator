@@ -26,7 +26,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, output-path / gallery rules — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -64,7 +64,7 @@ Key facts:
 - `cachedModelType_` is updated in `update()` on model change; `launchGeneration` and `launchEnhancement` use it — `inferModelType()` is only called from `update()`
 - `GenerationStage` enum is in `src/enum/enums.hpp`; generation: `LoadingModel → EncodingText → (EncodingImage) → Denoising → DecodingImage → Done`
 - `GenerationResult` returns raw output paths
-- The gallery is a flat, newest-first scan of `config.outputDir` (`.png`/`.jpg`); generated images are written directly there as `img_<timestamp>.png`
+- The gallery is a flat, newest-first scan of `config.outputDir` (`.png`/`.jpg`); generated images are written directly there as `img_<timestamp>.png` (a batch writes `img_<timestamp>_1.png … _N.png`). The naming, scan, selection and delete-guard rules live in the headless `src/gallery/OutputGallery.{hpp,cpp}` — use them, do not re-derive paths
 
 ## SD Pipeline — `sd/SdPipeline.cpp → runPipeline()` (txt2img + img2img)
 → docs/10_pipeline/pipeline_orchestration.md  

@@ -63,7 +63,10 @@ compiles an explicit list of dependency-free sources and covers the CLIP tokeniz
 cases, the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
-`.onnx` input, and LoRA key grouping + matching.
+`.onnx` input, LoRA key grouping + matching, the imported-model display order, and the
+output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,
+`img_<timestamp>.png` and batch `_N` naming, selection after refresh / delete, the
+"direct child of the output directory" delete guard).
 
 ```bash
 ctest --test-dir build --output-on-failure

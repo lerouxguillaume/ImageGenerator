@@ -1,3 +1,4 @@
+#include "../gallery/OutputGallery.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../managers/Logger.hpp"
@@ -149,35 +150,8 @@ static sf::Image resizeImage(const sf::Image& src, unsigned dstW, unsigned dstH)
     return dst;
 }
 
-struct GalleryImageEntry {
-    std::string path;
-    std::string filename;
-    std::filesystem::file_time_type modified;
-};
-
-// Scans the output directory (non-recursive) for generated images, newest first.
-static std::vector<GalleryImageEntry> loadGalleryEntries(const std::filesystem::path& dir) {
-    std::vector<GalleryImageEntry> entries;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (!entry.is_regular_file()) continue;
-        const std::string ext = entry.path().extension().string();
-        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") continue;
-        std::error_code tec;
-        entries.push_back({
-            entry.path().string(),
-            entry.path().filename().string(),
-            std::filesystem::last_write_time(entry.path(), tec)
-        });
-    }
-    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
-        return a.modified > b.modified;
-    });
-    return entries;
-}
-
 static std::vector<ResultPanel::GalleryItem> buildGalleryItems(
-    const std::vector<GalleryImageEntry>& entries) {
+    const std::vector<gallery::ImageEntry>& entries) {
     std::vector<ResultPanel::GalleryItem> gallery;
     gallery.reserve(entries.size());
     for (const auto& entry : entries)
@@ -199,14 +173,6 @@ static std::future<sf::Image> scheduleThumbnailLoad(const std::string& path) {
             static_cast<unsigned>(w * scale),
             static_cast<unsigned>(h * scale));
     });
-}
-
-static int findGallerySelection(const std::vector<ResultPanel::GalleryItem>& gallery,
-                                const std::string& target) {
-    for (int i = 0; i < static_cast<int>(gallery.size()); ++i)
-        if (gallery[static_cast<size_t>(i)].path == target)
-            return i;
-    return gallery.empty() ? -1 : 0;
 }
 
 static void clearSelectedGalleryImage(ResultPanel& rp) {
@@ -346,9 +312,13 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
         return;
     }
 
-    const std::string filename = "img_" + std::to_string(now) + ".png";
+    const std::string filename = gallery::outputFileName(static_cast<std::int64_t>(now));
     const std::filesystem::path rawOutPath = std::filesystem::path(config.outputDir) / filename;
-    rp.lastImagePath = rawOutPath.string();
+    // The image to show when the run succeeds: the last one of a batch (a batch
+    // writes <name>_1.png … <name>_N.png, never <name>.png itself).
+    rp.lastImagePath = gallery::batchImagePath(rawOutPath.string(),
+                                               sp.generationParams.numImages,
+                                               sp.generationParams.numImages);
 
     rp.generating = true;
     rp.generationDone.store(false);
@@ -522,7 +492,7 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
     auto& rp = view.resultPanel;
 
-    std::vector<GalleryImageEntry> entries = loadGalleryEntries(config.outputDir);
+    const std::vector<gallery::ImageEntry> entries = gallery::scan(config.outputDir);
 
     pendingThumbs_.clear();
     rp.gallery = buildGalleryItems(entries);
@@ -531,7 +501,7 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
 
     const std::string target =
         preferredSelection.empty() ? rp.displayedImagePath : preferredSelection;
-    const int selected = findGallerySelection(rp.gallery, target);
+    const int selected = gallery::findSelection(rp.gallery, target);
 
     selectGalleryImage(view, selected);
 }
@@ -716,21 +686,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
             const std::filesystem::path selected = view.resultPanel.getSelectedImagePath();
-            std::string nextSelection;
-            if (view.resultPanel.selectedIndex > 0
-                && view.resultPanel.selectedIndex - 1 < static_cast<int>(view.resultPanel.gallery.size())) {
-                nextSelection = view.resultPanel.gallery[static_cast<size_t>(view.resultPanel.selectedIndex - 1)].path;
-            } else if (view.resultPanel.selectedIndex >= 0
-                       && view.resultPanel.selectedIndex + 1 < static_cast<int>(view.resultPanel.gallery.size())) {
-                nextSelection = view.resultPanel.gallery[static_cast<size_t>(view.resultPanel.selectedIndex + 1)].path;
-            }
+            const std::string nextSelection =
+                gallery::neighbourPath(view.resultPanel.gallery, view.resultPanel.selectedIndex);
             std::error_code ec2;
-            const std::filesystem::path outputDir = std::filesystem::weakly_canonical(config.outputDir, ec2);
             const std::filesystem::path canonicalSelected = std::filesystem::weakly_canonical(selected, ec2);
             // The gallery is a flat scan of outputDir; only delete a direct child of it.
-            const bool directChild = !ec2 && !selected.empty()
-                                     && canonicalSelected.parent_path() == outputDir;
-            if (directChild) {
+            if (gallery::isDirectChild(selected, config.outputDir)) {
                 const bool removed = std::filesystem::remove(canonicalSelected, ec2);
                 if (ec2)
                     Logger::error("Could not delete '" + canonicalSelected.string() + "': " + ec2.message());

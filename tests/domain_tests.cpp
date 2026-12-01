@@ -2,6 +2,7 @@
 // Run with:  ctest --test-dir build   (or ./build/domain_tests <models dir>)
 #include "config/AppConfig.hpp"
 #include "config/JsonFileIO.hpp"
+#include "gallery/OutputGallery.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "managers/Logger.hpp"
 #include "portraits/ClipTokenizer.hpp"
@@ -15,6 +16,7 @@
 #include "prompt/PromptMerge.hpp"
 #include "prompt/PromptParser.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -195,6 +197,64 @@ static void testSafetensors(const fs::path& tmp) {
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[4,4],"data_offsets":[0,16]}})", four));    // shape != data
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[-1,4],"data_offsets":[0,16]}})", four));   // negative dim
     CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
+}
+
+// ── Output directory / gallery rules ──────────────────────────────────────────
+static void testGallery(const fs::path& tmp) {
+    const fs::path out = tmp / "gallery_out";
+    fs::create_directories(out / "sub");
+    const auto touch = [](const fs::path& p, int ageSeconds) {
+        { std::ofstream f(p); f << "x"; }
+        fs::last_write_time(p, fs::file_time_type::clock::now() - std::chrono::seconds(ageSeconds));
+    };
+    touch(out / "img_old.png", 300);
+    touch(out / "img_new.png", 10);
+    touch(out / "photo.jpg", 100);
+    touch(out / "scan.jpeg", 200);
+    touch(out / "notes.txt", 1);          // not an image
+    touch(out / ".gitkeep", 1);
+    touch(out / "sub" / "nested.png", 1); // the scan is flat
+    fs::create_directories(out / "folder.png");   // a directory named like an image
+
+    const auto entries = gallery::scan(out);
+    CHECK(entries.size() == 4);
+    if (entries.size() == 4) {
+        CHECK(entries[0].filename == "img_new.png" && entries[1].filename == "photo.jpg");
+        CHECK(entries[2].filename == "scan.jpeg"   && entries[3].filename == "img_old.png");
+        CHECK(fs::path(entries[0].path) == out / "img_new.png");
+    }
+    CHECK(gallery::scan(tmp / "does_not_exist").empty());
+
+    CHECK(gallery::outputFileName(1796146278229130900LL) == "img_1796146278229130900.png");
+
+    // Single image: the path itself. Batch: _N for every image, the first included.
+    CHECK(gallery::batchImagePath("out/img_7.png", 1, 1) == "out/img_7.png");
+    CHECK(gallery::batchImagePath("out/img_7.png", 1, 3) == "out/img_7_1.png");
+    CHECK(gallery::batchImagePath("out/img_7.png", 3, 3) == "out/img_7_3.png");
+    CHECK(gallery::batchImagePath("out/img_7", 2, 3) == "out/img_7_2");
+    CHECK(gallery::batchImagePath("out.dir/img_7", 2, 3) == "out.dir/img_7_2");   // dot in a folder name
+    CHECK(gallery::batchImagePath("C:\\out.dir\\img", 2, 2) == "C:\\out.dir\\img_2");
+
+    // Selection after a refresh / after a delete.
+    CHECK(gallery::findSelection(entries, (out / "scan.jpeg").string()) == 2);
+    CHECK(gallery::findSelection(entries, "gone.png") == 0);
+    CHECK(gallery::findSelection(std::vector<gallery::ImageEntry>{}, "x") == -1);
+    if (entries.size() == 4) {
+        CHECK(gallery::neighbourPath(entries, 2) == entries[1].path);   // previous (newer) first
+        CHECK(gallery::neighbourPath(entries, 0) == entries[1].path);   // no previous: the next
+        CHECK(gallery::neighbourPath(entries, -1).empty());
+    }
+    CHECK(gallery::neighbourPath(std::vector<gallery::ImageEntry>(1), 0).empty());
+
+    // Delete guard: only a direct child of the output directory.
+    CHECK(gallery::isDirectChild(out / "img_new.png", out));
+    CHECK(gallery::isDirectChild(out / "sub" / ".." / "img_new.png", out));
+    CHECK(gallery::isDirectChild(out / "already_deleted.png", out));     // need not exist
+    CHECK(!gallery::isDirectChild(out / "sub" / "nested.png", out));
+    CHECK(!gallery::isDirectChild(out / ".." / "registry.json", out));
+    CHECK(!gallery::isDirectChild(tmp / "elsewhere.png", out));
+    CHECK(!gallery::isDirectChild(out, out));
+    CHECK(!gallery::isDirectChild({}, out) && !gallery::isDirectChild(out / "img_new.png", {}));
 }
 
 // ── Imported-model registry: display order ────────────────────────────────────
@@ -740,6 +800,7 @@ int main(int argc, char** argv) {
         testSafetensors(tmp);
         testRegistry(tmp);
         testRegistryOrder(tmp);
+        testGallery(tmp);
         testAppConfig(tmp);
         testPresets(tmp);
         testModelConfig(tmp);
