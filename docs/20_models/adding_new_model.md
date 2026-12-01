@@ -12,8 +12,8 @@ Add to `ModelType` enum.
 
 # Step 2: detect in loader
 
-Extend `loadModelConfig()`:
-- map string → enum
+Extend `loadModelConfig()` (`sd/SdModelConfig.cpp`):
+- map string → enum (an unknown `type` string is rejected with an error, so the new value must be added here)
 
 ---
 

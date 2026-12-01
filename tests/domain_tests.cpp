@@ -1,11 +1,16 @@
 // Headless regression tests for domain logic — no SFML window, no ONNX model.
 // Run with:  ctest --test-dir build   (or ./build/domain_tests <models dir>)
+#include "config/AppConfig.hpp"
 #include "config/JsonFileIO.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "managers/Logger.hpp"
 #include "portraits/ClipTokenizer.hpp"
+#include "portraits/sd/SdLoraMatch.hpp"
+#include "portraits/sd/SdModelConfig.hpp"
+#include "portraits/sd/SdOnnxPatcher.hpp"
 #include "portraits/sd/SdSafetensors.hpp"
 #include "portraits/sd/SdScheduler.hpp"
+#include "presets/PresetManager.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "prompt/PromptParser.hpp"
@@ -234,11 +239,463 @@ static void testRegistry(const fs::path& tmp) {
         CHECK(reg.exists("gone") && reg.exists("good") && reg.exists("second"));
     }
 
+    // Paths under the registry directory are stored relative to it, so the
+    // whole folder can move (other drive letter, other mount point, other OS).
+    {
+        const auto saved = nlohmann::json::parse(std::ifstream(regPath));
+        for (const auto& e : saved["models"])
+            if (e.contains("id") && e["id"].is_string() && e["id"] == "second")
+                CHECK(e["onnxPath"] == "second_model");
+
+        const fs::path moved = tmp / "moved";
+        fs::create_directories(moved);
+        fs::copy(tmp / "second_model", moved / "second_model", fs::copy_options::recursive);
+        fs::copy(tmp / "good_model",   moved / "good_model",   fs::copy_options::recursive);
+
+        // Legacy registry: absolute paths written elsewhere (here: a Windows
+        // drive path and a stale POSIX path) fall back to the sibling directory.
+        nlohmann::json legacy;
+        legacy["models"] = nlohmann::json::array({
+            {{"id", "second"}, {"name", "Second"}, {"arch", "sdxl"}, {"onnxPath", "second_model"}},
+            {{"id", "good"},   {"name", "Good"},   {"arch", "sd15"},
+             {"onnxPath", "C:\\old\\place\\models\\imported\\good_model"}},
+            {{"id", "lost"},   {"name", "Lost"},   {"arch", "sd15"}, {"onnxPath", "/nowhere/else/lost_model/"}},
+        });
+        { std::ofstream(moved / "registry.json") << legacy.dump(); }
+
+        ImportedModelRegistry reg(moved / "registry.json");
+        CHECK(reg.exists("second") && reg.exists("good") && !reg.exists("lost"));
+        for (const auto& m : reg.list()) {
+            CHECK(fs::is_directory(m.onnxPath));
+            CHECK(fs::equivalent(m.onnxPath.parent_path(), moved));
+        }
+
+        // A model outside the registry directory keeps its absolute path.
+        const fs::path outside = tmp / "outside_model";
+        fs::create_directories(outside);
+        ImportedModel m;
+        m.id = "outside"; m.name = "Outside"; m.arch = "sd15"; m.onnxPath = outside;
+        reg.add(m);
+        const auto saved2 = nlohmann::json::parse(std::ifstream(moved / "registry.json"));
+        bool sawOutside = false, sawLost = false;
+        for (const auto& e : saved2["models"]) {
+            if (e["id"] == "outside") { sawOutside = true; CHECK(fs::path(e["onnxPath"].get<std::string>()).is_absolute()); }
+            if (e["id"] == "good")    CHECK(e["onnxPath"] == "good_model");   // migrated on save
+            if (e["id"] == "lost")    sawLost = true;                          // still preserved
+        }
+        CHECK(sawOutside && sawLost);
+    }
+
     // Garbage / truncated registry: empty list, no throw.
     { std::ofstream(regPath) << R"({"models": [ {"id": "x", )"; }
     CHECK(!throws([&] { ImportedModelRegistry reg(regPath); CHECK(reg.list().empty()); }));
     { std::ofstream(regPath) << R"([1, 2, 3])"; }
     CHECK(!throws([&] { ImportedModelRegistry reg(regPath); CHECK(reg.list().empty()); }));
+}
+
+// ── AppConfig ─────────────────────────────────────────────────────────────────
+static std::string slurp(const fs::path& p) {
+    std::ifstream f(p);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+static void testAppConfig(const fs::path& tmp) {
+    const std::string path    = (tmp / "config.json").string();
+    const fs::path    corrupt = path + ".corrupt";
+
+    // Absent file: defaults, nothing created.
+    {
+        const AppConfig c = AppConfig::load(path);
+        CHECK(c.outputDir == "assets/generated" && c.defaultNumSteps == 25);
+        CHECK(!fs::exists(path) && !fs::exists(corrupt));
+    }
+
+    // Round trip.
+    {
+        AppConfig c;
+        c.outputDir = "out"; c.loraBaseDir = "my loras";
+        c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
+        ModelDefaults md;
+        md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
+        md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
+        md.loras = {{"loras/a.safetensors", 0.8f}, {"loras/b.safetensors", 1.0f}};
+        md.qualityBoosters = {"best quality", "8k"};
+        c.modelConfigs["model_a"] = md;
+        c.modelConfigs["empty"]   = ModelDefaults{};
+        c.promptEnhancer.enabled  = true;
+        c.promptEnhancer.modelDir = "llm/phi";
+        c.save(path);
+
+        const AppConfig r = AppConfig::load(path);
+        CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
+        CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
+        CHECK(r.modelConfigs.size() == 2);
+        const auto it = r.modelConfigs.find("model_a");
+        CHECK(it != r.modelConfigs.end());
+        if (it != r.modelConfigs.end()) {
+            const ModelDefaults& m = it->second;
+            CHECK(m.positivePrompt == "masterpiece" && m.negativePrompt == "blurry");
+            CHECK(m.numSteps == 12 && m.guidanceScale == 3.5f && m.llmHint == "anime");
+            CHECK(m.loras == md.loras && m.qualityBoosters == md.qualityBoosters);
+        }
+        CHECK(r.promptEnhancer.enabled && r.promptEnhancer.modelDir == "llm/phi");
+        CHECK(!fs::exists(corrupt));   // a clean load leaves no .corrupt behind
+    }
+
+    // Wrong-typed values cost only themselves; the original is preserved.
+    {
+        const std::string bad = R"({
+            "outputDir": "keep_me",
+            "loraBaseDir": 7,
+            "defaultNumSteps": "30",
+            "defaultGuidanceScale": 4,
+            "modelConfigs": {
+                "m1": {"positivePrompt": "pp", "numSteps": "12", "guidanceScale": 2.5,
+                       "qualityBoosters": "8k",
+                       "loras": [{"path": "x.safetensors", "scale": "big"}, 5, {"path": "y.safetensors"}]},
+                "m2": "nope"
+            },
+            "promptEnhancer": {"enabled": "yes", "modelDir": "llm"}
+        })";
+        { std::ofstream(path) << bad; }
+        const AppConfig c = AppConfig::load(path);
+        CHECK(c.outputDir == "keep_me");
+        CHECK(c.loraBaseDir == "loras");          // default kept
+        CHECK(c.defaultNumSteps == 25);           // default kept
+        CHECK(c.defaultGuidanceScale == 4.0f);    // integer is a fine float
+        CHECK(c.modelConfigs.count("m1") == 1 && c.modelConfigs.count("m2") == 0);
+        if (c.modelConfigs.count("m1")) {
+            const ModelDefaults& m = c.modelConfigs.at("m1");
+            CHECK(m.positivePrompt == "pp" && m.numSteps == 0 && m.guidanceScale == 2.5f);
+            CHECK(m.qualityBoosters.empty());
+            CHECK(m.loras.size() == 2);
+            if (m.loras.size() == 2)
+                CHECK(m.loras[0].path == "x.safetensors" && m.loras[0].scale == 1.0f
+                      && m.loras[1].path == "y.safetensors");
+        }
+        CHECK(!c.promptEnhancer.enabled && c.promptEnhancer.modelDir == "llm");
+
+        // The save that follows must not be the end of the user's file.
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == bad);
+        c.save(path);
+        c.save(path);   // second save rotates the .bak away
+        CHECK(slurp(corrupt) == bad);
+        CHECK(AppConfig::load(path).outputDir == "keep_me");
+    }
+
+    // Unparsable / wrong-shaped file: defaults, no throw, original preserved.
+    for (const char* garbage : {R"({"outputDir": "x", )", "[1, 2]", ""}) {
+        { std::ofstream(path) << garbage; }
+        fs::remove(corrupt);
+        AppConfig c;
+        CHECK(!throws([&] { c = AppConfig::load(path); }));
+        CHECK(c.outputDir == "assets/generated" && c.modelConfigs.empty());
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
+    }
+    fs::remove(corrupt);
+}
+
+// ── Presets ───────────────────────────────────────────────────────────────────
+static void testPresets(const fs::path& tmp) {
+    const std::string path    = (tmp / "presets.json").string();
+    const fs::path    corrupt = path + ".corrupt";
+
+    // Round trip through create / update / duplicate.
+    std::string idA, idCopy;
+    {
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().empty());
+
+        GenerationSettings g;
+        g.dsl.subject  = Token{"elf ranger", 1.2f};
+        g.dsl.positive = {{"forest", 1.0f}, {"cinematic lighting", 1.3f}};
+        g.dsl.negative = {{"blurry", 1.0f}};
+        g.modelId = "model_a"; g.steps = 33; g.cfg = 6.5f; g.width = 768; g.height = 1024;
+        const Preset a = pm.createFromGeneration(g, "Ranger");
+        idA = a.id;
+        CHECK(!idA.empty() && a.createdAt > 0);
+
+        idCopy = pm.duplicatePreset(idA, "Ranger copy").id;
+        g.steps = 40;
+        pm.updateFromGeneration(idA, g);
+        pm.updateFromGeneration("no_such_preset", g);   // no-op
+        CHECK(pm.duplicatePreset("no_such_preset", "x").id.empty());
+    }
+    {
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().size() == 2);
+        const auto a = pm.getPreset(idA);
+        CHECK(a.has_value());
+        if (a) {
+            CHECK(a->name == "Ranger" && a->steps == 40 && a->cfg == 6.5f);
+            CHECK(a->modelId == "model_a" && a->width == 768 && a->height == 1024);
+            CHECK(a->dsl.subject && a->dsl.subject->value == "elf ranger"
+                  && a->dsl.subject->weight == 1.2f);
+            CHECK(a->dsl.positive.size() == 2 && a->dsl.negative.size() == 1);
+            if (a->dsl.positive.size() == 2)
+                CHECK(a->dsl.positive[1].value == "cinematic lighting"
+                      && a->dsl.positive[1].weight == 1.3f);
+        }
+        // Same-millisecond ids would collide; when they differ the copy keeps the old steps.
+        if (idCopy != idA) {
+            const auto c = pm.getPreset(idCopy);
+            CHECK(c && c->name == "Ranger copy" && c->steps == 33);
+        }
+        CHECK(!pm.getPreset("no_such_preset"));
+        CHECK(!fs::exists(corrupt));
+    }
+
+    // Wrong-typed values: every preset survives, only the bad values are dropped.
+    {
+        const std::string bad = R"([
+            {"id": "p1", "name": "One", "steps": "30", "cfg": 5,
+             "dsl": {"subject": "legacy subject", "positive": "not an array",
+                     "negative": [{"value": "blurry", "weight": 1.1}, 7, "bare string",
+                                  {"value": 3}]}},
+            "not a preset",
+            {"id": "p2", "name": "Two", "steps": 15, "dsl": [1, 2], "createdAt": -4},
+            {"id": "p3", "name": "Three", "width": 512, "height": 640,
+             "dsl": {"positive": [{"value": "castle"}]}}
+        ])";
+        { std::ofstream(path) << bad; }
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().size() == 3);
+        const auto p1 = pm.getPreset("p1");
+        const auto p2 = pm.getPreset("p2");
+        const auto p3 = pm.getPreset("p3");
+        CHECK(p1 && p2 && p3);
+        if (p1) {
+            CHECK(p1->name == "One" && p1->steps == 20 && p1->cfg == 5.0f);
+            CHECK(p1->dsl.subject && p1->dsl.subject->value == "legacy subject");
+            CHECK(p1->dsl.positive.empty());
+            CHECK(p1->dsl.negative.size() == 2);
+            if (p1->dsl.negative.size() == 2)
+                CHECK(p1->dsl.negative[0].weight == 1.1f
+                      && p1->dsl.negative[1].value == "bare string");
+        }
+        if (p2) CHECK(p2->steps == 15 && p2->createdAt == 0 && p2->dsl.positive.empty());
+        if (p3) CHECK(p3->width == 512 && p3->height == 640 && p3->dsl.positive.size() == 1);
+
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == bad);
+        GenerationSettings g;
+        pm.updateFromGeneration("p3", g);   // triggers a save
+        CHECK(slurp(corrupt) == bad);
+        CHECK(PresetManager(path).getAllPresets().size() == 3);
+    }
+
+    // Unparsable / wrong-shaped file: empty list, no throw, original preserved.
+    for (const char* garbage : {R"([{"id": "p1", )", R"({"id": "p1"})"}) {
+        { std::ofstream(path) << garbage; }
+        fs::remove(corrupt);
+        CHECK(!throws([&] { PresetManager pm(path); CHECK(pm.getAllPresets().empty()); }));
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
+    }
+}
+
+// ── model.json ────────────────────────────────────────────────────────────────
+static void testModelConfig(const fs::path& tmp) {
+    const fs::path dir = tmp / "model_cfg";
+    fs::create_directories(dir);
+    const auto write = [&](const std::string& body) { std::ofstream(dir / "model.json") << body; };
+    const auto load  = [&] { return sd::loadModelConfig(dir.string()); };
+
+    // Absent: legacy SD 1.5 defaults.
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SD15 && c.image_w == 512 && c.vae_scaling_factor == 0.18215f);
+        CHECK(c.vaeEncoderAvailable && c.loraCompatible && !c.hiresCapable);
+    }
+    write(R"({"type": "sdxl"})");
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SDXL && c.image_w == 1024 && c.image_h == 1024);
+        CHECK(c.vae_scaling_factor == 0.13025f);
+    }
+    write(R"({"type": "sd15", "vae_scaling_factor": 0.2,
+              "capabilities": {"vae_encoder_available": false, "lora_compatible": false,
+                               "hires_capable": true}})");
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SD15 && c.vae_scaling_factor == 0.2f);
+        CHECK(!c.vaeEncoderAvailable && !c.loraCompatible && c.hiresCapable);
+    }
+
+    // Present but unusable: an error naming the file, never a silent SD 1.5 guess.
+    for (const char* bad : {R"({"type": "sdxl", )", "", "[]", R"({"type": 5})",
+                            R"({"type": "flux"})", R"({"type": "sdxl", "vae_scaling_factor": "x"})",
+                            R"({"type": "sdxl", "capabilities": {"hires_capable": "yes"}})"}) {
+        write(bad);
+        std::string msg;
+        try { load(); } catch (const std::exception& e) { msg = e.what(); }
+        CHECK(msg.find("model.json") != std::string::npos);
+    }
+}
+
+// ── ONNX external-data index ──────────────────────────────────────────────────
+// Minimal protobuf writer: just enough to build a ModelProto with external
+// initializers (see the field table in OnnxParser.cpp).
+static void pbVarint(std::string& out, uint64_t v) {
+    while (v >= 0x80) { out.push_back(static_cast<char>((v & 0x7F) | 0x80)); v >>= 7; }
+    out.push_back(static_cast<char>(v));
+}
+static void pbInt(std::string& out, int field, uint64_t v) {
+    pbVarint(out, static_cast<uint64_t>(field) << 3);
+    pbVarint(out, v);
+}
+static void pbBytes(std::string& out, int field, const std::string& body) {
+    pbVarint(out, (static_cast<uint64_t>(field) << 3) | 2u);
+    pbVarint(out, body.size());
+    out += body;
+}
+static std::string pbTensor(const std::string& name, std::vector<int64_t> dims, int dtype,
+                            bool external, bool packedDims = false) {
+    std::string t;
+    if (packedDims) {
+        std::string packed;
+        for (int64_t d : dims) pbVarint(packed, static_cast<uint64_t>(d));
+        pbBytes(t, 1, packed);
+    } else {
+        for (int64_t d : dims) pbInt(t, 1, static_cast<uint64_t>(d));
+    }
+    pbInt(t, 2, static_cast<uint64_t>(dtype));
+    pbBytes(t, 8, name);
+    if (external) {
+        for (const auto& [k, v] : std::vector<std::pair<std::string, std::string>>{
+                 {"location", "unet.onnx.data"}, {"offset", "0"}, {"length", "64"}}) {
+            std::string kv;
+            pbBytes(kv, 1, k);
+            pbBytes(kv, 2, v);
+            pbBytes(t, 13, kv);
+        }
+        pbInt(t, 14, 1);
+    } else {
+        pbBytes(t, 9, std::string(8, '\0'));   // raw_data, inline
+    }
+    return t;
+}
+
+static void testOnnxParser(const fs::path& tmp) {
+    const fs::path onnx = tmp / "unet.onnx";
+
+    std::string graph;
+    pbBytes(graph, 2, "main_graph");                                             // name
+    pbBytes(graph, 5, pbTensor("down_blocks.0.attn1.to_q.weight", {320, 320}, 10, true));
+    pbBytes(graph, 5, pbTensor("inline.bias", {4}, 1, false));                   // not external
+    pbBytes(graph, 6, pbTensor("/mid_block/proj/weight", {8, 4, 1, 1}, 1, true, /*packed=*/true));
+    std::string model;
+    pbInt(model, 1, 8);                    // ir_version
+    pbBytes(model, 2, "domain_tests");     // producer_name
+    pbBytes(model, 7, graph);
+
+    const auto writeBytes = [&](const std::string& bytes) {
+        std::ofstream f(onnx, std::ios::binary | std::ios::trunc);
+        f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    };
+
+    writeBytes(model);
+    {
+        const sd::OnnxModelBundle bundle = sd::resolveBundle(onnx);
+        CHECK(!bundle.hasExternalData());
+        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle);
+        CHECK(idx.size() == 2);
+        const auto q = idx.find("down_blocks_0_attn1_to_q_weight");
+        CHECK(q != idx.end());
+        if (q != idx.end()) {
+            CHECK(q->second.onnxName == "down_blocks.0.attn1.to_q.weight");
+            CHECK(q->second.shape == (std::vector<int64_t>{320, 320}) && q->second.dtype == 10);
+        }
+        const auto m = idx.find("_mid_block_proj_weight");
+        CHECK(m != idx.end());
+        if (m != idx.end())
+            CHECK(m->second.shape == (std::vector<int64_t>{8, 4, 1, 1}) && m->second.dtype == 1);
+    }
+
+    // Every strict prefix of the file is a truncated model: a clean exception,
+    // never an out-of-bounds read (run under ASan to make that check sharp).
+    sd::OnnxModelBundle bundle;
+    bundle.onnxPath = onnx;
+    size_t notThrown = 0;
+    for (size_t n = 0; n < model.size(); ++n) {
+        writeBytes(model.substr(0, n));
+        if (!throws([&] { sd::parseExternalIndex(bundle); })) ++notThrown;
+    }
+    CHECK(notThrown == 0);
+
+    // Corrupt length prefixes and garbage.
+    for (const std::string& bytes : {std::string("\x3A\xFF\xFF\xFF\xFF\x0F", 6),   // graph len ≫ file
+                                     std::string(64, '\xFF'),                       // endless varint
+                                     std::string("not an onnx file at all")}) {
+        writeBytes(bytes);
+        CHECK(throws([&] { sd::parseExternalIndex(bundle); }));
+    }
+
+    CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx"); }));
+    { std::ofstream(onnx.string() + ".data") << "x"; }
+    CHECK(sd::resolveBundle(onnx).hasExternalData());
+}
+
+// ── LoRA key matching ─────────────────────────────────────────────────────────
+static void testLoraMatching() {
+    // kohya keys → (down, up, alpha) triplets with the prefix stripped.
+    sd::SafetensorsMap lora;
+    lora["lora_unet_down_blocks_0_attn1_to_q.lora_down.weight"] = {{4, 320}, std::vector<float>(4 * 320)};
+    lora["lora_unet_down_blocks_0_attn1_to_q.lora_up.weight"]   = {{320, 4}, std::vector<float>(320 * 4)};
+    lora["lora_unet_down_blocks_0_attn1_to_q.alpha"]            = {{}, {2.0f}};
+    lora["lora_te_text_model_encoder_layers_0_mlp_fc1.lora_down.weight"]  = {{4, 8}, std::vector<float>(32)};
+    lora["lora_te2_text_model_encoder_layers_0_mlp_fc1.lora_up.weight"]   = {{8, 4}, std::vector<float>(32)};
+    lora["lora_unet_orphan.alpha"]      = {{}, {}};          // empty alpha tensor: ignored value
+    lora["some_other_format.weight"]    = {{1}, {1.0f}};     // unknown prefix: skipped
+    const sd::ParsedLora parsed = sd::parseLoraLayers(lora);
+    CHECK(parsed.layers.count("some_other_format.weight") == 0);
+    const auto q = parsed.layers.find("down_blocks_0_attn1_to_q");
+    CHECK(q != parsed.layers.end());
+    if (q != parsed.layers.end())
+        CHECK(q->second.down && q->second.up && q->second.alpha == 2.0f
+              && q->second.down->shape == (std::vector<int64_t>{4, 320}));
+    // te and te2 strip to the same base name: they are told apart by which
+    // model's index they are matched against, not by the key.
+    const auto fc1 = parsed.layers.find("text_model_encoder_layers_0_mlp_fc1");
+    CHECK(fc1 != parsed.layers.end());
+    if (fc1 != parsed.layers.end()) CHECK(fc1->second.down && fc1->second.up);
+
+    // ONNX initializer names (already normalised: '.' and '/' → '_').
+    sd::OnnxExternalIndex index;
+    const auto add = [&](const std::string& norm, int64_t dim) {
+        index[norm] = sd::ExternalTensorMeta{norm, {dim, dim}, 10};
+    };
+    add("unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight", 1);
+    add("unet_down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q_weight", 2);
+    add("unet_mid_block_attentions_0_proj_in_weight", 3);
+    add("unet_mid_block_attentions_0_proj_in_bias", 4);
+    add("unet_time_embedding_linear_1_bias", 5);
+    add("a_shared_tail_weight", 6);
+    add("b_shared_tail_weight", 7);
+    add("weight", 8);
+    const sd::OnnxExternalSuffixIndex suffix = sd::buildExternalSuffixIndex(index);
+
+    const auto dimOf = [&](const std::string& base) -> int64_t {
+        const sd::ExternalTensorMeta* m = sd::matchExternalLoraKey(suffix, base);
+        return m ? m->shape[0] : 0;
+    };
+    // Full kohya-style name → the one tensor whose name ends with it.
+    CHECK(dimOf("down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q") == 1);
+    CHECK(dimOf("down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q") == 2);
+    // "_weight" is preferred over "_bias" when both exist…
+    CHECK(dimOf("mid_block_attentions_0_proj_in") == 3);
+    // …and "_bias" is the fallback when there is no weight.
+    CHECK(dimOf("time_embedding_linear_1") == 5);
+    // No such layer.
+    CHECK(dimOf("up_blocks_3_attentions_2_proj_out") == 0);
+    CHECK(dimOf("") == 0);
+    // A suffix shared by several tensors still resolves to one of them, never null.
+    const int64_t tie = dimOf("shared_tail");
+    CHECK(tie == 6 || tie == 7);
+    const int64_t amb = dimOf("transformer_blocks_0_attn1_to_q");
+    CHECK(amb == 1 || amb == 2);
+    // Suffixes must start on a '_' boundary: "ocks_0_…" is not a key.
+    CHECK(suffix.count("ocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight") == 0);
+    // Single-segment suffixes ("weight") are not indexed — too many false matches.
+    CHECK(suffix.count("weight") == 0);
 }
 
 int main(int argc, char** argv) {
@@ -252,6 +709,11 @@ int main(int argc, char** argv) {
         testScheduler();
         testSafetensors(tmp);
         testRegistry(tmp);
+        testAppConfig(tmp);
+        testPresets(tmp);
+        testModelConfig(tmp);
+        testOnnxParser(tmp);
+        testLoraMatching();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

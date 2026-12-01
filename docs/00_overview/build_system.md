@@ -60,7 +60,10 @@ cmake -B build
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
 compiles an explicit list of dependency-free sources and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
-cases, the safetensors loader on malformed input, and the imported-model registry.
+cases, the safetensors loader on malformed input, the imported-model registry (incl.
+relative / legacy path resolution), `AppConfig` and `PresetManager` load-save round trips
+and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
+`.onnx` input, and LoRA key grouping + matching.
 
 ```bash
 ctest --test-dir build --output-on-failure

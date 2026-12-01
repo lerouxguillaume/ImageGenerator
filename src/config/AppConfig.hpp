@@ -46,7 +46,10 @@ struct AppConfig {
     // point modelDir at an ort-genai compatible model (e.g. Phi-3 Mini ONNX).
     PromptEnhancerConfig promptEnhancer;
 
-    // Load from configPath. Returns defaults silently if the file is absent or malformed.
+    // Load from configPath. Absent file → defaults. A wrong-typed value costs only
+    // that field (it keeps its default); an unparsable file → defaults. In both
+    // failure cases the original is first copied to <configPath>.corrupt, because
+    // the next save() rewrites the file.
     static AppConfig load(const std::string& configPath = "config.json");
 
     // Persist current values to configPath.

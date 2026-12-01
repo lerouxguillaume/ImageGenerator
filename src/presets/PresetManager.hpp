@@ -8,7 +8,10 @@ class SettingsPanel;
 
 class PresetManager {
 public:
-    // Loads presets from filePath on construction; starts empty if file is absent or corrupt.
+    // Loads presets from filePath on construction. Absent or unparsable file →
+    // empty list; a wrong-typed value costs only that field of that preset.
+    // Whenever anything was dropped the original is copied to <filePath>.corrupt
+    // first, because the next save() rewrites the file.
     explicit PresetManager(std::string filePath = "presets.json");
 
     // Create a new preset from a Generation snapshot, append and persist it.

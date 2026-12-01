@@ -2,8 +2,6 @@
 #include "../config/JsonFileIO.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptJson.hpp"
-#include "../prompt/PromptCompiler.hpp"
-#include "../ui/widgets/SettingsPanel.hpp"
 #include <chrono>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -41,18 +39,21 @@ static nlohmann::json presetToJson(const Preset& p) {
     return j;
 }
 
-static Preset presetFromJson(const nlohmann::json& j) {
+// Per-field lenient: a wrong-typed value keeps that field's default and bumps
+// `skipped`; it never discards the preset.
+static Preset presetFromJson(const nlohmann::json& j, int& skipped) {
+    using JsonFileIO::readField;
     Preset p;
-    p.id        = j.value("id",        std::string{});
-    p.name      = j.value("name",      std::string{});
-    p.steps     = j.value("steps",     20);
-    p.cfg       = j.value("cfg",       7.0f);
-    p.modelId   = j.value("modelId",   std::string{});
-    p.width     = j.value("width",     0);
-    p.height    = j.value("height",    0);
-    p.createdAt = j.value("createdAt", uint64_t{0});
-    if (j.contains("dsl") && j["dsl"].is_object())
-        p.dsl = j["dsl"].get<Prompt>();
+    readField(j, "id",        p.id,        skipped);
+    readField(j, "name",      p.name,      skipped);
+    readField(j, "steps",     p.steps,     skipped);
+    readField(j, "cfg",       p.cfg,       skipped);
+    readField(j, "modelId",   p.modelId,   skipped);
+    readField(j, "width",     p.width,     skipped);
+    readField(j, "height",    p.height,    skipped);
+    readField(j, "createdAt", p.createdAt, skipped);
+    if (const auto d = j.find("dsl"); d != j.end())
+        skipped += promptFromJsonLenient(*d, p.dsl);
     return p;
 }
 
@@ -65,24 +66,34 @@ PresetManager::PresetManager(std::string filePath)
 }
 
 void PresetManager::load() {
-    try {
+    int  skipped  = 0;      // wrong-typed values / non-object entries dropped
+    bool unusable = false;  // not JSON at all / not an array
+    {
         std::ifstream f(filePath_);
         if (!f.is_open()) {
             Logger::info("presets.json not found — starting with empty preset list");
             return;
         }
-        const auto j = nlohmann::json::parse(f);
+        const auto j = nlohmann::json::parse(f, nullptr, /*allow_exceptions=*/false);
         if (!j.is_array()) {
-            Logger::error("presets.json is not a JSON array — starting with empty preset list");
-            return;
+            unusable = true;
+        } else {
+            for (const auto& item : j) {
+                if (!item.is_object()) { ++skipped; continue; }
+                presets_.push_back(presetFromJson(item, skipped));
+            }
         }
-        for (const auto& item : j)
-            presets_.push_back(presetFromJson(item));
-        Logger::info("Loaded " + std::to_string(presets_.size()) + " preset(s) from " + filePath_);
-    } catch (const std::exception& e) {
-        Logger::error(std::string("presets.json parse error, starting empty: ") + e.what());
-        presets_.clear();
+    }   // file closed before it is copied (Windows)
+
+    if (unusable || skipped > 0) {
+        // The next save() rewrites the file from presets_, so keep the original.
+        const bool kept = JsonFileIO::preserveCorrupt(filePath_);
+        Logger::error(std::string("presets.json: ")
+                      + (unusable ? "not a valid JSON array — starting with empty preset list"
+                                  : std::to_string(skipped) + " invalid value(s) ignored")
+                      + (kept ? "; original kept as " + filePath_ + ".corrupt" : ""));
     }
+    Logger::info("Loaded " + std::to_string(presets_.size()) + " preset(s) from " + filePath_);
 }
 
 void PresetManager::save() const {
@@ -154,32 +165,4 @@ std::optional<Preset> PresetManager::getPreset(const std::string& id) const {
 
 const std::vector<Preset>& PresetManager::getAllPresets() const {
     return presets_;
-}
-
-// ── applyPresetToSettings ─────────────────────────────────────────────────────
-
-void applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
-    // Compile DSL to display text using neutral (SDXL) form — no model-specific boosters.
-    // The compiler re-applies the correct model at generation time.
-    panel.positiveArea.setText(PromptCompiler::compile(preset.dsl, ModelType::SDXL));
-    panel.negativeArea.setText(PromptCompiler::compileNegative(preset.dsl));
-
-    panel.generationParams.numSteps      = preset.steps;
-    panel.generationParams.guidanceScale = preset.cfg;
-    panel.generationParams.width         = preset.width;
-    panel.generationParams.height        = preset.height;
-
-    bool modelFound = false;
-    for (int i = 0; i < static_cast<int>(panel.models.size()); ++i) {
-        if (panel.models[static_cast<size_t>(i)].id == preset.modelId) {
-            panel.selectedModelIdx = i;
-            modelFound = true;
-            break;
-        }
-    }
-    if (!modelFound)
-        Logger::info("applyPresetToSettings: model '" + preset.modelId
-                     + "' not in model list — selectedModelIdx unchanged");
-
-    panel.activePresetId = preset.id;
 }

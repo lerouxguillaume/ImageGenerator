@@ -47,6 +47,22 @@ Intentionally decoupled from `SettingsPanel` to avoid circular includes.
 Owned by `ImageGeneratorController` as a value member (`presetManager`).
 Loads `presets.json` on construction; saves after every mutation.
 
+Loading is tolerant per value (the same rules apply to `config.json` in `AppConfig::load`,
+both built on `JsonFileIO::readField`):
+
+- a wrong-typed value (`"steps": "30"`, a non-array `positive`, a malformed token) is
+  ignored — that field keeps its default, the rest of the preset and all other presets load
+- a non-object array entry is dropped
+- an unparsable file, or one that is not a JSON array, gives an empty list
+- whenever anything was dropped, the original file is first copied to
+  `presets.json.corrupt` (`config.json.corrupt` for the config), because the next save
+  rewrites the file from memory and the rotating `.bak` only survives one save. The reason
+  is logged at error level.
+
+`applyPresetToSettings` is implemented in `src/presets/PresetApply.cpp`, apart from
+`PresetManager.cpp`, so the load/save logic has no UI dependency and is built into
+`domain_tests`.
+
 ## Core methods
 
 ```cpp

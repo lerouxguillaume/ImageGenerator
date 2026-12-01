@@ -32,10 +32,10 @@
   fingerprint (path, size, mtime) into the output dir and resume only on a match; otherwise wipe
   or pick a unique id.
 
-- Extend `domain_tests` coverage.
-  A headless CTest target now exists (`tests/domain_tests.cpp`: tokenizer, prompt DSL, scheduler,
-  safetensors loader, registry). Still uncovered: `AppConfig` / `PresetManager` load-save round
-  trips, output-path / gallery resolution, `OnnxParser` on truncated input, LoRA key matching.
+- Extend `domain_tests` coverage: output-path / gallery resolution.
+  The remaining uncovered piece. The logic (`img_<timestamp>.png` naming, the newest-first
+  scan, the "direct child of outputDir" delete guard) lives inside
+  `ImageGeneratorController`, which depends on SFML — extract it into a headless helper first.
 
 ## Medium Priority
 
@@ -77,22 +77,6 @@
   mid-JSON. The silent fallback returns the original prompt plus `defaultNeg`, which is then
   merged into the user's negative prompt ("enhance did nothing but changed my negative"). Set
   `max_length = inputTokens + N` and return a failure flag instead.
-
-- Tolerate a wrong-typed field in `config.json` / `presets.json`.
-  (`AppConfig.cpp`, `PresetManager.cpp`, `PromptJson.hpp`) One wrong-typed value (`"numSteps":
-  "30"`, a non-array `positive`) throws, the whole file falls back to defaults / an empty preset
-  list, and the next save overwrites the user's file (the single `.bak` is lost on the save after
-  that). Parse per field / per preset, and skip saving (or keep a `.corrupt` copy) after a failed
-  load.
-
-- Store registry paths relative to the registry directory.
-  (`ImportedModelRegistry.cpp`) `onnxPath` is absolute, so moving the app folder or changing the
-  drive letter makes every model "missing". Unresolved entries are now preserved on save rather
-  than erased, but they stay hidden until the path is valid again.
-
-- Make a silent `model.json` parse failure an error.
-  (`SdLoader.cpp`) A corrupt SDXL `model.json` silently falls back to SD1.5 defaults and surfaces
-  later as obscure ORT input errors. Throw with the file name instead.
 
 - Responsive layout for small windows.
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed

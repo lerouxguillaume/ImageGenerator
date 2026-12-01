@@ -231,6 +231,13 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
         src/import/ImportedModelRegistry.cpp
+        src/config/AppConfig.cpp
+        src/presets/PresetManager.cpp
+        src/portraits/sd/SdModelConfig.cpp
+        src/portraits/sd/OnnxParser.cpp
+        src/portraits/sd/OnnxIndex.cpp
+        src/portraits/sd/LoraParser.cpp
+        src/portraits/sd/SdLoraMatch.cpp
         src/managers/Logger.cpp
     )
     target_include_directories(domain_tests PRIVATE src)

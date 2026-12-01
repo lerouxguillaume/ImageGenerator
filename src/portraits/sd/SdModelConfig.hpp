@@ -1,0 +1,41 @@
+#pragma once
+// ModelConfig + its model.json reader. Kept free of ONNX Runtime so the parsing
+// rules can be covered by the headless domain tests.
+#include <string>
+#include "../../enum/enums.hpp"
+
+namespace sd {
+
+// ── Model configuration ───────────────────────────────────────────────────────
+// Loaded once from model.json and used to drive resolution, encoder choice, etc.
+// Add a new ModelType value and a branch in loadModelConfig() (SdModelConfig.cpp) to
+// support a new model family; everything else adapts through this struct.
+
+struct ModelConfig {
+    ModelType type       = ModelType::SD15;
+    int       image_w    = 512;
+    int       image_h    = 512;
+    int       T          = 1000;
+    float     beta_start = 0.00085f;
+    float     beta_end   = 0.012f;
+    float     vae_scaling_factor = 0.18215f;
+    // Read from capabilities block written by the import pipeline.
+    // Default true preserves legacy behaviour for models without a capabilities block.
+    bool      vaeEncoderAvailable = true;
+    bool      loraCompatible      = true;
+    // Default false. True implies the export produced BOTH a dynamic-H/W VAE
+    // decoder AND a spatially-dynamic UNet — the two things the pass-2 denoise at
+    // an enlarged latent needs. Pre-hires exports have a static-shape VAE decoder
+    // (and would also reject a larger UNet latent), so the pipeline refuses hires
+    // unless this is true. A mis-set flag fails safe: the pass-2 Run throws an
+    // Ort::Exception surfaced as an error, and ScopedLatentResolution restores dims.
+    bool      hiresCapable        = false;
+};
+
+// Reads <modelDir>/model.json. Absent file → SD 1.5 defaults (legacy exports).
+// A model.json that exists but cannot be used — invalid JSON, a wrong-typed
+// field, an unknown "type" — throws std::runtime_error naming the file: guessing
+// SD 1.5 for a broken SDXL model only surfaces later as obscure ORT input errors.
+ModelConfig loadModelConfig(const std::string& modelDir);
+
+} // namespace sd

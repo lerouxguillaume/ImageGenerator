@@ -130,12 +130,22 @@ Schema:
       "id":         "animagine_xl_v3",
       "name":       "animagine_xl_v3",
       "arch":       "sdxl",
-      "onnxPath":   "C:/path/to/models/imported/animagine_xl_v3",
+      "onnxPath":   "animagine_xl_v3",
       "importedAt": "2025-05-01T12:00:00Z"
     }
   ]
 }
 ```
+
+`onnxPath` is stored **relative to the directory holding `registry.json`** when the model
+lives under it (always the case for in-app imports), using `/` separators, so the app folder
+can be moved, mounted under another drive letter, or shared between the Windows and Linux
+builds. A model outside that directory keeps an absolute path. In memory
+(`ImportedModel::onnxPath`) the path is always resolved.
+
+Registries written before this change hold absolute paths and still load. If such a path no
+longer exists, the directory with the same name next to `registry.json` is used instead; the
+entry is rewritten in relative form on the next `add()`.
 
 `add()` replaces any existing entry with the same id. Registry is loaded at startup and saved after every `add()`.
 

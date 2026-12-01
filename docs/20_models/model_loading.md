@@ -24,6 +24,12 @@ Configured via `model.json` at the model root:
 
 If `model.json` is absent → default = SD1.5.
 
+If `model.json` is present but unusable (invalid JSON, a wrong-typed field, a `type` other
+than `sd15` / `sdxl`), `loadModelConfig()` throws a `std::runtime_error` naming the file —
+it never falls back to SD1.5. The generation service surfaces it as a normal generation
+error. `ModelConfig` and `loadModelConfig()` live in `sd/SdModelConfig.{hpp,cpp}` (no ONNX
+Runtime dependency, covered by `domain_tests`).
+
 Models imported via the in-app pipeline also carry a `capabilities` block (written by `scripts/import_model.py`):
 
 ```json

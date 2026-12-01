@@ -4,6 +4,9 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+#include <string>
+#include <system_error>
+#include <type_traits>
 
 namespace JsonFileIO {
 
@@ -63,6 +66,48 @@ inline void atomicWrite(const std::filesystem::path& path,
         std::filesystem::remove(tmp, ec);
         throw;
     }
+}
+
+// ── Lenient reads ─────────────────────────────────────────────────────────────
+// A hand-edited file with one wrong-typed value must cost the user that one
+// value, not the whole file.
+
+namespace detail {
+template <typename T>
+bool typeMatches(const nlohmann::json& v) {
+    if constexpr (std::is_same_v<T, bool>)             return v.is_boolean();
+    else if constexpr (std::is_same_v<T, std::string>) return v.is_string();
+    else if constexpr (std::is_unsigned_v<T>)          return v.is_number_unsigned();
+    else if constexpr (std::is_integral_v<T>)          return v.is_number_integer();
+    else if constexpr (std::is_floating_point_v<T>)    return v.is_number();
+    else                                               return false;
+}
+} // namespace detail
+
+// Assigns obj[key] to `out` when the key is present with a compatible type.
+// An absent key leaves `out` untouched. A wrong-typed value also leaves `out`
+// untouched and increments `skipped`, so the caller knows data was dropped.
+template <typename T>
+void readField(const nlohmann::json& obj, const char* key, T& out, int& skipped) {
+    if (!obj.is_object()) return;
+    const auto it = obj.find(key);
+    if (it == obj.end()) return;
+    if (!detail::typeMatches<T>(*it)) { ++skipped; return; }
+    out = it->template get<T>();
+}
+
+// Copies `path` to `<path>.corrupt` (replacing an older copy). Call after a
+// load that dropped anything: the next save rewrites `path` from the in-memory
+// state, and the rotating `.bak` only survives one save. Best-effort; returns
+// false when the copy could not be made.
+inline bool preserveCorrupt(const std::filesystem::path& path) {
+    std::filesystem::path dst = path;
+    dst += ".corrupt";
+    std::error_code ec;
+    std::filesystem::remove(dst, ec);   // see atomicWrite: no overwrite on some shares
+    ec.clear();
+    std::filesystem::copy_file(path, dst, ec);
+    return !ec;
 }
 
 } // namespace JsonFileIO

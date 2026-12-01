@@ -5,53 +5,79 @@
 #include <nlohmann/json.hpp>
 
 AppConfig AppConfig::load(const std::string& configPath) {
+    using JsonFileIO::readField;
     AppConfig cfg;
-    try {
+    int skipped = 0;      // wrong-typed values dropped (their fields keep the default)
+    bool unusable = false; // not JSON at all / not an object
+    {
         std::ifstream f(configPath);
         if (!f.is_open()) {
             Logger::info("config.json not found — using defaults");
             return cfg;
         }
-        const auto j = nlohmann::json::parse(f);
-        cfg.outputDir               = j.value("outputDir",               cfg.outputDir);
-        cfg.loraBaseDir             = j.value("loraBaseDir",             cfg.loraBaseDir);
-        cfg.defaultNumSteps         = j.value("defaultNumSteps",         cfg.defaultNumSteps);
-        cfg.defaultGuidanceScale    = j.value("defaultGuidanceScale",    cfg.defaultGuidanceScale);
-        if (j.contains("modelConfigs")) {
-            for (const auto& [key, val] : j["modelConfigs"].items()) {
-                ModelDefaults md;
-                md.positivePrompt = val.value("positivePrompt", "");
-                md.negativePrompt = val.value("negativePrompt", "");
-                md.numSteps       = val.value("numSteps",       0);
-                md.guidanceScale  = val.value("guidanceScale",  0.f);
-                md.llmHint        = val.value("llmHint",        "");
-                if (val.contains("qualityBoosters") && val["qualityBoosters"].is_array()) {
-                    for (const auto& b : val["qualityBoosters"])
-                        if (b.is_string()) md.qualityBoosters.push_back(b.get<std::string>());
-                }
-                if (val.contains("loras") && val["loras"].is_array()) {
-                    Logger::info("Model '" + key + "' has " + std::to_string(val["loras"].size()) + " LoRA adapter(s) configured.");
-                    for (const auto& lo : val["loras"]) {
-                        Logger::info("  LoRA entry: " + lo.dump());
-                        LoraEntry entry;
-                        entry.path  = lo.value("path",  std::string{});
-                        entry.scale = lo.value("scale", 1.0f);
-                        if (!entry.path.empty())
-                            md.loras.push_back(entry);
+        const auto j = nlohmann::json::parse(f, nullptr, /*allow_exceptions=*/false);
+        if (!j.is_object()) {
+            unusable = true;
+        } else {
+            readField(j, "outputDir",            cfg.outputDir,            skipped);
+            readField(j, "loraBaseDir",          cfg.loraBaseDir,          skipped);
+            readField(j, "defaultNumSteps",      cfg.defaultNumSteps,      skipped);
+            readField(j, "defaultGuidanceScale", cfg.defaultGuidanceScale, skipped);
+
+            if (const auto mc = j.find("modelConfigs"); mc != j.end()) {
+                if (!mc->is_object()) ++skipped;
+                else for (const auto& [key, val] : mc->items()) {
+                    if (!val.is_object()) { ++skipped; continue; }
+                    ModelDefaults md;
+                    readField(val, "positivePrompt", md.positivePrompt, skipped);
+                    readField(val, "negativePrompt", md.negativePrompt, skipped);
+                    readField(val, "numSteps",       md.numSteps,       skipped);
+                    readField(val, "guidanceScale",  md.guidanceScale,  skipped);
+                    readField(val, "llmHint",        md.llmHint,        skipped);
+                    if (const auto qb = val.find("qualityBoosters"); qb != val.end()) {
+                        if (!qb->is_array()) ++skipped;
+                        else for (const auto& b : *qb) {
+                            if (b.is_string()) md.qualityBoosters.push_back(b.get<std::string>());
+                            else ++skipped;
+                        }
                     }
+                    if (const auto lr = val.find("loras"); lr != val.end()) {
+                        if (!lr->is_array()) ++skipped;
+                        else for (const auto& lo : *lr) {
+                            if (!lo.is_object()) { ++skipped; continue; }
+                            LoraEntry entry;
+                            readField(lo, "path",  entry.path,  skipped);
+                            readField(lo, "scale", entry.scale, skipped);
+                            if (!entry.path.empty())
+                                md.loras.push_back(entry);
+                        }
+                        Logger::info("Model '" + key + "' has " + std::to_string(md.loras.size())
+                                     + " LoRA adapter(s) configured.");
+                    }
+                    cfg.modelConfigs[key] = md;
                 }
-                cfg.modelConfigs[key] = md;
+            }
+            if (const auto pe = j.find("promptEnhancer"); pe != j.end()) {
+                if (!pe->is_object()) ++skipped;
+                else {
+                    readField(*pe, "enabled",  cfg.promptEnhancer.enabled,  skipped);
+                    readField(*pe, "modelDir", cfg.promptEnhancer.modelDir, skipped);
+                }
             }
         }
-        if (j.contains("promptEnhancer")) {
-            const auto& pe      = j["promptEnhancer"];
-            cfg.promptEnhancer.enabled  = pe.value("enabled",  false);
-            cfg.promptEnhancer.modelDir = pe.value("modelDir", std::string{});
-        }
-        Logger::info("Config loaded: outputDir=" + cfg.outputDir);
-    } catch (const std::exception& e) {
-        Logger::info(std::string("Config parse error, using defaults: ") + e.what());
+    }   // file closed before it is copied (Windows)
+
+    if (unusable || skipped > 0) {
+        // The next save() rewrites the file from this in-memory state, so keep
+        // the user's original around.
+        const bool kept = JsonFileIO::preserveCorrupt(configPath);
+        Logger::error(std::string("config.json: ")
+                      + (unusable ? "not a valid JSON object — using defaults"
+                                  : std::to_string(skipped) + " wrong-typed value(s) ignored (defaults used for those)")
+                      + (kept ? "; original kept as " + configPath + ".corrupt" : ""));
     }
+    if (!unusable)
+        Logger::info("Config loaded: outputDir=" + cfg.outputDir);
     return cfg;
 }
 

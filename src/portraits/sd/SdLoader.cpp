@@ -167,60 +167,6 @@ namespace sd {
         }
     }
 
-    static void validateManifest(const std::string& modelDir, const nlohmann::json& j) {
-        if (!j.contains("components")) return;
-        Logger::info("Validating model manifest...");
-        for (const auto& [compName, comp] : j["components"].items()) {
-            for (const char* key : {"onnx", "weights"}) {
-                if (!comp.contains(key)) continue;
-                const std::string file = comp[key].get<std::string>();
-                const std::string full = modelDir + "/" + file;
-                Logger::info((std::filesystem::exists(full) ? "  [OK]      " : "  [MISSING] ")
-                             + file);
-            }
-        }
-    }
-
-    // ── Model config ──────────────────────────────────────────────────────────────
-
-    ModelConfig loadModelConfig(const std::string& modelDir) {
-        ModelConfig cfg;
-        const std::string jsonPath = modelDir + "/model.json";
-        if (!std::filesystem::exists(jsonPath)) {
-            Logger::info("No model.json found — assuming SD 1.5");
-            return cfg;
-        }
-        try {
-            std::ifstream f(jsonPath);
-            const auto j = nlohmann::json::parse(f);
-            validateManifest(modelDir, j);
-            const std::string type = j.value("type", "sd15");
-            if (type == "sdxl") {
-                cfg.type    = ModelType::SDXL;
-                cfg.image_w = 1024;
-                cfg.image_h = 1024;
-                cfg.vae_scaling_factor = 0.13025f;
-            }
-            cfg.vae_scaling_factor = j.value("vae_scaling_factor", cfg.vae_scaling_factor);
-            if (j.contains("capabilities")) {
-                const auto& caps = j.at("capabilities");
-                cfg.vaeEncoderAvailable = caps.value("vae_encoder_available", cfg.vaeEncoderAvailable);
-                cfg.loraCompatible      = caps.value("lora_compatible",        cfg.loraCompatible);
-                cfg.hiresCapable        = caps.value("hires_capable",          cfg.hiresCapable);
-            }
-            Logger::info("model.json: type=" + type
-                         + "  resolution=" + std::to_string(cfg.image_w)
-                         + "x" + std::to_string(cfg.image_h)
-                         + "  vae_scaling_factor=" + std::to_string(cfg.vae_scaling_factor)
-                         + "  vae_encoder=" + (cfg.vaeEncoderAvailable ? "yes" : "no")
-                         + "  lora=" + (cfg.loraCompatible ? "yes" : "no")
-                         + "  hires=" + (cfg.hiresCapable ? "yes" : "no"));
-        } catch (const std::exception& e) {
-            Logger::info(std::string("model.json parse error, defaulting to SD 1.5: ") + e.what());
-        }
-        return cfg;
-    }
-
     // ── Session loading ───────────────────────────────────────────────────────────
 
     ModelInstance loadModels(const ModelConfig&            cfg,

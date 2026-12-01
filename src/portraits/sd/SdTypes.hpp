@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "../../enum/enums.hpp"
+#include "SdModelConfig.hpp"
 
 namespace sd {
 
@@ -19,32 +20,6 @@ struct Latent {
     int                h = 0;   // latent grid height (image_h / 8)
 
     bool empty() const { return data.empty(); }
-};
-
-// ── Model configuration ───────────────────────────────────────────────────────
-// Loaded once from model.json and used to drive resolution, encoder choice, etc.
-// Add a new ModelType value and a branch in SdLoader::loadModelConfig() to
-// support a new model family; everything else adapts through this struct.
-
-struct ModelConfig {
-    ModelType type       = ModelType::SD15;
-    int       image_w    = 512;
-    int       image_h    = 512;
-    int       T          = 1000;
-    float     beta_start = 0.00085f;
-    float     beta_end   = 0.012f;
-    float     vae_scaling_factor = 0.18215f;
-    // Read from capabilities block written by the import pipeline.
-    // Default true preserves legacy behaviour for models without a capabilities block.
-    bool      vaeEncoderAvailable = true;
-    bool      loraCompatible      = true;
-    // Default false. True implies the export produced BOTH a dynamic-H/W VAE
-    // decoder AND a spatially-dynamic UNet — the two things the pass-2 denoise at
-    // an enlarged latent needs. Pre-hires exports have a static-shape VAE decoder
-    // (and would also reject a larger UNet latent), so the pipeline refuses hires
-    // unless this is true. A mis-set flag fails safe: the pass-2 Run throws an
-    // Ort::Exception surfaced as an error, and ScopedLatentResolution restores dims.
-    bool      hiresCapable        = false;
 };
 
 // ── Runtime inference context ─────────────────────────────────────────────────

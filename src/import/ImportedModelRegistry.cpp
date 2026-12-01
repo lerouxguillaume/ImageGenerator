@@ -53,6 +53,56 @@ bool ImportedModelRegistry::exists(const std::string& id) const {
     return false;
 }
 
+// ── Path storage ──────────────────────────────────────────────────────────────
+
+std::filesystem::path ImportedModelRegistry::registryDir() const {
+    const auto parent = registryPath_.parent_path();
+    return parent.empty() ? std::filesystem::path(".") : parent;
+}
+
+// Last component of a path string written on any platform ('/' or '\\').
+static std::string leafName(const std::string& s) {
+    const auto end = s.find_last_not_of("/\\");
+    if (end == std::string::npos) return {};
+    const auto sep   = s.find_last_of("/\\", end);
+    const auto start = sep == std::string::npos ? 0 : sep + 1;
+    return s.substr(start, end - start + 1);
+}
+
+std::filesystem::path ImportedModelRegistry::resolveStoredPath(const std::string& stored) const {
+    if (stored.empty()) return {};
+    const std::filesystem::path p(stored);
+    const std::filesystem::path direct =
+        p.is_absolute() ? p : (registryDir() / p).lexically_normal();
+    std::error_code ec;
+    if (std::filesystem::exists(direct, ec)) return direct;
+
+    // Legacy absolute path (possibly written on another OS / drive letter) that
+    // no longer exists: the app folder moved. Imported models sit next to the
+    // registry, so look for the same directory name there.
+    const std::string leaf = leafName(stored);
+    if (!leaf.empty() && leaf != "." && leaf != "..") {
+        const std::filesystem::path sibling = registryDir() / leaf;
+        if (std::filesystem::is_directory(sibling, ec)) return sibling;
+    }
+    return direct;
+}
+
+std::string ImportedModelRegistry::storedPath(const std::filesystem::path& p) const {
+    std::error_code ec;
+    const auto dir = std::filesystem::absolute(registryDir(), ec).lexically_normal();
+    if (!ec) {
+        const auto abs = std::filesystem::absolute(p, ec).lexically_normal();
+        if (!ec) {
+            const auto rel = abs.lexically_relative(dir);
+            // Only a path strictly inside the registry directory is stored relative.
+            if (!rel.empty() && rel != "." && *rel.begin() != "..")
+                return rel.generic_string();
+        }
+    }
+    return p.string();
+}
+
 // ── Persistence ───────────────────────────────────────────────────────────────
 
 static ModelCapabilities loadCapabilities(const std::filesystem::path& onnxPath) {
@@ -94,7 +144,7 @@ void ImportedModelRegistry::load() {
                 m.id         = entry.value("id",         std::string{});
                 m.name       = entry.value("name",       std::string{});
                 m.arch       = entry.value("arch",       std::string{});
-                m.onnxPath   = entry.value("onnxPath",   std::string{});
+                m.onnxPath   = resolveStoredPath(entry.value("onnxPath", std::string{}));
                 m.importedAt = entry.value("importedAt", std::string{});
                 if (m.id.empty()) continue;
                 if (exists(m.id)) {
@@ -129,7 +179,7 @@ void ImportedModelRegistry::save() const {
             {"id",         m.id},
             {"name",       m.name},
             {"arch",       m.arch},
-            {"onnxPath",   m.onnxPath.string()},
+            {"onnxPath",   storedPath(m.onnxPath)},
             {"importedAt", m.importedAt.empty() ? utcNow() : m.importedAt},
         });
     }

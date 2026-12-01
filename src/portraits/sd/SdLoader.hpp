@@ -15,8 +15,7 @@ namespace sd {
 // to the current working directory if the executable path cannot be determined.
 std::filesystem::path resourceDir();
 
-// Reads <modelDir>/model.json; falls back to SD 1.5 defaults if absent.
-ModelConfig loadModelConfig(const std::string& modelDir);
+// loadModelConfig() is declared in SdModelConfig.hpp (included via SdTypes.hpp).
 
 // Creates and returns a fully initialised ModelInstance for cfg.
 // Loads text encoder(s), UNet (GPU + CPU fallback), and VAE decoder.

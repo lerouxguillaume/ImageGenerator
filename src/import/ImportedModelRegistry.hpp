@@ -14,11 +14,17 @@ struct ImportedModel {
     std::string           id;
     std::string           name;
     std::string           arch;         // "sd15" | "sdxl"
-    std::filesystem::path onnxPath;     // absolute path to the ONNX directory
+    std::filesystem::path onnxPath;     // resolved path to the ONNX directory (see registry.json note below)
     std::string           importedAt;   // ISO 8601 UTC
     ModelCapabilities     capabilities; // populated from model.json at load time
 };
 
+// registry.json stores `onnxPath` relative to the registry's own directory when
+// the model lives under it (the normal case: models/imported/<id>/), so the app
+// folder can be moved or mounted under another drive letter / OS. A model
+// outside that directory keeps an absolute path. In memory, onnxPath is always
+// resolved. Older registries with absolute paths still load; if such a path no
+// longer exists, the directory of the same name next to registry.json is used.
 class ImportedModelRegistry {
 public:
     explicit ImportedModelRegistry(std::filesystem::path registryPath);
@@ -30,6 +36,9 @@ public:
 private:
     void load();
     void save() const;
+    std::filesystem::path registryDir() const;
+    std::filesystem::path resolveStoredPath(const std::string& stored) const;
+    std::string           storedPath(const std::filesystem::path& p) const;
 
     std::filesystem::path    registryPath_;
     std::vector<ImportedModel> models_;
