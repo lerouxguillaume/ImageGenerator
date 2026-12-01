@@ -904,12 +904,18 @@ def fix_fp16_graph(
     )
 
 
-def cleanup_stale_component_files(path: str) -> None:
-    """Remove legacy per-tensor sidecars left by previous exports for one component."""
+def cleanup_stale_component_files(path: str, *, fresh_export: bool = False) -> None:
+    """Remove legacy per-tensor sidecars left by previous exports for one component.
+
+    fresh_export=True (before re-exporting the component) also removes the
+    previous <name>.onnx.data. onnx.save_model() APPENDS to an existing
+    external-data file, so a stale one made every re-import of a model grow the
+    file by one full copy of the weights.
+    """
     directory = os.path.dirname(path)
     basename = os.path.basename(path)
     stem, _ = os.path.splitext(basename)
-    keep = {basename, f"{basename}.data"}
+    keep = {basename} if fresh_export else {basename, f"{basename}.data"}
     prefix = f"{stem}."
 
     removed = 0
@@ -943,7 +949,10 @@ def simplify_with_onnxsim(path: str) -> None:
             data_path = path + ".data"
             if os.path.exists(data_path):
                 # Re-save with external data so we don't produce an inline-only
-                # file that may exceed the protobuf 2 GB limit.
+                # file that may exceed the protobuf 2 GB limit. Every tensor is
+                # in memory (onnx.load above) and save_model() appends to an
+                # existing data file, so drop the old one first.
+                os.remove(data_path)
                 onnx.save_model(
                     model_sim,
                     path,
@@ -1024,6 +1033,10 @@ def consolidate_external_data(path: str) -> None:
         # fit inline are small (< 2 GB protobuf limit), so the full load+resave
         # here is fast (a few seconds) compared with the large-model path above.
         model_full = onnx.load(abs_path)  # loads tensor data for inline model
+        # A leftover data file is not referenced by this (inline) model, and
+        # save_model() would append to it instead of replacing it.
+        if os.path.exists(data_full_path):
+            os.remove(data_full_path)
         onnx.save_model(
             model_full,
             abs_path,
@@ -1289,7 +1302,7 @@ def export_component_to_dir(output_dir: str, spec: ExportComponentSpec) -> Expor
                 free(*spec.release_after)
             return exported_component(spec)
 
-        cleanup_stale_component_files(path)
+        cleanup_stale_component_files(path, fresh_export=True)
 
         # 1. Export
         onnx_export(
