@@ -32,6 +32,10 @@ public:
     void add(const ImportedModel& model);
     bool exists(const std::string& id) const;
     const std::vector<ImportedModel>& list() const { return models_; }
+    // list() ordered for display: most recently imported first (a re-import
+    // refreshes the date). Entries without a date keep their registry order,
+    // after the dated ones.
+    std::vector<ImportedModel> listNewestFirst() const;
 
 private:
     void load();

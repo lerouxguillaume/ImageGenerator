@@ -2,6 +2,7 @@
 #include "../config/JsonFileIO.hpp"
 #include "../managers/Logger.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -45,6 +46,17 @@ void ImportedModelRegistry::add(const ImportedModel& model) {
     }
     models_.push_back(model);
     save();
+}
+
+std::vector<ImportedModel> ImportedModelRegistry::listNewestFirst() const {
+    std::vector<ImportedModel> sorted = models_;
+    // importedAt is ISO 8601 UTC ("2026-12-01T19:05:12Z"): string order is time
+    // order, and the empty string sorts last under '>'.
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const ImportedModel& a, const ImportedModel& b) {
+                         return a.importedAt > b.importedAt;
+                     });
+    return sorted;
 }
 
 bool ImportedModelRegistry::exists(const std::string& id) const {

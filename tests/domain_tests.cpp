@@ -197,6 +197,32 @@ static void testSafetensors(const fs::path& tmp) {
     CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
 }
 
+// ── Imported-model registry: display order ────────────────────────────────────
+static void testRegistryOrder(const fs::path& tmp) {
+    const fs::path dir = tmp / "order";
+    nlohmann::json j;
+    j["models"] = nlohmann::json::array();
+    const std::pair<const char*, const char*> entries[] = {
+        {"old", "2026-07-07T12:10:12Z"}, {"undatedA", ""}, {"new", "2026-12-01T19:05:12Z"},
+        {"mid", "2026-12-01T14:25:46Z"}, {"undatedB", ""}};
+    for (const auto& [id, at] : entries) {
+        fs::create_directories(dir / id);
+        nlohmann::json e = {{"id", id}, {"name", id}, {"arch", "sd15"}, {"onnxPath", (dir / id).string()}};
+        if (*at) e["importedAt"] = at;
+        j["models"].push_back(e);
+    }
+    { std::ofstream(dir / "registry.json") << j.dump(); }
+
+    ImportedModelRegistry reg(dir / "registry.json");
+    const auto sorted = reg.listNewestFirst();
+    CHECK(sorted.size() == 5);
+    if (sorted.size() == 5) {
+        CHECK(sorted[0].id == "new" && sorted[1].id == "mid" && sorted[2].id == "old");
+        CHECK(sorted[3].id == "undatedA" && sorted[4].id == "undatedB");   // registry order kept
+    }
+    CHECK(reg.list().size() == 5 && reg.list()[0].id == "old");            // list() itself untouched
+}
+
 // ── Imported-model registry ───────────────────────────────────────────────────
 static void testRegistry(const fs::path& tmp) {
     const fs::path regPath = tmp / "registry.json";
@@ -713,6 +739,7 @@ int main(int argc, char** argv) {
         testScheduler();
         testSafetensors(tmp);
         testRegistry(tmp);
+        testRegistryOrder(tmp);
         testAppConfig(tmp);
         testPresets(tmp);
         testModelConfig(tmp);

@@ -792,7 +792,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const std::string previousId = sp.currentModel() ? sp.currentModel()->id : std::string{};
         sp.models.clear();
         ImportedModelRegistry reg(importedRegistryPath());
-        for (const auto& model : reg.list()) {
+        // Most recently imported first: a fresh (re-)import leads the dropdown and
+        // is the default selection on a first open.
+        for (const auto& model : reg.listNewestFirst()) {
             SettingsPanel::ModelEntry entry;
             entry.id           = model.id;
             entry.displayName  = model.name;
