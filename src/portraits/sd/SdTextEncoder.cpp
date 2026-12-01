@@ -1,5 +1,6 @@
 #include "SdTextEncoder.hpp"
 #include "SdUtils.hpp"
+#include "../../prompt/WeightedPrompt.hpp"
 #include "../../managers/Logger.hpp"
 
 #include <algorithm>
@@ -22,96 +23,13 @@ static std::vector<float> tensorToFloat(Ort::Value& tensor) {
     return out;
 }
 
-// ── Prompt pre-processing ─────────────────────────────────────────────────────
-
-// Strip A1111-style <tag:...> directives (e.g. <lora:name:0.8>, <hypernet:...>).
-// These are handled outside the text encoder (LoRAs are loaded from config) and
-// must be removed before tokenisation — CLIP has no vocabulary for them.
-static std::string stripAngleBracketTags(const std::string& prompt) {
-    std::string out;
-    out.reserve(prompt.size());
-    size_t i = 0;
-    while (i < prompt.size()) {
-        if (prompt[i] == '<') {
-            size_t end = prompt.find('>', i + 1);
-            if (end != std::string::npos) { i = end + 1; continue; }
-        }
-        out += prompt[i++];
-    }
-    // Collapse any double-spaces left behind.
-    std::string clean;
-    clean.reserve(out.size());
-    bool lastSpace = false;
-    for (char c : out) {
-        if (c == ' ') { if (!lastSpace) clean += c; lastSpace = true; }
-        else          { clean += c; lastSpace = false; }
-    }
-    // Trim leading/trailing spaces.
-    size_t s = clean.find_first_not_of(' ');
-    size_t e = clean.find_last_not_of(' ');
-    return (s == std::string::npos) ? "" : clean.substr(s, e - s + 1);
-}
-
-// ── Weighted prompt helpers ───────────────────────────────────────────────────
-
-struct WeightedSegment { std::string text; float weight = 1.0f; };
-
-// Parse A1111-style weighted prompt into flat segments.
-// "(dark knight:1.4), warrior" → [{"dark knight", 1.4}, {", warrior", 1.0}]
-// Bare "(text)" without a colon gets a default 1.1 boost (A1111 convention).
-static std::vector<WeightedSegment> parseWeightedPrompt(const std::string& prompt) {
-    std::vector<WeightedSegment> segs;
-    std::string plain;
-
-    for (size_t i = 0; i < prompt.size(); ) {
-        if (prompt[i] != '(') { plain += prompt[i++]; continue; }
-
-        if (!plain.empty()) { segs.push_back({plain, 1.0f}); plain.clear(); }
-
-        // Find matching ')'
-        int    depth = 1;
-        size_t j     = i + 1;
-        while (j < prompt.size() && depth > 0) {
-            if      (prompt[j] == '(') ++depth;
-            else if (prompt[j] == ')') --depth;
-            ++j;
-        }
-
-        // depth > 0 here means the '(' was never closed: there is no ')' to drop,
-        // so take everything to the end instead of eating the last character.
-        const bool closed = (depth == 0);
-        std::string inner = prompt.substr(i + 1, closed ? j - i - 2 : j - i - 1);
-        float weight = 1.1f;
-
-        auto colon = inner.rfind(':');
-        if (colon != std::string::npos) {
-            try {
-                float w = std::stof(inner.substr(colon + 1));
-                // Reject nan/inf and bound the weight: it scales the embeddings.
-                if (std::isfinite(w)) {
-                    weight = std::clamp(w, 0.0f, 2.0f);
-                    inner  = inner.substr(0, colon);
-                }
-            } catch (...) {}
-        }
-        segs.push_back({inner, weight});
-        i = j;
-    }
-    if (!plain.empty()) segs.push_back({plain, 1.0f});
-    return segs;
-}
-
-static bool anyWeighted(const std::vector<WeightedSegment>& segs) {
-    for (const auto& s : segs)
-        if (std::abs(s.weight - 1.0f) >= 1e-4f) return true;
-    return false;
-}
-
-static std::string stripToPlain(const std::vector<WeightedSegment>& segs) {
-    std::string result;
-    for (const auto& s : segs) result += s.text;
-    return result;
-}
+// Prompt pre-processing (tag stripping, A1111 weight groups) lives in
+// prompt/WeightedPrompt.{hpp,cpp} so it is covered by the headless domain tests.
+using WeightedPrompt::WeightedSegment;
+using WeightedPrompt::stripAngleBracketTags;
+using WeightedPrompt::parseWeightedPrompt;
+using WeightedPrompt::anyWeighted;
+using WeightedPrompt::stripToPlain;
 
 // Count content tokens (BOS at [0], stop at first EOS=49407).
 static int countContentTokens(ClipTokenizer& tokenizer, const std::string& text) {
@@ -165,7 +83,10 @@ std::vector<float> encodeText(const std::string& prompt,
                               std::vector<int64_t>& out_shape) {
     auto segs     = parseWeightedPrompt(stripAngleBracketTags(prompt));
     bool weighted = anyWeighted(segs);
-    const std::string plain = weighted ? stripToPlain(segs) : prompt;
+    // Always tokenize the stripped text: a group whose weight came out as 1.0
+    // ("(a knight:nan)", "(a knight:1.0)") must not leave its parentheses and
+    // ":weight" suffix in the prompt.
+    const std::string plain = stripToPlain(segs);
 
     auto token_ids = tokenizer.encode(plain);
     {
@@ -241,7 +162,10 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
                                   std::vector<float>& out_pooled) {
     auto segs     = parseWeightedPrompt(stripAngleBracketTags(prompt));
     bool weighted = anyWeighted(segs);
-    const std::string plain = weighted ? stripToPlain(segs) : prompt;
+    // Always tokenize the stripped text: a group whose weight came out as 1.0
+    // ("(a knight:nan)", "(a knight:1.0)") must not leave its parentheses and
+    // ":weight" suffix in the prompt.
+    const std::string plain = stripToPlain(segs);
 
     auto token_ids = tokenizer.encode(plain);
     Logger::info("encodeTextSDXL: " + std::to_string(token_ids.size()) + " tokens"

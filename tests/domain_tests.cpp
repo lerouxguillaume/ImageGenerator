@@ -15,6 +15,7 @@
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "prompt/PromptParser.hpp"
+#include "prompt/WeightedPrompt.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -73,6 +74,23 @@ static void testTokenizer(const fs::path& modelsDir) {
     CHECK(head(tok.encode("don't"), 4) == (V{BOS, 847, 713, EOS}));
 
     // Empty prompt: BOS + EOS padding.
+    // The ids the pipeline really feeds CLIP for a raw prompt string (this is
+    // the --headless-generate path, which never goes through PromptParser::parse).
+    // QA passes 1-3 logged 320 7355 281 7750 ("a knight : nan") for the first one.
+    for (const char* raw : {"(a knight:nan)", "(a knight:NaN)", "(a knight:-inf)",
+                            "(a knight:1.0)", "(a knight:1.4)", "(a knight)",
+                            "a knight <lora:foo:0.8>"}) {
+        const auto got = head(tok.encode(WeightedPrompt::plainText(raw)), 4);
+        CHECK(got == (V{BOS, 320, 7355, EOS}));
+    }
+    {
+        auto segs = WeightedPrompt::parseWeightedPrompt("(a knight:nan), (castle:1.3)");
+        CHECK(segs.size() == 3 && segs[0].text == "a knight" && segs[0].weight == 1.0f
+              && segs[2].text == "castle" && segs[2].weight == 1.3f);
+        CHECK(WeightedPrompt::anyWeighted(segs));
+        CHECK(!WeightedPrompt::anyWeighted(WeightedPrompt::parseWeightedPrompt("(a knight:nan)")));
+    }
+
     auto empty = tok.encode("");
     CHECK(empty.size() == 77 && empty[0] == BOS && empty[1] == EOS);
 
@@ -122,6 +140,21 @@ static void testPrompt() {
     for (const char* s : {"(a knight:NaN)", "(a knight:-inf)", "(a knight: Infinity)"}) {
         auto q = PromptParser::parse(s);
         CHECK(q.subject && q.subject->value == "a knight" && q.subject->weight == 1.0f);
+    }
+
+    // The pipeline's text encoder splits groups through the same function, so
+    // --headless-generate "(a knight:nan)" tokenizes "a knight", not ":nan".
+    {
+        auto g = PromptParser::splitGroupWeight("a knight:nan");
+        CHECK(g.text == "a knight" && g.weight == 1.0f);
+        g = PromptParser::splitGroupWeight("a knight:1.4");
+        CHECK(g.text == "a knight" && g.weight == 1.4f);
+        g = PromptParser::splitGroupWeight("a knight:99");
+        CHECK(g.text == "a knight" && g.weight == PromptParser::kMaxTokenWeight);
+        g = PromptParser::splitGroupWeight("a knight");
+        CHECK(g.text == "a knight" && g.weight == 1.1f);
+        g = PromptParser::splitGroupWeight("ratio 16:abc");
+        CHECK(g.text == "ratio 16:abc" && g.weight == 1.1f);
     }
 
     // Unbalanced parentheses do not crash and keep the text.

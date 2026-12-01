@@ -58,6 +58,16 @@ All segments go through the same `parseToken()` path — no special-casing.
 | `(text:1.3)` | `{text, 1.3f}` |
 | `(text)` | `{text, 1.1f}` (A1111 bare-parens convention) |
 | `text` | `{text, 1.0f}` |
+| `(text:nan)` / `(text:inf)` | `{text, 1.0f}` — a non-finite weight is dropped |
+| `(text:99)` / `(text:-5)` | weight clamped to `[0, kMaxTokenWeight]` (2.0) |
+| `(text:abc)` | `{"text:abc", 1.1f}` — not a number, so the colon is prompt text |
+
+The inside of a `(...)` group is split by **one** function,
+`PromptParser::splitGroupWeight()`. The pipeline's own prompt scanner
+(`SdTextEncoder.cpp::parseWeightedPrompt`, which receives the compiled string, or
+the raw `--prompt` in `--headless-generate`) calls the same function, so the GUI
+and headless paths cannot disagree on what a weight is. The text encoder always
+tokenizes the stripped text, including for groups whose weight is 1.0.
 
 A1111 syntax is **always stripped** from `value` — weight is extracted into the `weight` field.
 No raw `(text:1.2)` strings are stored inside any Token.

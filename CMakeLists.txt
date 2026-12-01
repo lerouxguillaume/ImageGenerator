@@ -228,6 +228,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/portraits/ClipTokenizer.cpp
         src/portraits/sd/SdScheduler.cpp
         src/prompt/PromptParser.cpp
+        src/prompt/WeightedPrompt.cpp
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
         src/import/ImportedModelRegistry.cpp
