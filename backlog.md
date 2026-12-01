@@ -32,7 +32,35 @@
   fingerprint (path, size, mtime) into the output dir and resume only on a match; otherwise wipe
   or pick a unique id.
 
+- SD1.5 img2img gives a darker image with blocky / mosaic artefacts.
+  (QA Dec 2026) Seen on anything-v5 ("a photo of a cat", strength 0.5, CFG 7, init = its own
+  txt2img output); SDXL img2img is clean. Present since QA pass 1, so not a regression. The fp16
+  VAE encoder is ruled out: an fp32 PyTorch encode of the same init image matches the app's
+  latent stats to 3 decimals. Cause not established; the next suspect is the img2img start path
+  in the denoise loop (`SdPipeline.cpp`: start step, init-latent noising).
+
+- Import marks a model `verified: true` when its fp16 UNet returns NaN.
+  (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed, yet its `model.json` says
+  `verified: true`, because the import cannot run the fp16 UNet on CPU. The model is listed as
+  usable and fails on every generation. Either verify the UNet in a way that works without a
+  GPU, or record that the UNet was not checked instead of claiming `verified`.
+
 ## Medium Priority
+
+- Confirm the `(text:nan)` fix on the GPU box.
+  (QA Dec 2026) Fixed in `372bf3f` (shared `PromptParser::splitGroupWeight`,
+  `src/prompt/WeightedPrompt.*`) and covered by `ctest`, but never run headless on Windows.
+  Expected: `--prompt "(a knight:nan)"` tokenizes to `49406 320 7355 49407` with no `[weighted]`
+  tag.
+
+- NaN batch-skip is only proven for UNet failures.
+  (QA Dec 2026) A failed (NaN) image is skipped and the batch continues, but this was never
+  observed for a decode NaN or a partial batch: the only failing model fails at the UNet on
+  every image.
+
+- Haze / washed-out whites on both SD1.5 models.
+  (QA Dec 2026) Unchanged by the fp32 VAE decoder (pixel-identical to the fp16 output). Likely
+  the checkpoint's baked-in VAE; not investigated.
 
 - Import script: detect actual LoRA compatibility.
   `import_model.py` still writes `lora_compatible: true` in the capabilities block. Define the
@@ -82,6 +110,13 @@
   paste; Enter does nothing. The Settings and preset-name fields have no paste at all.
 
 ## Low Priority
+
+- Wheel direction over the settings rail looked inverted to the QA tool.
+  (QA Dec 2026) The code uses the same sign as the gallery, so this is probably the tool; check
+  by hand.
+
+- LoRA in the GUI is not covered by any QA pass.
+  (QA Dec 2026) There were no LoRA files on the QA box.
 
 - Enhance overwrites edits made while it ran.
   The merged LLM result replaces the prompt fields from the text captured at launch; edits typed
