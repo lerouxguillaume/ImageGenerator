@@ -128,9 +128,19 @@ int Subprocess::wait() {
 #include <unistd.h>
 
 Subprocess::~Subprocess() {
-    kill();
     if (stdoutFd_ >= 0) ::close(stdoutFd_);
-    if (pid_ > 0)       ::waitpid(pid_, nullptr, WNOHANG);
+    if (pid_ <= 0) return;   // already reaped by wait()
+
+    // Still running (cancel / early exit): terminate and REAP it, so no zombie
+    // is left behind. Escalate to SIGKILL if it ignores SIGTERM.
+    ::kill(pid_, SIGTERM);
+    for (int i = 0; i < 50; ++i) {                       // up to ~500 ms
+        if (::waitpid(pid_, nullptr, WNOHANG) != 0) { pid_ = -1; return; }
+        ::usleep(10'000);
+    }
+    ::kill(pid_, SIGKILL);
+    ::waitpid(pid_, nullptr, 0);
+    pid_ = -1;
 }
 
 bool Subprocess::start(const std::vector<std::string>& args,
@@ -205,6 +215,9 @@ int Subprocess::wait() {
     if (pid_ <= 0) return -1;
     int status = 0;
     ::waitpid(pid_, &status, 0);
+    // Reaped: forget the pid so a later kill()/destructor can never signal an
+    // unrelated process that reused it.
+    pid_ = -1;
     if (WIFEXITED(status))   return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return -WTERMSIG(status);
     return -1;

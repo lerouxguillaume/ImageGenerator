@@ -25,6 +25,6 @@ private:
     // Apply BPE to a sequence of unicode-character strings
     std::vector<std::string> bpe(std::vector<std::string> chars) const;
 
-    // Encode one word (with optional leading-space prefix) into token IDs
-    std::vector<int32_t> encodeWord(const std::string& word, bool leadingSpace) const;
+    // Encode one word into token IDs (CLIP end-of-word "</w>" convention)
+    std::vector<int32_t> encodeWord(const std::string& word) const;
 };

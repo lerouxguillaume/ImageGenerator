@@ -36,4 +36,5 @@ private:
     ImportedModelRegistry registry_;
     ImportModelModal      modal_;
     bool                  showModal_ = false;
+    bool                  registeredThisRun_ = false;  // registry updated for the current import
 };

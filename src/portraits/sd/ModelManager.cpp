@@ -107,6 +107,17 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
 
     auto it = cache_.find(key);
     if (it == cache_.end()) {
+        // Bounded cache: keep only one model resident. Free the previously
+        // loaded model's GPU sessions BEFORE loading the new one, so peak VRAM
+        // never holds two models simultaneously. Without this the cache grows
+        // unbounded across model switches; on a 12 GB card a second SDXL UNet
+        // overflows into Windows shared GPU memory and every subsequent step
+        // (even after switching back) crawls at ~4 s instead of ~85 ms.
+        if (!cache_.empty()) {
+            Logger::info("ModelManager: evicting " + std::to_string(cache_.size())
+                         + " cached model(s) to free GPU memory before load.");
+            cache_.clear();
+        }
         Logger::info("ModelManager: cache miss — loading models.");
         ModelInstance inst = loadModels(cfg, modelDir, loras);
         inst.config = cfg;
@@ -115,6 +126,13 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
         it = inserted;
     } else {
         Logger::info("ModelManager: cache hit — reusing loaded sessions.");
+        // Drop any other resident model so A→B→A switching never accumulates.
+        // unordered_map is node-based, so erasing the non-matching entries in
+        // place leaves the surviving element (and the reference we return) valid.
+        if (cache_.size() > 1) {
+            std::erase_if(cache_, [&](const auto& e) { return !(e.first == key); });
+            it = cache_.find(key);
+        }
     }
 
     // Always reset run_opts so a SetTerminate() from a previous cancelled run

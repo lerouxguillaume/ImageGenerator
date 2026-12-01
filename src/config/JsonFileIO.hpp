@@ -39,10 +39,14 @@ inline void atomicWrite(const std::filesystem::path& path,
             // "File exists", so copy into a guaranteed-absent destination.
             std::error_code rmec;
             std::filesystem::remove(bak, rmec);
+            // Best-effort: a backup that cannot be written must not abort the
+            // save of the new content.
+            std::error_code cpec;
             std::filesystem::copy_file(
                 path,
                 bak,
-                std::filesystem::copy_options::overwrite_existing);
+                std::filesystem::copy_options::overwrite_existing,
+                cpec);
         }
 
         // rename overwrites the target on compliant filesystems; on shared

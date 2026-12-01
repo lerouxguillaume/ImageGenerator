@@ -88,7 +88,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
         const int   currentStep = generationStep.load();
         const float progress    = numSteps > 0
-            ? static_cast<float>(currentStep) / static_cast<float>(numSteps) : 0.f;
+            ? std::clamp(static_cast<float>(currentStep) / static_cast<float>(numSteps), 0.f, 1.f) : 0.f;
         constexpr float barPad = 20.f;
         constexpr float barH   = 10.f;
         const float barW = modalW - barPad * 2.f;
@@ -203,22 +203,28 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
                 std::string msg = generationErrorMsg;
                 constexpr size_t kMaxLen = 120;
                 if (msg.size() > kMaxLen) msg = msg.substr(0, kMaxLen) + "... (see log)";
-                constexpr float bannerW = 480.f, bannerH = 54.f;
+                constexpr float bannerH = 54.f;
+            // Never wider than the panel: at small window sizes a fixed-width
+            // banner spilled over the settings rail.
+            const float bannerW = std::min(480.f, w - 24.f);
                 const float bannerY = captionY + captionH;
                 drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
                 drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
-                drawTextC(win, font, msg, colors.muted, cx, bannerY + 28.f, type.helper);
+                drawTextC(win, font, fitText(font, msg, bannerW - 24.f, type.helper), colors.muted, cx, bannerY + 28.f, type.helper);
             }
         } else if (generationFailed.load()) {
             // Error banner with no image
             std::string msg = generationErrorMsg;
             constexpr size_t kMaxLen = 120;
             if (msg.size() > kMaxLen) msg = msg.substr(0, kMaxLen) + "... (see log)";
-            constexpr float bannerW = 480.f, bannerH = 54.f;
+            constexpr float bannerH = 54.f;
+            // Never wider than the panel: at small window sizes a fixed-width
+            // banner spilled over the settings rail.
+            const float bannerW = std::min(480.f, w - 24.f);
             const float bannerY = y + h / 2.f - bannerH;
             drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
             drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
-            drawTextC(win, font, msg, colors.muted, cx, bannerY + 28.f, type.helper);
+            drawTextC(win, font, fitText(font, msg, bannerW - 24.f, type.helper), colors.muted, cx, bannerY + 28.f, type.helper);
         } else if (haveGallery) {
             drawTextC(win, font, "Select an image", colors.borderHi, cx, y + h / 2.f - 30.f, type.sectionTitle);
         } else {

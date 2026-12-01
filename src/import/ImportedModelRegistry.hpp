@@ -33,4 +33,9 @@ private:
 
     std::filesystem::path    registryPath_;
     std::vector<ImportedModel> models_;
+    // Raw JSON of registry entries that could not be resolved at load time
+    // (directory currently missing — e.g. an unmounted share — or malformed).
+    // They are hidden from list() but written back by save(), so one add()
+    // never silently erases the rest of the user's registry.
+    std::vector<std::string>   unresolved_;
 };

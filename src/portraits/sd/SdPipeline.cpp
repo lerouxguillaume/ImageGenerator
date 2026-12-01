@@ -295,15 +295,21 @@ static bool generateOneImage(GenerationContext& ctx,
     // Normalise separators so cv::imwrite gets a consistent path on Windows.
     std::string normPath = outPath;
     std::replace(normPath.begin(), normPath.end(), '\\', '/');
+    // A failed save must surface as a generation error — never report success
+    // for an image that is not on disk (disk full, unwritable output dir, ...).
     std::vector<uchar> encBuf;
-    if (cv::imencode(".png", img, encBuf)) {
+    if (!cv::imencode(".png", img, encBuf))
+        throw std::runtime_error("Could not encode the image as PNG: " + normPath);
+    {
         std::ofstream ofs(normPath, std::ios::binary);
         ofs.write(reinterpret_cast<const char*>(encBuf.data()),
                   static_cast<std::streamsize>(encBuf.size()));
-        Logger::info("Image saved: " + normPath);
-    } else {
-        Logger::error("cv::imencode failed for: " + normPath);
+        ofs.flush();
+        if (!ofs)
+            throw std::runtime_error("Could not write the image file (check the output "
+                                     "directory and free disk space): " + normPath);
     }
+    Logger::info("Image saved: " + normPath);
     return true;
 }
 
@@ -340,8 +346,10 @@ void runPipeline(const std::string& prompt,
         cfg.image_w = native_w;
         cfg.image_h = native_h;
     }
-    const int num_steps  = params.numSteps;
-    const int num_images = params.numImages;
+    // Clamp: presets / headless flags can carry 0 or negative values that the UI
+    // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
+    const int num_steps  = std::max(params.numSteps, 1);
+    const int num_images = std::max(params.numImages, 1);
 
     Logger::info("Steps: " + std::to_string(num_steps)
                  + "  guidance: " + std::to_string(params.guidanceScale)

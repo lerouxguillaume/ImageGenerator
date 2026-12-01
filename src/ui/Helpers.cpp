@@ -53,6 +53,30 @@ void drawText(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     rt.draw(t);
 }
 
+std::string fitText(sf::Font& font, const std::string& str, float maxW,
+                    unsigned size, bool bold) {
+    sf::Text t;
+    t.setFont(font);
+    t.setCharacterSize(size);
+    t.setStyle(bold ? sf::Text::Bold : sf::Text::Regular);
+    auto width = [&](const std::string& s) {
+        t.setString(toSfString(s));
+        return t.getLocalBounds().width;
+    };
+    if (maxW <= 0.f) return {};
+    if (width(str) <= maxW) return str;
+
+    std::string cut = str;
+    while (!cut.empty()) {
+        // Drop one whole UTF-8 code point (continuation bytes are 10xxxxxx).
+        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80)
+            cut.pop_back();
+        if (!cut.empty()) cut.pop_back();
+        if (width(cut + "...") <= maxW) return cut + "...";
+    }
+    return "...";
+}
+
 void drawTextC(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                sf::Color color, float cx, float y, unsigned size, bool bold) {
     sf::Text t;

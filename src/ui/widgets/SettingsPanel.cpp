@@ -124,7 +124,27 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                  sf::Color::Transparent, 0.f);
     };
 
-    float y = rect_.top + pad + 2.f;
+    // ── Scrollable body ───────────────────────────────────────────────────────
+    // The Generate button is pinned to the rail bottom and stays visible; the
+    // rest of the rail scrolls beneath it. Drawing is clipped to the body region
+    // so scrolled cards never overdraw the button strip, and -scrollY_ is baked
+    // into every y — so the stored hit rects are already in screen coordinates
+    // and hit-testing needs no offset (mirrors ResultPanel's gallery scroll).
+    constexpr float genH   = 44.f;
+    const float bodyBottom = rect_.top + rect_.height - genH - pad * 2.f;
+    bodyRegion_ = {x, rect_.top, pw, bodyBottom - rect_.top};
+
+    scrollY_ = std::clamp(scrollY_, 0.f, scrollMax_);
+
+    const sf::View   prevView = win.getView();
+    const sf::Vector2f wsz(static_cast<float>(win.getSize().x),
+                           static_cast<float>(win.getSize().y));
+    sf::View clip(bodyRegion_);
+    clip.setViewport({bodyRegion_.left / wsz.x, bodyRegion_.top / wsz.y,
+                      bodyRegion_.width / wsz.x, bodyRegion_.height / wsz.y});
+    win.setView(clip);
+
+    float y = rect_.top + pad + 2.f - scrollY_;
 
     // ── Model & LoRA card ─────────────────────────────────────────────────────
     {
@@ -136,10 +156,15 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnModelDropdown_ = {cinX, inner, cinW, 30.f};
         drawRect(win, btnModelDropdown_, colors.surfaceInset,
                  showModelDropdown ? colors.borderHi : colors.border, 1.f);
-        const std::string dn = selected ? selected->displayName : "(no models found)";
-        drawText(win, font, dn, showModelDropdown ? colors.goldLt : colors.text,
+        // Reserve the right side for the arch badge + arrow; a long display name
+        // is ellipsized instead of running over them and out of the card.
+        const std::string dn = fitText(font,
+            selected ? selected->displayName : "(no models \xe2\x80\x94 import one from the menu)",
+            cinW - 20.f - (selected ? 70.f : 24.f), 13);
+        drawText(win, font, dn, showModelDropdown ? colors.goldLt : (selected ? colors.text : colors.muted),
                  cinX + 10.f, inner + 8.f, 13);
-        drawTextR(win, font, showModelDropdown ? "\xe2\x96\xb4" : "\xe2\x96\xbe",
+        // ASCII arrow: the UI font has no U+25BE/U+25B4 glyphs (rendered as tofu).
+        drawTextR(win, font, showModelDropdown ? "^" : "v",
                   colors.muted, cinX + cinW - 10.f, inner + 8.f, 11);
         if (selected) {
             const std::string badge = selected->type == ModelType::SDXL ? "SDXL" : "SD1.5";
@@ -155,6 +180,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         } else {
             btnLoraPanel_ = {};
             showLoraPanel = false;
+            activeLoraScaleIdx = -1;   // never leave keyboard focus in a hidden field
             drawText(win, font, "No LoRA for this model", colors.muted, cinX, ly + 6.f, 11);
         }
         y = top + 106.f + cardGap;
@@ -397,25 +423,56 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
     // ── Seed card ─────────────────────────────────────────────────────────────
     {
+        const float cardH = 32.f + 30.f + 8.f + 22.f + 10.f;
         const float top   = y;
-        const float inner = drawCard(top, 32.f + 30.f + 10.f, "SEED");
+        const float inner = drawCard(top, cardH, "SEED");
+
         seedField_ = {cinX, inner, cinW, 30.f};
         drawSingleLineField(win, font, seedField_, seedInput, seedInputCursor, seedInputActive);
         if (seedInput.empty() && !seedInputActive)
-            drawText(win, font, "empty = random", colors.muted, cinX + 8.f, inner + 8.f, 12);
-        y = top + 32.f + 30.f + 10.f + cardGap;
+            drawText(win, font, "auto \xe2\x80\x94 random each run", colors.muted, cinX + 8.f, inner + 8.f, 12);
+
+        // Lock toggle row (whole row is the hit target; pill sits on the left).
+        const float ty = inner + 30.f + 8.f;
+        btnSeedLock_ = {cinX, ty, cinW, 22.f};
+        drawSwitch({cinX, ty, 38.f, 21.f}, seedLocked, true);
+        drawText(win, font, seedLocked ? "Locked \xe2\x80\x94 reuse this seed"
+                                       : "Unlocked \xe2\x80\x94 random each run",
+                 seedLocked ? colors.text : colors.muted, cinX + 48.f, ty + 4.f, 12);
+        y = top + cardH + cardGap;
     }
 
-    // ── Primary action: Generate / Edit Image (pinned to the rail bottom) ──────
+    // Body fully laid out — measure overflow, then leave the clipped body view.
+    // y holds the scrolled content bottom; undo the offset for the true height.
+    const float contentBottom = y + scrollY_;
+    scrollMax_ = std::max(0.f, contentBottom - bodyBottom);
+    win.setView(prevView);
+
+    // ── Primary action: Generate / Edit Image (pinned, always visible) ─────────
     {
-        constexpr float genH = 44.f;
-        const float genY = std::max(y, rect_.top + rect_.height - genH - pad);
+        const float genY = rect_.top + rect_.height - genH - pad;
         btnGenerate_ = {cardX, genY, cardW, genH};
-        const char* label = generationParams.initImagePath.empty() ? "Generate" : "Edit Image";
-        drawButton(win, btnGenerate_, label, colors.blue, colors.goldLt, false, 14, font);
+        const char* label = generateCancelling ? "Cancelling..."
+                          : generateBusy       ? "Generating..."
+                          : generationParams.initImagePath.empty() ? "Generate" : "Edit Image";
+        drawButton(win, btnGenerate_, label,
+                   generateBusy ? colors.surfaceInset : colors.blue,
+                   generateBusy ? colors.muted : colors.goldLt, false, 14, font);
+    }
+
+    // Scrollbar hint on the right edge of the body when content overflows.
+    if (scrollMax_ > 0.f) {
+        const float trackH = bodyRegion_.height;
+        const float thumbH = std::max(24.f, trackH * (trackH / (trackH + scrollMax_)));
+        const float t      = scrollY_ / scrollMax_;
+        const float sy     = bodyRegion_.top + t * (trackH - thumbH);
+        drawRect(win, {x + pw - 5.f, sy, 3.f, thumbH}, colors.border, sf::Color::Transparent, 0.f);
     }
 
     // ── Model dropdown list (overlay, drawn last so it renders on top) ────────
+    // Overlays draw in the default view (unclipped) so a long dropdown / LoRA
+    // list can extend past the body region; their anchor rects were captured in
+    // screen coordinates above, so no offset is needed.
     if (showModelDropdown && !models.empty()) {
         constexpr float itemH   = 22.f;
         constexpr float listPad = 2.f;
@@ -425,7 +482,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const int   count = static_cast<int>(models.size());
         const float listH = listPad * 2.f + itemH * static_cast<float>(count);
 
-        drawRect(win, {listX, listY, listW, listH}, colors.panel2, colors.borderHi, 1.f);
+        modelListRect_ = {listX, listY, listW, listH};
+        drawRect(win, modelListRect_, colors.panel2, colors.borderHi, 1.f);
         modelDropdownItems_.resize(static_cast<size_t>(count));
         for (int i = 0; i < count; ++i) {
             const float itemY2 = listY + listPad + static_cast<float>(i) * itemH;
@@ -434,15 +492,23 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             if (selected)
                 drawRect(win, modelDropdownItems_[static_cast<size_t>(i)], colors.panel);
             const ModelEntry& entry = models[static_cast<size_t>(i)];
-            drawText(win, font, entry.displayName, selected ? colors.goldLt : colors.text,
-                     listX + 6.f, itemY2 + 4.f, 12);
+            drawText(win, font, fitText(font, entry.displayName, listW - 60.f, 12),
+                     selected ? colors.goldLt : colors.text, listX + 6.f, itemY2 + 4.f, 12);
             const std::string badge = entry.type == ModelType::SDXL ? "SDXL" : "SD1.5";
             drawTextR(win, font, badge, selected ? colors.goldLt : colors.muted,
                       listX + listW - 8.f, itemY2 + 5.f, 11);
         }
+    } else {
+        modelListRect_ = {};
+        modelDropdownItems_.clear();   // no stale hit rects while the list is closed
     }
 
     // ── LoRA panel (overlay) ──────────────────────────────────────────────────
+    if (!showLoraPanel) {
+        loraPanelRect_ = {};
+        loraRowToggleRects_.clear();
+        loraScaleRects_.clear();
+    }
     if (showLoraPanel) {
         constexpr float panelW  = 340.f;
         constexpr float rowH    = 24.f;
@@ -453,11 +519,18 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const int   count  = static_cast<int>(availableLoras.size());
 
         if (count == 0) {
+            // No rows: drop any hit rects left over from a previous, non-empty list
+            // (a click on a stale scale rect would index the now-empty vectors).
+            loraRowToggleRects_.clear();
+            loraScaleRects_.clear();
+            activeLoraScaleIdx = -1;
+            loraPanelRect_ = {panelX, panelY, panelW, 30.f};
             drawRect(win, {panelX, panelY, panelW, 30.f}, colors.panel2, colors.borderHi, 1.f);
             drawText(win, font, "No .safetensors found in LoRA dir",
                      colors.muted, panelX + 8.f, panelY + 8.f, 11);
         } else {
             const float panelH = listPad * 2.f + rowH * static_cast<float>(count);
+            loraPanelRect_ = {panelX, panelY, panelW, panelH};
             drawRect(win, {panelX, panelY, panelW, panelH}, colors.panel2, colors.borderHi, 1.f);
 
             loraRowToggleRects_.resize(static_cast<size_t>(count));
@@ -477,8 +550,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
                 const std::string name = std::filesystem::path(
                     availableLoras[static_cast<size_t>(i)]).stem().string();
-                drawText(win, font, name, sel ? colors.goldLt : colors.text,
-                         cbX + cbSize + 6.f, rowY2 + 5.f, 11);
+                drawText(win, font, fitText(font, name, panelW - scaleW - cbSize - 30.f, 11),
+                         sel ? colors.goldLt : colors.text, cbX + cbSize + 6.f, rowY2 + 5.f, 11);
 
                 loraRowToggleRects_[static_cast<size_t>(i)] = {
                     panelX, rowY2, panelW - scaleW - 4.f, rowH};
@@ -539,10 +612,26 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
                 return true;
             }
         }
+        // Inside the panel but not on a row (padding): swallow, the panel covers
+        // whatever is underneath. Outside: close it and let the click through.
+        if (loraPanelRect_.contains(pos)) { activeLoraScaleIdx = -1; return true; }
+        showLoraPanel      = false;
+        activeLoraScaleIdx = -1;
     }
 
-    // Primary action button
-    if (btnGenerate_.contains(pos)) { generateRequested = true; return true; }
+    // Primary action button (ignored while a generation thread is alive)
+    if (btnGenerate_.contains(pos)) {
+        if (!generateBusy) generateRequested = true;
+        return true;
+    }
+
+    // Everything below lives in the scrollable body. Cards scrolled out of the
+    // visible body (under the pinned Generate strip) keep their screen-space hit
+    // rects, so reject clicks that are not actually inside the body viewport.
+    if (!bodyRegion_.contains(pos)) return true;
+
+    // Any body click moves keyboard focus away from a LoRA scale field.
+    activeLoraScaleIdx = -1;
 
     // Slider tracks — initiate drag
     if (stepsSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::Steps;    return true; }
@@ -603,6 +692,12 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         seedInputActive = false;
         return true;
     }
+    if (btnSeedLock_.contains(pos)) {
+        seedLocked = !seedLocked;
+        positiveArea.setActive(false);
+        negativeArea.setActive(false);
+        return true;
+    }
     if (seedField_.contains(pos)) {
         seedInputActive = true;
         positiveArea.setActive(false);
@@ -652,13 +747,29 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         return true;
     }
 
-    // Mouse wheel scroll on prompt areas
+    // Mouse wheel: a prompt field captures it (to scroll its own text); anywhere
+    // else over the rail body scrolls the whole rail.
     if (e.type == sf::Event::MouseWheelScrolled) {
         const sf::Vector2f pos{static_cast<float>(e.mouseWheelScroll.x),
                                static_cast<float>(e.mouseWheelScroll.y)};
         const float delta = e.mouseWheelScroll.delta > 0 ? -1.f : 1.f;
-        if (positiveArea.getRect().contains(pos)) { positiveArea.handleScroll(delta); return true; }
-        if (negativeArea.getRect().contains(pos)) { negativeArea.handleScroll(delta); return true; }
+        // Prompt fields only capture the wheel where they are actually visible
+        // (their rects are screen-space and may be scrolled out of the body).
+        const bool inBody = bodyRegion_.contains(pos);
+        // A field with nothing to scroll lets the wheel through to the rail — the
+        // two prompt fields cover most of the rail, which otherwise feels stuck.
+        if (inBody && positiveArea.canScroll() && positiveArea.getRect().contains(pos)) { positiveArea.handleScroll(delta); return true; }
+        if (inBody && negativeArea.canScroll() && negativeArea.getRect().contains(pos)) { negativeArea.handleScroll(delta); return true; }
+        // Anywhere else over the rail (incl. the pinned Generate strip) scrolls it.
+        if (scrollMax_ > 0.f && rect_.contains(pos)) {
+            scrollY_ = std::clamp(scrollY_ - e.mouseWheelScroll.delta * 48.f, 0.f, scrollMax_);
+            // Overlays are anchored to scrolled cards; close them rather than let
+            // them drift over the menu bar / out of the rail.
+            showModelDropdown  = false;
+            showLoraPanel      = false;
+            activeLoraScaleIdx = -1;
+            return true;
+        }
     }
 
     // Mouse click
@@ -670,6 +781,10 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
     }
 
     // Keyboard / text input
+    if (activeLoraScaleIdx >= 0
+        && (static_cast<size_t>(activeLoraScaleIdx) >= loraScaleInputs.size()
+            || static_cast<size_t>(activeLoraScaleIdx) >= loraScales.size()))
+        activeLoraScaleIdx = -1;   // list was repopulated under a focused field
     if (activeLoraScaleIdx >= 0) {
         const size_t idx = static_cast<size_t>(activeLoraScaleIdx);
         if (e.type == sf::Event::KeyPressed) {
@@ -721,6 +836,11 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
                     if (dig || neg) { s.insert(static_cast<size_t>(c), 1, ch); ++c; }
                 }
             }
+            // A seed the user edited by hand is one they want used: lock it.
+            // Clearing the field goes back to "random each run".
+            if (e.key.code == sf::Keyboard::BackSpace || e.key.code == sf::Keyboard::Delete
+                || (e.key.control && e.key.code == sf::Keyboard::V))
+                seedLocked = !s.empty();
             return true;
         }
         if (e.type == sf::Event::TextEntered) {
@@ -730,6 +850,7 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             if ((dig || neg) && seedInput.size() < 20) {
                 seedInput.insert(static_cast<size_t>(seedInputCursor), 1, static_cast<char>(ch));
                 ++seedInputCursor;
+                seedLocked = true;   // typed seed → use it (see KeyPressed above)
             }
             return true;
         }

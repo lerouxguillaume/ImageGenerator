@@ -62,12 +62,20 @@ static uint64_t readVarint(const uint8_t* data, size_t& pos, size_t end) {
     throw std::runtime_error("ONNX parse: truncated varint");
 }
 
+// Bounds-checked end offset of a length-delimited field: a truncated / corrupt
+// .onnx must fail with a clear error, not read past the buffer.
+static size_t checkedEnd(size_t pos, uint64_t len, size_t limit) {
+    if (pos > limit || len > static_cast<uint64_t>(limit - pos))
+        throw std::runtime_error("ONNX parse: length-delimited field exceeds its container");
+    return pos + static_cast<size_t>(len);
+}
+
 static void skipField(const uint8_t* data, size_t& pos, size_t end, int wireType) {
     switch (wireType) {
         case 0: readVarint(data, pos, end); break;
-        case 1: pos += 8; break;
-        case 2: { const uint64_t len = readVarint(data, pos, end); pos += len; break; }
-        case 5: pos += 4; break;
+        case 1: pos = checkedEnd(pos, 8, end); break;
+        case 2: { const uint64_t len = readVarint(data, pos, end); pos = checkedEnd(pos, len, end); break; }
+        case 5: pos = checkedEnd(pos, 4, end); break;
         default: throw std::runtime_error("ONNX parse: unknown wire type " + std::to_string(wireType));
     }
 }
@@ -101,7 +109,7 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
             const int wt = static_cast<int>(tag & 7u);
             if (wt == 2) {
                 const uint64_t blen = readVarint(data, pos, total);
-                const size_t   bend = pos + static_cast<size_t>(blen);
+                const size_t   bend = checkedEnd(pos, blen, total);
                 if (fn == 7) { graphBodyStart = pos; graphBodyEnd = bend; break; }
                 pos = bend;
             } else { skipField(data, pos, total, wt); }
@@ -119,7 +127,7 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
         if (gwt != 2) { skipField(data, pos, graphBodyEnd, gwt); continue; }
 
         const uint64_t blockLen = readVarint(data, pos, graphBodyEnd);
-        const size_t   bodyEnd  = pos + static_cast<size_t>(blockLen);
+        const size_t   bodyEnd  = checkedEnd(pos, blockLen, graphBodyEnd);
 
         if (gfn == 5 || gfn == 6) {
             // ── Parse TensorProto ─────────────────────────────────────────────
@@ -141,19 +149,20 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
                 } else if (tf == 1 && tw == 2) {
                     // packed dims
                     const uint64_t plen = readVarint(data, p, bodyEnd);
-                    const size_t   pend = p + static_cast<size_t>(plen);
+                    const size_t   pend = checkedEnd(p, plen, bodyEnd);
                     while (p < pend)
                         shape.push_back(static_cast<int64_t>(readVarint(data, p, pend)));
                 } else if (tf == 2 && tw == 0) {
                     dtype = static_cast<int32_t>(readVarint(data, p, bodyEnd));
                 } else if (tf == 8 && tw == 2) {
                     const uint64_t nlen = readVarint(data, p, bodyEnd);
-                    name = std::string(reinterpret_cast<const char*>(data + p), nlen);
-                    p += static_cast<size_t>(nlen);
+                    const size_t nend = checkedEnd(p, nlen, bodyEnd);
+                    name = std::string(reinterpret_cast<const char*>(data + p), static_cast<size_t>(nlen));
+                    p = nend;
                 } else if (tf == 13 && tw == 2) {
                     // external_data: StringStringEntryProto {key, value}
                     const uint64_t elen = readVarint(data, p, bodyEnd);
-                    const size_t   eend = p + static_cast<size_t>(elen);
+                    const size_t   eend = checkedEnd(p, elen, bodyEnd);
                     std::string key, val;
                     while (p < eend) {
                         const uint64_t etag = readVarint(data, p, eend);
@@ -161,8 +170,9 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
                         const int ew = static_cast<int>(etag & 7u);
                         if (ew == 2) {
                             const uint64_t slen = readVarint(data, p, eend);
-                            std::string s(reinterpret_cast<const char*>(data + p), slen);
-                            p += static_cast<size_t>(slen);
+                            const size_t send = checkedEnd(p, slen, eend);
+                            std::string s(reinterpret_cast<const char*>(data + p), static_cast<size_t>(slen));
+                            p = send;
                             if (ef == 1) key = std::move(s);
                             else if (ef == 2) val = std::move(s);
                         } else { skipField(data, p, eend, ew); }

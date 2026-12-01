@@ -40,15 +40,22 @@ struct ModelCacheKeyHash {
 };
 
 // ── ModelManager ──────────────────────────────────────────────────────────────
-// Caches every loaded ModelInstance keyed by ModelCacheKey.
-// Multiple distinct configurations can coexist in the cache simultaneously.
+// Caches the most recently loaded ModelInstance keyed by ModelCacheKey.
+//
+// Bounded to ONE resident model: loading a different configuration evicts the
+// previous one first, so GPU memory never holds two models at once. This is
+// deliberate — SD1.5 + SDXL sessions coexisting overflow a 12 GB card into
+// (very slow) Windows shared GPU memory. The cost is a reload when switching
+// back to a previously used model, which is far cheaper than the VRAM spill.
 //
 // On get():
-//   cache hit  → reuse the stored ModelInstance; reset run_opts.
-//   cache miss → call loadModels(), store the result, reset run_opts.
+//   cache hit  → reuse the stored ModelInstance; evict any stragglers; reset run_opts.
+//   cache miss → evict the resident model, call loadModels(), store, reset run_opts.
 //
-// The returned GenerationContext& is valid until the ModelManager is destroyed.
-// It must not be accessed after the ModelManager goes out of scope.
+// The returned GenerationContext& stays valid until the next get() with a
+// DIFFERENT key (which evicts it). Generation is serialised (one thread at a
+// time), so the pipeline always finishes using the reference before the next
+// get() runs. Never cache the reference across generation runs.
 
 class ModelManager {
 public:

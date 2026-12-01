@@ -16,6 +16,7 @@
 #include <fstream>
 #include <future>
 #include <nlohmann/json.hpp>
+#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -216,7 +217,7 @@ static void clearSelectedGalleryImage(ResultPanel& rp) {
 
 // ── Model defaults ────────────────────────────────────────────────────────────
 
-void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view) {
+void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool applyPromptDefaults) {
     auto& sp = view.settingsPanel;
     const ModelDefaults* md = nullptr;
     if (const auto* selected = sp.currentModel()) {
@@ -224,11 +225,16 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view) {
         if (it != config.modelConfigs.end()) md = &it->second;
     }
 
-    sp.positiveArea.setText((md && !md->positivePrompt.empty()) ? md->positivePrompt : std::string{});
-    sp.positiveArea.setActive(true);
+    // Prompt fields are seeded from the model's defaults only on first open.
+    // A model change (or a registry repopulation after an import) must never
+    // discard in-progress prompt/negative text, so leave them untouched here.
+    if (applyPromptDefaults) {
+        sp.positiveArea.setText((md && !md->positivePrompt.empty()) ? md->positivePrompt : std::string{});
+        sp.positiveArea.setActive(true);
 
-    sp.negativeArea.setText((md && !md->negativePrompt.empty()) ? md->negativePrompt : std::string{});
-    sp.negativeArea.setActive(false);
+        sp.negativeArea.setText((md && !md->negativePrompt.empty()) ? md->negativePrompt : std::string{});
+        sp.negativeArea.setActive(false);
+    }
 
     sp.generationParams.numSteps = (md && md->numSteps > 0)
         ? md->numSteps : config.defaultNumSteps;
@@ -312,6 +318,13 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
 
+    // One pipeline at a time. The previous thread is still alive (running, or
+    // winding down after a cancel) until update() joins it; starting another now
+    // would have two pipelines sharing ModelManager — whose one-resident eviction
+    // would free the sessions the first is still using. The Generate button is
+    // drawn disabled in this state (see sp.generateBusy), this is the hard gate.
+    if (generationThread_.joinable()) return;
+
     const std::string modelDir = sp.getSelectedModelDir();
     if (modelDir.empty()) {
         rp.generating = false;
@@ -324,6 +337,14 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
     std::error_code ec;
     std::filesystem::create_directories(config.outputDir, ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+        rp.generating = false;
+        rp.generationFailed.store(true);
+        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
+                              + "' — fix it in Settings.";
+        Logger::error("Generation aborted: output directory not usable: " + config.outputDir);
+        return;
+    }
 
     const std::string filename = "img_" + std::to_string(now) + ".png";
     const std::filesystem::path rawOutPath = std::filesystem::path(config.outputDir) / filename;
@@ -353,10 +374,23 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     const std::string negPrompt = PromptCompiler::compileNegative(dsl);
     const std::string outPath   = rawOutPath.string();
     GenerationParams params = sp.generationParams;
-    if (!sp.seedInput.empty()) {
-        try { params.seed = std::stoll(sp.seedInput); }
-        catch (const std::exception&) { params.seed = -1; }
+
+    // Seed resolution + display. When the lock is on and the field holds a valid
+    // value, reuse it verbatim (reproducible). Otherwise draw a fresh random seed
+    // HERE — not deep in the pipeline — so we can write it back into the field and
+    // the user sees exactly which seed produced this image (and can lock to repeat
+    // it). Resolving to a concrete seed also makes multi-image runs deterministic.
+    int64_t resolvedSeed = -1;
+    if (sp.seedLocked && !sp.seedInput.empty()) {
+        try { resolvedSeed = std::stoll(sp.seedInput); }
+        catch (const std::exception&) { resolvedSeed = -1; }
     }
+    if (resolvedSeed < 0) {
+        resolvedSeed = static_cast<int64_t>(std::random_device{}());
+        sp.seedInput       = std::to_string(resolvedSeed);
+        sp.seedInputCursor = static_cast<int>(sp.seedInput.size());
+    }
+    params.seed = resolvedSeed;
 
     if (selected->capabilities.loraCompatible) {
         for (size_t i = 0; i < sp.availableLoras.size(); ++i) {
@@ -413,8 +447,14 @@ void ImageGeneratorController::startGenerationTask(ImageGeneratorView& view,
     auto* done  = &rp.generationDone;
     auto* idPtr = &rp.generationId;
 
-    // Assigning a new jthread implicitly request_stop() + join()s the previous one,
-    // ensuring only one pipeline runs at a time and no thread is ever abandoned.
+    // Stop + join the previous thread BEFORE constructing the new one. (Plain
+    // move-assignment would start the new thread first and only then stop/join
+    // the old one, letting two pipelines overlap.) launchGeneration() already
+    // refuses to start while a thread is alive, so this is defence in depth.
+    if (generationThread_.joinable()) {
+        generationThread_.request_stop();
+        generationThread_.join();
+    }
     generationThread_ = std::jthread(
         [task = std::move(task), done, idPtr, myId](std::stop_token st) mutable {
             task(std::move(st));
@@ -432,9 +472,8 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
 
     const std::string posCapture  = sp.positiveArea.getText();
     const std::string instruction = llm.instructionArea.getText();
-    const std::string modelDir    = sp.getSelectedModelDir();
-    const std::string modelName   = modelDir.empty()
-        ? std::string{} : std::filesystem::path(modelDir).filename().string();
+    const auto* selectedModel     = sp.currentModel();
+    const std::string modelName   = selectedModel ? selectedModel->id : std::string{};
 
     std::string effectiveInstruction = instruction;
     if (effectiveInstruction.empty()) {
@@ -531,6 +570,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.showSettings)                { view.showSettings = false;          return; }
         if (view.menuBar.showPresetDropdown)  { view.menuBar.showPresetDropdown = false; return; }
         if (view.settingsPanel.showModelDropdown) { view.settingsPanel.showModelDropdown = false; return; }
+        if (view.settingsPanel.showLoraPanel) {
+            view.settingsPanel.showLoraPanel      = false;
+            view.settingsPanel.activeLoraScaleIdx = -1;
+            return;
+        }
+        if (view.settingsPanel.seedInputActive) { view.settingsPanel.seedInputActive = false; return; }
         appScreen = AppScreen::MENU;
         return;
     }
@@ -575,7 +620,17 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         if (!view.menuBar.selectedPresetId.empty()) {
             const auto p = presetManager.getPreset(view.menuBar.selectedPresetId);
-            if (p) applyPresetToSettings(*p, view.settingsPanel);
+            if (p) {
+                applyPresetToSettings(*p, view.settingsPanel);
+                // The preset may have switched model. Sync the tracked index so
+                // update() does not treat it as a user model change and overwrite
+                // the preset's steps/CFG with the model defaults.
+                if (viewInitialized && view.settingsPanel.selectedModelIdx != lastModelIdx) {
+                    lastModelIdx     = view.settingsPanel.selectedModelIdx;
+                    cachedModelType_ = view.settingsPanel.currentModelType();
+                    dslDirty_        = true;
+                }
+            }
             view.menuBar.selectedPresetId.clear();
         }
         if (view.menuBar.saveCurrentRequested) {
@@ -622,6 +677,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         const std::string selectedPath = view.resultPanel.getSelectedImagePath();
         if (!selectedPath.empty() && selectedPath != view.resultPanel.displayedImagePath) {
+            // The user moved on to another image: the last run's failure banner
+            // no longer describes what is on screen.
+            if (!view.resultPanel.generating)
+                view.resultPanel.generationFailed.store(false);
             selectGalleryImage(view, view.resultPanel.selectedIndex);
         }
         // "Edit" on a result attaches it as the input image in-place → img2img.
@@ -654,6 +713,15 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                                      && canonicalSelected.parent_path() == outputDir;
             if (directChild) {
                 std::filesystem::remove(canonicalSelected, ec2);
+                // Deleting the img2img source: leave edit mode rather than keep a
+                // dangling init path (the pipeline would silently run txt2img).
+                auto& initPath = view.settingsPanel.generationParams.initImagePath;
+                if (!initPath.empty()) {
+                    std::error_code ec3;
+                    if (std::filesystem::weakly_canonical(initPath, ec3) == canonicalSelected
+                        || !std::filesystem::exists(initPath, ec3))
+                        initPath.clear();
+                }
                 refreshGallery(view, nextSelection);
             } else {
                 Logger::info("Refusing to delete '" + selected.string()
@@ -698,6 +766,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // Populate the model list from the imported-model registry before applying
     // model-specific defaults, so a valid model is selected on first open.
     if (modelsDirty) {
+        const std::string previousId = sp.currentModel() ? sp.currentModel()->id : std::string{};
         sp.models.clear();
         ImportedModelRegistry reg(importedRegistryPath());
         for (const auto& model : reg.list()) {
@@ -714,15 +783,41 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                          + " pixel_hires=" + (entry.capabilities.pixelHiresCapable ? "yes" : "no"));
             sp.models.push_back(std::move(entry));
         }
-        sp.selectedModelIdx = 0;
-        viewInitialized = false;
-        lastModelIdx = -1;
+        // Keep the current selection when the same model is still present (a
+        // Settings save or a new import must not jump back to the first model
+        // and reset steps/CFG). Only a genuinely different selection re-applies
+        // the model defaults.
+        int keepIdx = -1;
+        if (viewInitialized && !previousId.empty()) {
+            for (int i = 0; i < static_cast<int>(sp.models.size()); ++i)
+                if (sp.models[static_cast<size_t>(i)].id == previousId) { keepIdx = i; break; }
+        }
+        sp.showModelDropdown = false;
+        if (keepIdx >= 0) {
+            sp.selectedModelIdx = keepIdx;
+            lastModelIdx        = keepIdx;
+            cachedModelType_    = sp.currentModelType();
+            dslDirty_           = true;
+        } else {
+            sp.selectedModelIdx = 0;
+            viewInitialized = false;
+            lastModelIdx = -1;
+        }
         modelsDirty = false;
     }
 
     // Apply model defaults on first open or model change
     if (!viewInitialized || sp.selectedModelIdx != lastModelIdx) {
-        applyModelDefaults(view);
+        // Seed the prompt fields from the model defaults once. Typed text always
+        // wins; and the seeding only "counts" once a model actually exists, so on
+        // a first launch with an empty registry the first imported model still
+        // seeds its default prompts.
+        const bool seedPrompts = !promptsInitialized_
+                                 && sp.positiveArea.getText().empty()
+                                 && sp.negativeArea.getText().empty();
+        applyModelDefaults(view, /*applyPromptDefaults=*/seedPrompts);
+        if (sp.currentModel() != nullptr || !seedPrompts)
+            promptsInitialized_ = true;
         lastModelIdx     = sp.selectedModelIdx;
         viewInitialized  = true;
         cachedModelType_ = sp.currentModelType();
@@ -798,6 +893,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                 refreshGallery(view, rp.lastImagePath);
         }
     }
+
+    // Reflect the pipeline state on the Generate button: busy while the thread is
+    // alive; "cancelling" once the user cancelled but the thread is still winding down.
+    sp.generateBusy       = generationThread_.joinable();
+    sp.generateCancelling = sp.generateBusy && !rp.generating;
 
     // Sync preset list in menu bar (cheap — only name/id comparison needed)
     view.menuBar.setPresets(presetManager.getAllPresets(), sp.activePresetId);

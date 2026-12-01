@@ -1,8 +1,14 @@
 #include "PromptParser.hpp"
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <cstdlib>
 
 namespace {
+
+// Upper bound for an explicit (token:weight). Matches the pipeline-side clamp
+// in SdTextEncoder.cpp::parseWeightedPrompt.
+constexpr float kMaxTokenWeight = 2.0f;
 
 std::string trim(const std::string& s) {
     const auto first = s.find_first_not_of(" \t\r\n");
@@ -31,7 +37,10 @@ Token parseToken(const std::string& s) {
         if (colon != std::string::npos) {
             try {
                 const float w = std::stof(inner.substr(colon + 1));
-                return {inner.substr(0, colon), w};
+                // stof accepts "nan"/"inf"/negatives; an unbounded weight is
+                // multiplied straight into the text embeddings (NaN image).
+                if (std::isfinite(w))
+                    return {inner.substr(0, colon), std::clamp(w, 0.0f, kMaxTokenWeight)};
             } catch (...) {}
         }
         return {inner, 1.1f}; // bare (text) → A1111 convention weight

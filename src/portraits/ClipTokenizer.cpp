@@ -116,23 +116,19 @@ std::vector<std::string> ClipTokenizer::bpe(std::vector<std::string> chars) cons
 }
 
 // ── Word encoding ─────────────────────────────────────────────────────────────
+// CLIP convention (NOT GPT-2): there is no leading-space marker. Instead the
+// LAST symbol of every word carries the end-of-word suffix "</w>" before the BPE
+// merges run, and the vocab is keyed on those suffixed forms ("cat</w>").
 
-std::vector<int32_t> ClipTokenizer::encodeWord(const std::string& word, bool leadingSpace) const {
-    // Build the unicode-encoded string for this word
-    std::string encoded;
-    if (leadingSpace)
-        encoded += byteToUnicode_[' '];       // byte 32 → Ġ
-    for (const unsigned char c : word)
-        encoded += byteToUnicode_[c];
+std::vector<int32_t> ClipTokenizer::encodeWord(const std::string& word) const {
+    if (word.empty()) return {};
 
-    // Split the UTF-8 string into individual unicode-character substrings
+    // One symbol per input byte (byte → mapped unicode char, as UTF-8).
     std::vector<std::string> chars;
-    for (size_t i = 0; i < encoded.size(); ) {
-        const unsigned char c = encoded[i];
-        const int len = (c < 0x80) ? 1 : (c < 0xE0) ? 2 : 3;
-        chars.push_back(encoded.substr(i, len));
-        i += len;
-    }
+    chars.reserve(word.size());
+    for (const unsigned char c : word)
+        chars.push_back(byteToUnicode_[c]);
+    chars.back() += "</w>";
 
     // Apply BPE merges, then look up IDs
     std::vector<int32_t> ids;
@@ -150,51 +146,64 @@ std::vector<int64_t> ClipTokenizer::encode(const std::string& text, int maxLen) 
     const int32_t BOS = vocab_.count("<|startoftext|>") ? vocab_.at("<|startoftext|>") : 49406;
     const int32_t EOS = vocab_.count("<|endoftext|>")   ? vocab_.at("<|endoftext|>")   : 49407;
 
-    // Lowercase
+    // Lowercase (ASCII only; bytes >= 0x80 are UTF-8 payload and left untouched)
     std::string lower = text;
-    for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-
-    // Split into pieces: runs of alphanumerics, or individual punctuation/symbols
-    // Each piece tracks whether it was preceded by whitespace.
-    struct Piece { std::string text; bool precededBySpace; };
-    std::vector<Piece> pieces;
-    bool lastWasSpace = false;
-    std::string cur;
-    bool curIsAlnum = false;
-
-    auto flush = [&]() {
-        if (!cur.empty()) {
-            pieces.push_back({cur, lastWasSpace && pieces.empty() ? false : lastWasSpace});
-            cur.clear();
-        }
-    };
-
-    for (size_t i = 0; i < lower.size(); ++i) {
-        const unsigned char c = lower[i];
-        if (std::isspace(c)) {
-            flush();
-            lastWasSpace = true;
-            curIsAlnum   = false;
-        } else if (std::isalnum(c)) {
-            if (!curIsAlnum) { flush(); curIsAlnum = true; }
-            cur += c;
-        } else {
-            // Punctuation: always its own piece
-            flush();
-            curIsAlnum = false;
-            pieces.push_back({std::string(1, c), lastWasSpace});
-            lastWasSpace = false;
-        }
-        if (!std::isspace(c)) lastWasSpace = false;
+    for (char& c : lower) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x80) c = static_cast<char>(std::tolower(u));
     }
-    flush();
+
+    // Split into words, mirroring the reference CLIP pattern
+    //   's|'t|'re|'ve|'m|'ll|'d | [\p{L}]+ | [\p{N}] | [^\s\p{L}\p{N}]+
+    // i.e. runs of letters, SINGLE digits, and runs of other symbols. Any byte
+    // >= 0x80 is treated as a letter (UTF-8 multi-byte letters stay together).
+    auto isSpace  = [](unsigned char c) { return c < 0x80 && std::isspace(c); };
+    auto isLetter = [](unsigned char c) { return c >= 0x80 || std::isalpha(c); };
+    auto isDigit  = [](unsigned char c) { return c < 0x80 && std::isdigit(c); };
+
+    std::vector<std::string> words;
+    const size_t n = lower.size();
+    for (size_t i = 0; i < n; ) {
+        const unsigned char c = static_cast<unsigned char>(lower[i]);
+        if (isSpace(c)) { ++i; continue; }
+
+        if (c == '\'') {
+            // Contractions are single words: 's 't 'm 'd 're 've 'll
+            static const char* const kContractions[] = {"'re", "'ve", "'ll", "'s", "'t", "'m", "'d"};
+            bool matched = false;
+            for (const char* k : kContractions) {
+                const size_t len = std::char_traits<char>::length(k);
+                if (lower.compare(i, len, k) == 0) {
+                    words.emplace_back(k);
+                    i += len;
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched) continue;
+        }
+
+        size_t j = i;
+        if (isLetter(c)) {
+            while (j < n && isLetter(static_cast<unsigned char>(lower[j]))) ++j;
+        } else if (isDigit(c)) {
+            j = i + 1;
+        } else {
+            while (j < n) {
+                const unsigned char d = static_cast<unsigned char>(lower[j]);
+                if (isSpace(d) || isLetter(d) || isDigit(d)) break;
+                ++j;
+            }
+        }
+        words.push_back(lower.substr(i, j - i));
+        i = j;
+    }
 
     // Build token ID sequence
     std::vector<int64_t> ids;
     ids.push_back(BOS);
-    for (size_t pi = 0; pi < pieces.size() && static_cast<int>(ids.size()) < maxLen - 1; ++pi) {
-        const bool space = (pi > 0) && pieces[pi].precededBySpace;
-        for (const int32_t id : encodeWord(pieces[pi].text, space)) {
+    for (size_t wi = 0; wi < words.size() && static_cast<int>(ids.size()) < maxLen - 1; ++wi) {
+        for (const int32_t id : encodeWord(words[wi])) {
             if (static_cast<int>(ids.size()) >= maxLen - 1) break;
             ids.push_back(id);
         }

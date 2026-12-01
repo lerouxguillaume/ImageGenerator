@@ -30,6 +30,12 @@ ImportedModelRegistry::ImportedModelRegistry(std::filesystem::path registryPath)
 
 void ImportedModelRegistry::add(const ImportedModel& model) {
     // Replace existing entry with same id
+    // A fresh import supersedes any unresolved entry with the same id.
+    std::erase_if(unresolved_, [&](const std::string& raw) {
+        const auto j = nlohmann::json::parse(raw, nullptr, false);
+        return j.is_object() && j.contains("id") && j["id"].is_string()
+               && j["id"].get<std::string>() == model.id;
+    });
     for (auto& m : models_) {
         if (m.id == model.id) {
             m = model;
@@ -79,25 +85,41 @@ void ImportedModelRegistry::load() {
     if (!f) return;
     try {
         const auto j = nlohmann::json::parse(f);
-        for (const auto& entry : j.value("models", nlohmann::json::array())) {
-            ImportedModel m;
-            m.id         = entry.value("id",         std::string{});
-            m.name       = entry.value("name",       std::string{});
-            m.arch       = entry.value("arch",       std::string{});
-            m.onnxPath   = entry.value("onnxPath",   std::string{});
-            m.importedAt = entry.value("importedAt", std::string{});
-            if (!m.id.empty()) {
-                if (m.onnxPath.empty() || !std::filesystem::exists(m.onnxPath)) {
+        if (!j.is_object() || !j.contains("models") || !j["models"].is_array()) return;
+        for (const auto& entry : j["models"]) {
+            // Per-entry isolation: one malformed entry (wrong type, hand edit)
+            // must not discard the entries that follow it.
+            try {
+                ImportedModel m;
+                m.id         = entry.value("id",         std::string{});
+                m.name       = entry.value("name",       std::string{});
+                m.arch       = entry.value("arch",       std::string{});
+                m.onnxPath   = entry.value("onnxPath",   std::string{});
+                m.importedAt = entry.value("importedAt", std::string{});
+                if (m.id.empty()) continue;
+                if (exists(m.id)) {
+                    Logger::info("ImportedModelRegistry: ignoring duplicate id '" + m.id + "'");
+                    continue;
+                }
+                std::error_code ec;
+                if (m.onnxPath.empty() || !std::filesystem::exists(m.onnxPath, ec)) {
                     Logger::info("ImportedModelRegistry: skipping missing model '"
                                  + (m.name.empty() ? m.id : m.name)
                                  + "' at " + m.onnxPath.string());
+                    unresolved_.push_back(entry.dump());
                     continue;
                 }
                 m.capabilities = loadCapabilities(m.onnxPath);
                 models_.push_back(std::move(m));
+            } catch (const std::exception& ex) {
+                Logger::error(std::string("ImportedModelRegistry: skipping malformed entry: ") + ex.what());
+                unresolved_.push_back(entry.dump());
             }
         }
-    } catch (...) {}
+    } catch (const std::exception& ex) {
+        Logger::error(std::string("ImportedModelRegistry: cannot parse ")
+                      + registryPath_.string() + ": " + ex.what());
+    }
 }
 
 void ImportedModelRegistry::save() const {
@@ -110,6 +132,10 @@ void ImportedModelRegistry::save() const {
             {"onnxPath",   m.onnxPath.string()},
             {"importedAt", m.importedAt.empty() ? utcNow() : m.importedAt},
         });
+    }
+    for (const auto& raw : unresolved_) {
+        auto j = nlohmann::json::parse(raw, nullptr, false);
+        if (!j.is_discarded()) arr.push_back(std::move(j));
     }
     JsonFileIO::atomicWrite(registryPath_, nlohmann::json{{"models", arr}}, 2);
 }

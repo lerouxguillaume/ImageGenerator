@@ -88,16 +88,31 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
     if (!f || headerLen == 0 || headerLen > 100'000'000u)
         throw std::runtime_error("Invalid safetensors header in: " + path);
 
+    // Everything below comes from an untrusted file: validate lengths/offsets
+    // against the real file size before allocating or copying anything.
+    f.seekg(0, std::ios::end);
+    const uint64_t fileSize = static_cast<uint64_t>(f.tellg());
+    if (headerLen > fileSize - 8u)
+        throw std::runtime_error("Truncated safetensors header in: " + path);
+    f.seekg(8, std::ios::beg);
+
     std::string headerJson(headerLen, '\0');
     f.read(headerJson.data(), static_cast<std::streamsize>(headerLen));
+    if (!f) throw std::runtime_error("Cannot read safetensors header in: " + path);
     const size_t dataOffset = 8u + static_cast<size_t>(headerLen);
+    const uint64_t dataSize = fileSize - dataOffset;
 
     const auto meta = nlohmann::json::parse(headerJson);
+    if (!meta.is_object())
+        throw std::runtime_error("Invalid safetensors header (not an object) in: " + path);
     SafetensorsMap result;
 
     for (const auto& [name, info] : meta.items()) {
         if (name == "__metadata__") continue;
 
+        if (!info.is_object() || !info.contains("dtype") || !info.contains("data_offsets")
+            || !info.contains("shape"))
+            throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
         const std::string dtypeStr = info["dtype"].get<std::string>();
         const bool isF32  = (dtypeStr == "F32");
         const bool isF16  = (dtypeStr == "F16");
@@ -105,17 +120,31 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
         if (!isF32 && !isF16 && !isBF16) continue;  // int types — not in LoRA files
 
         const auto offsets   = info["data_offsets"].get<std::vector<uint64_t>>();
+        if (offsets.size() != 2 || offsets[0] > offsets[1] || offsets[1] > dataSize)
+            throw std::runtime_error("Tensor '" + name + "' has out-of-range data offsets in: " + path);
         const size_t begin   = dataOffset + static_cast<size_t>(offsets[0]);
         const size_t byteLen = static_cast<size_t>(offsets[1] - offsets[0]);
         const size_t elemSz  = isF32 ? 4u : 2u;  // F16 and BF16 are both 2 bytes
         const size_t numElems = byteLen / elemSz;
 
+        SafeTensor t;
+        t.shape = info["shape"].get<std::vector<int64_t>>();
+        // The declared shape must describe exactly the stored bytes; downstream
+        // LoRA math indexes the data by shape without re-checking.
+        uint64_t shapeElems = 1;
+        for (const int64_t d : t.shape) {
+            if (d < 0 || (d != 0 && shapeElems > (uint64_t{1} << 40) / static_cast<uint64_t>(d)))
+                throw std::runtime_error("Tensor '" + name + "' has an invalid shape in: " + path);
+            shapeElems *= static_cast<uint64_t>(d);
+        }
+        if (byteLen % elemSz != 0 || shapeElems != numElems)
+            throw std::runtime_error("Tensor '" + name + "' shape does not match its data size in: " + path);
+
         std::vector<uint8_t> raw(byteLen);
         f.seekg(static_cast<std::streamoff>(begin));
         f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(byteLen));
+        if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
 
-        SafeTensor t;
-        t.shape = info["shape"].get<std::vector<int64_t>>();
         t.data.resize(numElems);
 
         if (isF32) {

@@ -216,3 +216,28 @@ if(WIN32)
     endforeach()
 endif()
 
+
+# ── Domain tests (headless: no SFML window, no ONNX model) ────────────────────
+# Run with:  ctest --test-dir build --output-on-failure
+# Sources are listed explicitly — only code with no SFML / ONNX Runtime dependency.
+option(BUILD_TESTS "Build the headless domain-logic tests" ON)
+if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    enable_testing()
+    add_executable(domain_tests
+        tests/domain_tests.cpp
+        src/portraits/ClipTokenizer.cpp
+        src/portraits/sd/SdScheduler.cpp
+        src/prompt/PromptParser.cpp
+        src/prompt/PromptCompiler.cpp
+        src/prompt/PromptMerge.cpp
+        src/import/ImportedModelRegistry.cpp
+        src/managers/Logger.cpp
+    )
+    target_include_directories(domain_tests PRIVATE src)
+    target_link_libraries(domain_tests nlohmann_json::nlohmann_json)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME domain_tests
+             COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models")
+endif()

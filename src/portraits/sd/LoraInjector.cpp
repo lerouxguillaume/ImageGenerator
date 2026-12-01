@@ -147,11 +147,25 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras) {
             if (meta->dtype != 1 && meta->dtype != 10) continue;  // unsupported dtype
 
             // ── 2. Validate LoRA tensor shapes ────────────────────────────────
+            // Untrusted file: never index shape[0] of an empty shape.
+            if (layer.down->shape.empty() || layer.up->shape.empty()
+                || layer.down->shape[0] <= 0 || layer.up->shape[0] <= 0) {
+                Logger::info("  LoraInjector: malformed up/down shape for '" + loraBase + "' — skipping");
+                continue;
+            }
             const int64_t rank    = layer.down->shape[0];
             int64_t       in_feat = 1;
             for (size_t d = 1; d < layer.down->shape.size(); ++d)
                 in_feat *= layer.down->shape[d];
             const int64_t out_feat = layer.up->shape[0];
+
+            // up must hold out×rank and down rank×in elements, or the delta
+            // matmul below would read past the end of the buffers.
+            if (static_cast<int64_t>(layer.up->data.size())   != out_feat * rank
+             || static_cast<int64_t>(layer.down->data.size()) != rank * in_feat) {
+                Logger::info("  LoraInjector: up/down rank mismatch for '" + loraBase + "' — skipping");
+                continue;
+            }
 
             int64_t baseElems = 1;
             for (auto d : meta->shape) baseElems *= d;

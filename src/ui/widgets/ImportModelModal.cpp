@@ -413,6 +413,11 @@ bool ImportModelModal::handleEvent(const sf::Event& e, sf::RenderWindow& win) {
         return true;
     }
 
+    // Only mouse-button events carry e.mouseButton; reading it for any other
+    // event type is a wrong-union-member read whose garbage result used to make
+    // the caller swallow unrelated events (e.g. the window Close request).
+    if (e.type != sf::Event::MouseButtonPressed && e.type != sf::Event::MouseButtonReleased)
+        return false;
     if (e.type != sf::Event::MouseButtonPressed
             || e.mouseButton.button != sf::Mouse::Left)
         return modalRect_.contains(

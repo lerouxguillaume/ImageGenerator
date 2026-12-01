@@ -79,6 +79,9 @@ public:
     std::string seedInput;
     int  seedInputCursor = 0;
     bool seedInputActive = false;
+    // Locked → reuse seedInput every run. Unlocked → a fresh random seed each run,
+    // written back into seedInput so the field always shows the seed just used.
+    bool seedLocked      = false;
 
     // ── DSL display (set by controller each update) ───────────────────────────
     Prompt      currentDsl;       // parsed DSL — drives token chip display
@@ -88,6 +91,11 @@ public:
     // The Generate / Edit Image button lives at the bottom of this rail; the
     // controller checks generateRequested after handleEvent (mirrors ResultPanel).
     bool generateRequested = false;
+    // Set by the controller every frame: a generation thread is alive (running,
+    // or still winding down after a cancel). The button is drawn disabled and
+    // clicks on it are ignored — only one pipeline may run at a time.
+    bool generateBusy       = false;
+    bool generateCancelling = false;
 
     // ── Interface ─────────────────────────────────────────────────────────────
     void setRect(const sf::FloatRect& rect);
@@ -124,7 +132,18 @@ private:
     sf::FloatRect btnStrengthMedium_;
     sf::FloatRect btnStrengthStrong_;
     sf::FloatRect seedField_;
+    sf::FloatRect btnSeedLock_;   // lock toggle row (reuse seed vs random each run)
     sf::FloatRect btnGenerate_;   // primary action, pinned to the rail bottom
+
+    // Vertical scroll of the rail body (everything above the pinned Generate
+    // button). scrollY_ is the current offset; scrollMax_ and bodyRegion_ are
+    // recomputed each render and read by the wheel handler. When content fits,
+    // scrollMax_ is 0 and the rail behaves exactly as before.
+    float         scrollY_   = 0.f;
+    float         scrollMax_ = 0.f;
+    sf::FloatRect bodyRegion_;   // scrollable viewport (rail minus pinned button)
+    sf::FloatRect loraPanelRect_;    // open LoRA overlay bounds (empty when closed)
+    sf::FloatRect modelListRect_;    // open model dropdown list bounds (empty when closed)
 
     // Slider drag state
     DraggingSlider draggingSlider_ = DraggingSlider::None;

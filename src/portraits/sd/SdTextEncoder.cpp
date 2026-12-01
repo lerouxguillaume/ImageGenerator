@@ -2,6 +2,9 @@
 #include "SdUtils.hpp"
 #include "../../managers/Logger.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace sd {
 
 // Helper: copy ORT output tensor (fp16 or fp32) into a float32 vector.
@@ -74,15 +77,21 @@ static std::vector<WeightedSegment> parseWeightedPrompt(const std::string& promp
             ++j;
         }
 
-        std::string inner = prompt.substr(i + 1, j - i - 2);
+        // depth > 0 here means the '(' was never closed: there is no ')' to drop,
+        // so take everything to the end instead of eating the last character.
+        const bool closed = (depth == 0);
+        std::string inner = prompt.substr(i + 1, closed ? j - i - 2 : j - i - 1);
         float weight = 1.1f;
 
         auto colon = inner.rfind(':');
         if (colon != std::string::npos) {
             try {
                 float w = std::stof(inner.substr(colon + 1));
-                weight  = w;
-                inner   = inner.substr(0, colon);
+                // Reject nan/inf and bound the weight: it scales the embeddings.
+                if (std::isfinite(w)) {
+                    weight = std::clamp(w, 0.0f, 2.0f);
+                    inner  = inner.substr(0, colon);
+                }
             } catch (...) {}
         }
         segs.push_back({inner, weight});

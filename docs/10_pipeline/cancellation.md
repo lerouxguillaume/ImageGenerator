@@ -28,8 +28,22 @@ A `std::stop_callback` registered at the top of `runPipeline` calls `ctx.run_opt
 # Thread ownership and serialisation
 
 `ImageGeneratorController` holds a single `std::jthread generationThread_`.  
-Assigning a new `jthread` to it **automatically** calls `request_stop()` + `join()` on the
-previous one before the new thread starts. This guarantees:
+Only one pipeline may ever be alive, and this is enforced explicitly — it is **not**
+a property of `jthread` move-assignment (which constructs and *starts* the new thread
+first, and only then stops/joins the old one, letting two pipelines overlap):
+
+- `launchGeneration()` returns immediately while `generationThread_.joinable()`
+  (a run is active, or still winding down after a cancel). `update()` joins the
+  thread once `generationDone` is set, which re-enables Generate.
+- `SettingsPanel::generateBusy` / `generateCancelling` (set by the controller each
+  frame) draw the Generate button disabled as `Generating...` / `Cancelling...`,
+  and clicks on it are ignored.
+- `startGenerationTask()` still does an explicit `request_stop()` + `join()` before
+  constructing a new thread, as defence in depth.
+
+Why it matters: `ModelManager` keeps one resident model, so a second pipeline with a
+different model/LoRA key would evict (destroy) the sessions the first is still
+running on. This guarantees:
 
 - Only one pipeline runs at a time
 - No thread is ever abandoned (old detach() bug eliminated)

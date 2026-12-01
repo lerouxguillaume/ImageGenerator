@@ -43,7 +43,9 @@ void ModelImporter::start(const std::filesystem::path& path,
     if (isRunning()) return;
 
     cancelRequested_ = false;
-    state_           = State::Idle;
+    // Mark the run as active BEFORE the thread exists, so isRunning() is true
+    // from this point and reset()/close cannot race the thread's first line.
+    state_           = State::Analyzing;
     startNs_.store(nowNs());
     endNs_.store(0);
     ended_.store(false);
@@ -58,7 +60,21 @@ void ModelImporter::start(const std::filesystem::path& path,
         verifyChecks_.clear();
     }
 
-    thread_ = std::thread(&ModelImporter::runThread, this, path, archOverride);
+    // An exception escaping a std::thread calls std::terminate. Filesystem calls
+    // in the import (create_directories on a read-only / full / flaky share, ...)
+    // can throw, so contain everything here and report it as a failed import.
+    thread_ = std::thread([this, path, archOverride] {
+        try {
+            runThread(path, archOverride);
+        } catch (const std::exception& e) {
+            appendLog(std::string("Import failed: ") + e.what());
+            setStatus(std::string("Import failed: ") + e.what());
+            state_ = State::Failed;
+        } catch (...) {
+            setStatus("Import failed: unknown error");
+            state_ = State::Failed;
+        }
+    });
 }
 
 void ModelImporter::cancel() {

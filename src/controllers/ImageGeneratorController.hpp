@@ -34,7 +34,10 @@ private:
     void saveSettings(ImageGeneratorView& view);
 
     // ── Model defaults ────────────────────────────────────────────────────────
-    void applyModelDefaults(ImageGeneratorView& view);
+    // applyPromptDefaults=true seeds the prompt fields from the model's defaults
+    // (first open only); false preserves whatever the user has typed (every
+    // subsequent model change / registry repopulation).
+    void applyModelDefaults(ImageGeneratorView& view, bool applyPromptDefaults);
 
     // ── LLM async load ────────────────────────────────────────────────────────
     void startLlmLoad(const std::string& modelDir);
@@ -56,6 +59,7 @@ private:
     bool                             lorasDirty      = true;
     std::filesystem::file_time_type  lastRegistryMtime_ = {};
     bool                             viewInitialized = false;
+    bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
     int                              lastModelIdx     = -1;
     ModelType                        cachedModelType_ = ModelType::SDXL;
     std::string                      lastPositiveText_;

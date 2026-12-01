@@ -26,6 +26,9 @@ public:
     bool handleEvent(const sf::Event& e);
     // delta > 0 → scroll down, delta < 0 → scroll up (by |delta| lines).
     void handleScroll(float delta);
+    // True when the wrapped text has more lines than the field shows, i.e. the
+    // wheel has something to scroll here (else the host can scroll its panel).
+    bool canScroll() const;
     // Sets the field active when pos is inside the rect; no-op otherwise.
     void handleClick(sf::Vector2f pos);
 

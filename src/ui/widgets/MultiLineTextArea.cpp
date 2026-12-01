@@ -252,6 +252,9 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
                     if (allSelected_) { text_.clear(); cursor_ = 0; allSelected_ = false; }
                     const std::string clip = sf::Clipboard::getString().toAnsiString();
                     for (char c : clip) {
+                        // Line breaks / tabs separate words — keep them as a space
+                        // instead of gluing "cat\ndog" into "catdog".
+                        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
                         if (static_cast<unsigned char>(c) >= 32
                             && static_cast<int>(text_.size()) < charLimit_) {
                             text_.insert(static_cast<size_t>(cursor_), 1, c);
@@ -267,7 +270,9 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
 
     if (e.type == sf::Event::TextEntered) {
         const auto ch = e.text.unicode;
-        if (ch >= 32 && ch < 127 && static_cast<int>(text_.size()) < charLimit_) {
+        // Select-all + type replaces the text, so it must work on a full field too.
+        if (ch >= 32 && ch < 127
+            && (allSelected_ || static_cast<int>(text_.size()) < charLimit_)) {
             if (allSelected_) { text_.clear(); cursor_ = 0; allSelected_ = false; }
             text_.insert(static_cast<size_t>(cursor_), 1, static_cast<char>(ch));
             ++cursor_;
@@ -281,6 +286,10 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
 void MultiLineTextArea::handleScroll(float delta) {
     const int lines = static_cast<int>(delta > 0 ? 1 : -1);
     scrollLine_ = std::max(0, scrollLine_ + lines);
+}
+
+bool MultiLineTextArea::canScroll() const {
+    return static_cast<int>(lines_.size()) > visibleLineCapacity(rect_, visibleLines_);
 }
 
 void MultiLineTextArea::handleClick(sf::Vector2f pos) {

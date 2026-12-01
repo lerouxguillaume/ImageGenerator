@@ -1,4 +1,5 @@
 #include "SdScheduler.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace sd {
@@ -27,9 +28,13 @@ std::vector<float> buildKarrasSchedule(const std::vector<float>& alphas_cumprod,
     float inv_rho_max   = std::pow(sigma_max, 1.0f / rho);
     float inv_rho_min   = std::pow(sigma_min, 1.0f / rho);
 
+    // num_steps < 1 would index sigmas[-1] in callers; num_steps == 1 would
+    // divide 0/0 below (NaN sigma). Treat both as a single step at sigma_max.
+    num_steps = std::max(num_steps, 1);
     std::vector<float> sigmas(num_steps + 1);
     for (int s = 0; s < num_steps; ++s) {
-        float ramp  = static_cast<float>(s) / static_cast<float>(num_steps - 1);
+        float ramp  = num_steps > 1
+            ? static_cast<float>(s) / static_cast<float>(num_steps - 1) : 0.0f;
         sigmas[s]   = std::pow(inv_rho_max + ramp * (inv_rho_min - inv_rho_max), rho);
     }
     sigmas[num_steps] = 0.0f;

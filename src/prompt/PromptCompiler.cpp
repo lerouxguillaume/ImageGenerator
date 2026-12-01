@@ -1,5 +1,6 @@
 #include "PromptCompiler.hpp"
 #include <cstdio>
+#include <string>
 
 namespace {
 
@@ -12,9 +13,11 @@ void append(std::string& out, const std::string& part) {
 std::string formatToken(const Token& t) {
     if (std::abs(t.weight - 1.0f) < 0.001f)
         return t.value;
-    char buf[512];
-    std::snprintf(buf, sizeof(buf), "(%s:%.2f)", t.value.c_str(), t.weight);
-    return buf;
+    // Format only the number in a fixed buffer; the token text is unbounded
+    // (a fixed "(%s:%.2f)" buffer used to truncate long tokens and drop the ")").
+    char num[32];
+    std::snprintf(num, sizeof(num), "%.2f", t.weight);
+    return "(" + t.value + ":" + num + ")";
 }
 
 } // namespace

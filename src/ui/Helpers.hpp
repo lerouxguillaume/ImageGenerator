@@ -19,6 +19,10 @@ namespace Helpers {
                    sf::Color color, float cx, float y, unsigned size = 14, bool bold = false);
     void drawTextR(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                    sf::Color color, float rx, float y, unsigned size = 14);
+    // Returns `str` shortened with a trailing "..." so it renders within maxW
+    // pixels at `size` (unchanged when it already fits). UTF-8 safe.
+    std::string fitText(sf::Font& font, const std::string& str, float maxW,
+                        unsigned size = 14, bool bold = false);
     float drawWrapped(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                       sf::Color color, float x, float y, float maxW, unsigned size = 12);
 }

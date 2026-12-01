@@ -124,11 +124,21 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                    in_names.data(), gpu_inputs.data(), gpu_inputs.size(), out_names, 1);
         return decodeOutput(output);
     } catch (const Ort::Exception& e) {
-        ctx.dmlFailed = true;
-        if (!ctx.cpuFallbackAvailable) {
-            Logger::info(std::string("GPU unet failed (no CPU fallback): ") + e.what());
+        // Only latch the "GPU is unusable" flag when it can actually route
+        // somewhere and the failure is a real GPU failure:
+        //  - a user cancel surfaces here too (SetTerminate aborts Run() with an
+        //    exception) and says nothing about the GPU;
+        //  - without a CPU fallback session the latch would only poison every
+        //    later generation on this cached model ("GPU UNet failed and no CPU
+        //    fallback session is loaded") after one cancel or one transient OOM.
+        const std::string what = e.what();
+        const bool terminated = what.find("terminate") != std::string::npos;
+        if (terminated || !ctx.cpuFallbackAvailable) {
+            Logger::info(std::string(terminated ? "GPU unet run terminated: "
+                                                : "GPU unet failed (no CPU fallback): ") + what);
             throw;
         }
+        ctx.dmlFailed = true;
         Logger::info(std::string("GPU unet failed, switching to CPU for remaining steps: ") + e.what());
         return runOnCpu();
     }

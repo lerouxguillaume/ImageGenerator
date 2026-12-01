@@ -54,6 +54,21 @@ safe habit is still to re-run:
 cmake -B build
 ```
 
+## Tests
+
+`domain_tests` (`tests/domain_tests.cpp`, option `BUILD_TESTS`, ON by default, skipped
+when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
+compiles an explicit list of dependency-free sources and covers the CLIP tokenizer
+(against reference token ids), prompt parse / compile / merge, the Karras schedule edge
+cases, the safetensors loader on malformed input, and the imported-model registry.
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+Pipeline output itself is covered by the golden harness (`docs/90_debug/golden_harness.md`),
+which needs a real model.
+
 ## Post-build copy steps
 
 The build copies runtime assets next to the binary via POST_BUILD commands:

@@ -20,7 +20,9 @@ static std::string browseForFile(const std::string& startDir) {
     ofn.lpstrFile    = buf;
     ofn.nMaxFile     = MAX_PATH;
     ofn.lpstrTitle   = "Select safetensors model";
-    ofn.Flags        = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    // OFN_NOCHANGEDIR: the dialog must not change the process working directory —
+    // config.json / presets.json / outputDir are resolved relative to it.
+    ofn.Flags        = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (!startDir.empty()) ofn.lpstrInitialDir = startDir.c_str();
     std::string result;
     if (GetOpenFileNameA(&ofn)) result = buf;
@@ -142,6 +144,7 @@ void MenuController::handleModalActions() {
     if (modal_.importRequested) {
         modal_.importRequested = false;
         importer_.reset();
+        registeredThisRun_ = false;
         importer_.start(modal_.filePath, modal_.archArg());
         return;
     }
@@ -153,17 +156,27 @@ void MenuController::handleModalActions() {
     }
 
     // Register on completion (once)
-    if (importer_.getState() == ModelImporter::State::Done) {
+    if (importer_.getState() == ModelImporter::State::Done && !registeredThisRun_) {
+        registeredThisRun_ = true;
         const std::string id = importer_.getModelId();
-        if (!id.empty() && !registry_.exists(id)) {
+        if (!id.empty()) {
+            // Always (re)write the entry: add() replaces by id, so a re-import
+            // refreshes arch/path and bumps the registry mtime, which is what
+            // makes the generator screen reload the model's capabilities.
             const SafetensorsInfo info = importer_.getInspectionResult();
             ImportedModel m;
             m.id       = id;
             m.name     = id;
             m.arch     = info.archArg();
             m.onnxPath = importer_.getOutputDir();
-            registry_.add(m);
-            Logger::info("Registered imported model: " + id);
+            try {
+                registry_.add(m);
+                Logger::info("Registered imported model: " + id);
+            } catch (const std::exception& ex) {
+                // Runs on the UI thread from the render path — never let a
+                // registry write failure take the app down after a long export.
+                Logger::error("Failed to register imported model '" + id + "': " + ex.what());
+            }
         }
     }
 }

@@ -24,6 +24,24 @@ Includes:
 
 ---
 
+# Residency (bounded to one model)
+
+The cache keeps only the **most recently used** `ModelInstance` resident:
+
+- cache miss → evict the previous model **before** loading the new one, so peak
+  GPU memory never holds two models at once
+- cache hit → drop any other resident entry, keep the requested one
+
+Rationale: sessions are not free — a full SD1.5 or SDXL model is text_encoder +
+unet + vae_decoder (+ vae_encoder) of ORT sessions on the GPU. Letting the cache
+grow unbounded across model switches overflows a 12 GB card; Windows then pages
+the resident sessions into shared GPU memory and **every** step (even after
+switching back) crawls (~4 s vs ~85 ms observed). The cost of the bound is a
+reload (~10–15 s) when returning to a previously used model — far cheaper than
+the VRAM spill. Note a LoRA change is a distinct key, so toggling LoRA reloads.
+
+---
+
 # Design goal
 
 Avoid:
