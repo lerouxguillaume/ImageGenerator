@@ -79,6 +79,9 @@ public:
     std::string seedInput;
     int  seedInputCursor = 0;
     bool seedInputActive = false;
+    // Ctrl+A in the seed field: the whole seed is selected, so the next edit
+    // (type / paste / Backspace / Delete) replaces it. Any cursor move drops it.
+    bool seedAllSelected = false;
     // Locked → reuse seedInput every run. Unlocked → a fresh random seed each run,
     // written back into seedInput so the field always shows the seed just used.
     bool seedLocked      = false;
@@ -142,6 +145,14 @@ private:
     float         scrollY_   = 0.f;
     float         scrollMax_ = 0.f;
     sf::FloatRect bodyRegion_;   // scrollable viewport (rail minus pinned button)
+    // Scrollbar: the thumb is drawn thin, but the whole right gutter of the body
+    // (scrollTrackHit_, outside the cards) grabs it. Both rects are empty when
+    // the content fits. scrollGrabDy_ = cursor y minus thumb top while dragging.
+    sf::FloatRect scrollThumb_;
+    sf::FloatRect scrollTrackHit_;
+    bool          draggingScrollbar_ = false;
+    float         scrollGrabDy_      = 0.f;
+    void          dragScrollbarTo(float mouseY);
     sf::FloatRect loraPanelRect_;    // open LoRA overlay bounds (empty when closed)
     sf::FloatRect modelListRect_;    // open model dropdown list bounds (empty when closed)
 
@@ -155,7 +166,7 @@ private:
     void drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
                              const sf::FloatRect& field,
                              const std::string& text,
-                             int cursor, bool active);
+                             int cursor, bool active, bool allSelected = false);
 
     // Returns true if a click at pos was handled internally.
     bool handleClick(sf::Vector2f pos);

@@ -52,7 +52,7 @@ void SettingsPanel::drawSlider(sf::RenderWindow& win, sf::Font& font,
 void SettingsPanel::drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
                                         const sf::FloatRect& field,
                                         const std::string& text,
-                                        int cursor, bool active) {
+                                        int cursor, bool active, bool allSelected) {
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
     const auto& metrics = theme.metrics();
@@ -76,6 +76,11 @@ void SettingsPanel::drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
     textObj.setFillColor(theme.colors().text);
     textObj.setString(text);
     textObj.setPosition(field.left + padX - scrollX, textY);
+    if (active && allSelected && !text.empty()) {
+        const float selW = std::min(textObj.getLocalBounds().width + 2.f, maxW);
+        drawRect(win, {field.left + padX - 1.f, textY - 1.f, selW, static_cast<float>(fontSize) + 5.f},
+                 colors.blue, sf::Color::Transparent, 0.f);
+    }
     win.draw(textObj);
 
     if (active) {
@@ -228,7 +233,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
         }
 
-        const float chipsBlockH = (chipRows > 0) ? (6.f + static_cast<float>(chipRows) * chipStep) : 6.f;
+        // +6: breathing room between the last chip row and the "Negative" label.
+        const float chipsBlockH = (chipRows > 0) ? (6.f + static_cast<float>(chipRows) * chipStep + 6.f) : 6.f;
         const bool  hasCompiled = !compiledPreview.empty();
         const float contentH = 16.f + fieldH + chipsBlockH + 16.f + fieldH_sm + (hasCompiled ? 18.f : 0.f);
         const float cardH    = 32.f + contentH + 10.f;
@@ -257,7 +263,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 drawText(win, font, chip.label, chip.text, cx + chipPadX, cy + 4.f, 11);
                 cx += cw + chipGap;
             }
-            iy += static_cast<float>(chipRows) * chipStep;
+            iy += static_cast<float>(chipRows) * chipStep + 6.f;
         } else {
             iy += 6.f;
         }
@@ -428,7 +434,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float inner = drawCard(top, cardH, "SEED");
 
         seedField_ = {cinX, inner, cinW, 30.f};
-        drawSingleLineField(win, font, seedField_, seedInput, seedInputCursor, seedInputActive);
+        drawSingleLineField(win, font, seedField_, seedInput, seedInputCursor, seedInputActive, seedAllSelected);
         if (seedInput.empty() && !seedInputActive)
             drawText(win, font, "auto \xe2\x80\x94 random each run", colors.muted, cinX + 8.f, inner + 8.f, 12);
 
@@ -460,13 +466,21 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                    generateBusy ? colors.muted : colors.goldLt, false, 14, font);
     }
 
-    // Scrollbar hint on the right edge of the body when content overflows.
+    // Scrollbar on the right edge of the body when content overflows. The thumb
+    // is thin, but the whole gutter right of the cards grabs it (see handleClick).
+    scrollThumb_    = {};
+    scrollTrackHit_ = {};
     if (scrollMax_ > 0.f) {
         const float trackH = bodyRegion_.height;
         const float thumbH = std::max(24.f, trackH * (trackH / (trackH + scrollMax_)));
         const float t      = scrollY_ / scrollMax_;
         const float sy     = bodyRegion_.top + t * (trackH - thumbH);
-        drawRect(win, {x + pw - 5.f, sy, 3.f, thumbH}, colors.border, sf::Color::Transparent, 0.f);
+        scrollThumb_    = {x + pw - 6.f, sy, 4.f, thumbH};
+        scrollTrackHit_ = {x + pw - pad, bodyRegion_.top, pad, trackH};
+        drawRect(win, scrollThumb_, draggingScrollbar_ ? colors.borderHi : colors.border,
+                 sf::Color::Transparent, 0.f);
+    } else {
+        draggingScrollbar_ = false;
     }
 
     // ── Model dropdown list (overlay, drawn last so it renders on top) ────────
@@ -625,6 +639,16 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
 
+    // Scrollbar gutter: grab the thumb, or jump it under the cursor and grab it.
+    if (scrollMax_ > 0.f && scrollTrackHit_.contains(pos)) {
+        draggingScrollbar_ = true;
+        scrollGrabDy_ = scrollThumb_.contains({scrollThumb_.left, pos.y})
+                      ? pos.y - scrollThumb_.top
+                      : scrollThumb_.height / 2.f;
+        dragScrollbarTo(pos.y);
+        return true;
+    }
+
     // Everything below lives in the scrollable body. Cards scrolled out of the
     // visible body (under the pinned Generate strip) keep their screen-space hit
     // rects, so reject clicks that are not actually inside the body viewport.
@@ -700,6 +724,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     }
     if (seedField_.contains(pos)) {
         seedInputActive = true;
+        seedAllSelected = false;
         positiveArea.setActive(false);
         negativeArea.setActive(false);
         return true;
@@ -708,11 +733,29 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     return false;
 }
 
+void SettingsPanel::dragScrollbarTo(float mouseY) {
+    const float travel = bodyRegion_.height - scrollThumb_.height;
+    if (scrollMax_ <= 0.f || travel <= 0.f) return;
+    const float t = std::clamp((mouseY - scrollGrabDy_ - bodyRegion_.top) / travel, 0.f, 1.f);
+    scrollY_ = t * scrollMax_;
+    // Same as the wheel: overlays are anchored to scrolled cards, close them.
+    showModelDropdown  = false;
+    showLoraPanel      = false;
+    activeLoraScaleIdx = -1;
+}
+
 bool SettingsPanel::handleEvent(const sf::Event& e) {
-    // Mouse button released — stop slider drag
+    // Mouse button released — stop slider / scrollbar drag
     if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left) {
-        draggingSlider_ = DraggingSlider::None;
+        draggingSlider_    = DraggingSlider::None;
+        draggingScrollbar_ = false;
         // don't consume — other panels may need release too
+    }
+
+    // Mouse moved — follow a scrollbar drag (even when the cursor leaves the rail)
+    if (e.type == sf::Event::MouseMoved && draggingScrollbar_) {
+        dragScrollbarTo(static_cast<float>(e.mouseMove.y));
+        return true;
     }
 
     // Mouse moved — update dragged slider
@@ -776,7 +819,16 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
     if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left) {
         const sf::Vector2f pos{static_cast<float>(e.mouseButton.x),
                                static_cast<float>(e.mouseButton.y)};
-        if (!rect_.contains(pos)) return false;
+        const bool onOverlay = (showLoraPanel && loraPanelRect_.contains(pos))
+                            || (showModelDropdown && modelListRect_.contains(pos));
+        if (!rect_.contains(pos) && !onOverlay) {
+            // A click elsewhere in the window (image viewer, gallery) dismisses the
+            // open overlays like a click on the rail does; it is not consumed.
+            showModelDropdown  = false;
+            showLoraPanel      = false;
+            activeLoraScaleIdx = -1;
+            return false;
+        }
         return handleClick(pos);
     }
 
@@ -817,6 +869,26 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         auto& s = seedInput;
         auto& c = seedInputCursor;
         if (e.type == sf::Event::KeyPressed) {
+            const bool isPaste  = e.key.control && e.key.code == sf::Keyboard::V;
+            const bool isErase  = e.key.code == sf::Keyboard::BackSpace || e.key.code == sf::Keyboard::Delete;
+            if (e.key.control && e.key.code == sf::Keyboard::A) {
+                seedAllSelected = !s.empty();
+                c = static_cast<int>(s.size());
+                return true;
+            }
+            if (seedAllSelected && (isPaste || isErase)) {
+                // Replace the selection: drop the old seed before the edit below
+                // (Backspace / Delete then find nothing left to erase).
+                s.clear(); c = 0;
+            }
+            // Cursor keys and the edits above end the selection. Character keys
+            // must not: their KeyPressed arrives before the TextEntered that
+            // replaces the selection.
+            if (isPaste || isErase
+                || e.key.code == sf::Keyboard::Left || e.key.code == sf::Keyboard::Right
+                || e.key.code == sf::Keyboard::Home || e.key.code == sf::Keyboard::End
+                || e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab)
+                seedAllSelected = false;
             if (e.key.code == sf::Keyboard::Left  && c > 0) { --c; }
             else if (e.key.code == sf::Keyboard::Right && c < static_cast<int>(s.size())) { ++c; }
             else if (e.key.code == sf::Keyboard::Home) { c = 0; }
@@ -847,7 +919,11 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             const auto ch   = e.text.unicode;
             const bool dig  = (ch >= '0' && ch <= '9');
             const bool neg  = (ch == '-' && seedInputCursor == 0 && seedInput.empty());
-            if ((dig || neg) && seedInput.size() < 20) {
+            if (seedAllSelected && (dig || ch == '-')) {
+                seedInput.clear(); seedInputCursor = 0; seedAllSelected = false;
+            }
+            const bool neg2 = (ch == '-' && seedInputCursor == 0 && seedInput.empty());
+            if ((dig || neg || neg2) && seedInput.size() < 20) {
                 seedInput.insert(static_cast<size_t>(seedInputCursor), 1, static_cast<char>(ch));
                 ++seedInputCursor;
                 seedLocked = true;   // typed seed → use it (see KeyPressed above)

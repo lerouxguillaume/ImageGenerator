@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 #include <SFML/Graphics/Font.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -23,6 +24,10 @@ namespace Helpers {
     // pixels at `size` (unchanged when it already fits). UTF-8 safe.
     std::string fitText(sf::Font& font, const std::string& str, float maxW,
                         unsigned size = 14, bool bold = false);
+    // Word-wraps `str` to maxW pixels at `size`, at most maxLines lines. Text that
+    // does not fit is cut on the last line with a trailing "..." (see fitText).
+    std::vector<std::string> wrapLines(sf::Font& font, const std::string& str, float maxW,
+                                       unsigned size = 12, size_t maxLines = 4);
     float drawWrapped(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                       sf::Color color, float x, float y, float maxW, unsigned size = 12);
 }

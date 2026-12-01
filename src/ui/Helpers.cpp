@@ -96,6 +96,54 @@ void drawTextR(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     rt.draw(t);
 }
 
+std::vector<std::string> wrapLines(sf::Font& font, const std::string& str, float maxW,
+                                   unsigned size, size_t maxLines) {
+    std::vector<std::string> lines;
+    if (maxLines == 0 || maxW <= 0.f) return lines;
+    sf::Text t;
+    t.setFont(font); t.setCharacterSize(size);
+    auto fits = [&](const std::string& s) {
+        t.setString(toSfString(s));
+        return t.getLocalBounds().width <= maxW;
+    };
+    // Split into words; a word wider than the box on its own (a file path, say)
+    // is broken into box-wide pieces at UTF-8 code point boundaries.
+    std::vector<std::string> words;
+    {
+        std::istringstream ss(str);
+        std::string word;
+        while (ss >> word) {
+            while (!fits(word)) {
+                size_t cut = 0, next = 0;
+                while (next < word.size()) {
+                    size_t n = next + 1;
+                    while (n < word.size() && (static_cast<unsigned char>(word[n]) & 0xC0) == 0x80) ++n;
+                    if (!fits(word.substr(0, n))) break;
+                    cut = next = n;
+                }
+                if (cut == 0 || cut >= word.size()) break;   // not even one glyph fits
+                words.push_back(word.substr(0, cut));
+                word.erase(0, cut);
+            }
+            words.push_back(word);
+        }
+    }
+    std::string line;
+    for (size_t i = 0; i < words.size(); ++i) {
+        const std::string test = line.empty() ? words[i] : line + " " + words[i];
+        if (line.empty() || fits(test)) { line = test; continue; }
+        if (lines.size() + 1 == maxLines) {
+            // Out of lines: mark the cut on the last one.
+            line = fitText(font, test + " ...", maxW, size);
+            break;
+        }
+        lines.push_back(line);
+        line = words[i];
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
 float drawWrapped(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                  sf::Color color, float x, float y, float maxW, unsigned size) {
     sf::Text t;

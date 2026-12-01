@@ -6,7 +6,9 @@
 // All methods are safe to call from multiple threads (internally synchronised).
 class Logger {
 public:
-    // Open (or create) the log file at path. Truncates any existing content.
+    // Open (or create) the log file at path. Truncates any existing content —
+    // unless another live instance already holds that log, in which case this
+    // one writes to "<stem>.<pid><ext>" instead of clobbering it.
     static void init(const std::string& path);
 
     // Append an [INFO] line: "[YYYY-MM-DD HH:MM:SS][INFO] msg\n"

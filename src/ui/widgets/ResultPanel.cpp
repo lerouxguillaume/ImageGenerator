@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 using namespace Helpers;
 
@@ -118,8 +120,32 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const float stripH   = haveGallery ? kStripH : 0.f;
         const float stripTop = actionBarY - stripH - (haveGallery ? 8.f : 0.f);
 
+        // ── Error banner ──────────────────────────────────────────────────────
+        // The message is word-wrapped (up to 4 lines) instead of being cut to one
+        // line: the pipeline's errors carry the remedy at the end of the sentence.
+        // Never wider than the panel: at small window sizes a fixed-width banner
+        // spilled over the settings rail.
+        const bool  failed      = generationFailed.load();
+        const float bannerW     = std::min(480.f, w - 24.f);
+        const float bannerLineH = static_cast<float>(type.helper) + 4.f;
+        std::vector<std::string> bannerLines;
+        if (failed)
+            bannerLines = wrapLines(font, generationErrorMsg, bannerW - 24.f, type.helper, 4);
+        const float bannerH = 28.f + static_cast<float>(bannerLines.size()) * bannerLineH + 8.f;
+        // top = banner top edge, or its vertical centre when `centred`.
+        auto drawErrorBanner = [&](float top, bool centred) {
+            const float bannerY = centred ? top - bannerH / 2.f : top;
+            drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
+            drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
+            float ly = bannerY + 28.f;
+            for (const auto& line : bannerLines) {
+                drawTextC(win, font, line, colors.muted, cx, ly, type.helper);
+                ly += bannerLineH;
+            }
+        };
+
         if (resultLoaded) {
-            const float infoH = generationFailed.load() ? 62.f
+            const float infoH = failed ? bannerH + 8.f
                               : (!validationChips.empty() ? 30.f : 0.f);
             const float captionH  = 22.f;
             const float frameX = x + 16.f;
@@ -199,32 +225,11 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             }
 
             // Error banner below caption
-            if (generationFailed.load()) {
-                std::string msg = generationErrorMsg;
-                constexpr size_t kMaxLen = 120;
-                if (msg.size() > kMaxLen) msg = msg.substr(0, kMaxLen) + "... (see log)";
-                constexpr float bannerH = 54.f;
-            // Never wider than the panel: at small window sizes a fixed-width
-            // banner spilled over the settings rail.
-            const float bannerW = std::min(480.f, w - 24.f);
-                const float bannerY = captionY + captionH;
-                drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
-                drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
-                drawTextC(win, font, fitText(font, msg, bannerW - 24.f, type.helper), colors.muted, cx, bannerY + 28.f, type.helper);
-            }
+            if (generationFailed.load())
+                drawErrorBanner(captionY + captionH, false);
         } else if (generationFailed.load()) {
             // Error banner with no image
-            std::string msg = generationErrorMsg;
-            constexpr size_t kMaxLen = 120;
-            if (msg.size() > kMaxLen) msg = msg.substr(0, kMaxLen) + "... (see log)";
-            constexpr float bannerH = 54.f;
-            // Never wider than the panel: at small window sizes a fixed-width
-            // banner spilled over the settings rail.
-            const float bannerW = std::min(480.f, w - 24.f);
-            const float bannerY = y + h / 2.f - bannerH;
-            drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
-            drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
-            drawTextC(win, font, fitText(font, msg, bannerW - 24.f, type.helper), colors.muted, cx, bannerY + 28.f, type.helper);
+            drawErrorBanner(y + h / 2.f, true);
         } else if (haveGallery) {
             drawTextC(win, font, "Select an image", colors.borderHi, cx, y + h / 2.f - 30.f, type.sectionTitle);
         } else {

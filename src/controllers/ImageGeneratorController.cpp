@@ -712,7 +712,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             const bool directChild = !ec2 && !selected.empty()
                                      && canonicalSelected.parent_path() == outputDir;
             if (directChild) {
-                std::filesystem::remove(canonicalSelected, ec2);
+                const bool removed = std::filesystem::remove(canonicalSelected, ec2);
+                if (ec2)
+                    Logger::error("Could not delete '" + canonicalSelected.string() + "': " + ec2.message());
+                else if (removed)
+                    Logger::info("Deleted image: " + canonicalSelected.string());
                 // Deleting the img2img source: leave edit mode rather than keep a
                 // dangling init path (the pipeline would silently run txt2img).
                 auto& initPath = view.settingsPanel.generationParams.initImagePath;
