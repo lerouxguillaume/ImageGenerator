@@ -8,6 +8,21 @@ This file is a **retrieval router** only. All implementation details live in `do
 
 ---
 
+# Working rules (mandatory)
+
+**1. Nothing happens without explicit approval.** The loop is:
+
+1. The user asks something.
+2. Claude investigates read-only (reading files, grep, `git log` / `git diff`) and proposes a solution.
+3. The user approves or not.
+4. Only after a yes does Claude act.
+
+Anything that runs, changes or sends something needs that yes: file edits, builds, running the binary, debug / repro runs, scripts, subagents, commits, pushes, deploys / rsync to the share, deletions. Approval covers the proposal it was given for, not the following step. A QA report is answered with findings and proposed next steps, not with an investigation that runs things.
+
+**2. One heavy process at a time.** Parallel debug runs have already saturated the RAM and crashed the machine. Builds, the app binary, sanitizer builds, Python model / export / reference scripts and subagents are never run in parallel or left in the background while another one starts. Before starting one: check the previous one has exited and that memory is available (`free -h`). Afterwards: kill leftovers (the app, Xephyr, Python).
+
+---
+
 # Build commands
 
 ```bash
