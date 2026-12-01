@@ -248,13 +248,37 @@ def _verify_unet(path: str, hidden_states, pooled, enabled: bool):
 
 # ── VAE decoder ───────────────────────────────────────────────────────────────
 
-def _verify_vae_decoder(path: str, enabled: bool):
-    if not enabled:
-        _emit("skip", "vae_decoder",
-              "runtime check skipped - needs GPU ONNX Runtime (fp16 VAE)")
-        return
+def _graph_uses_fp16(path: str):
+    """True/False from the ONNX proto alone (no session, no weights loaded):
+    does the graph take, return or store float16 tensors? None if unreadable."""
     try:
-        sess = _session(path, prefer_gpu=True)
+        import onnx
+        m = onnx.load_model(path, load_external_data=False)
+    except Exception:
+        return None
+    f16 = onnx.TensorProto.FLOAT16
+    io = list(m.graph.input) + list(m.graph.output)
+    if any(v.type.tensor_type.elem_type == f16 for v in io):
+        return True
+    return any(t.data_type == f16 for t in m.graph.initializer)
+
+
+def _verify_vae_decoder(path: str, gpu_enabled: bool):
+    # An fp16 graph on the CPU EP can hard-crash ORT, so without a GPU provider it
+    # is only run when the proto says it is pure fp32 (the SD1.5 decoder is
+    # exported in fp32 precisely because its fp16 form overflows to NaN).
+    fp16 = _graph_uses_fp16(path)
+    if not gpu_enabled and fp16 is not False:
+        _emit("skip", "vae_decoder",
+              "runtime check skipped - needs GPU ONNX Runtime "
+              + ("(fp16 VAE)" if fp16 else "(could not read the graph dtype)"))
+        return
+    where = "GPU" if gpu_enabled else "CPU"
+    kind = "fp16" if fp16 else "fp32"
+    try:
+        # BASIC graph optimisation on CPU: the full optimizer is where the CPU EP
+        # has crashed on these exports before.
+        sess = make_session(path, prefer_gpu=gpu_enabled, basic_opt=not gpu_enabled)
     except Exception as e:
         _emit("warn", "vae_decoder", f"could not load ONNX session: {e}")
         return
@@ -265,20 +289,29 @@ def _verify_vae_decoder(path: str, enabled: bool):
         h = _fixed(shp[2] if len(shp) > 2 else None, 32)
         w = _fixed(shp[3] if len(shp) > 3 else None, 32)
         rng = np.random.default_rng(1)
-        latent = rng.standard_normal((1, _fixed(shp[1], 4), h, w)).astype(dt)
-        out = sess.run(None, {i.name: latent})[0]
+        base = rng.standard_normal((1, _fixed(shp[1], 4), h, w))
+        out = sess.run(None, {i.name: base.astype(dt)})[0]
+        # Same latent at the magnitude the pipeline really feeds the decoder
+        # (latents are divided by the ~0.13-0.18 scaling factor first). This is
+        # where an fp16 decoder overflows on some seeds.
+        out_big = sess.run(None, {i.name: (base * 6.0).astype(dt)})[0]
     except Exception as e:
-        _emit("warn", "vae_decoder", f"could not execute forward pass on CPU: {e}")
+        _emit("warn", "vae_decoder", f"could not execute forward pass on {where}: {e}")
         return
     if not np.isfinite(out).all():
         _emit("fail", "vae_decoder", "VAE decoder produced NaN/Inf")
         return
     std = float(np.std(out.astype(np.float32)))
-    if std < 1e-3:
+    if not np.isfinite(out_big).all():
+        _emit("warn", "vae_decoder",
+              f"NaN/Inf at large latent magnitude ({kind}, {where}) - some seeds may "
+              "fail to decode")
+    elif std < 1e-3:
         _emit("warn", "vae_decoder",
               f"decoded image is nearly constant (std={std:.5f}) - VAE may be dead")
     else:
-        _emit("ok", "vae_decoder", f"finite, non-degenerate output (std={std:.3f})")
+        _emit("ok", "vae_decoder",
+              f"finite, non-degenerate output (std={std:.3f}, {kind}, {where})")
 
 
 # ── entry point ───────────────────────────────────────────────────────────────
@@ -292,10 +325,11 @@ def verify_model(output_dir: str, arch: str) -> bool:
 
     # The fp16 UNet/VAE forward passes only run where a GPU provider exists; on a
     # CPU-only ORT build they are skipped (the CPU EP can crash on fp16 graphs).
+    # A pure-fp32 VAE decoder is the exception: it is checked on CPU too.
     gpu = _gpu_providers()
     heavy_enabled = bool(gpu)
     print(f"Verification providers: {gpu or ['CPUExecutionProvider']}  "
-          f"(UNet/VAE runtime check: {'on' if heavy_enabled else 'skipped'})",
+          f"(fp16 UNet/VAE runtime check: {'on' if heavy_enabled else 'skipped'})",
           flush=True)
 
     # Text encoders — the hard gate that catches attention collapse.

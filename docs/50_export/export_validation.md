@@ -52,6 +52,15 @@ hard-coded fp16/fp32).
   **skipped** (`VERIFY:skip`), because the CPU EP can hard-crash on fp16 UNet
   graphs (access violation). Install `onnxruntime-gpu` / DirectML in the import
   venv to enable them.
+- **Exception: a pure-fp32 VAE decoder is checked on CPU too.** The verifier
+  reads the ONNX proto (no session, no weights) and, when no input, output or
+  initializer is float16 — the SD1.5 decoder, exported in fp32 — runs it on the
+  CPU EP at BASIC graph optimisation. An fp16 decoder is still skipped without a
+  GPU provider (`… (fp16 VAE)`).
+- The decoder is run twice on the same random latent: at unit scale (NaN → **hard**
+  fail) and at ×6, the magnitude the pipeline really feeds it after dividing by the
+  scaling factor (NaN → `VERIFY:warn`, "some seeds may fail to decode" — the fp16
+  overflow that produced black / failed images before the fp32 decoder).
 
 Near-identical cond/uncond or low prompt separation warn rather than fail.
 
