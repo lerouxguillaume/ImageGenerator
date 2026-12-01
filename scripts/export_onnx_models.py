@@ -7,7 +7,7 @@ Usage:
 Outputs (under models/<MODEL_NAME>/):
     text_encoder.onnx   — CLIP-L with clip-skip-2, fp32
     unet.onnx           — UNet, fp16, dynamic H/W
-    vae_decoder.onnx    — VAE decoder, fp16, dynamic H/W
+    vae_decoder.onnx    — VAE decoder, fp32, dynamic H/W
     vae_encoder.onnx    — VAE encoder, fp16, dynamic H/W (SD15) / static (SDXL)
 """
 import argparse
@@ -160,14 +160,20 @@ def export_sd15(model_file: str, output_dir: str, *,
     gc.collect()
 
     # 3. VAE decoder ──────────────────────────────────────────────────────────
-    pipe.vae.to(torch.float16)
+    # Exported in fp32, NOT fp16. The SD1.5 decoder overflows fp16 on latents
+    # with large excursions (|x| beyond ~10 in scheduler space — routine for
+    # anime checkpoints at CFG 7, and for hires pass 2): every output value
+    # becomes NaN, deterministically for that latent (Dec 2026 QA: anything-v5
+    # and hassaku, seeds 2/6/7 and both hires modes; a retry never helps). This
+    # is the failure A1111 works around with --no-half-vae. The runtime detects
+    # the decoder dtype from the graph input (ctx.vaeExpectsFp32), so no C++
+    # change is involved. The encoder below stays fp16 (image→latent is the
+    # contracting, numerically stable direction).
     # The decoder exports with dynamic H/W axes, so the traced spatial size does
-    # not change the output graph — only the legacy tracer's (eager) forward-pass
-    # cost. fp16 Conv2d on CPU has no fast kernel (~1000x slower than fp32), so
-    # tracing at the native 64x64 latent (512x512 image) makes the tracer run for
-    # many minutes. Trace at a tiny 8x8 latent instead: identical dynamic graph,
-    # ~64x cheaper forward. (Validated to decode identically at native/hires.)
-    dummy_latent_vae = torch.randn(1, 4, 8, 8, dtype=torch.float16)
+    # not change the output graph; trace at a tiny 8x8 latent to keep the legacy
+    # tracer's eager forward cheap.
+    pipe.vae.to(torch.float32)
+    dummy_latent_vae = torch.randn(1, 4, 8, 8, dtype=torch.float32)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -181,7 +187,7 @@ def export_sd15(model_file: str, output_dir: str, *,
                 output_names=["image"],
                 dynamic_axes=policy.vae_dynamic_axes(),
                 exporter=policy.vae_exporter(),
-                fix_resize_fp16=policy.should_fix_resize_fp16("vae_decoder"),
+                fix_resize_fp16=False,             # fp32 graph: no fp16 fixes
                 simplify=False,
                 skip_if_complete=resume,
                 validate=validate,
@@ -190,6 +196,7 @@ def export_sd15(model_file: str, output_dir: str, *,
     )
     del dummy_latent_vae
     gc.collect()
+    pipe.vae.to(torch.float16)   # the encoder stays fp16
 
     # 4. VAE encoder ──────────────────────────────────────────────────────────
     # When the encoder has dynamic H/W axes (SD15 pixel-mode hires), trace it at a

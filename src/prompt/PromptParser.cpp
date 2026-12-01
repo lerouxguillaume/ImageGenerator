@@ -1,5 +1,6 @@
 #include "PromptParser.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <sstream>
 #include <cstdlib>
@@ -35,6 +36,17 @@ Token parseToken(const std::string& s) {
         const std::string inner = s.substr(1, s.size() - 2);
         const auto colon = inner.rfind(':');
         if (colon != std::string::npos) {
+            // Spelled-out non-finite weights are recognised by hand: whether
+            // stof parses "nan"/"inf" depends on the C runtime (glibc does, the
+            // MinGW/msvcrt Windows build throws and would fall through to the
+            // literal-text path below).
+            {
+                std::string w = trim(inner.substr(colon + 1));
+                if (!w.empty() && (w.front() == '+' || w.front() == '-')) w.erase(0, 1);
+                for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (w == "nan" || w == "inf" || w == "infinity")
+                    return {inner.substr(0, colon), 1.0f};
+            }
             try {
                 const float w = std::stof(inner.substr(colon + 1));
                 // stof accepts "nan"/"inf"/negatives; an unbounded weight is

@@ -77,10 +77,11 @@ functions directly), so they are documented here rather than in the import flow:
   cp vae_decoder_fp32.onnx vae_decoder.onnx                # embeds vae_decoder_fp32.onnx.data, which stays put
   # model.json is unchanged (filename still vae_decoder.onnx); no re-export, no re-import needed
   ```
+- **SD 1.5 VAE decoder is exported in fp32** (encoder and UNet stay fp16): the fp16 decoder turns large-excursion latents into an all-NaN image (docs/10_pipeline/dtype_handling.md). The fp16 Resize fix is therefore not applied to it.
 - SD 1.5 VAE encoder is dynamic H/W (traced at a tiny 64×64 image); SDXL VAE decoder/encoder are dynamic H/W by default (decoder traced at 8×8 latent, encoder at 64×64 image), static 1024×1024 only under `--static`
 - **`--static` escape hatch (SDXL CLI only):** dynamic-spatial is the default export, but `sdxl_export_onnx_models.py --static` still produces the legacy static-1024 dynamo graph — UNet batch-only, VAE decoder/encoder fixed at 1024, **no hires (latent or pixel), no fp32 hedge**. This is the byte-for-byte pre-hires export, kept as the proven fallback for one case: a future torch/ORT release regresses the legacy-tracer dynamic path (dynamo cannot express spatial axes, so the dynamic graphs must go through the legacy tracer). The in-app import cannot pass `--static` — it always calls `export_sdxl(dynamic_spatial=True)` — so this affects the standalone CLI only.
 - **Encoder fp16 fix-pass selection (deliberate, not inherited):** the dynamic (legacy-traced) SDXL encoder runs `fix_resize` but **NOT** `fix_fp32_constants` — the same choice as the dynamic decoder and the SD1.5 encoder. `fix_fp32_constants` converts an fp32 initializer feeding an otherwise-fp32 `Div` (GroupNorm variance) to fp16, leaving a mixed-operand `Div` that ORT rejects at load (`Div bound to different types (float16 and float)`). The **static dynamo** encoder keeps `fix_fp32_constants` unchanged. See `SDXLExportPolicy.should_fix_fp32_constants`.
-- fp16 Resize patching is applied by default to fp16 UNet/VAE components (the dynamic SD 1.5 VAE decoder's Resize nodes are exactly what it targets); `patch_unet_resize.py` is only for older exports
+- fp16 Resize patching is applied by default to fp16 UNet/VAE components (not to the SD 1.5 VAE decoder, which is fp32); `patch_unet_resize.py` is only for older exports
 - SDXL VAE decoder/encoder require the same fp32-constant and fp16-Resize fixes as the UNet (all applied in a single `fix_fp16_graph` pass)
 
 ---

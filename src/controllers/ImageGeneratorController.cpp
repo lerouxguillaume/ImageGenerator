@@ -887,11 +887,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         generationThread_.join(); // instant: thread already set done before returning
         rp.generationDone.store(false);
 
-        if (rp.generating) { // false when user cancelled
-            rp.generating = false;
-            if (!rp.generationFailed.load())
-                refreshGallery(view, rp.lastImagePath);
-        }
+        const bool succeeded = rp.generating && !rp.generationFailed.load(); // generating is false when user cancelled
+        rp.generating = false;
+        // A failed or cancelled batch may still have saved its earlier images:
+        // rescan either way, but only jump to the new image on success.
+        refreshGallery(view, succeeded ? rp.lastImagePath : std::string{});
     }
 
     // Reflect the pipeline state on the Generate button: busy while the thread is
