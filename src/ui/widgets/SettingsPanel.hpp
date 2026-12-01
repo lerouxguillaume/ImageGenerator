@@ -155,6 +155,11 @@ private:
     void          dragScrollbarTo(float mouseY);
     sf::FloatRect loraPanelRect_;    // open LoRA overlay bounds (empty when closed)
     sf::FloatRect modelListRect_;    // open model dropdown list bounds (empty when closed)
+    // Overlay lists show at most the rows that fit above the window bottom and
+    // scroll by whole rows with the wheel. *_Scroll_ = index of the first row
+    // shown; hidden rows keep an empty hit rect so row indices stay stable.
+    int           modelListScroll_ = 0;
+    int           loraListScroll_  = 0;
 
     // Slider drag state
     DraggingSlider draggingSlider_ = DraggingSlider::None;

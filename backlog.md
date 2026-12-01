@@ -82,29 +82,11 @@
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
   to under 300 px. Scale the rail (or collapse it) below a width threshold.
 
-- Confirm before Delete (or move to trash).
-  The gallery Delete button removes the file permanently on a single click.
-
-- Scrollable model dropdown and LoRA list.
-  Both overlays draw every row; long lists run off-screen and the off-screen rows are unclickable.
-
 - Prompt editing gaps in `MultiLineTextArea`.
   No undo, no partial selection, no Ctrl+X; non-ASCII input is dropped silently on typing and
   paste; Enter does nothing. The Settings and preset-name fields have no paste at all.
 
-- Edit mode on a model without a VAE encoder.
-  The button still reads "Edit Image" and the pipeline silently falls back to txt2img. Disable
-  Edit with a note when `currentModelVaeEncoderAvailable()` is false.
-
 ## Low Priority
-
-- Keyboard shortcuts and Escape behaviour.
-  Add Ctrl+Enter to generate. Escape still navigates back to the menu while a prompt field is
-  focused or a run is active (it now closes the dropdown / LoRA panel / seed field first).
-
-- Show a cancelled run's partial results immediately.
-  A cancelled multi-image run that already saved images does not refresh the gallery until the
-  next refresh.
 
 - Enhance overwrites edits made while it ran.
   The merged LLM result replaces the prompt fields from the text captured at launch; edits typed
@@ -112,9 +94,6 @@
 
 - Non-blocking import file picker with a typed-path fallback.
   The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.
-
-- Draggable scrollbar on the settings rail.
-  The rail scrolls by wheel only; the scrollbar is a hint, not a control.
 
 - Rebuild a broken Python venv automatically.
   (`PythonEnvManager.cpp`, plausible) `isReady()` only checks the sentinel file; a venv whose

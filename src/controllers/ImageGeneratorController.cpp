@@ -576,7 +576,26 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             return;
         }
         if (view.settingsPanel.seedInputActive) { view.settingsPanel.seedInputActive = false; return; }
+        // A focused text field: Escape only leaves the field.
+        auto& sp = view.settingsPanel;
+        if (sp.positiveArea.isActive() || sp.negativeArea.isActive()
+            || view.llmBar.instructionArea.isActive()) {
+            sp.positiveArea.setActive(false);
+            sp.negativeArea.setActive(false);
+            view.llmBar.instructionArea.setActive(false);
+            return;
+        }
+        // Never leave the screen on a keypress while a run is alive (the Back
+        // button still does, deliberately).
+        if (generationThread_.joinable()) return;
         appScreen = AppScreen::MENU;
+        return;
+    }
+
+    // Ctrl+Enter: generate from anywhere on the screen (same guard as the button).
+    if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Enter && e.key.control
+        && !view.showSettings && !view.menuBar.showSaveModal) {
+        if (!generationThread_.joinable()) launchGeneration(view);
         return;
     }
 
@@ -901,6 +920,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // Reflect the pipeline state on the Generate button: busy while the thread is
     // alive; "cancelling" once the user cancelled but the thread is still winding down.
     sp.generateBusy       = generationThread_.joinable();
+
+    // img2img needs the model's VAE encoder. Without one the pipeline would run
+    // plain txt2img while the UI says "Edit Image": disable Edit and leave edit
+    // mode (e.g. after switching to such a model with a source attached).
+    rp.editAvailable = sp.currentModel() == nullptr || sp.currentModelVaeEncoderAvailable();
+    if (!rp.editAvailable && !sp.generationParams.initImagePath.empty()) {
+        Logger::info("Selected model has no VAE encoder: leaving edit mode.");
+        sp.generationParams.initImagePath.clear();
+    }
     sp.generateCancelling = sp.generateBusy && !rp.generating;
 
     // Sync preset list in menu bar (cheap — only name/id comparison needed)

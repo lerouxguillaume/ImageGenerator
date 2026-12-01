@@ -24,6 +24,9 @@ public:
     std::vector<GalleryItem> gallery;
     int                      selectedIndex = -1;
     bool                     showImproveButton = true;
+    // False when the selected model has no VAE encoder (img2img impossible):
+    // Edit is drawn disabled with a note and its clicks are ignored.
+    bool                     editAvailable     = true;
 
     // ── Generation state (shared with background thread via atomics) ──────────
     bool                         generating          = false;

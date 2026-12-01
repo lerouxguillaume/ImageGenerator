@@ -494,13 +494,24 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float listW = btnModelDropdown_.width;
         const float listY = btnModelDropdown_.top + btnModelDropdown_.height + 2.f;
         const int   count = static_cast<int>(models.size());
-        const float listH = listPad * 2.f + itemH * static_cast<float>(count);
+        // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
+        const float roomH   = static_cast<float>(win.getSize().y) - 8.f - listY - listPad * 2.f;
+        const int   visible = std::min(count, std::max(3, static_cast<int>(roomH / itemH)));
+        modelListScroll_    = std::clamp(modelListScroll_, 0, count - visible);
+        const float listH = listPad * 2.f + itemH * static_cast<float>(visible);
 
         modelListRect_ = {listX, listY, listW, listH};
         drawRect(win, modelListRect_, colors.panel2, colors.borderHi, 1.f);
-        modelDropdownItems_.resize(static_cast<size_t>(count));
-        for (int i = 0; i < count; ++i) {
-            const float itemY2 = listY + listPad + static_cast<float>(i) * itemH;
+        modelDropdownItems_.assign(static_cast<size_t>(count), sf::FloatRect{});
+        if (count > visible) {
+            const float trackH = listH - 4.f;
+            const float thumbH = std::max(12.f, trackH * static_cast<float>(visible) / static_cast<float>(count));
+            const float t      = static_cast<float>(modelListScroll_) / static_cast<float>(count - visible);
+            drawRect(win, {listX + listW - 5.f, listY + 2.f + t * (trackH - thumbH), 3.f, thumbH},
+                     colors.border, sf::Color::Transparent, 0.f);
+        }
+        for (int i = modelListScroll_; i < modelListScroll_ + visible; ++i) {
+            const float itemY2 = listY + listPad + static_cast<float>(i - modelListScroll_) * itemH;
             modelDropdownItems_[static_cast<size_t>(i)] = {listX, itemY2, listW, itemH};
             const bool selected = (i == selectedModelIdx);
             if (selected)
@@ -543,15 +554,26 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             drawText(win, font, "No .safetensors found in LoRA dir",
                      colors.muted, panelX + 8.f, panelY + 8.f, 11);
         } else {
-            const float panelH = listPad * 2.f + rowH * static_cast<float>(count);
+            // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
+            const float roomH   = static_cast<float>(win.getSize().y) - 8.f - panelY - listPad * 2.f;
+            const int   visible = std::min(count, std::max(3, static_cast<int>(roomH / rowH)));
+            loraListScroll_     = std::clamp(loraListScroll_, 0, count - visible);
+            const float panelH = listPad * 2.f + rowH * static_cast<float>(visible);
             loraPanelRect_ = {panelX, panelY, panelW, panelH};
             drawRect(win, {panelX, panelY, panelW, panelH}, colors.panel2, colors.borderHi, 1.f);
 
-            loraRowToggleRects_.resize(static_cast<size_t>(count));
-            loraScaleRects_.resize(static_cast<size_t>(count));
+            loraRowToggleRects_.assign(static_cast<size_t>(count), sf::FloatRect{});
+            loraScaleRects_.assign(static_cast<size_t>(count), sf::FloatRect{});
+            if (count > visible) {
+                const float trackH = panelH - 4.f;
+                const float thumbH = std::max(12.f, trackH * static_cast<float>(visible) / static_cast<float>(count));
+                const float t      = static_cast<float>(loraListScroll_) / static_cast<float>(count - visible);
+                drawRect(win, {panelX + panelW - 4.f, panelY + 2.f + t * (trackH - thumbH), 3.f, thumbH},
+                         colors.border, sf::Color::Transparent, 0.f);
+            }
 
-            for (int i = 0; i < count; ++i) {
-                const float rowY2 = panelY + listPad + static_cast<float>(i) * rowH;
+            for (int i = loraListScroll_; i < loraListScroll_ + visible; ++i) {
+                const float rowY2 = panelY + listPad + static_cast<float>(i - loraListScroll_) * rowH;
                 const bool  sel   = (i < static_cast<int>(loraSelected.size())) && loraSelected[static_cast<size_t>(i)];
 
                 if (sel)
@@ -590,6 +612,8 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     // Model dropdown (check open list first — it renders on top)
     if (btnModelDropdown_.contains(pos)) {
         showModelDropdown = !showModelDropdown;
+        // Open with the current model in view (render clamps to the valid range).
+        if (showModelDropdown) modelListScroll_ = std::max(0, selectedModelIdx - 2);
         return true;
     }
     if (showModelDropdown) {
@@ -796,6 +820,17 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         const sf::Vector2f pos{static_cast<float>(e.mouseWheelScroll.x),
                                static_cast<float>(e.mouseWheelScroll.y)};
         const float delta = e.mouseWheelScroll.delta > 0 ? -1.f : 1.f;
+        // An open overlay list takes the wheel first (one row per notch; render
+        // clamps the upper bound). It must not fall through to the rail scroll,
+        // which closes the overlays.
+        if (showModelDropdown && modelListRect_.contains(pos)) {
+            modelListScroll_ = std::max(0, modelListScroll_ + static_cast<int>(delta));
+            return true;
+        }
+        if (showLoraPanel && loraPanelRect_.contains(pos)) {
+            loraListScroll_ = std::max(0, loraListScroll_ + static_cast<int>(delta));
+            return true;
+        }
         // Prompt fields only capture the wheel where they are actually visible
         // (their rects are screen-space and may be scrolled out of the body).
         const bool inBody = bodyRegion_.contains(pos);

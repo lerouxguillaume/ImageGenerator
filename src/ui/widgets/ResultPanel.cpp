@@ -254,13 +254,23 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         float lx = actionBarX + 8.f;
         if (showImproveButton) {
             btnImprove_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
-            drawButton(win, btnImprove_, "Edit", colors.panel2, colors.goldLt, false, type.body, font);
+            drawButton(win, btnImprove_, "Edit", editAvailable ? colors.panel2 : colors.surfaceInset,
+                       editAvailable ? colors.goldLt : colors.muted, false, type.body, font);
             lx += actionAuxW + actionGap;
         } else {
             btnImprove_ = {};
         }
         btnDelete_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
         drawButton(win, btnDelete_, "Delete", colors.panel2, colors.redLt, false, type.body, font);
+        if (showImproveButton && !editAvailable) {
+            const float noteX = lx + actionAuxW + actionGap + 4.f;
+            const float noteW = actionBarX + actionBarW - 8.f - noteX;
+            // Full sentence when there is room, a short label at small window sizes.
+            const std::string full = "Edit needs a VAE encoder \xe2\x80\x94 this model has none";
+            const std::string note = fitText(font, full, noteW, type.helper) == full ? full : "No VAE encoder";
+            drawText(win, font, fitText(font, note, noteW, type.helper),
+                     colors.muted, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+        }
     } else {
         btnImprove_ = {};
         btnDelete_  = {};
@@ -428,7 +438,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             deselectRequested = true;
             return true;
         }
-        if (btnImprove_.contains(pos)) { improveRequested = true; return true; }
+        if (btnImprove_.contains(pos)) { if (editAvailable) improveRequested = true; return true; }
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
 
         for (size_t i = 0; i < thumbnailRects_.size(); ++i) {
