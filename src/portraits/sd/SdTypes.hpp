@@ -1,12 +1,20 @@
 #pragma once
 #include <onnxruntime_cxx_api.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "../../enum/enums.hpp"
 #include "SdModelConfig.hpp"
 
 namespace sd {
+
+// A NaN/Inf UNet or VAE output for ONE image. It depends on that image's
+// latent (seed), not on pipeline state, so runPipeline() skips the image and
+// carries on with the rest of the batch instead of aborting it.
+struct NonFiniteOutputError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 // ── Latent value type ─────────────────────────────────────────────────────────
 // A latent tensor that carries its own resolution, used at pipeline-pass

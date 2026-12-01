@@ -137,7 +137,7 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
 
         auto eps = runUNetCFG(x_t, sigma, alphas_cumprod, ctx);
         if (std::isnan(eps[0]) || std::isinf(eps[0]))
-            throw std::runtime_error("NaN/Inf in UNet output at step "
+            throw NonFiniteOutputError("NaN/Inf in UNet output at step "
                                      + std::to_string(step + 1)
                                      + " (sigma=" + std::to_string(sigma)
                                      + ") — likely fp16 overflow; try reducing guidance scale");
@@ -530,6 +530,11 @@ void runPipeline(const std::string& prompt,
                      + "/" + std::to_string(hiresEff));
     }
 
+    // Images skipped because their own output was non-finite (see
+    // NonFiniteOutputError). Reported once the rest of the batch has run.
+    struct SkippedImage { int index; int64_t seed; std::string reason; };
+    std::vector<SkippedImage> skipped;
+
     std::exception_ptr denoiseException;
     try {
         for (int i = 0; i < num_images; ++i) {
@@ -615,10 +620,21 @@ void runPipeline(const std::string& prompt,
             }
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
-            const bool produced = generateOneImage(
-                ctx, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
-                nativeLatentW, nativeLatentH, initLatent, outPath,
-                refinements, postProcessors, progressStep, stopToken, stage);
+            bool produced = false;
+            try {
+                produced = generateOneImage(
+                    ctx, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
+                    nativeLatentW, nativeLatentH, initLatent, outPath,
+                    refinements, postProcessors, progressStep, stopToken, stage);
+            } catch (const NonFiniteOutputError& e) {
+                // Content-dependent failure of this image only: nothing was saved
+                // for it and ctx was restored by the scoped guards as the stack
+                // unwound, so the remaining images run normally.
+                Logger::error("Image " + std::to_string(i + 1) + "/" + std::to_string(num_images)
+                              + " (seed " + std::to_string(imgSeed) + ") skipped: " + e.what());
+                skipped.push_back({i + 1, imgSeed, e.what()});
+                continue;
+            }
             if (!produced) break;  // cancelled or aborted
         }
         Logger::info("=== Pipeline complete in " + fmtMs(tTotal) + " ===");
@@ -663,6 +679,24 @@ void runPipeline(const std::string& prompt,
 
     if (denoiseException)
         std::rethrow_exception(denoiseException);
+
+    // Skipped images still make the run a failure for the caller (error banner,
+    // non-zero headless exit) — after the rest of the batch was generated.
+    if (!skipped.empty() && !stopToken.stop_requested()) {
+        if (num_images == 1)
+            throw NonFiniteOutputError(skipped.front().reason);
+        std::string which, seeds;
+        for (const auto& s : skipped) {
+            which += (which.empty() ? "" : ", ") + std::to_string(s.index);
+            seeds += (seeds.empty() ? "" : ", ") + std::to_string(s.seed);
+        }
+        const int  saved = num_images - static_cast<int>(skipped.size());
+        const bool one   = skipped.size() == 1;
+        throw std::runtime_error(
+            "Saved " + std::to_string(saved) + " of " + std::to_string(num_images) + " images. "
+            + (one ? "Image " : "Images ") + which + (one ? " (seed " : " (seeds ") + seeds
+            + ") failed: " + skipped.front().reason);
+    }
 }
 
 } // namespace sd

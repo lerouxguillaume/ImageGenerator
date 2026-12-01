@@ -66,6 +66,16 @@ Controlled by two fields in `GenerationParams`:
 
 ---
 
+# Batch failure policy
+
+A NaN/Inf UNet or VAE output is thrown as `sd::NonFiniteOutputError` (`SdTypes.hpp`). It depends on that image's latent (seed), not on pipeline state, so the per-image loop in `runPipeline()` **skips that image and continues the batch**: it logs `Image i/N (seed S) skipped: …`, saves nothing for it, and the other images keep their own seeds (`seed + i`) and `_N` file names.
+
+After the loop the run still ends as a failure, so the UI shows the error banner and the headless run exits non-zero: `Saved 2 of 3 images. Image 2 (seed 6) failed: <reason>`. A single-image run rethrows the original message unchanged. Nothing is reported when the run was cancelled.
+
+Every other error still aborts the batch at once: out of GPU memory and other ORT errors, an unwritable output file, cancellation.
+
+---
+
 # Determinism
 
 Pipeline is deterministic given:

@@ -95,7 +95,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
     if (!runOnce()) {
         Logger::error("VAE decoder produced NaN/Inf values — retrying the decode once.");
         if (!runOnce())
-            throw std::runtime_error(
+            throw NonFiniteOutputError(
                 "The VAE decoder produced an invalid (NaN) image for this latent. "
                 "Try another seed or a lower resolution / hires scale.");
         Logger::info("VAE decode retry succeeded.");
