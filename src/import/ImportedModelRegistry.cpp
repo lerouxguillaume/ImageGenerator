@@ -37,14 +37,20 @@ void ImportedModelRegistry::add(const ImportedModel& model) {
         return j.is_object() && j.contains("id") && j["id"].is_string()
                && j["id"].get<std::string>() == model.id;
     });
+    // Stamp the import date here, in memory: save() only fills a missing date in
+    // the file, so an entry left undated in this long-lived object was given a
+    // new "now" by every later save (two models imported in one session ended
+    // up with the same date).
+    ImportedModel stamped = model;
+    if (stamped.importedAt.empty()) stamped.importedAt = utcNow();
     for (auto& m : models_) {
-        if (m.id == model.id) {
-            m = model;
+        if (m.id == stamped.id) {
+            m = stamped;
             save();
             return;
         }
     }
-    models_.push_back(model);
+    models_.push_back(stamped);
     save();
 }
 

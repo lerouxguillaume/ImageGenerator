@@ -281,6 +281,18 @@ static void testRegistryOrder(const fs::path& tmp) {
         CHECK(sorted[3].id == "undatedA" && sorted[4].id == "undatedB");   // registry order kept
     }
     CHECK(reg.list().size() == 5 && reg.list()[0].id == "old");            // list() itself untouched
+
+    // add() dates the entry in memory, so a later save cannot re-date it.
+    ImportedModel m;
+    m.id = "undatedA"; m.name = "undatedA"; m.arch = "sd15"; m.onnxPath = dir / "undatedA";
+    reg.add(m);
+    std::string stampedAt;
+    for (const auto& e : reg.list()) if (e.id == "undatedA") stampedAt = e.importedAt;
+    CHECK(!stampedAt.empty());
+    CHECK(reg.listNewestFirst()[0].id == "undatedA" || stampedAt <= "2026-12-01T19:05:12Z");
+    const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
+    for (const auto& e : saved["models"])
+        if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
 }
 
 // ── Imported-model registry ───────────────────────────────────────────────────
