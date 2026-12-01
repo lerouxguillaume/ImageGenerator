@@ -331,6 +331,18 @@ void runPipeline(const std::string& prompt,
     Logger::info("Output base: " + outputPath);
     std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
 
+    // img2img: read the source image before anything expensive. A missing or
+    // unreadable file must fail here, not after a model load that can take a
+    // minute. Never fall back to txt2img: the caller asked to edit a specific
+    // image and would get an unrelated one reported as success.
+    cv::Mat initImg;
+    if (!params.initImagePath.empty()) {
+        initImg = cv::imread(params.initImagePath, cv::IMREAD_COLOR);
+        if (initImg.empty())
+            throw std::runtime_error("Could not read the source image for img2img: "
+                                     + params.initImagePath);
+    }
+
     ModelConfig cfg = loadModelConfig(modelDir);
     const int native_w = cfg.image_w;
     const int native_h = cfg.image_h;
@@ -451,22 +463,14 @@ void runPipeline(const std::string& prompt,
         if (!ctx.vaeEncoderAvailable) {
             Logger::error("img2img requested but vae_encoder.onnx is not loaded — falling back to txt2img.");
         } else {
-            cv::Mat initImg = cv::imread(params.initImagePath, cv::IMREAD_COLOR);
-            if (initImg.empty()) {
-                // Never fall back to txt2img here: the caller asked to edit a
-                // specific image and would get an unrelated one reported as success.
-                throw std::runtime_error("Could not read the source image for img2img: "
-                                         + params.initImagePath);
-            } else {
-                if (stage) stage->store(GenerationStage::EncodingImage);
-                const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
-                startStep  = static_cast<int>((1.0f - clampedStrength) * static_cast<float>(num_steps));
-                startStep  = std::max(0, std::min(startStep, num_steps - 1));
-                initLatent = encodeImage(initImg, cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
-                Logger::info("img2img: strength=" + std::to_string(clampedStrength)
-                             + "  startStep=" + std::to_string(startStep)
-                             + "/" + std::to_string(num_steps));
-            }
+            if (stage) stage->store(GenerationStage::EncodingImage);
+            const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
+            startStep  = static_cast<int>((1.0f - clampedStrength) * static_cast<float>(num_steps));
+            startStep  = std::max(0, std::min(startStep, num_steps - 1));
+            initLatent = encodeImage(initImg, cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
+            Logger::info("img2img: strength=" + std::to_string(clampedStrength)
+                         + "  startStep=" + std::to_string(startStep)
+                         + "/" + std::to_string(num_steps));
         }
     }
 

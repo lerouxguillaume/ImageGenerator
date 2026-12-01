@@ -58,6 +58,8 @@ Controlled by two fields in `GenerationParams`:
 
 **Start step**: `startStep = int((1 - strength) * numSteps)`, clamped to `[0, numSteps-1]`.
 
+**Fail fast**: the input image is read at the very top of `runPipeline()`, before the model load. A missing or unreadable file throws immediately ("Could not read the source image for img2img") — it never falls back to txt2img.
+
 **Latent init**: the input image is loaded and encoded **once before the per-image loop** via `sd::encodeImage()` with `sample=false` (posterior mean — deterministic). The same `initLatent` is reused for every image in the batch; per-image variety comes from the noise added at `sigmas[startStep]`, not from re-encoding. Noise is added at `sigmas[startStep]` rather than `sigmas[0]`.
 
 **Requires**: `vae_encoder.onnx` in the model directory. New full exports include it by default. If absent, `runPipeline()` logs a warning and falls back to txt2img; use `scripts/export_vae_encoder.py` only for older model directories.

@@ -62,12 +62,19 @@ namespace sd {
     };
 
     // Runs one dummy forward pass to trigger ORT JIT / kernel compilation.
-    // Queries input shapes at runtime; replaces dynamic dims (-1) with 1.
+    // Queries input shapes at runtime. Dynamic dims (-1) become 1, except where
+    // 1 is not a valid size: with spatialH/W set, the H/W axes of a rank-4 input
+    // take those values (a UNet / VAE encoder downsamples and rejects 1x1), and
+    // the sequence axis of a rank-3 input takes the CLIP length (77). Passing the
+    // real generation size also lets cuDNN pick its conv algorithms here instead
+    // of on the first denoising step.
     // Non-fatal: logs and returns on any failure.
     static void warmupSession(const char*                       label,
                               Ort::Session&                     session,
                               Ort::MemoryInfo&                  memInfo,
-                              Ort::AllocatorWithDefaultOptions& allocator) {
+                              Ort::AllocatorWithDefaultOptions& allocator,
+                              int64_t                           spatialH = 0,
+                              int64_t                           spatialW = 0) {
         auto ts = Clock::now();
         try {
             const size_t nIn  = session.GetInputCount();
@@ -89,7 +96,15 @@ namespace sd {
                 auto  shapeInfo  = typeInfo.GetTensorTypeAndShapeInfo();
                 buf.dtype        = shapeInfo.GetElementType();
                 buf.shape        = shapeInfo.GetShape();
-                for (auto& d : buf.shape) if (d < 0) d = 1;
+                const bool spatial = spatialH > 0 && spatialW > 0;
+                for (size_t k = 0; k < buf.shape.size(); ++k) {
+                    auto& d = buf.shape[k];
+                    if (d >= 0) continue;
+                    if (spatial && buf.shape.size() == 4 && k == 2)      d = spatialH;
+                    else if (spatial && buf.shape.size() == 4 && k == 3) d = spatialW;
+                    else if (spatial && buf.shape.size() == 3 && k == 1) d = 77;
+                    else                                                 d = 1;
+                }
 
                 int64_t nElems = 1;
                 for (auto d : buf.shape) nElems *= d;
@@ -184,6 +199,10 @@ namespace sd {
         Logger::info("Model dir: " + modelDir);
         Logger::info("Model type: " + std::string(cfg.type == ModelType::SDXL ? "SDXL" : "SD 1.5"));
         Logger::info("CPU threads: " + std::to_string(numThreads));
+        // True only when the UNet / VAE run on CUDA: the spatial sessions are then
+        // warmed up at the real generation size. On CPU a full-size UNet forward
+        // costs as much as a denoising step (far more in fp16), so it is not run.
+        bool gpuWarmup = false;
         ctx.session_opts.SetIntraOpNumThreads(numThreads);
         ctx.cpu_session_opts.SetIntraOpNumThreads(numThreads);
 
@@ -205,6 +224,7 @@ namespace sd {
         try {
             OrtCUDAProviderOptions cuda_options;
             ctx.session_opts.AppendExecutionProvider_CUDA(cuda_options);
+            gpuWarmup = true;
             Logger::info("EP: CUDA (unet=GPU, vae=GPU, text_encoders=GPU)");
         } catch (const Ort::Exception& e) {
             Logger::info(std::string("CUDA EP unavailable, falling back to CPU: ") + e.what());
@@ -448,12 +468,14 @@ namespace sd {
         // Warmup: trigger ORT JIT compilation before first real inference.
         Logger::info("Warming up sessions...");
         warmupSession("text_encoder", ctx.text_encoder,   ctx.memory_info, ctx.allocator);
-        warmupSession("unet",         ctx.unet,            ctx.memory_info, ctx.allocator);
-        if (ctx.cpuFallbackAvailable)
-            warmupSession("cpu_unet", ctx.cpu_unet,        ctx.memory_info, ctx.allocator);
+        if (gpuWarmup)
+            warmupSession("unet",     ctx.unet,            ctx.memory_info, ctx.allocator, latent_h, latent_w);
+        else
+            Logger::info("unet warmup not run (no CUDA session)");
         warmupSession("vae_decoder",  ctx.vae_decoder,     ctx.memory_info, ctx.allocator);
-        if (ctx.vaeEncoderAvailable)
-            warmupSession("vae_encoder", ctx.vae_encoder,  ctx.memory_info, ctx.allocator);
+        if (ctx.vaeEncoderAvailable && gpuWarmup)
+            warmupSession("vae_encoder", ctx.vae_encoder,  ctx.memory_info, ctx.allocator,
+                          cfg.image_h, cfg.image_w);
         if (cfg.type == ModelType::SDXL)
             warmupSession("text_encoder_2", ctx.text_encoder_2, ctx.memory_info, ctx.allocator);
 
