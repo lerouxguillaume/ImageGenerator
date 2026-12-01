@@ -165,3 +165,19 @@
 - Replace timestamp-only preset IDs with an ID provider.
   `PresetManager` generates IDs from millisecond timestamps (`generateId()`). Introduce a small
   `IdGenerator` abstraction so IDs are collision-resistant and tests can inject deterministic IDs.
+
+- Evaluate FLUX.2 klein 4B support (undecided — spike first).
+  New base models have left the SD1.5/SDXL architecture; klein 4B (Apache 2.0, 4-step distilled)
+  is the forward-looking candidate that could fit the ~12 GB card. Qwen-Image (~27B) and klein 9B
+  (non-commercial, too big) are ruled out. Not a new `ModelType` branch: needs a separate pipeline
+  path (Qwen tokenizer, Qwen3 text encoder as feature extractor → `prompt_embeds[1,512,7680]`,
+  flow-matching sampler, 32-ch latent + patchify/position ids, no CFG pair so the negative prompt
+  is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
+  - Spike (~1 day, Python ORT on the CUDA box): run a community ONNX export
+    (e.g. `hlhc/FLUX.2-klein-4B-onnx`, `-int4`, `julienkay/FLUX.2-klein-4B-onnx`); measure peak
+    VRAM and s/image. Open questions: is int8 `MatMulNBits` fast on CUDA vs fp16; does
+    load-encoder → release → load-transformer work; is an ORT upgrade needed (one export pins
+    1.30, we build against 1.24.4).
+  - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.
+  - No prompt refusals when run locally (filters live in BFL's reference repo, not the weights),
+    but NSFW-filtered training data means some content renders weakly.
