@@ -1,5 +1,6 @@
 #include "ModelImporter.hpp"
 
+#include "ImportPlan.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
 #include "Subprocess.hpp"
@@ -10,16 +11,6 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-static std::string sanitizeId(const std::string& stem) {
-    std::string id;
-    id.reserve(stem.size());
-    for (char c : stem)
-        id += (std::isalnum(static_cast<unsigned char>(c)) || c == '-') ? c : '_';
-    return id;
-}
 
 // ── Constructor / destructor ──────────────────────────────────────────────────
 
@@ -39,7 +30,8 @@ ModelImporter::~ModelImporter() {
 // ── Public control ────────────────────────────────────────────────────────────
 
 void ModelImporter::start(const std::filesystem::path& path,
-                          const std::string& archOverride) {
+                          const std::string& archOverride,
+                          std::vector<std::string> registeredIds) {
     if (isRunning()) return;
 
     cancelRequested_ = false;
@@ -63,9 +55,9 @@ void ModelImporter::start(const std::filesystem::path& path,
     // An exception escaping a std::thread calls std::terminate. Filesystem calls
     // in the import (create_directories on a read-only / full / flaky share, ...)
     // can throw, so contain everything here and report it as a failed import.
-    thread_ = std::thread([this, path, archOverride] {
+    thread_ = std::thread([this, path, archOverride, ids = std::move(registeredIds)] {
         try {
-            runThread(path, archOverride);
+            runThread(path, archOverride, ids);
         } catch (const std::exception& e) {
             appendLog(std::string("Import failed: ") + e.what());
             setStatus(std::string("Import failed: ") + e.what());
@@ -217,7 +209,8 @@ void ModelImporter::recordVerify(const std::string& payload) {
 
 // ── Import thread ─────────────────────────────────────────────────────────────
 
-void ModelImporter::runThread(std::filesystem::path path, std::string archOverride) {
+void ModelImporter::runThread(std::filesystem::path path, std::string archOverride,
+                              const std::vector<std::string>& registeredIds) {
     // 1. Inspect safetensors header ───────────────────────────────────────────
     state_ = State::Analyzing;
     setStatus("Analyzing file…");
@@ -250,16 +243,24 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
     if (cancelRequested_) { state_ = State::Failed; return; }
 
-    // 2. Determine model ID and output dir ────────────────────────────────────
-    const std::string stem = path.stem().string();
-    const std::string id   = sanitizeId(stem);
-    const std::filesystem::path outDir = managedModelsDir_ / id;
+    // 2. Determine model ID, output dir and whether existing files may be reused.
+    // The id is only the sanitized file stem, so an existing directory is reused
+    // only when its recorded source fingerprint says it is this same checkpoint
+    // (see ImportPlan.hpp for the full table).
+    const import_plan::SourceFingerprint sourceFp = import_plan::fingerprintOf(path);
+    const import_plan::Plan plan =
+        import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds);
+    const std::string&           id     = plan.id;
+    const std::filesystem::path& outDir = plan.outDir;
     {
         std::lock_guard lk(dataMutex_);
         modelId_   = id;
         outputDir_ = outDir;
     }
     appendLog("Output: " + outDir.string());
+    if (const std::string stemId = import_plan::sanitizeId(path.stem().string());
+        !stemId.empty() && id != stemId)
+        appendLog("A different model already uses this name - importing as '" + id + "'.");
 
     // 3. Python environment ───────────────────────────────────────────────────
     state_ = State::SettingUpPython;
@@ -306,19 +307,20 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         return;
     }
 
-    // Detect a partial export: output dir exists but model.json is absent,
-    // meaning a previous run started but did not complete.
-    bool resumeExport = false;
-    try {
-        if (std::filesystem::exists(outDir) && !std::filesystem::exists(outDir / "model.json")) {
-            for (const auto& entry : std::filesystem::directory_iterator(outDir)) {
-                if (entry.path().extension() == ".onnx") {
-                    resumeExport = true;
-                    break;
-                }
-            }
-        }
-    } catch (...) {}
+    // An unfinished export whose source is unknown cannot be resumed (its
+    // components may come from another checkpoint) and would leave stale
+    // multi-GB files behind a plain re-export, so start from an empty directory.
+    // planImport() only returns this for an unregistered directory with no
+    // model.json; the model.json check is repeated here, and the managed
+    // directory itself is never a target, before anything is deleted.
+    if (plan.mode == import_plan::Mode::WipeAndFresh
+        && !id.empty() && outDir != managedModelsDir_
+        && !std::filesystem::exists(outDir / "model.json")) {
+        appendLog("Unfinished export of unknown origin in " + outDir.string()
+                  + " - removing it and starting over.");
+        std::filesystem::remove_all(outDir);
+    }
+    const bool resumeExport = plan.mode == import_plan::Mode::Resume;
 
     std::vector<std::string> args = {
         pythonPath.string(), scriptPath.string(),
@@ -328,12 +330,15 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     };
     if (resumeExport) {
         args.push_back("--resume");
-        appendLog("Partial export detected — resuming from last completed component.");
+        appendLog("Unfinished export of this same file detected — resuming from the last completed component.");
     }
 
     // Open a persistent log file so the full output survives past the modal's
     // visible line limit. Written to the output directory so it stays with the model.
     std::filesystem::create_directories(outDir);
+    // Record which checkpoint this directory belongs to before any component is
+    // written, so an interrupted export can be recognised (or refused) next time.
+    import_plan::writeFingerprint(outDir, sourceFp);
     const std::filesystem::path exportLogPath = outDir / "export.log";
     std::ofstream exportLog(exportLogPath, std::ios::app);
 

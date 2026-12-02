@@ -904,8 +904,17 @@ def fix_fp16_graph(
     )
 
 
+# Marker written next to a component (<name>.onnx.complete) once its export has
+# passed every step. Resume trusts a component only when the marker is there:
+# file sizes alone also accept a component killed between the raw export and
+# the graph fixes / verification.
+COMPLETE_SUFFIX = ".complete"
+
+
 def cleanup_stale_component_files(path: str, *, fresh_export: bool = False) -> None:
     """Remove legacy per-tensor sidecars left by previous exports for one component.
+
+    fresh_export=True also removes the component's completion marker.
 
     fresh_export=True (before re-exporting the component) also removes the
     previous <name>.onnx.data. onnx.save_model() APPENDS to an existing
@@ -915,7 +924,8 @@ def cleanup_stale_component_files(path: str, *, fresh_export: bool = False) -> N
     directory = os.path.dirname(path)
     basename = os.path.basename(path)
     stem, _ = os.path.splitext(basename)
-    keep = {basename} if fresh_export else {basename, f"{basename}.data"}
+    keep = ({basename} if fresh_export
+            else {basename, f"{basename}.data", f"{basename}{COMPLETE_SUFFIX}"})
     prefix = f"{stem}."
 
     removed = 0
@@ -1225,7 +1235,10 @@ def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
 
 
 def _is_component_complete(path: str, spec: ExportComponentSpec) -> bool:
-    """Return True if all output files for a component already exist and are non-empty."""
+    """Return True if the component finished exporting: its completion marker is
+    present and all its output files exist and are non-empty."""
+    if not os.path.exists(path + COMPLETE_SUFFIX):
+        return False
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return False
     data_path = path + ".data"
@@ -1354,6 +1367,10 @@ def export_component_to_dir(output_dir: str, spec: ExportComponentSpec) -> Expor
         if spec.export_lora_weights:
             weights_path = os.path.splitext(path)[0] + "_weights.safetensors"
             _export_lora_weights(spec.model, weights_path)
+
+        # Last step: only now may a resumed import skip this component.
+        with open(path + COMPLETE_SUFFIX, "w", encoding="utf-8") as f:
+            f.write("ok\n")
 
         if spec.release_after:
             free(*spec.release_after)

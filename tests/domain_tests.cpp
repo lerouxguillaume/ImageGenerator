@@ -3,6 +3,7 @@
 #include "config/AppConfig.hpp"
 #include "config/JsonFileIO.hpp"
 #include "gallery/OutputGallery.hpp"
+#include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "managers/Logger.hpp"
 #include "portraits/ClipTokenizer.hpp"
@@ -326,6 +327,105 @@ static void testRegistryOrder(const fs::path& tmp) {
     const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
     for (const auto& e : saved["models"])
         if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── Import plan: model id, resume and collision rules ─────────────────────────
+static void testImportPlan(const fs::path& tmp) {
+    using namespace import_plan;
+    const fs::path managed = tmp / "plan_managed";
+    const fs::path srcDir  = tmp / "plan_src";
+    fs::create_directories(managed);
+    fs::create_directories(srcDir / "other");
+    const auto writeFile = [](const fs::path& p, const std::string& body) {
+        std::ofstream(p, std::ios::binary) << body;
+    };
+    const auto plan = [&](const fs::path& src, const std::vector<std::string>& reg = {}) {
+        return planImport(managed, src, fingerprintOf(src), reg);
+    };
+
+    CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
+    CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
+
+    const fs::path a = srcDir / "my model.safetensors";
+    const fs::path b = srcDir / "my_model.safetensors";        // same id, other content
+    writeFile(a, "AAAA");
+    writeFile(b, "BBBBBBBB");
+    const SourceFingerprint fa = fingerprintOf(a), fb = fingerprintOf(b);
+    CHECK(fa.size == 4 && fb.size == 8 && !fa.sameSource(fb));
+
+    // Absent directory: plain export under the base id.
+    {
+        const Plan p = plan(a);
+        CHECK(p.id == "my_model" && p.mode == Mode::Fresh && p.outDir == managed / "my_model");
+    }
+
+    // Unfinished export of this same file: resume. Fingerprint round-trips.
+    const fs::path dirA = managed / "my_model";
+    fs::create_directories(dirA);
+    writeFingerprint(dirA, fa);
+    writeFile(dirA / "text_encoder.onnx", "x");
+    {
+        const auto back = readFingerprint(dirA);
+        CHECK(back && back->sameSource(fa) && back->path == a.string());
+        CHECK(plan(a).mode == Mode::Resume && plan(a).id == "my_model");
+    }
+    // Moving the checkpoint keeps it the same model (path is not compared).
+    {
+        const fs::path moved = srcDir / "other" / "my model.safetensors";
+        fs::copy_file(a, moved);
+        fs::last_write_time(moved, fs::last_write_time(a));
+        CHECK(plan(moved).mode == Mode::Resume && plan(moved).id == "my_model");
+    }
+    // A DIFFERENT file with the same id must not resume into A's components: it
+    // gets its own directory, and finds it again on its next import.
+    {
+        const Plan p = plan(b);
+        CHECK(p.id == "my_model_2" && p.mode == Mode::Fresh);
+        fs::create_directories(p.outDir);
+        writeFingerprint(p.outDir, fb);
+        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Resume);
+        writeFile(p.outDir / "model.json", "{}");
+        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::ReimportInPlace);
+    }
+    // Finished export of the same file: full re-export in place.
+    writeFile(dirA / "model.json", "{}");
+    CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::ReimportInPlace);
+
+    // A model imported before fingerprints existed keeps its id on re-import.
+    const fs::path legacy = srcDir / "legacy.safetensors";
+    writeFile(legacy, "LLL");
+    fs::create_directories(managed / "legacy");
+    writeFile(managed / "legacy" / "model.json", "{}");
+    CHECK(plan(legacy).id == "legacy" && plan(legacy).mode == Mode::ReimportInPlace);
+
+    // Unfinished export of unknown origin: start over — but never wipe a
+    // directory the registry still lists.
+    const fs::path orphan = srcDir / "orphan.safetensors";
+    writeFile(orphan, "OO");
+    fs::create_directories(managed / "orphan");
+    writeFile(managed / "orphan" / "unet.onnx", "x");
+    CHECK(plan(orphan).id == "orphan" && plan(orphan).mode == Mode::WipeAndFresh);
+    CHECK(plan(orphan, {"orphan"}).mode == Mode::ReimportInPlace);
+    // A corrupt fingerprint file is "unknown origin", not a crash.
+    writeFile(managed / "orphan" / kFingerprintFile, "{\"size\": \"x\"");
+    CHECK(!readFingerprint(managed / "orphan"));
+    CHECK(plan(orphan).mode == Mode::WipeAndFresh);
+
+    // A suffixed directory without a matching fingerprint is never claimed:
+    // "legacy_2" here could be a model imported from legacy_2.safetensors.
+    const fs::path legacyB = srcDir / "other" / "legacy.safetensors";
+    writeFile(legacyB, "another legacy");
+    fs::create_directories(managed / "legacy");
+    writeFingerprint(managed / "legacy", fingerprintOf(legacy));
+    fs::create_directories(managed / "legacy_2");
+    writeFile(managed / "legacy_2" / "model.json", "{}");
+    CHECK(plan(legacyB).id == "legacy_3" && plan(legacyB).mode == Mode::Fresh);
+
+    // An empty id would make the output directory the managed directory itself.
+    {
+        const Plan p = planImport(managed, fs::path(""), fa);
+        CHECK(!p.id.empty() && p.outDir != managed);
+    }
 }
 
 // ── Imported-model registry ───────────────────────────────────────────────────
@@ -861,6 +961,7 @@ int main(int argc, char** argv) {
         testPrompt();
         testScheduler();
         testSafetensors(tmp);
+        testImportPlan(tmp);
         testRegistry(tmp);
         testRegistryOrder(tmp);
         testGallery(tmp);

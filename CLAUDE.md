@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, output-path / gallery rules — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, output-path / gallery rules — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 

@@ -145,7 +145,9 @@ void MenuController::handleModalActions() {
         modal_.importRequested = false;
         importer_.reset();
         registeredThisRun_ = false;
-        importer_.start(modal_.filePath, modal_.archArg());
+        std::vector<std::string> registeredIds;
+        for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
+        importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
         return;
     }
 

@@ -43,8 +43,11 @@ public:
     ModelImporter& operator=(const ModelImporter&) = delete;
 
     // Begin import on a background thread. No-op if already running.
+    // registeredIds: ids currently in the registry — a directory of one of them
+    // is never wiped, whatever state it is in (see import_plan::planImport).
     void start(const std::filesystem::path& safetensorsPath,
-               const std::string& archOverride = "auto");
+               const std::string& archOverride = "auto",
+               std::vector<std::string> registeredIds = {});
 
     // Request cancellation. The background thread will stop at the next safe
     // point (or kill the subprocess immediately).
@@ -80,7 +83,8 @@ public:
     static constexpr size_t kMaxLogLines = 200;
 
 private:
-    void runThread(std::filesystem::path path, std::string archOverride);
+    void runThread(std::filesystem::path path, std::string archOverride,
+                   const std::vector<std::string>& registeredIds);
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);
     void recordVerify(const std::string& payload); // parse "status:name:detail"

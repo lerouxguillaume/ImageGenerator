@@ -101,11 +101,49 @@ and rendered as a colour-coded list in the modal.
 ### Thread responsibilities
 
 1. Run `SafetensorsInspector` on the source file
-2. Determine model ID (sanitized filename stem) and output path (`models/imported/<id>/`)
+2. Determine model ID, output path (`models/imported/<id>/`) and reuse mode — see "Model id, resume and collisions" below
 3. Call `PythonEnvManager::setup()` if the venv sentinel is absent
 4. Spawn `scripts/import_model.py` via `Subprocess`
 5. Read stdout line by line — lines prefixed `PROGRESS:` advance the state machine; `ERROR:` lines set the status message; all other lines go to the log buffer
 6. On clean exit, transition to `Done`; on non-zero exit or cancellation, transition to `Failed`
+
+### Model id, resume and collisions (`src/import/ImportPlan.{hpp,cpp}`)
+
+The id starts as the sanitized file stem (every byte outside `[A-Za-z0-9-]` → `_`),
+which is **not unique**: `my model` and `my_model` collide, as do non-ASCII names
+and same-named files from different folders. So an existing directory is reused
+only when it is known to belong to the same checkpoint.
+
+Before any component is written, the importer records the source in
+`<id>/import_source.json` (`size`, `mtime`, and the `path` for information). Two
+imports are the same model when **size and mtime** match; the path is not compared,
+so moving the checkpoint does not make it a different model.
+
+`import_plan::planImport()` then decides:
+
+| State of `models/imported/<id>/` | Result |
+|---|---|
+| absent | fresh export |
+| fingerprint matches, no `model.json` | `--resume` |
+| fingerprint matches, `model.json` present | full re-export in place (same id) |
+| fingerprint differs | a different model: try `<id>_2`, `<id>_3`, … |
+| no fingerprint, `model.json` present | full re-export in place — a model imported before fingerprints existed keeps its id, so presets and "re-import to upgrade" still work |
+| no fingerprint, no `model.json` | unfinished export of unknown origin: the directory is deleted and exported fresh — unless its id is in the registry, in which case it is re-exported in place |
+
+The two "no fingerprint" rows apply to the base id only; a suffixed directory is
+reused only on a fingerprint match. The modal log says when a suffixed id was
+chosen ("A different model already uses this name").
+
+`--resume` skips a component only when its completion marker
+`<component>.onnx.complete` exists. `export_component_to_dir()`
+(`scripts/export_common.py`) writes it as the last step, after the graph fixes,
+`verify_export` and the LoRA weight dump, and removes it when a re-export of that
+component starts. Non-empty files alone are not trusted: they also describe a
+component killed halfway.
+
+Not covered: a re-import in place rewrites the files of a model that may be
+loaded, and a cancelled one leaves a registered model half-replaced until the next
+successful import (tracked in `backlog.md`).
 
 ### Cancellation
 
@@ -293,6 +331,8 @@ models/
       unet.onnx[.data]
       vae_decoder.onnx[.data]
       vae_encoder.onnx[.data]
+      <component>.onnx.complete    (export finished for that component; gates --resume)
+      import_source.json           (source checkpoint fingerprint: size, mtime, path)
       model.json                   (includes capabilities block)
 ```
 

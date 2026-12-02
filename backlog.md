@@ -23,14 +23,14 @@
   `std::mt19937_64` + `normal_distribution`. This changes every image for a given seed, so do it
   deliberately and re-capture the goldens.
 
-- Make import ids collision-safe and resume trustworthy.
-  (`ModelImporter.cpp`) The model id is only the sanitized file stem: `my model.safetensors` and
-  `my_model.safetensors` (and all non-ASCII stems) map to the same directory. After a cancelled
-  import, the next one runs with `--resume` and skips components whose files exist, so the result
-  can mix model A's text encoder with model B's UNet and still pass validation. Re-importing an
-  existing id also re-exports in place over a registered, possibly loaded model. Write a source
-  fingerprint (path, size, mtime) into the output dir and resume only on a match; otherwise wipe
-  or pick a unique id.
+- Re-import in place is not atomic.
+  (`ModelImporter.cpp`, `import_plan`) Ids are now collision-safe and `--resume` only reuses
+  components of the same checkpoint that finished exporting. What remains: re-importing an
+  existing model re-exports over its files while it may be loaded, and a cancelled or failed
+  re-import leaves the registered model half-replaced until the next successful import. Export
+  into a staging directory and swap on success; needs testing on Windows with the model's files
+  open. Also still true for models imported before fingerprints: a different file with the same
+  name overwrites them once.
 
 - SD1.5 img2img gives a darker image with blocky / mosaic artefacts.
   (QA Dec 2026) Seen on anything-v5 ("a photo of a cat", strength 0.5, CFG 7, init = its own
