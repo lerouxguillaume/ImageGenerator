@@ -11,6 +11,7 @@
 #include "llm/EnhancementApply.hpp"
 #include "llm/NullPromptEnhancer.hpp"
 #include "managers/Logger.hpp"
+#include "ui/TextEditBuffer.hpp"
 #include "portraits/ClipTokenizer.hpp"
 #include "portraits/sd/SdLoraMatch.hpp"
 #include "portraits/sd/SdModelConfig.hpp"
@@ -336,6 +337,121 @@ static void testRegistryOrder(const fs::path& tmp) {
     const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
     for (const auto& e : saved["models"])
         if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── Text field editing: selection, clipboard edits, UTF-8, undo ───────────────
+static void testTextEditBuffer() {
+    // Selection, replace-by-typing, cut.
+    {
+        TextEditBuffer b;
+        b.setText("a knight, castle");
+        CHECK(b.caret() == 16 && !b.hasSelection() && !b.canUndo());
+        for (int i = 0; i < 6; ++i) b.moveLeft(true);
+        CHECK(b.selectedText() == "castle");
+        CHECK(b.insert("tower"));
+        CHECK(b.text() == "a knight, tower" && !b.hasSelection());
+        b.moveHome();
+        b.moveRight(true);
+        CHECK(b.cut() == "a" && b.text() == " knight, tower" && b.caret() == 0);
+        CHECK(b.cut().empty());                       // nothing selected: no-op
+        // Left / Right without Shift collapse a selection to its edge.
+        b.selectAll();
+        b.moveLeft();
+        CHECK(b.caret() == 0 && !b.hasSelection());
+        b.selectAll();
+        b.moveRight();
+        CHECK(b.caret() == static_cast<int>(b.text().size()));
+        // Backspace / Delete remove the selection, not one more character.
+        b.setText("abcdef");
+        b.setCaret(1); b.setCaret(4, true);
+        CHECK(b.backspace() && b.text() == "aef" && b.caret() == 1);
+        b.setCaret(1); b.setCaret(2, true);
+        CHECK(b.del() && b.text() == "af");
+        b.moveHome();
+        CHECK(!b.backspace());
+        b.moveEnd();
+        CHECK(!b.del());
+    }
+    // UTF-8: the caret and the erasing keys move by whole characters.
+    {
+        TextEditBuffer b;
+        CHECK(b.insert("ch\xC3\xA2teau \xE2\x9C\x93"));     // "château ✓"
+        CHECK(b.text().size() == 12);
+        b.moveLeft();
+        CHECK(b.caret() == 9);                                 // before the 3-byte ✓
+        b.moveHome(); b.moveRight(); b.moveRight(); b.moveRight();
+        CHECK(b.caret() == 4);                                 // after the 2-byte â
+        CHECK(b.backspace() && b.text() == "chteau \xE2\x9C\x93" && b.caret() == 2);
+        b.setText("\xC3\xA9t\xC3\xA9");                        // "été"
+        b.setCaret(1);                                         // inside é: snapped
+        CHECK(b.caret() == 0);
+        CHECK(b.del() && b.text() == "t\xC3\xA9");
+        b.moveEnd(); b.moveLeft(true);
+        CHECK(b.selectedText() == "\xC3\xA9");
+    }
+    // Sanitising: breaks become one space, controls and bad UTF-8 are dropped.
+    {
+        CHECK(TextEditBuffer::sanitize("cat\r\ndog\tfox\nowl") == "cat dog fox owl");
+        CHECK(TextEditBuffer::sanitize(std::string("a\x01" "b\x7F" "c\x00" "d", 7)) == "abcd");
+        CHECK(TextEditBuffer::sanitize("a\xC3" "b") == "ab");            // truncated sequence
+        CHECK(TextEditBuffer::sanitize("a\xFF\x80" "b") == "ab");        // stray bytes
+        CHECK(TextEditBuffer::sanitize("a\xC0\xAF" "b") == "ab");        // overlong
+        CHECK(TextEditBuffer::sanitize("a\xC2\x85" "b") == "ab");        // C1 control
+        CHECK(TextEditBuffer::sanitize("\xF0\x9F\x98\x80") == "\xF0\x9F\x98\x80");
+        TextEditBuffer b;
+        CHECK(!b.insert("\x01\x02") && !b.canUndo());
+    }
+    // Byte limit: cut on a character boundary; a selection makes room.
+    {
+        TextEditBuffer b(5);
+        CHECK(b.insert("abc\xC3\xA9\xC3\xA9"));               // "abcéé" is 7 bytes
+        CHECK(b.text() == "abc\xC3\xA9");
+        CHECK(!b.insert("x", true));                           // full
+        b.selectAll();
+        CHECK(b.insert("x", true) && b.text() == "x");
+    }
+    // Undo / redo. Typing is undone word by word.
+    {
+        TextEditBuffer b;
+        for (const char* k : {"r", "e", "d", " ", "c", "a", "p", "e"}) b.insert(k, true);
+        CHECK(b.text() == "red cape");
+        CHECK(b.undo() && b.text() == "red");
+        CHECK(b.undo() && b.text().empty());
+        CHECK(!b.undo());
+        CHECK(b.redo() && b.text() == "red");
+        CHECK(b.redo() && b.text() == "red cape");
+        CHECK(!b.redo());
+        // Moving the caret ends the group; a new edit drops the redo history.
+        b.moveLeft(); b.moveRight();
+        b.insert("s", true);
+        CHECK(b.undo() && b.text() == "red cape");
+        b.insert(", gold");                                    // a paste: its own step
+        CHECK(!b.canRedo());
+        b.backspace(); b.backspace();
+        CHECK(b.text() == "red cape, go");
+        CHECK(b.undo() && b.text() == "red cape, gold");       // erasing is one step
+        CHECK(b.undo() && b.text() == "red cape");
+        // Undo restores the selection a replace started from.
+        b.selectAll();
+        b.insert("x");
+        CHECK(b.undo() && b.text() == "red cape" && b.selectedText() == "red cape");
+        b.cut();
+        CHECK(b.text().empty() && b.undo() && b.text() == "red cape");
+    }
+    // An edit made on the user's behalf is one undoable step; loading clears.
+    {
+        TextEditBuffer b;
+        b.setText("a knight");
+        b.replaceAll("a knight, golden hour");
+        CHECK(b.caret() == 21);
+        CHECK(b.undo() && b.text() == "a knight");
+        CHECK(b.redo() && b.text() == "a knight, golden hour");
+        b.replaceAll("a knight, golden hour");                 // unchanged: no step
+        CHECK(b.undo() && b.text() == "a knight" && !b.canUndo());
+        b.insert("!");
+        b.setText("preset");
+        CHECK(!b.canUndo() && !b.canRedo());
+    }
 }
 
 // ── Applying an LLM enhancement to the prompt fields ──────────────────────────
@@ -1264,6 +1380,7 @@ int main(int argc, char** argv) {
         testGallery(tmp);
         testThumbnailQueue();
         testEnhancementApply();
+        testTextEditBuffer();
         testAppConfig(tmp);
         testPresets(tmp);
         testModelConfig(tmp);

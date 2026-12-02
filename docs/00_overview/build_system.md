@@ -67,7 +67,8 @@ relative / legacy path resolution), the import id / resume / collision rules
 the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, applying an LLM
-enhancement result (`llm::applyEnhancement`), the gallery
+enhancement result (`llm::applyEnhancement`), text-field editing (`TextEditBuffer`: selection,
+UTF-8, undo), the gallery
 thumbnail worker queue and thumbnail reuse (`src/gallery/WorkQueue.hpp`,
 `carryOverThumbnails`), and the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,

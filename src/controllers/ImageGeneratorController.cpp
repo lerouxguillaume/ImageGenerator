@@ -875,8 +875,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // was running is kept. A failure changes nothing and is shown in the bar.
         if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
                                                      sp.negativeArea.getText(), result)) {
-            sp.positiveArea.setText(texts->positive);
-            sp.negativeArea.setText(texts->negative);
+            // Undoable: Ctrl+Z in a field brings back its text from before.
+            sp.positiveArea.replaceTextUndoable(texts->positive);
+            sp.negativeArea.replaceTextUndoable(texts->negative);
         } else {
             view.llmBar.lastError = result.error.empty() ? "unknown error" : result.error;
             Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);

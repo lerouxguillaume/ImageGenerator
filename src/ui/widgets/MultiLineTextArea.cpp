@@ -2,7 +2,10 @@
 #include "../Theme.h"
 #include "../Helpers.hpp"
 #include <SFML/Window/Clipboard.hpp>
+#include <SFML/System/Utf.hpp>
 #include <algorithm>
+#include <cmath>
+#include <iterator>
 
 using namespace Helpers;
 
@@ -13,6 +16,14 @@ static constexpr float    FIELD_LINE_H = 17.f;  // font size 13 + 4px leading
 static constexpr unsigned FIELD_FONT   = 13;
 
 namespace {
+// Width of a UTF-8 string up to its end (pen advance, trailing spaces included):
+// the same measure for wrapping, the caret, the selection and click hit-testing.
+float textWidth(sf::Text& t, const std::string& s) {
+    const sf::String u = sf::String::fromUtf8(s.begin(), s.end());
+    t.setString(u);
+    return t.findCharacterPos(u.getSize()).x;
+}
+
 int visibleLineCapacity(const sf::FloatRect& rect, int configuredVisibleLines) {
     const int fromHeight = static_cast<int>((rect.height - FIELD_PAD_Y * 2.f) / FIELD_LINE_H);
     return std::max(1, std::min(configuredVisibleLines, fromHeight));
@@ -22,7 +33,7 @@ int visibleLineCapacity(const sf::FloatRect& rect, int configuredVisibleLines) {
 // ── Constructor ───────────────────────────────────────────────────────────────
 
 MultiLineTextArea::MultiLineTextArea(int charLimit, int visibleLines)
-    : charLimit_(charLimit), visibleLines_(visibleLines)
+    : buf_(charLimit), visibleLines_(visibleLines)
 {
     // Theme is a Meyers singleton (constructed on first access), so this is safe
     // from any construction order. Kept out of the header's member initializer to
@@ -44,6 +55,7 @@ sf::FloatRect MultiLineTextArea::getRect() const {
 
 std::vector<MultiLineTextArea::VisualLine>
 MultiLineTextArea::computeLines(sf::Font& font) const {
+    const std::string& text_ = buf_.text();
     std::vector<VisualLine> lines;
     if (text_.empty()) { lines.push_back({0, 0}); return lines; }
 
@@ -53,6 +65,8 @@ MultiLineTextArea::computeLines(sf::Font& font) const {
     t.setFont(font);
     t.setCharacterSize(FIELD_FONT);
 
+    // Steps one CHARACTER at a time (idx is always on a UTF-8 boundary), so a
+    // line never starts or ends inside a multi-byte character.
     const int n = static_cast<int>(text_.size());
     int lineStart = 0;
     int lastBreak = -1;
@@ -69,10 +83,10 @@ MultiLineTextArea::computeLines(sf::Font& font) const {
         if (text_[idx] == ' ' || text_[idx] == '\t')
             lastBreak = idx;
 
+        const int next = buf_.nextBoundary(idx);
         const std::string candidate = text_.substr(static_cast<size_t>(lineStart),
-                                                   static_cast<size_t>(idx - lineStart + 1));
-        t.setString(candidate);
-        if (t.getLocalBounds().width > maxW) {
+                                                   static_cast<size_t>(next - lineStart));
+        if (textWidth(t, candidate) > maxW && idx > lineStart) {
             if (lastBreak >= lineStart) {
                 lines.push_back({lineStart, lastBreak});
                 lineStart = lastBreak + 1;
@@ -86,7 +100,7 @@ MultiLineTextArea::computeLines(sf::Font& font) const {
             lastBreak = -1;
             continue;
         }
-        ++idx;
+        idx = next;
     }
     lines.push_back({lineStart, n});
     return lines;
@@ -99,15 +113,14 @@ void MultiLineTextArea::render(sf::RenderWindow& win, sf::Font& font) {
     const auto& colors = Theme::instance().colors();
     drawRect(win, rect_, colors.panel2, active_ ? colors.borderHi : colors.border, 1.f);
 
-    // Selection highlight (drawn before text so text renders on top)
-    if (active_ && allSelected_) {
-        sf::RectangleShape sel({rect_.width - 2.f, rect_.height - 2.f});
-        sel.setPosition(rect_.left + 1.f, rect_.top + 1.f);
-        sel.setFillColor(sf::Color(42, 85, 138, 110));
-        win.draw(sel);
-    }
+    const std::string& text_ = buf_.text();
+    const int cursor_ = buf_.caret();
 
     lines_ = computeLines(font);
+
+    sf::Text measure;
+    measure.setFont(font);
+    measure.setCharacterSize(FIELD_FONT);
 
     // Find cursor's visual line
     int cursorLine = static_cast<int>(lines_.size()) - 1;
@@ -131,15 +144,37 @@ void MultiLineTextArea::render(sf::RenderWindow& win, sf::Font& font) {
     const int last = std::min(static_cast<int>(lines_.size()), scrollLine_ + visibleLines);
     for (int l = scrollLine_; l < last; ++l) {
         const auto [lStart, lEnd] = lines_[static_cast<size_t>(l)];
-        std::string lineText = text_.substr(static_cast<size_t>(lStart),
-                                            static_cast<size_t>(lEnd - lStart));
-        if (active_ && !allSelected_ && l == cursorLine) {
-            const int col = std::clamp(cursor_ - lStart, 0, static_cast<int>(lineText.size()));
-            lineText.insert(static_cast<size_t>(col), "|");
-        }
+        const std::string lineText = text_.substr(static_cast<size_t>(lStart),
+                                                  static_cast<size_t>(lEnd - lStart));
+        const float lx = rect_.left + FIELD_PAD_X;
         const float ly = rect_.top + FIELD_PAD_Y
                         + static_cast<float>(l - scrollLine_) * FIELD_LINE_H;
-        drawText(win, font, lineText, textColor_, rect_.left + FIELD_PAD_X, ly, FIELD_FONT);
+        const auto xAt = [&](int pos) {
+            const int col = std::clamp(pos - lStart, 0, lEnd - lStart);
+            return lx + textWidth(measure, lineText.substr(0, static_cast<size_t>(col)));
+        };
+
+        // Selection highlight, under the text.
+        if (active_ && buf_.hasSelection()) {
+            const int a = std::max(buf_.selectionStart(), lStart);
+            const int b = std::min(buf_.selectionEnd(), lEnd);
+            // The selection running past this line's end (the wrap point or line
+            // break is selected too) is shown as a little extra width.
+            const bool runsOn = buf_.selectionEnd() > lEnd && buf_.selectionStart() <= lEnd;
+            if (a < b || (runsOn && a <= lEnd)) {
+                const float x0 = xAt(a);
+                const float x1 = xAt(std::max(a, b)) + (runsOn ? 4.f : 0.f);
+                drawRect(win, {x0, ly + 1.f, x1 - x0, FIELD_LINE_H - 1.f},
+                         sf::Color(42, 85, 138, 150));
+            }
+        }
+
+        drawText(win, font, lineText, textColor_, lx, ly, FIELD_FONT);
+
+        // Caret: a thin bar at the measured position (it used to be a "|"
+        // inserted into the line, which shifted the text after it).
+        if (active_ && l == cursorLine)
+            drawRect(win, {xAt(cursor_), ly + 1.f, 1.f, FIELD_LINE_H - 2.f}, textColor_);
     }
 
     // Scrollbar (only when content overflows)
@@ -162,106 +197,65 @@ void MultiLineTextArea::render(sf::RenderWindow& win, sf::Font& font) {
 bool MultiLineTextArea::handleEvent(const sf::Event& e) {
     if (!active_) return false;
 
-    // Helper: find which visual line the cursor is on
-    auto findLine = [this]() {
+    // Up / Down need the wrapped layout: same byte column on the adjacent
+    // visual line (the buffer snaps it to a character boundary).
+    const auto moveVertically = [this](int dir, bool extend) {
+        if (lines_.empty()) return;
+        const int cursor = buf_.caret();
         int l = static_cast<int>(lines_.size()) - 1;
         for (int i = 0; i + 1 < static_cast<int>(lines_.size()); ++i) {
-            if (cursor_ < lines_[i + 1].start) { l = i; break; }
+            if (cursor < lines_[static_cast<size_t>(i + 1)].start) { l = i; break; }
         }
-        return l;
+        const int target = l + dir;
+        if (target < 0 || target >= static_cast<int>(lines_.size())) return;
+        const auto& from = lines_[static_cast<size_t>(l)];
+        const auto& to   = lines_[static_cast<size_t>(target)];
+        buf_.setCaret(to.start + std::min(cursor - from.start, to.end - to.start), extend);
+    };
+    const auto toClipboard = [](const std::string& s) {
+        sf::Clipboard::setString(sf::String::fromUtf8(s.begin(), s.end()));
     };
 
     if (e.type == sf::Event::KeyPressed) {
+        const bool shift = e.key.shift;
         switch (e.key.code) {
-        case sf::Keyboard::Left:
-            allSelected_ = false;
-            if (cursor_ > 0) --cursor_;
-            return true;
-
-        case sf::Keyboard::Right:
-            allSelected_ = false;
-            if (cursor_ < static_cast<int>(text_.size())) ++cursor_;
-            return true;
-
-        case sf::Keyboard::Up:
-            allSelected_ = false;
-            if (!lines_.empty()) {
-                const int l = findLine();
-                if (l > 0) {
-                    const int col     = cursor_ - lines_[static_cast<size_t>(l)].start;
-                    const int prevLen = lines_[static_cast<size_t>(l - 1)].end
-                                      - lines_[static_cast<size_t>(l - 1)].start;
-                    cursor_ = lines_[static_cast<size_t>(l - 1)].start
-                             + std::min(col, prevLen);
-                }
-            }
-            return true;
-
-        case sf::Keyboard::Down:
-            allSelected_ = false;
-            if (!lines_.empty()) {
-                const int l = findLine();
-                if (l + 1 < static_cast<int>(lines_.size())) {
-                    const int col     = cursor_ - lines_[static_cast<size_t>(l)].start;
-                    const int nextLen = lines_[static_cast<size_t>(l + 1)].end
-                                      - lines_[static_cast<size_t>(l + 1)].start;
-                    cursor_ = lines_[static_cast<size_t>(l + 1)].start
-                             + std::min(col, nextLen);
-                }
-            }
-            return true;
-
-        case sf::Keyboard::Home:
-            allSelected_ = false;
-            cursor_ = 0;
-            return true;
-
-        case sf::Keyboard::End:
-            allSelected_ = false;
-            cursor_ = static_cast<int>(text_.size());
-            return true;
-
-        case sf::Keyboard::BackSpace:
-            if (allSelected_) {
-                text_.clear(); cursor_ = 0; allSelected_ = false;
-            } else if (!text_.empty() && cursor_ > 0) {
-                --cursor_;
-                text_.erase(static_cast<size_t>(cursor_), 1);
-            }
-            return true;
-
-        case sf::Keyboard::Delete:
-            if (allSelected_) {
-                text_.clear(); cursor_ = 0; allSelected_ = false;
-            } else if (cursor_ < static_cast<int>(text_.size())) {
-                text_.erase(static_cast<size_t>(cursor_), 1);
-            }
-            return true;
+        case sf::Keyboard::Left:      buf_.moveLeft(shift);      return true;
+        case sf::Keyboard::Right:     buf_.moveRight(shift);     return true;
+        case sf::Keyboard::Up:        moveVertically(-1, shift); return true;
+        case sf::Keyboard::Down:      moveVertically(+1, shift); return true;
+        case sf::Keyboard::Home:      buf_.moveHome(shift);      return true;
+        case sf::Keyboard::End:       buf_.moveEnd(shift);       return true;
+        case sf::Keyboard::BackSpace: buf_.backspace();          return true;
+        case sf::Keyboard::Delete:    buf_.del();                return true;
 
         default:
             if (e.key.control) {
-                if (e.key.code == sf::Keyboard::A) {
-                    allSelected_ = true;
+                switch (e.key.code) {
+                case sf::Keyboard::A:
+                    buf_.selectAll();
+                    return true;
+                case sf::Keyboard::C:
+                    // No selection: the whole field, as before.
+                    toClipboard(buf_.hasSelection() ? buf_.selectedText() : buf_.text());
+                    return true;
+                case sf::Keyboard::X:
+                    if (buf_.hasSelection()) toClipboard(buf_.cut());
+                    return true;
+                case sf::Keyboard::V: {
+                    // UTF-8, not toAnsiString(): that dropped every non-ASCII
+                    // character. The buffer turns line breaks into spaces.
+                    const auto u8 = sf::Clipboard::getString().toUtf8();
+                    buf_.insert(std::string(u8.begin(), u8.end()));
                     return true;
                 }
-                if (e.key.code == sf::Keyboard::C) {
-                    sf::Clipboard::setString(text_);
+                case sf::Keyboard::Z:
+                    if (shift) buf_.redo(); else buf_.undo();
                     return true;
-                }
-                if (e.key.code == sf::Keyboard::V) {
-                    if (allSelected_) { text_.clear(); cursor_ = 0; allSelected_ = false; }
-                    const std::string clip = sf::Clipboard::getString().toAnsiString();
-                    for (char c : clip) {
-                        // Line breaks / tabs separate words — keep them as a space
-                        // instead of gluing "cat\ndog" into "catdog".
-                        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
-                        if (static_cast<unsigned char>(c) >= 32
-                            && static_cast<int>(text_.size()) < charLimit_) {
-                            text_.insert(static_cast<size_t>(cursor_), 1, c);
-                            ++cursor_;
-                        }
-                    }
+                case sf::Keyboard::Y:
+                    buf_.redo();
                     return true;
+                default:
+                    break;
                 }
             }
             break;
@@ -269,14 +263,13 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
     }
 
     if (e.type == sf::Event::TextEntered) {
-        const auto ch = e.text.unicode;
-        // Select-all + type replaces the text, so it must work on a full field too.
-        if (ch >= 32 && ch < 127
-            && (allSelected_ || static_cast<int>(text_.size()) < charLimit_)) {
-            if (allSelected_) { text_.clear(); cursor_ = 0; allSelected_ = false; }
-            text_.insert(static_cast<size_t>(cursor_), 1, static_cast<char>(ch));
-            ++cursor_;
-            return true;
+        // Control codes (also what Ctrl+letter produces) are not text.
+        const sf::Uint32 ch = e.text.unicode;
+        if (ch >= 32 && ch != 127) {
+            std::string utf8;
+            sf::Utf8::encode(ch, std::back_inserter(utf8));
+            // A full field refuses the character, unless it replaces a selection.
+            if (buf_.insert(utf8, /*typing=*/true)) return true;
         }
     }
 
@@ -294,10 +287,9 @@ bool MultiLineTextArea::canScroll() const {
 
 void MultiLineTextArea::handleClick(sf::Vector2f pos) {
     if (!rect_.contains(pos)) return;
-    active_      = true;
-    allSelected_ = false;
+    active_ = true;
 
-    if (!cachedFont_ || lines_.empty()) return;
+    if (!cachedFont_ || lines_.empty()) { buf_.setCaret(buf_.caret()); return; }
 
     // Which visual (scrolled) line was clicked?
     const float relY    = pos.y - rect_.top - FIELD_PAD_Y;
@@ -305,42 +297,41 @@ void MultiLineTextArea::handleClick(sf::Vector2f pos) {
     const int   visLine = std::clamp(static_cast<int>(relY / FIELD_LINE_H), 0, visibleLines - 1);
     const int   lineIdx = std::clamp(scrollLine_ + visLine, 0, static_cast<int>(lines_.size()) - 1);
 
-    const auto& vl       = lines_[static_cast<size_t>(lineIdx)];
-    const std::string lineText = text_.substr(static_cast<size_t>(vl.start),
-                                              static_cast<size_t>(vl.end - vl.start));
+    const auto& vl   = lines_[static_cast<size_t>(lineIdx)];
     const float relX = pos.x - rect_.left - FIELD_PAD_X;
 
-    // Find the character column closest to relX
     sf::Text t;
     t.setFont(*cachedFont_);
     t.setCharacterSize(FIELD_FONT);
 
-    int bestCol = 0;
-    for (int c = 1; c <= static_cast<int>(lineText.size()); ++c) {
-        t.setString(lineText.substr(0, static_cast<size_t>(c)));
-        const float wAt = t.getLocalBounds().width;
-        if (wAt > relX) {
-            t.setString(lineText.substr(0, static_cast<size_t>(c - 1)));
-            bestCol = (relX - t.getLocalBounds().width < wAt - relX) ? c - 1 : c;
-            break;
-        }
-        bestCol = c;
+    // The character boundary on that line closest to the click.
+    const std::string& text = buf_.text();
+    int   best     = vl.start;
+    float bestDist = std::abs(relX);
+    for (int p = vl.start; p < vl.end; ) {
+        p = std::min(buf_.nextBoundary(p), vl.end);
+        const float w = textWidth(t, text.substr(static_cast<size_t>(vl.start),
+                                                 static_cast<size_t>(p - vl.start)));
+        const float d = std::abs(relX - w);
+        if (d < bestDist) { bestDist = d; best = p; }
+        if (w > relX) break;
     }
-
-    cursor_ = vl.start + bestCol;
+    buf_.setCaret(best);
 }
 
 // ── State accessors ───────────────────────────────────────────────────────────
 
 void MultiLineTextArea::setText(const std::string& t) {
-    text_        = t;
-    cursor_      = static_cast<int>(t.size());
-    allSelected_ = false;
-    scrollLine_  = 0;
+    buf_.setText(t);
+    scrollLine_ = 0;
+}
+
+void MultiLineTextArea::replaceTextUndoable(const std::string& t) {
+    buf_.replaceAll(t);
 }
 
 const std::string& MultiLineTextArea::getText() const {
-    return text_;
+    return buf_.text();
 }
 
 bool MultiLineTextArea::isActive() const {
@@ -351,8 +342,7 @@ void MultiLineTextArea::setActive(bool active) {
     active_ = active;
     if (active_) {
         // Move cursor to end when activating programmatically
-        cursor_ = static_cast<int>(text_.size());
-        allSelected_ = false;
+        buf_.moveEnd();
     }
 }
 

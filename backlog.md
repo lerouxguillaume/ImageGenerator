@@ -99,9 +99,11 @@
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
   to under 300 px. Scale the rail (or collapse it) below a width threshold.
 
-- Prompt editing gaps in `MultiLineTextArea`.
-  No undo, no partial selection, no Ctrl+X; non-ASCII input is dropped silently on typing and
-  paste; Enter does nothing. The Settings and preset-name fields have no paste at all.
+- Prompt editing: mouse selection and the single-line fields.
+  `MultiLineTextArea` now edits through `TextEditBuffer` (selection, cut, undo, UTF-8). Still
+  missing: mouse drag / Shift+click / double-click selection and Ctrl+Left / Right in the
+  prompt fields; the Settings folder fields and the preset-name field still have their own
+  ASCII-only editing with no paste — move them onto `TextEditBuffer`.
 
 ## Low Priority
 

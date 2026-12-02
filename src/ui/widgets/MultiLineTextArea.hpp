@@ -1,5 +1,6 @@
 #pragma once
 #include "base/Widget.h"
+#include "../TextEditBuffer.hpp"
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <SFML/Window/Event.hpp>
@@ -7,13 +8,15 @@
 #include <vector>
 
 // Self-contained multi-line editable text area.
-// Owns its text, cursor, word-wrap layout, scroll position, and focus state.
+// Owns its word-wrap layout, scroll position and focus state; the text, caret,
+// selection and undo history live in a TextEditBuffer (headless, tested).
 // The host controller calls handleEvent() / handleScroll() / handleClick() to
 // forward input, and reads getText() / isActive() to query state.
 class MultiLineTextArea : public Widget {
 public:
     // charLimit: max characters allowed.
     // visibleLines: how many wrapped lines to show before scrolling (default 4).
+    // charLimit is in bytes of UTF-8 (= characters for plain ASCII text).
     explicit MultiLineTextArea(int charLimit = 2000, int visibleLines = 4);
 
     // ── Widget interface ──────────────────────────────────────────────────────
@@ -33,7 +36,11 @@ public:
     void handleClick(sf::Vector2f pos);
 
     // ── State ─────────────────────────────────────────────────────────────────
+    // Loads a different text: caret at the end, undo history cleared.
     void               setText(const std::string& t);
+    // Replaces the text as one undoable edit (Ctrl+Z restores the previous
+    // text). For changes made on the user's behalf, e.g. an LLM enhancement.
+    void               replaceTextUndoable(const std::string& t);
     const std::string& getText() const;
     bool               isActive() const;
     void               setActive(bool active);
@@ -46,16 +53,13 @@ private:
     // Requires a font reference for glyph metrics.
     std::vector<VisualLine> computeLines(sf::Font& font) const;
 
-    std::string             text_;
-    int                     cursor_      = 0;
+    TextEditBuffer          buf_;
     int                     prevCursor_  = 0;
     bool                    active_      = false;
-    bool                    allSelected_ = false;
     std::vector<VisualLine> lines_;       // rebuilt each render() call
     int                     scrollLine_  = 0;
     sf::FloatRect           rect_;
     sf::Color               textColor_{}; // initialised from Theme::colors().text in the constructor
-    int                     charLimit_;
     int                     visibleLines_;
     sf::Font*               cachedFont_  = nullptr; // set each render(); used by handleClick
 };
