@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <SFML/Graphics.hpp>
+#include "SingleLineTextField.hpp"
 
 // Settings modal overlay.
 // Owns its own state, rendering, and keyboard/click handling.
@@ -8,13 +9,10 @@
 class SettingsModal {
 public:
     // ── Editable fields (populated by open()) ────────────────────────────────
-    std::string settingsOutputDir;
-    std::string settingsLlmModelDir;
-    std::string settingsLoraDir;
-
-    int  settingsOutputDirCursor    = 0;
-    int  settingsLlmModelDirCursor  = 0;
-    int  settingsLoraDirCursor      = 0;
+    // Read with .text(), loaded with .setText() (caret at the end).
+    SingleLineTextField outputDirField;
+    SingleLineTextField llmModelDirField;
+    SingleLineTextField loraDirField;
 
     bool settingsOutputDirActive    = true;
     bool settingsLlmModelDirActive  = false;
@@ -38,10 +36,6 @@ public:
 
 private:
     // Hit rects (written during render, read by handleEvent)
-    sf::FloatRect settingsOutputDirField;
-    sf::FloatRect settingsLlmModelDirField;
-    sf::FloatRect settingsLoraDirField;
-
     sf::FloatRect settingsBtnBrowseOutput;
     sf::FloatRect settingsBtnBrowseLlm;
     sf::FloatRect settingsBtnBrowseLora;
@@ -49,8 +43,5 @@ private:
     sf::FloatRect settingsBtnSave;
     sf::FloatRect settingsBtnCancel;
 
-    void drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                             const sf::FloatRect& field,
-                             const std::string& text,
-                             int cursor, bool active);
+    SingleLineTextField& activeField();
 };

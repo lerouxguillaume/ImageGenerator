@@ -5,6 +5,7 @@ Custom multi-line text input widget (`src/ui/widgets/MultiLineTextArea.{hpp,cpp}
 The widget owns layout (word wrap), scrolling, focus and drawing. The text, caret,
 selection and undo history live in **`TextEditBuffer`** (`src/ui/TextEditBuffer.{hpp,cpp}`):
 headless, no SFML, covered by `domain_tests`. Editing rules belong there, not in the widget.
+The one-line fields use the same buffer through `SingleLineTextField` (see `ui_architecture.md`).
 
 ---
 

@@ -3,6 +3,7 @@
 #include <vector>
 #include <SFML/Graphics.hpp>
 #include "../../presets/Preset.hpp"
+#include "SingleLineTextField.hpp"
 
 // Top menu bar: Back button, title, Presets dropdown (with save modal), Settings button.
 // Owns its own rendering and input handling for the bar region.
@@ -16,8 +17,7 @@ public:
 
     // ── Preset save modal state ───────────────────────────────────────────────
     bool        showSaveModal  = false;
-    std::string saveNameInput;
-    int         saveNameCursor = 0;
+    SingleLineTextField saveNameField{64};   // preset name; read with .text()
     bool        saveConfirmed  = false; // controller reads, clears, calls createFromGeneration
 
     // ── Action flags (set by handleEvent, cleared by controller) ──────────────
@@ -53,13 +53,8 @@ private:
     std::vector<sf::FloatRect> presetDropdownItems_;  // preset list (load)
 
     // Save modal hit rects
-    sf::FloatRect saveModalField_;
     sf::FloatRect saveModalOk_;
     sf::FloatRect saveModalCancel_;
 
     void drawSaveModal(sf::RenderWindow& win, sf::Font& font);
-    void drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                             const sf::FloatRect& field,
-                             const std::string& text,
-                             int cursor, bool active);
 };

@@ -5,40 +5,10 @@
 
 using namespace Helpers;
 
-void SettingsModal::drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                                        const sf::FloatRect& field,
-                                        const std::string& text,
-                                        int cursor, bool active) {
-    const auto& theme = Theme::instance();
-    const auto& colors = theme.colors();
-    drawRect(win, field, colors.surfaceInset, active ? colors.borderHi : colors.border, 1.f);
-
-    constexpr float    padX     = 6.f;
-    constexpr unsigned fontSize = 13;
-    const float        textY    = field.top + (field.height - static_cast<float>(fontSize)) / 2.f - 1.f;
-    const float        maxW     = field.width - padX * 2.f;
-
-    sf::Text measure;
-    measure.setFont(font);
-    measure.setCharacterSize(fontSize);
-    measure.setString(text.substr(0, static_cast<size_t>(cursor)));
-    const float cursorPx = measure.getLocalBounds().width;
-    const float scrollX  = std::max(0.f, cursorPx - maxW);
-
-    sf::Text textObj;
-    textObj.setFont(font);
-    textObj.setCharacterSize(fontSize);
-    textObj.setFillColor(theme.colors().text);
-    textObj.setString(text);
-    textObj.setPosition(field.left + padX - scrollX, textY);
-    win.draw(textObj);
-
-    if (active) {
-        sf::RectangleShape cur({1.f, static_cast<float>(fontSize) + 3.f});
-        cur.setFillColor(theme.colors().goldLt);
-        cur.setPosition(field.left + padX + cursorPx - scrollX, textY);
-        win.draw(cur);
-    }
+SingleLineTextField& SettingsModal::activeField() {
+    return settingsLoraDirActive     ? loraDirField
+         : settingsLlmModelDirActive ? llmModelDirField
+                                     : outputDirField;
 }
 
 void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
@@ -66,22 +36,22 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     constexpr float fieldW    = 318.f;
     constexpr float fieldH    = 26.f;
     const float     fieldX    = boxX + padX + labelW;
+    const SingleLineTextField::Style fieldStyle{colors.surfaceInset, colors.border,
+                                                colors.borderHi, colors.text, colors.goldLt};
 
     // Row 1: output directory
     float rowY = boxY + 52.f;
     drawText(win, font, "Output directory:", colors.muted, boxX + padX, rowY + 6.f, 12);
-    settingsOutputDirField = {fieldX, rowY, fieldW, fieldH};
-    drawSingleLineField(win, font, settingsOutputDirField, settingsOutputDir,
-                        settingsOutputDirCursor, settingsOutputDirActive);
+    outputDirField.render(win, font, {fieldX, rowY, fieldW, fieldH},
+                          settingsOutputDirActive, fieldStyle);
     settingsBtnBrowseOutput = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
     drawButton(win, settingsBtnBrowseOutput, "...", colors.panel, colors.text, false, 12, font);
 
     // Row 2: LLM model directory
     rowY += 48.f;
     drawText(win, font, "LLM model dir:", colors.muted, boxX + padX, rowY + 6.f, 12);
-    settingsLlmModelDirField = {fieldX, rowY, fieldW, fieldH};
-    drawSingleLineField(win, font, settingsLlmModelDirField, settingsLlmModelDir,
-                        settingsLlmModelDirCursor, settingsLlmModelDirActive);
+    llmModelDirField.render(win, font, {fieldX, rowY, fieldW, fieldH},
+                            settingsLlmModelDirActive, fieldStyle);
     settingsBtnBrowseLlm = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
     drawButton(win, settingsBtnBrowseLlm, "...", colors.panel, colors.text, false, 12, font);
     if (llmLoading)
@@ -90,9 +60,8 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     // Row 3: LoRA directory
     rowY += 48.f;
     drawText(win, font, "LoRA directory:", colors.muted, boxX + padX, rowY + 6.f, 12);
-    settingsLoraDirField = {fieldX, rowY, fieldW, fieldH};
-    drawSingleLineField(win, font, settingsLoraDirField, settingsLoraDir,
-                        settingsLoraDirCursor, settingsLoraDirActive);
+    loraDirField.render(win, font, {fieldX, rowY, fieldW, fieldH},
+                        settingsLoraDirActive, fieldStyle);
     settingsBtnBrowseLora = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
     drawButton(win, settingsBtnBrowseLora, "...", colors.panel, colors.text, false, 12, font);
 
@@ -106,14 +75,6 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
 }
 
 bool SettingsModal::handleEvent(const sf::Event& e) {
-    // Determine which field/cursor pair is active
-    std::string& activeField = settingsLoraDirActive     ? settingsLoraDir
-                             : settingsLlmModelDirActive ? settingsLlmModelDir
-                                                         : settingsOutputDir;
-    int& cursor = settingsLoraDirActive     ? settingsLoraDirCursor
-                : settingsLlmModelDirActive ? settingsLlmModelDirCursor
-                                            : settingsOutputDirCursor;
-
     if (e.type == sf::Event::KeyPressed) {
         switch (e.key.code) {
         case sf::Keyboard::Tab:
@@ -132,38 +93,27 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
         case sf::Keyboard::Escape:
             cancelRequested = true;
             break;
-        case sf::Keyboard::Left:
-            if (cursor > 0) --cursor;
-            break;
-        case sf::Keyboard::Right:
-            if (cursor < static_cast<int>(activeField.size())) ++cursor;
-            break;
-        case sf::Keyboard::Home:
-            cursor = 0;
-            break;
-        case sf::Keyboard::End:
-            cursor = static_cast<int>(activeField.size());
-            break;
-        case sf::Keyboard::BackSpace:
-            if (cursor > 0) { activeField.erase(static_cast<size_t>(--cursor), 1); }
-            break;
-        case sf::Keyboard::Delete:
-            if (cursor < static_cast<int>(activeField.size()))
-                activeField.erase(static_cast<size_t>(cursor), 1);
-            break;
         default:
+            // Editing keys: caret, selection, clipboard, undo.
+            activeField().handleEvent(e);
             break;
         }
         return true;
     }
 
     if (e.type == sf::Event::TextEntered) {
-        const auto c = e.text.unicode;
-        if (c >= 32 && c < 127) {
-            activeField.insert(static_cast<size_t>(cursor), 1, static_cast<char>(c));
-            ++cursor;
-        }
+        activeField().handleEvent(e);
         return true;
+    }
+
+    // Drag selection in the active field; a release ends any drag.
+    if (e.type == sf::Event::MouseMoved)
+        return activeField().handleEvent(e);
+    if (e.type == sf::Event::MouseButtonReleased) {
+        outputDirField.handleEvent(e);
+        llmModelDirField.handleEvent(e);
+        loraDirField.handleEvent(e);
+        return false;
     }
 
     if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left) {
@@ -177,16 +127,20 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
         if (settingsBtnBrowseLlm.contains(pos))    { browseTarget = BrowseTarget::LlmDir;    return true; }
         if (settingsBtnBrowseLora.contains(pos))   { browseTarget = BrowseTarget::LoraDir;   return true; }
 
-        if (settingsOutputDirField.contains(pos)) {
+        // Clicking a field focuses it and places the caret there.
+        if (outputDirField.contains(pos)) {
             settingsOutputDirActive = true; settingsLlmModelDirActive = false; settingsLoraDirActive = false;
+            outputDirField.handleClick(pos);
             return true;
         }
-        if (settingsLlmModelDirField.contains(pos)) {
+        if (llmModelDirField.contains(pos)) {
             settingsOutputDirActive = false; settingsLlmModelDirActive = true; settingsLoraDirActive = false;
+            llmModelDirField.handleClick(pos);
             return true;
         }
-        if (settingsLoraDirField.contains(pos)) {
+        if (loraDirField.contains(pos)) {
             settingsOutputDirActive = false; settingsLlmModelDirActive = false; settingsLoraDirActive = true;
+            loraDirField.handleClick(pos);
             return true;
         }
         return true; // absorb all clicks while modal is open

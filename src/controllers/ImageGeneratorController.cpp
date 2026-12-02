@@ -229,12 +229,9 @@ void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
 
 void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
     auto& m = view.settingsModal;
-    m.settingsOutputDir           = config.outputDir;
-    m.settingsLlmModelDir         = config.promptEnhancer.modelDir;
-    m.settingsLoraDir             = config.loraBaseDir;
-    m.settingsOutputDirCursor     = static_cast<int>(config.outputDir.size());
-    m.settingsLlmModelDirCursor   = static_cast<int>(config.promptEnhancer.modelDir.size());
-    m.settingsLoraDirCursor       = static_cast<int>(config.loraBaseDir.size());
+    m.outputDirField.setText(config.outputDir);
+    m.llmModelDirField.setText(config.promptEnhancer.modelDir);
+    m.loraDirField.setText(config.loraBaseDir);
     m.settingsOutputDirActive     = true;
     m.settingsLlmModelDirActive   = false;
     m.settingsLoraDirActive       = false;
@@ -248,10 +245,10 @@ void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
 void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
     auto& m = view.settingsModal;
     const std::string previousOutputDir = config.outputDir;
-    config.outputDir                = m.settingsOutputDir;
-    config.loraBaseDir              = m.settingsLoraDir;
+    config.outputDir                = m.outputDirField.text();
+    config.loraBaseDir              = m.loraDirField.text();
 
-    const std::string newLlmDir  = m.settingsLlmModelDir;
+    const std::string newLlmDir  = m.llmModelDirField.text();
     const bool llmDirChanged     = (newLlmDir != config.promptEnhancer.modelDir);
     config.promptEnhancer.modelDir  = newLlmDir;
     config.promptEnhancer.enabled   = !newLlmDir.empty();
@@ -596,9 +593,9 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 auto& m = view.settingsModal;
                 std::string startPath;
                 switch (m.browseTarget) {
-                    case SettingsModal::BrowseTarget::OutputDir: browseTarget = BrowseTarget::OutputDir; startPath = m.settingsOutputDir;   break;
-                    case SettingsModal::BrowseTarget::LlmDir:    browseTarget = BrowseTarget::LlmDir;    startPath = m.settingsLlmModelDir; break;
-                    case SettingsModal::BrowseTarget::LoraDir:   browseTarget = BrowseTarget::LoraDir;   startPath = m.settingsLoraDir;     break;
+                    case SettingsModal::BrowseTarget::OutputDir: browseTarget = BrowseTarget::OutputDir; startPath = m.outputDirField.text();   break;
+                    case SettingsModal::BrowseTarget::LlmDir:    browseTarget = BrowseTarget::LlmDir;    startPath = m.llmModelDirField.text(); break;
+                    case SettingsModal::BrowseTarget::LoraDir:   browseTarget = BrowseTarget::LoraDir;   startPath = m.loraDirField.text();     break;
                     default: break;
                 }
                 m.browseTarget = SettingsModal::BrowseTarget::None;
@@ -643,8 +640,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             }
         }
         if (view.menuBar.saveConfirmed) {
-            const std::string name = view.menuBar.saveNameInput;
-            view.menuBar.saveNameInput.clear();
+            const std::string name = view.menuBar.saveNameField.text();
+            view.menuBar.saveNameField.clear();
             view.menuBar.saveConfirmed = false;
             const auto preset = presetManager.createFromGeneration(
                 buildGenerationSettings(view), name);
@@ -843,9 +840,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         if (!picked.empty()) {
             auto& m = view.settingsModal;
             switch (browseTarget) {
-                case BrowseTarget::OutputDir: m.settingsOutputDir   = picked; m.settingsOutputDirCursor   = static_cast<int>(picked.size()); break;
-                case BrowseTarget::LlmDir:    m.settingsLlmModelDir = picked; m.settingsLlmModelDirCursor = static_cast<int>(picked.size()); break;
-                case BrowseTarget::LoraDir:   m.settingsLoraDir     = picked; m.settingsLoraDirCursor     = static_cast<int>(picked.size()); break;
+                case BrowseTarget::OutputDir: m.outputDirField.setText(picked);   break;
+                case BrowseTarget::LlmDir:    m.llmModelDirField.setText(picked); break;
+                case BrowseTarget::LoraDir:   m.loraDirField.setText(picked);     break;
             }
         }
     }

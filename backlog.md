@@ -99,10 +99,10 @@
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
   to under 300 px. Scale the rail (or collapse it) below a width threshold.
 
-- Single-line fields still edit by hand.
-  `MultiLineTextArea` edits through `TextEditBuffer` (selection, cut, undo, UTF-8, mouse).
-  The Settings folder fields and the preset-name field still have their own ASCII-only
-  editing with no paste — move them onto `TextEditBuffer`.
+- Numeric fields still edit by hand.
+  The seed and LoRA-strength fields in `SettingsPanel` keep their own editing code (digits
+  only, no selection range, no undo). Low value; move them onto `TextEditBuffer` with an
+  input filter only if they need more.
 
 ## Low Priority
 

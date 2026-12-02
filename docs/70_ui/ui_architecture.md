@@ -188,11 +188,26 @@ Only rendered when `promptEnhancerAvailable || llmLoading`
 
 ## `SettingsModal`
 
-State: 4 directory strings + cursors + active flags  
+State: 3 directory fields (`SingleLineTextField`: `outputDirField`, `llmModelDirField`, `loraDirField`; read with `.text()`, loaded with `.setText()`) + active flags  
 Action flags: `saveRequested`, `cancelRequested`, `browseTarget`  
 Rendered as a full-screen overlay when `view.showSettings == true`  
 Overlay dim and box centering use `win.getSize()` dynamically.
 The modal uses the shared theme palette and control styling so directory selection is visually consistent.
+
+## `SingleLineTextField` (`src/ui/widgets/SingleLineTextField.{hpp,cpp}`)
+
+One-line text field used by the Settings folder fields and the preset-name field
+(`MenuBar::saveNameField`, 64 bytes). Editing goes through `TextEditBuffer`, like the prompt
+fields (see `multiline_textarea.md`): selection, Ctrl+C / X / V, undo / redo, word movement,
+UTF-8, click / Shift+click / double-click / drag. A paste is trimmed of surrounding
+whitespace (a path copied with its line break). The text scrolls horizontally to keep the
+caret visible and is clipped to the field.
+
+The host keeps Tab / Enter / Escape and decides which field is active; it forwards the other
+key events, `TextEntered`, `MouseMoved` and `MouseButtonReleased` to `handleEvent()`, and a
+left press inside the field to `handleClick()`.
+
+The seed and LoRA-strength fields in `SettingsPanel` are numeric and still edit by hand.
 
 ---
 

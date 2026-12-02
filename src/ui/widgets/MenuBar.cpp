@@ -17,41 +17,6 @@ void MenuBar::setPresets(const std::vector<Preset>& presets, const std::string& 
 
 // ── Draw helpers ──────────────────────────────────────────────────────────────
 
-void MenuBar::drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                                   const sf::FloatRect& field,
-                                   const std::string& text,
-                                   int cursor, bool active) {
-    const auto& colors = Theme::instance().colors();
-    drawRect(win, field, colors.panel, active ? colors.goldLt : colors.border, 1.f);
-
-    constexpr float    padX     = 6.f;
-    constexpr unsigned fontSize = 13;
-    const float textY  = field.top + (field.height - static_cast<float>(fontSize)) / 2.f - 1.f;
-    const float maxW   = field.width - padX * 2.f;
-
-    sf::Text measure;
-    measure.setFont(font);
-    measure.setCharacterSize(fontSize);
-    measure.setString(text.substr(0, static_cast<size_t>(cursor)));
-    const float cursorPx = measure.getLocalBounds().width;
-    const float scrollX  = std::max(0.f, cursorPx - maxW);
-
-    sf::Text textObj;
-    textObj.setFont(font);
-    textObj.setCharacterSize(fontSize);
-    textObj.setFillColor(colors.text);
-    textObj.setString(text);
-    textObj.setPosition(field.left + padX - scrollX, textY);
-    win.draw(textObj);
-
-    if (active) {
-        sf::RectangleShape cur({1.f, static_cast<float>(fontSize) + 3.f});
-        cur.setFillColor(colors.goldLt);
-        cur.setPosition(field.left + padX + cursorPx - scrollX, textY);
-        win.draw(cur);
-    }
-}
-
 void MenuBar::drawSaveModal(sf::RenderWindow& win, sf::Font& font) {
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
@@ -71,8 +36,8 @@ void MenuBar::drawSaveModal(sf::RenderWindow& win, sf::Font& font) {
     constexpr float padX   = 16.f;
     constexpr float fieldH = 26.f;
     const float fieldY = boxY + 42.f;
-    saveModalField_ = {boxX + padX, fieldY, boxW - padX * 2.f, fieldH};
-    drawSingleLineField(win, font, saveModalField_, saveNameInput, saveNameCursor, true);
+    saveNameField.render(win, font, {boxX + padX, fieldY, boxW - padX * 2.f, fieldH}, true,
+                         {colors.panel, colors.border, colors.goldLt, colors.text, colors.goldLt});
 
     constexpr float btnW = 80.f, btnH = 26.f;
     const float btnY = boxY + boxH - btnH - 12.f;
@@ -188,58 +153,37 @@ bool MenuBar::handleEvent(const sf::Event& e) {
         if (e.type == sf::Event::KeyPressed) {
             switch (e.key.code) {
             case sf::Keyboard::Enter:
-                if (!saveNameInput.empty()) saveConfirmed = true;
+                if (!saveNameField.empty()) saveConfirmed = true;
                 showSaveModal = false;
                 break;
             case sf::Keyboard::Escape:
                 showSaveModal = false;
-                saveNameInput.clear();
-                saveNameCursor = 0;
-                break;
-            case sf::Keyboard::BackSpace:
-                if (saveNameCursor > 0) {
-                    saveNameInput.erase(static_cast<size_t>(--saveNameCursor), 1);
-                }
-                break;
-            case sf::Keyboard::Delete:
-                if (saveNameCursor < static_cast<int>(saveNameInput.size()))
-                    saveNameInput.erase(static_cast<size_t>(saveNameCursor), 1);
-                break;
-            case sf::Keyboard::Left:
-                if (saveNameCursor > 0) --saveNameCursor;
-                break;
-            case sf::Keyboard::Right:
-                if (saveNameCursor < static_cast<int>(saveNameInput.size())) ++saveNameCursor;
-                break;
-            case sf::Keyboard::Home:
-                saveNameCursor = 0;
-                break;
-            case sf::Keyboard::End:
-                saveNameCursor = static_cast<int>(saveNameInput.size());
+                saveNameField.clear();
                 break;
             default:
+                // Editing keys: caret, selection, clipboard, undo.
+                saveNameField.handleEvent(e);
                 break;
             }
             return true;
         }
         if (e.type == sf::Event::TextEntered) {
-            const auto c = e.text.unicode;
-            if (c >= 32 && c < 127 && saveNameInput.size() < 64) {
-                saveNameInput.insert(static_cast<size_t>(saveNameCursor), 1, static_cast<char>(c));
-                ++saveNameCursor;
-            }
+            saveNameField.handleEvent(e);
             return true;
         }
+        if (e.type == sf::Event::MouseMoved || e.type == sf::Event::MouseButtonReleased)
+            return saveNameField.handleEvent(e);
         if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left) {
             const sf::Vector2f pos{static_cast<float>(e.mouseButton.x),
                                    static_cast<float>(e.mouseButton.y)};
             if (saveModalOk_.contains(pos)) {
-                if (!saveNameInput.empty()) saveConfirmed = true;
+                if (!saveNameField.empty()) saveConfirmed = true;
                 showSaveModal = false;
             } else if (saveModalCancel_.contains(pos)) {
                 showSaveModal = false;
-                saveNameInput.clear();
-                saveNameCursor = 0;
+                saveNameField.clear();
+            } else if (saveNameField.contains(pos)) {
+                saveNameField.handleClick(pos);
             }
             return true;
         }
@@ -261,8 +205,7 @@ bool MenuBar::handleEvent(const sf::Event& e) {
             if (dropdownSaveAsItem_.contains(pos)) {
                 showPresetDropdown = false;
                 showSaveModal      = true;
-                saveNameInput.clear();
-                saveNameCursor     = 0;
+                saveNameField.clear();
                 return true;
             }
             for (int i = 0; i < static_cast<int>(presetDropdownItems_.size()); ++i) {
@@ -284,8 +227,7 @@ bool MenuBar::handleEvent(const sf::Event& e) {
                 saveCurrentRequested = true;
             } else {
                 showSaveModal  = true;
-                saveNameInput.clear();
-                saveNameCursor = 0;
+                saveNameField.clear();
             }
             return true;
         }
