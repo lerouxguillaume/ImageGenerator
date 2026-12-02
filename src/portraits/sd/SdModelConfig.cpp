@@ -50,13 +50,21 @@ ModelConfig loadModelConfig(const std::string& modelDir) {
             cfg.loraCompatible      = caps.value("lora_compatible",        cfg.loraCompatible);
             cfg.hiresCapable        = caps.value("hires_capable",          cfg.hiresCapable);
         }
+        // Informational block: a malformed one reads as "not checked" rather than
+        // making an otherwise usable model fail to load.
+        if (const auto v = j.find("verification"); v != j.end() && v->is_object()) {
+            const auto u = v->find("unet");
+            cfg.unetChecked = u != v->end() && u->is_string()
+                              && u->get<std::string>() == "ok";
+        }
         Logger::info("model.json: type=" + type
                      + "  resolution=" + std::to_string(cfg.image_w)
                      + "x" + std::to_string(cfg.image_h)
                      + "  vae_scaling_factor=" + std::to_string(cfg.vae_scaling_factor)
                      + "  vae_encoder=" + (cfg.vaeEncoderAvailable ? "yes" : "no")
                      + "  lora=" + (cfg.loraCompatible ? "yes" : "no")
-                     + "  hires=" + (cfg.hiresCapable ? "yes" : "no"));
+                     + "  hires=" + (cfg.hiresCapable ? "yes" : "no")
+                     + "  unet_checked=" + (cfg.unetChecked ? "yes" : "no"));
     } catch (const std::exception& e) {
         // Do not guess: a corrupt SDXL model.json read as SD 1.5 fails much later
         // with unrelated-looking ORT input errors.

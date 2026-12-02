@@ -81,6 +81,12 @@ VERIFY:fail:<check>:<detail>    fatal — import rejected
 
 The modal renders these as a colour-coded verification list.
 
+`import_model.py` (`run_verification`) also collects the last status of each
+component check and persists it as the `verification` block of `model.json`;
+`capabilities.verified` is true only when every component is `ok`. A skipped or
+never-run UNet check therefore leaves the model registered but **not** marked
+verified — see `docs/55_import/import_pipeline.md` (Capabilities block).
+
 ---
 
 # Why a real forward pass

@@ -16,6 +16,12 @@ struct NonFiniteOutputError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// The UNet variant. Told apart because a UNet that fails on EVERY image points
+// at the export, not the seed (see the unetChecked hint in runPipeline()).
+struct UnetNonFiniteError : NonFiniteOutputError {
+    using NonFiniteOutputError::NonFiniteOutputError;
+};
+
 // ── Latent value type ─────────────────────────────────────────────────────────
 // A latent tensor that carries its own resolution, used at pipeline-pass
 // boundaries so a pass knows the geometry of the latent it receives without

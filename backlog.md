@@ -39,11 +39,14 @@
   latent stats to 3 decimals. Cause not established; the next suspect is the img2img start path
   in the denoise loop (`SdPipeline.cpp`: start step, init-latent noising).
 
-- Import marks a model `verified: true` when its fp16 UNet returns NaN.
-  (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed, yet its `model.json` says
-  `verified: true`, because the import cannot run the fp16 UNet on CPU. The model is listed as
-  usable and fails on every generation. Either verify the UNet in a way that works without a
-  GPU, or record that the UNet was not checked instead of claiming `verified`.
+- Import never runs the fp16 UNet, so a broken UNet export is still registered.
+  (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
+  import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the UNet forward on
+  every machine. `model.json` now records this honestly (`verification.unet: "skipped"`,
+  `verified: false`) and the all-images-NaN error points at the export, but nothing detects the
+  defect at import time. Run one real UNet forward on a GPU: either a GPU `onnxruntime` in the
+  import venv, or a one-step probe in the C++ app after import. Needs the GPU box to validate;
+  the new error wording is also unseen there.
 
 ## Medium Priority
 

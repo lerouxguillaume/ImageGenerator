@@ -30,6 +30,12 @@ struct ModelConfig {
     // unless this is true. A mis-set flag fails safe: the pass-2 Run throws an
     // Ort::Exception surfaced as an error, and ScopedLatentResolution restores dims.
     bool      hiresCapable        = false;
+    // True only when model.json records that the import ran a UNet forward pass
+    // and it passed ("verification": {"unet": "ok"}). The import skips that check
+    // without a GPU ONNX Runtime, and models imported before the block existed do
+    // not have it, so false means "not known to work", not "broken". Used only to
+    // word the error when the UNet returns NaN on every image.
+    bool      unetChecked         = false;
 };
 
 // Reads <modelDir>/model.json. Absent file → SD 1.5 defaults (legacy exports).

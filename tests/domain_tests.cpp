@@ -653,6 +653,24 @@ static void testModelConfig(const fs::path& tmp) {
         const sd::ModelConfig c = load();
         CHECK(c.type == ModelType::SD15 && c.vae_scaling_factor == 0.2f);
         CHECK(!c.vaeEncoderAvailable && !c.loraCompatible && c.hiresCapable);
+        CHECK(!c.unetChecked);   // no verification block: not known to work
+    }
+
+    // The UNet counts as checked only when the import recorded a passed forward
+    // pass. The old unconditional "verified": true proves nothing, and a malformed
+    // block reads as "not checked" instead of making the model unloadable.
+    write(R"({"type": "sd15", "verification": {"text_encoder": "ok", "unet": "ok"}})");
+    CHECK(load().unetChecked);
+    for (const char* unchecked : {
+             R"({"type": "sd15", "capabilities": {"verified": true}})",
+             R"({"type": "sd15", "verification": {"text_encoder": "ok", "unet": "skipped"}})",
+             R"({"type": "sd15", "verification": {"unet": "warn"}})",
+             R"({"type": "sd15", "verification": {"unet": "not_run"}})",
+             R"({"type": "sd15", "verification": {"text_encoder": "ok"}})",
+             R"({"type": "sd15", "verification": {"unet": true}})",
+             R"({"type": "sd15", "verification": "ok"})"}) {
+        write(unchecked);
+        CHECK(!load().unetChecked);
     }
 
     // Present but unusable: an error naming the file, never a silent SD 1.5 guess.

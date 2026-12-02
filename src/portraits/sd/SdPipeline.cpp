@@ -138,7 +138,7 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
 
         auto eps = runUNetCFG(x_t, sigma, alphas_cumprod, ctx);
         if (std::isnan(eps[0]) || std::isinf(eps[0]))
-            throw NonFiniteOutputError("NaN/Inf in UNet output at step "
+            throw UnetNonFiniteError("NaN/Inf in UNet output at step "
                                      + std::to_string(step + 1)
                                      + " (sigma=" + std::to_string(sigma)
                                      + ") — likely fp16 overflow; try reducing guidance scale");
@@ -533,7 +533,7 @@ void runPipeline(const std::string& prompt,
 
     // Images skipped because their own output was non-finite (see
     // NonFiniteOutputError). Reported once the rest of the batch has run.
-    struct SkippedImage { int index; int64_t seed; std::string reason; };
+    struct SkippedImage { int index; int64_t seed; std::string reason; bool unet; };
     std::vector<SkippedImage> skipped;
 
     std::exception_ptr denoiseException;
@@ -626,7 +626,8 @@ void runPipeline(const std::string& prompt,
                 // unwound, so the remaining images run normally.
                 Logger::error("Image " + std::to_string(i + 1) + "/" + std::to_string(num_images)
                               + " (seed " + std::to_string(imgSeed) + ") skipped: " + e.what());
-                skipped.push_back({i + 1, imgSeed, e.what()});
+                skipped.push_back({i + 1, imgSeed, e.what(),
+                                   dynamic_cast<const UnetNonFiniteError*>(&e) != nullptr});
                 continue;
             }
             if (!produced) break;  // cancelled or aborted
@@ -677,6 +678,20 @@ void runPipeline(const std::string& prompt,
     // Skipped images still make the run a failure for the caller (error banner,
     // non-zero headless exit) — after the rest of the batch was generated.
     if (!skipped.empty() && !stopToken.stop_requested()) {
+        // Every image failed in the UNet and the import never ran that UNet: the
+        // export is the likely culprit, not the seeds. Say so instead of leaving
+        // the user to retry seeds on a model that cannot work.
+        const bool allUnet = static_cast<int>(skipped.size()) == num_images
+            && std::all_of(skipped.begin(), skipped.end(),
+                           [](const SkippedImage& s) { return s.unet; });
+        if (allUnet && !cfg.unetChecked) {
+            Logger::error("UNet NaN on every image and model.json does not record a "
+                          "passed UNet check (verification.unet) — suspect the export.");
+            throw NonFiniteOutputError(
+                skipped.front().reason
+                + ". This model's UNet was not checked when it was imported, so the "
+                  "export itself may be broken: re-import the model or use another one.");
+        }
         if (num_images == 1)
             throw NonFiniteOutputError(skipped.front().reason);
         std::string which, seeds;

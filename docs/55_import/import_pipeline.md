@@ -215,7 +215,7 @@ After export completes, `import_model.py` extends `model.json` with:
     "lora_compatible": true,
     "hires_capable": false,
     "pixel_hires_capable": false,
-    "verified": true,
+    "verified": false,
     "components": {
       "text_encoder":   { "dtype": "fp32" },
       "text_encoder_2": { "dtype": "fp32" },
@@ -226,6 +226,31 @@ After export completes, `import_model.py` extends `model.json` with:
   }
 }
 ```
+
+It also writes a top-level `verification` block recording what the smoke test
+really established for each component:
+
+```json
+"verification": { "text_encoder": "ok", "unet": "skipped", "vae_decoder": "ok" }
+```
+
+Values: `ok` (ran and passed), `warn` (ran with a concern, or could not be
+executed — see the import log), `skipped` (deliberately not run), `not_run` (the
+verifier never reported on it: crash, timeout, missing script). SDXL adds
+`text_encoder_2`.
+
+`capabilities.verified` is `true` only when every component is `ok`. The import
+venv installs CPU-only `onnxruntime`, so the fp16 UNet check is skipped and
+`verified` is `false` for every in-app import today: it means "not fully checked",
+not "broken". Models imported before the block existed carry an unconditional
+`"verified": true` that proves nothing; without a `verification` block they are
+treated as unchecked.
+
+The C++ side reads only `verification.unet` (`sd::ModelConfig::unetChecked`,
+`SdModelConfig.cpp`; absent or malformed → `false`, never a load error). It is
+used for one thing: when the UNet returns NaN on **every** image of a run and the
+UNet was not checked, the error says the export itself may be broken and to
+re-import, instead of suggesting another seed (`runPipeline()`).
 
 `hires_capable` is derived from the actual exported graphs
 (`import_model.py::_detect_hires_capable`): `true` only when **both** the UNet and

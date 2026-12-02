@@ -165,12 +165,47 @@ def _detect_pixel_hires_capable(output_dir: str) -> bool:
     return bool(enc_dyn)
 
 
-def write_capabilities(output_dir: str, arch: str) -> None:
+def verification_components(arch: str) -> list[str]:
+    """The components verify_model.py runs a forward pass on, per architecture."""
+    names = ["text_encoder"]
+    if arch == "sdxl":
+        names.append("text_encoder_2")
+    return names + ["unet", "vae_decoder"]
+
+
+def parse_verify_line(line: str) -> tuple[str, str] | None:
+    """`VERIFY:<status>:<check>:<detail>` -> (check, status), else None."""
+    if not line.startswith("VERIFY:"):
+        return None
+    parts = line.split(":", 3)
+    if len(parts) < 3 or not parts[2]:
+        return None
+    return parts[2], parts[1]
+
+
+def summarize_verification(checks: dict[str, str], arch: str) -> dict[str, str]:
+    """What the smoke test really established, per component.
+
+    Values: "ok" (ran and passed), "warn" (ran with a concern, or could not be
+    executed - see the import log), "skipped" (deliberately not run, e.g. an fp16
+    UNet without a GPU ONNX Runtime), "not_run" (the verifier never reported on
+    it: crash, timeout, missing script).
+    """
+    status = {"ok": "ok", "warn": "warn", "skip": "skipped", "fail": "fail"}
+    return {name: status.get(checks.get(name, ""), "not_run")
+            for name in verification_components(arch)}
+
+
+def write_capabilities(output_dir: str, arch: str,
+                       verify_checks: dict[str, str] | None = None) -> None:
     """Extend model.json with a capabilities block after a successful export.
 
     This is the authoritative source of truth that the C++ pipeline reads to
     know what the model supports — VAE encoder availability and LoRA compatibility.
     Written only after validate_output() confirms all expected files exist.
+
+    verify_checks is the {check: status} map collected from the verifier's
+    VERIFY: lines; it becomes the "verification" block and decides "verified".
     """
     path = os.path.join(output_dir, "model.json")
     try:
@@ -183,6 +218,9 @@ def write_capabilities(output_dir: str, arch: str) -> None:
         ) from e
 
     vae_encoder_available = os.path.exists(os.path.join(output_dir, "vae_encoder.onnx"))
+
+    verification = summarize_verification(verify_checks or {}, arch)
+    data["verification"] = verification
 
     data["capabilities"] = {
         "vae_encoder_available": vae_encoder_available,
@@ -197,9 +235,10 @@ def write_capabilities(output_dir: str, arch: str) -> None:
         # with a static encoder is hires_capable (latent mode) but NOT
         # pixel_hires_capable. SD1.5 (dynamic encoder) derives True automatically.
         "pixel_hires_capable":   _detect_pixel_hires_capable(output_dir),
-        # Written only after verify_model() passed — a model.json carrying this
-        # flag has been confirmed to run, not just to have all its files present.
-        "verified":              True,
+        # True only when every component ran a forward pass and passed. A check
+        # that was skipped (fp16 UNet without a GPU ONNX Runtime) or never ran
+        # leaves this false; the "verification" block says which one.
+        "verified":              all(v == "ok" for v in verification.values()),
     }
 
     with open(path, "w") as f:
@@ -209,20 +248,23 @@ def write_capabilities(output_dir: str, arch: str) -> None:
 # ── Verification (isolated subprocess) ────────────────────────────────────────
 
 def run_verification(scripts_dir: str, output_dir: str, arch: str,
-                     timeout: int = 900) -> int:
+                     timeout: int = 900) -> tuple[int, dict[str, str]]:
     """Run verify_model.py in a fresh interpreter, relaying its VERIFY: lines.
 
-    Returns the child exit code:
+    Returns (exit code, {check: status}). The exit code:
         0  — all hard checks passed (or only warnings)
         3  — a genuine hard failure (reject the import)
         other / negative — crash, OOM, timeout (inconclusive)
+    The map holds the last status the verifier reported for each check; a check
+    it never reached is absent.
     """
     import subprocess
 
+    checks: dict[str, str] = {}
     script = os.path.join(scripts_dir, "verify_model.py")
     if not os.path.exists(script):
         print(f"VERIFY:warn:inference:verify_model.py not found at {script}", flush=True)
-        return 0  # nothing to run — don't block the import
+        return 0, checks  # nothing to run — don't block the import
 
     proc = subprocess.Popen(
         [sys.executable, script, "--output", output_dir, "--arch", arch],
@@ -239,13 +281,16 @@ def run_verification(scripts_dir: str, output_dir: str, arch: str,
             # the C++ parent sees the VERIFY: check lines and log output.
             if line in ("VERIFY:done", "VERIFY:rejected"):
                 continue
+            parsed = parse_verify_line(line)
+            if parsed:
+                checks[parsed[0]] = parsed[1]
             print(line, flush=True)
         proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
         print("VERIFY:warn:inference:verification timed out", flush=True)
-        return 124
-    return proc.returncode
+        return 124, checks
+    return proc.returncode, checks
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -307,7 +352,7 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
     # if it dies we treat verification as inconclusive rather than failing an
     # otherwise-clean export.
     print("PROGRESS:verifying", flush=True)
-    rc = run_verification(scripts_dir, output_dir, arch)
+    rc, verify_checks = run_verification(scripts_dir, output_dir, arch)
     if rc == 3:
         print(
             "ERROR:Model failed inference verification - see VERIFY:fail lines "
@@ -324,7 +369,7 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
             flush=True,
         )
 
-    write_capabilities(output_dir, arch)
+    write_capabilities(output_dir, arch, verify_checks)
 
     elapsed = time.time() - t0
     print(f"Import complete in {elapsed:.0f}s", flush=True)
