@@ -219,25 +219,25 @@ std::vector<std::string> PythonEnvManager::findSystemPython() {
 
 int PythonEnvManager::runCommand(const std::vector<std::string>& args,
                                   LogFn logFn,
-                                  std::ofstream* logFile) {
+                                  std::ofstream* logFile,
+                                  const RunControl& control) {
     std::string cmdStr;
     for (const auto& a : args) cmdStr += a + " ";
     if (logFn)   logFn("$ " + cmdStr);
     if (logFile) *logFile << "$ " << cmdStr << "\n";
 
-    Subprocess sub;
-    if (!sub.start(args)) {
-        const std::string msg = "Failed to launch: " + args[0];
-        if (logFn)   logFn(msg);
-        if (logFile) *logFile << msg << "\n";
-        return -1;
-    }
-    std::string line;
-    while (sub.readLine(line)) {
+    const int code = runToCompletion(args, [&](const std::string& line) {
         if (logFn)   logFn(line);
         if (logFile) *logFile << line << "\n";
+    }, control);
+
+    if (code == kRunLaunchFailed || code == kRunCancelled) {
+        const std::string msg = code == kRunCancelled ? std::string("Cancelled.")
+                                                      : "Failed to launch: " + args[0];
+        if (logFn)   logFn(msg);
+        if (logFile) *logFile << msg << "\n\n";
+        return code;
     }
-    const int code = sub.wait();
     const std::string exitMsg = "Exit code: " + std::to_string(code);
     if (logFn)   logFn(exitMsg);
     if (logFile) *logFile << exitMsg << "\n\n";
@@ -246,8 +246,9 @@ int PythonEnvManager::runCommand(const std::vector<std::string>& args,
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
-bool PythonEnvManager::setup(LogFn logFn) {
+bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     if (isReady()) return true;
+    if (control.cancelled()) return false;
 
     std::filesystem::create_directories(venvDir_.parent_path());
     std::ofstream logFile(logPath_, std::ios::app);
@@ -274,7 +275,7 @@ bool PythonEnvManager::setup(LogFn logFn) {
 
     std::vector<std::string> versionArgs = sysPython;
     versionArgs.push_back("--version");
-    runCommand(versionArgs, logFn, &logFile);
+    runCommand(versionArgs, logFn, &logFile, control);
 
     // A venv that exists but no longer works is rebuilt from an empty directory:
     // creating over it would keep the dead lib/pythonX.Y tree (several GB) and
@@ -297,21 +298,27 @@ bool PythonEnvManager::setup(LogFn logFn) {
     venvArgs.insert(venvArgs.end(), {"-m", "venv"});
     if (broken) venvArgs.push_back("--clear");
     venvArgs.push_back(venvDir_.string());
-    if (runCommand(venvArgs, logFn, &logFile) != 0) {
-        log("ERROR:Failed to create virtual environment. See log: " + logPath_.string());
+    // A cancelled step is not an error to report: no sentinel is written, so
+    // the next setup carries on from the half-installed venv.
+    if (runCommand(venvArgs, logFn, &logFile, control) != 0) {
+        if (!control.cancelled())
+            log("ERROR:Failed to create virtual environment. See log: " + logPath_.string());
         return false;
     }
 
     const std::string pip = pythonPath().string();
     log("Upgrading pip...");
-    runCommand({pip, "-m", "pip", "install", "--upgrade", "pip"}, logFn, &logFile);
+    runCommand({pip, "-m", "pip", "install", "--upgrade", "pip"}, logFn, &logFile, control);
+    if (control.cancelled()) return false;
 
     log("Installing packages (first run — may take several minutes)...");
     if (runCommand({pip, "-m", "pip", "install", "-r", requirementsFile_.string()},
-                   logFn, &logFile) != 0) {
-        log("ERROR:Package installation failed. See log: " + logPath_.string());
+                   logFn, &logFile, control) != 0) {
+        if (!control.cancelled())
+            log("ERROR:Package installation failed. See log: " + logPath_.string());
         return false;
     }
+    if (control.cancelled()) return false;
 
     std::ofstream sentinel(sentinelPath_);
     sentinel << requirementsSignature() << "\n";

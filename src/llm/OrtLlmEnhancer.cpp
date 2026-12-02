@@ -316,7 +316,7 @@ bool OrtLlmEnhancer::isAvailable() const {
     return impl_ && impl_->available;
 }
 
-LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req)
+LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token stop)
 {
     // Room for the answer, on top of whatever the prompt takes. A fixed total
     // (it was 800) left almost nothing once the ~600-token system prompt and the
@@ -394,6 +394,11 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req)
         bool completedInStream  = false;
 
         while (!generator->IsDone()) {
+            // One token is the longest a stop request has to wait.
+            if (stop.stop_requested()) {
+                Logger::info("  cancelled after " + std::to_string(tokenCount) + " tokens");
+                return LLMResponse::failure("cancelled");
+            }
             generator->GenerateNextToken();
             const auto seqLen   = generator->GetSequenceCount(0);
             const auto newToken = generator->GetSequenceData(0)[seqLen - 1];
@@ -468,7 +473,7 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
 OrtLlmEnhancer::~OrtLlmEnhancer() = default;
 bool OrtLlmEnhancer::isAvailable() const { return false; }
 
-LLMResponse OrtLlmEnhancer::transform(const LLMRequest&) {
+LLMResponse OrtLlmEnhancer::transform(const LLMRequest&, std::stop_token) {
     return LLMResponse::failure("this build has no LLM support");
 }
 

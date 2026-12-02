@@ -3,6 +3,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <stop_token>
 #include <thread>
 #include <SFML/Graphics.hpp>
 #include "../config/AppConfig.hpp"
@@ -73,6 +74,13 @@ private:
 
     // Async LLM enhancement (owned — result polled in update())
     std::future<LLMResponse> enhancementFuture_;
+    // Declared AFTER the future on purpose: members are destroyed in reverse
+    // order, so this requests stop before the future's destructor blocks on the
+    // worker. Closing the app mid-enhance then waits for one token, not the run.
+    struct StopOnDestroy {
+        std::stop_source source;
+        ~StopOnDestroy() { source.request_stop(); }
+    } enhanceStop_;
 
     // Generation thread (jthread: auto-requests-stop + joins on destruction/reassignment)
     std::jthread generationThread_;

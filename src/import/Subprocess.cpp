@@ -9,7 +9,25 @@
 Subprocess::~Subprocess() {
     kill();
     if (hStdoutRead_ != INVALID_HANDLE_VALUE) CloseHandle(hStdoutRead_);
-    if (hProcess_    != INVALID_HANDLE_VALUE) CloseHandle(hProcess_);
+    const HANDLE process = hProcess_.exchange(INVALID_HANDLE_VALUE);
+    if (process != INVALID_HANDLE_VALUE) CloseHandle(process);
+    // Closing the last handle to the job also ends whatever is left in it
+    // (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).
+    if (const HANDLE job = hJob_.exchange(nullptr)) CloseHandle(job);
+}
+
+// A job that kills its processes when it is terminated or its handle is closed
+// (including when this app crashes). nullptr if it cannot be set up.
+static HANDLE createKillOnCloseJob() {
+    HANDLE job = CreateJobObjectA(nullptr, nullptr);
+    if (!job) return nullptr;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info, sizeof(info))) {
+        CloseHandle(job);
+        return nullptr;
+    }
+    return job;
 }
 
 static std::string buildCommandLine(const std::vector<std::string>& args) {
@@ -60,10 +78,14 @@ bool Subprocess::start(const std::vector<std::string>& args,
     const std::string wdStr = workDir.empty() ? std::string{} : workDir.string();
     const char* wd = wdStr.empty() ? nullptr : wdStr.c_str();
 
+    // Start suspended so the process is inside the job before it can spawn
+    // children of its own (they inherit the job). Without a job: plain start.
+    HANDLE job = createKillOnCloseJob();
+
     PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessA(
         nullptr, cmd.data(), nullptr, nullptr,
-        TRUE, CREATE_NO_WINDOW, nullptr, wd, &si, &pi);
+        TRUE, CREATE_NO_WINDOW | (job ? CREATE_SUSPENDED : 0), nullptr, wd, &si, &pi);
 
     CloseHandle(hWrite);
     if (hNullIn != INVALID_HANDLE_VALUE) CloseHandle(hNullIn);
@@ -72,9 +94,20 @@ bool Subprocess::start(const std::vector<std::string>& args,
         lastError_ = static_cast<int>(GetLastError());
         CloseHandle(hStdoutRead_);
         hStdoutRead_ = INVALID_HANDLE_VALUE;
+        if (job) CloseHandle(job);
         return false;
     }
 
+    if (job) {
+        // Can fail when this app itself runs in a job that forbids nesting:
+        // fall back to killing the single process.
+        if (!AssignProcessToJobObject(job, pi.hProcess)) {
+            CloseHandle(job);
+            job = nullptr;
+        }
+        ResumeThread(pi.hThread);
+    }
+    hJob_     = job;
     hProcess_ = pi.hProcess;
     CloseHandle(pi.hThread);
     started_ = true;
@@ -106,15 +139,21 @@ bool Subprocess::readLine(std::string& line) {
 }
 
 void Subprocess::kill() {
-    if (hProcess_ != INVALID_HANDLE_VALUE)
-        TerminateProcess(hProcess_, 1);
+    if (const HANDLE job = hJob_.load()) {
+        TerminateJobObject(job, 1);          // the process and all its descendants
+        return;
+    }
+    const HANDLE process = hProcess_.load();
+    if (process != INVALID_HANDLE_VALUE)
+        TerminateProcess(process, 1);
 }
 
 int Subprocess::wait() {
-    if (hProcess_ == INVALID_HANDLE_VALUE) return -1;
-    WaitForSingleObject(hProcess_, INFINITE);
+    const HANDLE process = hProcess_.load();
+    if (process == INVALID_HANDLE_VALUE) return -1;
+    WaitForSingleObject(process, INFINITE);
     DWORD code = static_cast<DWORD>(-1);
-    GetExitCodeProcess(hProcess_, &code);
+    GetExitCodeProcess(process, &code);
     return static_cast<int>(code);
 }
 
@@ -127,19 +166,30 @@ int Subprocess::wait() {
 #include <sys/wait.h>
 #include <unistd.h>
 
+// Signal the child's whole process group (the child is its leader, see start());
+// fall back to the single process if the group does not exist yet.
+static void signalTree(int pid, int sig) {
+    if (::kill(-pid, sig) != 0) ::kill(pid, sig);
+}
+
 Subprocess::~Subprocess() {
     if (stdoutFd_ >= 0) ::close(stdoutFd_);
-    if (pid_ <= 0) return;   // already reaped by wait()
+    const int pid = pid_.load();
+    if (pid <= 0) return;   // already reaped by wait()
 
-    // Still running (cancel / early exit): terminate and REAP it, so no zombie
-    // is left behind. Escalate to SIGKILL if it ignores SIGTERM.
-    ::kill(pid_, SIGTERM);
-    for (int i = 0; i < 50; ++i) {                       // up to ~500 ms
-        if (::waitpid(pid_, nullptr, WNOHANG) != 0) { pid_ = -1; return; }
-        ::usleep(10'000);
+    // Still running (cancel / early exit): terminate the tree and REAP the
+    // child, so no zombie is left behind. Escalate to SIGKILL if SIGTERM is
+    // ignored; the group gets it either way, for any descendant still alive.
+    signalTree(pid, SIGTERM);
+    bool reaped = false;
+    for (int i = 0; i < 50 && !reaped; ++i) {            // up to ~500 ms
+        reaped = ::waitpid(pid, nullptr, WNOHANG) != 0;
+        if (!reaped) ::usleep(10'000);
     }
-    ::kill(pid_, SIGKILL);
-    ::waitpid(pid_, nullptr, 0);
+    // Group only from here on: once the child is reaped its pid may be reused,
+    // and a single-process fallback could hit an unrelated process.
+    ::kill(-pid, SIGKILL);
+    if (!reaped) { ::kill(pid, SIGKILL); ::waitpid(pid, nullptr, 0); }
     pid_ = -1;
 }
 
@@ -164,6 +214,10 @@ bool Subprocess::start(const std::vector<std::string>& args,
         ::dup2(pipefd[1], STDERR_FILENO);
         ::close(pipefd[1]);
 
+        // Own process group, so kill() can take down everything this command
+        // starts. (Also done by the parent below: whichever runs first wins.)
+        ::setpgid(0, 0);
+
         if (!workDir.empty() && ::chdir(workDir.c_str()) != 0)
             ::_exit(127);
 
@@ -178,6 +232,7 @@ bool Subprocess::start(const std::vector<std::string>& args,
 
     // Parent
     ::close(pipefd[1]);
+    ::setpgid(child, child);   // fails harmlessly once the child has exec'ed
     pid_      = child;
     stdoutFd_ = pipefd[0];
     started_  = true;
@@ -208,13 +263,15 @@ bool Subprocess::readLine(std::string& line) {
 }
 
 void Subprocess::kill() {
-    if (pid_ > 0) ::kill(pid_, SIGTERM);
+    const int pid = pid_.load();
+    if (pid > 0) signalTree(pid, SIGTERM);
 }
 
 int Subprocess::wait() {
-    if (pid_ <= 0) return -1;
+    const int pid = pid_.load();
+    if (pid <= 0) return -1;
     int status = 0;
-    ::waitpid(pid_, &status, 0);
+    ::waitpid(pid, &status, 0);
     // Reaped: forget the pid so a later kill()/destructor can never signal an
     // unrelated process that reused it.
     pid_ = -1;
@@ -224,3 +281,35 @@ int Subprocess::wait() {
 }
 
 #endif
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Shared
+// ═══════════════════════════════════════════════════════════════════════════
+
+int runToCompletion(const std::vector<std::string>& args,
+                    const std::function<void(const std::string&)>& onLine,
+                    const RunControl& control) {
+    if (control.cancelled()) return kRunCancelled;
+
+    auto sub = std::make_shared<Subprocess>();
+    // Registered BEFORE start so the owner never misses a running process.
+    if (control.onProcess) control.onProcess(sub);
+    // Always unregister, whatever path leaves this function.
+    struct Unregister {
+        const RunControl& c;
+        ~Unregister() { if (c.onProcess) c.onProcess(nullptr); }
+    } unregister{control};
+
+    if (!sub->start(args)) return kRunLaunchFailed;
+    // cancel may have been set (and the owner's kill() been a no-op) between
+    // the check above and start().
+    if (control.cancelled()) sub->kill();
+
+    std::string line;
+    while (sub->readLine(line)) {
+        if (control.cancelled()) { sub->kill(); break; }
+        if (onLine) onLine(line);
+    }
+    const int code = sub->wait();
+    return control.cancelled() ? kRunCancelled : code;
+}

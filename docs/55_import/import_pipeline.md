@@ -163,6 +163,22 @@ successful import (tracked in `backlog.md`).
 
 `ModelImporter::cancel()` sets `cancelRequested_` and calls `Subprocess::kill()` on the active subprocess immediately. The thread checks `cancelRequested_` between steps and after each line read.
 
+- **Every step has an active subprocess, venv setup included.** `PythonEnvManager::setup()`
+  takes a `RunControl` (cancel flag + `onProcess` hook); each command it runs goes through
+  `runToCompletion()` (`Subprocess.hpp`), which hands the process to the importer before it
+  starts and withdraws it when it ends. Cancel during "Setting up Python" therefore kills
+  `pip` at once instead of waiting for it. A cancelled setup writes no sentinel: the next
+  import updates the half-installed venv in place. The modal shows "Cancelled.".
+- **`kill()` takes down the whole process tree.** POSIX: the child is the leader of its own
+  process group (`setpgid`) and the group is signalled. Windows: the child is started
+  suspended inside a Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) and
+  `TerminateJobObject` is used; if the job cannot be created or assigned, it falls back to
+  `TerminateProcess` on the single process. Killing only the direct child left
+  `verify_model.py` (under `import_model.py`) and pip's workers running, and since they
+  held the output pipe, `readLine()` kept blocking after the cancel.
+- `kill()` may be called from any thread; everything else on `Subprocess` belongs to the
+  thread that started it.
+
 ---
 
 ## ImportedModelRegistry (`src/import/ImportedModelRegistry.*`)

@@ -63,7 +63,8 @@ compiles an explicit list of dependency-free sources and covers the CLIP tokeniz
 cases, the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution), the import id / resume / collision rules
 (`src/import/ImportPlan.cpp`), the Python venv readiness check
-(`PythonEnvManager::isReady()`, with stand-in interpreters), `AppConfig` and `PresetManager` load-save round trips
+(`PythonEnvManager::isReady()`, with stand-in interpreters), `Subprocess` whole-tree kill and
+the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, applying an LLM
 enhancement result (`llm::applyEnhancement`), the gallery

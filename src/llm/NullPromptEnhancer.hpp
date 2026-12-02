@@ -4,7 +4,7 @@
 // Passthrough enhancer used when enhancement is disabled or no model is loaded.
 class NullPromptEnhancer final : public IPromptEnhancer {
 public:
-    LLMResponse transform(const LLMRequest&) override {
+    LLMResponse transform(const LLMRequest&, std::stop_token) override {
         return LLMResponse::failure("prompt enhancement is not available");
     }
 

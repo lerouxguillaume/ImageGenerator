@@ -83,14 +83,11 @@
   pair it with the arena-shrinkage option (release the UNet arena before decode) if pursued.
   Related: the "split cached model state from per-run mutable state" high-priority item.
 
-- Make venv setup and LLM enhancement cancellable.
-  (`ModelImporter.cpp`, `PythonEnvManager.cpp`, `OrtLlmEnhancer.cpp`) `activeSubprocess_` is only
-  set for the export step, so Cancel during "Setting up Python" does nothing until pip finishes,
-  and closing the app then blocks in `~ModelImporter` for minutes. The LLM generation loop has no
-  stop flag or deadline, so closing the app mid-enhance blocks in the `std::async` future
-  destructor. Pass a cancel flag into `runCommand`, and check an atomic stop flag + deadline per
-  token. Also kill the whole process group on cancel (`setpgid` + `killpg`, a Job object on
-  Windows): `verify_model.py` spawned by `import_model.py` is currently orphaned.
+- The initial LLM model load cannot be interrupted.
+  (`ImageGeneratorController`, `OrtLlmEnhancer`) `OgaModel::Create` has no cancel hook, so
+  closing the app while the LLM is still loading waits for the load to finish. Enhancement
+  itself stops within one token; there is no user-facing "cancel enhance" button yet (the stop
+  token is in place for one).
 
 - Enhancement strength comes from the img2img strength slider.
   (`ImageGeneratorController::launchEnhancement`) The LLM request's `strength` is

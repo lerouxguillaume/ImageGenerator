@@ -12,7 +12,7 @@ public:
     ~OrtLlmEnhancer() override;
 
     // Stateless prompt transformation — see IPromptEnhancer::transform().
-    LLMResponse transform(const LLMRequest& req) override;
+    LLMResponse transform(const LLMRequest& req, std::stop_token stop) override;
 
     bool isAvailable() const override;
 

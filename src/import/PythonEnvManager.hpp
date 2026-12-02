@@ -1,4 +1,6 @@
 #pragma once
+#include "Subprocess.hpp"
+
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -27,7 +29,11 @@ public:
     // Returns true on success. An existing venv that no longer works is rebuilt
     // from scratch (`venv --clear`); one that is merely out of date or was
     // interrupted mid-install is updated in place.
-    bool setup(LogFn logFn);
+    //
+    // `control` makes it cancellable (see RunControl): when cancel is set the
+    // running command is killed and setup() returns false without writing the
+    // sentinel, so the next setup resumes on the half-installed venv.
+    bool setup(LogFn logFn, const RunControl& control = {});
 
     // Path to the venv's python binary (platform-correct).
     std::filesystem::path pythonPath() const;
@@ -40,8 +46,10 @@ private:
     static std::vector<std::string> findSystemPython();
 
     // Run a command, forwarding output to logFn and optionally to a log file.
+    // Returns its exit code, or kRunLaunchFailed / kRunCancelled.
     static int runCommand(const std::vector<std::string>& args, LogFn logFn,
-                          std::ofstream* logFile = nullptr);
+                          std::ofstream* logFile = nullptr,
+                          const RunControl& control = {});
 
     // Run the venv's Python with `-c code`; true iff it starts and exits 0.
     bool probe(const std::string& code) const;

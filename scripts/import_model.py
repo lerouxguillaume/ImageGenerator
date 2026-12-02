@@ -423,6 +423,11 @@ def run_verification(scripts_dir: str, output_dir: str, arch: str,
         proc.kill()
         print("VERIFY:warn:inference:verification timed out", flush=True)
         return 124, checks
+    except BaseException:
+        # Interrupted (Ctrl+C, an error while relaying): never leave the
+        # verifier running on its own with multi-GB models loaded.
+        proc.kill()
+        raise
     return proc.returncode, checks
 
 

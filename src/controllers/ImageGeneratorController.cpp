@@ -460,15 +460,17 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
 
     std::shared_ptr<IPromptEnhancer> enhCopy = enhancer;
 
+    enhanceStop_.source = std::stop_source{};   // a fresh one per run
     enhancementFuture_ = std::async(std::launch::async,
         [posCapture, effectiveInstruction, modelType = cachedModelType_,
-         enhCopy, strength = sp.generationParams.strength]() -> LLMResponse {
+         enhCopy, strength = sp.generationParams.strength,
+         stop = enhanceStop_.source.get_token()]() -> LLMResponse {
             LLMRequest req;
             req.prompt      = posCapture;
             req.instruction = effectiveInstruction;
             req.model       = modelType;
             req.strength    = strength;
-            return enhCopy->transform(req);
+            return enhCopy->transform(req, stop);
         });
 }
 

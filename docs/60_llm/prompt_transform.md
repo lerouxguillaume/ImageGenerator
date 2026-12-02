@@ -51,6 +51,12 @@ The controller applies the LLM output as a DSL patch, not a replacement.
 
 `launchEnhancement` starts `enhancementFuture_` (a `std::future<LLMResponse>` owned by the controller) on the positive text as it is at that moment. The worker captures a `shared_ptr` copy of `enhancer` so swapping the enhancer in settings cannot free the object mid-flight.
 
+`transform()` takes a `std::stop_token`, checked before each generated token; once stop is
+requested it returns `LLMResponse::failure("cancelled")`. The controller owns one
+`std::stop_source` per run (`enhanceStop_`, declared after the future so it is destroyed
+first) and requests stop on destruction, so closing the app mid-enhance waits for one token
+rather than the whole generation. There is no deadline: the 400-token cap bounds a run.
+
 `update()` polls the future and applies the result through the headless
 `llm::applyEnhancement()` (`src/llm/EnhancementApply.{hpp,cpp}`):
 

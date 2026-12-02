@@ -1,5 +1,6 @@
 #pragma once
 #include "../enum/enums.hpp"
+#include <stop_token>
 #include <string>
 #include <utility>
 
@@ -36,7 +37,10 @@ public:
     // to a prompt and returns a transformed prompt + negative prompt as JSON.
     // No conversation history is maintained; each call is independent.
     // Called from a background thread — must be thread-safe.
-    virtual LLMResponse transform(const LLMRequest& req) = 0;
+    // `stop` is checked between generated tokens: once requested, transform()
+    // returns a failure promptly (closing the app must not wait for a full
+    // generation). A default-constructed token never stops.
+    virtual LLMResponse transform(const LLMRequest& req, std::stop_token stop) = 0;
 
     // Returns true if this enhancer has a model loaded and can do real work.
     virtual bool isAvailable() const = 0;

@@ -272,13 +272,24 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
     if (!pyEnv.isReady()) {
         appendLog("First run: installing Python packages…");
+        // Setup can run for minutes (pip downloading several GB). Hand cancel()
+        // the process that is running so it can kill it at once; the flag alone
+        // is only seen between output lines.
+        RunControl control;
+        control.cancel    = &cancelRequested_;
+        control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
+            std::lock_guard lk(subprocessMutex_);
+            activeSubprocess_ = sub;
+            if (sub && cancelRequested_) sub->kill();
+        };
         bool ok = pyEnv.setup([this](const std::string& line) {
             appendLog(line);
             // Surface errors from setup immediately
             if (line.rfind("ERROR:", 0) == 0)
                 setStatus(line.substr(6));
-        });
+        }, control);
         if (!ok || cancelRequested_) {
+            if (cancelRequested_) setStatus("Cancelled.");
             state_ = State::Failed;
             return;
         }
@@ -365,6 +376,9 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         state_ = State::Failed;
         return;
     }
+    // cancel() may have run between the registration above and start(), when
+    // there was nothing to kill yet.
+    if (cancelRequested_) sub->kill();
 
     std::string line;
     while (sub->readLine(line)) {

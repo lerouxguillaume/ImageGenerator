@@ -7,6 +7,7 @@
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/PythonEnvManager.hpp"
+#include "import/Subprocess.hpp"
 #include "llm/EnhancementApply.hpp"
 #include "llm/NullPromptEnhancer.hpp"
 #include "managers/Logger.hpp"
@@ -30,6 +31,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -346,7 +348,7 @@ static void testEnhancementApply() {
     CHECK(!llm::applyEnhancement(pos, neg, LLMResponse::failure("cut off")));
     {
         NullPromptEnhancer none;
-        const LLMResponse r = none.transform({pos, "", ModelType::SD15, 0.5f});
+        const LLMResponse r = none.transform({pos, "", ModelType::SD15, 0.5f}, {});
         CHECK(!r.ok && !r.error.empty() && r.negative_prompt.empty());
         CHECK(!llm::applyEnhancement(pos, neg, r));
     }
@@ -590,6 +592,91 @@ static void testImportPlan(const fs::path& tmp) {
         CHECK(!p.id.empty() && p.outDir != managed);
     }
 }
+
+// ── Subprocess: whole-tree kill and cancellable runs ──────────────────────────
+#ifndef _WIN32
+static void testSubprocessCancel() {
+    using Clock = std::chrono::steady_clock;
+    const auto secondsSince = [](Clock::time_point t) {
+        return std::chrono::duration<double>(Clock::now() - t).count();
+    };
+
+    // kill() must take down what the command started too. The background sleep
+    // keeps the output pipe open: killing only `sh` would leave readLine()
+    // blocked for the full 30 s.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c", "sleep 30 & echo started; wait"}));
+        std::string line;
+        CHECK(sub.readLine(line) && line == "started");
+        const auto t0 = Clock::now();
+        sub.kill();
+        CHECK(!sub.readLine(line));
+        CHECK(secondsSince(t0) < 5.0);
+        CHECK(sub.wait() != 0);
+    }
+    // kill() from another thread unblocks a readLine() in progress.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c", "sleep 30"}));
+        const auto t0 = Clock::now();
+        std::thread killer([&sub] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            sub.kill();
+        });
+        std::string line;
+        CHECK(!sub.readLine(line));
+        killer.join();
+        CHECK(secondsSince(t0) < 5.0);
+    }
+
+    // runToCompletion: output, exit code, and the process handed to the owner
+    // before it starts and withdrawn once it has ended.
+    {
+        std::vector<std::string> lines;
+        int registered = 0, unregistered = 0;
+        RunControl control;
+        control.onProcess = [&](const std::shared_ptr<Subprocess>& p) { ++(p ? registered : unregistered); };
+        const int code = runToCompletion({"sh", "-c", "echo a; echo b; exit 3"},
+                                         [&](const std::string& l) { lines.push_back(l); }, control);
+        CHECK(code == 3 && registered == 1 && unregistered == 1);
+        CHECK((lines == std::vector<std::string>{"a", "b"}));
+        CHECK(runToCompletion({"/no/such/command_xyz"}, nullptr) != 0);
+    }
+    // Cancel while a silent command runs (pip downloading prints nothing): the
+    // owner kills the registered process, as ModelImporter::cancel() does.
+    {
+        std::atomic<bool> cancel{false};
+        std::mutex m;
+        std::shared_ptr<Subprocess> active;
+        RunControl control;
+        control.cancel    = &cancel;
+        control.onProcess = [&](const std::shared_ptr<Subprocess>& p) {
+            std::lock_guard lk(m);
+            active = p;
+            if (p && cancel) p->kill();
+        };
+        std::thread canceller([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            cancel = true;
+            std::lock_guard lk(m);
+            if (active) active->kill();
+        });
+        const auto t0 = Clock::now();
+        const int code = runToCompletion({"sh", "-c", "sleep 30 & sleep 30"}, nullptr, control);
+        canceller.join();
+        CHECK(code == kRunCancelled);
+        CHECK(secondsSince(t0) < 5.0);
+        CHECK(!active);
+
+        // Already cancelled: nothing is started at all.
+        bool ran = false;
+        CHECK(runToCompletion({"sh", "-c", "echo ran"},
+                              [&](const std::string&) { ran = true; }, control) == kRunCancelled);
+        CHECK(!ran);
+    }
+}
+#endif
 
 // ── Python venv readiness ─────────────────────────────────────────────────────
 // A venv outlives the Python it was built from; the sentinel alone must not make
@@ -1170,6 +1257,7 @@ int main(int argc, char** argv) {
         testImportPlan(tmp);
 #ifndef _WIN32
         testPythonEnvReady(tmp);
+        testSubprocessCancel();
 #endif
         testRegistry(tmp);
         testRegistryOrder(tmp);

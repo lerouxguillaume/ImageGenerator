@@ -1,5 +1,8 @@
 #pragma once
+#include <atomic>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,7 +13,13 @@
 
 // Cross-platform subprocess with stdout/stderr capture and kill support.
 // Intended to be used from a single background thread: start(), then loop
-// readLine() until it returns false, then wait() for the exit code.
+// readLine() until it returns false, then wait() for the exit code. kill() is
+// the exception: it may be called from any thread (the UI cancelling a run).
+//
+// The child runs in its own process group (POSIX) / Job Object (Windows), and
+// kill() takes down the WHOLE TREE. Killing only the direct child left its own
+// children running (pip's workers, verify_model.py under import_model.py), and
+// those kept the output pipe open, so readLine() went on blocking after a cancel.
 class Subprocess {
 public:
     Subprocess() = default;
@@ -27,7 +36,8 @@ public:
     // Returns false on EOF or read error (process finished).
     bool readLine(std::string& line);
 
-    // Send SIGTERM / TerminateProcess. Safe to call if not running.
+    // Terminate the process and every process it started (SIGTERM to the group /
+    // TerminateJobObject). Safe to call if not running, and from another thread.
     void kill();
 
     // Block until the process exits. Returns the exit code (-1 on error).
@@ -39,13 +49,39 @@ public:
 
 private:
 #ifdef _WIN32
-    HANDLE hProcess_    = INVALID_HANDLE_VALUE;
+    // Atomic: kill() reads them from another thread while start() / wait() run.
+    std::atomic<HANDLE> hProcess_{INVALID_HANDLE_VALUE};
+    std::atomic<HANDLE> hJob_{nullptr};   // null: no job (fallback = single process)
     HANDLE hStdoutRead_ = INVALID_HANDLE_VALUE;
 #else
-    int pid_      = -1;
+    std::atomic<int> pid_{-1};            // also the process-group id
     int stdoutFd_ = -1;
 #endif
     bool started_   = false;
     int  lastError_ = 0;
     std::string lineBuf_;
 };
+
+// ── Cancellable run ───────────────────────────────────────────────────────────
+// Run a command to completion, forwarding its output, with a way out.
+
+inline constexpr int kRunLaunchFailed = -1;
+inline constexpr int kRunCancelled    = -2;
+
+struct RunControl {
+    // Set by the owner (any thread) to abandon the run.
+    const std::atomic<bool>* cancel = nullptr;
+    // Called with the process before it starts and with nullptr once it has
+    // ended, so the owner can kill() it the moment cancel is requested — a
+    // command that prints nothing (pip downloading) never reaches the per-line
+    // check. The owner must kill() in this hook if cancel is already set.
+    std::function<void(const std::shared_ptr<Subprocess>&)> onProcess;
+
+    bool cancelled() const { return cancel && cancel->load(); }
+};
+
+// Returns the exit code, kRunLaunchFailed, or kRunCancelled (nothing was
+// started, or the run was killed because cancel was set).
+int runToCompletion(const std::vector<std::string>& args,
+                    const std::function<void(const std::string&)>& onLine,
+                    const RunControl& control = {});
