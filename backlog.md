@@ -31,6 +31,8 @@
   into a staging directory and swap on success; needs testing on Windows with the model's files
   open. Also still true for models imported before fingerprints: a different file with the same
   name overwrites them once.
+  Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
+  model's `model.json` with no `verification` / `capabilities` blocks.
 
 - Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
   (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
@@ -44,16 +46,13 @@
   every machine. `model.json` now records this honestly (`verification.unet: "skipped"`,
   `verified: false`) and the all-images-NaN error points at the export, but nothing detects the
   defect at import time. Run one real UNet forward on a GPU: either a GPU `onnxruntime` in the
-  import venv, or a one-step probe in the C++ app after import. Needs the GPU box to validate;
-  the new error wording is also unseen there.
+  import venv, or a one-step probe in the C++ app after import. Needs the GPU box to validate.
+  QA pass 4: the new error wording was seen on toonyou_beta6. A second kind of broken export
+  showed up: `dreamshaper_8` imports cleanly and generates corrupted images with no NaN (final
+  eps about +-4.3 against +-1.7 on a working SD 1.5 model), while the same exporter on
+  anything-v5 weights is fine. A finite-output check alone would not catch it.
 
 ## Medium Priority
-
-- Confirm the `(text:nan)` fix on the GPU box.
-  (QA Dec 2026) Fixed in `372bf3f` (shared `PromptParser::splitGroupWeight`,
-  `src/prompt/WeightedPrompt.*`) and covered by `ctest`, but never run headless on Windows.
-  Expected: `--prompt "(a knight:nan)"` tokenizes to `49406 320 7355 49407` with no `[weighted]`
-  tag.
 
 - NaN batch-skip is only proven for UNet failures.
   (QA Dec 2026) A failed (NaN) image is skipped and the batch continues, but this was never
@@ -62,7 +61,35 @@
 
 - Haze / washed-out whites on both SD1.5 models.
   (QA Dec 2026) Unchanged by the fp32 VAE decoder (pixel-identical to the fp16 output). Likely
-  the checkpoint's baked-in VAE; not investigated.
+  the checkpoint's baked-in VAE; not investigated. Still there in QA pass 4 (clean images
+  never reach full white, max luma 214-249).
+
+- Import package versions are not pinned.
+  (QA pass 4, F3) `requirements_import.txt` only sets lower bounds, so a venv rebuild pulled
+  torch 2.15 / onnx 1.23 / onnxruntime 1.32 where the previous environment had 2.11 / 1.21 /
+  1.25, and the same checkpoint then exported to a different image for the same seed. Pin the
+  versions the exports were validated with.
+
+- The exporter goes online for a config that is already cached.
+  (QA pass 4, E0) `import_model.py` asks huggingface.co for the SD 1.5 config even when it is
+  in the local cache, and fails with `CERTIFICATE_VERIFY_FAILED` behind an HTTPS-intercepting
+  antivirus (Avast). `HF_HUB_OFFLINE=1` works around it. Try the local cache first, or fall
+  back to it when the request fails.
+
+- A full checkpoint that also carries LoRA keys is refused as a LoRA.
+  (QA pass 4, E3) `perfectdeliberate_v5SD15` has 216 `lora_te_*` keys next to the full model
+  and `SafetensorsInspector` classifies it as a LoRA ("LoRA adapters are not supported in this
+  import flow"). Classify on the presence of the full UNet / VAE / text-encoder keys.
+
+- SD 1.5 hires pass 2 is several times slower than SDXL at the same size.
+  (QA pass 4, A6/A7) 1.9-7.1 s/step at 1024 on anything-v5, against 0.36 s/step for SDXL at
+  1024. Not explained; the QA guess (the static 64x64 UNet export run at 128x128) is
+  unconfirmed.
+
+- A registered model whose folder is missing disappears without a word.
+  (QA pass 4, A4) `ImportedModelRegistry` skips it with an INFO log line; the GUI never says
+  the model is unavailable. Headless reports `resolveBundle: model file not found: ...
+  text_encoder.onnx` after "No model.json found - assuming SD 1.5"; say the folder is missing.
 
 - VRAM-aware SDXL hires: warn/limit instead of OOM-mid-run.
   SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
@@ -103,8 +130,22 @@
   (QA Dec 2026) The code uses the same sign as the gallery, so this is probably the tool; check
   by hand.
 
-- LoRA in the GUI is not covered by any QA pass.
-  (QA Dec 2026) There were no LoRA files on the QA box.
+- Small findings of QA pass 4, none investigated.
+  - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty
+    argument; reject a value that starts with `--`.
+  - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
+    comparisons still work.
+  - `python_env_setup.log` is only written when setup ends, so it cannot be followed live.
+  - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
+  - Ctrl+Right stops at the end of the word, not at the start of the next one as Windows
+    controls do.
+  - At the restored window size the Seed field is partly hidden behind Generate (see
+    "Responsive layout for small windows").
+  - Partly applied LoRAs: `goblin_v0.1a` on anything-v5 misses 104 `proj_in` / `proj_out`
+    base weights; `JesscaTG_Style_IL` on juggernautXL patches 0 text-encoder weights.
+  - The import dialog reported "0:06 elapsed" after a 9-minute import. No cause found in the
+    code (9:06 would be correct); ask for a screenshot next pass.
+  - The app once took more than 3 s to exit after a long GUI session.
 
 - Non-blocking import file picker with a typed-path fallback.
   The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.
