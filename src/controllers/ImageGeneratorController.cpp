@@ -155,24 +155,30 @@ static std::vector<ResultPanel::GalleryItem> buildGalleryItems(
     std::vector<ResultPanel::GalleryItem> gallery;
     gallery.reserve(entries.size());
     for (const auto& entry : entries)
-        gallery.push_back({entry.path, entry.filename, nullptr, -1.f});
+        gallery.push_back({entry.path, entry.filename, nullptr, -1.f, entry.modified});
     return gallery;
 }
 
-static std::future<sf::Image> scheduleThumbnailLoad(const std::string& path) {
-    return std::async(std::launch::async, [path]() -> sf::Image {
-        sf::Image img;
-        if (!img.loadFromFile(path)) return {};
-        const unsigned w = img.getSize().x;
-        const unsigned h = img.getSize().y;
-        if (w == 0 || h == 0) return {};
-        constexpr unsigned kThumbSz = 92;
-        const float scale = std::min(static_cast<float>(kThumbSz) / w,
-                                     static_cast<float>(kThumbSz) / h);
-        return resizeImage(img,
-            static_cast<unsigned>(w * scale),
-            static_cast<unsigned>(h * scale));
-    });
+// Runs on a thumbnail worker thread. An unreadable file gives an empty image.
+static sf::Image loadThumbnail(const std::string& path) {
+    sf::Image img;
+    if (!img.loadFromFile(path)) return {};
+    const unsigned w = img.getSize().x;
+    const unsigned h = img.getSize().y;
+    if (w == 0 || h == 0) return {};
+    constexpr unsigned kThumbSz = 92;
+    const float scale = std::min(static_cast<float>(kThumbSz) / w,
+                                 static_cast<float>(kThumbSz) / h);
+    return resizeImage(img,
+        std::max(1u, static_cast<unsigned>(w * scale)),
+        std::max(1u, static_cast<unsigned>(h * scale)));
+}
+
+// Each worker holds one full-size decoded image at a time, so the count bounds
+// the transient memory as well as the CPU taken from the render thread.
+unsigned ImageGeneratorController::thumbWorkerCount() {
+    const unsigned hw = std::thread::hardware_concurrency();
+    return std::clamp(hw > 1 ? hw - 1 : 1u, 1u, 4u);
 }
 
 static void clearSelectedGalleryImage(ResultPanel& rp) {
@@ -494,10 +500,18 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
 
     const std::vector<gallery::ImageEntry> entries = gallery::scan(config.outputDir);
 
-    pendingThumbs_.clear();
-    rp.gallery = buildGalleryItems(entries);
-    for (const auto& item : rp.gallery)
-        pendingThumbs_.push_back({item.path, scheduleThumbnailLoad(item.path)});
+    // Drop what is queued (instant; never waits for a decode), keep the
+    // thumbnails of unchanged files, and queue only the new / changed ones.
+    // Newest-first order = display order, so the visible ones load first.
+    thumbQueue_.clear();
+    std::vector<ResultPanel::GalleryItem> fresh = buildGalleryItems(entries);
+    const std::vector<std::size_t> missing = gallery::carryOverThumbnails(rp.gallery, fresh);
+    rp.gallery = std::move(fresh);
+    for (const std::size_t i : missing) {
+        const auto& item = rp.gallery[i];
+        thumbQueue_.submit({item.path, item.modified},
+                           [path = item.path] { return loadThumbnail(path); });
+    }
 
     const std::string target =
         preferredSelection.empty() ? rp.displayedImagePath : preferredSelection;
@@ -508,23 +522,19 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
 
 void ImageGeneratorController::flushPendingThumbs(ImageGeneratorView& view) {
     auto& gallery = view.resultPanel.gallery;
-    for (auto it = pendingThumbs_.begin(); it != pendingThumbs_.end();) {
-        if (it->imageFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-            ++it;
-            continue;
-        }
-        sf::Image img = it->imageFuture.get();
-        if (img.getSize().x > 0) {
-            for (auto& item : gallery) {
-                if (item.path == it->path) {
-                    auto tex = std::make_shared<sf::Texture>();
-                    if (tex->loadFromImage(img))
-                        item.thumbnail = std::move(tex);
-                    break;
-                }
+    for (auto& [key, img] : thumbQueue_.takeResults()) {
+        if (img.getSize().x == 0) continue;            // unreadable file: stays "No preview"
+        // A job that was already running when the gallery was refreshed still
+        // delivers: ignore it unless that exact file is still shown.
+        for (auto& item : gallery) {
+            if (item.path != key.path) continue;
+            if (item.modified == key.modified) {
+                auto tex = std::make_shared<sf::Texture>();
+                if (tex->loadFromImage(img))
+                    item.thumbnail = std::move(tex);
             }
+            break;
         }
-        it = pendingThumbs_.erase(it);
     }
 }
 

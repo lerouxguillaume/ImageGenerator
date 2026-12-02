@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -15,6 +16,9 @@ public:
         std::string                 filename;
         std::shared_ptr<sf::Texture> thumbnail;
         float                       score = -1.f;
+        // File time at the last scan: a thumbnail is reused across refreshes only
+        // while path and time are unchanged (gallery::carryOverThumbnails).
+        std::filesystem::file_time_type modified{};
     };
 
     // ── Display ───────────────────────────────────────────────────────────────

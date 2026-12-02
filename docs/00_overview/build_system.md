@@ -65,7 +65,9 @@ relative / legacy path resolution), the import id / resume / collision rules
 (`src/import/ImportPlan.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
-`.onnx` input, LoRA key grouping + matching, the imported-model display order, and the
+`.onnx` input, LoRA key grouping + matching, the imported-model display order, the gallery
+thumbnail worker queue and thumbnail reuse (`src/gallery/WorkQueue.hpp`,
+`carryOverThumbnails`), and the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,
 `img_<timestamp>.png` and batch `_N` naming, selection after refresh / delete, the
 "direct child of the output directory" delete guard).

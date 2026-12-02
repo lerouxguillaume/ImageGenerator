@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <memory>
@@ -6,6 +7,7 @@
 #include <SFML/Graphics.hpp>
 #include "../config/AppConfig.hpp"
 #include "../enum/enums.hpp"
+#include "../gallery/WorkQueue.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
 #include "../presets/PresetManager.hpp"
@@ -80,12 +82,16 @@ private:
     std::future<std::string> browseFuture;
     BrowseTarget             browseTarget = BrowseTarget::OutputDir;
 
-    // Async thumbnail loading (load+resize on background thread, create texture on main thread)
-    struct PendingThumb {
-        std::string            path;
-        std::future<sf::Image> imageFuture;
+    // Async thumbnail loading: decode + resize on a small fixed worker pool,
+    // create the texture on the main thread (flushPendingThumbs, every frame).
+    // The key carries the file time so a result for a file that changed since it
+    // was queued is not attached to the new item.
+    struct ThumbKey {
+        std::string                     path;
+        std::filesystem::file_time_type modified{};
     };
-    std::vector<PendingThumb> pendingThumbs_;
+    gallery::WorkQueue<ThumbKey, sf::Image> thumbQueue_{thumbWorkerCount()};
+    static unsigned thumbWorkerCount();
     void flushPendingThumbs(ImageGeneratorView& view);
 
 };

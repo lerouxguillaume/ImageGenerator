@@ -71,12 +71,6 @@
   (QA Dec 2026) Unchanged by the fp32 VAE decoder (pixel-identical to the fp16 output). Likely
   the checkpoint's baked-in VAE; not investigated.
 
-- Replace per-image thumbnail `std::async` spawning with a bounded thumbnail worker queue.
-  Gallery refresh (`scheduleThumbnailLoad` / `flushPendingThumbs` in `ImageGeneratorController`)
-  launches one async task per image with no upper bound. Move to a fixed-size worker pool
-  (4–8 workers), lazy loading for visible items, and an on-disk or in-memory thumbnail cache
-  keyed by image path + mtime.
-
 - VRAM-aware SDXL hires: warn/limit instead of OOM-mid-run.
   SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
   CUDA arena stays resident, leaving no room for the mid-block self-attention buffer (O(N²),

@@ -3,6 +3,7 @@
 #include "config/AppConfig.hpp"
 #include "config/JsonFileIO.hpp"
 #include "gallery/OutputGallery.hpp"
+#include "gallery/WorkQueue.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/PythonEnvManager.hpp"
@@ -19,13 +20,16 @@
 #include "prompt/PromptParser.hpp"
 #include "prompt/WeightedPrompt.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -328,6 +332,121 @@ static void testRegistryOrder(const fs::path& tmp) {
     const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
     for (const auto& e : saved["models"])
         if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────
+static void testThumbnailQueue() {
+    using Queue = gallery::WorkQueue<int, int>;
+    const auto waitFor = [](const auto& done) {
+        for (int i = 0; i < 4000 && !done(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return done();
+    };
+
+    // Never more jobs at once than workers; every result is delivered once.
+    {
+        Queue q(3);
+        CHECK(q.workerCount() == 3);
+        std::atomic<int> running{0}, peak{0};
+        for (int i = 0; i < 40; ++i)
+            q.submit(i, [&running, &peak, i] {
+                const int now = ++running;
+                int seen = peak.load();
+                while (now > seen && !peak.compare_exchange_weak(seen, now)) {}
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                --running;
+                return i * 2;
+            });
+        std::vector<std::pair<int, int>> got;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) got.push_back(r);
+            return got.size() == 40;
+        }));
+        CHECK(peak.load() <= 3 && peak.load() >= 1);
+        CHECK(q.pending() == 0 && q.takeResults().empty());
+        std::vector<bool> seen(40, false);
+        for (const auto& [k, v] : got) { CHECK(v == k * 2 && !seen[k]); seen[k] = true; }
+    }
+
+    // One worker runs jobs in submission order (newest-first = display order).
+    {
+        Queue q(1);
+        for (int i = 0; i < 10; ++i) q.submit(i, [i] { return i; });
+        std::vector<int> order;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) order.push_back(r.first);
+            return order.size() == 10;
+        }));
+        for (int i = 0; i < static_cast<int>(order.size()); ++i) CHECK(order[i] == i);
+    }
+
+    // clear() returns at once and drops what has not started; a throwing job
+    // delivers nothing and does not take the pool down; destruction does not
+    // run the jobs still queued.
+    std::atomic<int>  started{0};
+    std::atomic<bool> release{false};   // outlive the queue: its jobs read them
+    std::thread       releaser;
+    {
+        Queue q(1);
+        const auto blocker = [&] {
+            ++started;
+            while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return 1;
+        };
+        q.submit(0, blocker);
+        CHECK(waitFor([&] { return started.load() == 1; }));
+        for (int i = 1; i <= 20; ++i) q.submit(i, [&started] { ++started; return 0; });
+        CHECK(q.pending() == 21);
+        q.clear();                                   // must not wait for the blocker
+        CHECK(q.pending() == 1);
+        q.submit(100, []() -> int { throw std::runtime_error("decode failed"); });
+        q.submit(101, [] { return 7; });
+        release = true;
+        std::vector<std::pair<int, int>> got;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) got.push_back(r);
+            return got.size() == 2;                  // the blocker and job 101
+        }));
+        CHECK(started.load() == 1);                  // none of the 20 cleared jobs ran
+        CHECK(got.size() == 2 && got[0].first == 0 && got[1] == std::make_pair(101, 7));
+
+        release = false;
+        q.submit(200, blocker);
+        CHECK(waitFor([&] { return started.load() == 2; }));
+        for (int i = 0; i < 20; ++i) q.submit(300 + i, [&started] { ++started; return 0; });
+        // Let the running job end only once the destructor is already waiting
+        // on it, so the 20 queued jobs can only be skipped by the destructor.
+        releaser = std::thread([&release] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            release = true;
+        });
+    }   // ~WorkQueue: drops the queue, waits for the running job only
+    releaser.join();
+    CHECK(started.load() == 2);
+
+    // Reuse across refreshes: same path AND same file time keeps its thumbnail.
+    struct Item {
+        std::string path;
+        fs::file_time_type modified{};
+        std::shared_ptr<int> thumbnail;
+    };
+    const fs::file_time_type t0{}, t1 = t0 + std::chrono::seconds(5);
+    std::vector<Item> old = {
+        {"kept.png",    t0, std::make_shared<int>(1)},
+        {"changed.png", t0, std::make_shared<int>(2)},
+        {"deleted.png", t0, std::make_shared<int>(3)},
+        {"loading.png", t0, nullptr},               // was still queued
+    };
+    std::vector<Item> fresh = {
+        {"new.png", t1, nullptr}, {"kept.png", t0, nullptr},
+        {"changed.png", t1, nullptr}, {"loading.png", t0, nullptr},
+    };
+    const std::vector<std::size_t> missing = gallery::carryOverThumbnails(old, fresh);
+    CHECK(fresh[1].thumbnail && *fresh[1].thumbnail == 1);
+    CHECK(!fresh[0].thumbnail && !fresh[2].thumbnail && !fresh[3].thumbnail);
+    CHECK((missing == std::vector<std::size_t>{0, 2, 3}));
+    std::vector<Item> none;
+    CHECK(gallery::carryOverThumbnails(none, none).empty());
 }
 
 // ── Import plan: model id, resume and collision rules ─────────────────────────
@@ -1012,6 +1131,7 @@ int main(int argc, char** argv) {
         testRegistry(tmp);
         testRegistryOrder(tmp);
         testGallery(tmp);
+        testThumbnailQueue();
         testAppConfig(tmp);
         testPresets(tmp);
         testModelConfig(tmp);
