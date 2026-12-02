@@ -92,12 +92,11 @@
   token. Also kill the whole process group on cancel (`setpgid` + `killpg`, a Job object on
   Windows): `verify_model.py` spawned by `import_model.py` is currently orphaned.
 
-- Check the LLM token budget and stop faking a response on failure.
-  (`OrtLlmEnhancer.cpp`, reported by review — not verified) `max_length=800` probably counts
-  prompt + output while the system prompt alone is ~600 tokens, so longer outputs truncate
-  mid-JSON. The silent fallback returns the original prompt plus `defaultNeg`, which is then
-  merged into the user's negative prompt ("enhance did nothing but changed my negative"). Set
-  `max_length = inputTokens + N` and return a failure flag instead.
+- Enhancement strength comes from the img2img strength slider.
+  (`ImageGeneratorController::launchEnhancement`) The LLM request's `strength` is
+  `generationParams.strength`, which is 1.0 unless an image is being edited, so prompt
+  enhancement always runs in "strong" mode. Probably unintended: give the enhancer its own
+  setting or a fixed moderate default.
 
 - Responsive layout for small windows.
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
@@ -115,10 +114,6 @@
 
 - LoRA in the GUI is not covered by any QA pass.
   (QA Dec 2026) There were no LoRA files on the QA box.
-
-- Enhance overwrites edits made while it ran.
-  The merged LLM result replaces the prompt fields from the text captured at launch; edits typed
-  during the enhancement are lost.
 
 - Non-blocking import file picker with a typed-path fallback.
   The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.

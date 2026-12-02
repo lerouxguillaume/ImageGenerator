@@ -1,4 +1,5 @@
 #include "LlmBar.hpp"
+#include <algorithm>
 #include "../../ui/Theme.h"
 #include "../../ui/Buttons.hpp"
 #include "../../ui/Helpers.hpp"
@@ -35,6 +36,16 @@ void LlmBar::render(sf::RenderWindow& win, sf::Font& font) {
         const sf::Color   enhCol   = enhancing ? colors.muted : colors.goldLt;
         btnEnhance_ = {x + w - pad - 100.f, y + (barH - 22.f) / 2.f, 100.f, 22.f};
         drawButton(win, btnEnhance_, enhLabel, colors.panel, enhCol, false, 11, font);
+        // A failed enhance leaves the prompts untouched, so say why nothing changed.
+        if (!enhancing && !lastError.empty()) {
+            const float textX = btnToggle_.left + btnToggle_.width + 10.f;
+            const float maxW  = btnEnhance_.left - 10.f - textX;
+            std::string msg = "Enhance failed: " + lastError;
+            const auto maxChars = static_cast<std::size_t>(std::max(0.f, maxW / 6.f));
+            if (msg.size() > maxChars)
+                msg = maxChars > 3 ? msg.substr(0, maxChars - 3) + "..." : std::string{};
+            drawText(win, font, msg, colors.red, textX, y + (barH - 12.f) / 2.f, 11);
+        }
     } else {
         btnEnhance_ = {};
     }

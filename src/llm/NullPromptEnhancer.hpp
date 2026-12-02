@@ -4,8 +4,8 @@
 // Passthrough enhancer used when enhancement is disabled or no model is loaded.
 class NullPromptEnhancer final : public IPromptEnhancer {
 public:
-    LLMResponse transform(const LLMRequest& req) override {
-        return {req.prompt, "worst quality, low quality, blurry, bad anatomy, watermark"};
+    LLMResponse transform(const LLMRequest&) override {
+        return LLMResponse::failure("prompt enhancement is not available");
     }
 
     bool isAvailable() const override { return false; }

@@ -7,6 +7,8 @@
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/PythonEnvManager.hpp"
+#include "llm/EnhancementApply.hpp"
+#include "llm/NullPromptEnhancer.hpp"
 #include "managers/Logger.hpp"
 #include "portraits/ClipTokenizer.hpp"
 #include "portraits/sd/SdLoraMatch.hpp"
@@ -332,6 +334,47 @@ static void testRegistryOrder(const fs::path& tmp) {
     const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
     for (const auto& e : saved["models"])
         if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── Applying an LLM enhancement to the prompt fields ──────────────────────────
+static void testEnhancementApply() {
+    const std::string pos = "a knight, castle";
+    const std::string neg = "blurry";
+
+    // A failure contributes nothing: the caller leaves both fields alone. (It
+    // used to come back as "original prompt + canned negative" and be merged.)
+    CHECK(!llm::applyEnhancement(pos, neg, LLMResponse::failure("cut off")));
+    {
+        NullPromptEnhancer none;
+        const LLMResponse r = none.transform({pos, "", ModelType::SD15, 0.5f});
+        CHECK(!r.ok && !r.error.empty() && r.negative_prompt.empty());
+        CHECK(!llm::applyEnhancement(pos, neg, r));
+    }
+
+    // Success: the answer is merged, nothing the user had is dropped.
+    const LLMResponse ok{"a knight, castle, golden hour", "blurry, watermark", true, {}};
+    CHECK(ok.ok);
+    {
+        const auto t = llm::applyEnhancement(pos, neg, ok);
+        CHECK(t.has_value());
+        if (t) {
+            CHECK(t->positive.find("knight") != std::string::npos);
+            CHECK(t->positive.find("golden hour") != std::string::npos);
+            CHECK(t->negative.find("blurry") != std::string::npos);
+            CHECK(t->negative.find("watermark") != std::string::npos);
+        }
+    }
+    // Text typed while the model was running is the base of the merge: it stays.
+    {
+        const auto t = llm::applyEnhancement(pos + ", red cape", neg + ", extra fingers", ok);
+        CHECK(t.has_value());
+        if (t) {
+            CHECK(t->positive.find("red cape") != std::string::npos);
+            CHECK(t->positive.find("golden hour") != std::string::npos);
+            CHECK(t->negative.find("extra fingers") != std::string::npos);
+            CHECK(t->negative.find("watermark") != std::string::npos);
+        }
+    }
 }
 
 // ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────
@@ -1132,6 +1175,7 @@ int main(int argc, char** argv) {
         testRegistryOrder(tmp);
         testGallery(tmp);
         testThumbnailQueue();
+        testEnhancementApply();
         testAppConfig(tmp);
         testPresets(tmp);
         testModelConfig(tmp);

@@ -231,6 +231,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/WeightedPrompt.cpp
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
+        src/llm/EnhancementApply.cpp
         src/import/ImportedModelRegistry.cpp
         src/import/ImportPlan.cpp
         src/import/PythonEnvManager.cpp

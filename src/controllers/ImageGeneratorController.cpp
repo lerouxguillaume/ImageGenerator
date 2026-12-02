@@ -1,6 +1,7 @@
 #include "../gallery/OutputGallery.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../llm/EnhancementApply.hpp"
 #include "../managers/Logger.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
@@ -443,8 +444,7 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     auto& llm = view.llmBar;
 
     llm.enhancing = true;
-    llm.originalPositive = sp.positiveArea.getText();
-    llm.originalNegative = sp.negativeArea.getText();
+    llm.lastError.clear();
 
     const std::string posCapture  = sp.positiveArea.getText();
     const std::string instruction = llm.instructionArea.getText();
@@ -869,12 +869,16 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (view.llmBar.enhancing && enhancementFuture_.valid() &&
         enhancementFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const LLMResponse result = enhancementFuture_.get();
-        const Prompt base   = PromptParser::parse(view.llmBar.originalPositive,
-                                                   view.llmBar.originalNegative);
-        const Prompt patch  = PromptParser::parse(result.prompt, result.negative_prompt);
-        const Prompt merged = PromptMerge::merge(base, patch);
-        sp.positiveArea.setText(PromptCompiler::compile(merged, ModelType::SDXL));
-        sp.negativeArea.setText(PromptCompiler::compileNegative(merged));
+        // Merged into the fields as they are NOW, so text typed while the model
+        // was running is kept. A failure changes nothing and is shown in the bar.
+        if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
+                                                     sp.negativeArea.getText(), result)) {
+            sp.positiveArea.setText(texts->positive);
+            sp.negativeArea.setText(texts->negative);
+        } else {
+            view.llmBar.lastError = result.error.empty() ? "unknown error" : result.error;
+            Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
+        }
         view.llmBar.enhancing = false;
     }
 

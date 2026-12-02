@@ -21,6 +21,8 @@ Transforms a prompt using a local LLM and merges the result back into the DSL.
 |---|---|---|
 | `prompt` | `std::string` | Enhanced positive prompt |
 | `negative_prompt` | `std::string` | Generated negative prompt |
+| `ok` | `bool` | `false` = no usable result; the two fields above are then empty |
+| `error` | `std::string` | Short user-facing reason when `!ok` |
 
 ---
 
@@ -28,8 +30,18 @@ Transforms a prompt using a local LLM and merges the result back into the DSL.
 
 Uses structured JSON output enforced by prompt engineering.  
 Pre-fills the assistant turn with `{` so the model generates valid JSON directly.  
-`JsonStreamTracker` detects structural JSON completion and stops generation early.  
-Falls back to original prompt + default negatives on parse failure.
+`JsonStreamTracker` detects structural JSON completion and stops generation early.
+
+**Token budget**: `max_length` (which counts prompt + generated tokens) is set to
+`inputTokens + kMaxNewTokens` (400). A fixed total left almost no room for the
+answer once the system prompt (~600 tokens) and the user's prompt were counted.
+
+**Failure is reported, never faked.** When the model is unavailable, the answer
+is cut off, no valid JSON object is found, or GenAI throws, `transform()` returns
+`LLMResponse::failure(reason)`. It does not return the original prompt with a
+canned negative: the caller merges whatever it receives, so that used to add
+"worst quality, low quality, …" to the user's negative prompt on every failed
+enhance. `NullPromptEnhancer` and the no-GenAI stub also return a failure.
 
 ---
 
@@ -37,25 +49,26 @@ Falls back to original prompt + default negatives on parse failure.
 
 The controller applies the LLM output as a DSL patch, not a replacement.
 
-`launchEnhancement` snapshots the current text and starts `enhancementFuture_` (a `std::future<LLMResponse>` owned by the controller). The worker captures a `shared_ptr` copy of `enhancer` so swapping the enhancer in settings cannot free the object mid-flight.
+`launchEnhancement` starts `enhancementFuture_` (a `std::future<LLMResponse>` owned by the controller) on the positive text as it is at that moment. The worker captures a `shared_ptr` copy of `enhancer` so swapping the enhancer in settings cannot free the object mid-flight.
 
-`update()` polls the future and applies the result:
+`update()` polls the future and applies the result through the headless
+`llm::applyEnhancement()` (`src/llm/EnhancementApply.{hpp,cpp}`):
 
 ```cpp
-// launchEnhancement — snapshot originals, launch owned future
-llm.originalPositive = sp.positiveArea.getText();
-llm.originalNegative = sp.negativeArea.getText();
-enhancementFuture_ = std::async(std::launch::async, [enhCopy, ...]() -> LLMResponse {
-    return enhCopy->transform(req);
-});
-
-// update() — when future is ready
 const LLMResponse result = enhancementFuture_.get();
-const Prompt base   = PromptParser::parse(llm.originalPositive, llm.originalNegative);
-const Prompt patch  = PromptParser::parse(result.prompt, result.negative_prompt);
-const Prompt merged = PromptMerge::merge(base, patch);
-sp.positiveArea.setText(PromptCompiler::compile(merged, ModelType::SDXL));
-sp.negativeArea.setText(PromptCompiler::compileNegative(merged));
+if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
+                                             sp.negativeArea.getText(), result)) {
+    sp.positiveArea.setText(texts->positive);
+    sp.negativeArea.setText(texts->negative);
+} else {
+    view.llmBar.lastError = result.error;   // "Enhance failed: …" in the LLM bar
+}
 ```
+
+- The patch is merged into the fields **as they are when the result arrives**, not
+  a snapshot taken at launch, so text typed while the model was running is kept.
+  (A tag deleted meanwhile can come back: the model saw the old prompt.)
+- On failure both fields are left untouched and `LlmBar::lastError` shows the
+  reason left of the Enhance button until the next attempt.
 
 Merge rules: subject overrides if set; tokens union-deduplicated; patch weight wins on collision.

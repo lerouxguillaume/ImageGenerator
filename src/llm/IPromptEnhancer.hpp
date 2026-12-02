@@ -1,6 +1,7 @@
 #pragma once
 #include "../enum/enums.hpp"
 #include <string>
+#include <utility>
 
 // Stateless prompt transformation request / response.
 // Used by transform() to apply an instruction to a prompt without conversation history.
@@ -14,6 +15,14 @@ struct LLMRequest {
 struct LLMResponse {
     std::string prompt;
     std::string negative_prompt;
+    // false: the enhancement did not produce a usable result. `prompt` and
+    // `negative_prompt` are then meaningless and must not be applied — a failure
+    // used to return the original prompt plus a canned negative, which was merged
+    // into the user's negative prompt as if the model had written it.
+    bool        ok = true;
+    std::string error;       // short, user-facing reason when !ok
+
+    static LLMResponse failure(std::string why) { return {{}, {}, false, std::move(why)}; }
 };
 
 // Pure interface for prompt enhancement. Implementations may use an LLM,

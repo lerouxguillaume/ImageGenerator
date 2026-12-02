@@ -18,9 +18,9 @@ public:
     bool expanded  = false;
     bool enhancing = false;
 
-    // ── Enhancement result (snapshot at start, result owned by controller future) ──
-    std::string originalPositive;
-    std::string originalNegative;
+    // Reason the last enhancement failed (empty = none). Set by the controller,
+    // cleared when the next enhancement starts; shown left of the Enhance button.
+    std::string lastError;
 
     // ── Action flag (cleared by controller after launching enhancement) ───────
     bool enhanceRequested = false;

@@ -268,7 +268,7 @@ static std::optional<LLMResponse> validateSchema(const std::string& candidate) {
         const std::string p  = j.at("prompt").get<std::string>();
         const std::string np = j.at("negative_prompt").get<std::string>();
         if (p.empty() || np.empty())              return std::nullopt;
-        return LLMResponse{p, np};
+        return LLMResponse{p, np, true, {}};
     } catch (...) {
         return std::nullopt;
     }
@@ -318,12 +318,14 @@ bool OrtLlmEnhancer::isAvailable() const {
 
 LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req)
 {
-    const std::string defaultNeg =
-        "worst quality, low quality, blurry, bad anatomy, watermark, text, signature";
+    // Room for the answer, on top of whatever the prompt takes. A fixed total
+    // (it was 800) left almost nothing once the ~600-token system prompt and the
+    // user's prompt were counted, so answers were cut off mid-JSON.
+    constexpr int kMaxNewTokens = 400;
 
     if (!isAvailable()) {
         Logger::info("OrtLlmEnhancer::transform: skipped — model not available");
-        return {req.prompt, defaultNeg};
+        return LLMResponse::failure("the LLM model is not loaded");
     }
 
     const std::string modelLabel =
@@ -359,7 +361,9 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req)
         // No min_length: forcing tokens past natural EOS can corrupt a clean
         //   JSON close.
         auto genParams = OgaGeneratorParams::Create(*impl_->model);
-        genParams->SetSearchOption("max_length",         800.0);
+        // max_length counts the prompt AND the generated tokens.
+        genParams->SetSearchOption("max_length",
+                                   static_cast<double>(inputTokens + kMaxNewTokens));
         genParams->SetSearchOption("temperature",          0.15);
         genParams->SetSearchOption("top_p",                0.9);
         genParams->SetSearchOption("repetition_penalty",   1.05);
@@ -434,12 +438,18 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req)
             return *parsed;
         }
 
-        Logger::info("  JSON extraction failed — falling back to original prompt");
-        return {req.prompt, defaultNeg};
+        // No usable answer: report it. Never hand back made-up text — the
+        // caller merges whatever it receives into the user's prompts.
+        const bool cutOff = !completedInStream && tokenCount >= kMaxNewTokens;
+        Logger::error(std::string("  JSON extraction failed (")
+                      + (cutOff ? "answer cut off at the token limit" : "no valid JSON object")
+                      + ") — prompts left unchanged");
+        return LLMResponse::failure(cutOff ? "the answer was too long and got cut off"
+                                           : "the model did not return a usable prompt");
 
     } catch (const std::exception& e) {
-        Logger::info(std::string("  EXCEPTION: ") + e.what() + " — falling back to original prompt");
-        return {req.prompt, defaultNeg};
+        Logger::error(std::string("  EXCEPTION: ") + e.what() + " — prompts left unchanged");
+        return LLMResponse::failure(std::string("LLM error: ") + e.what());
     }
 }
 
@@ -458,8 +468,8 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
 OrtLlmEnhancer::~OrtLlmEnhancer() = default;
 bool OrtLlmEnhancer::isAvailable() const { return false; }
 
-LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req) {
-    return {req.prompt, "worst quality, low quality, blurry, bad anatomy, watermark, text, signature"};
+LLMResponse OrtLlmEnhancer::transform(const LLMRequest&) {
+    return LLMResponse::failure("this build has no LLM support");
 }
 
 #endif
