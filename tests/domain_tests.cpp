@@ -438,6 +438,38 @@ static void testTextEditBuffer() {
         b.cut();
         CHECK(b.text().empty() && b.undo() && b.text() == "red cape");
     }
+    // Word movement and word selection (Ctrl+arrows, double-click).
+    {
+        TextEditBuffer b;
+        b.setText("a knight, ch\xC3\xA2teau_fort  x2");     // "a knight, château_fort  x2"
+        b.moveWordLeft();
+        CHECK(b.caret() == 25);                            // before "x2"
+        b.moveWordLeft();
+        CHECK(b.caret() == 10);                            // before "château_fort"
+        b.moveWordLeft(true);
+        CHECK(b.selectedText() == "knight, ");
+        b.moveHome();
+        b.moveWordRight();
+        CHECK(b.caret() == 1);
+        b.moveWordRight(); b.moveWordRight();
+        CHECK(b.caret() == 23);                            // after "château_fort"
+        b.moveWordRight(); b.moveWordRight();
+        CHECK(b.caret() == 27);
+        b.selectWordAt(4);
+        CHECK(b.selectedText() == "knight" && b.caret() == 8);
+        b.selectWordAt(8);                                 // right after the word
+        CHECK(b.selectedText() == "knight");
+        b.selectWordAt(13);                                // inside the 2-byte â
+        CHECK(b.selectedText() == "ch\xC3\xA2teau_fort");
+        b.selectWordAt(24);                                // in the double space
+        CHECK(b.selectedText() == "  ");
+        b.selectWordAt(27);                                // at the very end
+        CHECK(b.selectedText() == "x2");
+        TextEditBuffer empty;
+        empty.selectWordAt(0);
+        empty.moveWordLeft(); empty.moveWordRight();
+        CHECK(!empty.hasSelection() && empty.caret() == 0);
+    }
     // An edit made on the user's behalf is one undoable step; loading clears.
     {
         TextEditBuffer b;

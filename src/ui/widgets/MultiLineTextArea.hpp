@@ -2,6 +2,7 @@
 #include "base/Widget.h"
 #include "../TextEditBuffer.hpp"
 #include <SFML/Graphics/Color.hpp>
+#include <SFML/System/Clock.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <SFML/Window/Event.hpp>
 #include <string>
@@ -32,7 +33,10 @@ public:
     // True when the wrapped text has more lines than the field shows, i.e. the
     // wheel has something to scroll here (else the host can scroll its panel).
     bool canScroll() const;
-    // Sets the field active when pos is inside the rect; no-op otherwise.
+    // Left press: sets the field active when pos is inside the rect; no-op
+    // otherwise. Places the caret (Shift held: extends the selection), a
+    // double-click selects the word, and a drag selection starts — the following
+    // MouseMoved / MouseButtonReleased must reach handleEvent().
     void handleClick(sf::Vector2f pos);
 
     // ── State ─────────────────────────────────────────────────────────────────
@@ -52,6 +56,9 @@ private:
     // Compute pixel-accurate word-wrapped line layout for the current text.
     // Requires a font reference for glyph metrics.
     std::vector<VisualLine> computeLines(sf::Font& font) const;
+    // Text position closest to a point (clamped to the visible lines, so a drag
+    // may leave the field). Needs a rendered layout.
+    int positionAt(sf::Vector2f pos) const;
 
     TextEditBuffer          buf_;
     int                     prevCursor_  = 0;
@@ -62,4 +69,7 @@ private:
     sf::Color               textColor_{}; // initialised from Theme::colors().text in the constructor
     int                     visibleLines_;
     sf::Font*               cachedFont_  = nullptr; // set each render(); used by handleClick
+    bool                    dragging_    = false;   // left button held since a click in the field
+    sf::Clock               clickClock_;            // double-click detection
+    sf::Vector2f            lastClickPos_{-100.f, -100.f};
 };

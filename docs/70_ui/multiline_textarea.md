@@ -11,15 +11,23 @@ headless, no SFML, covered by `domain_tests`. Editing rules belong there, not in
 # Features
 
 - word wrap, scrolling
-- caret navigation: arrows, Home / End (start / end of the whole text)
-- selection: Shift + arrows / Home / End, Ctrl+A; drawn as a highlight over the selected text
+- caret navigation: arrows, Ctrl+Left / Right (word by word), Home / End (start / end
+  of the whole text)
+- selection: Shift + any of those, Ctrl+A, mouse drag, Shift+click, double-click (word);
+  drawn as a highlight over the selected text
 - clipboard: Ctrl+C (the selection, or the whole field when nothing is selected),
   Ctrl+X (selection only), Ctrl+V; typing or pasting replaces the selection
 - undo / redo: Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z (up to 200 steps)
 - UTF-8 text: non-ASCII characters can be typed and pasted
 
-Not there yet (see backlog): mouse drag / Shift+click / double-click selection,
-Ctrl+Left / Right word movement.
+A word is a run of letters, digits, `_` and non-ASCII characters; spaces and punctuation
+separate words.
+
+Mouse: `handleClick()` takes the left press (caret, Shift+click, double-click within
+400 ms at the same spot) and starts a drag; the following `MouseMoved` /
+`MouseButtonReleased` are handled by `handleEvent()`, so hosts must keep delegating
+those events to the active field. A drag may leave the field: the position is clamped to
+the visible lines.
 
 ---
 

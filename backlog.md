@@ -99,11 +99,10 @@
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
   to under 300 px. Scale the rail (or collapse it) below a width threshold.
 
-- Prompt editing: mouse selection and the single-line fields.
-  `MultiLineTextArea` now edits through `TextEditBuffer` (selection, cut, undo, UTF-8). Still
-  missing: mouse drag / Shift+click / double-click selection and Ctrl+Left / Right in the
-  prompt fields; the Settings folder fields and the preset-name field still have their own
-  ASCII-only editing with no paste — move them onto `TextEditBuffer`.
+- Single-line fields still edit by hand.
+  `MultiLineTextArea` edits through `TextEditBuffer` (selection, cut, undo, UTF-8, mouse).
+  The Settings folder fields and the preset-name field still have their own ASCII-only
+  editing with no paste — move them onto `TextEditBuffer`.
 
 ## Low Priority
 

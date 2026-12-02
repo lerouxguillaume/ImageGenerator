@@ -39,6 +39,14 @@ public:
     void moveHome(bool extend = false);
     void moveEnd(bool extend = false);
     void selectAll();
+    // Word movement (Ctrl+Left / Right): to the start of the word before the
+    // caret / the end of the word after it. A word is a run of letters, digits,
+    // '_' and non-ASCII characters; spaces and punctuation separate words.
+    void moveWordLeft(bool extend = false);
+    void moveWordRight(bool extend = false);
+    // Select the word at pos (double-click). On a separator: that run of
+    // separators. The caret ends up at the end of the selection.
+    void selectWordAt(int pos);
 
     // ── Edits (each returns true if the text changed) ─────────────────────────
     // Insert at the caret, replacing the selection. The input is sanitised:
@@ -70,6 +78,7 @@ private:
 
     int  size() const { return static_cast<int>(text_.size()); }
     int  snap(int pos) const;
+    bool isWordByte(int pos) const;
     void eraseSelection();
     // Save the current state for undo, unless this edit continues the last one.
     void record(Op op, bool newGroup = false);

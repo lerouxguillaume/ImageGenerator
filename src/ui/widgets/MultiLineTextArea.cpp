@@ -2,6 +2,8 @@
 #include "../Theme.h"
 #include "../Helpers.hpp"
 #include <SFML/Window/Clipboard.hpp>
+#include <SFML/Window/Keyboard.hpp>
+#include <SFML/Window/Mouse.hpp>
 #include <SFML/System/Utf.hpp>
 #include <algorithm>
 #include <cmath>
@@ -195,7 +197,24 @@ void MultiLineTextArea::render(sf::RenderWindow& win, sf::Font& font) {
 // ── Input ─────────────────────────────────────────────────────────────────────
 
 bool MultiLineTextArea::handleEvent(const sf::Event& e) {
+    // A drag ends on release wherever the cursor is; not consumed, other
+    // widgets track the release too.
+    if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left)
+        dragging_ = false;
+
     if (!active_) return false;
+
+    // Drag selection: the caret follows the cursor, the anchor stays put.
+    // (The button state is re-checked: a release consumed by another widget
+    // never reaches this function, and the drag must not outlive it.)
+    if (e.type == sf::Event::MouseMoved && dragging_
+        && !sf::Mouse::isButtonPressed(sf::Mouse::Left))
+        dragging_ = false;
+    if (e.type == sf::Event::MouseMoved && dragging_) {
+        buf_.setCaret(positionAt({static_cast<float>(e.mouseMove.x),
+                                  static_cast<float>(e.mouseMove.y)}), /*extend=*/true);
+        return true;
+    }
 
     // Up / Down need the wrapped layout: same byte column on the adjacent
     // visual line (the buffer snaps it to a character boundary).
@@ -219,8 +238,12 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
     if (e.type == sf::Event::KeyPressed) {
         const bool shift = e.key.shift;
         switch (e.key.code) {
-        case sf::Keyboard::Left:      buf_.moveLeft(shift);      return true;
-        case sf::Keyboard::Right:     buf_.moveRight(shift);     return true;
+        case sf::Keyboard::Left:
+            if (e.key.control) buf_.moveWordLeft(shift); else buf_.moveLeft(shift);
+            return true;
+        case sf::Keyboard::Right:
+            if (e.key.control) buf_.moveWordRight(shift); else buf_.moveRight(shift);
+            return true;
         case sf::Keyboard::Up:        moveVertically(-1, shift); return true;
         case sf::Keyboard::Down:      moveVertically(+1, shift); return true;
         case sf::Keyboard::Home:      buf_.moveHome(shift);      return true;
@@ -285,16 +308,13 @@ bool MultiLineTextArea::canScroll() const {
     return static_cast<int>(lines_.size()) > visibleLineCapacity(rect_, visibleLines_);
 }
 
-void MultiLineTextArea::handleClick(sf::Vector2f pos) {
-    if (!rect_.contains(pos)) return;
-    active_ = true;
+int MultiLineTextArea::positionAt(sf::Vector2f pos) const {
+    if (!cachedFont_ || lines_.empty()) return buf_.caret();
 
-    if (!cachedFont_ || lines_.empty()) { buf_.setCaret(buf_.caret()); return; }
-
-    // Which visual (scrolled) line was clicked?
+    // Which visual (scrolled) line?
     const float relY    = pos.y - rect_.top - FIELD_PAD_Y;
     const int visibleLines = visibleLineCapacity(rect_, visibleLines_);
-    const int   visLine = std::clamp(static_cast<int>(relY / FIELD_LINE_H), 0, visibleLines - 1);
+    const int   visLine = std::clamp(static_cast<int>(std::floor(relY / FIELD_LINE_H)), 0, visibleLines - 1);
     const int   lineIdx = std::clamp(scrollLine_ + visLine, 0, static_cast<int>(lines_.size()) - 1);
 
     const auto& vl   = lines_[static_cast<size_t>(lineIdx)];
@@ -304,7 +324,7 @@ void MultiLineTextArea::handleClick(sf::Vector2f pos) {
     t.setFont(*cachedFont_);
     t.setCharacterSize(FIELD_FONT);
 
-    // The character boundary on that line closest to the click.
+    // The character boundary on that line closest to the point.
     const std::string& text = buf_.text();
     int   best     = vl.start;
     float bestDist = std::abs(relX);
@@ -316,7 +336,32 @@ void MultiLineTextArea::handleClick(sf::Vector2f pos) {
         if (d < bestDist) { bestDist = d; best = p; }
         if (w > relX) break;
     }
-    buf_.setCaret(best);
+    return best;
+}
+
+void MultiLineTextArea::handleClick(sf::Vector2f pos) {
+    if (!rect_.contains(pos)) return;
+    const bool wasActive = active_;
+    active_ = true;
+
+    const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift)
+                    || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+    // A second press at the same spot shortly after the first.
+    const bool doubleClick = wasActive
+        && clickClock_.getElapsedTime().asMilliseconds() < 400
+        && std::abs(pos.x - lastClickPos_.x) < 4.f && std::abs(pos.y - lastClickPos_.y) < 4.f;
+    clickClock_.restart();
+    lastClickPos_ = pos;
+
+    const int at = positionAt(pos);
+    if (doubleClick) {
+        buf_.selectWordAt(at);
+        dragging_ = false;          // a drag would collapse the word selection
+        lastClickPos_ = {-100.f, -100.f};   // a third press is a new single click
+        return;
+    }
+    buf_.setCaret(at, shift && wasActive);
+    dragging_ = true;
 }
 
 // ── State accessors ───────────────────────────────────────────────────────────
@@ -340,6 +385,7 @@ bool MultiLineTextArea::isActive() const {
 
 void MultiLineTextArea::setActive(bool active) {
     active_ = active;
+    dragging_ = false;
     if (active_) {
         // Move cursor to end when activating programmatically
         buf_.moveEnd();

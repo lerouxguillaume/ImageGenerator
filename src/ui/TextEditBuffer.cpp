@@ -121,6 +121,42 @@ void TextEditBuffer::moveRight(bool extend) {
 void TextEditBuffer::moveHome(bool extend) { setCaret(0, extend); }
 void TextEditBuffer::moveEnd(bool extend)  { setCaret(size(), extend); }
 
+bool TextEditBuffer::isWordByte(int pos) const {
+    const auto c = static_cast<unsigned char>(text_[static_cast<size_t>(pos)]);
+    return c >= 0x80 || c == '_' || (c >= '0' && c <= '9')
+        || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+void TextEditBuffer::moveWordLeft(bool extend) {
+    int p = caret_;
+    while (p > 0 && !isWordByte(p - 1)) --p;
+    while (p > 0 &&  isWordByte(p - 1)) --p;
+    setCaret(p, extend);
+}
+
+void TextEditBuffer::moveWordRight(bool extend) {
+    int p = caret_;
+    while (p < size() && !isWordByte(p)) ++p;
+    while (p < size() &&  isWordByte(p)) ++p;
+    setCaret(p, extend);
+}
+
+void TextEditBuffer::selectWordAt(int pos) {
+    pos = snap(pos);
+    if (text_.empty()) { setCaret(0); return; }
+    // At the very end, take the last character's run.
+    int at = pos < size() ? pos : prevBoundary(size());
+    // Between a word and a separator, a double-click means the word.
+    if (!isWordByte(at) && at > 0 && isWordByte(at - 1)) --at;
+    const bool word = isWordByte(at);
+    int a = at, b = at;
+    while (a > 0      && isWordByte(a - 1) == word) --a;
+    while (b < size() && isWordByte(b)     == word) ++b;
+    anchor_ = snap(a);
+    caret_  = snap(b);
+    moved();
+}
+
 void TextEditBuffer::selectAll() {
     anchor_ = 0;
     caret_  = size();
