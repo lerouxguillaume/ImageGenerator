@@ -32,18 +32,11 @@
   open. Also still true for models imported before fingerprints: a different file with the same
   name overwrites them once.
 
-- SD1.5 img2img gives a darker image with blocky / mosaic artefacts.
-  (QA Dec 2026) Seen on anything-v5 ("a photo of a cat", strength 0.5, CFG 7, init = its own
-  txt2img output); SDXL img2img was clean. Present since QA pass 1, so not a regression. Ruled
-  out: the fp16 VAE encoder (an fp32 PyTorch encode matches the app's latent stats to 3
-  decimals), the noising / denoise-loop maths, and the encoder export (same wrapper as SDXL).
-  Suspected cause (code reading, unconfirmed): img2img seeds its noise with `imgSeed`, the same
-  seed as the txt2img that made the source, so the added noise is correlated with the image and
-  the UNet cannot separate them. The hires pass avoids this with `kHiresSeedOffset`. In the GUI
-  it needs the seed lock on. Confirm on the GPU box first: rerun with a different `--seed` than
-  the source image's. If clean, give the img2img base pass its own seed offset
-  (`SdPipeline.cpp`, `generateOneImage`); this changes every img2img result per seed, so
-  re-capture the golden. Does not explain why SDXL looked clean.
+- Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
+  (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
+  background (latent mode is very blurred instead). Not the same-seed img2img defect fixed by
+  `kImg2ImgSeedOffset`: the hires pass already draws from `seed + kHiresSeedOffset`. Cause
+  unknown. Pass 2 also runs at 1.9-7 s/step there.
 
 - Import never runs the fp16 UNet, so a broken UNet export is still registered.
   (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The

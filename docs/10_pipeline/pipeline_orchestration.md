@@ -62,6 +62,8 @@ Controlled by two fields in `GenerationParams`:
 
 **Latent init**: the input image is loaded and encoded **once before the per-image loop** via `sd::encodeImage()` with `sample=false` (posterior mean — deterministic). The same `initLatent` is reused for every image in the batch; per-image variety comes from the noise added at `sigmas[startStep]`, not from re-encoding. Noise is added at `sigmas[startStep]` rather than `sigmas[0]`.
 
+**Noise seed**: the img2img base pass draws its noise from `seed + kImg2ImgSeedOffset` (`SdPipeline.cpp`), not from `seed` itself. The source image is usually this app's own txt2img output; with the seed lock on, reusing its seed added back the exact noise that image was denoised from, and the result came out blocky / mosaic with crushed contrast (QA pass 4, SD 1.5 and SDXL). txt2img still draws from `seed`, and the hires pass from `seed + kHiresSeedOffset`, so the three streams are disjoint. The logged and displayed seed is unchanged.
+
 **Requires**: `vae_encoder.onnx` in the model directory. New full exports include it by default. If absent, `runPipeline()` logs a warning and falls back to txt2img; use `scripts/export_vae_encoder.py` only for older model directories.
 
 ---

@@ -31,6 +31,15 @@ namespace {
 // refinement pass built in runPipeline's per-image loop.
 constexpr int64_t kHiresSeedOffset = 0x9E3779B9;  // fixed constant (golden ratio bits)
 
+// Offset added to a per-image seed to source the img2img base-pass noise. The
+// usual source image is this app's own txt2img output, and reusing its seed
+// (seed lock on) adds back the exact noise that image was denoised from: the
+// noise is then correlated with the image and the UNet cannot separate the two
+// (blocky / mosaic, crushed-contrast output; QA pass 4, SD 1.5 and SDXL). With
+// its own stream, img2img at seed S never shares noise with txt2img at seed S.
+// Distinct from kHiresSeedOffset so an img2img + hires run keeps two streams.
+constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
+
 // ── ScopedLatentResolution ────────────────────────────────────────────────────
 // The ONLY sanctioned way to point the context at a latent resolution.
 // `ctx` is cache-owned — ModelManager::get() returns a reference into the model
@@ -252,9 +261,10 @@ static bool generateOneImage(GenerationContext& ctx,
                              std::stop_token               stopToken,
                              std::atomic<GenerationStage>* stage) {
     // Seed immediately before the base pass. Nothing between here and the first
-    // randNormal() draw inside denoiseSingleLatent consumes the RNG, so the draw
-    // sequence (and thus the output) is identical to the pre-refactor loop.
-    seedRng(imgSeed);
+    // randNormal() draw inside denoiseSingleLatent consumes the RNG. txt2img
+    // draws from imgSeed itself; img2img (an init latent is present) draws from
+    // its own offset stream, see kImg2ImgSeedOffset.
+    seedRng(initLatent.empty() ? imgSeed : imgSeed + kImg2ImgSeedOffset);
 
     // Point ctx at this pass's resolution (native in Phase 1) for the whole
     // UNet + decode sequence; restored on scope exit incl. exception/cancel.
