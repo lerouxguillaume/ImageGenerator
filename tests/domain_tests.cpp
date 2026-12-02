@@ -514,6 +514,16 @@ static void testEnhancementApply() {
             CHECK(t->negative.find("watermark") != std::string::npos);
         }
     }
+    // An answer with no negative prompt leaves the user's negative as it was.
+    {
+        const LLMResponse posOnly{"a knight, castle, golden hour", "", true, {}};
+        const auto t = llm::applyEnhancement(pos, neg, posOnly);
+        CHECK(t.has_value());
+        if (t) {
+            CHECK(t->positive.find("golden hour") != std::string::npos);
+            CHECK(t->negative == neg);
+        }
+    }
     // Text typed while the model was running is the base of the merge: it stays.
     {
         const auto t = llm::applyEnhancement(pos + ", red cape", neg + ", extra fingers", ok);

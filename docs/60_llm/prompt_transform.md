@@ -20,7 +20,7 @@ Transforms a prompt using a local LLM and merges the result back into the DSL.
 | Field | Type | Notes |
 |---|---|---|
 | `prompt` | `std::string` | Enhanced positive prompt |
-| `negative_prompt` | `std::string` | Generated negative prompt |
+| `negative_prompt` | `std::string` | Generated negative prompt; empty when the model answered with the positive prompt alone, which leaves the user's negative unchanged |
 | `ok` | `bool` | `false` = no usable result; the two fields above are then empty |
 | `error` | `std::string` | Short user-facing reason when `!ok` |
 

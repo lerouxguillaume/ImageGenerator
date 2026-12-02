@@ -251,23 +251,27 @@ static std::optional<std::string> extractJsonObject(const std::string& s, size_t
     return std::nullopt;
 }
 
-// Strict schema validator.
+// Schema validator.
 // Requires:
-//   • exactly two keys: "prompt" and "negative_prompt"
-//   • both must be non-empty strings
-//   • no extra keys allowed
+//   • "prompt": a non-empty string
+//   • "negative_prompt": optional; a string when present (may be empty)
+//   • no other keys
+// A missing or empty negative means "no change to the negative prompt": small
+// models often answer with the positive prompt alone, and rejecting those
+// answers threw away half of all enhancements (QA pass 4).
 static std::optional<LLMResponse> validateSchema(const std::string& candidate) {
     try {
         const auto j = nlohmann::json::parse(candidate);
         if (!j.is_object())                       return std::nullopt;
-        if (j.size() != 2)                        return std::nullopt;
         if (!j.contains("prompt"))                return std::nullopt;
-        if (!j.contains("negative_prompt"))       return std::nullopt;
         if (!j.at("prompt").is_string())          return std::nullopt;
-        if (!j.at("negative_prompt").is_string()) return std::nullopt;
+        const bool hasNegative = j.contains("negative_prompt");
+        if (j.size() != (hasNegative ? 2u : 1u))  return std::nullopt;
+        if (hasNegative && !j.at("negative_prompt").is_string()) return std::nullopt;
         const std::string p  = j.at("prompt").get<std::string>();
-        const std::string np = j.at("negative_prompt").get<std::string>();
-        if (p.empty() || np.empty())              return std::nullopt;
+        const std::string np = hasNegative ? j.at("negative_prompt").get<std::string>()
+                                           : std::string{};
+        if (p.empty())                            return std::nullopt;
         return LLMResponse{p, np, true, {}};
     } catch (...) {
         return std::nullopt;
