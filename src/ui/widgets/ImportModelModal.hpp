@@ -34,6 +34,13 @@ private:
     void  drawProgressBar(sf::RenderWindow& win, float x, float y, float w);
     void  drawChecklist(sf::RenderWindow& win, float x, float y, float w);
     float overallProgress() const;   // 0..1 across all phases
+    // A run is in progress (not Idle, not ended).
+    bool  importing() const {
+        return importerState_ != ModelImporter::State::Idle
+            && importerState_ != ModelImporter::State::Done
+            && importerState_ != ModelImporter::State::Failed
+            && importerState_ != ModelImporter::State::Cancelled;
+    }
 
     // Modal geometry (computed in render, reused in handleEvent)
     sf::FloatRect modalRect_{};
@@ -44,6 +51,10 @@ private:
 
     // Display state synced from ModelImporter
     ModelImporter::State  importerState_  = ModelImporter::State::Idle;
+    // Phase a Failed / Cancelled run stopped in (Idle otherwise).
+    ModelImporter::State  stoppedPhase_   = ModelImporter::State::Idle;
+    bool                  resumedExport_  = false;
+    std::string           exportLogPath_;   // shown under the reason of a failure
     std::string           statusMsg_;
     std::string           latestLog_;       // last log line, shown as live caption
     SafetensorsInfo       inspection_;      // detected arch/dtype (after Analyzing)

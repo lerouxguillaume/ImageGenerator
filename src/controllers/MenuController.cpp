@@ -122,42 +122,9 @@ void MenuController::renderOverlay(sf::RenderWindow& win) {
 }
 
 void MenuController::handleModalActions() {
-    if (modal_.closeRequested) {
-        modal_.closeRequested = false;
-        if (!importer_.isRunning()) {
-            showModal_ = false;
-            importer_.reset();
-        }
-        return;
-    }
-
-    if (modal_.browseRequested) {
-        modal_.browseRequested = false;
-        const std::string picked = browseForFile(modal_.filePath.empty()
-                                                 ? std::string{}
-                                                 : std::filesystem::path(modal_.filePath)
-                                                       .parent_path().string());
-        if (!picked.empty()) modal_.filePath = picked;
-        return;
-    }
-
-    if (modal_.importRequested) {
-        modal_.importRequested = false;
-        importer_.reset();
-        registeredThisRun_ = false;
-        std::vector<std::string> registeredIds;
-        for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
-        importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
-        return;
-    }
-
-    if (modal_.cancelRequested) {
-        modal_.cancelRequested = false;
-        importer_.cancel();
-        return;
-    }
-
-    // Register on completion (once)
+    // Register on completion (once). First, before any action below: several
+    // of them reset the importer, which would drop a just-finished import that
+    // ended in the same frame as the click.
     if (importer_.getState() == ModelImporter::State::Done && !registeredThisRun_) {
         registeredThisRun_ = true;
         const std::string id = importer_.getModelId();
@@ -180,5 +147,45 @@ void MenuController::handleModalActions() {
                 Logger::error("Failed to register imported model '" + id + "': " + ex.what());
             }
         }
+    }
+
+    if (modal_.closeRequested) {
+        modal_.closeRequested = false;
+        if (!importer_.isRunning()) {
+            showModal_ = false;
+            importer_.reset();
+        }
+        return;
+    }
+
+    if (modal_.browseRequested) {
+        modal_.browseRequested = false;
+        const std::string picked = browseForFile(modal_.filePath.empty()
+                                                 ? std::string{}
+                                                 : std::filesystem::path(modal_.filePath)
+                                                       .parent_path().string());
+        if (!picked.empty()) {
+            modal_.filePath = picked;
+            // A new file after a finished run: clear that run's result from the
+            // dialog (no-op while an import is running).
+            importer_.reset();
+        }
+        return;
+    }
+
+    if (modal_.importRequested) {
+        modal_.importRequested = false;
+        importer_.reset();
+        registeredThisRun_ = false;
+        std::vector<std::string> registeredIds;
+        for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
+        importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
+        return;
+    }
+
+    if (modal_.cancelRequested) {
+        modal_.cancelRequested = false;
+        importer_.cancel();
+        return;
     }
 }

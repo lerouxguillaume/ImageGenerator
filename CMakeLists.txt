@@ -237,6 +237,8 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/import/ImportPlan.cpp
         src/import/PythonEnvManager.cpp
         src/import/Subprocess.cpp
+        src/import/ModelImporter.cpp
+        src/import/SafetensorsInspector.cpp
         src/config/AppConfig.cpp
         src/presets/PresetManager.cpp
         src/portraits/sd/SdModelConfig.cpp

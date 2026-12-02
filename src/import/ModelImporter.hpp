@@ -24,6 +24,7 @@ public:
         Verifying,
         Done,
         Failed,
+        Cancelled,   // stopped by cancel(): not an error
     };
 
     // One line from the Python inference smoke test (VERIFY: protocol).
@@ -53,7 +54,7 @@ public:
     // point (or kill the subprocess immediately).
     void cancel();
 
-    // Reset to Idle after Done/Failed so the modal can start a new import.
+    // Reset to Idle after Done/Failed/Cancelled so the modal can start a new import.
     void reset();
 
     bool isRunning() const;
@@ -73,7 +74,18 @@ public:
     // Verification results (populated during/after Verifying)
     std::vector<VerifyCheck> getVerifyChecks() const;
 
-    // Seconds since start() was called; frozen once Done/Failed. 0 while Idle.
+    // The phase the run was in when it ended as Failed or Cancelled (Idle when it
+    // has not). The dialog marks that step, instead of guessing it.
+    State getStoppedPhase() const;
+
+    // True when this export resumed an unfinished one: completed components are
+    // skipped in about a second, so step timings say nothing about what is left.
+    bool isResumedExport() const;
+
+    // Full output of the export script (empty until the export starts).
+    std::filesystem::path getExportLogPath() const;
+
+    // Seconds since start() was called; frozen once the run has ended. 0 while Idle.
     double getElapsedSeconds() const;
 
     // Sub-progress within the Exporting phase, parsed from "N/M" export lines.
@@ -89,6 +101,11 @@ private:
     void setStatus(const std::string& msg);
     void recordVerify(const std::string& payload); // parse "status:name:detail"
     void parseExportStep(const std::string& line); // parse leading "N/M"
+    // End the run as Failed or Cancelled, remembering the phase it was in.
+    void endRun(State terminal);
+    static bool isTerminal(State s) {
+        return s == State::Done || s == State::Failed || s == State::Cancelled;
+    }
 
     static int64_t nowNs();
 
@@ -99,6 +116,8 @@ private:
     std::thread            thread_;
     std::atomic<bool>      cancelRequested_{false};
     std::atomic<State>     state_{State::Idle};
+    std::atomic<State>     stoppedPhase_{State::Idle};
+    std::atomic<bool>      resumedExport_{false};
 
     // Timing (steady_clock epoch nanoseconds). endNs_ frozen on first terminal poll.
     std::atomic<int64_t>   startNs_{0};
@@ -113,6 +132,7 @@ private:
     std::string            statusMsg_;
     std::vector<std::string> logLines_;
     std::filesystem::path  outputDir_;
+    std::filesystem::path  exportLogPath_;
     std::string            modelId_;
     SafetensorsInfo        inspectionResult_;
     std::vector<VerifyCheck> verifyChecks_;

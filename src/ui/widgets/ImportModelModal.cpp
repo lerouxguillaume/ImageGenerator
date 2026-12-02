@@ -24,6 +24,9 @@ void ImportModelModal::syncFrom(const ModelImporter& importer) {
     inspection_    = importer.getInspectionResult();
     verifyChecks_  = importer.getVerifyChecks();
     elapsed_       = importer.getElapsedSeconds();
+    stoppedPhase_  = importer.getStoppedPhase();
+    resumedExport_ = importer.isResumedExport();
+    exportLogPath_ = importer.getExportLogPath().string();
     importer.getExportProgress(exportStep_, exportTotal_);
 
     const auto all = importer.getLogLines();
@@ -76,6 +79,11 @@ void ImportModelModal::updateEta() {
         etaValid_      = false;
     }
 
+    // A resumed export skips its completed components in about a second each:
+    // a rate learned from those gave "~0:02 left" with the whole UNet still to
+    // export (QA pass 4). No estimate is better than that one.
+    if (resumedExport_ && phase == 2) { etaValid_ = false; return; }
+
     if (total <= 0 || done <= 0 || done > total) return;
 
     // Re-base only when a unit boundary is crossed; between boundaries the
@@ -102,6 +110,18 @@ void ImportModelModal::updateEta() {
     }
 }
 
+// Checklist row of a phase (0 = Analyze … 4 = Verify), -1 for the others.
+static int stepIndexOf(ModelImporter::State s) {
+    switch (s) {
+        case ModelImporter::State::Analyzing:       return 0;
+        case ModelImporter::State::SettingUpPython: return 1;
+        case ModelImporter::State::Exporting:       return 2;
+        case ModelImporter::State::Validating:      return 3;
+        case ModelImporter::State::Verifying:       return 4;
+        default:                                    return -1;
+    }
+}
+
 // ── Overall progress fraction (0..1) across all phases ─────────────────────────
 
 float ImportModelModal::overallProgress() const {
@@ -124,11 +144,16 @@ float ImportModelModal::overallProgress() const {
             return 0.88f + 0.11f * std::min(1.0f, f);
         }
         case ModelImporter::State::Done:            return 1.0f;
-        case ModelImporter::State::Failed: {
-            // Freeze roughly where it broke: use whatever the last phase implies.
-            if (!verifyChecks_.empty()) return 0.90f;
-            return 0.45f;
-        }
+        case ModelImporter::State::Failed:
+        case ModelImporter::State::Cancelled:
+            // Freeze roughly where it stopped.
+            switch (stoppedPhase_) {
+                case ModelImporter::State::Analyzing:       return 0.02f;
+                case ModelImporter::State::SettingUpPython: return 0.06f;
+                case ModelImporter::State::Validating:      return 0.85f;
+                case ModelImporter::State::Verifying:       return 0.90f;
+                default:                                    return 0.45f;
+            }
     }
     return 0.0f;
 }
@@ -140,11 +165,10 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
     const auto& colors = theme.colors();
     sf::Font& font     = theme.getFont();
 
-    const bool running = importerState_ != ModelImporter::State::Idle
-                      && importerState_ != ModelImporter::State::Done
-                      && importerState_ != ModelImporter::State::Failed;
-    const bool failed  = importerState_ == ModelImporter::State::Failed;
-    const bool done    = importerState_ == ModelImporter::State::Done;
+    const bool running   = importing();
+    const bool failed    = importerState_ == ModelImporter::State::Failed;
+    const bool cancelled = importerState_ == ModelImporter::State::Cancelled;
+    const bool done      = importerState_ == ModelImporter::State::Done;
 
     // Phase caption (left) + elapsed / ETA (right).
     const char* phaseName = "Ready to import";
@@ -156,6 +180,7 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
         case ModelImporter::State::Verifying:       phaseName = "Verifying inference";   break;
         case ModelImporter::State::Done:            phaseName = "Done";                  break;
         case ModelImporter::State::Failed:          phaseName = "Failed";                break;
+        case ModelImporter::State::Cancelled:       phaseName = "Cancelled";             break;
         default: break;
     }
     std::string leftCap = phaseName;
@@ -164,17 +189,18 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
 
     const float frac = overallProgress();
     std::string rightCap;
-    if (running || done || failed)
+    if (running || done || failed || cancelled)
         rightCap = fmtClock(elapsed_) + " elapsed";
     // Countdown ETA — rebased at each completed unit, so it ticks down.
-    if (etaValid_) {
+    if (etaValid_ && running) {
         const double remaining = etaTargetSec_ - elapsed_;
         if (remaining > 0.5)
             rightCap += "   ~" + fmtClock(remaining) + " left";
     }
 
     Helpers::drawText(win, font, leftCap,
-                      failed ? colors.red : (done ? colors.green : colors.text),
+                      failed ? colors.red
+                             : (done ? colors.green : (cancelled ? colors.muted : colors.text)),
                       x, y, 13, true);
     if (!rightCap.empty()) {
         const float approxW = static_cast<float>(rightCap.size()) * 6.2f;
@@ -187,7 +213,8 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
     const float barH = 12.f;
     Helpers::drawRect(win, {x, barY, w, barH}, colors.surfaceInset, colors.border, 1.f);
 
-    const sf::Color fillCol = failed ? colors.red : (done ? colors.green : colors.blue);
+    const sf::Color fillCol = failed ? colors.red
+                            : (done ? colors.green : (cancelled ? colors.muted : colors.blue));
     if (importerState_ == ModelImporter::State::SettingUpPython) {
         // Unknown duration → indeterminate marquee so it still feels alive.
         const float segW = w * 0.28f;
@@ -213,23 +240,17 @@ void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, fl
         "Analyze file", "Set up Python", "Export ONNX", "Validate files", "Verify inference"};
     constexpr int kN = 5;
 
-    // Current step index and whether we failed.
+    // Current step index, and whether the run failed or was cancelled there.
+    // An ended run marks the phase the importer says it stopped in (it used to
+    // be guessed: "Export ONNX" unless verify results existed, which was wrong
+    // for a cancel during setup or early in verification).
+    const bool failed    = importerState_ == ModelImporter::State::Failed;
+    const bool cancelled = importerState_ == ModelImporter::State::Cancelled;
     int cur = -1;
-    bool failed = importerState_ == ModelImporter::State::Failed;
-    switch (importerState_) {
-        case ModelImporter::State::Idle:            cur = -1; break;
-        case ModelImporter::State::Analyzing:       cur = 0;  break;
-        case ModelImporter::State::SettingUpPython: cur = 1;  break;
-        case ModelImporter::State::Exporting:       cur = 2;  break;
-        case ModelImporter::State::Validating:      cur = 3;  break;
-        case ModelImporter::State::Verifying:       cur = 4;  break;
-        case ModelImporter::State::Done:            cur = 5;  break;
-        case ModelImporter::State::Failed:
-            // Approximate the failed step: if we produced any verify checks the
-            // break was in Verify, otherwise treat Export as the failing stage.
-            cur = verifyChecks_.empty() ? 2 : 4;
-            break;
-    }
+    if (importerState_ == ModelImporter::State::Done) cur = 5;
+    else if (failed || cancelled)                     cur = stepIndexOf(stoppedPhase_);
+    else                                              cur = stepIndexOf(importerState_);
+    const bool stopped = failed || cancelled;
 
     // Animated ellipsis on the active step for a sense of life.
     const int dots = static_cast<int>(elapsed_ * 2.0) % 4;
@@ -238,21 +259,24 @@ void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, fl
     const float rowH = 26.f;
     float ly = y;
     for (int i = 0; i < kN; ++i) {
-        const bool isDone   = i < cur;
-        const bool isActive = i == cur && !failed;
+        const bool isDone   = cur >= 0 && i < cur;
+        const bool isActive = i == cur && !stopped;
         const bool isFail   = i == cur && failed;
+        const bool isCancel = i == cur && cancelled;
 
         const char* icon = "•";
         sf::Color   col  = colors.muted;
         if (isDone)        { icon = "✓"; col = colors.green; }
         else if (isFail)   { icon = "✗"; col = colors.red;   }
+        else if (isCancel) { icon = "–"; col = colors.muted; }
         else if (isActive) { icon = "▶"; col = colors.blue;  }
 
         Helpers::drawText(win, font, icon, col, x, ly, 15, true);
         std::string label = kSteps[i];
         if (isActive) label += ell;
+        if (isCancel) label += "  (cancelled)";
         Helpers::drawText(win, font, label,
-                          (isDone || isActive || isFail) ? colors.text : colors.muted,
+                          (isDone || isActive || isFail || isCancel) ? colors.text : colors.muted,
                           x + 24.f, ly + 1.f, 14, isActive || isFail);
 
         ly += rowH;
@@ -378,28 +402,46 @@ void ImportModelModal::render(sf::RenderWindow& win) {
             default:                           return colors.muted;
         }
     }();
-    const bool terminal = importerState_ == ModelImporter::State::Done
-                       || importerState_ == ModelImporter::State::Failed;
-    std::string caption = terminal ? statusMsg_ : latestLog_;
-    if (caption.size() > 92) caption = caption.substr(0, 91) + "…";
+    const bool failedRun = importerState_ == ModelImporter::State::Failed;
+    const bool terminal  = importerState_ != ModelImporter::State::Idle && !importing();
+    // Cut on a character boundary: the text is UTF-8 (paths, "…").
+    const auto clip = [](std::string t, std::size_t maxBytes) {
+        if (t.size() <= maxBytes) return t;
+        std::size_t n = maxBytes - 1;
+        while (n > 0 && (static_cast<unsigned char>(t[n]) & 0xC0) == 0x80) --n;
+        return t.substr(0, n) + "…";
+    };
+    // A failure names where the full script output is, under the reason.
+    const bool showLogPath = failedRun && !exportLogPath_.empty();
+    const std::string caption = clip(terminal ? statusMsg_ : latestLog_, 100);
     if (!caption.empty())
         Helpers::drawText(win, font, caption, statusColor,
+                          mX + pad, btnY - (showLogPath ? 44.f : 26.f), type.compact, false);
+    if (showLogPath) {
+        std::string where = "Full log: " + exportLogPath_;
+        if (where.size() > 100) {
+            // Keep the tail: the file name and the model folder are at the end.
+            std::size_t from = where.size() - 88;
+            while (from < where.size()
+                   && (static_cast<unsigned char>(where[from]) & 0xC0) == 0x80) ++from;
+            where = "Full log: …" + where.substr(from);
+        }
+        Helpers::drawText(win, font, where, colors.muted,
                           mX + pad, btnY - 26.f, type.compact, false);
+    }
     btnClose_  = {mX + mW - btnW - pad, btnY, btnW, btnH};
     btnAction_ = {mX + mW - btnW * 2.f - pad - 10.f, btnY, btnW, btnH};
 
-    const bool importing = importerState_ != ModelImporter::State::Idle
-                        && importerState_ != ModelImporter::State::Done
-                        && importerState_ != ModelImporter::State::Failed;
-
-    const bool canImport = !filePath.empty()
-                        && importerState_ == ModelImporter::State::Idle;
+    // Import is offered whenever no run is in progress, also after a finished,
+    // failed or cancelled one (it used to need the dialog closed and reopened).
+    const bool running   = importing();
+    const bool canImport = !filePath.empty() && !running;
 
     drawButton(win, btnAction_,
-               importing ? "Cancel" : "Import",
-               importing ? colors.red : colors.blue,
+               running ? "Cancel" : "Import",
+               running ? colors.red : colors.blue,
                colors.text,
-               !importing && !canImport,
+               !running && !canImport,
                13, font);
 
     drawButton(win, btnClose_, "Close", colors.panel2, colors.text, false, 13, font);
@@ -431,12 +473,9 @@ bool ImportModelModal::handleEvent(const sf::Event& e, sf::RenderWindow& win) {
     if (btnClose_.contains(pos))   { closeRequested = true; return true; }
 
     if (btnAction_.contains(pos)) {
-        const bool importing = importerState_ != ModelImporter::State::Idle
-                            && importerState_ != ModelImporter::State::Done
-                            && importerState_ != ModelImporter::State::Failed;
-        if (importing)
+        if (importing())
             cancelRequested = true;
-        else if (!filePath.empty() && importerState_ == ModelImporter::State::Idle)
+        else if (!filePath.empty())
             importRequested = true;
         return true;
     }

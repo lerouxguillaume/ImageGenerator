@@ -6,6 +6,7 @@
 #include "gallery/WorkQueue.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
+#include "import/ModelImporter.hpp"
 #include "import/PythonEnvManager.hpp"
 #include "import/Subprocess.hpp"
 #include "llm/EnhancementApply.hpp"
@@ -880,6 +881,38 @@ static void testPythonEnvReady(const fs::path& tmp) {
 #endif
 
 // ── Imported-model registry ───────────────────────────────────────────────────
+// ── Importer end states: a failure names the phase it stopped in ──────────────
+static void testImporterEndState(const fs::path& tmp) {
+    using State = ModelImporter::State;
+    const fs::path dir = tmp / "importer_end_state";
+    fs::create_directories(dir / "models");
+
+    ModelImporter importer(dir / "scripts", dir / "models", dir / "venv");
+    CHECK(importer.getState() == State::Idle);
+    CHECK(importer.getStoppedPhase() == State::Idle);
+
+    // Not a safetensors file: the run fails while analyzing, before any Python.
+    const fs::path bogus = dir / "bogus.safetensors";
+    { std::ofstream(bogus) << "not a safetensors file"; }
+    importer.start(bogus);
+    for (int i = 0; i < 500 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    CHECK(!importer.isRunning());
+    CHECK(importer.getState() == State::Failed);
+    // The dialog marks this step; it used to guess "Export ONNX" for any failure.
+    CHECK(importer.getStoppedPhase() == State::Analyzing);
+    CHECK(!importer.getStatusMsg().empty());
+    CHECK(!importer.isResumedExport());
+    CHECK(importer.getExportLogPath().empty());
+
+    // reset() gives a clean Idle importer, ready for another file.
+    importer.reset();
+    CHECK(importer.getState() == State::Idle);
+    CHECK(importer.getStoppedPhase() == State::Idle);
+    CHECK(importer.getStatusMsg().empty());
+}
+
 static void testRegistry(const fs::path& tmp) {
     const fs::path regPath = tmp / "registry.json";
     const fs::path good    = tmp / "good_model";
@@ -1413,6 +1446,7 @@ int main(int argc, char** argv) {
         testScheduler();
         testSafetensors(tmp);
         testImportPlan(tmp);
+        testImporterEndState(tmp);
 #ifndef _WIN32
         testPythonEnvReady(tmp);
         testSubprocessCancel();

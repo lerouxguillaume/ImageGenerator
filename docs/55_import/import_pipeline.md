@@ -104,7 +104,18 @@ Orchestrates the full import on a dedicated background thread. All state is acce
 ```
 Idle → Analyzing → SettingUpPython → Exporting → Validating → Verifying → Done
                                                                         ↘ Failed
+                                                                        ↘ Cancelled
 ```
+
+`Failed` and `Cancelled` can be reached from any running phase. Both go through
+`endRun()`, which records the phase the run was in (`getStoppedPhase()`); the modal marks
+that step instead of guessing it. `Cancelled` is what `cancel()` leads to, with the status
+"Cancelled."; it is not an error and nothing is registered. `isRunning()` is false in all
+three end states, and `reset()` returns any of them to `Idle`.
+
+When the export script exits non-zero the status carries the reason: the script's own
+`ERROR:` line when it printed one, otherwise its last output line (the final line of a
+traceback), after `Export failed (exit N)`. `getExportLogPath()` gives the full output.
 
 `Verifying` runs the inference smoke test (`scripts/verify_model.py`). A hard
 verification failure transitions to `Failed`, so the model is **never registered**
@@ -226,10 +237,21 @@ Overlay modal following the `SettingsModal` action-flag pattern.
 | Control | Behaviour |
 |---|---|
 | Browse button | Sets `browseRequested` flag; controller calls the OS file picker and writes back `filePath` |
-| Arch cycle button | Cycles Auto → SD 1.5 → SDXL on each click |
-| Import button | Sets `importRequested` when idle and a file is selected |
+| Arch row | Read-only: the architecture is detected from the file |
+| Import button | Sets `importRequested` when a file is selected and no import is running, also after a finished, failed or cancelled one |
 | Cancel button | Sets `cancelRequested` while import is running |
 | Close button | Sets `closeRequested`; ignored while import is running |
+
+End of a run: `Done` in green, `Failed` in red with the reason and, under it, the path of
+`export.log`; `Cancelled` in a neutral colour with the step it stopped in marked
+"(cancelled)". Picking another file resets the importer, which clears the previous result.
+
+The "time left" estimate is learned from the duration of the completed export steps. It is
+hidden for a resumed export (`isResumedExport()`): skipped components finish in about a
+second and gave "~0:02 left" with the whole UNet still to export.
+
+`MenuController::handleModalActions()` registers a `Done` import before it handles any
+dialog action, because close, browse and import all reset the importer.
 
 `syncFrom(importer)` is called by `MenuController::renderOverlay()` each frame to pull the latest log lines and status message before rendering.
 

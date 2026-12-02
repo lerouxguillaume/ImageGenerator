@@ -43,11 +43,14 @@ void ModelImporter::start(const std::filesystem::path& path,
     ended_.store(false);
     exportStep_.store(0);
     exportTotal_.store(0);
+    stoppedPhase_.store(State::Idle);
+    resumedExport_.store(false);
     {
         std::lock_guard lk(dataMutex_);
         statusMsg_.clear();
         logLines_.clear();
         outputDir_.clear();
+        exportLogPath_.clear();
         modelId_.clear();
         verifyChecks_.clear();
     }
@@ -61,10 +64,10 @@ void ModelImporter::start(const std::filesystem::path& path,
         } catch (const std::exception& e) {
             appendLog(std::string("Import failed: ") + e.what());
             setStatus(std::string("Import failed: ") + e.what());
-            state_ = State::Failed;
+            endRun(State::Failed);
         } catch (...) {
             setStatus("Import failed: unknown error");
-            state_ = State::Failed;
+            endRun(State::Failed);
         }
     });
 }
@@ -79,14 +82,40 @@ void ModelImporter::reset() {
     if (isRunning()) return;
     if (thread_.joinable()) thread_.join();
     state_ = State::Idle;
+    stoppedPhase_.store(State::Idle);
+    resumedExport_.store(false);
     std::lock_guard lk(dataMutex_);
     statusMsg_.clear();
     logLines_.clear();
+    verifyChecks_.clear();   // the dialog would show the previous run's checks
+    exportLogPath_.clear();
 }
 
 bool ModelImporter::isRunning() const {
     const auto s = state_.load();
-    return s != State::Idle && s != State::Done && s != State::Failed;
+    return s != State::Idle && !isTerminal(s);
+}
+
+void ModelImporter::endRun(State terminal) {
+    const State phase = state_.load();
+    if (phase != State::Idle && !isTerminal(phase)) stoppedPhase_.store(phase);
+    // A cancel always says so: killing the subprocess ends the read loop before
+    // the flag is looked at, which used to leave "Exporting…" under "Failed".
+    if (terminal == State::Cancelled) setStatus("Cancelled.");
+    state_ = terminal;
+}
+
+ModelImporter::State ModelImporter::getStoppedPhase() const {
+    return stoppedPhase_.load();
+}
+
+bool ModelImporter::isResumedExport() const {
+    return resumedExport_.load();
+}
+
+std::filesystem::path ModelImporter::getExportLogPath() const {
+    std::lock_guard lk(dataMutex_);
+    return exportLogPath_;
 }
 
 // ── Thread-safe accessors ─────────────────────────────────────────────────────
@@ -133,7 +162,7 @@ double ModelImporter::getElapsedSeconds() const {
     const State s = state_.load();
     if (s == State::Idle) return 0.0;
 
-    const bool terminal = (s == State::Done || s == State::Failed);
+    const bool terminal = isTerminal(s);
     int64_t end;
     if (terminal) {
         // Freeze the clock at the first poll that observes a terminal state.
@@ -224,12 +253,12 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
     if (!info.valid) {
         setStatus("Invalid file: " + info.error);
-        state_ = State::Failed;
+        endRun(State::Failed);
         return;
     }
     if (info.modelType == SafetensorsInfo::ModelType::LoRA) {
         setStatus("LoRA adapters are not supported in this import flow.");
-        state_ = State::Failed;
+        endRun(State::Failed);
         return;
     }
 
@@ -241,7 +270,7 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     if (archOverride == "auto")
         archOverride = info.archArg(); // use detected arch if possible
 
-    if (cancelRequested_) { state_ = State::Failed; return; }
+    if (cancelRequested_) { endRun(State::Cancelled); return; }
 
     // 2. Determine model ID, output dir and whether existing files may be reused.
     // The id is only the sanitized file stem, so an existing directory is reused
@@ -289,13 +318,12 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
                 setStatus(line.substr(6));
         }, control);
         if (!ok || cancelRequested_) {
-            if (cancelRequested_) setStatus("Cancelled.");
-            state_ = State::Failed;
+            endRun(cancelRequested_ ? State::Cancelled : State::Failed);
             return;
         }
     }
 
-    if (cancelRequested_) { state_ = State::Failed; return; }
+    if (cancelRequested_) { endRun(State::Cancelled); return; }
 
     // 4. Run export script ────────────────────────────────────────────────────
     state_ = State::Exporting;
@@ -307,14 +335,14 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     if (!std::filesystem::exists(pythonPath)) {
         setStatus("Venv Python not found — setup may have been incomplete.");
         appendLog("Not found: " + pythonPath.string());
-        state_ = State::Failed;
+        endRun(State::Failed);
         return;
     }
     if (!std::filesystem::exists(scriptPath)) {
         setStatus("import_model.py not found in scripts directory.");
         appendLog("Not found: " + scriptPath.string());
         appendLog("Scripts dir: " + scriptsDir_.string());
-        state_ = State::Failed;
+        endRun(State::Failed);
         return;
     }
 
@@ -339,6 +367,7 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         "--output", outDir.string(),
         "--arch",   archOverride,
     };
+    resumedExport_.store(resumeExport);
     if (resumeExport) {
         args.push_back("--resume");
         appendLog("Unfinished export of this same file detected — resuming from the last completed component.");
@@ -351,6 +380,10 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     // written, so an interrupted export can be recognised (or refused) next time.
     import_plan::writeFingerprint(outDir, sourceFp);
     const std::filesystem::path exportLogPath = outDir / "export.log";
+    {
+        std::lock_guard lk(dataMutex_);
+        exportLogPath_ = exportLogPath;
+    }
     std::ofstream exportLog(exportLogPath, std::ios::app);
 
     // Log the full command
@@ -373,19 +406,24 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         const int err = sub->lastError();
         setStatus("Failed to launch Python (error " + std::to_string(err) + ").");
         appendLog("Launch failed — error " + std::to_string(err));
-        state_ = State::Failed;
+        endRun(State::Failed);
         return;
     }
     // cancel() may have run between the registration above and start(), when
     // there was nothing to kill yet.
     if (cancelRequested_) sub->kill();
 
+    // What to show if the script fails: its own ERROR: message when it printed
+    // one, otherwise the last thing it said (the final line of a traceback is
+    // the exception itself).
+    std::string scriptError;
+    std::string lastOutputLine;
+
     std::string line;
     while (sub->readLine(line)) {
         if (cancelRequested_) {
             sub->kill();
-            state_ = State::Failed;
-            setStatus("Cancelled.");
+            endRun(State::Cancelled);
             return;
         }
 
@@ -417,8 +455,10 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
         // ERROR: protocol
         if (line.rfind("ERROR:", 0) == 0) {
-            setStatus(line.substr(6));
+            scriptError = line.substr(6);
+            setStatus(scriptError);
         }
+        if (line.find_first_not_of(" \t\r") != std::string::npos) lastOutputLine = line;
 
         // Advance the export sub-progress bar on "N/M" component lines.
         if (state_.load() == State::Exporting)
@@ -433,12 +473,17 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         activeSubprocess_.reset();
     }
 
-    if (cancelRequested_ || exitCode != 0) {
-        if (!cancelRequested_) {
-            setStatus("Export failed (exit " + std::to_string(exitCode) + ").");
-            appendLog("Full log: " + exportLogPath.string());
-        }
-        state_ = State::Failed;
+    if (cancelRequested_) { endRun(State::Cancelled); return; }
+    if (exitCode != 0) {
+        // The reason, not only the exit code: "Export failed (exit 1)" alone
+        // sent the user to export.log for every failure, and it used to replace
+        // the script's own ERROR: message.
+        const std::string& reason = !scriptError.empty() ? scriptError : lastOutputLine;
+        std::string msg = "Export failed (exit " + std::to_string(exitCode) + ")";
+        msg += reason.empty() ? "." : ": " + reason;
+        setStatus(msg);
+        appendLog("Full log: " + exportLogPath.string());
+        endRun(State::Failed);
         return;
     }
 
