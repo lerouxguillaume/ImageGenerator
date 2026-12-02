@@ -1,4 +1,5 @@
 #include "SingleLineTextField.hpp"
+#include "../ModifierState.hpp"
 
 #include <SFML/System/Utf.hpp>
 #include <SFML/Window/Clipboard.hpp>
@@ -117,8 +118,7 @@ int SingleLineTextField::positionAt(float x) const {
 }
 
 void SingleLineTextField::handleClick(sf::Vector2f pos) {
-    const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift)
-                    || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+    const bool shift = ui::modifiers::shift();
     const bool doubleClick = clickClock_.getElapsedTime().asMilliseconds() < 400
                           && std::abs(pos.x - lastClickX_) < 4.f;
     clickClock_.restart();

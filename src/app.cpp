@@ -4,6 +4,7 @@
 #include "ui/Theme.h"
 #include "managers/Logger.hpp"
 #include "ui/Logo.hpp"
+#include "ui/ModifierState.hpp"
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
@@ -54,6 +55,7 @@ void App::run() {
             imageGenController.update(imageGenScreen);
 
         while (win.pollEvent(e)) {
+            ui::modifiers::track(e);   // Shift state for Shift+click in the text fields
             if (e.type == sf::Event::Resized) {
                 const unsigned w = std::max(e.size.width,  MIN_WIN_W);
                 const unsigned h = std::max(e.size.height, MIN_WIN_H);

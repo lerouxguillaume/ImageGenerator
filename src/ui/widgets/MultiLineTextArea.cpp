@@ -1,6 +1,7 @@
 #include "MultiLineTextArea.hpp"
 #include "../Theme.h"
 #include "../Helpers.hpp"
+#include "../ModifierState.hpp"
 #include <SFML/Window/Clipboard.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
@@ -344,8 +345,7 @@ void MultiLineTextArea::handleClick(sf::Vector2f pos) {
     const bool wasActive = active_;
     active_ = true;
 
-    const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift)
-                    || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+    const bool shift = ui::modifiers::shift();
     // A second press at the same spot shortly after the first.
     const bool doubleClick = wasActive
         && clickClock_.getElapsedTime().asMilliseconds() < 400

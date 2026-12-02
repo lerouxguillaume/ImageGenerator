@@ -30,6 +30,13 @@ Mouse: `handleClick()` takes the left press (caret, Shift+click, double-click wi
 those events to the active field. A drag may leave the field: the position is clamped to
 the visible lines.
 
+Shift for Shift+click comes from `ui::modifiers::shift()` (`src/ui/ModifierState.hpp`),
+shared with `SingleLineTextField`. SFML mouse events carry no modifiers, so `app.cpp`
+feeds every event to `ui::modifiers::track()`, which follows Shift from the key events;
+a poll of the left / right Shift keys is only the fallback. Do not poll
+`sf::Keyboard::isKeyPressed` for Shift in a widget: an injected Shift with no left / right
+identity is invisible to it on Windows (QA pass 4, B9).
+
 ---
 
 # Rules of the buffer
