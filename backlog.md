@@ -34,10 +34,16 @@
 
 - SD1.5 img2img gives a darker image with blocky / mosaic artefacts.
   (QA Dec 2026) Seen on anything-v5 ("a photo of a cat", strength 0.5, CFG 7, init = its own
-  txt2img output); SDXL img2img is clean. Present since QA pass 1, so not a regression. The fp16
-  VAE encoder is ruled out: an fp32 PyTorch encode of the same init image matches the app's
-  latent stats to 3 decimals. Cause not established; the next suspect is the img2img start path
-  in the denoise loop (`SdPipeline.cpp`: start step, init-latent noising).
+  txt2img output); SDXL img2img was clean. Present since QA pass 1, so not a regression. Ruled
+  out: the fp16 VAE encoder (an fp32 PyTorch encode matches the app's latent stats to 3
+  decimals), the noising / denoise-loop maths, and the encoder export (same wrapper as SDXL).
+  Suspected cause (code reading, unconfirmed): img2img seeds its noise with `imgSeed`, the same
+  seed as the txt2img that made the source, so the added noise is correlated with the image and
+  the UNet cannot separate them. The hires pass avoids this with `kHiresSeedOffset`. In the GUI
+  it needs the seed lock on. Confirm on the GPU box first: rerun with a different `--seed` than
+  the source image's. If clean, give the img2img base pass its own seed offset
+  (`SdPipeline.cpp`, `generateOneImage`); this changes every img2img result per seed, so
+  re-capture the golden. Does not explain why SDXL looked clean.
 
 - Import never runs the fp16 UNet, so a broken UNet export is still registered.
   (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
