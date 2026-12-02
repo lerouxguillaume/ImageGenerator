@@ -12,6 +12,9 @@ public:
     // ── State (written by controller each update()) ───────────────────────────
     bool promptEnhancerAvailable = false;
     bool llmLoading              = false;
+    // A generation is running: Enhance is drawn disabled and ignores clicks (the
+    // LLM is unloaded for the run, loading it back would take the run's VRAM).
+    bool generationBusy          = false;
 
     // ── Instruction field ─────────────────────────────────────────────────────
     MultiLineTextArea instructionArea{500, 2};

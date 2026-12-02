@@ -41,6 +41,25 @@ at enhancement launch so the merge base is always pre-LLM state.
 
 ---
 
+# VRAM: the LLM is unloaded for a generation
+
+The enhancer keeps about 3.2 GB of VRAM. SDXL alone peaks at 11.9 GB of a 12 GB card, so
+with both loaded the UNet spilled into shared memory: 7.0 s/step against 0.37 (QA pass 4).
+
+- The model is loaded at startup when `promptEnhancer.modelDir` is set, as before.
+- `launchGeneration()` calls `parkLlm()`: the enhancer is dropped (`llmParked_ = true`) and
+  its VRAM is released when the last reference goes (an enhancement still running finishes
+  first).
+- While parked the Enhance bar stays offered. The next Enhance reloads the model (the bar
+  shows "LLM loading...", a few seconds) and then runs the enhancement.
+- While a generation is running Enhance is disabled (`LlmBar::generationBusy`). A load that
+  finishes during a run is discarded.
+- Not handled: after a generation the image model stays cached, so an Enhance done then
+  loads the LLM next to it. Only the enhancement can be slowed by that; the LLM is unloaded
+  again before the next run.
+
+---
+
 # Producing the model
 
 The runtime consumes an **ort-genai** model directory (`model.onnx` +

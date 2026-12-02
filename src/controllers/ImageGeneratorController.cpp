@@ -225,6 +225,18 @@ void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
         });
 }
 
+// Frees the LLM before a generation. The enhancer keeps about 3.2 GB of VRAM;
+// SDXL alone peaks at 11.9 of 12 GB, so with both resident the UNet spilled
+// into shared memory and ran 20x slower (7.0 s/step against 0.37, QA pass 4).
+// The model is reloaded by the next Enhance (a few seconds). An enhancement
+// still running holds its own reference and frees the model when it returns.
+void ImageGeneratorController::parkLlm() {
+    if (!enhancer->isAvailable()) return;
+    enhancer   = std::make_shared<NullPromptEnhancer>();
+    llmParked_ = true;
+    Logger::info("LLM unloaded for the generation (reloaded on the next Enhance)");
+}
+
 // ── Settings helpers ──────────────────────────────────────────────────────────
 
 void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
@@ -263,6 +275,8 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
     if (llmDirChanged) {
         enhancer = std::make_shared<NullPromptEnhancer>();
+        llmParked_        = false;
+        enhanceAfterLoad_ = false;
         view.llmBar.promptEnhancerAvailable = false;
         if (!newLlmDir.empty()) startLlmLoad(newLlmDir);
     }
@@ -323,6 +337,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     rp.lastImagePath = gallery::batchImagePath(rawOutPath.string(),
                                                sp.generationParams.numImages,
                                                sp.generationParams.numImages);
+
+    parkLlm();   // leave the LLM's VRAM to the image model
 
     rp.generating = true;
     rp.generationDone.store(false);
@@ -734,7 +750,18 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         if (view.llmBar.enhanceRequested && !view.llmBar.enhancing) {
             view.llmBar.enhanceRequested = false;
-            launchEnhancement(view);
+            if (generationThread_.joinable()) {
+                // Refused while a run is alive (the bar draws it disabled):
+                // loading the LLM now would take the VRAM the run is using.
+            } else if (llmParked_ && !enhancer->isAvailable()) {
+                // Unloaded for an earlier generation: load, then enhance.
+                view.llmBar.lastError.clear();
+                enhanceAfterLoad_ = true;
+                if (!llmLoadFuture.valid())
+                    startLlmLoad(config.promptEnhancer.modelDir);
+            } else {
+                launchEnhancement(view);
+            }
         }
         return;
     }
@@ -826,11 +853,41 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (llmLoadFuture.valid()) {
         view.llmBar.llmLoading = true;
         if (llmLoadFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            enhancer = llmLoadFuture.get();
+            std::shared_ptr<IPromptEnhancer> loaded = llmLoadFuture.get();
             view.llmBar.llmLoading = false;
+            const bool usable  = loaded && loaded->isAvailable();
+            const bool running = generationThread_.joinable();
+            if (usable && running) {
+                // A generation started while the model was loading: do not keep
+                // it next to the image model (see parkLlm()).
+                loaded.reset();
+                llmParked_ = true;
+                Logger::info("LLM load finished during a generation: unloaded again");
+            } else if (usable) {
+                enhancer   = std::move(loaded);
+                llmParked_ = false;
+            } else {
+                enhancer = std::make_shared<NullPromptEnhancer>();
+                // A failed reload keeps the bar, so the reason stays visible and
+                // Enhance can be tried again; a failed first load hides it as before.
+                llmParked_ = llmParked_ && enhanceAfterLoad_;
+            }
+            if (enhanceAfterLoad_) {
+                enhanceAfterLoad_ = false;
+                if (enhancer->isAvailable()) {
+                    launchEnhancement(view);
+                } else {
+                    view.llmBar.lastError = running
+                        ? "a generation started first, try again when it is done"
+                        : "the language model could not be loaded";
+                    Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
+                }
+            }
         }
     }
-    view.llmBar.promptEnhancerAvailable = !view.llmBar.llmLoading && enhancer->isAvailable();
+    view.llmBar.promptEnhancerAvailable =
+        !view.llmBar.llmLoading && (enhancer->isAvailable() || llmParked_);
+    view.llmBar.generationBusy = generationThread_.joinable();
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
 
     // Poll async folder browse

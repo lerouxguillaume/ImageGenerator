@@ -44,6 +44,7 @@ private:
 
     // ── LLM async load ────────────────────────────────────────────────────────
     void startLlmLoad(const std::string& modelDir);
+    void parkLlm();
 
     // ── Generation ────────────────────────────────────────────────────────────
     void launchGeneration(ImageGeneratorView& view);
@@ -71,6 +72,11 @@ private:
 
     // Async LLM model load
     std::future<std::unique_ptr<IPromptEnhancer>> llmLoadFuture;
+    // The configured LLM is unloaded on purpose: a generation needs its VRAM
+    // (see parkLlm()). The Enhance bar stays offered; the next Enhance reloads.
+    bool llmParked_        = false;
+    // Enhance was clicked while parked: start the enhancement once the load ends.
+    bool enhanceAfterLoad_ = false;
 
     // Async LLM enhancement (owned — result polled in update())
     std::future<LLMResponse> enhancementFuture_;
