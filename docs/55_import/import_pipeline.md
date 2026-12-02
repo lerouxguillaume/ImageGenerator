@@ -304,6 +304,20 @@ used for one thing: when the UNet returns NaN on **every** image of a run and th
 UNet was not checked, the error says the export itself may be broken and to
 re-import, instead of suggesting another seed (`runPipeline()`).
 
+`lora_compatible` is measured (`import_model.py::_detect_lora_compatible`). The
+runtime `LoraInjector` patches a layer only when the ONNX graph stores it as a
+named **external** initializer and the companion `<component>_weights.safetensors`
+holds a base weight under exactly that name with the same element count. The
+import counts, per LoRA component (`text_encoder`, `unet`, SDXL `text_encoder_2`),
+the companion entries that satisfy this, reading only the graph and the
+safetensors header, and logs `LoRA base weights usable for <component>: N/M`.
+The flag is `true` when at least half of the **UNet**'s entries are usable (a
+healthy export is near 100 %, one whose initializers were renamed is near 0 %). A
+text encoder below that only warns: LoRA then applies to the UNet alone. A file
+that cannot be inspected also only warns and leaves the flag `true` (fail open,
+unlike the hires flags: a wrong "not compatible" hides a feature the user cannot
+re-enable). Before this check the flag was always written `true`.
+
 `hires_capable` is derived from the actual exported graphs
 (`import_model.py::_detect_hires_capable`): `true` only when **both** the UNet and
 VAE decoder carry dynamic H/W axes. SD 1.5 always qualifies; SDXL qualifies from

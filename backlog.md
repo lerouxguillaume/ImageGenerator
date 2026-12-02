@@ -71,11 +71,6 @@
   (QA Dec 2026) Unchanged by the fp32 VAE decoder (pixel-identical to the fp16 output). Likely
   the checkpoint's baked-in VAE; not investigated.
 
-- Import script: detect actual LoRA compatibility.
-  `import_model.py` still writes `lora_compatible: true` in the capabilities block. Define the
-  compatibility rule in terms of exported companion weight files and/or key compatibility, then
-  write `lora_compatible` from that check instead of defaulting to true.
-
 - Replace per-image thumbnail `std::async` spawning with a bounded thumbnail worker queue.
   Gallery refresh (`scheduleThumbnailLoad` / `flushPendingThumbs` in `ImageGeneratorController`)
   launches one async task per image with no upper bound. Move to a fixed-size worker pool

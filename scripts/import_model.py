@@ -165,6 +165,137 @@ def _detect_pixel_hires_capable(output_dir: str) -> bool:
     return bool(enc_dyn)
 
 
+# ── LoRA compatibility ────────────────────────────────────────────────────────
+# At generation time the C++ LoraInjector patches a layer only when (1) the ONNX
+# graph stores it as a named EXTERNAL initializer and (2) the companion
+# <component>_weights.safetensors holds a base weight under exactly that name,
+# with the same element count. The export guarantees the files exist; this
+# measures whether the names still line up (an exporter change that renames
+# initializers, e.g. to onnx::MatMul_123, makes every layer miss silently).
+
+# Share of a component's companion weights that must be usable. A healthy export
+# sits near 1.0 and a renamed one near 0.0, so the exact value matters little.
+LORA_MIN_USABLE = 0.5
+
+
+def lora_components(arch: str) -> list[str]:
+    """Components the runtime injects LoRA into (the VAE has no LoRA layers)."""
+    names = ["text_encoder", "unet"]
+    if arch == "sdxl":
+        names.append("text_encoder_2")
+    return names
+
+
+def read_safetensors_shapes(path: str) -> dict[str, list[int]] | None:
+    """{tensor name: shape} from a safetensors header (no tensor data, no deps).
+
+    None when the file is missing or its header cannot be read.
+    """
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(8)
+            if len(raw) < 8:
+                return None
+            header_size = struct.unpack("<Q", raw)[0]
+            if header_size == 0 or header_size > 512 * 1024 * 1024:
+                return None
+            header = json.loads(f.read(header_size).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(header, dict):
+        return None
+    shapes: dict[str, list[int]] = {}
+    for name, entry in header.items():
+        if name == "__metadata__" or not isinstance(entry, dict):
+            continue
+        shape = entry.get("shape")
+        if isinstance(shape, list) and all(isinstance(d, int) for d in shape):
+            shapes[name] = shape
+    return shapes
+
+
+def _external_initializer_shapes(onnx_path: str) -> dict[str, list[int]] | None:
+    """{initializer name: dims} for the initializers stored as external data —
+    the only ones the C++ side indexes. Graph structure only (no tensor bytes).
+    None when the graph cannot be inspected."""
+    if not os.path.exists(onnx_path):
+        return None
+    try:
+        import onnx
+        model = onnx.load_model(onnx_path, load_external_data=False)
+    except Exception:
+        return None
+    return {
+        init.name: list(init.dims)
+        for init in model.graph.initializer
+        if init.data_location == onnx.TensorProto.EXTERNAL
+    }
+
+
+def _elements(shape: list[int]) -> int:
+    n = 1
+    for d in shape:
+        n *= d
+    return n
+
+
+def lora_overlap(companion: dict[str, list[int]],
+                 initializers: dict[str, list[int]]) -> tuple[int, int]:
+    """(usable, total): companion base weights that have a same-named external
+    initializer with the same element count, out of all companion weights."""
+    usable = sum(
+        1 for name, shape in companion.items()
+        if name in initializers and _elements(initializers[name]) == _elements(shape)
+    )
+    return usable, len(companion)
+
+
+def lora_usable(usable: int, total: int) -> bool:
+    return total > 0 and usable / total >= LORA_MIN_USABLE
+
+
+def _detect_lora_compatible(output_dir: str, arch: str) -> bool:
+    """True when LoRA injection can work on this export's UNet.
+
+    The UNet decides: every LoRA targets it, and a text encoder that does not
+    line up only loses that part of the adapter (warned, not fatal). Fails OPEN
+    when a file cannot be inspected: a wrong "not compatible" hides a feature
+    that probably works, and the user cannot turn it back on.
+    """
+    compatible = True
+    for comp in lora_components(arch):
+        companion = read_safetensors_shapes(
+            os.path.join(output_dir, f"{comp}_weights.safetensors"))
+        initializers = _external_initializer_shapes(os.path.join(output_dir, f"{comp}.onnx"))
+        if companion is None or initializers is None:
+            unreadable = f"{comp}_weights.safetensors" if companion is None else f"{comp}.onnx"
+            print(
+                f"VERIFY:warn:capability:could not inspect {unreadable} - "
+                "LoRA compatibility of this component was not checked",
+                flush=True,
+            )
+            continue
+        usable, total = lora_overlap(companion, initializers)
+        print(f"LoRA base weights usable for {comp}: {usable}/{total}", flush=True)
+        if lora_usable(usable, total):
+            continue
+        if comp == "unet":
+            print(
+                f"VERIFY:warn:capability:only {usable}/{total} UNet base weights match "
+                "an ONNX initializer by name and size - LoRA cannot be applied to this "
+                "model (lora_compatible=False)",
+                flush=True,
+            )
+            compatible = False
+        else:
+            print(
+                f"VERIFY:warn:capability:only {usable}/{total} {comp} base weights match "
+                "an ONNX initializer - LoRA will apply to the UNet only",
+                flush=True,
+            )
+    return compatible
+
+
 def verification_components(arch: str) -> list[str]:
     """The components verify_model.py runs a forward pass on, per architecture."""
     names = ["text_encoder"]
@@ -224,7 +355,9 @@ def write_capabilities(output_dir: str, arch: str,
 
     data["capabilities"] = {
         "vae_encoder_available": vae_encoder_available,
-        "lora_compatible":       True,
+        # Measured, not assumed: the UNet's companion base weights must line up
+        # with its ONNX initializers (see _detect_lora_compatible).
+        "lora_compatible":       _detect_lora_compatible(output_dir, arch),
         # Derived from the exported graphs, not the arch: hires needs the UNet AND
         # VAE decoder to both accept a larger-than-native latent (dynamic H/W).
         # SD1.5 always exports both dynamic → True. SDXL derives True from its
