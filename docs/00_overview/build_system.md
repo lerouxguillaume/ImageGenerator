@@ -62,7 +62,8 @@ compiles an explicit list of dependency-free sources and covers the CLIP tokeniz
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
 cases, the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution), the import id / resume / collision rules
-(`src/import/ImportPlan.cpp`), `AppConfig` and `PresetManager` load-save round trips
+(`src/import/ImportPlan.cpp`), the Python venv readiness check
+(`PythonEnvManager::isReady()`, with stand-in interpreters), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, and the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,

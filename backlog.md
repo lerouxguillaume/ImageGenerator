@@ -134,11 +134,6 @@
 - Non-blocking import file picker with a typed-path fallback.
   The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.
 
-- Rebuild a broken Python venv automatically.
-  (`PythonEnvManager.cpp`, plausible) `isReady()` only checks the sentinel file; a venv whose
-  `bin/python3` symlink broke after a distro Python upgrade fails forever with "Venv Python not
-  found". Also check `exists(pythonPath())` and rebuild.
-
 - Windows path robustness in `Subprocess`.
   (plausible) Quoting mishandles an argument ending in `\`, and the ANSI APIs probably fail on
   non-ASCII paths (accented user name or model file name). Move to the wide-char APIs.

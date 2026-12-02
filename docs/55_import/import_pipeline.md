@@ -39,12 +39,26 @@ Manages a dedicated Python virtual environment. On first use it:
 
 1. Locates a supported system Python (`3.10` / `3.11` / `3.12`; `py -3.12/-3.11/-3.10` is tried on Windows)
 2. Resolves the executable path and logs the selected command
-3. Runs `python -m venv <venvDir>`
+3. Runs `python -m venv <venvDir>` (`--clear` when rebuilding a broken venv, see below)
 4. Upgrades pip
 5. Installs `scripts/requirements_import.txt`
 6. Writes a `.setup_complete` sentinel containing the requirements signature
 
-Subsequent runs skip setup when the sentinel matches the current requirements file.
+Subsequent runs skip setup when the sentinel matches the current requirements file
+**and the venv still works**. `isReady()` runs the venv's own Python once with a
+one-liner that exits 0 only if it starts and can locate `torch`
+(`importlib.util.find_spec`, nothing is imported). The sentinel alone is not
+enough, because a venv outlives the Python it was built from: a dangling
+`bin/python3` link, a `Scripts\python.exe` whose base install was removed, or a link
+that now resolves to a newer minor version and no longer looks in the old
+`lib/pythonX.Y/site-packages`.
+
+`setup()` then rebuilds a venv that **no longer works** from an empty directory
+(`python -m venv --clear`; several GB are reinstalled) and logs "Existing Python
+environment is broken … rebuilding it from scratch". "No longer works" means its
+Python does not start, or the sentinel exists and the packages are not visible. A
+venv that is only out of date (requirements changed) or was interrupted mid-install
+(no sentinel yet) is updated in place.
 
 ### Venv location (platform-specific)
 

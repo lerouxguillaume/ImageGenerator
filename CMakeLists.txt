@@ -233,6 +233,8 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/PromptMerge.cpp
         src/import/ImportedModelRegistry.cpp
         src/import/ImportPlan.cpp
+        src/import/PythonEnvManager.cpp
+        src/import/Subprocess.cpp
         src/config/AppConfig.cpp
         src/presets/PresetManager.cpp
         src/portraits/sd/SdModelConfig.cpp

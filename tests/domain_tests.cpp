@@ -5,6 +5,7 @@
 #include "gallery/OutputGallery.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
+#include "import/PythonEnvManager.hpp"
 #include "managers/Logger.hpp"
 #include "portraits/ClipTokenizer.hpp"
 #include "portraits/sd/SdLoraMatch.hpp"
@@ -427,6 +428,49 @@ static void testImportPlan(const fs::path& tmp) {
         CHECK(!p.id.empty() && p.outDir != managed);
     }
 }
+
+// ── Python venv readiness ─────────────────────────────────────────────────────
+// A venv outlives the Python it was built from; the sentinel alone must not make
+// it "ready". Stand-in interpreters (shell scripts / links) keep this headless.
+#ifndef _WIN32
+static void testPythonEnvReady(const fs::path& tmp) {
+    const fs::path base = tmp / "pyenv";
+    const fs::path bin  = base / "python_env" / "bin";
+    const fs::path py   = bin / "python3";
+    const fs::path req  = base / "requirements.txt";
+    fs::create_directories(bin);
+    { std::ofstream(req) << "torch>=2.0.0\n"; }
+    const PythonEnvManager env(base, req);
+    CHECK(env.pythonPath() == py);
+
+    const auto fakePython = [&](const char* body) {
+        std::error_code ec;
+        fs::remove(py, ec);
+        { std::ofstream(py) << "#!/bin/sh\n" << body << "\n"; }
+        fs::permissions(py, fs::perms::owner_all);
+    };
+    const auto sentinel = [&](const std::string& firstLine) {
+        std::ofstream(base / "python_env" / ".setup_complete") << firstLine << "\n";
+    };
+
+    fakePython("exit 0");
+    CHECK(!env.isReady());                       // never set up: no sentinel
+    sentinel("requirements-fnv1a:0");
+    CHECK(!env.isReady());                       // set up for other requirements
+    sentinel(env.requirementsSignature());
+    CHECK(env.isReady());                        // healthy
+
+    fakePython("exit 1");
+    CHECK(!env.isReady());                       // starts, but packages not visible
+    fs::remove(py);
+    CHECK(!env.isReady());                       // interpreter gone
+    fs::create_symlink(base / "no_such_python", py);
+    CHECK(!env.isReady());                       // dangling link (base Python removed)
+    fs::remove(py);
+    { std::ofstream(py) << "not an executable"; }
+    CHECK(!env.isReady());                       // present but cannot be started
+}
+#endif
 
 // ── Imported-model registry ───────────────────────────────────────────────────
 static void testRegistry(const fs::path& tmp) {
@@ -962,6 +1006,9 @@ int main(int argc, char** argv) {
         testScheduler();
         testSafetensors(tmp);
         testImportPlan(tmp);
+#ifndef _WIN32
+        testPythonEnvReady(tmp);
+#endif
         testRegistry(tmp);
         testRegistryOrder(tmp);
         testGallery(tmp);

@@ -20,7 +20,36 @@ bool PythonEnvManager::isReady() const {
     std::ifstream f(sentinelPath_);
     std::string existing;
     std::getline(f, existing);
-    return existing == requirementsSignature();
+    if (existing != requirementsSignature()) return false;
+    // The sentinel only says setup once finished. The venv breaks afterwards when
+    // its base Python goes away: a dangling bin/python3 symlink, a python.exe
+    // whose home was uninstalled, or a symlink now resolving to a newer minor
+    // version that does not look in the old lib/pythonX.Y/site-packages.
+    return packagesVisible();
+}
+
+bool PythonEnvManager::probe(const std::string& code) const {
+    std::error_code ec;
+    const std::filesystem::path py = pythonPath();
+    if (!std::filesystem::exists(py, ec)) return false;   // also false for a dangling symlink
+    Subprocess sub;
+    if (!sub.start({py.string(), "-c", code})) return false;
+    std::string line;
+    while (sub.readLine(line)) {}                          // drain so the child can exit
+    return sub.wait() == 0;
+}
+
+bool PythonEnvManager::pythonStarts() const {
+    return probe("import sys");
+}
+
+bool PythonEnvManager::packagesVisible() const {
+    // find_spec locates the package without importing it (importing torch takes
+    // seconds). torch is the anchor: every export needs it, and it is only
+    // findable when the interpreter looks in this venv's site-packages.
+    // No double quotes in the code: see Subprocess' Windows quoting.
+    return probe("import importlib.util, sys; "
+                 "sys.exit(0 if importlib.util.find_spec('torch') else 1)");
 }
 
 std::filesystem::path PythonEnvManager::pythonPath() const {
@@ -247,9 +276,27 @@ bool PythonEnvManager::setup(LogFn logFn) {
     versionArgs.push_back("--version");
     runCommand(versionArgs, logFn, &logFile);
 
+    // A venv that exists but no longer works is rebuilt from an empty directory:
+    // creating over it would keep the dead lib/pythonX.Y tree (several GB) and
+    // does not reliably replace a dangling interpreter link. "No longer works" =
+    // its Python does not start, or setup once completed (sentinel present) and
+    // the packages are no longer visible. A venv that is only out of date
+    // (requirements changed) or half-installed (no sentinel yet, Python fine) is
+    // updated in place so pip can reuse what is there.
+    std::error_code ec;
+    const bool venvExists = std::filesystem::exists(venvDir_, ec);
+    const bool broken = venvExists
+        && (!pythonStarts()
+            || (std::filesystem::exists(sentinelPath_, ec) && !packagesVisible()));
+    if (broken)
+        log("Existing Python environment is broken (its Python is missing or no longer "
+            "finds the installed packages) - rebuilding it from scratch.");
+
     log("Creating virtual environment at: " + venvDir_.string());
     std::vector<std::string> venvArgs = sysPython;
-    venvArgs.insert(venvArgs.end(), {"-m", "venv", venvDir_.string()});
+    venvArgs.insert(venvArgs.end(), {"-m", "venv"});
+    if (broken) venvArgs.push_back("--clear");
+    venvArgs.push_back(venvDir_.string());
     if (runCommand(venvArgs, logFn, &logFile) != 0) {
         log("ERROR:Failed to create virtual environment. See log: " + logPath_.string());
         return false;

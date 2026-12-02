@@ -8,7 +8,9 @@
 // Manages a dedicated Python virtual environment for model export.
 // The venv lives at <baseDir>/python_env/ and is created on first use.
 // A sentinel file (.setup_complete) records the requirements signature so
-// subsequent launches skip setup only when the requested packages match.
+// subsequent launches skip setup only when the requested packages match AND the
+// venv still works: a venv outlives the Python it was built from (distro upgrade,
+// uninstall), and a sentinel alone would then skip setup forever.
 class PythonEnvManager {
 public:
     using LogFn = std::function<void(const std::string&)>;
@@ -16,16 +18,22 @@ public:
     explicit PythonEnvManager(std::filesystem::path baseDir,
                                std::filesystem::path requirementsFile);
 
-    // True iff the venv sentinel matches the current requirements file.
+    // True iff the venv sentinel matches the current requirements file and the
+    // venv's own Python starts and can locate its packages (one short subprocess).
     bool isReady() const;
 
     // Create the venv and pip-install requirements (blocking — call from a
     // background thread). logFn receives status lines for display in the UI.
-    // Returns true on success.
+    // Returns true on success. An existing venv that no longer works is rebuilt
+    // from scratch (`venv --clear`); one that is merely out of date or was
+    // interrupted mid-install is updated in place.
     bool setup(LogFn logFn);
 
     // Path to the venv's python binary (platform-correct).
     std::filesystem::path pythonPath() const;
+
+    // First line of the sentinel for the current requirements file.
+    std::string requirementsSignature() const;
 
 private:
     // Find a usable system Python to bootstrap the venv.
@@ -35,7 +43,10 @@ private:
     static int runCommand(const std::vector<std::string>& args, LogFn logFn,
                           std::ofstream* logFile = nullptr);
 
-    std::string requirementsSignature() const;
+    // Run the venv's Python with `-c code`; true iff it starts and exits 0.
+    bool probe(const std::string& code) const;
+    bool pythonStarts() const;     // the interpreter itself runs
+    bool packagesVisible() const;  // ...and sees the installed packages
 
     std::filesystem::path venvDir_;
     std::filesystem::path requirementsFile_;
