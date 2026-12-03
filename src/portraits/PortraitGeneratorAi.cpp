@@ -19,6 +19,10 @@ void PortraitGeneratorAi::releaseLoadedModel() {
     sd::releaseLoadedModels();
 }
 
+bool PortraitGeneratorAi::inferenceFailureSeen() {
+    return sd::inferenceFailureSeen();
+}
+
 void PortraitGeneratorAi::withLoadedModelReleased(const std::function<void()>& action) {
     sd::withLoadedModelsReleased(action);
 }

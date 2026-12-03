@@ -96,6 +96,10 @@ public:
     // running.
     static void releaseLoadedModel();
 
+    // True once a generation has failed inside the GPU runtime in this process
+    // (see sd::inferenceFailureSeen()).
+    static bool inferenceFailureSeen();
+
     // Run `action` with no image model loaded and no generation running (it
     // waits for a running one). For replacing a model's files: see
     // sd::withLoadedModelsReleased().

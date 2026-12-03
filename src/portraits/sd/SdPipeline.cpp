@@ -121,6 +121,10 @@ static std::mutex& pipelineMutex() {
     return m;
 }
 
+static std::atomic<bool> s_inferenceFailureSeen{false};
+
+bool inferenceFailureSeen() { return s_inferenceFailureSeen.load(); }
+
 void releaseLoadedModels() {
     std::lock_guard lk(pipelineMutex());
     modelManager().clear();
@@ -684,6 +688,7 @@ void runPipeline(const std::string& prompt,
         } else {
             // ScopedLatentResolution + ScopedTimeIds have already restored ctx as
             // this exception unwound the stack, so the NEXT generation is clean.
+            s_inferenceFailureSeen.store(true);
             const std::string msg = e.what();
             const bool oom = msg.find("Failed to allocate") != std::string::npos
                           || msg.find("out of memory")      != std::string::npos

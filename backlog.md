@@ -101,9 +101,17 @@
     GUI exit path of the model release added to `main()` (only the headless path ran).
   - The SDXL second text encoder's padding (id 0) was compared before / after in the
     app, never with a PyTorch reference (a diffusers SDXL run needs about 14 GB of RAM).
-  - After an out-of-memory error the headless run ends with `Unhandled exception`
-    (`cudaFreeHost`, CUDA out of memory) while the process exits; seen once, on the
-    SDXL hires run at scale 1.25 under WSL2. Not looked at; the GUI was not tried.
+  - After an out-of-memory error, freeing the model can end the process with `Unhandled
+    exception` (`cudaFreeHost`, thrown inside ONNX Runtime; 5 runs of 5 on the SDXL hires
+    run at scale 1.25 under WSL2). At exit this is avoided since 2026-12-03 (the model is
+    not released after a GPU error). Not known: whether the app dies the same way in a
+    session, when the model is released after such an error (another model selected,
+    Enhance unloading it). To try on Windows: provoke the SDXL hires out-of-memory, then
+    select another model and generate, Enhance, and close the app.
+  - One of those five runs failed with a raw ONNX Runtime message (`Non-zero status code
+    returned while running Conv node ... /decoder/up_blocks.3/resnets.0 ...`) instead of
+    "Out of GPU memory": the text was not captured, so the wording that should be
+    recognised is not known.
   Enhance:
   - An answer with extra JSON keys, and a `negative_prompt:` label inside the prompt
     string: covered by the domain tests, not seen with the real LLM.

@@ -68,7 +68,17 @@ void onTerminate() {
 // The model cache is static. Left to static destruction, its sessions are freed
 // after the CUDA runtime has shut down, which throws ("driver shutting down")
 // and turns a successful run into exit code 1. Free it while CUDA is alive.
-void releaseModelBeforeExit() {
+//
+// After a failed inference call (out of GPU memory) the release itself can throw
+// from inside ONNX Runtime's own destructors ("CUDA failure 2 ... cudaFreeHost"),
+// which no catch here can stop: the process ended on "Unhandled exception". In
+// that case nothing is released and the process leaves at once; the system frees
+// the memory, and the static cache is not destroyed either.
+void releaseModelBeforeExit(int exitCode) {
+    if (PortraitGeneratorAi::inferenceFailureSeen()) {
+        Logger::info("Exit after a GPU error: the model is not released, the process ends now.");
+        std::_Exit(exitCode);
+    }
     try {
         PortraitGeneratorAi::releaseLoadedModel();
     } catch (const std::exception& e) {
@@ -91,7 +101,7 @@ int main(int argc, char** argv) {
     // generation and exit without opening the GUI. Returns std::nullopt in the
     // normal case so the app runs as usual.
     if (auto code = headless::maybeRunHeadless(argc, argv)) {
-        releaseModelBeforeExit();
+        releaseModelBeforeExit(*code);
         return *code;
     }
 
@@ -109,6 +119,6 @@ int main(int argc, char** argv) {
         Logger::error("[UNKNOWN ERROR] Unhandled exception occurred");
     }
 
-    releaseModelBeforeExit();
+    releaseModelBeforeExit(0);
     return 0;
 }

@@ -30,6 +30,12 @@ void runPipeline(const std::string& prompt,
 // running on another thread: the pipeline holds a reference into the cache.
 void releaseLoadedModels();
 
+// True once an inference call has failed in this process for another reason than
+// a cancel (out of GPU memory, in practice). The model stays usable for the next
+// run, but freeing its sessions can then throw from inside ONNX Runtime, where
+// nothing can catch it: see main().
+bool inferenceFailureSeen();
+
 // Run `action` while no model is loaded and no generation is running: waits for
 // a running runPipeline() to return, frees the cached model and what was parsed
 // from its files, runs `action`, and only then lets the next runPipeline()
