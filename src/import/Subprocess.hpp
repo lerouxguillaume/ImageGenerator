@@ -62,6 +62,19 @@ private:
     std::string lineBuf_;
 };
 
+// ── Windows command line ──────────────────────────────────────────────────────
+// CreateProcess takes one string, split again by the child's C runtime. These
+// build it by that runtime's rules. Compiled on every platform so the domain
+// tests cover them; only the Windows Subprocess uses them.
+
+// One argument, quoted. A '"' is escaped with a backslash, and the backslashes
+// right before a '"' or before the end of the argument are doubled: left
+// single, `C:\models\` became `"C:\models\"`, whose last `\"` reads as an
+// escaped quote, so the argument swallowed the one after it.
+std::string windowsQuoteArg(const std::string& arg);
+// All arguments quoted and joined with spaces.
+std::string windowsCommandLine(const std::vector<std::string>& args);
+
 // ── Cancellable run ───────────────────────────────────────────────────────────
 // Run a command to completion, forwarding its output, with a way out.
 

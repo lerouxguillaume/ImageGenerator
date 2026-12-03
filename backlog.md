@@ -153,6 +153,9 @@
   Check the `base weights and merged tensors released` log lines and that RAM drops back
   after an SDXL load with a LoRA (about 12 GB used to stay).
   Same for `python_env_setup.log` being written line by line: open it while a setup runs.
+  Same for the Windows command-line quoting (`windowsCommandLine`): the rule is covered by
+  the domain tests, but the Windows half of `Subprocess.cpp` that calls it has not been
+  compiled or run since. Any import exercises it.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
@@ -171,9 +174,9 @@
 - Non-blocking import file picker with a typed-path fallback.
   The picker blocks the render loop, and without zenity (Linux) there is no way to enter a path.
 
-- Windows path robustness in `Subprocess`.
-  (plausible) Quoting mishandles an argument ending in `\`, and the ANSI APIs probably fail on
-  non-ASCII paths (accented user name or model file name). Move to the wide-char APIs.
+- Non-ASCII paths in `Subprocess` on Windows.
+  (plausible) The ANSI APIs probably fail on non-ASCII paths (accented user name or model
+  file name). Move to the wide-char APIs; needs Windows to test.
 
 - Clean local/project hygiene entries.
   The repo has an untracked `.codex` file, an empty `src/services` directory, and an unignored

@@ -849,6 +849,25 @@ static void testImportPlan(const fs::path& tmp) {
     }
 }
 
+// ── Subprocess: Windows command-line quoting ──────────────────────────────────
+static void testWindowsQuoting() {
+    CHECK(windowsQuoteArg("abc") == R"("abc")");
+    CHECK(windowsQuoteArg("a b") == R"("a b")");
+    CHECK(windowsQuoteArg("") == R"("")");
+    CHECK(windowsQuoteArg(R"(say "hi")") == R"("say \"hi\"")");
+    // Backslashes inside a path are literal...
+    CHECK(windowsQuoteArg(R"(C:\a\b.txt)") == R"("C:\a\b.txt")");
+    // ...but a trailing one must be doubled, or it escapes the closing quote
+    // and the argument swallows the next one.
+    CHECK(windowsQuoteArg(R"(C:\models\)") == R"("C:\models\\")");
+    CHECK(windowsQuoteArg(R"(a\\)") == R"("a\\\\")");
+    // Backslashes right before a quote: doubled, plus one for the quote.
+    CHECK(windowsQuoteArg(R"(a\"b)") == R"("a\\\"b")");
+    CHECK(windowsQuoteArg(R"(\)") == R"("\\")");
+    CHECK(windowsCommandLine({"py", R"(C:\dir\)", "x y"}) == R"("py" "C:\dir\\" "x y")");
+    CHECK(windowsCommandLine({}).empty());
+}
+
 // ── Subprocess: whole-tree kill and cancellable runs ──────────────────────────
 #ifndef _WIN32
 static void testSubprocessCancel() {
@@ -1598,6 +1617,7 @@ int main(int argc, char** argv) {
         testSafetensors(tmp);
         testImportPlan(tmp);
         testImporterEndState(tmp);
+        testWindowsQuoting();
 #ifndef _WIN32
         testPythonEnvReady(tmp);
         testSubprocessCancel();

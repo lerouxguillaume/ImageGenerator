@@ -1,5 +1,40 @@
 #include "Subprocess.hpp"
 
+// ── Windows command line (platform-neutral, see the header) ──────────────────
+
+std::string windowsQuoteArg(const std::string& arg) {
+    std::string out = "\"";
+    size_t backslashes = 0;   // length of the run of '\\' just before the current char
+    for (const char c : arg) {
+        if (c == '\\') {
+            ++backslashes;
+            continue;
+        }
+        if (c == '"') {
+            // Each backslash of the run is doubled, plus one to escape the quote.
+            out.append(backslashes * 2 + 1, '\\');
+        } else {
+            // Backslashes not followed by a quote are literal.
+            out.append(backslashes, '\\');
+        }
+        out += c;
+        backslashes = 0;
+    }
+    // A trailing run sits right before the closing quote: doubled.
+    out.append(backslashes * 2, '\\');
+    out += '"';
+    return out;
+}
+
+std::string windowsCommandLine(const std::vector<std::string>& args) {
+    std::string cmd;
+    for (const auto& arg : args) {
+        if (!cmd.empty()) cmd += ' ';
+        cmd += windowsQuoteArg(arg);
+    }
+    return cmd;
+}
+
 #ifdef _WIN32
 // ═══════════════════════════════════════════════════════════════════════════
 // Windows implementation
@@ -30,20 +65,6 @@ static HANDLE createKillOnCloseJob() {
     return job;
 }
 
-static std::string buildCommandLine(const std::vector<std::string>& args) {
-    // Simple quoting: wrap each arg in double quotes, escape inner quotes.
-    std::string cmd;
-    for (const auto& arg : args) {
-        cmd += '"';
-        for (char c : arg) {
-            if (c == '"') cmd += '\\';
-            cmd += c;
-        }
-        cmd += "\" ";
-    }
-    return cmd;
-}
-
 bool Subprocess::start(const std::vector<std::string>& args,
                        const std::filesystem::path& workDir) {
     if (args.empty()) return false;
@@ -71,7 +92,7 @@ bool Subprocess::start(const std::vector<std::string>& args,
     si.hStdError  = hWrite;
     si.hStdInput  = (hNullIn != INVALID_HANDLE_VALUE) ? hNullIn : nullptr;
 
-    std::string cmd = buildCommandLine(args);
+    std::string cmd = windowsCommandLine(args);
 
     // Keep wdStr alive for the duration of CreateProcessA — workDir.string()
     // returns a temporary which would be destroyed before the call otherwise.
