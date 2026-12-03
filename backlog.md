@@ -29,12 +29,6 @@ Nothing at the moment.
 
 ## Low Priority
 
-- A model id made from an accented file name is unreadable and can collide.
-  (QA pass 12, H1; `import_plan::sanitizeId`) `toonyou_é.safetensors` gives the id and
-  folder `toonyou___`: each byte of the UTF-8 character becomes `_`. Two different
-  accented names of the same length give the same id. The import itself, the file picker,
-  an accented output folder and the gallery all work on Windows.
-
 - A cancelled re-import leaves `<id>.staging/` on disk.
   (QA pass 12, H3) The folder is what a resume reuses, and it goes when the same file is
   imported again; nothing removes it otherwise. To do: clean up the stale ones (decided
