@@ -22,7 +22,7 @@ Derived from:
 |----------|------|------|
 | UNet     | fp16 | fp16 |
 | VAE decoder | fp32 (fp16 in exports made before Dec 2026) | fp16 |
-| VAE encoder | fp32 (fp16 in exports made before 2026-12-03; see docs/50_export/export_overview.md) | fp16 |
+| VAE encoder | fp16 | fp16 |
 | CLIP     | fp32/fp16 | fp32/fp16 |
 
 ---

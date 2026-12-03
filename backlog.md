@@ -31,15 +31,10 @@
   step. Even at 512 the encoder returns -11.7 .. 7.2 for an image of this app.
   Ruled out: a size baked in by the 64x64 export trace. In `vae_encoder.onnx` every
   attention reshape takes its shape from the input at run time, as in the decoder.
-  Remaining candidate: fp16 precision. The SD 1.5 encoder was fp16 (the decoder had been
-  moved to fp32) and normalises over groups of about 4 million values at 1024.
-  Tried, NOT verified: the export now writes the SD 1.5 encoder in fp32
-  (`export_onnx_models.py`, 2026-12-03). To check: re-import anything-v5, rerun A6 (x2,
-  pixel mode, seed 3). The `Encoded latent - min ... max ...` log line should be near the
-  base latent's range and the mosaic gone; if it still reads about -20 .. 14, revert the
-  change. A pixel-hires run with `--hires-strength` near 0 would show the encode -> decode
-  round trip on its own. The fp32 encoder takes twice the VRAM at 1024, which may make the
-  slow pixel pass slower (see the SD 1.5 hires speed item).
+  Remaining candidate: fp16 precision. The SD 1.5 encoder is still fp16 (the decoder was
+  moved to fp32) and normalises over groups of about 4 million values at 1024. Next step:
+  export the encoder in fp32, re-import, and rerun A6 on the GPU; a pixel-hires run with
+  `--hires-strength` near 0 would show the encode -> decode round trip on its own.
 
 - Import never runs the fp16 UNet, so a broken UNet export is still registered.
   (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
@@ -162,8 +157,6 @@
   log should show `ModelManager: releasing 1 cached model(s) on request`, and the next
   Generate should reload the model (about 19 s). Check whether the SDXL step time still
   settles 15 % higher after an Enhance -> Generate cycle (372 -> 425 ms in QA pass 5).
-  Same for the fp32 SD 1.5 VAE encoder (see the pixel-hires mosaic item): the export
-  change has never been run. Re-import anything-v5 and rerun QA case A6.
   Same for the exporter reading the base config from the local cache first: never run.
   An import should now go through behind Avast without `HF_HUB_OFFLINE=1`.
 
