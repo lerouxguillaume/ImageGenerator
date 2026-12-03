@@ -41,6 +41,25 @@ Smaller points to settle in the same rework:
   ignored as intended.)
 - The prompt dump of Enhance goes to the log as lines without a timestamp.
 
+## SDXL hires without the 12 GB ceiling (tiled VAE, VRAM-aware limits)
+
+SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
+CUDA arena stays resident, leaving no room for the mid-block self-attention buffer (O(N²),
+~2.7 GB at 1536px). Today the user gets a clear "out of GPU memory" error only *after* sitting
+through the (slow, high-res) hires denoise. Improve the UX: surface the VRAM limitation in the
+SettingsPanel hires controls (e.g. a note that high scales need lots of VRAM, or a soft cap
+derived from detected VRAM), so the failure is explained up front rather than discovered
+mid-run. The heavier structural fix — tiled VAE decode (`VaeDecodeStrategy` stub in `SdVae.cpp`)
+so large decodes never allocate one giant attention buffer — would remove the ceiling entirely;
+pair it with the arena-shrinkage option (release the UNet arena before decode) if pursued.
+The same decode already spills at 1024 without hires (QA pass 5, D1: 5.5 GB of shared GPU
+memory during the 7.6 s decode, dedicated peak 11,958 of 12,282 MiB).
+In Pixel mode at 1.5× the failure is in the VAE *encoder* (QA pass 12, H6:
+`/encoder/mid_block/attentions.0/Softmax`, a 2.7 GB request, about 19 s after the first
+pass and before any second-pass step), so tiling has to cover the encode as well. The app
+survives it: the error text is the expected one, and generating, changing model, Enhance
+and closing all work afterwards (twice).
+
 ## FLUX.2 klein 4B support (undecided, spike first)
 
 New base models have left the SD1.5/SDXL architecture; klein 4B (Apache 2.0, 4-step distilled)
