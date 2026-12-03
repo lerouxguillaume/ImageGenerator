@@ -8,14 +8,6 @@
   generation and makes future background work fragile. Introduce an immutable `LoadedModel`
   for sessions/config/tokenizer-facing assets and a fresh `RunContext` per generation.
 
-- Bound the LoRA injector cache.
-  `ModelManager` now keeps one resident model, but the static `s_injectors` cache
-  (`LoraInjector.hpp`, `SdLoader.cpp`) is never erased: each entry keeps `baseWeights_` (the
-  companion weights upcast to fp32) plus one `mergeCache_` entry per distinct LoRA set and scale
-  step. Nudging a LoRA strength N times stores N full copies of the patched tensors, and model
-  eviction frees none of it. Clear injectors for other models on eviction and cap `mergeCache_`
-  to one or two entries.
-
 - Replace `rand()` noise with a seeded 64-bit generator.
   (`SdUtils.hpp`) The seed is truncated to 32 bits (seeds `s` and `s + 2^32` give the same
   image) and noise comes from the global `rand()`/`srand()`. On Windows `RAND_MAX` is 32767, so
@@ -157,6 +149,9 @@
   never run on a model. `JesscaTG_Style_IL` on juggernautXL should log UNet and text
   encoder patches instead of 0. The `proj_in` / `proj_out` base weights of SD 1.5 need a
   re-import of the model; then `goblin_v0.1a` should patch all 192 UNet layers.
+  Same for the LoRA injectors releasing their weights after a load: compiled, never run.
+  Check the `base weights and merged tensors released` log lines and that RAM drops back
+  after an SDXL load with a LoRA (about 12 GB used to stay).
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so

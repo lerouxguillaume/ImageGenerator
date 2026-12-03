@@ -5,8 +5,11 @@
 // remains the sole component responsible for loading external tensor data.
 //
 // Cache design:
-//   On a cache miss:  load base weights (once) + run matmuls + store CachedTensors.
+//   On a cache miss:  load base weights + run matmuls + store CachedTensors.
 //   On a cache hit:   copy CachedTensors → LoraOverrides (cheap memcpy) and return.
+//   releaseWeights(): base weights and CachedTensors are freed once the model's
+//                     sessions are built — nothing but the ONNX metadata is kept
+//                     between loads.
 //
 //   The backing buffers live inside LoraOverrides, which the caller keeps alive
 //   until Ort::Session construction completes (ORT holds pointers into them).
@@ -113,6 +116,18 @@ static const char* componentName(LoraComponent c) {
         case LoraComponent::TextEncoder2: return "text encoder 2";
         default:                          return "UNet";
     }
+}
+
+void LoraInjector::releaseWeights() {
+    std::lock_guard<std::mutex> lk(cacheMutex_);
+    if (baseWeights_.empty() && mergeCache_.empty()) return;
+    // swap, not clear(): clear() keeps the bucket arrays and the point is to
+    // give the memory back.
+    std::unordered_map<std::string, std::vector<float>>{}.swap(baseWeights_);
+    std::unordered_map<size_t, std::vector<CachedTensor>>{}.swap(mergeCache_);
+    loadedWeightsPath_.clear();
+    Logger::info("LoraInjector: base weights and merged tensors released ("
+                 + std::filesystem::path(onnxPath_).filename().string() + ")");
 }
 
 std::vector<LoraInjector::CachedTensor>
@@ -357,6 +372,9 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
     if (it == mergeCache_.end()) {
         // Cache miss: load base weights (fast, done under lock) then compute
         // the matmuls (slow, still under lock — serialises concurrent callers).
+        // One entry only: an older LoRA set is never asked for again within a
+        // load, and across loads everything is released (releaseWeights()).
+        mergeCache_.clear();
         if (!ensureBaseWeights(weightsPath)) return result;
 
         auto tensors = computeMerge(loras, component);

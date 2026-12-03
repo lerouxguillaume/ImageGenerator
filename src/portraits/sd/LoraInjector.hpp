@@ -33,6 +33,11 @@ struct LoraOverrides {
 //   2.  overrides = injector.applyLoras(opts, weightsPath, loras, component)
 //   3.  Ort::Session(env, onnxPath, opts)             — session construction
 //   4.  overrides goes out of scope                    — backing memory freed
+//   5.  injector.releaseWeights()                      — base weights + merged tensors freed
+//
+// Between loads an injector keeps only the ONNX metadata (names, shapes): the
+// base weights of an SDXL model are about 12 GB once upcast to fp32, and used
+// to stay in memory for the life of the process.
 //
 // Base weights are read from a companion safetensors file produced by the
 // export script (e.g. unet_weights.safetensors next to unet.onnx).  If the
@@ -70,6 +75,11 @@ public:
                              const std::vector<LoraEntry>& loras,
                              LoraComponent                  component);
 
+    // Free the base weights and the merged tensors. Call once the sessions that
+    // use this injector are built; the next applyLoras() reads the companion
+    // file again. The ONNX metadata is kept.
+    void releaseWeights();
+
 private:
     // One cached tensor: computed merged weight (fp32 or fp16 raw data).
     struct CachedTensor {
@@ -86,13 +96,13 @@ private:
     OnnxExternalSuffixIndex extSuffixIndex_;
 
     // Base weights loaded from the companion safetensors file.
-    // Loaded lazily on the first applyLoras() call; reused on subsequent calls
-    // as long as weightsPath doesn't change.
+    // Loaded by applyLoras() on a cache miss; freed by releaseWeights().
     std::string                                          loadedWeightsPath_;
     std::unordered_map<std::string, std::vector<float>> baseWeights_;
 
     // Merged-tensor cache: avoids recomputing matmuls when the same LoRA
-    // configuration is requested again (e.g. after a session eviction).
+    // configuration is asked for twice during ONE model load (the CPU-fallback
+    // UNet session). Holds a single entry; freed by releaseWeights().
     std::unordered_map<size_t, std::vector<CachedTensor>> mergeCache_;
     std::mutex cacheMutex_;
 

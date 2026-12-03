@@ -28,8 +28,9 @@ extern "C" OrtStatus* OrtSessionOptionsAppendExecutionProvider_DML(
 
 namespace sd {
     // Persistent per-component LoRA injectors keyed by .onnx path.
-    // Survives across loadModels() calls so base weights are not reloaded from
-    // disk on every LoRA config change — only the merge computation is redone.
+    // Survives across loadModels() calls so the ONNX metadata is parsed once
+    // per model. The weights are NOT kept: each load releases them when its
+    // sessions are built, and the injectors of other models are dropped.
     static std::unordered_map<std::string, LoraInjector> s_injectors;
 
     std::filesystem::path resourceDir() {
@@ -360,14 +361,30 @@ namespace sd {
                 return s;
             };
 
-            // Instantiate one injector per component (owns the metadata + merge cache).
+            // Only one model is resident (ModelManager): drop the injectors of
+            // any other model.
+            std::erase_if(s_injectors, [&](const auto& e) {
+                return std::filesystem::path(e.first).parent_path() != teBundle.onnxPath.parent_path();
+            });
+            // Whatever happens below (a session that fails to load included),
+            // no injector keeps its weights past this load.
+            struct ReleaseWeightsOnExit {
+                ~ReleaseWeightsOnExit() {
+                    for (auto& [path, injector] : s_injectors) injector.releaseWeights();
+                }
+            } releaseWeightsOnExit;
+
+            // Instantiate one injector per component (owns the ONNX metadata).
             LoraInjector& teInjector   = s_injectors[teBundle.onnxPath.string()];
             LoraInjector& unetInjector = s_injectors[unetBundle.onnxPath.string()];
             teInjector.loadModelMetadata(teBundle.onnxPath.string());    // idempotent
             unetInjector.loadModelMetadata(unetBundle.onnxPath.string()); // idempotent
 
+            // Each injector is released as soon as its last session is built, so
+            // the base weights of two components are never held together.
             ctx.text_encoder = makeLoraSession("text_encoder", teBundle, teInjector,
                                                LoraComponent::TextEncoder, auxOpts);
+            teInjector.releaseWeights();
             ctx.unet         = makeLoraSession("unet", unetBundle, unetInjector,
                                                LoraComponent::Unet, unetOpts);
 #ifndef USE_CUDA
@@ -381,6 +398,7 @@ namespace sd {
                              + e.what());
             }
 #endif
+            unetInjector.releaseWeights();
             // VAE has no LoRA layers in any known kohya adapter — load natively.
             ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, auxOpts);
             if (hasVaeEncoder) {
