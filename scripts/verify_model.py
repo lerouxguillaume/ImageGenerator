@@ -97,11 +97,9 @@ def _ids_and_mask(content: list[int], np_ids_dtype, np_mask_dtype):
     ids = [BOS] + content + [EOS]
     ids = ids[:SEQ_LEN]
     ids += [EOS] * (SEQ_LEN - len(ids))  # CLIP pads with EOS
-    mask = [0] * SEQ_LEN
-    for i, tok in enumerate(ids):
-        mask[i] = 1
-        if tok == EOS:
-            break  # attend up to and including the first EOS
+    # All ones: Stable Diffusion never masks the padding for CLIP. Only exports
+    # made between May and December 2026 still have the mask input at all.
+    mask = [1] * SEQ_LEN
     return (
         np.array([ids], dtype=np_ids_dtype),
         np.array([mask], dtype=np_mask_dtype),

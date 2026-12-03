@@ -430,7 +430,7 @@ namespace sd {
         if (ctx.text_encoder.GetInputCount() > 1) {
             ctx.te_has_attn_mask = true;
             ctx.te_attn_mask = ctx.text_encoder.GetInputNameAllocated(1, ctx.allocator).get();
-            Logger::info("text_encoder: attention_mask input detected (" + ctx.te_attn_mask + ")");
+            Logger::info("text_encoder: legacy attention_mask input (" + ctx.te_attn_mask + "), fed with ones");
         }
         ctx.unet_in0  = ctx.unet.GetInputNameAllocated(0,  ctx.allocator).get();
         ctx.unet_in1  = ctx.unet.GetInputNameAllocated(1,  ctx.allocator).get();
@@ -452,7 +452,7 @@ namespace sd {
             if (ctx.text_encoder_2.GetInputCount() > 1) {
                 ctx.te2_has_attn_mask = true;
                 ctx.te2_attn_mask = ctx.text_encoder_2.GetInputNameAllocated(1, ctx.allocator).get();
-                Logger::info("text_encoder_2: attention_mask input detected (" + ctx.te2_attn_mask + ")");
+                Logger::info("text_encoder_2: legacy attention_mask input (" + ctx.te2_attn_mask + "), fed with ones");
             }
         }
 

@@ -107,17 +107,17 @@ std::vector<float> encodeText(const std::string& prompt,
         ctx.memory_info, token_ids.data(), token_ids.size(),
         token_shape.data(), token_shape.size()));
 
+    // Legacy mask input (exports made May to December 2026 only; newer text
+    // encoders take the token ids alone). Always all ones: Stable Diffusion runs
+    // CLIP without masking the padding and the UNet was trained on those
+    // embeddings. Zeros on the padding gave every image a brownish, painting-like
+    // look (Dec 2026).
     // Declared outside the if-block so its backing buffer outlives the Ort::Value
     // that references it; CreateTensor holds a raw pointer, not a copy.
     std::vector<int64_t> attn_mask;
     std::vector<const char*> in_names = {ctx.te_input.c_str()};
     if (ctx.te_has_attn_mask) {
-        constexpr int64_t EOS = 49407;
-        attn_mask.assign(77, 0);
-        bool past_eos = false;
-        for (int i = 0; i < 77; ++i) {
-            if (!past_eos) { attn_mask[i] = 1; if (token_ids[i] == EOS) past_eos = true; }
-        }
+        attn_mask.assign(77, 1);
         te_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
             ctx.memory_info, attn_mask.data(), attn_mask.size(),
             token_shape.data(), token_shape.size()));
@@ -179,17 +179,12 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
 
     std::vector<int64_t> token_shape = {1, 77};
 
-    // Build attention mask once — same token_ids are used for both encoders.
-    // 1 for all positions up to and including the first EOS, 0 for padding after.
+    // Legacy mask input, shared by both encoders (exports made May to December
+    // 2026 only). Always all ones: the padding is never masked for CLIP, see
+    // encodeText above.
     std::vector<int64_t> attn_mask_data;
-    if (ctx.te_has_attn_mask || ctx.te2_has_attn_mask) {
-        constexpr int64_t EOS = 49407;
-        attn_mask_data.assign(77, 0);
-        bool past_eos = false;
-        for (int i = 0; i < 77; ++i) {
-            if (!past_eos) { attn_mask_data[i] = 1; if (token_ids[i] == EOS) past_eos = true; }
-        }
-    }
+    if (ctx.te_has_attn_mask || ctx.te2_has_attn_mask)
+        attn_mask_data.assign(77, 1);
 
     // ── Encoder 1: CLIP-L → (1, 77, 768) ─────────────────────────────────────
     std::vector<Ort::Value> enc1_inputs;

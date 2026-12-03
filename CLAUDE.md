@@ -166,6 +166,7 @@ UI theme facts:
 - Never use `operator[]` on `ModelManager` cache — use `emplace + std::move`
 - Never create local `LoraInjector` — use references from `s_injectors`
 - Never destroy `LoraOverrides` before `Ort::Session` constructor returns
+- Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input (docs/10_pipeline/pipeline_orchestration.md)
 - Never store a raw prompt string as internal state — use `Prompt` DSL
 - Never replace LLM-enhanced text directly — always merge via `PromptMerge::merge()`
 - Never scan a model base directory for `unet.onnx` — use `ImportedModelRegistry::list()` for all model discovery

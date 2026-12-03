@@ -73,6 +73,9 @@ passes for both models, so the compare mode is `exact`.
 The SD 1.5 manifest was re-captured the same day from a re-import of that model with the
 UNet traced in fp32 and converted to fp16 (docs/50_export/export_overview.md): an export
 made before that change gives other bytes.
+Both manifests were captured again after the padding mask of the text encoders was
+removed (docs/10_pipeline/pipeline_orchestration.md): a build from before that change
+gives other bytes on every combo.
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
 `hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model

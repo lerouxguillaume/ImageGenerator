@@ -74,25 +74,26 @@
   and keeps it until its next import; the fp16 version is in
   `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
 
-- Images do not look like the PyTorch reference: brownish and painting-like on every model.
-  (2026-12-03) `a photo of a cat`, empty negative, 20 steps, guidance 8, DPM++ 2M Karras,
-  clip-skip 2. diffusers in fp32 gives bright, sharp snapshot photos from
-  `perfectdeliberate_v5SD15` and from `anything-v5`; the app gives a brown studio portrait
-  that looks like an old painting on the first and a sepia, soft cat on the second. The
-  noise differs between the two, so this compares the look, not pixels. Images and the
-  script: `~/sd_models/reference_2026-12-03/` on the dev box. Seen on SD 1.5 only; SDXL
-  not compared. This is what QA called the SD 1.5 haze; the fp32-trace export above does
-  not change it.
-  Suspect, from reading the code, not tested: `SdTextEncoder.cpp` gives the text encoder
-  an attention mask that is 1 up to the first end-of-text token and 0 on the padding
-  (since `8f7073a`, May 2026). Stable Diffusion is run without a padding mask everywhere
-  else (diffusers, A1111): the 70-odd padding positions then carry part of the
-  conditioning, and with the mask their embeddings are different, for the prompt and
-  even more for the empty negative (2 positions out of 77 left). The SDXL path builds the
-  same mask. The sampler loop, the schedule and the CFG blend were read against
-  k-diffusion and look right; the timestep is rounded to an integer, a small difference.
-  Test first, cheap: give diffusers the same mask and see whether its images turn brown.
-  A fix (mask of ones) changes every image: goldens to re-capture, SDXL to check.
+- SDXL: the second text encoder is padded with the wrong token.
+  (2026-12-03, read in the code, not tested) The app sends the same 77 token ids to both
+  SDXL text encoders, padded with the end-of-text token (49407). The reference tokenizer
+  of the second encoder (OpenCLIP-G) pads with `!` (id 0). Now that the padding is no
+  longer masked (see below), those positions reach the UNet. Test first with diffusers:
+  same prompt with the padding of `tokenizer_2` forced to 49407, and see whether the
+  image changes visibly. A fix changes every SDXL image (goldens to re-capture).
+
+- The padding mask on the text encoders is gone; left to check.
+  (2026-12-03) The app gave CLIP an attention mask with zeros on the padding (since
+  `8f7073a`, May 2026). Every image was brownish and painting-like on SD 1.5 (what QA
+  called the SD 1.5 haze), harsh on SDXL; diffusers gives the same look with that mask
+  and bright photos without it (`~/sd_models/reference_2026-12-03/` on the dev box).
+  Fixed: the mask is all ones on exports that have the input, and new exports have no
+  such input (docs/10_pipeline/pipeline_orchestration.md). Both shapes give byte-identical
+  images on SD 1.5 and SDXL; both golden sets were re-captured.
+  Left: nothing of it has run on Windows; SDXL was compared before / after in the app,
+  not with a PyTorch reference; presets and seeds give other images than before.
+  A re-export of only the two SDXL text encoders took 15 GB of RAM on the dev box (the
+  whole pipeline is loaded first): a full SDXL import there may not fit in 19 GB.
 
 ## Medium Priority
 

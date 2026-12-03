@@ -57,14 +57,18 @@ SEQ_LEN = 77
 
 # ── Model wrappers ────────────────────────────────────────────────────────────
 
+# The text encoders take the token ids only, no attention mask: Stable Diffusion
+# runs CLIP without masking the padding, and the UNet was trained on those
+# embeddings. Exports made between May and December 2026 had an attention_mask
+# input; masking the padding through it changed the look of every image.
 class CLIPL_Wrapper(torch.nn.Module):
     """CLIP-L: returns penultimate hidden state [batch, 77, 768]."""
     def __init__(self, text_encoder):
         super().__init__()
         self.text_encoder = text_encoder
 
-    def forward(self, input_ids, attention_mask):
-        out = self.text_encoder(input_ids, attention_mask=attention_mask, output_hidden_states=True)
+    def forward(self, input_ids):
+        out = self.text_encoder(input_ids, output_hidden_states=True)
         return out.hidden_states[-2]
 
 
@@ -75,8 +79,8 @@ class OpenCLIPG_Wrapper(torch.nn.Module):
         super().__init__()
         self.text_encoder = text_encoder
 
-    def forward(self, input_ids, attention_mask):
-        out = self.text_encoder(input_ids, attention_mask=attention_mask, output_hidden_states=True)
+    def forward(self, input_ids):
+        out = self.text_encoder(input_ids, output_hidden_states=True)
         return out.hidden_states[-2], out.text_embeds
 
 
@@ -155,7 +159,6 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
 
     # 1. CLIP-L text encoder ──────────────────────────────────────────────────
     dummy_ids = torch.randint(0, pipe.tokenizer.vocab_size, (1, SEQ_LEN), dtype=torch.int64)
-    dummy_attn_mask = torch.ones(1, SEQ_LEN, dtype=torch.int64)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -164,12 +167,11 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
                 component_name="text_encoder",
                 filename="text_encoder.onnx",
                 model=CLIPL_Wrapper(pipe.text_encoder).eval(),
-                dummy_inputs=(dummy_ids, dummy_attn_mask),
-                input_names=["input_ids", "attention_mask"],
+                dummy_inputs=(dummy_ids,),
+                input_names=["input_ids"],
                 output_names=["hidden_states"],
                 dynamic_axes={
                     "input_ids":      {0: "batch"},
-                    "attention_mask": {0: "batch"},
                     "hidden_states":  {0: "batch"},
                 },
                 export_lora_weights=True,
@@ -180,12 +182,11 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
         )
     )
     pipe.text_encoder = None
-    del dummy_ids, dummy_attn_mask
+    del dummy_ids
     gc.collect()
 
     # 2. OpenCLIP-G text encoder ──────────────────────────────────────────────
     dummy_ids_2 = torch.randint(0, pipe.tokenizer_2.vocab_size, (1, SEQ_LEN), dtype=torch.int64)
-    dummy_attn_mask_2 = torch.ones(1, SEQ_LEN, dtype=torch.int64)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -194,12 +195,11 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
                 component_name="text_encoder_2",
                 filename="text_encoder_2.onnx",
                 model=OpenCLIPG_Wrapper(pipe.text_encoder_2).eval(),
-                dummy_inputs=(dummy_ids_2, dummy_attn_mask_2),
-                input_names=["input_ids", "attention_mask"],
+                dummy_inputs=(dummy_ids_2,),
+                input_names=["input_ids"],
                 output_names=["hidden_states", "text_embeds"],
                 dynamic_axes={
                     "input_ids":      {0: "batch"},
-                    "attention_mask": {0: "batch"},
                     "hidden_states":  {0: "batch"},
                     "text_embeds":    {0: "batch"},
                 },
@@ -211,7 +211,7 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
         ),
     )
     pipe.text_encoder_2 = None
-    del dummy_ids_2, dummy_attn_mask_2
+    del dummy_ids_2
     gc.collect()
 
     # 3. UNet ─────────────────────────────────────────────────────────────────

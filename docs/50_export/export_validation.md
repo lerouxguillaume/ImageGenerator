@@ -28,6 +28,9 @@ and runs a real end-to-end pass. Arch-aware (sd15 / sdxl); reads each session's
 own input metadata so it feeds the exact dtype/shape the graph expects (no
 hard-coded fp16/fp32).
 
+The text encoders are run as the app runs them: token ids only, and all ones on the
+`attention_mask` input of the exports that still have one (never zeros on the padding).
+
 | Check | Gate | Catches |
 |---|---|---|
 | `text_encoder` finite + two different prompts diverge (cosine < 0.9995) | **hard** | fp16 attention collapse (all prompts → identical embeddings, CFG dead) |

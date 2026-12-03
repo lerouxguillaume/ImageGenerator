@@ -87,3 +87,23 @@ Pipeline is deterministic given:
 - same scheduler
 - same model + LoRA set
 - same `initImagePath` and `strength` (img2img)
+
+---
+
+# Text encoding: no padding mask
+
+The CLIP text encoders are run on the 77 token ids with **no attention mask on the
+padding**. This is how Stable Diffusion is run everywhere (diffusers, A1111) and what
+the UNet was trained on: the padding positions carry part of the conditioning.
+
+- Text encoders exported since December 2026 take one input, `input_ids`.
+- Exports made between May and December 2026 also have an `attention_mask` input
+  (`ctx.te_has_attn_mask` / `ctx.te2_has_attn_mask`, detected in `SdLoader.cpp`).
+  ONNX Runtime needs it fed, so `SdTextEncoder.cpp` fills it with ones. Both shapes give
+  byte-identical images (checked on SD 1.5 and SDXL, Dec 2026).
+- During those months the app put zeros on the padding (7 of 77 positions kept for
+  `a photo of a cat`, 2 for an empty negative prompt). Every image then came out
+  brownish and painting-like on SD 1.5, harsh and over-contrasted on SDXL. diffusers
+  reproduces that look when given the same mask.
+
+Never reintroduce a padding mask for SD 1.5 or SDXL.
