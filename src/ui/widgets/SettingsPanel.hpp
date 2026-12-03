@@ -33,6 +33,9 @@ public:
         ModelCapabilities capabilities;
     };
     std::vector<ModelEntry> models;
+    // Display names of registered models whose folder is missing: not in
+    // `models`, named in a note on the Model card. Set by the controller.
+    std::vector<std::string> unavailableModels;
     int  selectedModelIdx = 0;
     bool showModelDropdown = false;
     std::string activePresetId; // empty when no preset is active

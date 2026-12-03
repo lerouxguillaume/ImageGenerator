@@ -232,6 +232,13 @@ Registries written before this change hold absolute paths and still load. If suc
 longer exists, the directory with the same name next to `registry.json` is used instead; the
 entry is rewritten in relative form on the next `add()`.
 
+An entry whose directory is missing (deleted, or a share that is not mounted) is left out of
+`list()`, kept in `registry.json`, logged as an error and returned by `missing()` (id, name,
+path). The Generate screen names it in a note on the Model card (`SettingsPanel::unavailableModels`:
+`Unavailable: <name> (folder missing)`, or `N models unavailable (folders missing)`). A
+generation asked for a folder that is not there fails at once with `Model folder not found:
+<path>` (`runPipeline`).
+
 `add()` replaces any existing entry with the same id. Registry is loaded at startup and saved after every `add()`.
 
 ---

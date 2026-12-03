@@ -92,11 +92,6 @@
   1024. Not explained; the QA guess (the static 64x64 UNet export run at 128x128) is
   unconfirmed.
 
-- A registered model whose folder is missing disappears without a word.
-  (QA pass 4, A4) `ImportedModelRegistry` skips it with an INFO log line; the GUI never says
-  the model is unavailable. Headless reports `resolveBundle: model file not found: ...
-  text_encoder.onnx` after "No model.json found - assuming SD 1.5"; say the folder is missing.
-
 - VRAM-aware SDXL hires: warn/limit instead of OOM-mid-run.
   SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
   CUDA arena stays resident, leaving no room for the mid-block self-attention buffer (O(N²),
@@ -155,6 +150,8 @@
   Same for the pinned import packages: no venv has been built from the pinned file. The
   next import re-runs `pip install -r`; on the machine the pins were read from it should
   change nothing. Wheels for Python 3.10 / 3.11 are unchecked.
+  Same for the Model card note naming a registered model whose folder is missing: never
+  looked at in the app.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so

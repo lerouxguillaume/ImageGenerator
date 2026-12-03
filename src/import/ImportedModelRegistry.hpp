@@ -19,6 +19,13 @@ struct ImportedModel {
     ModelCapabilities     capabilities; // populated from model.json at load time
 };
 
+// A registered model that list() leaves out because its directory is not there.
+struct MissingModel {
+    std::string           id;
+    std::string           name;   // display name (the id when the entry has none)
+    std::filesystem::path path;   // where it was looked for
+};
+
 // registry.json stores `onnxPath` relative to the registry's own directory when
 // the model lives under it (the normal case: models/imported/<id>/), so the app
 // folder can be moved or mounted under another drive letter / OS. A model
@@ -36,6 +43,10 @@ public:
     // refreshes the date). Entries without a date keep their registry order,
     // after the dated ones.
     std::vector<ImportedModel> listNewestFirst() const;
+    // Registered models whose directory is missing (deleted, or a share that is
+    // not mounted). They stay in registry.json; the UI says they are unavailable
+    // rather than letting them vanish from the list.
+    const std::vector<MissingModel>& missing() const { return missing_; }
 
 private:
     void load();
@@ -51,4 +62,5 @@ private:
     // They are hidden from list() but written back by save(), so one add()
     // never silently erases the rest of the user's registry.
     std::vector<std::string>   unresolved_;
+    std::vector<MissingModel>  missing_;
 };

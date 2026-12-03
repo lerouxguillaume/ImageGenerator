@@ -188,6 +188,14 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             activeLoraScaleIdx = -1;   // never leave keyboard focus in a hidden field
             drawText(win, font, "No LoRA for this model", colors.muted, cinX, ly + 6.f, 11);
         }
+        // Registered models whose folder is missing: right of the LoRA button.
+        if (!unavailableModels.empty()) {
+            const std::string note = unavailableModels.size() == 1
+                ? "Unavailable: " + unavailableModels.front() + " (folder missing)"
+                : std::to_string(unavailableModels.size()) + " models unavailable (folders missing)";
+            drawTextR(win, font, fitText(font, note, cinW - 150.f - 12.f, 11),
+                      colors.muted, cinX + cinW, ly + 6.f, 11);
+        }
         y = top + 106.f + cardGap;
     }
 

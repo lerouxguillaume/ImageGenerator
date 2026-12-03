@@ -1023,6 +1023,13 @@ static void testRegistry(const fs::path& tmp) {
         // The malformed entry in front must not hide the valid one after it.
         CHECK(reg.list().size() == 1);
         CHECK(reg.exists("good") && !reg.exists("gone"));
+        // The model whose folder is missing is reported, not just dropped. The
+        // malformed entry and the duplicate are not "missing models".
+        CHECK(reg.missing().size() == 1);
+        if (reg.missing().size() == 1) {
+            const auto& m = reg.missing()[0];
+            CHECK(m.id == "gone" && m.name == "Gone" && m.path == tmp / "gone");
+        }
         if (!reg.list().empty()) {
             const auto& c = reg.list()[0].capabilities;
             CHECK(!c.loraCompatible && c.hiresCapable && !c.pixelHiresCapable);
@@ -1046,6 +1053,7 @@ static void testRegistry(const fs::path& tmp) {
         fs::create_directories(tmp / "gone");          // the share comes back
         ImportedModelRegistry reg(regPath);
         CHECK(reg.exists("gone") && reg.exists("good") && reg.exists("second"));
+        CHECK(reg.missing().empty());
     }
 
     // Paths under the registry directory are stored relative to it, so the

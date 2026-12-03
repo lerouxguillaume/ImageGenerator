@@ -354,6 +354,15 @@ void runPipeline(const std::string& prompt,
                                      + params.initImagePath);
     }
 
+    // A folder that is not there must be named as such: loadModelConfig() would
+    // log "No model.json found - assuming SD 1.5" and the run would then fail on
+    // a missing text_encoder.onnx.
+    {
+        std::error_code ec;
+        if (!std::filesystem::is_directory(modelDir, ec))
+            throw std::runtime_error("Model folder not found: " + modelDir);
+    }
+
     ModelConfig cfg = loadModelConfig(modelDir);
     const int native_w = cfg.image_w;
     const int native_h = cfg.image_h;

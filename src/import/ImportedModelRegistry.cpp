@@ -37,6 +37,7 @@ void ImportedModelRegistry::add(const ImportedModel& model) {
         return j.is_object() && j.contains("id") && j["id"].is_string()
                && j["id"].get<std::string>() == model.id;
     });
+    std::erase_if(missing_, [&](const MissingModel& m) { return m.id == model.id; });
     // Stamp the import date here, in memory: save() only fills a missing date in
     // the file, so an entry left undated in this long-lived object was given a
     // new "now" by every later save (two models imported in one session ended
@@ -171,9 +172,11 @@ void ImportedModelRegistry::load() {
                 }
                 std::error_code ec;
                 if (m.onnxPath.empty() || !std::filesystem::exists(m.onnxPath, ec)) {
-                    Logger::info("ImportedModelRegistry: skipping missing model '"
-                                 + (m.name.empty() ? m.id : m.name)
-                                 + "' at " + m.onnxPath.string());
+                    Logger::error("ImportedModelRegistry: model '"
+                                  + (m.name.empty() ? m.id : m.name)
+                                  + "' is registered but its folder is missing: "
+                                  + m.onnxPath.string());
+                    missing_.push_back({m.id, m.name.empty() ? m.id : m.name, m.onnxPath});
                     unresolved_.push_back(entry.dump());
                     continue;
                 }
