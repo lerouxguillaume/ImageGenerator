@@ -437,6 +437,7 @@ transformers==4.46.3
 onnx==1.21.0
 onnxscript==0.7.0
 onnx_ir==0.2.1
+onnxconverter-common==1.16.0
 onnxruntime==1.25.1
 safetensors==0.8.0rc0
 accelerate==1.13.0
@@ -446,7 +447,9 @@ The versions are **pinned exactly** to the set the registered exports were made 
 checked with (Windows, Python 3.12). With lower bounds only, a venv rebuild pulled
 torch 2.15 / onnx 1.23 / onnxruntime 1.32 and the same checkpoint exported to a
 different image for the same seed (QA pass 4, F3). `onnx_ir` is a dependency of
-`onnxscript`, pinned because it builds the exported graph. numpy, protobuf and
+`onnxscript`, pinned because it builds the exported graph. `onnxconverter-common`
+converts the SD 1.5 UNet to fp16 after its fp32 export
+(docs/50_export/export_overview.md). numpy, protobuf and
 huggingface_hub are left to pip: the numpy of that set needs Python 3.11+. Wheels for
 the pinned set on Python 3.10 / 3.11 have not been checked. Changing the file changes
 the requirements signature, so the next import updates the venv in place.

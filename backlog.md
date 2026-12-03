@@ -41,12 +41,17 @@
   Cost of fp32: 140 ms/step against 80, about 9.2 GB of VRAM against 5.9, files twice as
   large. Not a fix as such. The fp32 UNet exported in 35 s against 514 s: tracing the
   UNet in half precision on the CPU is what makes an import take 9 minutes.
-  Not known: whether the fault is fp16 inference in ONNX Runtime CUDA or the fp16 export
-  path (the only graph pass applied to the SD 1.5 fp16 UNet is the Resize fix), and
-  whether fp32 also cures anything-v5 and toonyou.
-  Next: export in fp32 and convert the graph to fp16 afterwards, once fully and once
-  with the normalisation ops kept in fp32. A clean result keeps the fp16 speed and cuts
-  the import to about a minute. Best done once generation runs on the Linux side.
+  Settled 2026-12-03 on the Linux CUDA build: the fault is the half-precision trace, not
+  fp16 inference. The fp32 export converted to fp16 afterwards gives the fp32 images at
+  fp16 speed (seeds 1 and 3, eps +-1.4 to 1.7, about 85 ms/step). `export_sd15` now does
+  that (`convert_graph_to_fp16`, docs/50_export/export_overview.md); a real import of
+  `dreamshaper_8` took 97 s and the result was checked plain, with a LoRA (192/192
+  layers) and with hires x2. What the fp16 trace gets wrong is not known.
+  Still to do: import anything-v5 and toonyou with it; check that
+  `perfectdeliberate_v5SD15` and `hassakuSD15_v13` stay as good (their images will change,
+  and the SD 1.5 goldens must be re-captured after a re-import); run an import on
+  Windows (new pinned package `onnxconverter-common`, about 9 GB of RAM at the peak);
+  re-import the SD 1.5 models on the share. The SDXL UNet is still traced in fp16.
   `dreamshaper_8` on the share is the fp32 debug export (LoRA untested on it); the fp16
   one is in `qa-report-8/before/dreamshaper_8/`.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the

@@ -320,6 +320,7 @@ class ExportComponentSpec:
     fix_fp32_constants: bool = False
     fix_attention_sqrt_cast: bool = False
     fix_resize_fp16: bool = False
+    convert_to_fp16: bool = False      # model traced in fp32; graph converted to fp16 after export
     simplify: bool = False
     export_lora_weights: bool = False  # if True, saves <stem>_weights.safetensors
     skip_if_complete: bool = False     # skip export if all output files already exist
@@ -862,6 +863,73 @@ def _fix_resize_fp16_inplace(model: Any, out_to_node: dict) -> tuple[int, int]:
     return len(data_to_patch), len(scales_to_patch)
 
 
+def convert_graph_to_fp16(path: str) -> None:
+    """Convert an fp32 export (<name>.onnx + <name>.onnx.data) to fp16 in place.
+
+    Used for the SD 1.5 UNet, which is traced in fp32 and converted afterwards:
+    the UNet traced in half precision gave hazy, formless or all-NaN images on
+    some checkpoints (dreamshaper_8, anything-v5, toonyou_beta6), while the same
+    weights traced in fp32 and converted here match the fp32 images at fp16 speed
+    (Dec 2026). The fp32 trace is also about 15 times faster on the CPU.
+
+    Graph inputs and outputs become fp16 (the runtime reads the dtype from the
+    graph). Resize stays in fp32 between Casts (the converter's default block
+    list), so fix_resize_fp16 must not be applied on top. Initializer names are
+    unchanged. No forward pass is run: numpy casts only; the weights are held in
+    memory once (about 5.5 GB peak for the SD 1.5 UNet).
+    """
+    import onnx
+    from onnx import TensorProto
+    from onnx.external_data_helper import load_external_data_for_model
+    from onnxconverter_common import float16
+
+    t0 = time.time()
+    base_dir = os.path.dirname(os.path.abspath(path))
+    data_location = os.path.basename(path) + ".data"
+
+    # Shape inference on disk (the weights stay external) so value_info is
+    # complete: the converter needs it to place the Casts around blocked ops.
+    inferred = path + ".inferred.tmp"
+    try:
+        onnx.shape_inference.infer_shapes_path(path, inferred)
+        model = onnx.load_model(inferred, load_external_data=False)
+    finally:
+        if os.path.exists(inferred):
+            os.remove(inferred)
+    load_external_data_for_model(model, base_dir)
+
+    # The converter retypes every float value_info but leaves the graph's own
+    # Cast(to=FLOAT) nodes alone, which ONNX Runtime then rejects at load.
+    # Retarget them first; a blocked op fed by one gets a Cast back to float.
+    recast = 0
+    for node in model.graph.node:
+        if node.op_type != "Cast":
+            continue
+        for attr in node.attribute:
+            if attr.name == "to" and attr.i == TensorProto.FLOAT:
+                attr.i = TensorProto.FLOAT16
+                recast += 1
+
+    model = float16.convert_float_to_float16(
+        model,
+        keep_io_types=False,
+        disable_shape_infer=True,   # done above; in memory it fails beyond 2 GB
+        check_fp16_ready=False,     # it sees the retargeted Casts and refuses otherwise
+    )
+
+    # save_model() appends to an existing external-data file: drop the fp32 one.
+    os.remove(os.path.join(base_dir, data_location))
+    onnx.save_model(
+        model, path,
+        save_as_external_data=True,
+        location=data_location,
+        all_tensors_to_one_file=True,
+        convert_attribute=False,
+    )
+    print(f"  Converted {os.path.basename(path)} to fp16 "
+          f"({recast} Cast node(s) retargeted, {time.time() - t0:.0f}s)")
+
+
 def fix_fp16_graph(
     path: str,
     *,
@@ -1227,7 +1295,8 @@ def _is_lora_base_weight(name: str, param: Any) -> bool:
     )
 
 
-def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
+def _export_lora_weights(model: torch.nn.Module, output_path: str, *,
+                         half: bool = False) -> None:
     """Save the parameters a LoRA can patch as safetensors, for use as base weights.
 
     Keys are the PyTorch parameter paths (e.g. ``unet.down_blocks.0...weight``),
@@ -1244,7 +1313,9 @@ def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
     targets them, and without a base weight those 32 layers were never applied.
 
     Tensors are written in their current dtype (fp16 for UNet/VAE, fp32 for text
-    encoders), keeping the file as compact as possible.
+    encoders), keeping the file as compact as possible. ``half=True`` writes fp16
+    from an fp32 model: the case of a graph converted to fp16 after export, so the
+    file holds the same values as the graph.
     """
     try:
         from safetensors.torch import save_file
@@ -1253,7 +1324,7 @@ def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
         return
 
     weights = {
-        name: param.data.contiguous().cpu()
+        name: (param.data.half() if half else param.data).contiguous().cpu()
         for name, param in model.named_parameters()
         if _is_lora_base_weight(name, param)
     }
@@ -1368,6 +1439,10 @@ def export_component_to_dir(output_dir: str, spec: ExportComponentSpec) -> Expor
         #    models and for models small enough to have no external data.
         consolidate_external_data(path)
 
+        # 2b. Model traced in fp32: convert the graph and its weights to fp16.
+        if spec.convert_to_fp16:
+            convert_graph_to_fp16(path)
+
         # 3. Optional graph fixes — single load/save cycle shared across all passes.
         #    Loads with load_external_data=False and writes only the graph structure;
         #    the .onnx.data weight sidecar is never read or modified.
@@ -1400,7 +1475,7 @@ def export_component_to_dir(output_dir: str, spec: ExportComponentSpec) -> Expor
 
         if spec.export_lora_weights:
             weights_path = os.path.splitext(path)[0] + "_weights.safetensors"
-            _export_lora_weights(spec.model, weights_path)
+            _export_lora_weights(spec.model, weights_path, half=spec.convert_to_fp16)
 
         # Last step: only now may a resumed import skip this component.
         with open(path + COMPLETE_SUFFIX, "w", encoding="utf-8") as f:

@@ -12,6 +12,8 @@ onnx==1.21.0
 onnxscript==0.7.0
 # Pulled in by onnxscript; it builds the graph the dynamo exporter writes.
 onnx_ir==0.2.1
+# Converts the SD 1.5 UNet graph to fp16 after its fp32 export.
+onnxconverter-common==1.16.0
 onnxruntime==1.25.1
 safetensors==0.8.0rc0
 accelerate==1.13.0

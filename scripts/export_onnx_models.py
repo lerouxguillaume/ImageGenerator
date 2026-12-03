@@ -6,7 +6,7 @@ Usage:
 
 Outputs (under models/<MODEL_NAME>/):
     text_encoder.onnx   — CLIP-L with clip-skip-2, fp32
-    unet.onnx           — UNet, fp16, dynamic H/W
+    unet.onnx           — UNet, fp16 (traced in fp32, converted after), dynamic H/W
     vae_decoder.onnx    — VAE decoder, fp32, dynamic H/W
     vae_encoder.onnx    — VAE encoder, fp16, dynamic H/W (SD15) / static (SDXL)
 """
@@ -72,7 +72,8 @@ def export_sd15(model_file: str, output_dir: str, *,
                 resume: bool = False, validate: bool = False) -> None:
     policy = SD15ExportPolicy()
     check_dependencies(
-        required=["torch", "diffusers", "transformers", "onnx", "onnxscript"],
+        required=["torch", "diffusers", "transformers", "onnx", "onnxscript",
+                  "onnxconverter_common"],
     )
     check_model_file(model_file)
     os.makedirs(output_dir, exist_ok=True)
@@ -130,22 +131,25 @@ def export_sd15(model_file: str, output_dir: str, *,
     gc.collect()
 
     # 2. UNet ─────────────────────────────────────────────────────────────────
-    # fp16, the only form the app ships. DEBUG ONLY: with the environment
-    # variable IMAGEGEN_DEBUG_SD15_UNET_FP32=1 the UNet is exported in fp32
-    # instead (file twice as large, never used for a normal import). It exists
-    # to answer one question: some checkpoints come out of this export hazy
-    # (anything-v5), corrupted (dreamshaper_8) or all-NaN (toonyou_beta6) while
-    # others are clean (QA Dec 2026) - is half precision in the UNet the cause?
+    # Shipped in fp16, but traced in fp32 and converted to fp16 after the export
+    # (convert_graph_to_fp16). Tracing the UNet in half precision gave hazy
+    # (anything-v5), formless (dreamshaper_8) or all-NaN (toonyou_beta6) images
+    # on some checkpoints; the fp32 trace converted afterwards matches the fp32
+    # images at fp16 speed, and traces about 15 times faster on the CPU
+    # (Dec 2026, dreamshaper_8). The pipeline is loaded in fp16, so the weights
+    # are the fp16 values either way.
+    # DEBUG ONLY: with the environment variable IMAGEGEN_DEBUG_SD15_UNET_FP32=1
+    # the conversion is skipped and the UNet stays fp32 (file twice as large,
+    # never used for a normal import), to compare against the converted graph.
     # The runtime reads the UNet dtype from the graph (ctx.unetExpectsFp32).
-    # LoRA on such a model is untested.
+    # LoRA on an fp32 UNet is untested.
     unet_fp32 = os.environ.get("IMAGEGEN_DEBUG_SD15_UNET_FP32") == "1"
-    unet_dtype = torch.float32 if unet_fp32 else torch.float16
     if unet_fp32:
-        print("DEBUG: IMAGEGEN_DEBUG_SD15_UNET_FP32=1 - exporting the UNet in fp32")
-    pipe.unet.to(unet_dtype)
-    dummy_latent = torch.randn(1, 4, 64, 64, dtype=unet_dtype)
-    dummy_timestep = torch.tensor([1], dtype=unet_dtype)
-    dummy_embeds = torch.randn(1, 77, 768, dtype=unet_dtype)
+        print("DEBUG: IMAGEGEN_DEBUG_SD15_UNET_FP32=1 - the UNet stays in fp32")
+    pipe.unet.to(torch.float32)
+    dummy_latent = torch.randn(1, 4, 64, 64, dtype=torch.float32)
+    dummy_timestep = torch.tensor([1], dtype=torch.float32)
+    dummy_embeds = torch.randn(1, 77, 768, dtype=torch.float32)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -159,7 +163,9 @@ def export_sd15(model_file: str, output_dir: str, *,
                 output_names=["latent_out"],
                 dynamic_axes=policy.unet_dynamic_axes(),
                 exporter=policy.unet_exporter(),
-                fix_resize_fp16=policy.should_fix_resize_fp16("unet") and not unet_fp32,
+                # The converter keeps Resize in fp32 itself: no fix_resize_fp16.
+                convert_to_fp16=not unet_fp32,
+                fix_resize_fp16=False,
                 export_lora_weights=True,
                 skip_if_complete=resume,
                 validate=validate,
