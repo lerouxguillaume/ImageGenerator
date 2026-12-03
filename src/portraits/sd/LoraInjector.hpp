@@ -30,7 +30,7 @@ struct LoraOverrides {
 //
 // Typical usage per session load:
 //   1.  injector.loadModelMetadata(onnxPath)          — parse ONNX once; idempotent
-//   2.  overrides = injector.applyLoras(opts, weightsPath, loras)
+//   2.  overrides = injector.applyLoras(opts, weightsPath, loras, component)
 //   3.  Ort::Session(env, onnxPath, opts)             — session construction
 //   4.  overrides goes out of scope                    — backing memory freed
 //
@@ -59,13 +59,16 @@ public:
     //
     // weightsPath : companion <stem>_weights.safetensors file.
     // loras       : applied in order for deterministic multi-LoRA results.
+    // component   : which of the adapter's layers this model takes (a text
+    //               encoder never sees UNet keys, nor the other encoder's).
     //
     // Returns LoraOverrides that must outlive Ort::Session construction.
     // Returns an empty LoraOverrides if nothing matched — opts is not modified.
     // Thread-safe (serialised by internal mutex).
     LoraOverrides applyLoras(Ort::SessionOptions&          opts,
                              const std::string&             weightsPath,
-                             const std::vector<LoraEntry>& loras);
+                             const std::vector<LoraEntry>& loras,
+                             LoraComponent                  component);
 
 private:
     // One cached tensor: computed merged weight (fp32 or fp16 raw data).
@@ -99,7 +102,8 @@ private:
 
     // Compute merged tensors for the given LoRA set.
     // Reads baseWeights_ and extSuffixIndex_; must be called with cacheMutex_ held.
-    std::vector<CachedTensor> computeMerge(const std::vector<LoraEntry>& loras);
+    std::vector<CachedTensor> computeMerge(const std::vector<LoraEntry>& loras,
+                                           LoraComponent                  component);
 
     // Build a LoraOverrides (copy from cache into owned buffers + Ort::Value views).
     // Must be called with cacheMutex_ held.

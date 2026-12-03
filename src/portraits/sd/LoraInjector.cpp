@@ -107,8 +107,16 @@ size_t LoraInjector::makeCacheKey(const std::string&             onnxPath,
     return fnv1a(buf);
 }
 
+static const char* componentName(LoraComponent c) {
+    switch (c) {
+        case LoraComponent::TextEncoder:  return "text encoder";
+        case LoraComponent::TextEncoder2: return "text encoder 2";
+        default:                          return "UNet";
+    }
+}
+
 std::vector<LoraInjector::CachedTensor>
-LoraInjector::computeMerge(const std::vector<LoraEntry>& loras) {
+LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent component) {
     // Per matched ONNX name: float32 accumulator (base + all LoRA deltas).
     struct MergedEntry {
         const ExternalTensorMeta* meta  = nullptr;
@@ -134,10 +142,18 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras) {
             continue;
         }
 
-        const ParsedLora parsed = parseLoraLayers(rawLora);
+        // Only this component's layers: the other components' keys are not
+        // misses, and must never be matched here by a shared layer name.
+        const ParsedLora          parsed = parseLoraLayers(rawLora);
+        const ParsedLora::Layers& layers = parsed.layersFor(component);
+        if (layers.empty()) {
+            Logger::info(std::string("  LoraInjector: no ") + componentName(component)
+                         + " layers in this adapter");
+            continue;
+        }
         int patched = 0, missed = 0;
 
-        for (const auto& [loraBase, layer] : parsed.layers) {
+        for (const auto& [loraBase, layer] : layers) {
             if (!layer.down || !layer.up) continue;
 
             // ── 1. Match LoRA key → ONNX initializer via suffix index ──────────
@@ -217,9 +233,10 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras) {
 
         if (missed > 0)
             Logger::info("  LoraInjector: " + std::to_string(missed)
-                         + " unmatched layer(s)");
-        Logger::info("  LoraInjector: " + std::to_string(patched)
-                     + " patched from "
+                         + " unmatched " + componentName(component) + " layer(s)");
+        Logger::info("  LoraInjector: " + std::to_string(patched) + " of "
+                     + std::to_string(layers.size()) + " " + componentName(component)
+                     + " layer(s) patched from "
                      + std::filesystem::path(lo.path).filename().string());
         totalPatched += patched;
         totalMissed  += missed;
@@ -319,7 +336,8 @@ void LoraInjector::buildOverrides(const std::vector<CachedTensor>& tensors,
 
 LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
                                         const std::string&             weightsPath,
-                                        const std::vector<LoraEntry>& loras) {
+                                        const std::vector<LoraEntry>& loras,
+                                        LoraComponent                  component) {
     if (onnxPath_.empty())
         throw std::logic_error(
             "LoraInjector::applyLoras called before loadModelMetadata");
@@ -341,7 +359,7 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
         // the matmuls (slow, still under lock — serialises concurrent callers).
         if (!ensureBaseWeights(weightsPath)) return result;
 
-        auto tensors = computeMerge(loras);
+        auto tensors = computeMerge(loras, component);
         if (tensors.empty()) {
             // Store the empty result so subsequent calls skip computation.
             it = mergeCache_.emplace(key, std::vector<CachedTensor>{}).first;

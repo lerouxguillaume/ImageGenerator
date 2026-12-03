@@ -1197,17 +1197,32 @@ def verify_export(
           f"inputs={sorted(graph_inputs)}, outputs={sorted(graph_outputs)}")
 
 
+def _is_lora_base_weight(name: str, param: Any) -> bool:
+    """True for a parameter saved in the LoRA companion file (see below)."""
+    if param.ndim == 2:
+        return True
+    return (
+        param.ndim == 4
+        and param.shape[2] == 1 and param.shape[3] == 1
+        and name.endswith(("proj_in.weight", "proj_out.weight"))
+    )
+
+
 def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
-    """Save 2-D (linear-layer) parameters as safetensors for use as LoRA base weights.
+    """Save the parameters a LoRA can patch as safetensors, for use as base weights.
 
     Keys are the PyTorch parameter paths (e.g. ``unet.down_blocks.0...weight``),
     which match the ONNX initializer names produced by the legacy tracer when
     ``keep_initializers_as_inputs=True``.  The C++ ``LoraInjector`` uses an exact
     lookup by ONNX name to retrieve these weights at inference time.
 
-    Only rank-2 tensors are saved: LoRA adapters target linear-projection and
-    MLP weights, all of which are 2-D.  Embedding tables (also 2-D) are included
-    so that exotic LoRAs that target them still work.
+    Rank-2 tensors are saved: LoRA adapters target linear-projection and MLP
+    weights, all of which are 2-D.  Embedding tables (also 2-D) are included so
+    that exotic LoRAs that target them still work.
+
+    So are the attention blocks' ``proj_in`` / ``proj_out`` when they are 1x1
+    convolutions (4-D, SD 1.5; SDXL uses linear layers there): every SD 1.5 LoRA
+    targets them, and without a base weight those 32 layers were never applied.
 
     Tensors are written in their current dtype (fp16 for UNet/VAE, fp32 for text
     encoders), keeping the file as compact as possible.
@@ -1221,11 +1236,11 @@ def _export_lora_weights(model: torch.nn.Module, output_path: str) -> None:
     weights = {
         name: param.data.contiguous().cpu()
         for name, param in model.named_parameters()
-        if param.ndim == 2
+        if _is_lora_base_weight(name, param)
     }
 
     if not weights:
-        print("  Warning: no 2-D parameters found - skipping LoRA base-weight export")
+        print("  Warning: no LoRA base weights found - skipping LoRA base-weight export")
         return
 
     save_file(weights, output_path)

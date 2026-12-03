@@ -152,6 +152,11 @@
   change nothing. Wheels for Python 3.10 / 3.11 are unchecked.
   Same for the Model card note naming a registered model whose folder is missing: never
   looked at in the app.
+  Same for the LoRA matching fixes (`lora_te1_` keys, UNet keys in the original block
+  naming, each key matched only against its own component): covered by the domain tests,
+  never run on a model. `JesscaTG_Style_IL` on juggernautXL should log UNet and text
+  encoder patches instead of 0. The `proj_in` / `proj_out` base weights of SD 1.5 need a
+  re-import of the model; then `goblin_v0.1a` should patch all 192 UNet layers.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
@@ -162,8 +167,10 @@
     controls do.
   - At the restored window size the Seed field is partly hidden behind Generate (see
     "Responsive layout for small windows").
-  - Partly applied LoRAs: `goblin_v0.1a` on anything-v5 misses 104 `proj_in` / `proj_out`
-    base weights; `JesscaTG_Style_IL` on juggernautXL patches 0 text-encoder weights.
+  - LoRAs, what is left: 6 of the 72 text-encoder layers of `goblin_v0.1a` are unmatched
+    on anything-v5 (guess: the export drops the last encoder layer; not checked). LoRAs
+    with 3x3 convolution layers (LoCon) are not supported: their base weights are not
+    exported and the resnet block names are not translated.
   - The import dialog reported "0:06 elapsed" after a 9-minute import. No cause found in the
     code (9:06 would be correct); ask for a screenshot next pass.
   - The app once took more than 3 s to exit after a long GUI session.

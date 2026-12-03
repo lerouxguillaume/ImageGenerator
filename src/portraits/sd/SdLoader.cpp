@@ -339,12 +339,13 @@ namespace sd {
             auto makeLoraSession = [&](const char*            label,
                                        const OnnxModelBundle& bundle,
                                        LoraInjector&          injector,
+                                       LoraComponent          component,
                                        Ort::SessionOptions&   baseOpts) -> Ort::Session {
                 Logger::info("  Preparing " + std::string(label) + " with LoRA...");
 
                 Ort::SessionOptions cloned   = baseOpts.Clone();
                 LoraOverrides       overrides =
-                    injector.applyLoras(cloned, weightsPath(bundle), loras);
+                    injector.applyLoras(cloned, weightsPath(bundle), loras, component);
 
                 if (overrides.empty()) {
                     Logger::info("  No LoRA matches for " + std::string(label)
@@ -365,13 +366,15 @@ namespace sd {
             teInjector.loadModelMetadata(teBundle.onnxPath.string());    // idempotent
             unetInjector.loadModelMetadata(unetBundle.onnxPath.string()); // idempotent
 
-            ctx.text_encoder = makeLoraSession("text_encoder", teBundle,   teInjector,   auxOpts);
-            ctx.unet         = makeLoraSession("unet",         unetBundle, unetInjector, unetOpts);
+            ctx.text_encoder = makeLoraSession("text_encoder", teBundle, teInjector,
+                                               LoraComponent::TextEncoder, auxOpts);
+            ctx.unet         = makeLoraSession("unet", unetBundle, unetInjector,
+                                               LoraComponent::Unet, unetOpts);
 #ifndef USE_CUDA
             try {
                 // cpu_unet reuses unetInjector — second call is a cache hit.
                 ctx.cpu_unet = makeLoraSession("cpu_unet", unetBundle, unetInjector,
-                                               ctx.cpu_session_opts);
+                                               LoraComponent::Unet, ctx.cpu_session_opts);
                 ctx.cpuFallbackAvailable = true;
             } catch (const std::exception& e) {
                 Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ")
@@ -390,8 +393,8 @@ namespace sd {
                 auto te2Bundle = resolveBundle(mdir / "text_encoder_2.onnx");
                 LoraInjector& te2Injector = s_injectors[te2Bundle.onnxPath.string()];
                 te2Injector.loadModelMetadata(te2Bundle.onnxPath.string());
-                ctx.text_encoder_2 = makeLoraSession("text_encoder_2", te2Bundle,
-                                                      te2Injector, auxOpts);
+                ctx.text_encoder_2 = makeLoraSession("text_encoder_2", te2Bundle, te2Injector,
+                                                      LoraComponent::TextEncoder2, auxOpts);
             }
         }
 

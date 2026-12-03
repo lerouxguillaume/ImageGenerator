@@ -1482,18 +1482,62 @@ static void testLoraMatching() {
     lora["lora_te2_text_model_encoder_layers_0_mlp_fc1.lora_up.weight"]   = {{8, 4}, std::vector<float>(32)};
     lora["lora_unet_orphan.alpha"]      = {{}, {}};          // empty alpha tensor: ignored value
     lora["some_other_format.weight"]    = {{1}, {1.0f}};     // unknown prefix: skipped
+    // SDXL kohya naming of the first text encoder, and a UNet layer in the
+    // original (LDM) block naming.
+    lora["lora_te1_text_model_encoder_layers_3_mlp_fc2.lora_down.weight"] = {{4, 8}, std::vector<float>(32)};
+    lora["lora_unet_input_blocks_4_1_transformer_blocks_0_attn1_to_q.lora_up.weight"] = {{8, 4}, std::vector<float>(32)};
     const sd::ParsedLora parsed = sd::parseLoraLayers(lora);
-    CHECK(parsed.layers.count("some_other_format.weight") == 0);
-    const auto q = parsed.layers.find("down_blocks_0_attn1_to_q");
-    CHECK(q != parsed.layers.end());
-    if (q != parsed.layers.end())
+    CHECK(parsed.unet.count("some_other_format.weight") == 0);
+    const auto q = parsed.unet.find("down_blocks_0_attn1_to_q");
+    CHECK(q != parsed.unet.end());
+    if (q != parsed.unet.end())
         CHECK(q->second.down && q->second.up && q->second.alpha == 2.0f
               && q->second.down->shape == (std::vector<int64_t>{4, 320}));
-    // te and te2 strip to the same base name: they are told apart by which
-    // model's index they are matched against, not by the key.
-    const auto fc1 = parsed.layers.find("text_model_encoder_layers_0_mlp_fc1");
-    CHECK(fc1 != parsed.layers.end());
-    if (fc1 != parsed.layers.end()) CHECK(fc1->second.down && fc1->second.up);
+    // te and te2 strip to the same base name, so each component keeps its own
+    // layers: a text encoder is never offered the other encoder's keys (nor the
+    // UNet's), and those keys are not counted as misses for it.
+    const std::string fc1 = "text_model_encoder_layers_0_mlp_fc1";
+    CHECK(parsed.textEncoder.count(fc1) == 1 && parsed.textEncoder2.count(fc1) == 1);
+    if (parsed.textEncoder.count(fc1) && parsed.textEncoder2.count(fc1)) {
+        CHECK(parsed.textEncoder.at(fc1).down && !parsed.textEncoder.at(fc1).up);
+        CHECK(parsed.textEncoder2.at(fc1).up && !parsed.textEncoder2.at(fc1).down);
+    }
+    CHECK(parsed.unet.count(fc1) == 0);
+    // lora_te1_ is the first text encoder (it used to be dropped).
+    CHECK(parsed.textEncoder.count("text_model_encoder_layers_3_mlp_fc2") == 1);
+    CHECK(parsed.textEncoder.size() == 2 && parsed.textEncoder2.size() == 1);
+    CHECK(&parsed.layersFor(sd::LoraComponent::TextEncoder)  == &parsed.textEncoder);
+    CHECK(&parsed.layersFor(sd::LoraComponent::TextEncoder2) == &parsed.textEncoder2);
+    CHECK(&parsed.layersFor(sd::LoraComponent::Unet)         == &parsed.unet);
+    // The LDM-named UNet layer is stored under its diffusers name.
+    CHECK(parsed.unet.count("down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q") == 1);
+    CHECK(parsed.unet.count("orphan") == 0);          // an empty alpha creates no layer
+
+    // LDM / SGM block names -> diffusers block names (attention blocks only).
+    const auto ldm = [](const char* s) { return sd::ldmUnetKeyToDiffusers(s); };
+    CHECK(ldm("input_blocks_1_1_proj_in") == "down_blocks_0_attentions_0_proj_in");
+    CHECK(ldm("input_blocks_2_1_transformer_blocks_0_attn2_to_k")
+          == "down_blocks_0_attentions_1_transformer_blocks_0_attn2_to_k");
+    CHECK(ldm("input_blocks_5_1_transformer_blocks_1_ff_net_0_proj")
+          == "down_blocks_1_attentions_1_transformer_blocks_1_ff_net_0_proj");
+    CHECK(ldm("input_blocks_8_1_transformer_blocks_9_attn1_to_out_0")
+          == "down_blocks_2_attentions_1_transformer_blocks_9_attn1_to_out_0");
+    CHECK(ldm("middle_block_1_transformer_blocks_0_ff_net_2")
+          == "mid_block_attentions_0_transformer_blocks_0_ff_net_2");
+    CHECK(ldm("output_blocks_0_1_proj_out") == "up_blocks_0_attentions_0_proj_out");
+    CHECK(ldm("output_blocks_5_1_transformer_blocks_1_attn1_to_v")
+          == "up_blocks_1_attentions_2_transformer_blocks_1_attn1_to_v");
+    CHECK(ldm("output_blocks_11_1_transformer_blocks_0_attn1_to_q")
+          == "up_blocks_3_attentions_2_transformer_blocks_0_attn1_to_q");
+    // Left alone: diffusers names, resnets / samplers (sub-module 0 or 2), the
+    // downsampler slot, and anything malformed.
+    for (const char* same : {"down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q",
+                             "input_blocks_4_0_in_layers_2", "input_blocks_3_0_op",
+                             "input_blocks_3_1_proj_in", "input_blocks_0_1_proj_in",
+                             "output_blocks_2_2_conv", "output_blocks_2_1_conv",
+                             "middle_block_0_in_layers_2", "middle_block_1_norm",
+                             "input_blocks_x_1_proj_in", "input_blocks_4_1", "input_blocks_", ""})
+        CHECK(ldm(same) == same);
 
     // ONNX initializer names (already normalised: '.' and '/' → '_').
     sd::OnnxExternalIndex index;
