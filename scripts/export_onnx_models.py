@@ -8,7 +8,7 @@ Outputs (under models/<MODEL_NAME>/):
     text_encoder.onnx   — CLIP-L with clip-skip-2, fp32
     unet.onnx           — UNet, fp16, dynamic H/W
     vae_decoder.onnx    — VAE decoder, fp32, dynamic H/W
-    vae_encoder.onnx    — VAE encoder, fp16, dynamic H/W (SD15) / static (SDXL)
+    vae_encoder.onnx    — VAE encoder, fp32, dynamic H/W
 """
 import argparse
 import gc
@@ -167,8 +167,7 @@ def export_sd15(model_file: str, output_dir: str, *,
     # and hassaku, seeds 2/6/7 and both hires modes; a retry never helps). This
     # is the failure A1111 works around with --no-half-vae. The runtime detects
     # the decoder dtype from the graph input (ctx.vaeExpectsFp32), so no C++
-    # change is involved. The encoder below stays fp16 (image→latent is the
-    # contracting, numerically stable direction).
+    # change is involved. The encoder below is fp32 as well, for its own reason.
     # The decoder exports with dynamic H/W axes, so the traced spatial size does
     # not change the output graph; trace at a tiny 8x8 latent to keep the legacy
     # tracer's eager forward cheap.
@@ -196,16 +195,26 @@ def export_sd15(model_file: str, output_dir: str, *,
     )
     del dummy_latent_vae
     gc.collect()
-    pipe.vae.to(torch.float16)   # the encoder stays fp16
 
     # 4. VAE encoder ──────────────────────────────────────────────────────────
+    # Exported in fp32 too (the VAE is left as the decoder export set it). It
+    # used to be fp16, on the idea that image→latent is the numerically stable
+    # direction. Dec 2026 QA says otherwise: pixel-mode hires re-encodes the
+    # upscaled 1024x1024 image, and the fp16 encoder returned a latent spanning
+    # -20.6 .. 14.5 for a base latent of -4.6 .. 5.8; pass 2 turned it into a
+    # blocky mosaic, while latent mode (same UNet pass, no re-encode) did not.
+    # The graph has no size baked in, so half precision is what is left: each
+    # GroupNorm group is about 4 million values at 1024. NOT YET CONFIRMED on a
+    # GPU: if a re-imported model still logs an "Encoded latent" range like the
+    # one above, this was not the cause.
+    # The runtime reads the encoder dtype from the graph input
+    # (ctx.vaeEncoderExpectsFp32), so no C++ change is involved.
     # When the encoder has dynamic H/W axes (SD15 pixel-mode hires), trace it at a
-    # tiny image so the eager fp16 CPU conv forward stays cheap — the dynamic graph
-    # is trace-size-independent (mirrors the 8x8 decoder trace). A static encoder
-    # must be traced at its real 512x512 input.
+    # tiny image — the dynamic graph is trace-size-independent (mirrors the 8x8
+    # decoder trace). A static encoder must be traced at its real 512x512 input.
     enc_dynamic_axes = policy.vae_encoder_dynamic_axes()
     enc_dummy_hw = 64 if enc_dynamic_axes else 512
-    dummy_image = torch.randn(1, 3, enc_dummy_hw, enc_dummy_hw, dtype=torch.float16)
+    dummy_image = torch.randn(1, 3, enc_dummy_hw, enc_dummy_hw, dtype=torch.float32)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -215,7 +224,7 @@ def export_sd15(model_file: str, output_dir: str, *,
                 vae=pipe.vae,
                 dummy_image=dummy_image,
                 dynamic_axes=enc_dynamic_axes,
-                fix_resize_fp16=policy.should_fix_resize_fp16("vae_encoder"),
+                fix_resize_fp16=False,             # fp32 graph: no fp16 fixes
                 skip_if_complete=resume,
                 validate=validate,
                 release_after=(pipe.vae, pipe),
