@@ -34,6 +34,14 @@
   Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
   model's `model.json` with no `verification` / `capabilities` blocks.
 
+- Enhance right after an SDXL generation takes 11-32 s instead of about 1 s.
+  (QA pass 5, D2/D4) The image model stays cached, so the LLM reloads next to it and
+  shared GPU memory climbs to about 10.5 GB. From the second Enhance -> Generate cycle the
+  SDXL step time also settles about 15 % higher (372 -> 425 ms); the guess that part of
+  SDXL stays in shared memory afterwards is unconfirmed. Undecided: evict the image model
+  when the LLM reloads (fast Enhance, but the next Generate pays the ~19 s SDXL reload) or
+  leave it.
+
 - Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
   (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
   background (latent mode is very blurred instead). Not the same-seed img2img defect fixed by
@@ -64,6 +72,24 @@
   the checkpoint's baked-in VAE; not investigated. Still there in QA pass 4 (clean images
   never reach full white, max luma 214-249).
 
+- Enhancing an already-enhanced prompt appends to it.
+  (QA pass 5) The merge is by design, but the joins read `...forest glade., huddled...`
+  (a `.,` sequence) and phrases repeat. After four cycles the positive prompt was about 900
+  characters, past CLIP's 77 tokens, so the images stopped changing. Look at `PromptMerge`
+  and at what the LLM is given as the current prompt.
+
+- The `-> ...` preview line under the Negative field shows the Positive text.
+  (QA pass 5) Seen as `-> the quick brown fox...` under a Negative of `blurry lowres...`.
+  Not investigated.
+
+- The selected model is not kept across restarts.
+  (QA pass 5) The Generate screen always comes back on the first model of the list.
+
+- SDXL VAE decode spills 5.5 GB into shared GPU memory at 1024.
+  (QA pass 5, D1) With the LLM already unloaded: 162 MB before, 5,541 MB during the 7.6 s
+  decode, dedicated peak 11,958 of 12,282 MiB. Step time is not affected. No baseline from
+  earlier passes. Related: the VRAM-aware SDXL hires item.
+
 - Import package versions are not pinned.
   (QA pass 4, F3) `requirements_import.txt` only sets lower bounds, so a venv rebuild pulled
   torch 2.15 / onnx 1.23 / onnxruntime 1.32 where the previous environment had 2.11 / 1.21 /
@@ -74,7 +100,8 @@
   (QA pass 4, E0) `import_model.py` asks huggingface.co for the SD 1.5 config even when it is
   in the local cache, and fails with `CERTIFICATE_VERIFY_FAILED` behind an HTTPS-intercepting
   antivirus (Avast). `HF_HUB_OFFLINE=1` works around it. Try the local cache first, or fall
-  back to it when the request fails.
+  back to it when the request fails. Since QA pass 5 the failure at least says so in one
+  short line that names `HF_HUB_OFFLINE=1`.
 
 - A full checkpoint that also carries LoRA keys is refused as a LoRA.
   (QA pass 4, E3) `perfectdeliberate_v5SD15` has 216 `lora_te_*` keys next to the full model
@@ -129,6 +156,13 @@
 - Wheel direction over the settings rail looked inverted to the QA tool.
   (QA Dec 2026) The code uses the same sign as the gallery, so this is probably the tool; check
   by hand.
+
+- Not verified yet: no time-left estimate on a resumed export.
+  (QA pass 5, E4) The test ran on a folder that still had `model.json` from a finished
+  import, so the importer did a full re-import (no `--resume`) and the estimate shown was
+  correct. Needs a folder with a fingerprint and no `model.json`, or a check by hand. The
+  fixes made after pass 5 (Generate stops a running Enhance; wrapped failure reason and log
+  path; the certificate message) are not verified on Windows either.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty
