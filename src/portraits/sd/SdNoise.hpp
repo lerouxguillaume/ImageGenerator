@@ -51,6 +51,24 @@ private:
     bool            hasSpare_ = false;
 };
 
+// A seed for a run the user gave none for, built from two 32-bit entropy draws.
+//
+// 62 bits, never negative: a negative seed means "draw one" to the pipeline,
+// and the pipeline adds the batch index and fixed stream offsets (hires,
+// img2img) to the seed, so the top of the int64 range is left free for those
+// sums. A single 32-bit draw, as before, never gave a seed above 2^32.
+inline int64_t seedFromEntropy(uint32_t hi, uint32_t lo) {
+    const uint64_t bits = (static_cast<uint64_t>(hi) << 32) | lo;
+    return static_cast<int64_t>(bits >> 2);
+}
+
+inline int64_t randomSeed() {
+    std::random_device rd;
+    const uint32_t hi = rd();
+    const uint32_t lo = rd();
+    return seedFromEntropy(hi, lo);
+}
+
 // The pipeline's noise source (seedRng() / randNormal() in SdUtils.hpp).
 // Generation is serialised on one thread at a time, like rand() before it.
 inline NoiseRng& pipelineNoise() {

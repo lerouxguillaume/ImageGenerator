@@ -572,13 +572,13 @@ void runPipeline(const std::string& prompt,
             if (currentImage) currentImage->store(i + 1);
             if (progressStep) progressStep->store(0);
             // Resolve the seed concretely per image (seed+i for a fixed seed;
-            // a fresh random_device draw when unset) so the hires pass can derive
+            // a fresh randomSeed() draw when unset) so the hires pass can derive
             // its own disjoint stream and random runs stay reproducible from the
             // logged seed. Base output is unchanged: seedRng() applied the same
             // value before, just resolved inside instead of here.
             const int64_t imgSeed = (params.seed >= 0)
                                         ? params.seed + i
-                                        : static_cast<int64_t>(std::random_device{}());
+                                        : randomSeed();
 
             // Per-image refinement list. The hires pass owns its noise stream and
             // resolution (see the seed + ScopedLatentResolution contracts inside).

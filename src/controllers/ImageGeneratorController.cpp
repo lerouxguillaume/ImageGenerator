@@ -3,6 +3,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../managers/Logger.hpp"
+#include "../portraits/sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -381,7 +382,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
         catch (const std::exception&) { resolvedSeed = -1; }
     }
     if (resolvedSeed < 0) {
-        resolvedSeed = static_cast<int64_t>(std::random_device{}());
+        resolvedSeed = sd::randomSeed();
         sp.seedInput       = std::to_string(resolvedSeed);
         sp.seedInputCursor = static_cast<int>(sp.seedInput.size());
     }

@@ -223,6 +223,14 @@ static void testNoise() {
     // The seed is used in full: s and s + 2^32 were the same image with srand().
     CHECK(near(draw(3 + (1ULL << 32), 4), {-1.2667106, -0.4178660, -1.1784006, 3.7746582}));
     CHECK(near(draw(3 + 0x9E3779B9ULL, 4), {-0.6440650, 2.4051967, -1.7402474, 0.0981098}));
+    // A drawn seed uses both entropy words, is never negative, and leaves room
+    // for the offsets the pipeline adds to it (QA pass 6: unseeded runs never
+    // got a seed above 2^32).
+    CHECK(sd::seedFromEntropy(0, 0) == 0);
+    CHECK(sd::seedFromEntropy(1, 0) == (int64_t{1} << 30));
+    CHECK(sd::seedFromEntropy(0, 4) == 1);
+    CHECK(sd::seedFromEntropy(0xFFFFFFFFu, 0xFFFFFFFFu) == (int64_t{1} << 62) - 1);
+    CHECK(sd::seedFromEntropy(0xFFFFFFFFu, 0xFFFFFFFFu) + 0x9E3779B9LL + 1000 > 0);
     // Same seed, same sequence; seed() restarts it, also in the middle of a pair.
     {
         sd::NoiseRng rng(42);
