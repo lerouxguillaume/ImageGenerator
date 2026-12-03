@@ -252,6 +252,9 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
 
     std::filesystem::create_directories(venvDir_.parent_path());
     std::ofstream logFile(logPath_, std::ios::app);
+    // Written through line by line: setup takes minutes (pip), and a buffered
+    // file stayed empty until the end, so it could not be followed meanwhile.
+    logFile << std::unitbuf;
 
     auto log = [&](const std::string& msg) {
         if (logFn)   logFn(msg);

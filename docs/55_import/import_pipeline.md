@@ -82,6 +82,7 @@ Full command output (including the exact Python path used and all pip output) is
 | Linux | `<executableDir>/python_env_setup.log` |
 
 Check this file first when setup fails — the modal only shows the last 8 lines.
+The file is flushed after every line, so it can be followed while setup runs.
 
 ---
 

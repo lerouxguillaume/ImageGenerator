@@ -152,11 +152,11 @@
   Same for the LoRA injectors releasing their weights after a load: compiled, never run.
   Check the `base weights and merged tensors released` log lines and that RAM drops back
   after an SDXL load with a LoRA (about 12 GB used to stay).
+  Same for `python_env_setup.log` being written line by line: open it while a setup runs.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
     comparisons still work.
-  - `python_env_setup.log` is only written when setup ends, so it cannot be followed live.
   - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
   - At the restored window size the Seed field is partly hidden behind Generate (see
     "Responsive layout for small windows").
