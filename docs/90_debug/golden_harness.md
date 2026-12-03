@@ -53,6 +53,31 @@ delegates to `compare.py` for a documented per-pixel tolerance.
 
 ---
 
+# Where the committed goldens come from
+
+`goldens/hashes.txt` was captured on 2026-12-03 from the Linux CUDA build under WSL2
+(RTX 4070, ONNX Runtime 1.24.4, CUDA 12.9, cuDNN 9) with the SD 1.5 model
+`perfectdeliberate_v5SD15`. On that setup `determinism` passes, so the compare mode is
+`exact`. The hashes only mean something for that model: pass it with `--model`.
+
+```bash
+cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4
+cmake --build build-cuda
+scripts/golden/golden_harness.sh verify \
+    --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15
+```
+
+Whether the Windows CUDA build produces the same bytes has not been checked. Until one
+`verify` has run there, a hash mismatch on Windows says nothing about the code.
+
+The harness relies on the exit code of the headless run. `main()` releases the cached
+model before returning (`releaseModelBeforeExit` in `src/main.cpp`): left to static
+destruction, the sessions are freed after the CUDA runtime has shut down, ONNX Runtime
+throws `CUDA failure 4: driver shutting down`, and a successful run exits with code 1.
+
+---
+
 # Headless flags
 
 The combos are expressed as flags on the binary (`--headless-generate --prompt

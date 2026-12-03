@@ -134,8 +134,10 @@
   from scratch, and wheels for Python 3.10 / 3.11 are unchecked.
   The wrapped failure reason and log path of the import dialog, and the short certificate
   message: pass 6 produced no failure long enough to wrap and no certificate error.
-  The goldens: every seed gives a new image since the new noise generator, so they must
-  be re-captured on the GPU box before they are compared again.
+  The goldens were re-captured on 2026-12-03 from the Linux CUDA build under WSL2
+  (`perfectdeliberate_v5SD15`, see `docs/90_debug/golden_harness.md`). Not checked: whether
+  the Windows build gives the same bytes, and the GUI exit path of the model release
+  added to `main()` (only the headless path was run).
   Enhance accepting an answer with extra JSON keys, and cutting a `negative_prompt:`
   label out of the prompt string: covered by the domain tests, not seen with the real
   LLM (QA pass 8 did not get such an answer again after the first fix).

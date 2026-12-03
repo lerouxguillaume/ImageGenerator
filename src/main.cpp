@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "headless/GoldenRun.hpp"
 #include "managers/Logger.hpp"
+#include "portraits/PortraitGeneratorAi.hpp"
 
 #include <csignal>
 #include <exception>
@@ -64,6 +65,17 @@ void onTerminate() {
     std::_Exit(1);
 }
 
+// The model cache is static. Left to static destruction, its sessions are freed
+// after the CUDA runtime has shut down, which throws ("driver shutting down")
+// and turns a successful run into exit code 1. Free it while CUDA is alive.
+void releaseModelBeforeExit() {
+    try {
+        PortraitGeneratorAi::releaseLoadedModel();
+    } catch (const std::exception& e) {
+        Logger::error("Releasing the model at exit failed: " + std::string(e.what()));
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -78,8 +90,10 @@ int main(int argc, char** argv) {
     // Golden-run harness: if invoked with --headless-generate, run one scripted
     // generation and exit without opening the GUI. Returns std::nullopt in the
     // normal case so the app runs as usual.
-    if (auto code = headless::maybeRunHeadless(argc, argv))
+    if (auto code = headless::maybeRunHeadless(argc, argv)) {
+        releaseModelBeforeExit();
         return *code;
+    }
 
     try {
         App app;
@@ -95,5 +109,6 @@ int main(int argc, char** argv) {
         Logger::error("[UNKNOWN ERROR] Unhandled exception occurred");
     }
 
+    releaseModelBeforeExit();
     return 0;
 }
