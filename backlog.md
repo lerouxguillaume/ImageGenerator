@@ -136,10 +136,13 @@
   message: pass 6 produced no failure long enough to wrap and no certificate error.
   The goldens were re-captured on 2026-12-03 from the Linux CUDA build under WSL2
   (`perfectdeliberate_v5SD15` and `juggernautXL_ragnarokBy`, each with a LoRA combo, see
-  `docs/90_debug/golden_harness.md`). `golden_harness.sh hires-repro` fails on the SDXL
-  model there: a headless run with `--hires --hires-scale 1.5 --hires-strength 0.5` exits
-  with code 1. The error text was not kept (the harness deletes its work folder), so the
-  cause is unknown; `cancel-restore`, which cancels inside the same hires pass, passes. Not checked: whether
+  `docs/90_debug/golden_harness.md`). `golden_harness.sh hires-repro` cannot pass on the SDXL
+  model with 12 GB: the hires pass at scale 1.5 (1536x1536, pixel mode) runs out of GPU
+  memory in the VAE encoder (`/encoder/mid_block/attentions.0/Softmax`, a 2.7 GB buffer).
+  `cancel-restore` passes there only because its first pass ends on that same error; it
+  does not test a cancel on SDXL. The harness has no SDXL hires coverage until its hires
+  combos use a size that fits (a lower scale, or latent mode).
+  Not checked: whether
   the Windows build gives the same bytes, and the GUI exit path of the model release
   added to `main()` (only the headless path was run).
   Enhance accepting an answer with extra JSON keys, and cutting a `negative_prompt:`

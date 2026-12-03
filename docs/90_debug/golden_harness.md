@@ -73,8 +73,10 @@ passes for both models, so the compare mode is `exact`.
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
 `hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model
-`cancel-restore` passes and `hires-repro` fails (a hires run at scale 1.5 exits with code
-1; cause not looked at, see `backlog.md`).
+`hires-repro` cannot run on a 12 GB card: its hires pass at scale 1.5 (1536x1536, pixel
+mode) runs out of GPU memory in the VAE encoder. For the same reason `cancel-restore`
+passes there without testing a cancel: its first pass ends on that error before the
+cancel point, and the native follow-up then matches `c1`.
 Most of the SDXL time is the LoRA combo: merging the LoRA into the UNet on the CPU takes
 about three minutes.
 
@@ -94,6 +96,9 @@ The harness relies on the exit code of the headless run. `main()` releases the c
 model before returning (`releaseModelBeforeExit` in `src/main.cpp`): left to static
 destruction, the sessions are freed after the CUDA runtime has shut down, ONNX Runtime
 throws `CUDA failure 4: driver shutting down`, and a successful run exits with code 1.
+
+When a run fails, the harness prints the last `ERROR` lines and the path of a kept copy
+of its log (`golden_harness_failed_*.log` in the temp directory).
 
 ---
 

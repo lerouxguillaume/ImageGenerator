@@ -77,8 +77,15 @@ echo "bin   : $BIN"
 run_combo() {
     local name="$1"; shift
     echo "  [$name] $*"
-    "$BIN" --headless-generate --model "$MODEL" --out "$WORK/$name.png" "$@" \
-        >>"$WORK/harness.log" 2>&1
+    if ! "$BIN" --headless-generate --model "$MODEL" --out "$WORK/$name.png" "$@" \
+            >>"$WORK/harness.log" 2>&1; then
+        # Most modes delete $WORK on exit: keep the log, or the reason is lost.
+        local kept; kept="$(mktemp "${TMPDIR:-/tmp}/golden_harness_failed_XXXXXX.log")"
+        cp "$WORK/harness.log" "$kept"
+        echo "  [$name] FAILED — log kept at $kept" >&2
+        grep -a "ERROR" "$kept" | tail -n 3 | cut -c1-400 >&2 || true
+        return 1
+    fi
 }
 
 run_all() {
