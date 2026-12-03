@@ -74,6 +74,26 @@
   and keeps it until its next import; the fp16 version is in
   `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
 
+- Images do not look like the PyTorch reference: brownish and painting-like on every model.
+  (2026-12-03) `a photo of a cat`, empty negative, 20 steps, guidance 8, DPM++ 2M Karras,
+  clip-skip 2. diffusers in fp32 gives bright, sharp snapshot photos from
+  `perfectdeliberate_v5SD15` and from `anything-v5`; the app gives a brown studio portrait
+  that looks like an old painting on the first and a sepia, soft cat on the second. The
+  noise differs between the two, so this compares the look, not pixels. Images and the
+  script: `~/sd_models/reference_2026-12-03/` on the dev box. Seen on SD 1.5 only; SDXL
+  not compared. This is what QA called the SD 1.5 haze; the fp32-trace export above does
+  not change it.
+  Suspect, from reading the code, not tested: `SdTextEncoder.cpp` gives the text encoder
+  an attention mask that is 1 up to the first end-of-text token and 0 on the padding
+  (since `8f7073a`, May 2026). Stable Diffusion is run without a padding mask everywhere
+  else (diffusers, A1111): the 70-odd padding positions then carry part of the
+  conditioning, and with the mask their embeddings are different, for the prompt and
+  even more for the empty negative (2 positions out of 77 left). The SDXL path builds the
+  same mask. The sampler loop, the schedule and the CFG blend were read against
+  k-diffusion and look right; the timestep is rounded to an integer, a small difference.
+  Test first, cheap: give diffusers the same mask and see whether its images turn brown.
+  A fix (mask of ones) changes every image: goldens to re-capture, SDXL to check.
+
 ## Medium Priority
 
 - NaN batch-skip is only proven for UNet failures.
