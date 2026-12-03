@@ -52,9 +52,17 @@
   both seeds (seed 1 was a window with no cat), still sepia and soft, not compared side
   by side with its old export; `perfectdeliberate_v5SD15` is as good as before (same
   images apart from fine detail) and its goldens were re-captured from the new export.
-  Still to do: `hassakuSD15_v13`; anything-v5 with hires x2; an import on Windows (new
-  pinned package `onnxconverter-common`, about 9 GB of RAM at the peak); re-import the
-  SD 1.5 models on the share. The SDXL UNet is still traced in fp16.
+  `hassakuSD15_v13` re-imported: seed 3 is the image QA pass 7 had (fine, painterly),
+  hires x2 runs clean; seed 1 is a sepia, soft picture of several cats (no earlier image
+  of that seed to compare). anything-v5 hires x2, pixel mode: seed 3 is a whole, soft cat
+  where the old export gave a mosaic (`qa-report-6/img/d1_pixel.png`); seed 1 likewise
+  whole and soft. Runs here used 20 steps and guidance 8, QA used 25 and 7.
+  So the half-precision trace explains the formless and NaN exports and the x2 mosaic,
+  not the sepia softness of the anime checkpoints on this prompt: that is still there
+  and may be the checkpoints themselves (no PyTorch reference image was made).
+  Still to do: an import on Windows (new pinned package `onnxconverter-common`, about
+  9 GB of RAM at the peak); re-import the SD 1.5 models on the share. The SDXL UNet is
+  still traced in fp16.
   `dreamshaper_8` on the share is the fp32 debug export (LoRA untested on it); the fp16
   one is in `qa-report-8/before/dreamshaper_8/`.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the
