@@ -66,7 +66,10 @@ result without merging it and without an error in the bar.
 const LLMResponse result = enhancementFuture_.get();
 if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
                                              sp.positiveArea.getText(),
-                                             sp.negativeArea.getText(), result)) {
+                                             sp.negativeArea.getText(), result,
+                                             enhanceLastRewrite_, enhanceModelNegatives_)) {
+    enhanceLastRewrite_    = result.prompt;
+    enhanceModelNegatives_ = texts->modelNegatives;
     sp.positiveArea.replaceTextUndoable(texts->positive);
     sp.negativeArea.replaceTextUndoable(texts->negative);
 } else {
@@ -85,6 +88,13 @@ if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
   answer that the new one dropped is gone (Ctrl+Z restores the field).
 - **Negative:** the model never sees the current negative, so its answer is merged into
   the field as it is when the result arrives; an empty answer leaves it unchanged.
+  The negatives that answers added are remembered (`enhanceModelNegatives_`, returned as
+  `PromptTexts::modelNegatives`). When Enhance runs on a new prompt (the launch text no
+  longer holds the subject of the previous answer, `PromptMerge::continuesRewrite`), they
+  are removed from the field before the new answer's are merged: they described another
+  picture (QA pass 9). Negatives typed by hand stay, including one the model also named;
+  the same prompt enhanced again keeps adding up. A new prompt whose answer has no
+  negative therefore leaves only the hand-typed ones.
 - On failure both fields are left untouched and `LlmBar::lastError` shows the
   reason left of the Enhance button until the next attempt.
 

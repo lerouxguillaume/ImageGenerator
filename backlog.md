@@ -161,16 +161,9 @@
 
 - Four side findings of QA pass 9: decided 2026-12-03, not implemented.
   (`shared_vm/qa-report-9/report.md`, "Unexpected" 3 to 6.) Nothing below is written yet.
-  - Enhance keeps old negatives on a new prompt. The model's negative is merged into the
-    field, never replacing it (`PromptMerge::mergeRewrite`), so negatives of earlier,
-    unrelated prompts stay. Decided: when the positive is a new prompt (the launch text
-    no longer holds the previous rewrite's subject), the negatives added by earlier
-    Enhances are removed before the new answer's are merged; hand-typed ones stay; the
-    same prompt enhanced again still adds up. Needs the list of model-added negatives
-    since the last new prompt: passed to and returned by `llm::applyEnhancement`, kept
-    by the controller next to `enhanceLastRewrite_`. Accepted: a new prompt whose answer
-    has no negative leaves only the hand-typed ones (possibly none); a typed negative
-    identical to one of the model's goes with them.
+  - Done, domain tests only: on a new prompt, Enhance removes the negatives that
+    earlier answers added before merging the new ones; hand-typed ones stay
+    (docs/60_llm/prompt_transform.md).
   - The model's negative sometimes describes the subject ("a poorly made bowl of ramen,
     with a sad, congealed mess of noodles"), which puts the subject in the negative.
     Decided, both: (1) system prompt (`OrtLlmEnhancer.cpp`, NEGATIVE PROMPT RULES): short

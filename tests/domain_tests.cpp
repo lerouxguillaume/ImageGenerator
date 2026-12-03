@@ -749,6 +749,47 @@ static void testEnhancementApply() {
                                               LLMResponse{"A dragon with crimson scales.", "", true, {}}, a1);
         CHECK(t8 && t8->positive == "A dragon with crimson scales.");
     }
+
+    // Negatives the model added go when the prompt is a new one; typed ones stay
+    // (QA pass 9: negatives of earlier, unrelated prompts piled up).
+    {
+        const std::string k1 = "A knight in silver armor, castle at dusk.";
+        const auto e1 = llm::applyEnhancement("a knight", "a knight", "blurry",
+                                              LLMResponse{k1, "blurry, rusty armor, extra limbs", true, {}});
+        CHECK(e1 && e1->negative == "blurry, rusty armor, extra limbs");
+        // "blurry" was typed: not the model's, although the model named it too.
+        CHECK(e1 && (e1->modelNegatives == std::vector<std::string>{"rusty armor", "extra limbs"}));
+        if (!e1) return;
+
+        // The same prompt enhanced again: the negatives add up.
+        const std::string k2 = "A knight in silver armor, castle at dusk, golden light.";
+        const auto e2 = llm::applyEnhancement(k1, k1, e1->negative,
+                                              LLMResponse{k2, "Watermark, extra limbs", true, {}},
+                                              k1, e1->modelNegatives);
+        CHECK(e2 && e2->negative == "blurry, rusty armor, extra limbs, Watermark");
+        CHECK(e2 && (e2->modelNegatives
+                     == std::vector<std::string>{"rusty armor", "extra limbs", "watermark"}));
+        if (!e2) return;
+
+        // A new prompt, and a negative typed by hand since: the model's old
+        // negatives go, the typed ones stay, the new answer's are added.
+        const std::string typedNeg = e2->negative + ", text";
+        const auto e3 = llm::applyEnhancement("a bowl of ramen", "a bowl of ramen", typedNeg,
+                                              LLMResponse{"A steaming bowl of ramen.", "overcooked", true, {}},
+                                              k2, e2->modelNegatives);
+        CHECK(e3 && e3->negative == "blurry, text, overcooked");
+        CHECK(e3 && (e3->modelNegatives == std::vector<std::string>{"overcooked"}));
+
+        // A new prompt whose answer has no negative leaves the typed ones only.
+        const auto e4 = llm::applyEnhancement("a bowl of ramen", "a bowl of ramen", typedNeg,
+                                              LLMResponse{"A steaming bowl of ramen.", "", true, {}},
+                                              k2, e2->modelNegatives);
+        CHECK(e4 && e4->negative == "blurry, text" && e4->modelNegatives.empty());
+
+        // A failure changes nothing, so the caller's list is not touched either.
+        CHECK(!llm::applyEnhancement("a bowl of ramen", "a bowl of ramen", typedNeg,
+                                     LLMResponse::failure("cut off"), k2, e2->modelNegatives));
+    }
 }
 
 static void testLlmAnswer() {

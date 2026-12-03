@@ -974,8 +974,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         } else if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
                                                      sp.positiveArea.getText(),
                                                      sp.negativeArea.getText(), result,
-                                                     enhanceLastRewrite_)) {
-            enhanceLastRewrite_ = result.prompt;
+                                                     enhanceLastRewrite_,
+                                                     enhanceModelNegatives_)) {
+            enhanceLastRewrite_    = result.prompt;
+            enhanceModelNegatives_ = texts->modelNegatives;
             // Undoable: Ctrl+Z in a field brings back its text from before.
             sp.positiveArea.replaceTextUndoable(texts->positive);
             sp.negativeArea.replaceTextUndoable(texts->negative);

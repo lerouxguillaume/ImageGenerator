@@ -192,6 +192,9 @@ the new one and the prompt grew on every Enhance.
   repeated. A weighted one is never lost: it is appended, or gives its weight to the
   rewrite's identical token.
 - Tokens are compared without case and without a final period.
+- `PromptMerge::continuesRewrite(launch, previousRewrite)` is that "still holds the subject"
+  test; `llm::applyEnhancement` uses it to drop the negatives of earlier answers on a new
+  prompt, before calling `mergeRewrite`.
 - Known limit: a sentence of the previous answer that the user edited in place counts as
   typed, so it is kept next to the model's new wording of it.
 - A token of the previous answer that the rewrite dropped is gone; a token the user

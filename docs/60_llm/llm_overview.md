@@ -42,7 +42,9 @@ text; what the user typed into the field while the model ran, or since the previ
 answer, is kept after it when the answer leaves it out. The negative answer is merged
 into the current negative. The launch text is kept in
 `ImageGeneratorController::enhanceLaunchPositive_`, the previous answer in
-`enhanceLastRewrite_`.
+`enhanceLastRewrite_`, the negatives added by answers since the last new prompt in
+`enhanceModelNegatives_` (removed when Enhance runs on a new prompt, see
+docs/60_llm/prompt_transform.md).
 
 ---
 

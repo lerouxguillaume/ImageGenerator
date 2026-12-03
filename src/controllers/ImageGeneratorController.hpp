@@ -85,6 +85,9 @@ private:
     // Positive answer of the last enhancement applied to the field (see
     // llm::applyEnhancement): what was typed since is kept by the next one.
     std::string enhanceLastRewrite_;
+    // Negatives the enhancer added since the last new prompt (see
+    // llm::applyEnhancement): removed when the next Enhance is on a new prompt.
+    std::vector<std::string> enhanceModelNegatives_;
     // Declared AFTER the future on purpose: members are destroyed in reverse
     // order, so this requests stop before the future's destructor blocks on the
     // worker. Closing the app mid-enhance then waits for one token, not the run.

@@ -91,6 +91,17 @@ Prompt merge(const Prompt& base, const Prompt& patch) {
     return result;
 }
 
+std::string tokenKey(const std::string& value) { return normKey(value); }
+
+bool continuesRewrite(const Prompt& launch, const Prompt* previousRewrite) {
+    if (!previousRewrite || !previousRewrite->subject) return false;
+    const std::string subjectKey = looseKey(previousRewrite->subject->value);
+    if (launch.subject && looseKey(launch.subject->value) == subjectKey) return true;
+    for (const auto& t : launch.positive)
+        if (looseKey(t.value) == subjectKey) return true;
+    return false;
+}
+
 Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite,
                     const Prompt* previousRewrite) {
     if (!rewrite.subject || normKey(rewrite.subject->value).empty())
@@ -120,8 +131,7 @@ Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& r
     // not the model's to drop. A launch text that no longer holds the previous
     // rewrite's subject is a new prompt, replaced as a whole.
     std::vector<std::string> replaced = launchKeys;
-    if (previousRewrite && previousRewrite->subject
-        && hasKey(launchKeys, looseKey(previousRewrite->subject->value))) {
+    if (continuesRewrite(launch, previousRewrite)) {
         std::vector<std::string> previousKeys{looseKey(previousRewrite->subject->value)};
         for (const auto& t : previousRewrite->positive)
             previousKeys.push_back(looseKey(t.value));

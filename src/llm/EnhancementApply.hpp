@@ -4,12 +4,16 @@
 #include "IPromptEnhancer.hpp"
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace llm {
 
 struct PromptTexts {
     std::string positive;
     std::string negative;
+    // Negatives the enhancer has added to the field since the last new prompt
+    // (comparison keys). The caller keeps it and passes it to the next call.
+    std::vector<std::string> modelNegatives;
 };
 
 // New text for the two prompt fields once `response` arrives.
@@ -25,6 +29,11 @@ struct PromptTexts {
 // kept as well when the new answer leaves it out.
 // Negative: the answer is merged into the current negative; an empty one
 // leaves it unchanged. See PromptMerge::mergeRewrite().
+// `modelNegatives` is PromptTexts::modelNegatives of the previous call. When
+// `launchPositive` is a new prompt (it no longer holds `previousRewrite`'s
+// subject), those negatives were made for another picture: they are removed
+// from the field before the answer's are merged. Negatives typed by hand stay,
+// and the same prompt enhanced again keeps adding up.
 //
 // nullopt for a failed response: the caller must leave both fields untouched
 // and report `response.error`. A failure never contributes any text.
@@ -32,6 +41,7 @@ std::optional<PromptTexts> applyEnhancement(const std::string& launchPositive,
                                             const std::string& currentPositive,
                                             const std::string& currentNegative,
                                             const LLMResponse& response,
-                                            const std::string& previousRewrite = {});
+                                            const std::string& previousRewrite = {},
+                                            const std::vector<std::string>& modelNegatives = {});
 
 } // namespace llm

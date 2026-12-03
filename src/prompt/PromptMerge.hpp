@@ -1,5 +1,6 @@
 #pragma once
 #include "Prompt.hpp"
+#include <string>
 
 namespace PromptMerge {
     // Merge patch into base. Rules:
@@ -35,4 +36,12 @@ namespace PromptMerge {
     // A rewrite with no subject changes nothing in the positive: plain merge().
     Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite,
                         const Prompt* previousRewrite = nullptr);
+
+    // True while `launch` still holds the subject of `previousRewrite`: the
+    // text is the previous rewrite plus what the user typed. False for a new
+    // prompt (and when there is no previous rewrite).
+    bool continuesRewrite(const Prompt& launch, const Prompt* previousRewrite);
+
+    // How two tokens are compared: trimmed, ASCII lower case.
+    std::string tokenKey(const std::string& value);
 }
