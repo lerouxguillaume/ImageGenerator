@@ -159,28 +159,23 @@
   only, no selection range, no undo). Low value; move them onto `TextEditBuffer` with an
   input filter only if they need more.
 
-- Four side findings of QA pass 9: decided 2026-12-03, not implemented.
-  (`shared_vm/qa-report-9/report.md`, "Unexpected" 3 to 6.) Nothing below is written yet.
-  - Done, domain tests only: on a new prompt, Enhance removes the negatives that
-    earlier answers added before merging the new ones; hand-typed ones stay
-    (docs/60_llm/prompt_transform.md).
-  - The model's negative sometimes describes the subject ("a poorly made bowl of ramen,
-    with a sad, congealed mess of noodles"), which puts the subject in the negative.
-    Decided, both: (1) system prompt (`OrtLlmEnhancer.cpp`, NEGATIVE PROMPT RULES): short
-    defect tags of one to three words, no sentences, never the subject, always a
-    `negative_prompt`; (2) filter in `applyEnhancement` before the merge: a model
-    negative token is dropped when it has more than 4 words or contains a word of the
-    typed subject (the text before the first comma, small words ignored), and the drop
-    is logged. The user's own negatives are never filtered. The filter only reduces the
-    problem (the ramen answer keeps "congealed mess of noodles").
-  - Done, not seen in the window: one chip row is always reserved, and the compiled
-    preview line whenever an SD 1.5 model is selected, so the Negative field no longer
-    moves with the first text. A wrap to a second chip row still moves it 22 px.
-  - Done, not seen on a real import: `export.log` starts each run with a dated line
+- Four side findings of QA pass 9: done 2026-12-03, to verify on Windows.
+  (`shared_vm/qa-report-9/report.md`, "Unexpected" 3 to 6.) Built on Linux, domain tests
+  pass; none of it has run in the window or with the real LLM.
+  - On a new prompt, Enhance removes the negatives that earlier answers added before
+    merging the new ones; hand-typed ones stay (docs/60_llm/prompt_transform.md).
+  - The system prompt asks for short defect tags that never name the subject, and a
+    model negative of more than 4 words, or sharing a word with the subject, is left out
+    and logged. To watch: on an already enhanced prompt the subject is the model's first
+    clause, so useful tags can be left out too ("rusty armor" for a knight in armor).
+  - One chip row is always reserved, and the compiled preview line whenever an SD 1.5
+    model is selected, so the Negative field no longer moves with the first text. A
+    wrap to a second chip row still moves it 22 px.
+  - `export.log` starts each run with a dated line
     (`===== import <date time> | <checkpoint file> | full / resume =====`).
-  To verify once done: build and domain tests for the merge and the filter; the new
-  system prompt with the real LLM, the layout by eye and the separator on a real import
-  need the Windows build.
+  To check: the answers of the real LLM with the new system prompt (is there always a
+  `negative_prompt`, are they tags), what the log says was left out, the layout by eye,
+  the separator on a real import and on a resume.
 
 - An import needs 13.6 GB of memory for SD 1.5 and 22.9 GB for SDXL.
   (QA passes 9 and 10) Peak private memory of the Python process on Windows: 11.6 to

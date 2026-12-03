@@ -786,6 +786,31 @@ static void testEnhancementApply() {
                                               k2, e2->modelNegatives);
         CHECK(e4 && e4->negative == "blurry, text" && e4->modelNegatives.empty());
 
+        // A model negative that is a sentence or names the subject is left out
+        // (QA pass 9: "a poorly made bowl of ramen, with a sad, congealed mess of
+        // noodles" put the ramen in the negative). The field's own are not filtered.
+        const auto f1 = llm::applyEnhancement(
+            "a bowl of ramen", "a bowl of ramen", "bad ramen, blurry",
+            LLMResponse{"A steaming bowl of ramen.",
+                        "a poorly made bowl of ramen, with a sad, congealed mess of noodles, "
+                        "low quality, Soggy Ramen, a plate that is far too small, of",
+                        true, {}});
+        CHECK(f1 && f1->negative == "bad ramen, blurry, with a sad, congealed mess of noodles, "
+                                    "low quality, of");
+        CHECK(f1 && (f1->droppedNegatives == std::vector<std::string>{
+                         "a poorly made bowl of ramen", "Soggy Ramen",
+                         "a plate that is far too small"}));
+        CHECK(f1 && (f1->modelNegatives == std::vector<std::string>{
+                         "with a sad", "congealed mess of noodles", "low quality", "of"}));
+        // Whole words, small words ignored: "cat" is not in "scattered", and the
+        // "a" / "of" of the subject drop nothing.
+        const auto f2 = llm::applyEnhancement(
+            "a cat of the north", "a cat of the north", "",
+            LLMResponse{"A cat of the north.", "scattered light, a bad drawing, lack of detail, "
+                                               "the cat, north wind", true, {}});
+        CHECK(f2 && f2->negative == "scattered light, a bad drawing, lack of detail");
+        CHECK(f2 && f2->droppedNegatives.size() == 2);
+
         // A failure changes nothing, so the caller's list is not touched either.
         CHECK(!llm::applyEnhancement("a bowl of ramen", "a bowl of ramen", typedNeg,
                                      LLMResponse::failure("cut off"), k2, e2->modelNegatives));

@@ -978,6 +978,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                                                      enhanceModelNegatives_)) {
             enhanceLastRewrite_    = result.prompt;
             enhanceModelNegatives_ = texts->modelNegatives;
+            for (const auto& d : texts->droppedNegatives)
+                Logger::info("Enhance: negative left out (sentence or subject): " + d);
             // Undoable: Ctrl+Z in a field brings back its text from before.
             sp.positiveArea.replaceTextUndoable(texts->positive);
             sp.negativeArea.replaceTextUndoable(texts->negative);

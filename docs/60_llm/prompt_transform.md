@@ -95,6 +95,17 @@ if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
   picture (QA pass 9). Negatives typed by hand stay, including one the model also named;
   the same prompt enhanced again keeps adding up. A new prompt whose answer has no
   negative therefore leaves only the hand-typed ones.
+  Before the merge, a negative of the answer is left out when it has more than 4 words
+  (`llm::kMaxNegativeWords`) or shares a word with the subject of the launch text (the
+  text before its first comma; words under 3 letters and a few link words do not count).
+  Small models sometimes describe a bad version of the subject ("a poorly made bowl of
+  ramen"), which puts the subject in the negative. What is left out is logged
+  (`Enhance: negative left out ...`). The system prompt asks for the same thing (short
+  defect tags, never the subject); the filter is there because the model does not always
+  comply, and it only reduces the problem: "congealed mess of noodles" passes. The
+  negatives already in the field are never filtered. On an already enhanced prompt the
+  subject is the model's own first clause, which can be long, so more tags share a word
+  with it ("rusty armor" for "A knight in silver armor").
 - On failure both fields are left untouched and `LlmBar::lastError` shows the
   reason left of the Enhance button until the next attempt.
 

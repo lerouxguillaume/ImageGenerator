@@ -8,12 +8,17 @@
 
 namespace llm {
 
+inline constexpr int kMaxNegativeWords = 4;
+
 struct PromptTexts {
     std::string positive;
     std::string negative;
     // Negatives the enhancer has added to the field since the last new prompt
     // (comparison keys). The caller keeps it and passes it to the next call.
     std::vector<std::string> modelNegatives;
+    // Negatives of the answer that were left out (see below), as the model
+    // wrote them. For the log.
+    std::vector<std::string> droppedNegatives;
 };
 
 // New text for the two prompt fields once `response` arrives.
@@ -29,6 +34,12 @@ struct PromptTexts {
 // kept as well when the new answer leaves it out.
 // Negative: the answer is merged into the current negative; an empty one
 // leaves it unchanged. See PromptMerge::mergeRewrite().
+// A negative of the answer is left out when it is a sentence (more than
+// kMaxNegativeWords words) or names the subject (shares a word with the
+// subject of `launchPositive`, the text before its first comma; words under 3
+// letters and a few link words do not count): small models sometimes describe
+// a bad version of the subject, which puts the subject in the negative. The
+// negatives already in the field are never filtered.
 // `modelNegatives` is PromptTexts::modelNegatives of the previous call. When
 // `launchPositive` is a new prompt (it no longer holds `previousRewrite`'s
 // subject), those negatives were made for another picture: they are removed
