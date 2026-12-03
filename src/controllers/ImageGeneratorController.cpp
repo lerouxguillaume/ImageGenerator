@@ -619,16 +619,13 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             }
             if (view.settingsModal.browseTarget != SettingsModal::BrowseTarget::None) {
                 auto& m = view.settingsModal;
-                std::string startPath;
-                switch (m.browseTarget) {
-                    case SettingsModal::BrowseTarget::OutputDir: browseTarget = BrowseTarget::OutputDir; startPath = m.outputDirField.text();   break;
-                    case SettingsModal::BrowseTarget::LlmDir:    browseTarget = BrowseTarget::LlmDir;    startPath = m.llmModelDirField.text(); break;
-                    case SettingsModal::BrowseTarget::LoraDir:   browseTarget = BrowseTarget::LoraDir;   startPath = m.loraDirField.text();     break;
-                    default: break;
+                // A browse already open keeps its target: this click is dropped.
+                if (!browseFuture.valid()) {
+                    browseTarget = m.browseTarget;
+                    const std::string startPath = m.browseField(browseTarget)->text();
+                    browseFuture = std::async(std::launch::async, browseForFolder, startPath);
                 }
                 m.browseTarget = SettingsModal::BrowseTarget::None;
-                if (!browseFuture.valid())
-                    browseFuture = std::async(std::launch::async, browseForFolder, startPath);
             }
         }
         return;
@@ -935,12 +932,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         browseFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const std::string picked = browseFuture.get();
         if (!picked.empty()) {
-            auto& m = view.settingsModal;
-            switch (browseTarget) {
-                case BrowseTarget::OutputDir: m.outputDirField.setText(picked);   break;
-                case BrowseTarget::LlmDir:    m.llmModelDirField.setText(picked); break;
-                case BrowseTarget::LoraDir:   m.loraDirField.setText(picked);     break;
-            }
+            if (auto* field = view.settingsModal.browseField(browseTarget))
+                field->setText(picked);
         }
     }
 

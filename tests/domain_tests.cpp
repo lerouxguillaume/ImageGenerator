@@ -1516,6 +1516,7 @@ static void testPresets(const fs::path& tmp) {
         CHECK(!idA.empty() && a.createdAt > 0);
 
         idCopy = pm.duplicatePreset(idA, "Ranger copy").id;
+        CHECK(!idCopy.empty() && idCopy != idA);   // also when made in the same millisecond
         g.steps = 40;
         pm.updateFromGeneration(idA, g);
         pm.updateFromGeneration("no_such_preset", g);   // no-op

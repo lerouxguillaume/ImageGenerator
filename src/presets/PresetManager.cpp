@@ -8,12 +8,22 @@
 
 // ── ID / timestamp helpers ────────────────────────────────────────────────────
 
-static std::string generateId() {
+// "preset_<milliseconds>", moved forward until no preset in `existing` has it:
+// two presets made in the same millisecond (a create followed by a duplicate)
+// used to get the same id.
+static std::string generateId(const std::vector<Preset>& existing) {
     const auto now = std::chrono::system_clock::now();
-    const uint64_t ms = static_cast<uint64_t>(
+    uint64_t ms = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count());
-    return "preset_" + std::to_string(ms);
+    const auto taken = [&](const std::string& id) {
+        for (const auto& p : existing)
+            if (p.id == id) return true;
+        return false;
+    };
+    std::string id = "preset_" + std::to_string(ms);
+    while (taken(id)) id = "preset_" + std::to_string(++ms);
+    return id;
 }
 
 static uint64_t nowSeconds() {
@@ -110,7 +120,7 @@ void PresetManager::save() const {
 
 Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const std::string& name) {
     Preset p;
-    p.id        = generateId();
+    p.id        = generateId(presets_);
     p.name      = name;
     p.dsl       = gen.dsl;
     p.steps     = gen.steps;
@@ -145,7 +155,7 @@ Preset PresetManager::duplicatePreset(const std::string& presetId, const std::st
     for (const auto& p : presets_) {
         if (p.id == presetId) {
             Preset copy   = p;
-            copy.id        = generateId();
+            copy.id        = generateId(presets_);
             copy.name      = newName;
             copy.createdAt = nowSeconds();
             presets_.push_back(copy);

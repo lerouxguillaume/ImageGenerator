@@ -100,9 +100,9 @@ private:
     std::jthread generationThread_;
 
     // Async folder browser
-    enum class BrowseTarget { OutputDir, LlmDir, LoraDir };
     std::future<std::string> browseFuture;
-    BrowseTarget             browseTarget = BrowseTarget::OutputDir;
+    // Field of the settings dialog the running browse fills in.
+    SettingsModal::BrowseTarget browseTarget = SettingsModal::BrowseTarget::None;
 
     // Async thumbnail loading: decode + resize on a small fixed worker pool,
     // create the texture on the main thread (flushPendingThumbs, every frame).

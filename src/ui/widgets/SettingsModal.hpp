@@ -24,6 +24,17 @@ public:
 
     enum class BrowseTarget { None, OutputDir, LlmDir, LoraDir };
     BrowseTarget browseTarget = BrowseTarget::None;
+    // The path field a browse target fills in; nullptr for None. A new
+    // configurable folder needs a value above, its button, and a line here.
+    SingleLineTextField* browseField(BrowseTarget target) {
+        switch (target) {
+            case BrowseTarget::OutputDir: return &outputDirField;
+            case BrowseTarget::LlmDir:    return &llmModelDirField;
+            case BrowseTarget::LoraDir:   return &loraDirField;
+            case BrowseTarget::None:      break;
+        }
+        return nullptr;
+    }
 
     // llmLoading is displayed inside the modal when true
     bool llmLoading = false;

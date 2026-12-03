@@ -176,5 +176,5 @@ Set by `applyPresetToSettings`; the controller also sets it after `createFromGen
 
 # ID generation
 
-IDs are millisecond-precision Unix timestamps prefixed with `"preset_"`.
+IDs are millisecond-precision Unix timestamps prefixed with `"preset_"`; when a preset already has that id (two made in the same millisecond) the number is moved forward until it is free.
 Collision is not possible in normal interactive use.

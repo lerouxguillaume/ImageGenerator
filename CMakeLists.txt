@@ -38,6 +38,9 @@ else()
     find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib REQUIRED)
 endif()
 
+# Sources are globbed on purpose: no list to maintain. The price: every .cpp
+# under src/ is compiled, a stray debug file included, and cmake must be re-run
+# after a file is added or removed (docs/00_overview/build_system.md).
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
         "src/*.cpp"
         "src/*.h"
