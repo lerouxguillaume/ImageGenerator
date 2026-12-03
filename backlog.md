@@ -22,8 +22,19 @@
 - Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
   (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
   background (latent mode is very blurred instead). Not the same-seed img2img defect fixed by
-  `kImg2ImgSeedOffset`: the hires pass already draws from `seed + kHiresSeedOffset`. Cause
-  unknown. Pass 2 also runs at 1.9-7 s/step there.
+  `kImg2ImgSeedOffset`: the hires pass already draws from `seed + kHiresSeedOffset`.
+  Located, not explained (logs `qa-report-4/img/A6_sd15_*.log`, read 2026-12-03): the defect
+  is in the latent the VAE encoder returns for the upscaled 1024x1024 image, not in the
+  hires denoise. Latent mode and pixel mode run the same UNet pass at 128x128 with the same
+  noise seed and only pixel mode is a mosaic; the re-encoded latent spans -20.6 .. 14.5
+  where the base latent it came from spans -4.6 .. 5.8, and stays that wide to the last
+  step. Even at 512 the encoder returns -11.7 .. 7.2 for an image of this app.
+  Ruled out: a size baked in by the 64x64 export trace. In `vae_encoder.onnx` every
+  attention reshape takes its shape from the input at run time, as in the decoder.
+  Remaining candidate: fp16 precision. The SD 1.5 encoder is still fp16 (the decoder was
+  moved to fp32) and normalises over groups of about 4 million values at 1024. Next step:
+  export the encoder in fp32, re-import, and rerun A6 on the GPU; a pixel-hires run with
+  `--hires-strength` near 0 would show the encode -> decode round trip on its own.
 
 - Import never runs the fp16 UNet, so a broken UNet export is still registered.
   (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
@@ -68,6 +79,10 @@
   (QA pass 4, A6/A7) 1.9-7.1 s/step at 1024 on anything-v5, against 0.36 s/step for SDXL at
   1024. Not explained; the QA guess (the static 64x64 UNet export run at 128x128) is
   unconfirmed.
+  The same pass takes 1.9 s/step in latent mode and 7 s/step in pixel mode (same UNet,
+  same size), so the pixel route's VAE encode at 1024 probably leaves the UNet short of
+  VRAM. For the 1.9 s itself, a likely reason, not measured: the SD 1.5 UNet has
+  self-attention at full latent resolution (16384 tokens at 128x128), SDXL has none there.
 
 - VRAM-aware SDXL hires: warn/limit instead of OOM-mid-run.
   SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
