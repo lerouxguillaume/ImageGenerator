@@ -128,8 +128,9 @@ MinGW toolchain. Without the manifest the command line, the ANSI Windows APIs
 system code page, and any path with an accent failed with `filesystem error: Cannot convert
 character sequence: Illegal byte sequence`. Checked on Windows on 2026-12-03: a headless
 generation with an accented model folder and output path fails without the manifest and
-works with it, and gives the same bytes as before on a plain path. Not checked: the import
-dialog with an accented checkpoint or user name (`backlog.md`).
+works with it, and gives the same bytes as before on a plain path. An import of a
+checkpoint with an accented name and folder, and an accented output folder, work too (QA
+pass 12). Not checked: an accented Windows user name.
 
 The exe is a console program, because headless runs print. In GUI mode `main()` calls
 `FreeConsole()` when the process is the only user of its console (started from a shortcut

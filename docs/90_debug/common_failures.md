@@ -43,11 +43,19 @@ A run that overflows the card fails with "Out of GPU memory. ..." (`runPipeline(
 recognises the ONNX Runtime messages `Failed to allocate`, `out of memory`,
 `CUDA failure 2`, `ALLOC_FAILED`). The model stays cached and the next run works.
 
+One wording is not recognised. Under WSL2, one SDXL hires run in five failed with the raw
+message instead (`Non-zero status code returned while running Conv node ...
+/decoder/up_blocks.3/resnets.0 ...`); the rest of the text was not kept, so it is not in
+the list. Not seen on Windows (QA pass 12: the expected text twice). If a raw message
+like this one shows up after a large decode, add its distinctive part to the list in
+`runPipeline()`.
+
 Freeing the model after such an error is another matter: ONNX Runtime can throw from
 inside its own destructors (`CUDA failure 2: out of memory ... cudaFreeHost`), which no
 `catch` in the app can stop, and the process ends on `Unhandled exception`. Seen on
 every SDXL hires run at scale 1.25 with 12 GB under WSL2 (the final VAE decode fails).
 So after any failed inference call (`sd::inferenceFailureSeen()`), `main()` does not
 release the model at exit: it logs `Exit after a GPU error` and leaves with `_Exit`.
-Whether a release in the middle of a session (another model selected, Enhance) ends the
-app the same way is not known (`backlog.md`).
+A release in the middle of a session (another model selected, Enhance unloading the
+model) did not end the app on Windows: QA pass 12 provoked the error twice, then generated
+with another model, enhanced and closed without a crash. Not tried under WSL2.

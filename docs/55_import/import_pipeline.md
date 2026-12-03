@@ -208,7 +208,7 @@ re-importing would delete the directory being written.
 Limits: a re-import needs disk room for two copies of the model until the swap. If the
 app dies between the two renames, `<id>` is missing and `<id>.old` holds the old model;
 the next import of the file exports into `<id>` again. The swap on Windows, with the
-model loaded, has not been run yet (`backlog.md`).
+model loaded, works (QA pass 12, also with the Explorer open on the model folder).
 
 ### Cancellation
 
