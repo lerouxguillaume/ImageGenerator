@@ -44,9 +44,10 @@
   prompt is not poorer for it. Still true: words typed by hand that the model reworded
   are put back next to its wording ("wearing a red cape" next to "deep crimson cape").
 
-- Responsive layout for small windows.
-  The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed
-  to under 300 px. Scale the rail (or collapse it) below a width threshold.
+- LoCon LoRAs (3x3 convolution layers) are not supported; to do (decided 2026-12-03).
+  Their base weights are not exported and the resnet block names are not translated, so
+  those layers are skipped. None of the 16 LoRA files on the share is a LoCon (headers
+  read 2026-12-03), so a test file has to be found first.
 
 - Numeric fields still edit by hand.
   The seed and LoRA-strength fields in `SettingsPanel` keep their own editing code (digits
@@ -71,11 +72,7 @@
   `negative_prompt`, are they tags), what the log says was left out, the layout by eye,
   the separator on a real import and on a resume.
 
-- An import needs 13.6 GB of memory for SD 1.5 and 22.9 GB for SDXL.
-  (QA passes 9 and 10) Peak private memory of the Python process on Windows; most of it
-  is paged, so it passed on the QA machine, but with less RAM and a small page file an
-  SDXL import may fail. Not investigated: which step holds the peak (the whole pipeline
-  is loaded before the first component is exported).
+- An import peaks at 13.6 GB of memory for SD 1.5 and 22.9 GB for SDXL, mostly paged (QA passes 9 and 10); not investigated, kept as a note by decision of 2026-12-03.
 
 ## Low Priority
 
@@ -119,28 +116,21 @@
   - The Windows console no longer fills with `Failed to load font /usr/share/fonts/...`
     (candidates are checked before SFML is given them): to confirm on Windows.
 
-- Findings of QA pass 6, not investigated.
-  - About 2 SDXL runs in 7 are 15 % slower (425 ms/step against 370), with no trend over
-    Enhance -> Generate cycles. Not explained.
-  - An SDXL generation leaves about 6.4 GB of shared GPU memory in use after the image
-    is done; it is released when Enhance unloads the model.
+- Findings of QA pass 6.
+  - To measure again in the QA round, then decide (2026-12-03): about 2 SDXL runs in 7
+    were 15 % slower (425 ms/step against 370), with no trend over Enhance -> Generate
+    cycles; an SDXL generation left about 6.4 GB of shared GPU memory in use after the
+    image was done, released when Enhance unloaded the model.
   - The console window that opened with the app and covered it during an import (QA pass
     7): the app now lets go of a console it owns alone. Compiled only; to check in the QA
     round that no console window stays when the app is started from the Explorer, and
     that a start from PowerShell still prints there.
-  - Possible blocky patches in the SD 1.5 `goblin_v0.1a` LoRA image (D3,
-    `qa-report-6/img/d3_goblin_lora_seed42.png`); QA was unsure, not looked at.
 
 - Small findings of QA pass 4, not investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`). Left as is on purpose:
     it is stable, and changing the clock would make every model imported so far look like
     a different file on its next re-import.
   - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
-  - At the restored window size the Seed field is partly hidden behind Generate (see
-    "Responsive layout for small windows").
-  - LoRAs with 3x3 convolution layers (LoCon) are not supported: their base weights are
-    not exported and the resnet block names are not translated.
-  - The app once took more than 3 s to exit after a long GUI session.
 
 - Non-ASCII paths on Windows: fixed for generation, import not checked.
   A path with an accent failed everywhere (`Cannot convert character sequence`), not only
