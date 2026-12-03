@@ -171,7 +171,8 @@ Union of two prompts. LLM enhancement uses it for the negative list, through
 ## Rewrite (`mergeRewrite`)
 
 ```cpp
-Prompt PromptMerge::mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite);
+Prompt PromptMerge::mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite,
+                                 const Prompt* previousRewrite = nullptr);
 ```
 
 Applies an LLM enhancement. The enhancer is given the positive text (`launch`) and answers
@@ -180,11 +181,21 @@ the new one and the prompt grew on every Enhance.
 
 | Field | Behaviour |
 |---|---|
-| `subject` + `positive` | taken from `rewrite`; tokens of `current` that are not in `launch` (typed while the model ran) are appended |
+| `subject` + `positive` | taken from `rewrite`; tokens of `current` that the user typed and the rewrite left out are appended (see below) |
 | `negative` | `merge()` of `current` and `rewrite` (the enhancer never sees the current negative) |
 
-- A token of `launch` that the rewrite dropped is gone; a token the user deleted meanwhile
-  does not come back.
+- "Typed by the user" means: in `current` and not in `launch` (typed while the model ran),
+  or, when `previousRewrite` is given, in `launch` and not in `previousRewrite` (typed since
+  the last enhancement). The second rule only applies while `launch` still holds the
+  subject of `previousRewrite`; otherwise the text is a new prompt and is replaced whole.
+- An unweighted typed token whose words appear in the rewrite (whole words) is not
+  repeated. A weighted one is never lost: it is appended, or gives its weight to the
+  rewrite's identical token.
+- Tokens are compared without case and without a final period.
+- Known limit: a sentence of the previous answer that the user edited in place counts as
+  typed, so it is kept next to the model's new wording of it.
+- A token of the previous answer that the rewrite dropped is gone; a token the user
+  deleted meanwhile does not come back.
 - When a token is appended after one that ends a sentence, that trailing period is removed
   (no `glade., red cape`).
 - A rewrite with no subject falls back to `merge(current, rewrite)`.

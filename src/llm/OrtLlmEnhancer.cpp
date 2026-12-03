@@ -1,4 +1,5 @@
 #include "OrtLlmEnhancer.hpp"
+#include "LlmAnswer.hpp"
 #include "../managers/Logger.hpp"
 #include <chrono>
 #include <cctype>
@@ -226,74 +227,6 @@ static std::string buildTransformPrompt(const std::string& prompt,
            "{";   // assistant turn pre-filled: model must continue from inside the JSON object
 }
 
-// ── Extraction and validation ─────────────────────────────────────────────────
-
-// Forward balanced-brace extractor.
-// Starting at startPos (must be '{'), walks forward counting depth while
-// respecting quoted strings and escape sequences.  Returns the complete
-// substring [startPos, matching '}'] or nullopt if the object is unclosed.
-static std::optional<std::string> extractJsonObject(const std::string& s, size_t startPos) {
-    int  depth    = 0;
-    bool inString = false;
-    bool escape   = false;
-    for (size_t i = startPos; i < s.size(); ++i) {
-        const char c = s[i];
-        if (escape)                { escape = false; continue; }
-        if (c == '\\' && inString) { escape = true;  continue; }
-        if (c == '"')              { inString = !inString; continue; }
-        if (inString)              { continue; }
-        if      (c == '{')         { ++depth; }
-        else if (c == '}') {
-            if (--depth == 0)
-                return s.substr(startPos, i - startPos + 1);
-        }
-    }
-    return std::nullopt;
-}
-
-// Schema validator.
-// Requires:
-//   • "prompt": a non-empty string
-//   • "negative_prompt": optional; a string when present (may be empty)
-//   • no other keys
-// A missing or empty negative means "no change to the negative prompt": small
-// models often answer with the positive prompt alone, and rejecting those
-// answers threw away half of all enhancements (QA pass 4).
-static std::optional<LLMResponse> validateSchema(const std::string& candidate) {
-    try {
-        const auto j = nlohmann::json::parse(candidate);
-        if (!j.is_object())                       return std::nullopt;
-        if (!j.contains("prompt"))                return std::nullopt;
-        if (!j.at("prompt").is_string())          return std::nullopt;
-        const bool hasNegative = j.contains("negative_prompt");
-        if (j.size() != (hasNegative ? 2u : 1u))  return std::nullopt;
-        if (hasNegative && !j.at("negative_prompt").is_string()) return std::nullopt;
-        const std::string p  = j.at("prompt").get<std::string>();
-        const std::string np = hasNegative ? j.at("negative_prompt").get<std::string>()
-                                           : std::string{};
-        if (p.empty())                            return std::nullopt;
-        return LLMResponse{p, np, true, {}};
-    } catch (...) {
-        return std::nullopt;
-    }
-}
-
-// Scan raw for JSON objects and return the FIRST one that passes strict schema
-// validation.  "First" is correct here: with the '{' prefill the model cannot
-// emit preamble before the object, so the first valid object is the intended
-// output.  Returning immediately also avoids being fooled by any trailing
-// garbage the model may have appended before EOS.
-static std::optional<LLMResponse> extractFirstValidResponse(const std::string& raw) {
-    for (size_t i = 0; i < raw.size(); ++i) {
-        if (raw[i] != '{') continue;
-        const auto candidate = extractJsonObject(raw, i);
-        if (!candidate) continue;
-        if (auto r = validateSchema(*candidate))
-            return r;  // first valid object wins — do not scan further
-    }
-    return std::nullopt;
-}
-
 // ── Constructor / destructor ──────────────────────────────────────────────────
 
 OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
@@ -383,7 +316,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
         // so the tracker starts at depth=1.
         //
         // Fallback: if no valid completion is detected, the loop runs to natural
-        // EOS (IsDone()) or max_length; extractFirstValidResponse() then does a
+        // EOS (IsDone()) or max_length; llm::parseAnswer() then does a
         // post-hoc scan of whatever was collected.
         auto tGen      = Clock::now();
         auto generator = OgaGenerator::Create(*impl_->model, *genParams);
@@ -413,7 +346,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
             // Feed every character of this (possibly multi-char) token.
             // If the tracker fires we break immediately — any characters decoded
             // in the same token beyond the closing '}' are harmless trailing
-            // bytes that extractJsonObject() will ignore via depth counting.
+            // bytes that llm::parseAnswer() will ignore via depth counting.
             for (const char c : decoded) {
                 if (tracker.feed(c)) {
                     completedInStream = true;
@@ -440,7 +373,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
         Logger::info("  raw output: [" + full + "]");
 
         // ── Extract and validate ───────────────────────────────────────────────
-        if (auto parsed = extractFirstValidResponse(full)) {
+        if (auto parsed = llm::parseAnswer(full)) {
             Logger::info("  parsed prompt:    [" + parsed->prompt + "]");
             Logger::info("  parsed negative:  [" + parsed->negative_prompt + "]");
             Logger::info("  total time: " + fmtMs(tTotal));

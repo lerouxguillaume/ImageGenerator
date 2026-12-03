@@ -82,6 +82,9 @@ private:
     std::future<LLMResponse> enhancementFuture_;
     // Positive text the running enhancement was given: its answer rewrites this.
     std::string enhanceLaunchPositive_;
+    // Positive answer of the last enhancement applied to the field (see
+    // llm::applyEnhancement): what was typed since is kept by the next one.
+    std::string enhanceLastRewrite_;
     // Declared AFTER the future on purpose: members are destroyed in reverse
     // order, so this requests stop before the future's destructor blocks on the
     // worker. Closing the app mid-enhance then waits for one token, not the run.

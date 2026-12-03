@@ -232,6 +232,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
         src/llm/EnhancementApply.cpp
+        src/llm/LlmAnswer.cpp
         src/ui/TextEditBuffer.cpp
         src/import/ImportedModelRegistry.cpp
         src/import/ImportPlan.cpp

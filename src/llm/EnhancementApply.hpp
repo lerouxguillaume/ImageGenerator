@@ -20,6 +20,9 @@ struct PromptTexts {
 // Positive: the answer is a rewrite of `launchPositive`, so it replaces it
 // (adding it to the text it rewrote made the prompt grow on every Enhance).
 // What the user added to the field meanwhile is kept, after the answer.
+// `previousRewrite` is the positive answer of the last enhancement applied to
+// this field (empty: none). With it, what the user typed since that answer is
+// kept as well when the new answer leaves it out.
 // Negative: the answer is merged into the current negative; an empty one
 // leaves it unchanged. See PromptMerge::mergeRewrite().
 //
@@ -28,6 +31,7 @@ struct PromptTexts {
 std::optional<PromptTexts> applyEnhancement(const std::string& launchPositive,
                                             const std::string& currentPositive,
                                             const std::string& currentNegative,
-                                            const LLMResponse& response);
+                                            const LLMResponse& response,
+                                            const std::string& previousRewrite = {});
 
 } // namespace llm

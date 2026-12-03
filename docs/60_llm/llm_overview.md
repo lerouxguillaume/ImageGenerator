@@ -38,9 +38,11 @@ mergeRewrite(launch, current, rewrite) → compile(SDXL) → back to the two fie
 ```
 
 The positive answer is a rewrite of the text the model was given, so it replaces that
-text; what the user typed into the field while the model ran is kept after it. The
-negative answer is merged into the current negative. The launch text is kept in
-`ImageGeneratorController::enhanceLaunchPositive_`.
+text; what the user typed into the field while the model ran, or since the previous
+answer, is kept after it when the answer leaves it out. The negative answer is merged
+into the current negative. The launch text is kept in
+`ImageGeneratorController::enhanceLaunchPositive_`, the previous answer in
+`enhanceLastRewrite_`.
 
 ---
 

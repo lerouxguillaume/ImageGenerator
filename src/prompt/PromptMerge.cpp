@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -46,6 +47,29 @@ void dropTrailingPeriod(std::string& s) {
     s.erase(end);
 }
 
+// normKey without a final period: "high quality." and "high quality" are the
+// same token (mergeRewrite drops the period of a token it appends after).
+std::string looseKey(const std::string& s) {
+    std::string k = normKey(s);
+    dropTrailingPeriod(k);
+    return normKey(k);
+}
+
+// True when `words` occurs in `text` as whole words ("red" is not in "adorned").
+bool containsWords(const std::string& text, const std::string& words) {
+    const auto isWordChar = [](char c) {
+        const auto u = static_cast<unsigned char>(c);
+        return u >= 0x80 || std::isalnum(u) != 0;
+    };
+    for (size_t pos = text.find(words); pos != std::string::npos; pos = text.find(words, pos + 1)) {
+        const size_t end = pos + words.size();
+        const bool startOk = pos == 0 || !isWordChar(text[pos - 1]);
+        const bool endOk   = end == text.size() || !isWordChar(text[end]);
+        if (startOk && endOk) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 namespace PromptMerge {
@@ -67,7 +91,8 @@ Prompt merge(const Prompt& base, const Prompt& patch) {
     return result;
 }
 
-Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite) {
+Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite,
+                    const Prompt* previousRewrite) {
     if (!rewrite.subject || normKey(rewrite.subject->value).empty())
         return merge(current, rewrite);
 
@@ -76,24 +101,55 @@ Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& r
     result.negative = current.negative;
     mergeTokens(result.negative, rewrite.negative);
 
-    // Keys already in the result, and keys the rewrite was made from.
-    std::vector<std::string> seen{normKey(result.subject->value)};
+    // Keys already in the result.
+    std::vector<std::string> seen{looseKey(result.subject->value)};
     for (const auto& t : rewrite.positive) {
-        const std::string key = normKey(t.value);
+        const std::string key = looseKey(t.value);
         if (key.empty() || hasKey(seen, key)) continue;
         seen.push_back(key);
         result.positive.push_back(t);
     }
 
     std::vector<std::string> launchKeys;
-    if (launch.subject) launchKeys.push_back(normKey(launch.subject->value));
-    for (const auto& t : launch.positive) launchKeys.push_back(normKey(t.value));
+    if (launch.subject) launchKeys.push_back(looseKey(launch.subject->value));
+    for (const auto& t : launch.positive) launchKeys.push_back(looseKey(t.value));
 
-    // What the user added while the rewrite was being made.
+    // What the rewrite replaces. Without a previous rewrite: the whole launch
+    // text. With one that the launch text still starts from: only the part of
+    // the launch text that came from it, so what the user typed since then is
+    // not the model's to drop. A launch text that no longer holds the previous
+    // rewrite's subject is a new prompt, replaced as a whole.
+    std::vector<std::string> replaced = launchKeys;
+    if (previousRewrite && previousRewrite->subject
+        && hasKey(launchKeys, looseKey(previousRewrite->subject->value))) {
+        std::vector<std::string> previousKeys{looseKey(previousRewrite->subject->value)};
+        for (const auto& t : previousRewrite->positive)
+            previousKeys.push_back(looseKey(t.value));
+        std::erase_if(replaced,
+                      [&](const std::string& k) { return !hasKey(previousKeys, k); });
+    }
+
+    // The rewrite as one text, to find a typed token it took up in a sentence.
+    std::string rewriteText = looseKey(result.subject->value);
+    for (const auto& t : result.positive) rewriteText += " , " + looseKey(t.value);
+
+    // What the user added: while the rewrite was being made, or since the
+    // previous one.
     bool firstAdded = true;
     const auto keepIfAdded = [&](const Token& t) {
-        const std::string key = normKey(t.value);
-        if (key.empty() || hasKey(launchKeys, key) || hasKey(seen, key)) return;
+        const std::string key = looseKey(t.value);
+        if (key.empty() || hasKey(replaced, key)) return;
+        if (hasKey(seen, key)) {
+            // The rewrite has it too: the user's weight is still the user's.
+            if (t.weight != 1.0f) {
+                if (looseKey(result.subject->value) == key) result.subject->weight = t.weight;
+                for (auto& r : result.positive)
+                    if (looseKey(r.value) == key) r.weight = t.weight;
+            }
+            return;
+        }
+        // Unweighted words the rewrite worked into a sentence are not repeated.
+        if (t.weight == 1.0f && containsWords(rewriteText, key)) return;
         if (firstAdded) {
             Token& last = result.positive.empty() ? *result.subject : result.positive.back();
             dropTrailingPeriod(last.value);

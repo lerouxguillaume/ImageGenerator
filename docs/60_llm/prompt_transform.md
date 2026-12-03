@@ -78,8 +78,11 @@ if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
   (`enhanceLaunchPositive_`), so it replaces that text. Adding it to the text it rewrote
   made the prompt grow on every Enhance (QA pass 5: about 900 characters after four).
   Tokens typed into the field while the model was running (in the field now, not in the
-  launch text) are kept, after the answer. A tag deleted meanwhile does not come back
-  unless the answer has it; a tag the answer dropped is gone (Ctrl+Z restores the field).
+  launch text) are kept, after the answer. So are tokens typed since the previous answer
+  (`enhanceLastRewrite_`) when the new answer leaves them out: the model was given them,
+  but small models drop them (QA pass 7: "wearing a red cape", "(red cape:1.3)"). A tag
+  deleted meanwhile does not come back unless the answer has it; a tag of the previous
+  answer that the new one dropped is gone (Ctrl+Z restores the field).
 - **Negative:** the model never sees the current negative, so its answer is merged into
   the field as it is when the result arrives; an empty answer leaves it unchanged.
 - On failure both fields are left untouched and `LlmBar::lastError` shows the

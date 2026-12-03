@@ -11,6 +11,7 @@
 #include "import/PythonEnvManager.hpp"
 #include "import/Subprocess.hpp"
 #include "llm/EnhancementApply.hpp"
+#include "llm/LlmAnswer.hpp"
 #include "llm/NullPromptEnhancer.hpp"
 #include "managers/Logger.hpp"
 #include "ui/TextEditBuffer.hpp"
@@ -698,6 +699,90 @@ static void testEnhancementApply() {
         const LLMResponse r{" , ", "watermark", true, {}};
         const auto t = llm::applyEnhancement(pos, pos, neg, r);
         CHECK(t && t->positive == pos && t->negative == "blurry, watermark");
+    }
+
+    // Words typed since the previous answer are the user's: the model was given
+    // them, and when its rewrite leaves them out they are put back after it
+    // (QA pass 7: "wearing a red cape" and "(red cape:1.3)" were lost).
+    {
+        const std::string a1 = "A chivalrous knight clad in silver armor, stands proudly, "
+                               "rendered in photorealistic high quality.";
+        const std::string a2 = "A chivalrous knight clad in silver armor, adorned with enamel, "
+                               "stands proudly, rendered in photorealistic high quality.";
+        const auto t1 = llm::applyEnhancement("a knight", "a knight", neg, LLMResponse{a1, "", true, {}});
+        CHECK(t1 && t1->positive == a1);
+        // Typed at the end, dropped by the rewrite: kept, once, after it.
+        std::string field = a1 + ", wearing a red cape";
+        const auto t2 = llm::applyEnhancement(field, field, neg, LLMResponse{a2, "", true, {}}, a1);
+        const std::string kept = "A chivalrous knight clad in silver armor, adorned with enamel, "
+                                 "stands proudly, rendered in photorealistic high quality, "
+                                 "wearing a red cape";
+        CHECK(t2 && t2->positive == kept);
+        // Without the previous answer the old rule applies: the rewrite replaces all.
+        const auto t2old = llm::applyEnhancement(field, field, neg, LLMResponse{a2, "", true, {}});
+        CHECK(t2old && t2old->positive == a2);
+        // Enhanced again without touching the field: still there, still once,
+        // and nothing of the previous answer comes back.
+        const auto t3 = llm::applyEnhancement(kept, kept, neg, LLMResponse{a1, "", true, {}}, a2);
+        CHECK(t3 && t3->positive == "A chivalrous knight clad in silver armor, stands proudly, "
+                                    "rendered in photorealistic high quality, wearing a red cape");
+        // Typed in the middle and taken up by the rewrite in a sentence: not repeated.
+        field = "A chivalrous knight clad in silver armor, green eyes, stands proudly, "
+                "rendered in photorealistic high quality.";
+        const std::string a3 = "A chivalrous knight clad in silver armor, his green eyes gleaming, "
+                               "rendered in photorealistic high quality.";
+        const auto t4 = llm::applyEnhancement(field, field, neg, LLMResponse{a3, "", true, {}}, a1);
+        CHECK(t4 && t4->positive == a3);
+        // Whole words only: "red" is not found in "adorned".
+        field = a1 + ", red";
+        const auto t5 = llm::applyEnhancement(field, field, neg, LLMResponse{a2, "", true, {}}, a1);
+        CHECK(t5 && t5->positive.ends_with("high quality, red"));
+        // A weighted token keeps its weight, dropped or not by the rewrite.
+        field = a1 + ", (red cape:1.3)";
+        const auto t6 = llm::applyEnhancement(field, field, neg, LLMResponse{a2, "", true, {}}, a1);
+        CHECK(t6 && t6->positive.ends_with("high quality, (red cape:1.30)"));
+        const auto t7 = llm::applyEnhancement(field, field, neg,
+                                              LLMResponse{a2 + ", red cape", "", true, {}}, a1);
+        CHECK(t7 && t7->positive.ends_with("high quality., (red cape:1.30)"));
+        // A new prompt typed over the old answer is replaced as a whole.
+        const auto t8 = llm::applyEnhancement("a dragon, red scales", "a dragon, red scales", neg,
+                                              LLMResponse{"A dragon with crimson scales.", "", true, {}}, a1);
+        CHECK(t8 && t8->positive == "A dragon with crimson scales.");
+    }
+}
+
+static void testLlmAnswer() {
+    // The plain answer, and the positive alone.
+    {
+        const auto r = llm::parseAnswer(R"({"prompt":"a knight","negative_prompt":"blurry"})");
+        CHECK(r && r->ok && r->prompt == "a knight" && r->negative_prompt == "blurry");
+        const auto p = llm::parseAnswer(R"({"prompt":"a knight"})");
+        CHECK(p && p->prompt == "a knight" && p->negative_prompt.empty());
+    }
+    // Wrapped in an array, with text around it.
+    {
+        const auto r = llm::parseAnswer(R"(Here: [{ "prompt": "a {brave} knight", "negative_prompt": "" }] done)");
+        CHECK(r && r->prompt == "a {brave} knight");
+    }
+    // Extra keys are ignored (QA pass 7, C2: the answer was refused for them).
+    {
+        const auto r = llm::parseAnswer(
+            R"([{ "prompt": "a knight", "negative_prompt": "blurry", "style": "photorealistic",)"
+            R"( "strength": "strong", "lighting": {"kind": "golden hour"} }])");
+        CHECK(r && r->prompt == "a knight" && r->negative_prompt == "blurry");
+    }
+    // Not an answer: no prompt, an empty one, wrong types, cut off, no JSON.
+    CHECK(!llm::parseAnswer(R"({"negative_prompt":"blurry"})"));
+    CHECK(!llm::parseAnswer(R"({"prompt":""})"));
+    CHECK(!llm::parseAnswer(R"({"prompt":["a knight"]})"));
+    CHECK(!llm::parseAnswer(R"({"prompt":"a knight","negative_prompt":3})"));
+    CHECK(!llm::parseAnswer(R"({"prompt":"a knight","negative_prompt":"blur)"));
+    CHECK(!llm::parseAnswer("I cannot help with that."));
+    CHECK(!llm::parseAnswer(""));
+    // The first valid object wins.
+    {
+        const auto r = llm::parseAnswer(R"({"note":"x"} {"prompt":"first"} {"prompt":"second"})");
+        CHECK(r && r->prompt == "first");
     }
 }
 
@@ -1695,6 +1780,7 @@ int main(int argc, char** argv) {
         testGallery(tmp);
         testThumbnailQueue();
         testEnhancementApply();
+        testLlmAnswer();
         testTextEditBuffer();
         testAppConfig(tmp);
         testPresets(tmp);

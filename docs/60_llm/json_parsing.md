@@ -20,11 +20,12 @@ Never crash pipeline due to malformed LLM output.
 
 # Accepted answer
 
-`validateSchema()` in `OrtLlmEnhancer.cpp` accepts the first JSON object in the output that has:
+`llm::parseAnswer()` (`src/llm/LlmAnswer.{hpp,cpp}`, headless, covered by the domain tests) accepts the first JSON object in the output that has:
 
 - `"prompt"`: a non-empty string (required)
 - `"negative_prompt"`: a string (optional, may be empty)
-- no other keys
+
+Any other key is ignored. Small models sometimes add `style`, `lighting`, ... next to a good prompt; refusing those answers made Enhance fail on the same input every time (QA pass 7).
 
 An answer without `negative_prompt` is a success: the positive prompt is merged and the user's negative prompt is left as it was. Small models (llama32-onnx) return the positive prompt alone on about half of the requests.
 
