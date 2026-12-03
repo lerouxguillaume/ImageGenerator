@@ -229,8 +229,13 @@ void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
 // SDXL alone peaks at 11.9 of 12 GB, so with both resident the UNet spilled
 // into shared memory and ran 20x slower (7.0 s/step against 0.37, QA pass 4).
 // The model is reloaded by the next Enhance (a few seconds). An enhancement
-// still running holds its own reference and frees the model when it returns.
+// still running holds its own reference, so it is stopped here (it returns
+// within one token) and its answer is dropped when collected in update(): left
+// to finish, it kept the LLM next to SDXL for 30 s at 1.5 s/step and then
+// changed a prompt the run had already read (QA pass 5, D5).
 void ImageGeneratorController::parkLlm() {
+    if (enhancementFuture_.valid() && enhanceStop_.source.request_stop())
+        Logger::info("Enhancement stopped: a generation was started");
     if (!enhancer->isAvailable()) return;
     enhancer   = std::make_shared<NullPromptEnhancer>();
     llmParked_ = true;
@@ -927,7 +932,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const LLMResponse result = enhancementFuture_.get();
         // Merged into the fields as they are NOW, so text typed while the model
         // was running is kept. A failure changes nothing and is shown in the bar.
-        if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
+        if (enhanceStop_.source.stop_requested()) {
+            // Stopped by a Generate (see parkLlm()): not an error, and an answer
+            // that still came through is not applied behind the run's back.
+        } else if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
                                                      sp.negativeArea.getText(), result)) {
             // Undoable: Ctrl+Z in a field brings back its text from before.
             sp.positiveArea.replaceTextUndoable(texts->positive);

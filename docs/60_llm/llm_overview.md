@@ -48,15 +48,17 @@ with both loaded the UNet spilled into shared memory: 7.0 s/step against 0.37 (Q
 
 - The model is loaded at startup when `promptEnhancer.modelDir` is set, as before.
 - `launchGeneration()` calls `parkLlm()`: the enhancer is dropped (`llmParked_ = true`) and
-  its VRAM is released when the last reference goes (an enhancement still running finishes
-  first).
+  its VRAM is released when the last reference goes. An enhancement still running is
+  stopped through its stop token (it returns within one token) and its answer is dropped,
+  not merged: left to finish, it kept the LLM next to SDXL for 30 s at 1.5 s/step (QA
+  pass 5).
 - While parked the Enhance bar stays offered. The next Enhance reloads the model (the bar
   shows "LLM loading...", a few seconds) and then runs the enhancement.
 - While a generation is running Enhance is disabled (`LlmBar::generationBusy`). A load that
   finishes during a run is discarded.
 - Not handled: after a generation the image model stays cached, so an Enhance done then
-  loads the LLM next to it. Only the enhancement can be slowed by that; the LLM is unloaded
-  again before the next run.
+  loads the LLM next to it. The enhancement is slowed by that (11-32 s after an SDXL run
+  against about 1 s, QA pass 5); the LLM is unloaded again before the next run.
 
 ---
 

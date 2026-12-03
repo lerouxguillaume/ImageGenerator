@@ -56,6 +56,8 @@ requested it returns `LLMResponse::failure("cancelled")`. The controller owns on
 `std::stop_source` per run (`enhanceStop_`, declared after the future so it is destroyed
 first) and requests stop on destruction, so closing the app mid-enhance waits for one token
 rather than the whole generation. There is no deadline: the 400-token cap bounds a run.
+Starting a generation also requests stop (`parkLlm()`); `update()` then drops that run's
+result without merging it and without an error in the bar.
 
 `update()` polls the future and applies the result through the headless
 `llm::applyEnhancement()` (`src/llm/EnhancementApply.{hpp,cpp}`):
