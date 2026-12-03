@@ -80,12 +80,6 @@
   decode, dedicated peak 11,958 of 12,282 MiB. Step time is not affected. No baseline from
   earlier passes. Related: the VRAM-aware SDXL hires item.
 
-- Import package versions are not pinned.
-  (QA pass 4, F3) `requirements_import.txt` only sets lower bounds, so a venv rebuild pulled
-  torch 2.15 / onnx 1.23 / onnxruntime 1.32 where the previous environment had 2.11 / 1.21 /
-  1.25, and the same checkpoint then exported to a different image for the same seed. Pin the
-  versions the exports were validated with.
-
 - The exporter goes online for a config that is already cached.
   (QA pass 4, E0) `import_model.py` asks huggingface.co for the SD 1.5 config even when it is
   in the local cache, and fails with `CERTIFICATE_VERIFY_FAILED` behind an HTTPS-intercepting
@@ -159,6 +153,9 @@
   never been run. Import `shared_vm/safetensorts/perfectdeliberate_v5SD15.safetensors`.
   Same for the selected model being kept across restarts (`lastModelId` in `config.json`):
   pick another model, restart, and check the Generate screen comes back on it.
+  Same for the pinned import packages: no venv has been built from the pinned file. The
+  next import re-runs `pip install -r`; on the machine the pins were read from it should
+  change nothing. Wheels for Python 3.10 / 3.11 are unchecked.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty

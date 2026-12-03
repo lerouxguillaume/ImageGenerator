@@ -1,10 +1,17 @@
-torch>=2.0.0
-diffusers>=0.27.0,<0.35.0
-# Keep this on the diffusers-compatible CLIP loader path. Python 3.13+
+# Exact versions: the ones the registered exports were made and checked with
+# (Windows, Python 3.12). With lower bounds only, a venv rebuild pulled newer
+# torch / onnx / onnxruntime and the same checkpoint exported to a different
+# image for the same seed. Change a pin only together with a re-validation of
+# the exports (docs/50_export/export_validation.md).
+torch==2.11.0
+diffusers==0.34.0
+# Keep this on the diffusers-compatible CLIP loader path (< 4.47). Python 3.13+
 # lacks wheels for the matching tokenizers range on Windows.
-transformers>=4.30.0,<4.47.0
-onnx>=1.14.0
-onnxscript>=0.1.0
-onnxruntime>=1.16.0
-safetensors>=0.3.0
-accelerate>=0.21.0
+transformers==4.46.3
+onnx==1.21.0
+onnxscript==0.7.0
+# Pulled in by onnxscript; it builds the graph the dynamo exporter writes.
+onnx_ir==0.2.1
+onnxruntime==1.25.1
+safetensors==0.8.0rc0
+accelerate==1.13.0
