@@ -23,20 +23,26 @@ init, CFG, the img2img encode path, or the hires second pass.
 # Modes
 
 ```bash
-scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] \
+scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] [--lora FILE] \
     [--mode exact|tolerance] [--tol N] [--max-frac F]
 ```
 
 | Mode | What it does |
 |---|---|
 | `determinism` | Runs the same inputs twice and checks the two PNGs are byte-identical. **Run this first** — it tells you whether this machine/EP is bit-deterministic at all, i.e. whether to use `exact` or `tolerance` compare. |
-| `capture` | Generates the golden combos and writes them to `goldens/` plus a `hashes.txt` manifest. Capture from a build made **before** the change under test. |
+| `capture` | Generates the golden combos and writes them to `goldens/<model folder name>/` plus a `hashes.txt` manifest. Capture from a build made **before** the change under test. |
 | `verify` | Re-runs the combos on the current build and compares against the goldens (PNG byte/tolerance compare when the PNG is present, else the committed `hashes.txt`). Non-zero exit on any mismatch. |
 | `hires-repro` | Same seed + hires ON, twice → must be byte-identical (hires reproducibility). |
 | `cancel-restore` | Cancels mid-hires-pass, then generates native in the **same process** and compares against the `c1` golden — proves `ScopedLatentResolution` restores ctx dims on the cancel path. |
 
 The combos cover txt2img (×2), a multi-image seed-sequence batch, and img2img
 (init is a freshly-generated output, so the whole chain reproduces from scratch).
+With `--lora FILE` a fifth combo (`c5`) runs the first prompt with that LoRA at scale
+0.8; without it `c5` is neither run nor expected, and a `capture` writes a manifest
+without it.
+
+Each model has its own golden set, in `goldens/<model folder name>/`, so the same
+commands work for an SD 1.5 and an SDXL model.
 
 ---
 
@@ -44,7 +50,7 @@ The combos cover txt2img (×2), a multi-image seed-sequence batch, and img2img
 
 Golden PNGs are large and machine-specific, so they are **gitignored**
 (`goldens/.gitignore` commits only `hashes.txt`). The committed
-`goldens/hashes.txt` sha256 manifest is what makes goldens verifiable on a
+`goldens/<model folder name>/hashes.txt` sha256 manifest is what makes goldens verifiable on a
 different machine: `verify` falls back to it when the PNG itself isn't present.
 
 If a machine is **not** bit-deterministic (`determinism` reports so), use
@@ -55,17 +61,30 @@ delegates to `compare.py` for a documented per-pixel tolerance.
 
 # Where the committed goldens come from
 
-`goldens/hashes.txt` was captured on 2026-12-03 from the Linux CUDA build under WSL2
-(RTX 4070, ONNX Runtime 1.24.4, CUDA 12.9, cuDNN 9) with the SD 1.5 model
-`perfectdeliberate_v5SD15`. On that setup `determinism` passes, so the compare mode is
-`exact`. The hashes only mean something for that model: pass it with `--model`.
+The two committed manifests were captured on 2026-12-03 from the Linux CUDA build under
+WSL2 (RTX 4070, ONNX Runtime 1.24.4, CUDA 12.9, cuDNN 9). On that setup `determinism`
+passes for both models, so the compare mode is `exact`.
+
+| Model (`--model`) | Type | LoRA used for `c5` (`--lora`) | A `verify` takes about |
+|---|---|---|---|
+| `perfectdeliberate_v5SD15` | SD 1.5 | `goblin_v0.1a.safetensors` | under a minute |
+| `juggernautXL_ragnarokBy` | SDXL | `JesscaTG_Style_IL.safetensors` | 5 min |
+
+The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
+and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
+`hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model
+`cancel-restore` passes and `hires-repro` fails (a hires run at scale 1.5 exits with code
+1; cause not looked at, see `backlog.md`).
+Most of the SDXL time is the LoRA combo: merging the LoRA into the UNet on the CPU takes
+about three minutes.
 
 ```bash
 cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
       -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4
 cmake --build build-cuda
 scripts/golden/golden_harness.sh verify \
-    --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15
+    --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15 \
+    --lora ~/sd_models/lora/goblin_v0.1a.safetensors
 ```
 
 Whether the Windows CUDA build produces the same bytes has not been checked. Until one
@@ -81,9 +100,13 @@ throws `CUDA failure 4: driver shutting down`, and a successful run exits with c
 # Headless flags
 
 The combos are expressed as flags on the binary (`--headless-generate --prompt
---neg --seed --steps --guidance --images --init --strength --hires --hires-scale
+--neg --seed --steps --guidance --images --init --strength --lora --lora-scale --hires --hires-scale
 --hires-strength --cancel-after-steps --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode.
+
+`--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
+it as given: it does not read the model's `lora_compatible` capability the way the GUI
+does.
 
 A value flag with no value (last argument, or followed by another `--flag`) stops the run
 before anything is loaded: `headless-generate: missing value for --neg`, exit code 1.

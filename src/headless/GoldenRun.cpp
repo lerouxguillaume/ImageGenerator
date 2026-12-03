@@ -95,6 +95,15 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--init"))        p.initImagePath = v;
     if (auto v = argValue(argc, argv, "--strength"))    p.strength      = std::strtof(v, nullptr);
 
+    // One LoRA, applied as given: the headless path does not consult the model's
+    // lora_compatible capability the way the GUI does.
+    if (auto v = argValue(argc, argv, "--lora")) {
+        LoraEntry lora;
+        lora.path = v;
+        if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
+        p.loras.push_back(std::move(lora));
+    }
+
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
     if (hasFlag(argc, argv, "--hires"))                    p.hires.enabled  = true;
     if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = std::strtof(v, nullptr);
@@ -117,6 +126,10 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
                         ? ("  hires=on scale=" + std::to_string(p.hires.scale)
                            + " strength=" + std::to_string(p.hires.strength))
                         : std::string())
+                 + (p.loras.empty()
+                        ? std::string()
+                        : ("  lora=" + p.loras.front().path
+                           + " scale=" + std::to_string(p.loras.front().scale)))
                  + (cancelAfter ? ("  cancel-after-steps=" + std::to_string(*cancelAfter)) : std::string())
                  + (p.initImagePath.empty()
                         ? std::string()

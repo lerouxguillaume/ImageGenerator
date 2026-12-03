@@ -15,8 +15,10 @@
 #     scripts/golden/golden_harness.sh determinism
 #
 # The combos below cover txt2img (×2), a multi-image batch (seed-sequence), and
-# img2img (the init-latent path being migrated). Goldens live in
-# scripts/golden/goldens/ and are meant to be committed alongside this script.
+# img2img (the init-latent path being migrated). With --lora FILE a fifth combo
+# runs the first prompt with that LoRA. Goldens live in
+# scripts/golden/goldens/<model folder name>/, one set per model; only each
+# hashes.txt is committed.
 #
 # IMPORTANT: goldens must be captured from a build made BEFORE the Step 2
 # refactor. Git makes this easy — capture at the harness commit, then verify
@@ -26,13 +28,14 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-GOLDENS="$HERE/goldens"
+GOLDENS_ROOT="$HERE/goldens"
 COMPARE="$HERE/compare.py"
 
 # ── Defaults (override with flags) ───────────────────────────────────────────
 MODE_CMD="${1:-}"; shift || true
 BIN="$REPO/build/image_generator"
 MODEL=""                 # auto-detected from registry.json if empty
+LORA=""                  # optional .safetensors: adds the c5 LoRA combo
 CMP_MODE="exact"         # exact | tolerance
 TOL=2                    # tolerance mode: max per-channel abs diff
 MAX_FRAC=0.001           # tolerance mode: max fraction of pixels over TOL
@@ -41,6 +44,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --bin)       BIN="$2"; shift 2 ;;
         --model)     MODEL="$2"; shift 2 ;;
+        --lora)      LORA="$2"; shift 2 ;;
         --mode)      CMP_MODE="$2"; shift 2 ;;
         --tol)       TOL="$2"; shift 2 ;;
         --max-frac)  MAX_FRAC="$2"; shift 2 ;;
@@ -59,6 +63,12 @@ if [ -z "$MODEL" ]; then
 fi
 [ -n "$MODEL" ] || { echo "ERROR: no --model given and none auto-detected from registry.json" >&2; exit 2; }
 MODEL="$(cd "$MODEL" && pwd)"   # absolute — the binary chdir's to its own dir
+GOLDENS="$GOLDENS_ROOT/$(basename "$MODEL")"   # one golden set per model
+if [ -n "$LORA" ]; then
+    [ -f "$LORA" ] || { echo "ERROR: LoRA file not found: $LORA" >&2; exit 2; }
+    LORA="$(cd "$(dirname "$LORA")" && pwd)/$(basename "$LORA")"   # absolute, same reason
+    echo "lora  : $LORA"
+fi
 echo "model : $MODEL"
 echo "bin   : $BIN"
 
@@ -83,10 +93,19 @@ run_all() {
     run_combo c4 --prompt "a photorealistic portrait of a red fox, autumn palette" \
                  --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
                  --init "$WORK/c1.png" --strength 0.5
+    # LoRA: c1's inputs with the LoRA merged in (only with --lora).
+    if [ -n "$LORA" ]; then
+        run_combo c5 --prompt "a photorealistic portrait of a red fox in a forest" \
+                     --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
+                     --lora "$LORA" --lora-scale 0.8
+    fi
 }
 
 # Files each run_all is expected to produce (c3 is a 2-image batch → _1/_2).
+# c5 is expected only when --lora is given; a capture without it writes a manifest
+# without c5.
 EXPECTED=(c1.png c2.png c3_1.png c3_2.png c4.png)
+[ -z "$LORA" ] || EXPECTED+=(c5.png)
 
 MANIFEST="$GOLDENS/hashes.txt"
 
@@ -201,6 +220,6 @@ case "$MODE_CMD" in
         ;;
     *)
         echo "usage: $0 {capture|verify|determinism|hires-repro|cancel-restore}" >&2
-        echo "       [--model DIR] [--bin PATH] [--mode exact|tolerance] [--tol N] [--max-frac F]" >&2
+        echo "       [--model DIR] [--bin PATH] [--lora FILE] [--mode exact|tolerance] [--tol N] [--max-frac F]" >&2
         exit 2 ;;
 esac

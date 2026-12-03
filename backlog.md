@@ -135,7 +135,11 @@
   The wrapped failure reason and log path of the import dialog, and the short certificate
   message: pass 6 produced no failure long enough to wrap and no certificate error.
   The goldens were re-captured on 2026-12-03 from the Linux CUDA build under WSL2
-  (`perfectdeliberate_v5SD15`, see `docs/90_debug/golden_harness.md`). Not checked: whether
+  (`perfectdeliberate_v5SD15` and `juggernautXL_ragnarokBy`, each with a LoRA combo, see
+  `docs/90_debug/golden_harness.md`). `golden_harness.sh hires-repro` fails on the SDXL
+  model there: a headless run with `--hires --hires-scale 1.5 --hires-strength 0.5` exits
+  with code 1. The error text was not kept (the harness deletes its work folder), so the
+  cause is unknown; `cancel-restore`, which cancels inside the same hires pass, passes. Not checked: whether
   the Windows build gives the same bytes, and the GUI exit path of the model release
   added to `main()` (only the headless path was run).
   Enhance accepting an answer with extra JSON keys, and cutting a `negative_prompt:`
