@@ -47,11 +47,14 @@
   that (`convert_graph_to_fp16`, docs/50_export/export_overview.md); a real import of
   `dreamshaper_8` took 97 s and the result was checked plain, with a LoRA (192/192
   layers) and with hires x2. What the fp16 trace gets wrong is not known.
-  Still to do: import anything-v5 and toonyou with it; check that
-  `perfectdeliberate_v5SD15` and `hassakuSD15_v13` stay as good (their images will change,
-  and the SD 1.5 goldens must be re-captured after a re-import); run an import on
-  Windows (new pinned package `onnxconverter-common`, about 9 GB of RAM at the peak);
-  re-import the SD 1.5 models on the share. The SDXL UNet is still traced in fp16.
+  Same day, same path, `a photo of a cat` at seeds 1 and 3: `toonyou_beta6` no longer
+  gives NaN (two clean cartoon cats, eps +-1.6 to 1.9); `anything-v5` gives a cat at
+  both seeds (seed 1 was a window with no cat), still sepia and soft, not compared side
+  by side with its old export; `perfectdeliberate_v5SD15` is as good as before (same
+  images apart from fine detail) and its goldens were re-captured from the new export.
+  Still to do: `hassakuSD15_v13`; anything-v5 with hires x2; an import on Windows (new
+  pinned package `onnxconverter-common`, about 9 GB of RAM at the peak); re-import the
+  SD 1.5 models on the share. The SDXL UNet is still traced in fp16.
   `dreamshaper_8` on the share is the fp32 debug export (LoRA untested on it); the fp16
   one is in `qa-report-8/before/dreamshaper_8/`.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the

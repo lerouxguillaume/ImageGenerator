@@ -70,6 +70,9 @@ passes for both models, so the compare mode is `exact`.
 | `perfectdeliberate_v5SD15` | SD 1.5 | `goblin_v0.1a.safetensors` | under a minute |
 | `juggernautXL_ragnarokBy` | SDXL | `JesscaTG_Style_IL.safetensors` | 5 min |
 
+The SD 1.5 manifest was re-captured the same day from a re-import of that model with the
+UNet traced in fp32 and converted to fp16 (docs/50_export/export_overview.md): an export
+made before that change gives other bytes.
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
 `hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model
