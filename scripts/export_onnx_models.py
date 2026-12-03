@@ -130,10 +130,22 @@ def export_sd15(model_file: str, output_dir: str, *,
     gc.collect()
 
     # 2. UNet ─────────────────────────────────────────────────────────────────
-    pipe.unet.to(torch.float16)
-    dummy_latent = torch.randn(1, 4, 64, 64, dtype=torch.float16)
-    dummy_timestep = torch.tensor([1], dtype=torch.float16)
-    dummy_embeds = torch.randn(1, 77, 768, dtype=torch.float16)
+    # fp16, the only form the app ships. DEBUG ONLY: with the environment
+    # variable IMAGEGEN_DEBUG_SD15_UNET_FP32=1 the UNet is exported in fp32
+    # instead (file twice as large, never used for a normal import). It exists
+    # to answer one question: some checkpoints come out of this export hazy
+    # (anything-v5), corrupted (dreamshaper_8) or all-NaN (toonyou_beta6) while
+    # others are clean (QA Dec 2026) - is half precision in the UNet the cause?
+    # The runtime reads the UNet dtype from the graph (ctx.unetExpectsFp32).
+    # LoRA on such a model is untested.
+    unet_fp32 = os.environ.get("IMAGEGEN_DEBUG_SD15_UNET_FP32") == "1"
+    unet_dtype = torch.float32 if unet_fp32 else torch.float16
+    if unet_fp32:
+        print("DEBUG: IMAGEGEN_DEBUG_SD15_UNET_FP32=1 - exporting the UNet in fp32")
+    pipe.unet.to(unet_dtype)
+    dummy_latent = torch.randn(1, 4, 64, 64, dtype=unet_dtype)
+    dummy_timestep = torch.tensor([1], dtype=unet_dtype)
+    dummy_embeds = torch.randn(1, 77, 768, dtype=unet_dtype)
     exported.append(
         export_component_to_dir(
             output_dir,
@@ -147,7 +159,7 @@ def export_sd15(model_file: str, output_dir: str, *,
                 output_names=["latent_out"],
                 dynamic_axes=policy.unet_dynamic_axes(),
                 exporter=policy.unet_exporter(),
-                fix_resize_fp16=policy.should_fix_resize_fp16("unet"),
+                fix_resize_fp16=policy.should_fix_resize_fp16("unet") and not unet_fp32,
                 export_lora_weights=True,
                 skip_if_complete=resume,
                 validate=validate,

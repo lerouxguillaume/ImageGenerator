@@ -62,6 +62,8 @@ functions directly), so they are documented here rather than in the import flow:
 | `--output-dir` | both | Override the output directory path (default: `../models/<name>`). |
 | `--validate` | both | Run a full ORT CPU forward pass after **each** component export to catch dtype/shape errors early. Slow on large models; a debugging aid. |
 
+**Debug only, SD 1.5:** with the environment variable `IMAGEGEN_DEBUG_SD15_UNET_FP32=1` set for the export process (set it before starting the app, the import subprocess inherits it), `export_sd15` writes the UNet in fp32 instead of fp16. The file is twice as large and the app never asks for it. It exists to test whether half precision explains why some checkpoints export hazy, corrupted or all-NaN (see `backlog.md`). The runtime reads the dtype from the graph (`ctx.unetExpectsFp32`); LoRA on such a model is untested.
+
 ---
 
 # Rules
