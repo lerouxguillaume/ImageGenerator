@@ -59,6 +59,9 @@
   showed up: `dreamshaper_8` imports cleanly and generates corrupted images with no NaN (final
   eps about +-4.3 against +-1.7 on a working SD 1.5 model), while the same exporter on
   anything-v5 weights is fine. A finite-output check alone would not catch it.
+  The `dreamshaper_8` export was deleted from the share on 2026-12-03: to look at it again,
+  re-import `shared_vm/safetensorts/dreamshaper_8.safetensors` (about 9 minutes; with
+  unpinned import packages the new export may not show the same defect).
 
 ## Medium Priority
 
