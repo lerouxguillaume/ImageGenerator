@@ -115,11 +115,10 @@
   itself stops within one token; there is no user-facing "cancel enhance" button yet (the stop
   token is in place for one).
 
-- Enhancement strength comes from the img2img strength slider.
-  (`ImageGeneratorController::launchEnhancement`) The LLM request's `strength` is
-  `generationParams.strength`, which is 1.0 unless an image is being edited, so prompt
-  enhancement always runs in "strong" mode. Probably unintended: give the enhancer its own
-  setting or a fixed moderate default.
+- Prompt enhancement always runs in "strong" mode.
+  (`ImageGeneratorController`, `kEnhanceStrength` = 1.0) It no longer follows the img2img
+  strength slider. A moderate default (0.5), or a setting, is still open: that wording has
+  never been run through the real LLM.
 
 - Responsive layout for small windows.
   The settings rail is a fixed ~450 px, so at a 760 px wide window the result panel is squeezed

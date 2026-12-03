@@ -457,6 +457,11 @@ void ImageGeneratorController::startGenerationTask(ImageGeneratorView& view,
         });
 }
 
+// How strongly the LLM rewrites the prompt (LLMRequest::strength; > 0.7 is the
+// "strong" wording). Its own constant: it used to be the img2img strength slider,
+// which is 1.0 outside edit mode and has nothing to do with the prompt in it.
+static constexpr float kEnhanceStrength = 1.0f;
+
 void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     auto& sp  = view.settingsPanel;
     auto& llm = view.llmBar;
@@ -482,7 +487,7 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     enhanceStop_.source = std::stop_source{};   // a fresh one per run
     enhancementFuture_ = std::async(std::launch::async,
         [posCapture, effectiveInstruction, modelType = cachedModelType_,
-         enhCopy, strength = sp.generationParams.strength,
+         enhCopy, strength = kEnhanceStrength,
          stop = enhanceStop_.source.get_token()]() -> LLMResponse {
             LLMRequest req;
             req.prompt      = posCapture;

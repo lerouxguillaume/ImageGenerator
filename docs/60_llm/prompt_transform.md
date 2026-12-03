@@ -11,7 +11,7 @@ Transforms a prompt using a local LLM and merges the result back into the DSL.
 | `prompt` | `std::string` | Compiled positive prompt (SDXL form) |
 | `instruction` | `std::string` | User instruction; empty = generic improve |
 | `model` | `ModelType` | SD15 or SDXL — informs LLM style hints |
-| `strength` | `float` | 0.0–1.0 enhancement intensity |
+| `strength` | `float` | 0.0–1.0 enhancement intensity. The controller always sends `kEnhanceStrength` = 1.0 ("strong"); it is not the img2img strength slider |
 
 ---
 
