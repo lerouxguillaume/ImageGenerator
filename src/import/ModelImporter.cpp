@@ -104,6 +104,7 @@ void ModelImporter::reset() {
     logLines_.clear();
     verifyChecks_.clear();   // the dialog would show the previous run's checks
     exportLogPath_.clear();
+    inspectionResult_ = {};  // and the previous file's architecture
 }
 
 bool ModelImporter::isRunning() const {

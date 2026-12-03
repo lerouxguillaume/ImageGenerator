@@ -8,6 +8,7 @@
 #include "../Buttons.hpp"
 #include "../Helpers.hpp"
 #include "../Theme.h"
+#include "../../import/ImportPlan.hpp"
 
 // m:ss formatter for elapsed / ETA captions.
 static std::string fmtClock(double seconds) {
@@ -31,8 +32,7 @@ void ImportModelModal::syncFrom(const ModelImporter& importer) {
     exportLogPath_ = importer.getExportLogPath().string();
     importer.getExportProgress(exportStep_, exportTotal_);
 
-    const auto all = importer.getLogLines();
-    latestLog_ = all.empty() ? std::string() : all.back();
+    latestLog_ = import_plan::statusLine(importer.getLogLines());
 
     updateEta();
 }

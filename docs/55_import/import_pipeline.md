@@ -266,6 +266,10 @@ first half. Each run therefore starts with a dated line (`import_plan::runHeader
 `===== import 2026-12-03 21:04:05 | model.safetensors | resume =====` (`full` for any
 other mode). The error of the last run is the one under the last such line.
 
+The line under the steps shows the last line of the script output that is not a Python
+warning (`import_plan::statusLine`): the export prints dozens of tracer warnings, each
+followed by the source line it points at, and that source line used to be shown.
+
 The "time left" estimate is learned from the duration of the completed export steps. It is
 hidden for a resumed export (`isResumedExport()`): skipped components finish in about a
 second and gave "~0:02 left" with the whole UNet still to export.

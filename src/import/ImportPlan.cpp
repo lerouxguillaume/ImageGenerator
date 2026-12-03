@@ -100,4 +100,20 @@ std::string runHeader(const std::string& dateTime,
          + (mode == Mode::Resume ? "resume" : "full") + " =====";
 }
 
+std::string statusLine(const std::vector<std::string>& outputLines) {
+    const auto isWarning = [](const std::string& l) {
+        const auto py = l.find(".py:");
+        return py != std::string::npos && l.find("Warning: ", py) != std::string::npos;
+    };
+    for (std::size_t i = outputLines.size(); i-- > 0;) {
+        const std::string& l = outputLines[i];
+        if (isWarning(l)) continue;
+        const bool sourceLine = i > 0 && isWarning(outputLines[i - 1])
+                             && !l.empty() && (l[0] == ' ' || l[0] == '\t');
+        if (sourceLine) continue;
+        return l;
+    }
+    return {};
+}
+
 } // namespace import_plan

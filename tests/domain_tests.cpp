@@ -1010,6 +1010,18 @@ static void testImportPlan(const fs::path& tmp) {
     CHECK(runHeader("d", "a", Mode::ReimportInPlace) == "===== import d | a | full =====");
     CHECK(runHeader("d", "a", Mode::WipeAndFresh) == "===== import d | a | full =====");
 
+    // The dialog's status line skips Python warnings and the source line under them.
+    CHECK(statusLine({}).empty());
+    CHECK(statusLine({"[3/5  UNet]"}) == "[3/5  UNet]");
+    CHECK(statusLine({"[3/5  UNet]",
+                      R"(C:\env\Lib\site-packages\diffusers\unet_2d_condition.py:1109: TracerWarning: Converting a tensor)",
+                      "  if dim % default_overall_up_factor != 0:",
+                      "/env/lib/downsampling.py:136: UserWarning: x",
+                      "  assert hidden_states.shape[1] == self.channels"}) == "[3/5  UNet]");
+    // An indented line that follows no warning is a status like any other.
+    CHECK(statusLine({"[3/5  UNet]", "  Saved unet.onnx  (12 MB)"}) == "  Saved unet.onnx  (12 MB)");
+    CHECK(statusLine({"a.py:1: UserWarning: x", "  src"}).empty());
+
     const fs::path a = srcDir / "my model.safetensors";
     const fs::path b = srcDir / "my_model.safetensors";        // same id, other content
     writeFile(a, "AAAA");

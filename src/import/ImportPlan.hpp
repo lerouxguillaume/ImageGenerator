@@ -77,4 +77,11 @@ Plan planImport(const std::filesystem::path& managedDir,
 std::string runHeader(const std::string& dateTime,
                       const std::string& checkpointFile, Mode mode);
 
+// The line of the script output to show as the dialog's live status: the last
+// one that is not a Python warning. A warning is two lines, the location
+// (`...\file.py:1109: TracerWarning: ...`) and the source line it points at
+// (`  if dim % default_overall_up_factor != 0:`), and the export prints dozens.
+// Empty when there is no other line.
+std::string statusLine(const std::vector<std::string>& outputLines);
+
 } // namespace import_plan

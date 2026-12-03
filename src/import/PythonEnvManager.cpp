@@ -296,7 +296,9 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
         log("Existing Python environment is broken (its Python is missing or no longer "
             "finds the installed packages) - rebuilding it from scratch.");
 
-    log("Creating virtual environment at: " + venvDir_.string());
+    log(std::string(venvExists && !broken ? "Updating the virtual environment at: "
+                                          : "Creating virtual environment at: ")
+        + venvDir_.string());
     std::vector<std::string> venvArgs = sysPython;
     venvArgs.insert(venvArgs.end(), {"-m", "venv"});
     if (broken) venvArgs.push_back("--clear");
