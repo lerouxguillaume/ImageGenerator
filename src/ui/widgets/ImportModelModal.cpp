@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 #include "../Buttons.hpp"
 #include "../Helpers.hpp"
@@ -411,23 +413,35 @@ void ImportModelModal::render(sf::RenderWindow& win) {
         while (n > 0 && (static_cast<unsigned char>(t[n]) & 0xC0) == 0x80) --n;
         return t.substr(0, n) + "…";
     };
-    // A failure names where the full script output is, under the reason.
-    const bool showLogPath = failedRun && !exportLogPath_.empty();
-    const std::string caption = clip(terminal ? statusMsg_ : latestLog_, 100);
-    if (!caption.empty())
-        Helpers::drawText(win, font, caption, statusColor,
-                          mX + pad, btnY - (showLogPath ? 44.f : 26.f), type.compact, false);
-    if (showLogPath) {
-        std::string where = "Full log: " + exportLogPath_;
-        if (where.size() > 100) {
-            // Keep the tail: the file name and the model folder are at the end.
-            std::size_t from = where.size() - 88;
-            while (from < where.size()
-                   && (static_cast<unsigned char>(where[from]) & 0xC0) == 0x80) ++from;
-            where = "Full log: …" + where.substr(from);
-        }
-        Helpers::drawText(win, font, where, colors.muted,
-                          mX + pad, btnY - 26.f, type.compact, false);
+    // A failure names where the full script output is, under the reason. Both
+    // are wrapped, not cut: one line lost the end of the reason (the useful
+    // part of a long exception) and the start of the path (QA pass 5, E1).
+    const bool  showLogPath = failedRun && !exportLogPath_.empty();
+    const float textW = mW - pad * 2.f;
+    const float lineH = 15.f;
+    std::vector<std::string> pathLines;
+    if (showLogPath)
+        pathLines = Helpers::wrapLines(font, "Full log: " + exportLogPath_, textW, type.compact, 3);
+    std::vector<std::string> captionLines;
+    if (failedRun)
+        captionLines = Helpers::wrapLines(font, statusMsg_, textW, type.compact, 4);
+    else if (const std::string caption = clip(terminal ? statusMsg_ : latestLog_, 100);
+             !caption.empty())
+        captionLines.push_back(caption);
+    // Laid out upwards from the buttons: the path block, a gap, the caption block.
+    float textY = btnY - 26.f;
+    if (!pathLines.empty()) {
+        textY -= lineH * static_cast<float>(pathLines.size() - 1);
+        for (std::size_t i = 0; i < pathLines.size(); ++i)
+            Helpers::drawText(win, font, pathLines[i], colors.muted, mX + pad,
+                              textY + lineH * static_cast<float>(i), type.compact, false);
+        textY -= 18.f;
+    }
+    if (!captionLines.empty()) {
+        textY -= lineH * static_cast<float>(captionLines.size() - 1);
+        for (std::size_t i = 0; i < captionLines.size(); ++i)
+            Helpers::drawText(win, font, captionLines[i], statusColor, mX + pad,
+                              textY + lineH * static_cast<float>(i), type.compact, false);
     }
     btnClose_  = {mX + mW - btnW - pad, btnY, btnW, btnH};
     btnAction_ = {mX + mW - btnW * 2.f - pad - 10.f, btnY, btnW, btnH};

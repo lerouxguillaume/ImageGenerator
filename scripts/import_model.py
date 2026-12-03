@@ -552,6 +552,14 @@ if __name__ == "__main__":
         # stderr (captured into the log, not shown as the status message).
         import traceback
         msg = str(e).replace("\n", " ").strip() or e.__class__.__name__
-        print(f"ERROR:Unexpected error during import: {msg}", flush=True)
+        if "CERTIFICATE_VERIFY_FAILED" in msg:
+            # The raw text is a 300-character MaxRetryError with the cause at
+            # the very end; say what happened and what gets past it.
+            print("ERROR:A download failed: the HTTPS certificate could not be "
+                  "verified (an antivirus or proxy intercepting HTTPS?). If the "
+                  "model config is already cached, start the app with "
+                  "HF_HUB_OFFLINE=1.", flush=True)
+        else:
+            print(f"ERROR:Unexpected error during import: {msg}", flush=True)
         traceback.print_exc(file=sys.stderr)
         sys.exit(1)

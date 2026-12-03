@@ -116,6 +116,9 @@ three end states, and `reset()` returns any of them to `Idle`.
 When the export script exits non-zero the status carries the reason: the script's own
 `ERROR:` line when it printed one, otherwise its last output line (the final line of a
 traceback), after `Export failed (exit N)`. `getExportLogPath()` gives the full output.
+A failed HTTPS certificate check (an antivirus intercepting HTTPS) gets its own short
+`ERROR:` line from `import_model.py`, naming `HF_HUB_OFFLINE=1`, instead of the raw
+`MaxRetryError` text.
 
 `Verifying` runs the inference smoke test (`scripts/verify_model.py`). A hard
 verification failure transitions to `Failed`, so the model is **never registered**
@@ -243,7 +246,8 @@ Overlay modal following the `SettingsModal` action-flag pattern.
 | Close button | Sets `closeRequested`; ignored while import is running |
 
 End of a run: `Done` in green, `Failed` in red with the reason and, under it, the path of
-`export.log`; `Cancelled` in a neutral colour with the step it stopped in marked
+`export.log` (both word-wrapped, the reason on up to 4 lines and the path on up to 3,
+never cut to one line); `Cancelled` in a neutral colour with the step it stopped in marked
 "(cancelled)". Picking another file resets the importer, which clears the previous result.
 
 The "time left" estimate is learned from the duration of the completed export steps. It is
