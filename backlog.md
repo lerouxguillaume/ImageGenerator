@@ -35,9 +35,20 @@
   Cause not known. Ruled out: the VAE encoder (fp32 encoder tried and reverted; hassaku's
   fp16 encoder returns +-25 and its image is clean), the VAE decoder (fp32 since Dec 2026,
   haze unchanged), the hires pass, package versions, the cancel + resume of an import.
-  Next: export `dreamshaper_8` with an fp32 UNet (`IMAGEGEN_DEBUG_SD15_UNET_FP32=1`, debug
-  switch in `export_onnx_models.py`) and generate. Clean: half precision in the UNet is
-  the cause. Still corrupted: the fault is in loading or converting the checkpoint.
+  Located (QA pass 8): the fp16 UNet. `dreamshaper_8` exported with an fp32 UNet
+  (`IMAGEGEN_DEBUG_SD15_UNET_FP32=1`, debug switch in `export_onnx_models.py`) gives normal
+  images at seeds 1 and 3 (`qa-report-8/img/a_sheet.png`), last-step eps +-1.3 to 1.6.
+  Cost of fp32: 140 ms/step against 80, about 9.2 GB of VRAM against 5.9, files twice as
+  large. Not a fix as such. The fp32 UNet exported in 35 s against 514 s: tracing the
+  UNet in half precision on the CPU is what makes an import take 9 minutes.
+  Not known: whether the fault is fp16 inference in ONNX Runtime CUDA or the fp16 export
+  path (the only graph pass applied to the SD 1.5 fp16 UNet is the Resize fix), and
+  whether fp32 also cures anything-v5 and toonyou.
+  Next: export in fp32 and convert the graph to fp16 afterwards, once fully and once
+  with the normalisation ops kept in fp32. A clean result keeps the fp16 speed and cuts
+  the import to about a minute. Best done once generation runs on the Linux side.
+  `dreamshaper_8` on the share is the fp32 debug export (LoRA untested on it); the fp16
+  one is in `qa-report-8/before/dreamshaper_8/`.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the
   UNet forward on every machine; `model.json` records it (`verification.unet: "skipped"`,
   `verified: false`) and the dialog still says Done. A finite-output check would catch
@@ -88,6 +99,15 @@
   itself stops within one token; there is no user-facing "cancel enhance" button yet (the stop
   token is in place for one).
 
+- Enhance makes an already enhanced prompt longer every time.
+  (QA pass 8, C2) With nothing typed in between: 396 -> 679 -> 803 characters, 1198 after
+  two more; far past CLIP's 77 tokens. The model adds clauses to its own text. The words
+  typed by hand that are put back after the answer add to it when the model has reworded
+  them ("wearing a red cape" next to its "deep crimson cape"); they also end up in a
+  different order than typed. Idea, not tried with the real LLM: on a text that is the
+  previous answer plus additions, instruct the model to work the additions in without
+  lengthening. Related: the "strong" mode item below.
+
 - Prompt enhancement always runs in "strong" mode.
   (`ImageGeneratorController`, `kEnhanceStrength` = 1.0) It no longer follows the img2img
   strength slider. A moderate default (0.5), or a setting, is still open: that wording has
@@ -116,12 +136,9 @@
   message: pass 6 produced no failure long enough to wrap and no certificate error.
   The goldens: every seed gives a new image since the new noise generator, so they must
   be re-captured on the GPU box before they are compared again.
-  The 62-bit seed of unseeded runs (`sd::randomSeed()`, fix for pass 6 A4): covered by the
-  domain tests, not run in the app.
-  Enhance keeping the words typed since the previous answer when the model drops them
-  (QA pass 7: "wearing a red cape", "(red cape:1.3)"), and accepting an answer with extra
-  JSON keys: covered by the domain tests, not tried with the real LLM.
-  The fp32 UNet debug export (`IMAGEGEN_DEBUG_SD15_UNET_FP32=1`): never run.
+  Enhance accepting an answer with extra JSON keys, and cutting a `negative_prompt:`
+  label out of the prompt string: covered by the domain tests, not seen with the real
+  LLM (QA pass 8 did not get such an answer again after the first fix).
   Everything else that was listed here was confirmed by QA pass 6 (build `bb6332f`,
   `shared_vm/qa-report-6/report.md`).
 
