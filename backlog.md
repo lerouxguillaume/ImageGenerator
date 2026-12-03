@@ -53,18 +53,22 @@
   and looks fine. Every SD 1.5 VAE encoder imported on Windows has one damaged tensor.
   Done: pin moved to `onnx==1.23.2` (fixed upstream, same weight files as 1.21.0 on
   Linux, same image); `check_external_data_layout` fails an import whose weight file is
-  damaged. Still to do: nothing of this has run on Windows; the five SD 1.5 models on
-  the share are damaged exports until re-imported with the new pin. Whether the sepia
-  softness QA saw on anything-v5 / hassaku before the padding-mask fix had a part of
-  this in it was not looked at. The SDXL UNet is still traced in fp16.
+  damaged.
+  Confirmed on Windows by QA pass 10 (`shared_vm/qa-report-10/report.md`): 9 of 30 weight
+  files damaged before, 0 of 35 after re-importing the five SD 1.5 models and importing
+  one new SDXL checkpoint (`dreamshaperXL_lightningDPMSDE`). All five SD 1.5 models give
+  normal images (`dreamshaper_8` sharp, `toonyou_beta6` without NaN), LoRA 192 of 192,
+  hires x2 and GUI image to image clean; the SDXL import gives clean images. An import
+  now takes about 1:30 (SD 1.5) and 3:43 (SDXL).
+  Left: the failure path of `check_external_data_layout` has not run on Windows (nothing
+  was damaged). Whether the sepia softness QA saw on anything-v5 / hassaku before the
+  padding-mask fix had a part of this in it was not looked at. The SDXL UNet is still
+  traced in fp16.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the
   UNet forward on every machine; `model.json` records it (`verification.unet: "skipped"`,
   `verified: false`) and the dialog still says Done. A finite-output check would catch
   toonyou only; catching the others needs a comparison with the PyTorch UNet on one
   input, on a GPU (a GPU `onnxruntime` in the import venv, or a probe in the C++ app).
-  The anything-v5 folder on the share was re-imported in pass 6 with an fp32 VAE encoder
-  and keeps it until its next import; the fp16 version is in
-  `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
 
 - The padding mask on the text encoders is gone; left to check.
   (2026-12-03) The app gave CLIP an attention mask with zeros on the padding (since
@@ -81,8 +85,11 @@
   `juggernautXL_ragnarokBy`: no loss of quality, one image better
   (`~/sd_models/reference_2026-12-03/sdxl_padding_before_after.png`); SDXL goldens
   re-captured.
-  Left: none of it has run on Windows (the share has the mask fix, not the padding
-  token); SDXL was compared before / after in the app, never with a PyTorch reference
+  On Windows (QA passes 9 and 10): the mask fix gives the expected look, and exports made
+  by pass 10 have no `attention_mask` input on SD 1.5 and SDXL. The padding token is in
+  the deployed exe (`d72bc97`) and SDXL images are clean, but nobody compared before /
+  after there.
+  Left: SDXL was compared before / after in the app, never with a PyTorch reference
   (a diffusers SDXL run needs about 14 GB of RAM on the CPU); presets and seeds give
   other images than before.
   A re-export of only the two SDXL text encoders took 15 GB of RAM on the dev box (the
@@ -151,6 +158,15 @@
   The seed and LoRA-strength fields in `SettingsPanel` keep their own editing code (digits
   only, no selection range, no undo). Low value; move them onto `TextEditBuffer` with an
   input filter only if they need more.
+
+- An import needs 13.6 GB of memory for SD 1.5 and 22.9 GB for SDXL.
+  (QA passes 9 and 10) Peak private memory of the Python process on Windows: 11.6 to
+  13.9 GB over five SD 1.5 imports (working set 7.2 GB), 22.9 GB for
+  `dreamshaperXL_lightningDPMSDE` (working set 11.6 GB, reached about 35 s into the
+  import). Most of it is paged, so the import passed on the QA machine; with less RAM
+  and a small page file an SDXL import may fail. Not investigated: which step holds the
+  peak. The whole pipeline is loaded before the first component is exported (see the
+  15 GB text-encoder re-export above).
 
 ## Low Priority
 
