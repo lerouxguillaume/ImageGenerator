@@ -1124,6 +1124,7 @@ static void testAppConfig(const fs::path& tmp) {
         AppConfig c;
         c.outputDir = "out"; c.loraBaseDir = "my loras";
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
+        c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
         md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
         md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
@@ -1138,6 +1139,7 @@ static void testAppConfig(const fs::path& tmp) {
         const AppConfig r = AppConfig::load(path);
         CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
         CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
+        CHECK(r.lastModelId == "anything-v5_1a2b3c");
         CHECK(r.modelConfigs.size() == 2);
         const auto it = r.modelConfigs.find("model_a");
         CHECK(it != r.modelConfigs.end());

@@ -35,6 +35,10 @@ struct AppConfig {
     std::string outputDir    = "assets/generated"; // Directory where generated images are written
     std::string loraBaseDir  = "loras";            // Directory scanned for .safetensors LoRA files
 
+    // Stable id (ModelEntry::id) of the model selected on the Generate screen,
+    // so a restart comes back on it. Empty, or no longer registered: first model.
+    std::string lastModelId;
+
     int   defaultNumSteps      = 25;
     float defaultGuidanceScale = 7.0f;
 

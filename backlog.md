@@ -75,9 +75,6 @@
   the checkpoint's baked-in VAE; not investigated. Still there in QA pass 4 (clean images
   never reach full white, max luma 214-249).
 
-- The selected model is not kept across restarts.
-  (QA pass 5) The Generate screen always comes back on the first model of the list.
-
 - SDXL VAE decode spills 5.5 GB into shared GPU memory at 1024.
   (QA pass 5, D1) With the LLM already unloaded: 162 MB before, 5,541 MB during the 7.6 s
   decode, dedicated peak 11,958 of 12,282 MiB. Step time is not affected. No baseline from
@@ -160,6 +157,8 @@
   Same for a full checkpoint that carries LoRA keys (`perfectdeliberate_v5SD15`, refused
   as a LoRA in QA pass 4): the inspector now accepts it, but the export of that file has
   never been run. Import `shared_vm/safetensorts/perfectdeliberate_v5SD15.safetensors`.
+  Same for the selected model being kept across restarts (`lastModelId` in `config.json`):
+  pick another model, restart, and check the Generate screen comes back on it.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty

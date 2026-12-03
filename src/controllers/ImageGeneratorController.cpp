@@ -827,7 +827,17 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             cachedModelType_    = sp.currentModelType();
             dslDirty_           = true;
         } else {
+            // First open (or the selected model is gone): come back on the model
+            // of the last session when it is still registered, else the first.
+            // viewInitialized stays false so the model defaults are applied.
             sp.selectedModelIdx = 0;
+            if (previousId.empty()) {
+                for (int i = 0; i < static_cast<int>(sp.models.size()); ++i)
+                    if (sp.models[static_cast<size_t>(i)].id == config.lastModelId) {
+                        sp.selectedModelIdx = i;
+                        break;
+                    }
+            }
             viewInitialized = false;
             lastModelIdx = -1;
         }
@@ -851,6 +861,14 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         cachedModelType_ = sp.currentModelType();
         dslDirty_        = true;
         refreshGallery(view);
+    }
+
+    // Remember the selection for the next launch. Written when it changes (by
+    // the dropdown or by a preset), not at exit: a crash would lose it.
+    if (const auto* selected = sp.currentModel();
+        selected != nullptr && selected->id != config.lastModelId) {
+        config.lastModelId = selected->id;
+        config.save();
     }
 
     flushPendingThumbs(view);
