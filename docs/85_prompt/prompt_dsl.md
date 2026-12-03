@@ -157,8 +157,8 @@ This keeps boosters as config data and the compiler as a pure renderer.
 Prompt PromptMerge::merge(const Prompt& base, const Prompt& patch);
 ```
 
-Used by LLM enhancement to non-destructively apply an LLM-generated patch
-without clobbering user edits.
+Union of two prompts. LLM enhancement uses it for the negative list, through
+`mergeRewrite()` below.
 
 ## Rules
 
@@ -167,6 +167,27 @@ without clobbering user edits.
 | `subject` | patch overrides if set |
 | `positive` | deduplicated by value; patch weight overrides on collision |
 | `negative` | same as positive |
+
+## Rewrite (`mergeRewrite`)
+
+```cpp
+Prompt PromptMerge::mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite);
+```
+
+Applies an LLM enhancement. The enhancer is given the positive text (`launch`) and answers
+with a new version of it, so the answer is not a patch: a union kept the old wording next to
+the new one and the prompt grew on every Enhance.
+
+| Field | Behaviour |
+|---|---|
+| `subject` + `positive` | taken from `rewrite`; tokens of `current` that are not in `launch` (typed while the model ran) are appended |
+| `negative` | `merge()` of `current` and `rewrite` (the enhancer never sees the current negative) |
+
+- A token of `launch` that the rewrite dropped is gone; a token the user deleted meanwhile
+  does not come back.
+- When a token is appended after one that ends a sentence, that trailing period is removed
+  (no `glade., red cape`).
+- A rewrite with no subject falls back to `merge(current, rewrite)`.
 
 ---
 
@@ -213,9 +234,10 @@ positiveArea.getText() + negativeArea.getText()
 ## LLM enhancement (`ImageGeneratorController::update`)
 
 ```
-original text → parse → base DSL
-LLM output   → parse → patch DSL
-merge(base, patch) → compile(SDXL) → setText() back to UI
+text at launch → parse → launch DSL
+text now       → parse → current DSL
+LLM output     → parse → rewrite DSL
+mergeRewrite(launch, current, rewrite) → compile(SDXL) → back to the two fields
 ```
 
 ## Preset save (`buildGenerationSettings`)
@@ -268,7 +290,7 @@ src/prompt/
 ├── PromptParser.cpp   — parse() + A1111 weight parsing (all tokens including subject)
 ├── PromptCompiler.hpp — compile(), compileNegative() declarations
 ├── PromptCompiler.cpp — formatting/ordering only; no semantic injection
-├── PromptMerge.hpp    — merge() declaration
-├── PromptMerge.cpp    — merge() implementation
+├── PromptMerge.hpp    — merge() / mergeRewrite() declarations
+├── PromptMerge.cpp    — merge() / mergeRewrite() implementation
 └── PromptJson.hpp     — nlohmann_json ADL hooks (header-only)
 ```

@@ -27,17 +27,20 @@ LLMRequest { prompt, instruction, model, strength }
 # Integration with Prompt DSL (Phase 7 Step 2)
 
 The controller does **not** replace the user's text with LLM output directly.
-Instead it applies the result as a DSL merge patch:
+Instead it applies the result through the DSL (`PromptMerge::mergeRewrite`, see
+docs/85_prompt/prompt_dsl.md):
 
 ```
-original text  → parse → base DSL
-LLM output     → parse → patch DSL
-merge(base, patch) → compile(SDXL) → setText() back to UI
+text at launch → parse → launch DSL
+text now       → parse → current DSL
+LLM output     → parse → rewrite DSL
+mergeRewrite(launch, current, rewrite) → compile(SDXL) → back to the two fields
 ```
 
-This preserves user edits and tokens not mentioned by the LLM.
-The original text is captured into `LlmBar::originalPositive/originalNegative`
-at enhancement launch so the merge base is always pre-LLM state.
+The positive answer is a rewrite of the text the model was given, so it replaces that
+text; what the user typed into the field while the model ran is kept after it. The
+negative answer is merged into the current negative. The launch text is kept in
+`ImageGeneratorController::enhanceLaunchPositive_`.
 
 ---
 

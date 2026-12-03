@@ -494,22 +494,22 @@ static void testEnhancementApply() {
 
     // A failure contributes nothing: the caller leaves both fields alone. (It
     // used to come back as "original prompt + canned negative" and be merged.)
-    CHECK(!llm::applyEnhancement(pos, neg, LLMResponse::failure("cut off")));
+    CHECK(!llm::applyEnhancement(pos, pos, neg, LLMResponse::failure("cut off")));
     {
         NullPromptEnhancer none;
         const LLMResponse r = none.transform({pos, "", ModelType::SD15, 0.5f}, {});
         CHECK(!r.ok && !r.error.empty() && r.negative_prompt.empty());
-        CHECK(!llm::applyEnhancement(pos, neg, r));
+        CHECK(!llm::applyEnhancement(pos, pos, neg, r));
     }
 
-    // Success: the answer is merged, nothing the user had is dropped.
+    // Success: the answer replaces the positive it rewrote, the negative is merged.
     const LLMResponse ok{"a knight, castle, golden hour", "blurry, watermark", true, {}};
     CHECK(ok.ok);
     {
-        const auto t = llm::applyEnhancement(pos, neg, ok);
+        const auto t = llm::applyEnhancement(pos, pos, neg, ok);
         CHECK(t.has_value());
         if (t) {
-            CHECK(t->positive.find("knight") != std::string::npos);
+            CHECK(t->positive == "a knight, castle, golden hour");
             CHECK(t->positive.find("golden hour") != std::string::npos);
             CHECK(t->negative.find("blurry") != std::string::npos);
             CHECK(t->negative.find("watermark") != std::string::npos);
@@ -518,16 +518,16 @@ static void testEnhancementApply() {
     // An answer with no negative prompt leaves the user's negative as it was.
     {
         const LLMResponse posOnly{"a knight, castle, golden hour", "", true, {}};
-        const auto t = llm::applyEnhancement(pos, neg, posOnly);
+        const auto t = llm::applyEnhancement(pos, pos, neg, posOnly);
         CHECK(t.has_value());
         if (t) {
             CHECK(t->positive.find("golden hour") != std::string::npos);
             CHECK(t->negative == neg);
         }
     }
-    // Text typed while the model was running is the base of the merge: it stays.
+    // Text typed while the model was running stays.
     {
-        const auto t = llm::applyEnhancement(pos + ", red cape", neg + ", extra fingers", ok);
+        const auto t = llm::applyEnhancement(pos, pos + ", red cape", neg + ", extra fingers", ok);
         CHECK(t.has_value());
         if (t) {
             CHECK(t->positive.find("red cape") != std::string::npos);
@@ -535,6 +535,44 @@ static void testEnhancementApply() {
             CHECK(t->negative.find("extra fingers") != std::string::npos);
             CHECK(t->negative.find("watermark") != std::string::npos);
         }
+    }
+    // A tag deleted while the model was running does not come back on its own.
+    {
+        const LLMResponse r{"a knight, golden hour", "", true, {}};
+        const auto t = llm::applyEnhancement(pos, "a knight", neg, r);
+        CHECK(t && t->positive == "a knight, golden hour");
+    }
+    // Enhancing the enhanced text again does not pile up: each answer rewords
+    // the previous one (sentences never match chunk for chunk), and used to be
+    // added to it ("...forest glade., huddled...", 900 characters after four).
+    {
+        const std::string answers[] = {
+            "A weary knight rests in a forest glade.",
+            "A weary knight, huddled by a small fire, rests in a misty forest glade.",
+            "A tired knight sits by a fire in a misty glade, soft morning light.",
+            "A tired knight by a campfire, misty glade, soft morning light, detailed armor.",
+        };
+        std::string field = "a knight in a forest";
+        for (const auto& a : answers) {
+            const auto t = llm::applyEnhancement(field, field, neg, LLMResponse{a, "", true, {}});
+            CHECK(t && t->positive == a);
+            if (t) field = t->positive;
+        }
+    }
+    // Text added after an answer that ends a sentence: no "., " join.
+    {
+        const LLMResponse r{"A knight rests in a forest glade.", "", true, {}};
+        const auto t = llm::applyEnhancement(pos, pos + ", red cape", neg, r);
+        CHECK(t && t->positive == "A knight rests in a forest glade, red cape");
+        const LLMResponse r2{"A knight, resting in a glade.", "", true, {}};
+        const auto t2 = llm::applyEnhancement(pos, "red cape, " + pos, neg, r2);
+        CHECK(t2 && t2->positive == "A knight, resting in a glade, red cape");
+    }
+    // An answer the parser finds no subject in changes nothing in the positive.
+    {
+        const LLMResponse r{" , ", "watermark", true, {}};
+        const auto t = llm::applyEnhancement(pos, pos, neg, r);
+        CHECK(t && t->positive == pos && t->negative == "blurry, watermark");
     }
 }
 

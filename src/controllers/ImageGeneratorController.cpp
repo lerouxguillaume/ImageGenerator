@@ -478,6 +478,7 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
 
     std::shared_ptr<IPromptEnhancer> enhCopy = enhancer;
 
+    enhanceLaunchPositive_ = posCapture;
     enhanceStop_.source = std::stop_source{};   // a fresh one per run
     enhancementFuture_ = std::async(std::launch::async,
         [posCapture, effectiveInstruction, modelType = cachedModelType_,
@@ -930,12 +931,14 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (view.llmBar.enhancing && enhancementFuture_.valid() &&
         enhancementFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const LLMResponse result = enhancementFuture_.get();
-        // Merged into the fields as they are NOW, so text typed while the model
-        // was running is kept. A failure changes nothing and is shown in the bar.
+        // The answer replaces the positive text it was made from; what was typed
+        // while the model was running is kept. A failure changes nothing and is
+        // shown in the bar.
         if (enhanceStop_.source.stop_requested()) {
             // Stopped by a Generate (see parkLlm()): not an error, and an answer
             // that still came through is not applied behind the run's back.
-        } else if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
+        } else if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
+                                                     sp.positiveArea.getText(),
                                                      sp.negativeArea.getText(), result)) {
             // Undoable: Ctrl+Z in a field brings back its text from before.
             sp.positiveArea.replaceTextUndoable(texts->positive);

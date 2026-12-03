@@ -75,12 +75,6 @@
   the checkpoint's baked-in VAE; not investigated. Still there in QA pass 4 (clean images
   never reach full white, max luma 214-249).
 
-- Enhancing an already-enhanced prompt appends to it.
-  (QA pass 5) The merge is by design, but the joins read `...forest glade., huddled...`
-  (a `.,` sequence) and phrases repeat. After four cycles the positive prompt was about 900
-  characters, past CLIP's 77 tokens, so the images stopped changing. Look at `PromptMerge`
-  and at what the LLM is given as the current prompt.
-
 - The selected model is not kept across restarts.
   (QA pass 5) The Generate screen always comes back on the first model of the list.
 
@@ -165,6 +159,9 @@
   Same for the compiled-positive line of SD 1.5, moved from under the Negative field to
   under the Positive field (it was read as a preview of the negative): never looked at in
   the app.
+  Same for Enhance replacing the text it rewrote instead of adding to it (the prompt grew
+  to about 900 characters after four Enhance cycles): covered by the domain tests, not
+  tried with the real LLM.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty

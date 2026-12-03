@@ -47,7 +47,7 @@ enhance. `NullPromptEnhancer` and the no-GenAI stub also return a failure.
 
 # Merge flow (controller side)
 
-The controller applies the LLM output as a DSL patch, not a replacement.
+The controller applies the LLM output through the prompt DSL (`PromptMerge::mergeRewrite`), never by setting the raw answer.
 
 `launchEnhancement` starts `enhancementFuture_` (a `std::future<LLMResponse>` owned by the controller) on the positive text as it is at that moment. The worker captures a `shared_ptr` copy of `enhancer` so swapping the enhancer in settings cannot free the object mid-flight.
 
@@ -64,19 +64,25 @@ result without merging it and without an error in the bar.
 
 ```cpp
 const LLMResponse result = enhancementFuture_.get();
-if (const auto texts = llm::applyEnhancement(sp.positiveArea.getText(),
+if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
+                                             sp.positiveArea.getText(),
                                              sp.negativeArea.getText(), result)) {
-    sp.positiveArea.setText(texts->positive);
-    sp.negativeArea.setText(texts->negative);
+    sp.positiveArea.replaceTextUndoable(texts->positive);
+    sp.negativeArea.replaceTextUndoable(texts->negative);
 } else {
     view.llmBar.lastError = result.error;   // "Enhance failed: …" in the LLM bar
 }
 ```
 
-- The patch is merged into the fields **as they are when the result arrives**, not
-  a snapshot taken at launch, so text typed while the model was running is kept.
-  (A tag deleted meanwhile can come back: the model saw the old prompt.)
+- **Positive:** the answer is a rewrite of the text the model was given
+  (`enhanceLaunchPositive_`), so it replaces that text. Adding it to the text it rewrote
+  made the prompt grow on every Enhance (QA pass 5: about 900 characters after four).
+  Tokens typed into the field while the model was running (in the field now, not in the
+  launch text) are kept, after the answer. A tag deleted meanwhile does not come back
+  unless the answer has it; a tag the answer dropped is gone (Ctrl+Z restores the field).
+- **Negative:** the model never sees the current negative, so its answer is merged into
+  the field as it is when the result arrives; an empty answer leaves it unchanged.
 - On failure both fields are left untouched and `LlmBar::lastError` shows the
   reason left of the Enhance button until the next attempt.
 
-Merge rules: subject overrides if set; tokens union-deduplicated; patch weight wins on collision.
+Negative merge rules: tokens union-deduplicated; patch weight wins on collision.

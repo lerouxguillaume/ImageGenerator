@@ -80,6 +80,8 @@ private:
 
     // Async LLM enhancement (owned — result polled in update())
     std::future<LLMResponse> enhancementFuture_;
+    // Positive text the running enhancement was given: its answer rewrites this.
+    std::string enhanceLaunchPositive_;
     // Declared AFTER the future on purpose: members are destroyed in reverse
     // order, so this requests stop before the future's destructor blocks on the
     // worker. Closing the app mid-enhance then waits for one token, not the run.

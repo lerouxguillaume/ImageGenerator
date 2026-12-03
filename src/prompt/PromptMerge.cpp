@@ -31,6 +31,21 @@ void mergeTokens(std::vector<Token>& base, const std::vector<Token>& patch) {
     }
 }
 
+bool hasKey(const std::vector<std::string>& keys, const std::string& key) {
+    for (const auto& k : keys)
+        if (k == key) return true;
+    return false;
+}
+
+// "forest glade." -> "forest glade": a token that ends a sentence must not be
+// followed by ", next token" (it would read "glade., next token").
+void dropTrailingPeriod(std::string& s) {
+    auto end = s.find_last_not_of(" \t\r\n");
+    if (end == std::string::npos || s[end] != '.') return;
+    if (end > 0 && s[end - 1] == '.') return;   // "..." is left alone
+    s.erase(end);
+}
+
 } // namespace
 
 namespace PromptMerge {
@@ -49,6 +64,47 @@ Prompt merge(const Prompt& base, const Prompt& patch) {
         std::erase_if(result.positive,
                       [&](const Token& t) { return normKey(t.value) == subjectKey; });
     }
+    return result;
+}
+
+Prompt mergeRewrite(const Prompt& launch, const Prompt& current, const Prompt& rewrite) {
+    if (!rewrite.subject || normKey(rewrite.subject->value).empty())
+        return merge(current, rewrite);
+
+    Prompt result;
+    result.subject  = rewrite.subject;
+    result.negative = current.negative;
+    mergeTokens(result.negative, rewrite.negative);
+
+    // Keys already in the result, and keys the rewrite was made from.
+    std::vector<std::string> seen{normKey(result.subject->value)};
+    for (const auto& t : rewrite.positive) {
+        const std::string key = normKey(t.value);
+        if (key.empty() || hasKey(seen, key)) continue;
+        seen.push_back(key);
+        result.positive.push_back(t);
+    }
+
+    std::vector<std::string> launchKeys;
+    if (launch.subject) launchKeys.push_back(normKey(launch.subject->value));
+    for (const auto& t : launch.positive) launchKeys.push_back(normKey(t.value));
+
+    // What the user added while the rewrite was being made.
+    bool firstAdded = true;
+    const auto keepIfAdded = [&](const Token& t) {
+        const std::string key = normKey(t.value);
+        if (key.empty() || hasKey(launchKeys, key) || hasKey(seen, key)) return;
+        if (firstAdded) {
+            Token& last = result.positive.empty() ? *result.subject : result.positive.back();
+            dropTrailingPeriod(last.value);
+            firstAdded = false;
+        }
+        seen.push_back(key);
+        result.positive.push_back(t);
+    };
+    if (current.subject) keepIfAdded(*current.subject);
+    for (const auto& t : current.positive) keepIfAdded(t);
+
     return result;
 }
 
