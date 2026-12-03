@@ -29,11 +29,6 @@ Nothing at the moment.
 
 ## Low Priority
 
-- A cancelled re-import leaves `<id>.staging/` on disk.
-  (QA pass 12, H3) The folder is what a resume reuses, and it goes when the same file is
-  imported again; nothing removes it otherwise. To do: clean up the stale ones (decided
-  2026-12-03; when and which ones is to be proposed).
-
 - The import dialog's time estimate is far off.
   (QA pass 12) It showed "~14:35 left" at 0:17 for an import that took 1:15. Not looked
   at.
@@ -50,6 +45,9 @@ Nothing at the moment.
   runs of QA pass 12 gave the expected text.
 
 - Not verified yet.
+  - Staging directories of unfinished re-imports are deleted at app start since
+    2026-12-03 (domain test only): to see once on Windows, where one is on the share
+    (`realisticVisionV60B1_v51VAE.staging`), with its log line.
   - Seed field, fixed 2026-12-03 after QA pass 12 (G6, G8), built on Linux only, to see
     in the window: a locked seed of `-5` gives a random seed and the switch goes off; an
     emptied seed field shows its `auto` hint after a click anywhere else (image, empty

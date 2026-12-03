@@ -1,5 +1,6 @@
 #include "MenuController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/ImportPlan.hpp"
 #include "../managers/Logger.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
 
@@ -82,6 +83,11 @@ MenuController::MenuController()
     : importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(managedModelsDir() / "registry.json")
 {
+    // What a cancelled or failed re-import left behind is only disk space once
+    // the app has been closed (this controller is built once, at start).
+    for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
+        Logger::info("Import: removed the unfinished re-import " + dir);
+
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
     importer_.setReplaceGuard([](const std::function<void()>& replace) {

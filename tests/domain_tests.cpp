@@ -1161,6 +1161,22 @@ static void testImportPlan(const fs::path& tmp) {
         try { swapStaged(managed / "no_such_model", staging); }
         catch (const fs::filesystem_error&) { threw = true; }
         CHECK(threw);
+
+        // App start: staging directories go, models and `.old` directories stay.
+        fs::create_directories(staging);
+        writeFile(staging / "unet.onnx", "HALF");
+        fs::create_directories(managed / "other.staging" / "sub");
+        fs::create_directories(managed / "my_model.old");
+        writeFile(managed / "file.staging", "not a directory");
+        const std::vector<std::string> removed = removeStagingDirs(managed);
+        CHECK(removed == std::vector<std::string>({"my_model.staging", "other.staging"}));
+        CHECK(!fs::exists(staging) && !fs::exists(managed / "other.staging"));
+        CHECK(fs::exists(dirA / "unet.onnx") && fs::exists(managed / "my_model.old")
+              && fs::exists(managed / "file.staging"));
+        fs::remove_all(managed / "my_model.old");
+        fs::remove(managed / "file.staging");
+        CHECK(removeStagingDirs(managed).empty());
+        CHECK(removeStagingDirs(managed / "no_such_dir").empty());
     }
 
     // A model imported before fingerprints existed keeps its id on re-import.

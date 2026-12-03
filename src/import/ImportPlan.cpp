@@ -128,6 +128,24 @@ void swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
     fs::remove_all(replaced, ec);
 }
 
+std::vector<std::string> removeStagingDirs(const fs::path& managedDir) {
+    std::vector<fs::path> found;
+    std::error_code ec;
+    for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code dirEc;
+        if (it->is_directory(dirEc) && it->path().extension() == kStagingSuffix)
+            found.push_back(it->path());
+    }
+    std::vector<std::string> removed;
+    for (const fs::path& dir : found) {
+        std::error_code rmEc;
+        fs::remove_all(dir, rmEc);
+        if (!rmEc) removed.push_back(dir.filename().string());
+    }
+    std::sort(removed.begin(), removed.end());
+    return removed;
+}
+
 std::string runHeader(const std::string& dateTime,
                       const std::string& checkpointFile, bool resume) {
     return "===== import " + dateTime + " | " + checkpointFile + " | "
