@@ -159,6 +159,42 @@
   only, no selection range, no undo). Low value; move them onto `TextEditBuffer` with an
   input filter only if they need more.
 
+- Four side findings of QA pass 9: decided 2026-12-03, not implemented.
+  (`shared_vm/qa-report-9/report.md`, "Unexpected" 3 to 6.) Nothing below is written yet.
+  - Enhance keeps old negatives on a new prompt. The model's negative is merged into the
+    field, never replacing it (`PromptMerge::mergeRewrite`), so negatives of earlier,
+    unrelated prompts stay. Decided: when the positive is a new prompt (the launch text
+    no longer holds the previous rewrite's subject), the negatives added by earlier
+    Enhances are removed before the new answer's are merged; hand-typed ones stay; the
+    same prompt enhanced again still adds up. Needs the list of model-added negatives
+    since the last new prompt: passed to and returned by `llm::applyEnhancement`, kept
+    by the controller next to `enhanceLastRewrite_`. Accepted: a new prompt whose answer
+    has no negative leaves only the hand-typed ones (possibly none); a typed negative
+    identical to one of the model's goes with them.
+  - The model's negative sometimes describes the subject ("a poorly made bowl of ramen,
+    with a sad, congealed mess of noodles"), which puts the subject in the negative.
+    Decided, both: (1) system prompt (`OrtLlmEnhancer.cpp`, NEGATIVE PROMPT RULES): short
+    defect tags of one to three words, no sentences, never the subject, always a
+    `negative_prompt`; (2) filter in `applyEnhancement` before the merge: a model
+    negative token is dropped when it has more than 4 words or contains a word of the
+    typed subject (the text before the first comma, small words ignored), and the drop
+    is logged. The user's own negatives are never filtered. The filter only reduces the
+    problem (the ramen answer keeps "congealed mess of noodles").
+  - The chip row pushes the Negative field down. No height is reserved
+    (`SettingsPanel.cpp`, `chipsBlockH`): the field and the cards under it move 28 px
+    when the first chips appear and 22 px more when they wrap to a second row; on SD 1.5
+    the compiled preview line adds 18 px with the first text. QA's click aimed at
+    Negative missed because of that. Decided: always reserve one chip row; the second-row
+    jump stays. Proposed with it, not ruled on: reserve the preview line whenever an
+    SD 1.5 model is selected, or the fix is only complete on SDXL.
+  - `export.log` is appended across imports (`ModelImporter.cpp`, `std::ios::app`), so a
+    failed import can send the user to an older run's error. Decided: keep appending
+    (a resume needs the first half) and start each run with a dated line:
+    `===== import <date time> | <checkpoint file> | full / resume =====`.
+  To verify once done: build and domain tests for the merge and the filter; the new
+  system prompt with the real LLM, the layout by eye and the separator on a real import
+  need the Windows build.
+
 - An import needs 13.6 GB of memory for SD 1.5 and 22.9 GB for SDXL.
   (QA passes 9 and 10) Peak private memory of the Python process on Windows: 11.6 to
   13.9 GB over five SD 1.5 imports (working set 7.2 GB), 22.9 GB for
