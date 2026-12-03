@@ -295,3 +295,5 @@ Panels and shared helpers draw from the centralized theme tokens (`Theme::instan
 # Font access
 
 `ImageGeneratorView` inherits `sf::Font font` from `Screen`. The font is passed to each panel's `render(win, font)` call. Panels do not load fonts themselves.
+
+`Screen` and `Theme` both load it with `Theme::loadSystemFont()`: a fixed list of Linux and Windows system font files, then any `.ttf` under `/usr/share/fonts/truetype`. A candidate is given to SFML only when the file exists, because SFML prints `Failed to load font` for every miss (the Windows console was full of the Linux paths).

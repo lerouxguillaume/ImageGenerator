@@ -2,19 +2,9 @@
 #include "../ui/Theme.h"
 
 Screen::Screen() {
-    // Load from system font paths (a local "arial.ttf" is no longer bundled).
-    if (// Linux system fonts
-        !font.loadFromFile("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf") &&
-        !font.loadFromFile("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf") &&
-        !font.loadFromFile("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf") &&
-        !font.loadFromFile("/usr/share/fonts/truetype/freefont/FreeSerif.ttf") &&
-        // Windows system fonts
-        !font.loadFromFile("C:/Windows/Fonts/arial.ttf") &&
-        !font.loadFromFile("C:/Windows/Fonts/segoeui.ttf") &&
-        !font.loadFromFile("C:/Windows/Fonts/tahoma.ttf"))
-    {
-        // no font found — text will be invisible
-    }
+    // Same system font as the theme; when none loads, text is invisible (the
+    // theme throws before that can happen).
+    Theme::loadSystemFont(font);
     const auto& m = Theme::instance().metrics();
     midRect = {static_cast<float>(m.leftSidebarWidth), static_cast<float>(m.headerHeight),
                static_cast<float>(m.windowWidth - m.leftSidebarWidth),

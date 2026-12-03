@@ -101,10 +101,11 @@ public:
     sf::Color colorBg() const { return colors_.bg; }
 
     sf::Font& getFont();
+    // Loads the UI font from the system font folders; false when none is found.
+    static bool loadSystemFont(sf::Font& font);
 
 private:
     Theme();
-    bool tryLoadAnyFont(const std::string& directory);
     UiColors colors_{};
     UiMetrics metrics_{};
     UiTypography typography_{};
