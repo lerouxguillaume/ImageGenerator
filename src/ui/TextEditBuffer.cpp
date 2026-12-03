@@ -135,9 +135,11 @@ void TextEditBuffer::moveWordLeft(bool extend) {
 }
 
 void TextEditBuffer::moveWordRight(bool extend) {
+    // To the START of the next word, as Windows text fields do: past the rest
+    // of this word, then past the separators after it.
     int p = caret_;
-    while (p < size() && !isWordByte(p)) ++p;
     while (p < size() &&  isWordByte(p)) ++p;
+    while (p < size() && !isWordByte(p)) ++p;
     setCaret(p, extend);
 }
 

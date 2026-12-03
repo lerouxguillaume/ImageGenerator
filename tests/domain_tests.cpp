@@ -502,12 +502,19 @@ static void testTextEditBuffer() {
         b.moveWordLeft(true);
         CHECK(b.selectedText() == "knight, ");
         b.moveHome();
+        // Ctrl+Right goes to the START of the next word (it used to stop at the
+        // end of the word, unlike Windows text fields).
         b.moveWordRight();
-        CHECK(b.caret() == 1);
+        CHECK(b.caret() == 2);                             // before "knight"
         b.moveWordRight(); b.moveWordRight();
-        CHECK(b.caret() == 23);                            // after "château_fort"
-        b.moveWordRight(); b.moveWordRight();
+        CHECK(b.caret() == 25);                            // before "x2"
+        b.moveWordRight();
+        CHECK(b.caret() == 27);                            // no next word: the end
+        b.moveWordRight();
         CHECK(b.caret() == 27);
+        b.setCaret(4);                                     // inside "knight"
+        b.moveWordRight(true);
+        CHECK(b.selectedText() == "ight, ");
         b.selectWordAt(4);
         CHECK(b.selectedText() == "knight" && b.caret() == 8);
         b.selectWordAt(8);                                 // right after the word

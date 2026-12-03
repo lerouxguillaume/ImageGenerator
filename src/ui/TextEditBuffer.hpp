@@ -40,7 +40,7 @@ public:
     void moveEnd(bool extend = false);
     void selectAll();
     // Word movement (Ctrl+Left / Right): to the start of the word before the
-    // caret / the end of the word after it. A word is a run of letters, digits,
+    // caret / the start of the word after it. A word is a run of letters, digits,
     // '_' and non-ASCII characters; spaces and punctuation separate words.
     void moveWordLeft(bool extend = false);
     void moveWordRight(bool extend = false);

@@ -158,8 +158,6 @@
     comparisons still work.
   - `python_env_setup.log` is only written when setup ends, so it cannot be followed live.
   - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
-  - Ctrl+Right stops at the end of the word, not at the start of the next one as Windows
-    controls do.
   - At the restored window size the Seed field is partly hidden behind Generate (see
     "Responsive layout for small windows").
   - LoRAs, what is left: 6 of the 72 text-encoder layers of `goblin_v0.1a` are unmatched

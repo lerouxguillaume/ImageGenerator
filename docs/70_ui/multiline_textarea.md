@@ -12,8 +12,9 @@ The one-line fields use the same buffer through `SingleLineTextField` (see `ui_a
 # Features
 
 - word wrap, scrolling
-- caret navigation: arrows, Ctrl+Left / Right (word by word), Home / End (start / end
-  of the whole text)
+- caret navigation: arrows, Ctrl+Left / Right (word by word: to the start of the
+  previous / next word, as Windows text fields do), Home / End (start / end of the whole
+  text)
 - selection: Shift + any of those, Ctrl+A, mouse drag, Shift+click, double-click (word);
   drawn as a highlight over the selected text
 - clipboard: Ctrl+C (the selection, or the whole field when nothing is selected),
