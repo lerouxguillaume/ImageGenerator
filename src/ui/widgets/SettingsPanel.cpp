@@ -843,6 +843,9 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
                                static_cast<float>(e.mouseButton.y)};
         const bool onOverlay = (showLoraPanel && loraPanelRect_.contains(pos))
                             || (showModelDropdown && modelListRect_.contains(pos));
+        // A click anywhere but on the seed field takes its focus away, so an
+        // emptied field shows its "auto" hint at once.
+        if (!seedField_.contains(pos) || onOverlay) seedInputActive = false;
         if (!rect_.contains(pos) && !onOverlay) {
             // A click elsewhere in the window (image viewer, gallery) dismisses the
             // open overlays like a click on the rail does; it is not consumed.

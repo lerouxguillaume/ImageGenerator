@@ -384,6 +384,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     if (resolvedSeed < 0) {
         resolvedSeed = sd::randomSeed();
         sp.seedField.setText(std::to_string(resolvedSeed));
+        // A locked seed that cannot be used (negative, or too long for 64 bits)
+        // asked for a random one: the lock must not hold the seed drawn here.
+        sp.seedLocked = false;
     }
     params.seed = resolvedSeed;
 

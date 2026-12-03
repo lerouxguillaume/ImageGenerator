@@ -29,17 +29,6 @@ Nothing at the moment.
 
 ## Low Priority
 
-- Seed and LoRA-strength fields: three details left (QA pass 12, section G; the rest
-  passes: typing, paste, Ctrl+A, mouse selection, lock on edit, strength in the log,
-  clipping under the Generate strip).
-  - Ctrl+Z in the LoRA strength field goes back to the starting value in one step, not
-    edit by edit as in the seed field (G9).
-  - A seed of `-5` is accepted and a random seed is used and shown, but the switch stays
-    "Locked" on that random number, so the next run reuses it (G8).
-  - The `auto — random each run` hint of an emptied seed field appears only once another
-    text field takes the focus; a click on an empty area or on the image leaves the focus
-    in the seed field (G6).
-
 - A model id made from an accented file name is unreadable and can collide.
   (QA pass 12, H1; `import_plan::sanitizeId`) `toonyou_é.safetensors` gives the id and
   folder `toonyou___`: each byte of the UTF-8 character becomes `_`. Two different
@@ -67,6 +56,10 @@ Nothing at the moment.
   runs of QA pass 12 gave the expected text.
 
 - Not verified yet.
+  - Seed field, fixed 2026-12-03 after QA pass 12 (G6, G8), built on Linux only, to see
+    in the window: a locked seed of `-5` gives a random seed and the switch goes off; an
+    emptied seed field shows its `auto` hint after a click anywhere else (image, empty
+    panel area, lock switch).
   - No venv has been built from the pinned package file from scratch, and wheels for
     Python 3.10 / 3.11 are unchecked.
   - The failure path of `check_external_data_layout` (an import whose weight file is
