@@ -109,21 +109,40 @@ def prepare_libraries_for_export(arch: str) -> None:
 
 
 def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype):
-    """Load a diffusers single-file checkpoint without meta tensor placeholders."""
-    kwargs = {
-        "torch_dtype": torch_dtype,
-        "low_cpu_mem_usage": False,
-        "device_map": None,
-    }
+    """Load a diffusers single-file checkpoint without meta tensor placeholders.
+
+    The base model's config (a small Hugging Face repo) is taken from the local
+    cache when it is there, and only fetched when it is not. diffusers otherwise
+    asks huggingface.co for the repo's revision on every load, cached or not, and
+    that request fails behind an HTTPS-intercepting antivirus or proxy
+    (CERTIFICATE_VERIFY_FAILED, QA Dec 2026) or with no network at all.
+    """
+    def load(**extra):
+        kwargs = {
+            "torch_dtype": torch_dtype,
+            "low_cpu_mem_usage": False,
+            "device_map": None,
+            **extra,
+        }
+        try:
+            return pipeline_cls.from_single_file(model_file, **kwargs)
+        except TypeError as e:
+            # Older diffusers versions may not expose low_cpu_mem_usage/device_map on
+            # this path. Retry without those knobs rather than hiding unrelated errors.
+            msg = str(e)
+            if "low_cpu_mem_usage" not in msg and "device_map" not in msg:
+                raise
+            return pipeline_cls.from_single_file(model_file, torch_dtype=torch_dtype, **extra)
+
     try:
-        return pipeline_cls.from_single_file(model_file, **kwargs)
-    except TypeError as e:
-        # Older diffusers versions may not expose low_cpu_mem_usage/device_map on
-        # this path. Retry without those knobs rather than hiding unrelated errors.
-        msg = str(e)
-        if "low_cpu_mem_usage" not in msg and "device_map" not in msg:
-            raise
-        return pipeline_cls.from_single_file(model_file, torch_dtype=torch_dtype)
+        return load(local_files_only=True)
+    except Exception as e:
+        # Usually "config not in the cache" (first import of this architecture).
+        # A checkpoint that cannot be loaded at all fails again below, with the
+        # error that is then reported.
+        print(f"  Base model config not usable from the local cache "
+              f"({type(e).__name__}) - fetching it online", flush=True)
+        return load()
 
 
 @contextmanager

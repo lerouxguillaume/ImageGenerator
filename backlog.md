@@ -73,13 +73,6 @@
   decode, dedicated peak 11,958 of 12,282 MiB. Step time is not affected. No baseline from
   earlier passes. Related: the VRAM-aware SDXL hires item.
 
-- The exporter goes online for a config that is already cached.
-  (QA pass 4, E0) `import_model.py` asks huggingface.co for the SD 1.5 config even when it is
-  in the local cache, and fails with `CERTIFICATE_VERIFY_FAILED` behind an HTTPS-intercepting
-  antivirus (Avast). `HF_HUB_OFFLINE=1` works around it. Try the local cache first, or fall
-  back to it when the request fails. Since QA pass 5 the failure at least says so in one
-  short line that names `HF_HUB_OFFLINE=1`.
-
 - SD 1.5 hires pass 2 is several times slower than SDXL at the same size.
   (QA pass 4, A6/A7) 1.9-7.1 s/step at 1024 on anything-v5, against 0.36 s/step for SDXL at
   1024. Not explained; the QA guess (the static 64x64 UNet export run at 128x128) is
@@ -171,6 +164,8 @@
   settles 15 % higher after an Enhance -> Generate cycle (372 -> 425 ms in QA pass 5).
   Same for the fp32 SD 1.5 VAE encoder (see the pixel-hires mosaic item): the export
   change has never been run. Re-import anything-v5 and rerun QA case A6.
+  Same for the exporter reading the base config from the local cache first: never run.
+  An import should now go through behind Avast without `HF_HUB_OFFLINE=1`.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
