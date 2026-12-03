@@ -46,5 +46,3 @@ Nothing at the moment.
     panel area, lock switch).
   - No venv has been built from the pinned package file from scratch, and wheels for
     Python 3.10 / 3.11 are unchecked.
-  - The failure path of `check_external_data_layout` (an import whose weight file is
-    damaged must fail) has not run: nothing was damaged in QA pass 10.
