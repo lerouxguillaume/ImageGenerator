@@ -11,6 +11,8 @@ namespace llm {
 //   - "prompt": a non-empty string (required)
 //   - "negative_prompt": a string (optional, may be empty)
 //   - any other key is ignored
+// A `negative_prompt:` label inside the prompt string ends the prompt there;
+// what follows becomes the negative when the answer has none of its own.
 // nullopt when there is none; the caller reports a failure, never a made-up
 // answer.
 //

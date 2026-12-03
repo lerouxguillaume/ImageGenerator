@@ -779,6 +779,24 @@ static void testLlmAnswer() {
     CHECK(!llm::parseAnswer(R"({"prompt":"a knight","negative_prompt":"blur)"));
     CHECK(!llm::parseAnswer("I cannot help with that."));
     CHECK(!llm::parseAnswer(""));
+    // A negative prompt written inside the prompt string does not stay in the
+    // positive (QA pass 8, C6: "worst quality, ..." was pasted into Positive).
+    {
+        const auto r = llm::parseAnswer(
+            R"({"prompt":"A knight, (golden crown:1.30), negative_prompt: worst quality, blurry"})");
+        CHECK(r && r->prompt == "A knight, (golden crown:1.30)"
+                && r->negative_prompt == "worst quality, blurry");
+        // The answer's own negative wins; the leaked one is dropped.
+        const auto own = llm::parseAnswer(
+            R"({"prompt":"A knight. Negative prompt: blurry","negative_prompt":"watermark"})");
+        CHECK(own && own->prompt == "A knight." && own->negative_prompt == "watermark");
+        // The words in a sentence are not a label.
+        const auto words = llm::parseAnswer(R"({"prompt":"a poster about the negative prompt trick"})");
+        CHECK(words && words->prompt == "a poster about the negative prompt trick"
+                    && words->negative_prompt.empty());
+        // Nothing left before the label: not an answer.
+        CHECK(!llm::parseAnswer(R"({"prompt":"negative_prompt: blurry"})"));
+    }
     // The first valid object wins.
     {
         const auto r = llm::parseAnswer(R"({"note":"x"} {"prompt":"first"} {"prompt":"second"})");
