@@ -7,6 +7,7 @@
 // The ONNX C++ protobuf library (onnx.pb.h / libonnx) is NOT linked in this
 // project: the ORT pre-built package does not ship it.  The binary parsing
 // below is the sole implementation path; wire-format details do not leak to callers.
+#include "ParallelFor.hpp"
 #include "SdOnnxPatcher.hpp"
 #include "../../managers/Logger.hpp"
 #include <filesystem>
@@ -135,6 +136,7 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
             std::vector<int64_t> shape;
             int32_t              dtype    = 0;
             int64_t              length   = -1;
+            int64_t              offset   = 0;
             std::string          location;
             bool                 isExt    = false;
 
@@ -180,6 +182,7 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
                     p = eend;
                     if      (key == "location") location = std::move(val);
                     if (key == "length") { try { length = std::stoll(val); } catch (...) {} }
+                    if (key == "offset") { try { offset = std::stoll(val); } catch (...) { offset = -1; } }
                 } else if (tf == 14 && tw == 0) {
                     // data_location: EXTERNAL = 1
                     if (readVarint(data, p, bodyEnd) == 1u) isExt = true;
@@ -191,7 +194,7 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
             if (isExt && !name.empty() && !location.empty() && length > 0) {
                 std::string norm = name;
                 for (char& c : norm) if (c == '.' || c == '/') c = '_';
-                result[norm] = { name, shape, dtype };
+                result[norm] = { name, shape, dtype, location, offset, length };
             }
         }
         pos = bodyEnd;
@@ -200,6 +203,53 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
     Logger::info("parseExternalIndex: " + bundle.onnxPath.filename().string()
                  + " — " + std::to_string(result.size()) + " external initializer(s)");
     return result;
+}
+
+// ── readExternalTensor ────────────────────────────────────────────────────────
+
+bool readExternalTensor(const std::filesystem::path& onnxDir,
+                        const ExternalTensorMeta&    meta,
+                        std::vector<float>&          out) {
+    if (meta.dtype != 1 && meta.dtype != 10) return false;
+    const size_t elemSize = (meta.dtype == 1) ? 4u : 2u;
+
+    uint64_t elems = 1;
+    for (const int64_t d : meta.shape) {
+        if (d <= 0 || elems > (uint64_t{1} << 40) / static_cast<uint64_t>(d)) return false;
+        elems *= static_cast<uint64_t>(d);
+    }
+    if (meta.offset < 0 || meta.length <= 0
+        || static_cast<uint64_t>(meta.length) != elems * elemSize)
+        return false;
+
+    // The location is a file name written by the exporter; never follow it out
+    // of the model's folder.
+    const std::filesystem::path location(meta.location);
+    if (location.empty() || location.has_parent_path() || location.is_absolute()) return false;
+
+    std::ifstream f(onnxDir / location, std::ios::binary | std::ios::ate);
+    if (!f) return false;
+    const auto fileSize = static_cast<uint64_t>(f.tellg());
+    if (static_cast<uint64_t>(meta.offset) > fileSize
+        || static_cast<uint64_t>(meta.length) > fileSize - static_cast<uint64_t>(meta.offset))
+        return false;
+
+    std::vector<float> values(static_cast<size_t>(elems));
+    f.seekg(static_cast<std::streamoff>(meta.offset));
+    if (meta.dtype == 1) {
+        f.read(reinterpret_cast<char*>(values.data()), static_cast<std::streamsize>(meta.length));
+        if (!f) return false;
+    } else {
+        std::vector<uint16_t> raw(static_cast<size_t>(elems));
+        f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(meta.length));
+        if (!f) return false;
+        parallelFor(static_cast<int64_t>(raw.size()), 1 << 18, [&](int64_t first, int64_t last) {
+            for (int64_t i = first; i < last; ++i)
+                values[static_cast<size_t>(i)] = fp16ToFloat(raw[static_cast<size_t>(i)]);
+        });
+    }
+    out = std::move(values);
+    return true;
 }
 
 } // namespace sd

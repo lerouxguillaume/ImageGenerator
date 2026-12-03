@@ -24,7 +24,7 @@ Converts Stable Diffusion models to ONNX for use with ONNX Runtime.
 Each full export produces per component:
 - `.onnx` — graph structure
 - `.onnx.data` — weight tensor sidecar (single consolidated file)
-- `_weights.safetensors` — LoRA base weights (text encoder + UNet only). Holds the 2-D parameters (linear layers, embeddings) and, on SD 1.5, the attention blocks' 1×1-convolution `proj_in` / `proj_out` weights (`_is_lora_base_weight`). Models exported before that addition lack the `proj_in` / `proj_out` entries: 32 UNet layers of every LoRA are skipped on them ("base weight not found") until they are re-imported
+- `_weights.safetensors` — LoRA base weights (text encoder + UNet only). Holds the 2-D parameters (linear layers, embeddings) and, on SD 1.5, the attention blocks' 1×1-convolution `proj_in` / `proj_out` weights (`_is_lora_base_weight`). Models exported before that addition lack the `proj_in` / `proj_out` entries: those 32 UNet layers are then read from `unet.onnx.data` instead, like the convolution weights a LoCon patches, which are never in this file (docs/30_lora/lora_matching.md)
 
 Full exports include `vae_encoder.onnx` and `vae_encoder.onnx.data` by default so img2img is available immediately. `export_vae_encoder.py` remains only as a retrofit tool for older model directories.
 

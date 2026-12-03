@@ -1,4 +1,4 @@
-// parseLoraLayers: groups safetensors keys into (down, up, alpha) triplets.
+// parseLoraLayers: groups safetensors keys into (down, mid, up, alpha) layers.
 #include "SdOnnxPatcher.hpp"
 
 namespace sd {
@@ -31,69 +31,137 @@ static bool isAttentionTail(const std::string& s, size_t pos) {
         || startsWithAt(s, pos, "proj_out");
 }
 
+// A resnet layer: LDM name of the sub-layer -> diffusers name.
+static const char* resnetLayer(const std::string& tail) {
+    if (tail == "in_layers_2")     return "conv1";
+    if (tail == "emb_layers_1")    return "time_emb_proj";
+    if (tail == "out_layers_3")    return "conv2";
+    if (tail == "skip_connection") return "conv_shortcut";
+    return nullptr;
+}
+
 std::string ldmUnetKeyToDiffusers(const std::string& body) {
-    // In an input / output block, sub-module 1 is the attention (0 is the
-    // resnet). Both SD 1.5 and SDXL have 2 resnets per down block and 3 per up
+    // In an input / output block, sub-module 0 is the resnet and 1 the
+    // attention. Both SD 1.5 and SDXL have 2 resnets per down block and 3 per up
     // block, so three consecutive LDM blocks make one diffusers block; the
-    // third input block of a group is the downsampler and has no attention.
-    const auto attention = [&](size_t pos, const char* side, int block, int layer) {
-        return std::string(side) + "_blocks_" + std::to_string(block) + "_attentions_"
-               + std::to_string(layer) + "_" + body.substr(pos);
+    // third input block of a group is the downsampler (sub-module 0, "op"), and
+    // the upsampler is the last sub-module of the third output block (1 when
+    // the block has no attention, else 2).
+    const auto block = [&](const char* side, int blk, const char* kind, int layer,
+                           const std::string& tail) {
+        return std::string(side) + "_blocks_" + std::to_string(blk) + "_" + kind + "_"
+               + std::to_string(layer) + "_" + tail;
     };
+
+    if (body == "input_blocks_0_0") return "conv_in";
+    if (body == "out_2")            return "conv_out";
 
     size_t pos = 0;
     int    i   = 0;
+    int    sub = 0;
     if (startsWithAt(body, 0, "input_blocks_")) {
         pos = 13;
-        if (!readIndex(body, pos, i) || !startsWithAt(body, pos, "1_")) return body;
-        pos += 2;
-        if (i < 1 || (i - 1) % 3 == 2 || !isAttentionTail(body, pos)) return body;
-        return attention(pos, "down", (i - 1) / 3, (i - 1) % 3);
+        if (!readIndex(body, pos, i) || !readIndex(body, pos, sub)) return body;
+        const std::string tail = body.substr(pos);
+        if (i == 0) return body;
+        const int blk = (i - 1) / 3, layer = (i - 1) % 3;
+        if (sub == 1) {
+            if (layer == 2 || !isAttentionTail(body, pos)) return body;
+            return block("down", blk, "attentions", layer, tail);
+        }
+        if (sub != 0) return body;
+        if (layer == 2)
+            return tail == "op" ? block("down", blk, "downsamplers", 0, "conv") : body;
+        const char* name = resnetLayer(tail);
+        return name ? block("down", blk, "resnets", layer, name) : body;
     }
     if (startsWithAt(body, 0, "output_blocks_")) {
         pos = 14;
-        if (!readIndex(body, pos, i) || !startsWithAt(body, pos, "1_")) return body;
-        pos += 2;
-        if (!isAttentionTail(body, pos)) return body;
-        return attention(pos, "up", i / 3, i % 3);
+        if (!readIndex(body, pos, i) || !readIndex(body, pos, sub)) return body;
+        const std::string tail = body.substr(pos);
+        if (sub == 0) {
+            const char* name = resnetLayer(tail);
+            return name ? block("up", i / 3, "resnets", i % 3, name) : body;
+        }
+        if (sub == 1 && isAttentionTail(body, pos))
+            return block("up", i / 3, "attentions", i % 3, tail);
+        if ((sub == 1 || sub == 2) && i % 3 == 2 && tail == "conv")
+            return block("up", i / 3, "upsamplers", 0, "conv");
+        return body;
     }
-    if (startsWithAt(body, 0, "middle_block_1_")) {
-        pos = 15;
-        if (!isAttentionTail(body, pos)) return body;
-        return "mid_block_attentions_0_" + body.substr(pos);
+    if (startsWithAt(body, 0, "middle_block_")) {
+        pos = 13;
+        if (!readIndex(body, pos, sub)) return body;
+        const std::string tail = body.substr(pos);
+        if (sub == 1)
+            return isAttentionTail(body, pos) ? "mid_block_attentions_0_" + tail : body;
+        if (sub != 0 && sub != 2) return body;
+        const char* name = resnetLayer(tail);
+        return name ? "mid_block_resnets_" + std::to_string(sub / 2) + "_" + name : body;
     }
     return body;
+}
+
+// The adapter types whose layers are not applied, by the tensor name that
+// marks one layer of them.
+static const char* unsupportedType(const std::string& body, size_t& baseLen) {
+    static const struct { const char* suffix; const char* type; } kMarkers[] = {
+        {".hada_w1_a", "LoHa"},
+        {".lokr_w1", "LoKr"}, {".lokr_w1_a", "LoKr"},
+    };
+    for (const auto& m : kMarkers)
+        if (endsWith(body, m.suffix)) {
+            baseLen = body.size() - std::char_traits<char>::length(m.suffix);
+            return m.type;
+        }
+    return nullptr;
 }
 
 ParsedLora parseLoraLayers(const SafetensorsMap& lora) {
     ParsedLora result;
 
     for (const auto& [key, tensor] : lora) {
-        std::string        body;
-        ParsedLora::Layers* layers = nullptr;
+        std::string              body;
+        ParsedLora::Layers*      layers      = nullptr;
+        ParsedLora::Unsupported* unsupported = nullptr;
         // Strip known kohya LoRA prefixes.
         // lora_unet_  → UNet layers
         // lora_te_    → text encoder (SD 1.5)
         // lora_te1_   → text encoder 1 (SDXL, CLIP-L)
         // lora_te2_   → text encoder 2 (SDXL, OpenCLIP-G)
         if (key.rfind("lora_unet_", 0) == 0) {
-            body   = ldmUnetKeyToDiffusers(key.substr(10));
+            // Translate the layer name only, not the ".lora_down.weight" tail.
+            const size_t dot = key.find('.', 10);
+            body = ldmUnetKeyToDiffusers(key.substr(10, dot == std::string::npos ? dot : dot - 10));
+            if (dot != std::string::npos) body += key.substr(dot);
             layers = &result.unet;
+            unsupported = &result.unsupportedUnet;
         } else if (key.rfind("lora_te2_", 0) == 0) {
             body   = key.substr(9);
             layers = &result.textEncoder2;
+            unsupported = &result.unsupportedTextEncoder2;
         } else if (key.rfind("lora_te1_", 0) == 0) {
             body   = key.substr(9);
             layers = &result.textEncoder;
+            unsupported = &result.unsupportedTextEncoder;
         } else if (key.rfind("lora_te_", 0) == 0) {
             body   = key.substr(8);
             layers = &result.textEncoder;
+            unsupported = &result.unsupportedTextEncoder;
         } else {
+            continue;
+        }
+
+        size_t baseLen = 0;
+        if (const char* type = unsupportedType(body, baseLen)) {
+            ++(*unsupported)[type];
             continue;
         }
 
         if (endsWith(body, ".lora_down.weight"))
             (*layers)[body.substr(0, body.size() - 17)].down = &tensor;
+        else if (endsWith(body, ".lora_mid.weight"))
+            (*layers)[body.substr(0, body.size() - 16)].mid = &tensor;
         else if (endsWith(body, ".lora_up.weight"))
             (*layers)[body.substr(0, body.size() - 15)].up = &tensor;
         else if (endsWith(body, ".alpha") && !tensor.data.empty())

@@ -1716,7 +1716,8 @@ static void pbBytes(std::string& out, int field, const std::string& body) {
     out += body;
 }
 static std::string pbTensor(const std::string& name, std::vector<int64_t> dims, int dtype,
-                            bool external, bool packedDims = false) {
+                            bool external, bool packedDims = false,
+                            const std::string& offset = "0", const std::string& length = "64") {
     std::string t;
     if (packedDims) {
         std::string packed;
@@ -1729,7 +1730,7 @@ static std::string pbTensor(const std::string& name, std::vector<int64_t> dims, 
     pbBytes(t, 8, name);
     if (external) {
         for (const auto& [k, v] : std::vector<std::pair<std::string, std::string>>{
-                 {"location", "unet.onnx.data"}, {"offset", "0"}, {"length", "64"}}) {
+                 {"location", "unet.onnx.data"}, {"offset", offset}, {"length", length}}) {
             std::string kv;
             pbBytes(kv, 1, k);
             pbBytes(kv, 2, v);
@@ -1750,6 +1751,9 @@ static void testOnnxParser(const fs::path& tmp) {
     pbBytes(graph, 5, pbTensor("down_blocks.0.attn1.to_q.weight", {320, 320}, 10, true));
     pbBytes(graph, 5, pbTensor("inline.bias", {4}, 1, false));                   // not external
     pbBytes(graph, 6, pbTensor("/mid_block/proj/weight", {8, 4, 1, 1}, 1, true, /*packed=*/true));
+    // Two small tensors with real values in the data file (see below).
+    pbBytes(graph, 5, pbTensor("conv.half.weight", {2, 1, 1, 2}, 10, true, false, "4", "8"));
+    pbBytes(graph, 5, pbTensor("conv.float.weight", {3}, 1, true, false, "12", "12"));
     std::string model;
     pbInt(model, 1, 8);                    // ir_version
     pbBytes(model, 2, "domain_tests");     // producer_name
@@ -1765,7 +1769,7 @@ static void testOnnxParser(const fs::path& tmp) {
         const sd::OnnxModelBundle bundle = sd::resolveBundle(onnx);
         CHECK(!bundle.hasExternalData());
         const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle);
-        CHECK(idx.size() == 2);
+        CHECK(idx.size() == 4);
         const auto q = idx.find("down_blocks_0_attn1_to_q_weight");
         CHECK(q != idx.end());
         if (q != idx.end()) {
@@ -1776,6 +1780,49 @@ static void testOnnxParser(const fs::path& tmp) {
         CHECK(m != idx.end());
         if (m != idx.end())
             CHECK(m->second.shape == (std::vector<int64_t>{8, 4, 1, 1}) && m->second.dtype == 1);
+
+        // The byte range of each tensor is kept, and its values can be read
+        // back from the data file as float32 (float16 is upcast).
+        const auto half = idx.find("conv_half_weight");
+        const auto flt  = idx.find("conv_float_weight");
+        CHECK(half != idx.end() && flt != idx.end());
+        if (half != idx.end() && flt != idx.end()) {
+            CHECK(half->second.location == "unet.onnx.data"
+                  && half->second.offset == 4 && half->second.length == 8);
+            const fs::path dataFile = tmp / "unet.onnx.data";
+            {
+                std::ofstream d(dataFile, std::ios::binary | std::ios::trunc);
+                const uint16_t halves[4] = {0x3C00, 0xC000, 0x3800, 0x0000};   // 1, -2, 0.5, 0
+                const float    floats[3] = {1.5f, -0.25f, 8.0f};
+                d.write("pad!", 4);
+                d.write(reinterpret_cast<const char*>(halves), sizeof halves);
+                d.write(reinterpret_cast<const char*>(floats), sizeof floats);
+            }
+            std::vector<float> v;
+            CHECK(sd::readExternalTensor(tmp, half->second, v)
+                  && v == (std::vector<float>{1.0f, -2.0f, 0.5f, 0.0f}));
+            CHECK(sd::readExternalTensor(tmp, flt->second, v)
+                  && v == (std::vector<float>{1.5f, -0.25f, 8.0f}));
+
+            // Refused, and the output left alone: a range past the end of the
+            // file, a length that is not the shape's, a path out of the folder,
+            // a missing file, an integer tensor.
+            const std::vector<float> kept = v;
+            sd::ExternalTensorMeta bad = flt->second;
+            bad.offset = 16;
+            CHECK(!sd::readExternalTensor(tmp, bad, v) && v == kept);
+            bad = flt->second; bad.length = 8;
+            CHECK(!sd::readExternalTensor(tmp, bad, v) && v == kept);
+            bad = flt->second; bad.offset = -1;
+            CHECK(!sd::readExternalTensor(tmp, bad, v) && v == kept);
+            bad = flt->second; bad.location = "../unet.onnx.data";
+            CHECK(!sd::readExternalTensor(tmp / "sub", bad, v) && v == kept);
+            bad = flt->second; bad.location = "missing.data";
+            CHECK(!sd::readExternalTensor(tmp, bad, v) && v == kept);
+            bad = flt->second; bad.dtype = 7;
+            CHECK(!sd::readExternalTensor(tmp, bad, v) && v == kept);
+            fs::remove(dataFile);
+        }
     }
 
     // Every strict prefix of the file is a truncated model: a clean exception,
@@ -1800,6 +1847,112 @@ static void testOnnxParser(const fs::path& tmp) {
     CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx"); }));
     { std::ofstream(onnx.string() + ".data") << "x"; }
     CHECK(sd::resolveBundle(onnx).hasExternalData());
+}
+
+// ── LoRA weight change (linear, convolution, three-part convolution) ──────────
+static void testLoraMath() {
+    const auto near = [](const std::vector<float>& a, const std::vector<float>& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::abs(a[i] - b[i]) > 1e-5f) return false;
+        return true;
+    };
+
+    // Linear: delta = scale * up @ down.
+    {
+        const sd::SafeTensor down{{2, 3}, {1, 2, 3, 4, 5, 6}};
+        const sd::SafeTensor up{{2, 2}, {1, 0, 2, -1}};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == 2 && d.outFeat == 2 && d.inFeat == 3);
+        CHECK(near(sd::computeLoraDelta(layer, 0.5f), {0.5f, 1, 1.5f, -1, -0.5f, 0}));
+    }
+
+    // Plain 3x3 convolution: the kernel is in down, [rank, in, kH, kW]; the
+    // result is laid out as [out, in, kH, kW].
+    {
+        std::vector<float> dv(1 * 2 * 3 * 3);
+        for (size_t i = 0; i < dv.size(); ++i) dv[i] = static_cast<float>(i);
+        const sd::SafeTensor down{{1, 2, 3, 3}, dv};
+        const sd::SafeTensor up{{2, 1, 1, 1}, {1, -2}};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == 1 && d.outFeat == 2 && d.inFeat == 18);
+        const std::vector<float> delta = sd::computeLoraDelta(layer, 1.0f);
+        CHECK(delta.size() == 36 && delta[5] == 5.0f && delta[18 + 5] == -10.0f);
+    }
+
+    // Three-part convolution, against the sum written out:
+    //   delta[o,i,k] = scale * sum_a sum_b up[o,a] * mid[a,b,k] * down[b,i]
+    // with different sizes on every axis, so a swapped index shows.
+    {
+        const int64_t out = 3, ra = 2, rb = 4, in = 5, kh = 3, kw = 2, k = kh * kw;
+        const auto fill = [](size_t n, float seed) {
+            std::vector<float> v(n);
+            for (size_t i = 0; i < n; ++i)
+                v[i] = std::sin(seed + 0.7f * static_cast<float>(i));
+            return v;
+        };
+        const sd::SafeTensor down{{rb, in, 1, 1}, fill(static_cast<size_t>(rb * in), 1.0f)};
+        const sd::SafeTensor mid{{ra, rb, kh, kw}, fill(static_cast<size_t>(ra * rb * k), 2.0f)};
+        const sd::SafeTensor up{{out, ra, 1, 1}, fill(static_cast<size_t>(out * ra), 3.0f)};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.mid  = &mid;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == rb && d.outFeat == out && d.inFeat == in * k);
+
+        std::vector<float> expected(static_cast<size_t>(out * in * k), 0.0f);
+        for (int64_t o = 0; o < out; ++o)
+            for (int64_t i = 0; i < in; ++i)
+                for (int64_t kk = 0; kk < k; ++kk) {
+                    float sum = 0.0f;
+                    for (int64_t a = 0; a < ra; ++a)
+                        for (int64_t b = 0; b < rb; ++b)
+                            sum += up.data[static_cast<size_t>(o * ra + a)]
+                                 * mid.data[static_cast<size_t>((a * rb + b) * k + kk)]
+                                 * down.data[static_cast<size_t>(b * in + i)];
+                    expected[static_cast<size_t>((o * in + i) * k + kk)] = 0.25f * sum;
+                }
+        CHECK(near(sd::computeLoraDelta(layer, 0.25f), expected));
+
+        // Shapes that do not fit are refused before any maths.
+        sd::SafeTensor badMid = mid;
+        badMid.shape = {ra, rb + 1, kh, kw};
+        layer.mid = &badMid;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        badMid.shape = {ra, rb, kh};
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        sd::SafeTensor shortMid = mid;
+        shortMid.data.pop_back();
+        layer.mid = &shortMid;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        layer.mid = &mid;
+        sd::SafeTensor shortUp = up;
+        shortUp.data.pop_back();
+        layer.up = &shortUp;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+    }
+
+    // Untrusted shapes: empty, zero, or data that does not match.
+    {
+        const sd::SafeTensor empty{{}, {}};
+        const sd::SafeTensor up{{2, 2}, {1, 0, 2, -1}};
+        const sd::SafeTensor zero{{2, 0}, {}};
+        const sd::SafeTensor wrong{{2, 3}, {1, 2, 3}};
+        sd::LoraLayer layer;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        layer.up = &up;
+        for (const sd::SafeTensor* down : {&empty, &zero, &wrong}) {
+            layer.down = down;
+            CHECK(!sd::loraDeltaDims(layer).ok);
+        }
+    }
 }
 
 // ── LoRA key matching ─────────────────────────────────────────────────────────
@@ -1860,20 +2013,63 @@ static void testLoraMatching() {
           == "up_blocks_1_attentions_2_transformer_blocks_1_attn1_to_v");
     CHECK(ldm("output_blocks_11_1_transformer_blocks_0_attn1_to_q")
           == "up_blocks_3_attentions_2_transformer_blocks_0_attn1_to_q");
-    // Left alone: diffusers names, resnets / samplers (sub-module 0 or 2), the
-    // downsampler slot, and anything malformed.
+    // The layers a LoCon adds: resnet convolutions and projections, samplers.
+    CHECK(ldm("input_blocks_1_0_in_layers_2")   == "down_blocks_0_resnets_0_conv1");
+    CHECK(ldm("input_blocks_4_0_in_layers_2")   == "down_blocks_1_resnets_0_conv1");
+    CHECK(ldm("input_blocks_5_0_out_layers_3")  == "down_blocks_1_resnets_1_conv2");
+    CHECK(ldm("input_blocks_4_0_skip_connection") == "down_blocks_1_resnets_0_conv_shortcut");
+    CHECK(ldm("input_blocks_11_0_emb_layers_1") == "down_blocks_3_resnets_1_time_emb_proj");
+    CHECK(ldm("input_blocks_3_0_op")            == "down_blocks_0_downsamplers_0_conv");
+    CHECK(ldm("input_blocks_9_0_op")            == "down_blocks_2_downsamplers_0_conv");
+    CHECK(ldm("middle_block_0_in_layers_2")     == "mid_block_resnets_0_conv1");
+    CHECK(ldm("middle_block_2_out_layers_3")    == "mid_block_resnets_1_conv2");
+    CHECK(ldm("output_blocks_0_0_in_layers_2")  == "up_blocks_0_resnets_0_conv1");
+    CHECK(ldm("output_blocks_7_0_skip_connection") == "up_blocks_2_resnets_1_conv_shortcut");
+    CHECK(ldm("output_blocks_2_1_conv")         == "up_blocks_0_upsamplers_0_conv");   // no attention
+    CHECK(ldm("output_blocks_5_2_conv")         == "up_blocks_1_upsamplers_0_conv");
+    CHECK(ldm("input_blocks_0_0")               == "conv_in");
+    CHECK(ldm("out_2")                          == "conv_out");
+    // Left alone: diffusers names, layers a LoRA does not target (norms), a
+    // sampler name in a slot that has none, and anything malformed.
     for (const char* same : {"down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q",
-                             "input_blocks_4_0_in_layers_2", "input_blocks_3_0_op",
+                             "input_blocks_4_0_in_layers_0", "input_blocks_4_0_op",
+                             "input_blocks_3_0_in_layers_2",
                              "input_blocks_3_1_proj_in", "input_blocks_0_1_proj_in",
-                             "output_blocks_2_2_conv", "output_blocks_2_1_conv",
-                             "middle_block_0_in_layers_2", "middle_block_1_norm",
+                             "output_blocks_1_2_conv", "output_blocks_2_3_conv",
+                             "middle_block_1_in_layers_2", "middle_block_1_norm",
+                             "middle_block_3_in_layers_2",
                              "input_blocks_x_1_proj_in", "input_blocks_4_1", "input_blocks_", ""})
         CHECK(ldm(same) == same);
+
+    // LoCon layers: the three-part convolution keeps its mid tensor, and the
+    // adapter types that are not applied are counted by name, per component.
+    {
+        sd::SafetensorsMap locon;
+        const std::string conv = "lora_unet_down_blocks_0_resnets_0_conv1";
+        locon[conv + ".lora_down.weight"] = {{2, 3, 1, 1}, std::vector<float>(6)};
+        locon[conv + ".lora_mid.weight"]  = {{2, 2, 3, 3}, std::vector<float>(36)};
+        locon[conv + ".lora_up.weight"]   = {{4, 2, 1, 1}, std::vector<float>(8)};
+        locon["lora_unet_input_blocks_3_0_op.lora_down.weight"] = {{2, 3, 3, 3}, std::vector<float>(54)};
+        locon["lora_unet_a.hada_w1_a"] = {{1}, {0.f}};
+        locon["lora_unet_a.hada_w1_b"] = {{1}, {0.f}};
+        locon["lora_unet_b.hada_w1_a"] = {{1}, {0.f}};
+        locon["lora_te_c.lokr_w1"]     = {{1}, {0.f}};
+        locon["lora_te_d.lokr_w1_a"]   = {{1}, {0.f}};
+        locon["lora_te_d.lokr_w2_a"]   = {{1}, {0.f}};
+        const sd::ParsedLora p = sd::parseLoraLayers(locon);
+        const auto c = p.unet.find("down_blocks_0_resnets_0_conv1");
+        CHECK(c != p.unet.end() && c->second.down && c->second.mid && c->second.up);
+        CHECK(p.unet.count("down_blocks_0_downsamplers_0_conv") == 1);
+        CHECK(p.unet.size() == 2 && p.textEncoder.empty());
+        CHECK(p.unsupportedFor(sd::LoraComponent::Unet) == (sd::ParsedLora::Unsupported{{"LoHa", 2}}));
+        CHECK(p.unsupportedFor(sd::LoraComponent::TextEncoder) == (sd::ParsedLora::Unsupported{{"LoKr", 2}}));
+        CHECK(p.unsupportedFor(sd::LoraComponent::TextEncoder2).empty());
+    }
 
     // ONNX initializer names (already normalised: '.' and '/' → '_').
     sd::OnnxExternalIndex index;
     const auto add = [&](const std::string& norm, int64_t dim) {
-        index[norm] = sd::ExternalTensorMeta{norm, {dim, dim}, 10};
+        index[norm] = sd::ExternalTensorMeta{norm, {dim, dim}, 10, {}, 0, 0};
     };
     add("unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight", 1);
     add("unet_down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q_weight", 2);
@@ -1940,6 +2136,7 @@ int main(int argc, char** argv) {
         testPresets(tmp);
         testModelConfig(tmp);
         testOnnxParser(tmp);
+        testLoraMath();
         testLoraMatching();
     } catch (const std::exception& e) {
         ++g_failed;

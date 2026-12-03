@@ -250,6 +250,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/portraits/sd/OnnxParser.cpp
         src/portraits/sd/OnnxIndex.cpp
         src/portraits/sd/LoraParser.cpp
+        src/portraits/sd/LoraMath.cpp
         src/portraits/sd/SdLoraMatch.cpp
         src/managers/Logger.cpp
         src/gallery/OutputGallery.cpp

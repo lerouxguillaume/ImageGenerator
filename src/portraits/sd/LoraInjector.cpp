@@ -1,22 +1,31 @@
 // LoraInjector.cpp — production-safe LoRA injection via AddExternalInitializers.
 //
 // Base weights are read from a companion <stem>_weights.safetensors file
-// written by the export script.  The C++ code never reads .onnx.data: ORT
-// remains the sole component responsible for loading external tensor data.
+// written by the export script. It holds the linear weights; a layer that is
+// not in it (the convolutions a LoCon patches) is read from the model's own
+// data file, at the byte range the .onnx records for that initializer.
 //
 // Cache design:
-//   On a cache miss:  load base weights + run matmuls + store CachedTensors.
-//   On a cache hit:   copy CachedTensors → LoraOverrides (cheap memcpy) and return.
-//   releaseWeights(): base weights and CachedTensors are freed once the model's
-//                     sessions are built — nothing but the ONNX metadata is kept
-//                     between loads.
+//   On a cache miss:  load base weights + run matmuls + store CachedTensors,
+//                     then free the base weights: they are not needed to build
+//                     the session.
+//   On a cache hit:   hand out the same CachedTensors again.
+//   releaseWeights(): the CachedTensors are freed once the model's sessions are
+//                     built — nothing but the ONNX metadata is kept between
+//                     loads.
 //
-//   The backing buffers live inside LoraOverrides, which the caller keeps alive
-//   until Ort::Session construction completes (ORT holds pointers into them).
+//   The merged tensors exist once: the Ort::Values of a LoraOverrides point
+//   into the cached buffers, and the LoraOverrides shares their ownership. The
+//   caller keeps it alive until Ort::Session construction completes (ORT holds
+//   pointers into them). While an SDXL UNet session is built that is about
+//   4.5 GB; with the base weights and a copy for the overrides it was about
+//   18 GB, on top of what ORT allocates.
 #include "LoraInjector.hpp"
+#include "ParallelFor.hpp"
 #include "SdLoraMatch.hpp"
 #include "SdSafetensors.hpp"
 #include "../../managers/Logger.hpp"
+#include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
@@ -118,15 +127,24 @@ static const char* componentName(LoraComponent c) {
     }
 }
 
+// LoHa / LoKr layers are another kind of maths: named in the log, not counted
+// as unmatched.
+static void logUnsupported(const ParsedLora& parsed, LoraComponent component) {
+    for (const auto& [type, count] : parsed.unsupportedFor(component))
+        Logger::info("  LoraInjector: " + std::to_string(count) + " " + type + " "
+                     + componentName(component)
+                     + " layer(s) not applied: this adapter type is not supported");
+}
+
 void LoraInjector::releaseWeights() {
     std::lock_guard<std::mutex> lk(cacheMutex_);
     if (baseWeights_.empty() && mergeCache_.empty()) return;
     // swap, not clear(): clear() keeps the bucket arrays and the point is to
     // give the memory back.
     std::unordered_map<std::string, std::vector<float>>{}.swap(baseWeights_);
-    std::unordered_map<size_t, std::vector<CachedTensor>>{}.swap(mergeCache_);
+    std::unordered_map<size_t, std::shared_ptr<std::vector<CachedTensor>>>{}.swap(mergeCache_);
     loadedWeightsPath_.clear();
-    Logger::info("LoraInjector: base weights and merged tensors released ("
+    Logger::info("LoraInjector: merged tensors released ("
                  + std::filesystem::path(onnxPath_).filename().string() + ")");
 }
 
@@ -140,8 +158,10 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
     };
     std::unordered_map<std::string, MergedEntry> merged;
 
-    int totalPatched = 0;
-    int totalMissed  = 0;
+    int totalPatched  = 0;
+    int totalMissed   = 0;
+    int readFromModel = 0;   // base weights taken from the model's data file
+    const std::filesystem::path onnxDir = std::filesystem::path(onnxPath_).parent_path();
 
     for (const auto& lo : loras) {
         Logger::info("  LoraInjector: applying "
@@ -162,6 +182,7 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         const ParsedLora          parsed = parseLoraLayers(rawLora);
         const ParsedLora::Layers& layers = parsed.layersFor(component);
         if (layers.empty()) {
+            logUnsupported(parsed, component);
             Logger::info(std::string("  LoraInjector: no ") + componentName(component)
                          + " layers in this adapter");
             continue;
@@ -178,74 +199,76 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
             if (meta->dtype != 1 && meta->dtype != 10) continue;  // unsupported dtype
 
             // ── 2. Validate LoRA tensor shapes ────────────────────────────────
-            // Untrusted file: never index shape[0] of an empty shape.
-            if (layer.down->shape.empty() || layer.up->shape.empty()
-                || layer.down->shape[0] <= 0 || layer.up->shape[0] <= 0) {
-                Logger::info("  LoraInjector: malformed up/down shape for '" + loraBase + "' — skipping");
-                continue;
-            }
-            const int64_t rank    = layer.down->shape[0];
-            int64_t       in_feat = 1;
-            for (size_t d = 1; d < layer.down->shape.size(); ++d)
-                in_feat *= layer.down->shape[d];
-            const int64_t out_feat = layer.up->shape[0];
-
-            // up must hold out×rank and down rank×in elements, or the delta
-            // matmul below would read past the end of the buffers.
-            if (static_cast<int64_t>(layer.up->data.size())   != out_feat * rank
-             || static_cast<int64_t>(layer.down->data.size()) != rank * in_feat) {
-                Logger::info("  LoraInjector: up/down rank mismatch for '" + loraBase + "' — skipping");
+            const LoraDeltaDims dims = loraDeltaDims(layer);
+            if (!dims.ok) {
+                Logger::info("  LoraInjector: " + dims.error + " for '" + loraBase + "' — skipping");
                 continue;
             }
 
             int64_t baseElems = 1;
             for (auto d : meta->shape) baseElems *= d;
 
-            if (baseElems != out_feat * in_feat) {
+            // Same element count, and the same output size: a convolution's
+            // change must not be laid over a weight of another kernel size.
+            if (baseElems != dims.outFeat * dims.inFeat
+                || meta->shape.empty() || meta->shape[0] != dims.outFeat) {
                 Logger::info("  LoraInjector: shape mismatch for '" + loraBase
-                             + "' (LoRA=" + std::to_string(out_feat) + "×"
-                             + std::to_string(in_feat) + ", base="
+                             + "' (LoRA=" + std::to_string(dims.outFeat) + "×"
+                             + std::to_string(dims.inFeat) + ", base="
                              + std::to_string(baseElems) + ") — skipping");
                 continue;
             }
 
-            // ── 3. Exact base weight lookup by ONNX initializer name ──────────
-            auto baseIt = baseWeights_.find(meta->onnxName);
-            if (baseIt == baseWeights_.end()) {
-                Logger::info("  LoraInjector: base weight not found: '"
-                             + meta->onnxName + "' — skipping");
-                ++missed;
-                continue;
+            // ── 3. Base weight: the accumulator of an earlier adapter, else the
+            //       companion file, else the model's own data file ────────────
+            auto mergedIt = merged.find(meta->onnxName);
+            if (mergedIt == merged.end()) {
+                std::vector<float>  base;                 // read from the data file
+                std::vector<float>* companion = nullptr;  // or held in baseWeights_
+                if (const auto baseIt = baseWeights_.find(meta->onnxName);
+                    baseIt != baseWeights_.end()) {
+                    companion = &baseIt->second;
+                } else if (!readExternalTensor(onnxDir, *meta, base)) {
+                    Logger::info("  LoraInjector: base weight not found: '"
+                                 + meta->onnxName + "' — skipping");
+                    ++missed;
+                    continue;
+                } else {
+                    ++readFromModel;
+                }
+                const size_t have = companion ? companion->size() : base.size();
+                if (static_cast<int64_t>(have) != baseElems) {
+                    Logger::info("  LoraInjector: base weight size mismatch for '"
+                                 + meta->onnxName + "' (expected "
+                                 + std::to_string(baseElems) + ", got "
+                                 + std::to_string(have) + ") — skipping");
+                    ++missed;
+                    continue;
+                }
+                // Moved, not copied: the accumulator is the only reader from
+                // here on (a later adapter finds it in `merged`), and the base
+                // weights are dropped when this merge returns. A copy doubled
+                // about 9 GB on SDXL.
+                MergedEntry fresh;
+                fresh.meta = meta;
+                fresh.w    = companion ? std::move(*companion) : std::move(base);
+                mergedIt   = merged.emplace(meta->onnxName, std::move(fresh)).first;
             }
-            if (static_cast<int64_t>(baseIt->second.size()) != baseElems) {
-                Logger::info("  LoraInjector: base weight size mismatch for '"
-                             + meta->onnxName + "' (expected "
-                             + std::to_string(baseElems) + ", got "
-                             + std::to_string(baseIt->second.size())
-                             + ") — skipping");
-                ++missed;
-                continue;
-            }
+            MergedEntry& entry = mergedIt->second;
 
-            // ── 4. Accumulate delta: W += effectiveScale * (up @ down) ────────
+            // ── 4. Accumulate delta: W += effectiveScale * (up @ [mid @] down) ─
             const float alpha =
-                (layer.alpha > 0.0f) ? layer.alpha : static_cast<float>(rank);
-            const float effectiveScale = lo.scale * (alpha / static_cast<float>(rank));
+                (layer.alpha > 0.0f) ? layer.alpha : static_cast<float>(dims.rank);
+            const float effectiveScale = lo.scale * (alpha / static_cast<float>(dims.rank));
 
-            auto& entry = merged[meta->onnxName];
-            if (!entry.meta) {
-                entry.meta = meta;
-                entry.w    = baseIt->second;   // copy base weight into accumulator
-            }
-
-            const std::vector<float> delta =
-                computeLoraDelta(*layer.up, *layer.down, effectiveScale);
-            for (size_t k = 0; k < static_cast<size_t>(out_feat * in_feat); ++k)
+            const std::vector<float> delta = computeLoraDelta(layer, effectiveScale);
+            for (size_t k = 0; k < delta.size(); ++k)
                 entry.w[k] += delta[k];
             entry.dirty = true;
             ++patched;
         }
 
+        logUnsupported(parsed, component);
         if (missed > 0)
             Logger::info("  LoraInjector: " + std::to_string(missed)
                          + " unmatched " + componentName(component) + " layer(s)");
@@ -259,6 +282,9 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
 
     Logger::info("LoraInjector: total " + std::to_string(totalPatched)
                  + " patch(es), " + std::to_string(totalMissed) + " miss(es)");
+    if (readFromModel > 0)
+        Logger::info("LoraInjector: " + std::to_string(readFromModel)
+                     + " base weight(s) read from the model's data file");
 
     // ── Validate and convert dirty entries to CachedTensors ───────────────────
     std::vector<CachedTensor> result;
@@ -268,10 +294,12 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         if (!entry.dirty) continue;
 
         // NaN / Inf guard: a corrupted LoRA weight would poison inference.
-        bool bad = false;
-        for (float v : entry.w) {
-            if (!std::isfinite(v)) { bad = true; break; }
-        }
+        std::atomic<bool> bad{false};
+        parallelFor(static_cast<int64_t>(entry.w.size()), 1 << 18,
+                    [&](int64_t first, int64_t last) {
+            for (int64_t k = first; k < last; ++k)
+                if (!std::isfinite(entry.w[static_cast<size_t>(k)])) { bad = true; return; }
+        });
         if (bad) {
             Logger::info("  LoraInjector: NaN/Inf in merged tensor '" + name
                          + "' — skipping (corrupt LoRA?)");
@@ -291,9 +319,15 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         } else {
             // float16: convert from accumulated float32
             ct.fp16Data.resize(static_cast<size_t>(nElems));
-            for (int64_t k = 0; k < nElems; ++k)
-                ct.fp16Data[static_cast<size_t>(k)] =
-                    floatToFp16(entry.w[static_cast<size_t>(k)]);
+            parallelFor(nElems, 1 << 18, [&](int64_t first, int64_t last) {
+                for (int64_t k = first; k < last; ++k)
+                    ct.fp16Data[static_cast<size_t>(k)] =
+                        floatToFp16(entry.w[static_cast<size_t>(k)]);
+            });
+            // Give the fp32 copy back now: on SDXL the accumulators are about
+            // 9 GB, and keeping them all until the last tensor is converted
+            // pushed the process into swap.
+            std::vector<float>{}.swap(entry.w);
         }
         result.push_back(std::move(ct));
     }
@@ -303,17 +337,16 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
     return result;
 }
 
-void LoraInjector::buildOverrides(const std::vector<CachedTensor>& tensors,
-                                   LoraOverrides&                    out) const {
+void LoraInjector::buildOverrides(const std::shared_ptr<std::vector<CachedTensor>>& tensors,
+                                   LoraOverrides&                                     out) const {
     out.names.clear();
     out.values.clear();
-    out.fp16Bufs.clear();
-    out.fp32Bufs.clear();
+    out.backing = tensors;   // the views below point into these buffers
 
-    out.names.reserve(tensors.size());
-    out.values.reserve(tensors.size());
+    out.names.reserve(tensors->size());
+    out.values.reserve(tensors->size());
 
-    for (const auto& ct : tensors) {
+    for (auto& ct : *tensors) {
         // Final validation: name must still be present in the model index.
         // (Protects against stale cache entries if the model file is replaced.)
         std::string normName = ct.onnxName;
@@ -332,14 +365,12 @@ void LoraInjector::buildOverrides(const std::vector<CachedTensor>& tensors,
         out.names.push_back(ct.onnxName);
 
         if (ct.dtype == 1) {
-            out.fp32Bufs.push_back(ct.fp32Data);  // copy into backing buffer
-            auto& buf = out.fp32Bufs.back();
+            auto& buf = ct.fp32Data;
             out.values.push_back(Ort::Value::CreateTensor<float>(
                 out.memInfo, buf.data(), static_cast<size_t>(nElems),
                 shape.data(), shape.size()));
         } else {
-            out.fp16Bufs.push_back(ct.fp16Data);  // copy into backing buffer
-            auto& buf = out.fp16Bufs.back();
+            auto& buf = ct.fp16Data;
             out.values.push_back(Ort::Value::CreateTensor(
                 out.memInfo,
                 reinterpret_cast<Ort::Float16_t*>(buf.data()),
@@ -377,18 +408,26 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
         mergeCache_.clear();
         if (!ensureBaseWeights(weightsPath)) return result;
 
-        auto tensors = computeMerge(loras, component);
-        if (tensors.empty()) {
+        auto tensors = std::make_shared<std::vector<CachedTensor>>(
+            computeMerge(loras, component));
+
+        // The merge has taken what it needed: the base weights go before the
+        // session is built, not after. The next miss reads the file again.
+        std::unordered_map<std::string, std::vector<float>>{}.swap(baseWeights_);
+        loadedWeightsPath_.clear();
+
+        if (tensors->empty()) {
             // Store the empty result so subsequent calls skip computation.
-            it = mergeCache_.emplace(key, std::vector<CachedTensor>{}).first;
+            it = mergeCache_.emplace(key, std::move(tensors)).first;
             return result;
         }
         Logger::info("LoraInjector: cache miss — storing "
-                     + std::to_string(tensors.size()) + " tensor(s)");
+                     + std::to_string(tensors->size())
+                     + " tensor(s), base weights released");
         it = mergeCache_.emplace(key, std::move(tensors)).first;
     } else {
         Logger::info("LoraInjector: cache hit ("
-                     + std::to_string(it->second.size()) + " tensor(s))");
+                     + std::to_string(it->second->size()) + " tensor(s))");
     }
 
     buildOverrides(it->second, result);

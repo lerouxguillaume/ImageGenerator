@@ -44,10 +44,23 @@
   prompt is not poorer for it. Still true: words typed by hand that the model reworded
   are put back next to its wording ("wearing a red cape" next to "deep crimson cape").
 
-- LoCon LoRAs (3x3 convolution layers) are not supported; to do (decided 2026-12-03).
-  Their base weights are not exported and the resnet block names are not translated, so
-  those layers are skipped. None of the 16 LoRA files on the share is a LoCon (headers
-  read 2026-12-03), so a test file has to be found first.
+- LoCon LoRAs (convolution layers): supported since 2026-12-03, to verify further.
+  (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
+  from the model's own data file, so no re-import is needed. Checked on the Linux CUDA
+  build with one file, `Warrior_Couture.safetensors` (SD 1.5, LyCORIS three-part
+  convolutions): 278 of 278 UNet layers applied (214 before), clean image; the SD 1.5 and
+  SDXL goldens, LoRA combos included, are unchanged. Not checked:
+  - the values against a reference implementation (PyTorch run with the same file); the
+    three-part formula is only tested against the sum written out;
+  - a LoCon in the plain form (kernel in `down`), and any SDXL LoCon: no such file yet;
+    the translation of the LDM resnet / sampler names has run in the domain tests only;
+  - Windows: a generation with `Warrior_Couture` (expected in the log: `278 of 278 UNet
+    layer(s) patched` and `64 base weight(s) read from the model's data file`).
+  LoHa and LoKr are not applied; the log names them.
+  Memory while a LoRA is merged (docs/30_lora/lora_caching.md): the base weights are now
+  freed before the session is built and the merged tensors are no longer copied, after the
+  dev box froze on the SDXL LoRA golden. That run now peaks at 9.5 GB for the app. Not
+  explained: the app stays at about 9.3 GB once the merged tensors are released.
 
 - Numeric fields still edit by hand.
   The seed and LoRA-strength fields in `SettingsPanel` keep their own editing code (digits

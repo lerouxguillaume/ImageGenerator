@@ -1,6 +1,7 @@
 #pragma once
 #include "SdOnnxPatcher.hpp"
 #include "../../config/AppConfig.hpp"
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -10,16 +11,17 @@
 namespace sd {
 
 // ── LoraOverrides ─────────────────────────────────────────────────────────────
-// Owns the merged-weight tensors produced by LoraInjector::applyLoras().
-// The caller must keep this object alive for the entire duration of
-// Ort::Session construction; it can be destroyed immediately afterwards.
+// The merged-weight tensors produced by LoraInjector::applyLoras(). The buffers
+// are the injector's cached ones, not a copy; this object shares their
+// ownership, so they outlive a releaseWeights(). The caller must keep it alive
+// for the entire duration of Ort::Session construction; it can be destroyed
+// immediately afterwards.
 
 struct LoraOverrides {
-    std::vector<std::string>           names;     // ONNX initializer names
-    std::vector<Ort::Value>            values;    // non-owning views into the buffers below
-    std::vector<std::vector<uint16_t>> fp16Bufs;  // backing storage for fp16 tensors
-    std::vector<std::vector<float>>    fp32Bufs;  // backing storage for fp32 tensors
-    Ort::MemoryInfo                    memInfo;
+    std::shared_ptr<void>    backing;  // the merged tensors `values` point into
+    std::vector<std::string> names;    // ONNX initializer names
+    std::vector<Ort::Value>  values;   // non-owning views into `backing`
+    Ort::MemoryInfo          memInfo;
 
     LoraOverrides();
     bool empty() const noexcept { return names.empty(); }
@@ -32,8 +34,10 @@ struct LoraOverrides {
 //   1.  injector.loadModelMetadata(onnxPath)          — parse ONNX once; idempotent
 //   2.  overrides = injector.applyLoras(opts, weightsPath, loras, component)
 //   3.  Ort::Session(env, onnxPath, opts)             — session construction
-//   4.  overrides goes out of scope                    — backing memory freed
-//   5.  injector.releaseWeights()                      — base weights + merged tensors freed
+//   4.  overrides goes out of scope
+//   5.  injector.releaseWeights()                      — merged tensors freed
+//
+// The base weights are held only while applyLoras() computes the merge.
 //
 // Between loads an injector keeps only the ONNX metadata (names, shapes): the
 // base weights of an SDXL model are about 12 GB once upcast to fp32, and used
@@ -42,6 +46,8 @@ struct LoraOverrides {
 // Base weights are read from a companion safetensors file produced by the
 // export script (e.g. unet_weights.safetensors next to unet.onnx).  If the
 // file is absent, LoRA injection is silently skipped and opts is not modified.
+// The companion holds the linear weights only; the convolution weights a LoCon
+// patches are read from the model's own data file (unet.onnx.data).
 //
 // Thread safety:
 //   Concurrent calls to applyLoras() on the same instance are serialised by an
@@ -75,9 +81,9 @@ public:
                              const std::vector<LoraEntry>& loras,
                              LoraComponent                  component);
 
-    // Free the base weights and the merged tensors. Call once the sessions that
-    // use this injector are built; the next applyLoras() reads the companion
-    // file again. The ONNX metadata is kept.
+    // Free the merged tensors (and the base weights, if a merge left any). Call
+    // once the sessions that use this injector are built; the next applyLoras()
+    // reads the companion file again. The ONNX metadata is kept.
     void releaseWeights();
 
 private:
@@ -96,14 +102,15 @@ private:
     OnnxExternalSuffixIndex extSuffixIndex_;
 
     // Base weights loaded from the companion safetensors file.
-    // Loaded by applyLoras() on a cache miss; freed by releaseWeights().
+    // Loaded by applyLoras() on a cache miss and freed when its merge is done.
     std::string                                          loadedWeightsPath_;
     std::unordered_map<std::string, std::vector<float>> baseWeights_;
 
     // Merged-tensor cache: avoids recomputing matmuls when the same LoRA
     // configuration is asked for twice during ONE model load (the CPU-fallback
     // UNet session). Holds a single entry; freed by releaseWeights().
-    std::unordered_map<size_t, std::vector<CachedTensor>> mergeCache_;
+    // Shared with the LoraOverrides handed out, which point into the tensors.
+    std::unordered_map<size_t, std::shared_ptr<std::vector<CachedTensor>>> mergeCache_;
     std::mutex cacheMutex_;
 
     // Load base weights from weightsPath into baseWeights_.
@@ -111,14 +118,15 @@ private:
     bool ensureBaseWeights(const std::string& weightsPath);
 
     // Compute merged tensors for the given LoRA set.
-    // Reads baseWeights_ and extSuffixIndex_; must be called with cacheMutex_ held.
+    // Reads extSuffixIndex_ and takes the tensors it patches out of
+    // baseWeights_; must be called with cacheMutex_ held.
     std::vector<CachedTensor> computeMerge(const std::vector<LoraEntry>& loras,
                                            LoraComponent                  component);
 
-    // Build a LoraOverrides (copy from cache into owned buffers + Ort::Value views).
-    // Must be called with cacheMutex_ held.
-    void buildOverrides(const std::vector<CachedTensor>& tensors,
-                        LoraOverrides&                    out) const;
+    // Build a LoraOverrides: Ort::Value views into the cached tensors, which
+    // it then co-owns. Must be called with cacheMutex_ held.
+    void buildOverrides(const std::shared_ptr<std::vector<CachedTensor>>& tensors,
+                        LoraOverrides&                                     out) const;
 
     // Stable cache key: FNV-1a over the canonical (onnxPath, weightsPath, loras) string.
     static size_t makeCacheKey(const std::string&             onnxPath,
