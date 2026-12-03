@@ -105,6 +105,17 @@ int main(int argc, char** argv) {
         return *code;
     }
 
+#if defined(_WIN32)
+    // The Windows build is a console program (headless runs print there). Started
+    // from a shortcut or the Explorer, the app gets a console of its own, which
+    // covered the window during imports: let it go. Started from a terminal, the
+    // console belongs to the terminal too and is kept.
+    {
+        DWORD owners[2];
+        if (GetConsoleProcessList(owners, 2) == 1) FreeConsole();
+    }
+#endif
+
     try {
         App app;
         app.run();

@@ -114,3 +114,31 @@ with:
 ```bash
 clang-format -i src/path/to/file.cpp
 ```
+
+## Windows resources: icon, manifest, console
+
+`resources/app.rc` is compiled into the Windows exe by `windres` (two `--include-dir`:
+`assets/` for the icon, `resources/` for the manifest).
+
+`resources/app.manifest` sets the process code page to UTF-8 (`activeCodePage`, Windows 10
+version 1903 and later; older systems ignore it). The app's strings are UTF-8 everywhere:
+UI text, the JSON files, and `std::filesystem::path` built from a `std::string` in this
+MinGW toolchain. Without the manifest the command line, the ANSI Windows APIs
+(`CreateProcessA`, `GetOpenFileNameA`, `GetModuleFileNameA`) and the C runtime used the
+system code page, and any path with an accent failed with `filesystem error: Cannot convert
+character sequence: Illegal byte sequence`. Checked on Windows on 2026-12-03: a headless
+generation with an accented model folder and output path fails without the manifest and
+works with it, and gives the same bytes as before on a plain path. Not checked: the import
+dialog with an accented checkpoint or user name (`backlog.md`).
+
+The exe is a console program, because headless runs print. In GUI mode `main()` calls
+`FreeConsole()` when the process is the only user of its console (started from a shortcut
+or the Explorer), so no console window stays next to the app; started from a terminal the
+console is shared and kept.
+
+Running the Windows exe from WSL: a process started through WSL interop (directly, or from
+a `powershell.exe` started there) loads `C:\Windows\System32\onnxruntime.dll` (1.17) instead
+of the one next to the exe and dies at start with `The requested API version [23] is not
+available`. Start it through Windows instead:
+`Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=...; CurrentDirectory=...}`
+from `powershell.exe`, then `Wait-Process`; redirect output to files in the command line.

@@ -52,7 +52,8 @@ if(WIN32)
     # Embeds icon into the .exe via windres.
     list(APPEND SOURCES resources/app.rc)
     set_source_files_properties(resources/app.rc PROPERTIES
-        COMPILE_FLAGS "--include-dir \"${CMAKE_SOURCE_DIR}/assets\"")
+        COMPILE_FLAGS "--include-dir \"${CMAKE_SOURCE_DIR}/assets\" --include-dir \"${CMAKE_SOURCE_DIR}/resources\""
+        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/app.manifest")
 elseif(APPLE)
     # Bundle the .icns and declare it as the app icon.
     set(MACOSX_BUNDLE_ICON_FILE icon.icns)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Makes UTF-8 the process code page (Windows 10 1903 and later; ignored before).
+     The app's strings are UTF-8 everywhere (UI text, JSON files, std::filesystem in
+     this toolchain), while the command line, the ANSI Windows APIs and the C runtime
+     used the system code page: a path with an accent failed with "Cannot convert
+     character sequence". See docs/00_overview/build_system.md. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="ImageGenerator" version="1.0.0.0"/>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

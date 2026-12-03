@@ -124,11 +124,10 @@
     Enhance -> Generate cycles. Not explained.
   - An SDXL generation leaves about 6.4 GB of shared GPU memory in use after the image
     is done; it is released when Enhance unloads the model.
-  - The app opens a console window (the Windows build is a console program: plain
-    `add_executable` in `CMakeLists.txt`). During an import it comes to the front and
-    covers the app (QA pass 7). Proposed, not done: release the console at startup when
-    the app owns it alone (started from a shortcut) and keep it when started from a
-    terminal, since headless runs print there.
+  - The console window that opened with the app and covered it during an import (QA pass
+    7): the app now lets go of a console it owns alone. Compiled only; to check in the QA
+    round that no console window stays when the app is started from the Explorer, and
+    that a start from PowerShell still prints there.
   - Possible blocky patches in the SD 1.5 `goblin_v0.1a` LoRA image (D3,
     `qa-report-6/img/d3_goblin_lora_seed42.png`); QA was unsure, not looked at.
 
@@ -143,9 +142,13 @@
     not exported and the resnet block names are not translated.
   - The app once took more than 3 s to exit after a long GUI session.
 
-- Non-ASCII paths in `Subprocess` on Windows.
-  (plausible) The ANSI APIs probably fail on non-ASCII paths (accented user name or model
-  file name). Move to the wide-char APIs; needs Windows to test.
+- Non-ASCII paths on Windows: fixed for generation, import not checked.
+  A path with an accent failed everywhere (`Cannot convert character sequence`), not only
+  in `Subprocess`. The exe now has a manifest that makes UTF-8 the process code page
+  (docs/00_overview/build_system.md); a headless generation with an accented model folder
+  and output path works on Windows. To check in the QA round: an import of a checkpoint
+  whose file name has an accent (the Python child gets the path on its command line and
+  the venv lives under the user folder), the file picker, and the settings folders.
 
 - Evaluate FLUX.2 klein 4B support (undecided — spike first).
   New base models have left the SD1.5/SDXL architecture; klein 4B (Apache 2.0, 4-step distilled)

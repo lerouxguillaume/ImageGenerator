@@ -2,3 +2,7 @@
 // windres is invoked by CMake with --include-dir pointing to assets/,
 // so "icon.ico" resolves to assets/icon.ico at build time.
 1 ICON "icon.ico"
+
+// Application manifest (resource type 24 = RT_MANIFEST, id 1): UTF-8 process
+// code page. Resolved through the second --include-dir (resources/).
+1 24 "app.manifest"
