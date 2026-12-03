@@ -24,12 +24,15 @@ Detection is done by substring search on the raw header string:
 |---|---|
 | `conditioner.embedders.1.` present | SDXL |
 | `model.diffusion_model.` or `cond_stage_model.` present | SD 1.5 |
-| ≥ 5 keys ending in `lora_up.weight` / `lora_down.weight` | LoRA adapter |
+| the key `model.diffusion_model.input_blocks.0.0.weight` present | Checkpoint, even with LoRA keys beside it |
+| otherwise, ≥ 5 keys ending in `lora_up.weight` / `lora_down.weight` | LoRA adapter |
 | `encoder.` + `decoder.` present, no diffusion model keys | Standalone VAE |
 
 Dominant dtype (`F16` / `F32` / `BF16`) is determined by counting dtype string occurrences in the header.
 
 LoRA adapters are rejected at the inspection stage — they do not go through this pipeline.
+The full-UNet key is tested first: a full checkpoint that also carries LoRA keys
+(`perfectdeliberate_v5SD15` has 216 `lora_te_*` keys) is a checkpoint.
 
 ---
 

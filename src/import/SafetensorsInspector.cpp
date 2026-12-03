@@ -92,7 +92,16 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
     // Count total tensors by "data_offsets" entries
     info.tensorCount = static_cast<int>(countSubstr(header, "\"data_offsets\""));
 
-    if (loraUp + loraDown >= 5) {
+    // The UNet's first convolution: every single-file checkpoint (SD 1.5 and
+    // SDXL) has this exact key, no LoRA does. Checked before the LoRA rule: a
+    // full model can carry LoRA keys next to its own weights (a merge tool left
+    // 216 `lora_te_*` keys in one), and was refused as a LoRA.
+    const bool hasFullUnet =
+        contains(header, "\"model.diffusion_model.input_blocks.0.0.weight\"");
+
+    if (hasFullUnet) {
+        info.modelType = SafetensorsInfo::ModelType::Checkpoint;
+    } else if (loraUp + loraDown >= 5) {
         info.modelType = SafetensorsInfo::ModelType::LoRA;
     } else if (info.architecture != SafetensorsInfo::Architecture::Unknown) {
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;

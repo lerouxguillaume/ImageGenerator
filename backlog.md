@@ -96,11 +96,6 @@
   back to it when the request fails. Since QA pass 5 the failure at least says so in one
   short line that names `HF_HUB_OFFLINE=1`.
 
-- A full checkpoint that also carries LoRA keys is refused as a LoRA.
-  (QA pass 4, E3) `perfectdeliberate_v5SD15` has 216 `lora_te_*` keys next to the full model
-  and `SafetensorsInspector` classifies it as a LoRA ("LoRA adapters are not supported in this
-  import flow"). Classify on the presence of the full UNet / VAE / text-encoder keys.
-
 - SD 1.5 hires pass 2 is several times slower than SDXL at the same size.
   (QA pass 4, A6/A7) 1.9-7.1 s/step at 1024 on anything-v5, against 0.36 s/step for SDXL at
   1024. Not explained; the QA guess (the static 64x64 UNet export run at 128x128) is
@@ -162,6 +157,9 @@
   Same for Enhance replacing the text it rewrote instead of adding to it (the prompt grew
   to about 900 characters after four Enhance cycles): covered by the domain tests, not
   tried with the real LLM.
+  Same for a full checkpoint that carries LoRA keys (`perfectdeliberate_v5SD15`, refused
+  as a LoRA in QA pass 4): the inspector now accepts it, but the export of that file has
+  never been run. Import `shared_vm/safetensorts/perfectdeliberate_v5SD15.safetensors`.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty

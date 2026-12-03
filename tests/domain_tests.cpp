@@ -1,6 +1,7 @@
 // Headless regression tests for domain logic — no SFML window, no ONNX model.
 // Run with:  ctest --test-dir build   (or ./build/domain_tests <models dir>)
 #include "config/AppConfig.hpp"
+#include "import/SafetensorsInspector.hpp"
 #include "config/JsonFileIO.hpp"
 #include "gallery/OutputGallery.hpp"
 #include "gallery/WorkQueue.hpp"
@@ -245,6 +246,57 @@ static void testSafetensors(const fs::path& tmp) {
 }
 
 // ── Output directory / gallery rules ──────────────────────────────────────────
+// ── Safetensors inspection (what kind of file the import dialog was given) ────
+static void testSafetensorsInspect(const fs::path& tmp) {
+    using Info = SafetensorsInfo;
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    const auto inspect = [&](const std::string& keys) {
+        const fs::path f = tmp / "inspect.safetensors";
+        writeSafetensors(f, "{" + keys + "}", "xx");
+        return SafetensorsInspector::inspect(f);
+    };
+    std::string loraKeys;
+    for (int i = 0; i < 6; ++i) {
+        const std::string k = "\"lora_te_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+        loraKeys += "," + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+    }
+    const std::string unet = R"("model.diffusion_model.input_blocks.0.0.weight")" + t
+                           + R"(,"model.diffusion_model.out.2.weight")" + t;
+    const std::string sd15 = unet + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t;
+    const std::string sdxl = unet + R"(,"conditioner.embedders.1.model.ln_final.weight")" + t;
+
+    {
+        const Info i = inspect(sd15);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SD15 && i.dtype == "F16");
+    }
+    {
+        const Info i = inspect(sdxl);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SDXL);
+    }
+    // A full checkpoint that also carries LoRA keys is still a checkpoint (it
+    // was refused as "LoRA adapters are not supported in this import flow").
+    {
+        const Info i = inspect(sd15 + loraKeys);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SD15);
+    }
+    // A LoRA is still a LoRA, also one whose key names mention the UNet.
+    CHECK(inspect(loraKeys.substr(1)).modelType == Info::ModelType::LoRA);
+    {
+        std::string unetLora;
+        for (int i = 0; i < 6; ++i) {
+            const std::string k = "\"model.diffusion_model.input_blocks.0.0.weight.l" + std::to_string(i) + ".";
+            unetLora += (i ? "," : "") + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+        }
+        CHECK(inspect(unetLora).modelType == Info::ModelType::LoRA);
+    }
+    CHECK(inspect(R"("encoder.conv_in.weight")" + t + R"(,"decoder.conv_in.weight")" + t).modelType
+          == Info::ModelType::VAE);
+    CHECK(!SafetensorsInspector::inspect(tmp / "no_such_file.safetensors").valid);
+}
+
 static void testGallery(const fs::path& tmp) {
     const fs::path out = tmp / "gallery_out";
     fs::create_directories(out / "sub");
@@ -1491,6 +1543,7 @@ int main(int argc, char** argv) {
 #endif
         testRegistry(tmp);
         testRegistryOrder(tmp);
+        testSafetensorsInspect(tmp);
         testGallery(tmp);
         testThumbnailQueue();
         testEnhancementApply();
