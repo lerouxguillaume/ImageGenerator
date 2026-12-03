@@ -140,12 +140,12 @@ Rendered between positive area and negative label. Read-only — visualises the 
 - Positive token chips: neutral border; blue if `weight > 1`, muted if `weight < 1`
 - Weight shown as `label 2.0×` when non-default
 - Wraps to a second row (max 2 rows)
-- Height is dynamic (20px per row + gaps)
+- One row is always reserved, chips or not, so the Negative field and the cards below do not move when the first text is typed; only a wrap to the second row shifts them
 
 ### Compiled preview strip (Phase 6)
 
 Single muted line `→ <compiled string>` rendered directly under the positive area (above the chips).
-Visible **only when SD1.5 is selected** — hidden for SDXL since output matches input.
+Visible **only when SD1.5 is selected** — hidden for SDXL since output matches input. Its 18 px are reserved whenever an SD 1.5 model is selected, also while the line is empty, for the same reason as the chip row.
 Shows the full compiled positive including any quality boosters injected from `ModelDefaults.qualityBoosters`.
 
 ## `ResultPanel`

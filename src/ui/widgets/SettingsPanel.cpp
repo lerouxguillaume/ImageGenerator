@@ -241,10 +241,15 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
         }
 
+        // One chip row and, on SD 1.5, the compiled line are reserved even while
+        // they are empty: the Negative field and the cards below must not move when
+        // the first text is typed. Only a second chip row still shifts them.
         // +6: breathing room between the last chip row and the "Negative" label.
-        const float chipsBlockH = (chipRows > 0) ? (6.f + static_cast<float>(chipRows) * chipStep + 6.f) : 6.f;
-        const bool  hasCompiled = !compiledPreview.empty();
-        const float contentH = 16.f + fieldH + chipsBlockH + 16.f + fieldH_sm + (hasCompiled ? 18.f : 0.f);
+        const int   reservedRows   = std::max(chipRows, 1);
+        const float chipsBlockH    = 6.f + static_cast<float>(reservedRows) * chipStep + 6.f;
+        const bool  hasCompiled    = !compiledPreview.empty();
+        const bool  reserveCompiled = hasCompiled || currentModelType() == ModelType::SD15;
+        const float contentH = 16.f + fieldH + chipsBlockH + 16.f + fieldH_sm + (reserveCompiled ? 18.f : 0.f);
         const float cardH    = 32.f + contentH + 10.f;
 
         const float top   = y;
@@ -267,12 +272,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
             if (txt.size() < compiledPreview.size()) txt += "\xe2\x80\xa6";
             drawText(win, font, "\xe2\x86\x92 " + txt, colors.muted, cinX, iy + 2.f, 10);
-            iy += 18.f;
         }
+        if (reserveCompiled) iy += 18.f;
 
         if (chipRows > 0) {
-            iy += 6.f;
-            float cx = cinX, cy = iy; int rows = 1;
+            float cx = cinX, cy = iy + 6.f; int rows = 1;
             for (const auto& chip : chips) {
                 measure.setString(chip.label);
                 const float cw = measure.getLocalBounds().width + chipPadX * 2.f;
@@ -284,10 +288,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 drawText(win, font, chip.label, chip.text, cx + chipPadX, cy + 4.f, 11);
                 cx += cw + chipGap;
             }
-            iy += static_cast<float>(chipRows) * chipStep + 6.f;
-        } else {
-            iy += 6.f;
         }
+        iy += 6.f + static_cast<float>(reservedRows) * chipStep + 6.f;
 
         drawText(win, font, "Negative", colors.muted, cinX, iy, 11);
         iy += 16.f;

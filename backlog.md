@@ -180,13 +180,9 @@
     typed subject (the text before the first comma, small words ignored), and the drop
     is logged. The user's own negatives are never filtered. The filter only reduces the
     problem (the ramen answer keeps "congealed mess of noodles").
-  - The chip row pushes the Negative field down. No height is reserved
-    (`SettingsPanel.cpp`, `chipsBlockH`): the field and the cards under it move 28 px
-    when the first chips appear and 22 px more when they wrap to a second row; on SD 1.5
-    the compiled preview line adds 18 px with the first text. QA's click aimed at
-    Negative missed because of that. Decided: always reserve one chip row; the second-row
-    jump stays. Proposed with it, not ruled on: reserve the preview line whenever an
-    SD 1.5 model is selected, or the fix is only complete on SDXL.
+  - Done, not seen in the window: one chip row is always reserved, and the compiled
+    preview line whenever an SD 1.5 model is selected, so the Negative field no longer
+    moves with the first text. A wrap to a second chip row still moves it 22 px.
   - Done, not seen on a real import: `export.log` starts each run with a dated line
     (`===== import <date time> | <checkpoint file> | full / resume =====`).
   To verify once done: build and domain tests for the merge and the filter; the new
