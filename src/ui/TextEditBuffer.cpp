@@ -9,7 +9,26 @@ bool isContinuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0
 
 } // namespace
 
-TextEditBuffer::TextEditBuffer(int byteLimit) : limit_(std::max(0, byteLimit)) {}
+TextEditBuffer::TextEditBuffer(int byteLimit, Accept accept)
+    : limit_(std::max(0, byteLimit)), accept_(accept) {}
+
+namespace text_input {
+
+bool signedInteger(std::string_view text) {
+    if (!text.empty() && text.front() == '-') text.remove_prefix(1);
+    return std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+bool decimal(std::string_view text) {
+    int dots = 0;
+    for (char c : text) {
+        if (c == '.') { if (++dots > 1) return false; }
+        else if (c < '0' || c > '9') return false;
+    }
+    return true;
+}
+
+} // namespace text_input
 
 // ── UTF-8 ─────────────────────────────────────────────────────────────────────
 
@@ -189,6 +208,20 @@ bool TextEditBuffer::insert(std::string_view utf8, bool typing) {
     std::string s = sanitize(utf8);
     // Room once the selection is gone; cut on a character boundary.
     const int room = limit_ - (size() - (selectionEnd() - selectionStart()));
+    if (accept_) {
+        // Character by character: keep what leaves the text acceptable.
+        const std::string before = text_.substr(0, static_cast<size_t>(selectionStart()));
+        const std::string after  = text_.substr(static_cast<size_t>(selectionEnd()));
+        std::string kept;
+        for (size_t i = 0; i < s.size(); ) {
+            size_t n = 1;
+            while (i + n < s.size() && isContinuation(s[i + n])) ++n;
+            if (static_cast<int>(kept.size() + n) > room) break;
+            if (accept_(before + kept + s.substr(i, n) + after)) kept.append(s, i, n);
+            i += n;
+        }
+        s = std::move(kept);
+    }
     if (static_cast<int>(s.size()) > room) {
         size_t cut = static_cast<size_t>(std::max(0, room));
         while (cut > 0 && isContinuation(s[cut])) --cut;

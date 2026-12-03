@@ -21,7 +21,8 @@ float textWidth(sf::Text& t, const std::string& s) {
 
 } // namespace
 
-SingleLineTextField::SingleLineTextField(int byteLimit) : buf_(byteLimit) {}
+SingleLineTextField::SingleLineTextField(int byteLimit, TextEditBuffer::Accept accept)
+    : buf_(byteLimit, accept) {}
 
 void SingleLineTextField::setText(const std::string& t) {
     buf_.setText(t);
@@ -65,9 +66,17 @@ void SingleLineTextField::render(sf::RenderWindow& win, sf::Font& font,
 
     // Clip to the inside of the border: a long text must not spill over the
     // neighbouring button. (Window coordinates are pixels here.)
+    // The view in place may itself be a clip (the scrolled body of the settings
+    // rail): the field keeps to what that view shows, or a field scrolled half
+    // out of it would draw over what lies beyond.
     const sf::View     saved = win.getView();
     const sf::Vector2f ws(static_cast<float>(win.getSize().x), static_cast<float>(win.getSize().y));
-    const sf::FloatRect inner{rect.left + 1.f, rect.top + 1.f, rect.width - 2.f, rect.height - 2.f};
+    const sf::FloatRect& vp = saved.getViewport();
+    const sf::FloatRect shown{vp.left * ws.x, vp.top * ws.y, vp.width * ws.x, vp.height * ws.y};
+    sf::FloatRect inner;
+    if (!sf::FloatRect{rect.left + 1.f, rect.top + 1.f, rect.width - 2.f, rect.height - 2.f}
+             .intersects(shown, inner))
+        return;
     sf::View clip(inner);
     clip.setViewport({inner.left / ws.x, inner.top / ws.y, inner.width / ws.x, inner.height / ws.y});
     win.setView(clip);

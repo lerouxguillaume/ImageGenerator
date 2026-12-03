@@ -62,11 +62,6 @@
   dev box froze on the SDXL LoRA golden. That run now peaks at 9.5 GB for the app. Not
   explained: the app stays at about 9.3 GB once the merged tensors are released.
 
-- Numeric fields still edit by hand.
-  The seed and LoRA-strength fields in `SettingsPanel` keep their own editing code (digits
-  only, no selection range, no undo). Low value; move them onto `TextEditBuffer` with an
-  input filter only if they need more.
-
 - Four side findings of QA pass 9: done 2026-12-03, to verify on Windows.
   (`shared_vm/qa-report-9/report.md`, "Unexpected" 3 to 6.) Built on Linux, domain tests
   pass; none of it has run in the window or with the real LLM.
@@ -126,6 +121,12 @@
   - An answer with extra JSON keys, and a `negative_prompt:` label inside the prompt
     string: covered by the domain tests, not seen with the real LLM.
   UI:
+  - The seed and LoRA-strength fields are `SingleLineTextField`s with a numeric rule since
+    2026-12-03 (docs/70_ui/ui_architecture.md). Built on Linux, rules covered by the
+    domain tests; never seen in the window. To check: typing, paste of a text with
+    digits in it, Ctrl+A, selection by mouse, undo; the seed locks on an edit and unlocks
+    when emptied; a strength typed in the LoRA panel is the one the log shows; the seed
+    field half scrolled under the Generate strip does not draw over it.
   - The Windows console no longer fills with `Failed to load font /usr/share/fonts/...`
     (candidates are checked before SFML is given them): to confirm on Windows.
 
@@ -143,7 +144,6 @@
   - `import_source.json` stores a negative `mtime` (`-4662690312`). Left as is on purpose:
     it is stable, and changing the clock would make every model imported so far look like
     a different file on its next re-import.
-  - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
 
 - Non-ASCII paths on Windows: fixed for generation, import not checked.
   A path with an accent failed everywhere (`Cannot convert character sequence`), not only

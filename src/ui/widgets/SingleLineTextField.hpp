@@ -3,10 +3,11 @@
 #include <SFML/Graphics.hpp>
 #include <string>
 
-// One-line editable text field (Settings folders, preset name). Editing goes
-// through TextEditBuffer, so it behaves like the prompt fields: selection, cut /
-// copy / paste, undo, UTF-8, mouse. The text scrolls horizontally to keep the
-// caret in view and is clipped to the field.
+// One-line editable text field (Settings folders, preset name, seed, LoRA
+// strength). Editing goes through TextEditBuffer, so it behaves like the prompt
+// fields: selection, cut / copy / paste, undo, UTF-8, mouse. The text scrolls
+// horizontally to keep the caret in view and is clipped to the field, and to
+// the view it is drawn in (a field in a scrolled panel).
 //
 // The host decides which field is active and keeps Tab / Enter / Escape for
 // itself: handleEvent() only takes editing keys, text input and drag moves.
@@ -16,7 +17,9 @@ public:
         sf::Color fill, border, borderActive, text, caret;
     };
 
-    explicit SingleLineTextField(int byteLimit = 1024);
+    // accept: rule on the text for a numeric field (text_input::...), see
+    // TextEditBuffer::insert(). nullptr = any text.
+    explicit SingleLineTextField(int byteLimit = 1024, TextEditBuffer::Accept accept = nullptr);
 
     const std::string& text() const { return buf_.text(); }
     bool empty() const { return buf_.text().empty(); }

@@ -108,13 +108,13 @@ Renders as a stack of **framed cards** inside the left rail, each with an upperc
 - **The selected model is kept across restarts.** The controller writes its stable id to `config.json` (`AppConfig::lastModelId`) whenever the selection changes (dropdown or preset), and the first population of the list selects that id when it is still registered, else the first (newest) model. The model defaults are applied as on any first open.
 - Sampling card: `Steps` / `CFG scale` / `Images` on one unified slider style (uppercase label left, mono value right, teal track/thumb)
 - Hires card: an on/off **toggle switch** (`drawSwitch`, reusing `btnHiresToggle_` as the hit rect) that reveals the scale/strength sliders + Pixel/Latent segmented control only when enabled
-- Seed card: a single-line numeric field (`seedField_`) plus a **lock toggle row** (`drawSwitch`, hit rect `btnSeedLock_` → `seedLocked`). **Unlocked** (default): the controller draws a fresh random seed each run and writes it back into `seedInput`, so the field always shows the seed just used. **Locked**: the field value is reused verbatim every run (reproducible); locking an empty field captures the next random draw. **Typing or pasting a seed locks it automatically** (a hand-entered seed is one the user wants used); clearing the field unlocks it again. The seed is resolved in `launchGeneration` (not deep in the pipeline), which also makes multi-image runs deterministic from the shown seed.
+- Seed card: a single-line numeric field (`seedField_`) plus a **lock toggle row** (`drawSwitch`, hit rect `btnSeedLock_` → `seedLocked`). **Unlocked** (default): the controller draws a fresh random seed each run and writes it back into `seedField`, so the field always shows the seed just used. **Locked**: the field value is reused verbatim every run (reproducible); locking an empty field captures the next random draw. **Typing or pasting a seed locks it automatically** (a hand-entered seed is one the user wants used); clearing the field unlocks it again. The seed is resolved in `launchGeneration` (not deep in the pipeline), which also makes multi-image runs deterministic from the shown seed.
 - The **Generate / Edit Image** primary button is pinned full-width to the **bottom of this rail** and stays visible regardless of scroll (`btnGenerate_` → `generateRequested`, launched by the controller). Its label is derived locally from `generationParams.initImagePath` (empty → `Generate`, else `Edit Image`). It is *not* in the ResultPanel. While a generation thread is alive the controller sets `generateBusy` (+ `generateCancelling` after a cancel) and the button is drawn disabled as `Generating...` / `Cancelling...`; clicks are ignored (see `docs/10_pipeline/cancellation.md`).
 - **The rail body scrolls beneath the pinned button.** Every card above the button is drawn into a clipped `sf::View` (viewport = the rail minus the button strip) with `-scrollY_` baked into every y, so the stored hit rects stay in screen coordinates and hit-testing needs no offset — the same clip-scroll pattern ResultPanel's gallery uses. `scrollMax_` is measured each frame from the content bottom; a thin scrollbar is drawn on the rail's right edge (`bodyRegion_`) when content overflows, and it is **draggable**: the whole gutter right of the cards (`scrollTrackHit_`, one `pad` wide, so it never overlaps a card) grabs the thumb — a press on the thumb drags it from where it was grabbed, a press elsewhere in the gutter centres the thumb under the cursor first. The drag follows `MouseMoved` even outside the rail and ends on mouse release (`draggingScrollbar_`, `dragScrollbarTo()`); like the wheel, it closes the dropdown / LoRA panel. The mouse wheel scrolls the rail anywhere over it (including the pinned button strip), except over a prompt field that has overflowing text (`MultiLineTextArea::canScroll()`), which captures the wheel to scroll its own text. Scrolling closes the model dropdown / LoRA panel (they are anchored to scrolled cards). **Hit-testing is clipped to `bodyRegion_`**: hit rects are screen-space and keep existing for cards scrolled under the button strip, so `handleClick` rejects any body click outside `bodyRegion_` (only the Generate button and the open overlays are tested before that gate). When content fits, `scrollMax_` is 0 and the rail behaves as a fixed panel.
 - Overlays: a click outside the open LoRA panel closes it (and falls through); a click on its padding is swallowed. A click **outside the rail** (image viewer, gallery) also closes the dropdown / LoRA panel and is not consumed.
 - **Overlay lists scroll.** The model dropdown and the LoRA panel show only the rows that fit above the window bottom (at least 3) and scroll one row per wheel notch (`modelListScroll_` / `loraListScroll_` = first row shown, clamped in `render()`); a thin thumb is drawn when rows are hidden. Hidden rows keep an empty hit rect, so row indices never shift. The wheel over an open overlay is consumed there and does not scroll the rail. The dropdown opens with the current model in view.
 - **Keyboard:** `Ctrl+Enter` starts a generation from anywhere on the screen (ignored while a run is alive or a modal is open). `Escape` closes, in order: save modal, settings, preset dropdown, model dropdown, LoRA panel, seed field, a focused prompt / LLM instruction field. Only then does it go back to the menu, and never while a generation thread is alive (the Back button still does).
-- Seed field: `Ctrl+A` selects the whole seed (`seedAllSelected`, drawn as a highlight); the next typed digit, paste, Backspace or Delete replaces it, and a cursor key drops the selection. There is no partial selection. `Escape` closes the dropdown / LoRA panel / a focused seed field before it navigates back to the menu. Long model names, LoRA names and error messages are ellipsized with `Helpers::fitText()` rather than overflowing their boxes.
+- Seed field and LoRA-strength fields: `SingleLineTextField`s with a numeric rule (see below), so they edit like the other fields (selection, Ctrl+A / C / X / V, undo, mouse). Any edit that changes the seed locks it, an edit that empties it unlocks it. A strength is re-read on every edit; an empty field or a lone `.` counts as 0. `Escape` closes the dropdown / LoRA panel / a focused seed field before it navigates back to the menu. Long model names, LoRA names and error messages are ellipsized with `Helpers::fitText()` rather than overflowing their boxes.
 - A model-list repopulation (Settings save, new import) **keeps the current selection by `ModelEntry::id`**; model defaults are only re-applied when the selection genuinely changes.
 Tab cycles focus: positive → negative → positive.  
 `positiveArea` shows 4 visible lines (fieldH=86); `negativeArea` shows 3 visible lines (fieldH=68).  
@@ -198,18 +198,24 @@ The modal uses the shared theme palette and control styling so directory selecti
 
 ## `SingleLineTextField` (`src/ui/widgets/SingleLineTextField.{hpp,cpp}`)
 
-One-line text field used by the Settings folder fields and the preset-name field
-(`MenuBar::saveNameField`, 64 bytes). Editing goes through `TextEditBuffer`, like the prompt
+One-line text field used by the Settings folder fields, the preset-name field
+(`MenuBar::saveNameField`, 64 bytes), the seed field (`SettingsPanel::seedField`, 20 bytes)
+and the LoRA-strength fields (`SettingsPanel::loraScaleFields`, 8 bytes). Editing goes through `TextEditBuffer`, like the prompt
 fields (see `multiline_textarea.md`): selection, Ctrl+C / X / V, undo / redo, word movement,
 UTF-8, click / Shift+click / double-click / drag. A paste is trimmed of surrounding
 whitespace (a path copied with its line break). The text scrolls horizontally to keep the
-caret visible and is clipped to the field.
+caret visible and is clipped to the field, and to the view it is drawn in (the seed field
+sits in the scrolled body of the rail).
 
 The host keeps Tab / Enter / Escape and decides which field is active; it forwards the other
 key events, `TextEntered`, `MouseMoved` and `MouseButtonReleased` to `handleEvent()`, and a
 left press inside the field to `handleClick()`.
 
-The seed and LoRA-strength fields in `SettingsPanel` are numeric and still edit by hand.
+Numeric fields pass a rule to the constructor (`text_input::signedInteger` for the seed,
+`text_input::decimal` for a strength; `TextEditBuffer::Accept`, `src/ui/TextEditBuffer.hpp`).
+A typed or pasted character is kept only if the text is still acceptable with it, so a
+paste keeps the digits and nothing changes when no character fits. `setText()` is not
+filtered. The rules and the filtering are covered by `domain_tests`.
 
 ---
 

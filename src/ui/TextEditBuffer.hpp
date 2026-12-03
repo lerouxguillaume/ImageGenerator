@@ -10,10 +10,23 @@
 #include <string_view>
 #include <vector>
 
+// Rules for numeric fields (TextEditBuffer::Accept): true when `text` is, or
+// could still become, a value of that kind. The empty text is accepted.
+namespace text_input {
+// An optional leading '-', then digits only (the seed).
+bool signedInteger(std::string_view text);
+// Digits with at most one '.' (a LoRA strength).
+bool decimal(std::string_view text);
+} // namespace text_input
+
 class TextEditBuffer {
 public:
+    // Says whether the whole text is acceptable. See insert().
+    using Accept = bool (*)(std::string_view);
+
     // byteLimit: maximum size of the text in bytes, enforced on insert().
-    explicit TextEditBuffer(int byteLimit = 2000);
+    // accept: optional rule on the text (numeric fields); nullptr = any text.
+    explicit TextEditBuffer(int byteLimit = 2000, Accept accept = nullptr);
 
     // ── State ─────────────────────────────────────────────────────────────────
     const std::string& text() const { return text_; }
@@ -54,6 +67,10 @@ public:
     // invalid UTF-8 are dropped; what does not fit under the limit is cut at a
     // character boundary. typing = one keystroke: consecutive ones are undone
     // together, word by word.
+    // With an Accept rule, a character is kept only if the text is still
+    // accepted with it in place, so a paste keeps what fits the rule ("seed:
+    // 12 34" gives 1234) and nothing changes when no character is kept. The
+    // rule is not asked on erase: it must accept a text with characters removed.
     bool insert(std::string_view utf8, bool typing = false);
     bool backspace();
     bool del();
@@ -88,6 +105,7 @@ private:
     int         caret_  = 0;
     int         anchor_ = 0;     // == caret_ when nothing is selected
     int         limit_;
+    Accept      accept_;
 
     std::vector<State> undo_;
     std::vector<State> redo_;

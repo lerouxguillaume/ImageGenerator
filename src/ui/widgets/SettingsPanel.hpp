@@ -8,6 +8,7 @@
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "MultiLineTextArea.hpp"
+#include "SingleLineTextField.hpp"
 #include "../SliderTypes.hpp"
 
 // Left panel: model selector, LoRA panel, prompts, sliders, seed input.
@@ -73,20 +74,22 @@ public:
     // ── LoRA selection ────────────────────────────────────────────────────────
     std::vector<std::string> availableLoras;
     std::vector<bool>        loraSelected;
-    std::vector<float>       loraScales;
-    std::vector<std::string> loraScaleInputs;
+    // loraScales[i] is the value of loraScaleFields[i], kept in step on every
+    // edit (an empty or lone "." field counts as 0). Build the fields with
+    // newLoraScaleField().
+    std::vector<float>               loraScales;
+    std::vector<SingleLineTextField> loraScaleFields;
+    static SingleLineTextField newLoraScaleField();
     bool showLoraPanel      = false;
     int  activeLoraScaleIdx = -1;
 
     // ── Seed input ────────────────────────────────────────────────────────────
-    std::string seedInput;
-    int  seedInputCursor = 0;
+    // Digits with an optional leading '-', 20 characters at most; read with
+    // .text(), loaded with .setText().
+    SingleLineTextField seedField{20, text_input::signedInteger};
     bool seedInputActive = false;
-    // Ctrl+A in the seed field: the whole seed is selected, so the next edit
-    // (type / paste / Backspace / Delete) replaces it. Any cursor move drops it.
-    bool seedAllSelected = false;
-    // Locked → reuse seedInput every run. Unlocked → a fresh random seed each run,
-    // written back into seedInput so the field always shows the seed just used.
+    // Locked → reuse the seed field every run. Unlocked → a fresh random seed each
+    // run, written back into the field so it always shows the seed just used.
     bool seedLocked      = false;
 
     // ── DSL display (set by controller each update) ───────────────────────────
@@ -170,11 +173,6 @@ private:
     void drawSlider(sf::RenderWindow& win, sf::Font& font,
                     const sf::FloatRect& track, float normalised,
                     const std::string& label, const std::string& valueStr);
-
-    void drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                             const sf::FloatRect& field,
-                             const std::string& text,
-                             int cursor, bool active, bool allSelected = false);
 
     // Returns true if a click at pos was handled internally.
     bool handleClick(sf::Vector2f pos);

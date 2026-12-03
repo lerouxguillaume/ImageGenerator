@@ -377,14 +377,13 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     // the user sees exactly which seed produced this image (and can lock to repeat
     // it). Resolving to a concrete seed also makes multi-image runs deterministic.
     int64_t resolvedSeed = -1;
-    if (sp.seedLocked && !sp.seedInput.empty()) {
-        try { resolvedSeed = std::stoll(sp.seedInput); }
+    if (sp.seedLocked && !sp.seedField.empty()) {
+        try { resolvedSeed = std::stoll(sp.seedField.text()); }
         catch (const std::exception&) { resolvedSeed = -1; }
     }
     if (resolvedSeed < 0) {
         resolvedSeed = sd::randomSeed();
-        sp.seedInput       = std::to_string(resolvedSeed);
-        sp.seedInputCursor = static_cast<int>(sp.seedInput.size());
+        sp.seedField.setText(std::to_string(resolvedSeed));
     }
     params.seed = resolvedSeed;
 
@@ -949,7 +948,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         std::sort(sp.availableLoras.begin(), sp.availableLoras.end());
         sp.loraSelected.assign(sp.availableLoras.size(), false);
         sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
-        sp.loraScaleInputs.assign(sp.availableLoras.size(), "1");
+        sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
         sp.activeLoraScaleIdx = -1;
         lorasDirty = false;
     }

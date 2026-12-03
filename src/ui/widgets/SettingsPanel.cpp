@@ -2,10 +2,10 @@
 #include "../../ui/Buttons.hpp"
 #include "../../ui/Helpers.hpp"
 #include "../../ui/Theme.h"
-#include <SFML/Window/Clipboard.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 
 using namespace Helpers;
@@ -49,47 +49,20 @@ void SettingsPanel::drawSlider(sf::RenderWindow& win, sf::Font& font,
     drawTextR(win, font, valueStr, colors.goldLt, track.left + track.width, track.top - 13.f, type.compact);
 }
 
-void SettingsPanel::drawSingleLineField(sf::RenderWindow& win, sf::Font& font,
-                                        const sf::FloatRect& field,
-                                        const std::string& text,
-                                        int cursor, bool active, bool allSelected) {
-    const auto& theme = Theme::instance();
-    const auto& colors = theme.colors();
-    const auto& metrics = theme.metrics();
-    drawRect(win, field, colors.surfaceInset, active ? colors.borderHi : colors.border, metrics.borderWidth);
-
-    constexpr float    padX     = 6.f;
-    constexpr unsigned fontSize = 13;
-    const float        textY    = field.top + (field.height - static_cast<float>(fontSize)) / 2.f - 1.f;
-    const float        maxW     = field.width - padX * 2.f;
-
-    sf::Text measure;
-    measure.setFont(font);
-    measure.setCharacterSize(fontSize);
-    measure.setString(text.substr(0, static_cast<size_t>(cursor)));
-    const float cursorPx = measure.getLocalBounds().width;
-    const float scrollX  = std::max(0.f, cursorPx - maxW);
-
-    sf::Text textObj;
-    textObj.setFont(font);
-    textObj.setCharacterSize(fontSize);
-    textObj.setFillColor(theme.colors().text);
-    textObj.setString(text);
-    textObj.setPosition(field.left + padX - scrollX, textY);
-    if (active && allSelected && !text.empty()) {
-        const float selW = std::min(textObj.getLocalBounds().width + 2.f, maxW);
-        drawRect(win, {field.left + padX - 1.f, textY - 1.f, selW, static_cast<float>(fontSize) + 5.f},
-                 colors.blue, sf::Color::Transparent, 0.f);
-    }
-    win.draw(textObj);
-
-    if (active) {
-        sf::RectangleShape cur({1.f, static_cast<float>(fontSize) + 3.f});
-        cur.setFillColor(theme.colors().goldLt);
-        cur.setPosition(field.left + padX + cursorPx - scrollX, textY);
-        win.draw(cur);
-    }
+SingleLineTextField SettingsPanel::newLoraScaleField() {
+    SingleLineTextField f{8, text_input::decimal};
+    f.setText("1");
+    return f;
 }
+
+namespace {
+
+SingleLineTextField::Style numericFieldStyle() {
+    const auto& colors = Theme::instance().colors();
+    return {colors.surfaceInset, colors.border, colors.borderHi, colors.text, colors.goldLt};
+}
+
+} // namespace
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
@@ -447,8 +420,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float inner = drawCard(top, cardH, "SEED");
 
         seedField_ = {cinX, inner, cinW, 30.f};
-        drawSingleLineField(win, font, seedField_, seedInput, seedInputCursor, seedInputActive, seedAllSelected);
-        if (seedInput.empty() && !seedInputActive)
+        seedField.render(win, font, seedField_, seedInputActive, numericFieldStyle());
+        if (seedField.empty() && !seedInputActive)
             drawText(win, font, "auto \xe2\x80\x94 random each run", colors.muted, cinX + 8.f, inner + 8.f, 12);
 
         // Lock toggle row (whole row is the hit target; pill sits on the left).
@@ -607,11 +580,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
                 const float scaleX = panelX + panelW - scaleW - 4.f;
                 loraScaleRects_[static_cast<size_t>(i)] = {scaleX, rowY2 + 2.f, scaleW, rowH - 4.f};
-                const bool scaleActive = (activeLoraScaleIdx == i);
-                const std::string scaleText = (i < static_cast<int>(loraScaleInputs.size()))
-                    ? loraScaleInputs[static_cast<size_t>(i)] : "1";
-                drawSingleLineField(win, font, loraScaleRects_[static_cast<size_t>(i)],
-                                    scaleText, scaleActive ? static_cast<int>(scaleText.size()) : 0, scaleActive);
+                if (i < static_cast<int>(loraScaleFields.size()))
+                    loraScaleFields[static_cast<size_t>(i)].render(
+                        win, font, loraScaleRects_[static_cast<size_t>(i)],
+                        activeLoraScaleIdx == i, numericFieldStyle());
             }
         }
     }
@@ -652,6 +624,8 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
             if (loraScaleRects_[static_cast<size_t>(i)].contains(pos)) {
                 activeLoraScaleIdx = i;
                 seedInputActive    = false;
+                if (i < static_cast<int>(loraScaleFields.size()))
+                    loraScaleFields[static_cast<size_t>(i)].handleClick(pos);
                 return true;
             }
         }
@@ -761,7 +735,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     }
     if (seedField_.contains(pos)) {
         seedInputActive = true;
-        seedAllSelected = false;
+        seedField.handleClick(pos);
         positiveArea.setActive(false);
         negativeArea.setActive(false);
         return true;
@@ -882,103 +856,41 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
 
     // Keyboard / text input
     if (activeLoraScaleIdx >= 0
-        && (static_cast<size_t>(activeLoraScaleIdx) >= loraScaleInputs.size()
+        && (static_cast<size_t>(activeLoraScaleIdx) >= loraScaleFields.size()
             || static_cast<size_t>(activeLoraScaleIdx) >= loraScales.size()))
         activeLoraScaleIdx = -1;   // list was repopulated under a focused field
     if (activeLoraScaleIdx >= 0) {
         const size_t idx = static_cast<size_t>(activeLoraScaleIdx);
-        if (e.type == sf::Event::KeyPressed) {
-            auto& s = loraScaleInputs[idx];
-            if (e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab
-                || e.key.code == sf::Keyboard::Enter) {
-                activeLoraScaleIdx = -1;
-            } else if (e.key.code == sf::Keyboard::BackSpace && !s.empty()) {
-                s.pop_back();
-                try { loraScales[idx] = std::stof(s); } catch (...) {}
-            } else if (e.key.code == sf::Keyboard::Delete) {
-                s.clear(); loraScales[idx] = 0.f;
-            }
+        SingleLineTextField& field = loraScaleFields[idx];
+        const bool key = e.type == sf::Event::KeyPressed;
+        if (key && (e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab
+                    || e.key.code == sf::Keyboard::Enter)) {
+            activeLoraScaleIdx = -1;
             return true;
         }
-        if (e.type == sf::Event::TextEntered) {
-            const auto ch = static_cast<char>(e.text.unicode);
-            const bool isDigit = (ch >= '0' && ch <= '9');
-            const bool isDot   = (ch == '.' && loraScaleInputs[idx].find('.') == std::string::npos);
-            if ((isDigit || isDot) && loraScaleInputs[idx].size() < 8) {
-                loraScaleInputs[idx] += ch;
-                try { loraScales[idx] = std::stof(loraScaleInputs[idx]); } catch (...) {}
-            }
-            return true;
+        const std::string before = field.text();
+        const bool used = field.handleEvent(e);
+        if (field.text() != before) {
+            // "" and "." are not numbers yet: 0 until a digit is there.
+            try { loraScales[idx] = std::stof(field.text()); }
+            catch (const std::exception&) { loraScales[idx] = 0.f; }
         }
-        return false;
+        // Keys never fall through to the prompt fields while a strength is edited.
+        return used || key || e.type == sf::Event::TextEntered;
     }
 
     if (seedInputActive) {
-        auto& s = seedInput;
-        auto& c = seedInputCursor;
-        if (e.type == sf::Event::KeyPressed) {
-            const bool isPaste  = e.key.control && e.key.code == sf::Keyboard::V;
-            const bool isErase  = e.key.code == sf::Keyboard::BackSpace || e.key.code == sf::Keyboard::Delete;
-            if (e.key.control && e.key.code == sf::Keyboard::A) {
-                seedAllSelected = !s.empty();
-                c = static_cast<int>(s.size());
-                return true;
-            }
-            if (seedAllSelected && (isPaste || isErase)) {
-                // Replace the selection: drop the old seed before the edit below
-                // (Backspace / Delete then find nothing left to erase).
-                s.clear(); c = 0;
-            }
-            // Cursor keys and the edits above end the selection. Character keys
-            // must not: their KeyPressed arrives before the TextEntered that
-            // replaces the selection.
-            if (isPaste || isErase
-                || e.key.code == sf::Keyboard::Left || e.key.code == sf::Keyboard::Right
-                || e.key.code == sf::Keyboard::Home || e.key.code == sf::Keyboard::End
-                || e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab)
-                seedAllSelected = false;
-            if (e.key.code == sf::Keyboard::Left  && c > 0) { --c; }
-            else if (e.key.code == sf::Keyboard::Right && c < static_cast<int>(s.size())) { ++c; }
-            else if (e.key.code == sf::Keyboard::Home) { c = 0; }
-            else if (e.key.code == sf::Keyboard::End)  { c = static_cast<int>(s.size()); }
-            else if (e.key.code == sf::Keyboard::BackSpace && c > 0) { s.erase(static_cast<size_t>(--c), 1); }
-            else if (e.key.code == sf::Keyboard::Delete && c < static_cast<int>(s.size())) { s.erase(static_cast<size_t>(c), 1); }
-            else if (e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab) {
-                seedInputActive = false;
-            } else if (e.key.control && e.key.code == sf::Keyboard::C) {
-                sf::Clipboard::setString(s);
-            } else if (e.key.control && e.key.code == sf::Keyboard::V) {
-                const std::string clip = sf::Clipboard::getString().toAnsiString();
-                for (size_t i = 0; i < clip.size() && s.size() < 20; ++i) {
-                    const char ch   = clip[i];
-                    const bool dig  = (ch >= '0' && ch <= '9');
-                    const bool neg  = (ch == '-' && c == 0 && s.empty());
-                    if (dig || neg) { s.insert(static_cast<size_t>(c), 1, ch); ++c; }
-                }
-            }
-            // A seed the user edited by hand is one they want used: lock it.
-            // Clearing the field goes back to "random each run".
-            if (e.key.code == sf::Keyboard::BackSpace || e.key.code == sf::Keyboard::Delete
-                || (e.key.control && e.key.code == sf::Keyboard::V))
-                seedLocked = !s.empty();
+        const bool key = e.type == sf::Event::KeyPressed;
+        if (key && (e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab)) {
+            seedInputActive = false;
             return true;
         }
-        if (e.type == sf::Event::TextEntered) {
-            const auto ch   = e.text.unicode;
-            const bool dig  = (ch >= '0' && ch <= '9');
-            const bool neg  = (ch == '-' && seedInputCursor == 0 && seedInput.empty());
-            if (seedAllSelected && (dig || ch == '-')) {
-                seedInput.clear(); seedInputCursor = 0; seedAllSelected = false;
-            }
-            const bool neg2 = (ch == '-' && seedInputCursor == 0 && seedInput.empty());
-            if ((dig || neg || neg2) && seedInput.size() < 20) {
-                seedInput.insert(static_cast<size_t>(seedInputCursor), 1, static_cast<char>(ch));
-                ++seedInputCursor;
-                seedLocked = true;   // typed seed → use it (see KeyPressed above)
-            }
-            return true;
-        }
-        return false;
+        const std::string before = seedField.text();
+        const bool used = seedField.handleEvent(e);
+        // A seed the user edited by hand (typed, pasted, cut, undone) is one they
+        // want used: lock it. Clearing the field goes back to "random each run".
+        if (seedField.text() != before) seedLocked = !seedField.empty();
+        return used || key || e.type == sf::Event::TextEntered;
     }
 
     // Tab: cycle focus between the positive and negative prompt fields.

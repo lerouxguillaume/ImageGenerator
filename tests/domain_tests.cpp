@@ -530,6 +530,54 @@ static void testTextEditBuffer() {
         b.selectAll();
         CHECK(b.insert("x", true) && b.text() == "x");
     }
+    // Numeric rules: what a seed / a LoRA strength may look like while typed.
+    {
+        CHECK(text_input::signedInteger("") && text_input::signedInteger("-")
+              && text_input::signedInteger("-42") && text_input::signedInteger("007"));
+        CHECK(!text_input::signedInteger("4-2") && !text_input::signedInteger("--1")
+              && !text_input::signedInteger("1.5") && !text_input::signedInteger("12a"));
+        CHECK(text_input::decimal("") && text_input::decimal(".") && text_input::decimal("0.85")
+              && text_input::decimal("1.") && text_input::decimal(".5"));
+        CHECK(!text_input::decimal("1.2.3") && !text_input::decimal("-1") && !text_input::decimal("1e3"));
+    }
+    // A buffer with a rule: typing, paste, selection, limit, undo.
+    {
+        TextEditBuffer b(20, text_input::signedInteger);
+        CHECK(!b.insert("a", true) && b.text().empty() && !b.canUndo());   // refused: no undo step
+        for (const char* k : {"1", "2", "x", "3"}) b.insert(k, true);
+        CHECK(b.text() == "123");
+        CHECK(!b.insert("-", true) && b.text() == "123");      // '-' only in front
+        b.moveHome();
+        CHECK(b.insert("-", true) && b.text() == "-123");
+        CHECK(b.caret() == 1);
+        b.moveHome();
+        CHECK(!b.insert("5", true) && b.text() == "-123");     // nothing goes before the '-'
+        // A paste keeps what fits; it replaces the selection.
+        b.selectAll();
+        CHECK(b.insert("seed: 12 34-5\n") && b.text() == "12345");
+        CHECK(b.undo() && b.text() == "-123");
+        // Nothing kept: the selection stays as it was.
+        b.selectAll();
+        CHECK(!b.insert("abc") && b.text() == "-123" && b.selectedText() == "-123");
+        // Partial selection, replaced by typing.
+        b.setText("123456");
+        b.setCaret(1); b.setCaret(4, true);
+        CHECK(b.insert("9", true) && b.text() == "19" "56");
+        // The limit counts what is kept, not what was pasted.
+        b.setText("");
+        CHECK(b.insert("a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2") && b.text() == "12345678901234567890");
+        CHECK(!b.insert("1", true));
+
+        TextEditBuffer s(8, text_input::decimal);
+        for (const char* k : {"0", ".", "8", ".", "5"}) s.insert(k, true);
+        CHECK(s.text() == "0.85");
+        s.selectAll();
+        CHECK(s.insert("1.2.3") && s.text() == "1.23");        // second '.' dropped
+        // A '.' may be typed again once the selection that held the first is replaced.
+        s.setCaret(1); s.setCaret(2, true);
+        CHECK(s.selectedText() == "." && s.insert(".", true) && s.text() == "1.23");
+        CHECK(s.backspace() && s.text() == "123");
+    }
     // Undo / redo. Typing is undone word by word.
     {
         TextEditBuffer b;
