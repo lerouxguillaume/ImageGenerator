@@ -24,7 +24,7 @@ init, CFG, the img2img encode path, or the hires second pass.
 
 ```bash
 scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] [--lora FILE] \
-    [--mode exact|tolerance] [--tol N] [--max-frac F]
+    [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S]
 ```
 
 | Mode | What it does |
@@ -80,11 +80,13 @@ The SDXL manifest was captured once more after the second text encoder's padding
 token was corrected (id 0).
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
-`hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model
-`hires-repro` cannot run on a 12 GB card: its hires pass at scale 1.5 (1536x1536, pixel
-mode) runs out of GPU memory in the VAE encoder. For the same reason `cancel-restore`
-passes there without testing a cancel: its first pass ends on that error before the
-cancel point, and the native follow-up then matches `c1`.
+`hires-repro` and `cancel-restore` pass on the SD 1.5 model at the default hires scale
+(1.5). On the SDXL model a 12 GB card needs `--hires-scale 1.125` (1152x1152): both pass
+there, and the cancel really lands inside the hires pass (checked 2026-12-03). At 1.5
+(1536x1536) the hires pass runs out of GPU memory in the VAE encoder, at 1.25 in the
+final VAE decode, after a hires pass at 5 to 10 s/step; `cancel-restore` then "passes"
+without testing a cancel, because its first pass ends on that error before the cancel
+point and the native follow-up matches `c1`.
 Most of the SDXL time is the LoRA combo: merging the LoRA into the UNet on the CPU takes
 about three minutes.
 

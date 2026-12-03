@@ -39,6 +39,7 @@ LORA=""                  # optional .safetensors: adds the c5 LoRA combo
 CMP_MODE="exact"         # exact | tolerance
 TOL=2                    # tolerance mode: max per-channel abs diff
 MAX_FRAC=0.001           # tolerance mode: max fraction of pixels over TOL
+HIRES_SCALE=1.5          # hires-repro / cancel-restore: scale of the hires pass
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -48,6 +49,7 @@ while [ $# -gt 0 ]; do
         --mode)      CMP_MODE="$2"; shift 2 ;;
         --tol)       TOL="$2"; shift 2 ;;
         --max-frac)  MAX_FRAC="$2"; shift 2 ;;
+        --hires-scale) HIRES_SCALE="$2"; shift 2 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -197,13 +199,13 @@ case "$MODE_CMD" in
     hires-repro)
         # Reproducibility: same seed + hires ON, twice → identical bytes.
         WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-        echo "== hires reproducibility (same seed + hires, twice) =="
+        echo "== hires reproducibility (same seed + hires x$HIRES_SCALE, twice) =="
         run_combo h1 --prompt "a photorealistic portrait of a red fox in a forest" \
                      --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
-                     --hires --hires-scale 1.5 --hires-strength 0.5
+                     --hires --hires-scale "$HIRES_SCALE" --hires-strength 0.5
         run_combo h2 --prompt "a photorealistic portrait of a red fox in a forest" \
                      --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
-                     --hires --hires-scale 1.5 --hires-strength 0.5
+                     --hires --hires-scale "$HIRES_SCALE" --hires-strength 0.5
         if cmp -s "$WORK/h1.png" "$WORK/h2.png"; then
             echo "RESULT: hires is REPRODUCIBLE ✅ ($(sha_of "$WORK/h1.png" | cut -c1-16))"
         else
@@ -220,13 +222,13 @@ case "$MODE_CMD" in
         echo "== cancel-restore (cancel mid-hires → native must match c1 golden) =="
         run_combo restore --prompt "a photorealistic portrait of a red fox in a forest" \
                           --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
-                          --hires --hires-scale 1.5 --hires-strength 0.5 --cancel-after-steps 15
+                          --hires --hires-scale "$HIRES_SCALE" --hires-strength 0.5 --cancel-after-steps 15
         [ -f "$WORK/restore.png" ] || { echo "  native follow-up not produced" >&2; exit 1; }
         verify_one c1.png "$WORK/restore.png" && echo "cancel-restore OK ✅" \
             || { echo "cancel-restore FAILED ❌ — ctx dims not restored on cancel" >&2; exit 1; }
         ;;
     *)
         echo "usage: $0 {capture|verify|determinism|hires-repro|cancel-restore}" >&2
-        echo "       [--model DIR] [--bin PATH] [--lora FILE] [--mode exact|tolerance] [--tol N] [--max-frac F]" >&2
+        echo "       [--model DIR] [--bin PATH] [--lora FILE] [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S]" >&2
         exit 2 ;;
 esac
