@@ -86,9 +86,26 @@ void releaseModelBeforeExit(int exitCode) {
     }
 }
 
+#if defined(_WIN32)
+// The log lines are UTF-8, but a console decodes what it is sent with its own
+// output code page (850, 437, ...): started from PowerShell, "σ" and "→" came
+// out as "¤â" and "Ô Ç…". The console is set to UTF-8 while the app runs and
+// given its code page back at exit, because the setting belongs to the console
+// and would otherwise stay changed in the user's shell. Without a console
+// (output redirected, or none) both calls fail and nothing changes.
+struct ConsoleUtf8 {
+    UINT previous = GetConsoleOutputCP();
+    ConsoleUtf8()  { if (previous != 0 && previous != CP_UTF8) SetConsoleOutputCP(CP_UTF8); }
+    ~ConsoleUtf8() { if (previous != 0 && previous != CP_UTF8) SetConsoleOutputCP(previous); }
+};
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    const ConsoleUtf8 consoleUtf8;
+#endif
     std::filesystem::current_path(executableDir());
     Logger::init("Image_generator.log");
 

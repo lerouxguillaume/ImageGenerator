@@ -29,10 +29,6 @@ Nothing at the moment.
 
 ## Low Priority
 
-- Non-ASCII log characters print garbled in a PowerShell console.
-  (QA pass 12, H4) σ, — and → come out as `¤â`, `Ô Çö`; the log file is right. Can only
-  be checked on Windows.
-
 - One out-of-memory failure is not recognised as such.
   Under WSL2 one out-of-memory run in five failed with a raw ONNX Runtime message
   (`Non-zero status code returned while running Conv node ...
@@ -41,6 +37,10 @@ Nothing at the moment.
   runs of QA pass 12 gave the expected text.
 
 - Not verified yet.
+  - Started from PowerShell, the log lines printed σ, — and → garbled (QA pass 12, H4).
+    The console is set to UTF-8 while the app runs since 2026-12-03 (`main.cpp`): to see
+    in a PowerShell window, and that the shell's own output is normal after the app
+    closes.
   - Import dialog, changed 2026-12-03, never seen in the window: no "time left" any
     more, and a lighter band sweeps the filled part of the bar while an import runs. To
     look at on Windows: is the band visible on the blue fill, and not distracting.

@@ -136,6 +136,12 @@ The exe is a console program, because headless runs print. In GUI mode `main()` 
 or the Explorer), so no console window stays next to the app; started from a terminal the
 console is shared and kept.
 
+The log lines printed there are UTF-8, and a console decodes them with its own output code
+page, which the manifest does not change. `main()` sets it to UTF-8 (`SetConsoleOutputCP`)
+for the time the app runs and puts the previous one back when `main()` returns; after a
+crash the console stays in UTF-8. Compiled by the Windows build only; not yet seen in a
+PowerShell window (`backlog.md`).
+
 Running the Windows exe from WSL: a process started through WSL interop (directly, or from
 a `powershell.exe` started there) loads `C:\Windows\System32\onnxruntime.dll` (1.17) instead
 of the one next to the exe and dies at start with `The requested API version [23] is not
