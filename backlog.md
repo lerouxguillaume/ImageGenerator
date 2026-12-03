@@ -44,5 +44,3 @@ Nothing at the moment.
     in the window: a locked seed of `-5` gives a random seed and the switch goes off; an
     emptied seed field shows its `auto` hint after a click anywhere else (image, empty
     panel area, lock switch).
-  - No venv has been built from the pinned package file from scratch, and wheels for
-    Python 3.10 / 3.11 are unchecked.
