@@ -157,8 +157,6 @@
   change nothing. Wheels for Python 3.10 / 3.11 are unchecked.
 
 - Small findings of QA pass 4, none investigated.
-  - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty
-    argument; reject a value that starts with `--`.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
     comparisons still work.
   - `python_env_setup.log` is only written when setup ends, so it cannot be followed live.

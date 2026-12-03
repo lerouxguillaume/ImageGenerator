@@ -59,3 +59,7 @@ The combos are expressed as flags on the binary (`--headless-generate --prompt
 --neg --seed --steps --guidance --images --init --strength --hires --hires-scale
 --hires-strength --cancel-after-steps --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode.
+
+A value flag with no value (last argument, or followed by another `--flag`) stops the run
+before anything is loaded: `headless-generate: missing value for --neg`, exit code 1.
+PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negative.

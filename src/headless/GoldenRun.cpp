@@ -8,6 +8,7 @@
 #include <exception>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -17,9 +18,19 @@ namespace headless {
 namespace {
 
 // Return the value following `key` in argv, or `def` if the flag is absent.
+//
+// Throws when the flag is there without a value: last argument, or followed by
+// another "--flag". A shell that drops an empty argument turns `--neg "" --seed 5`
+// into `--neg --seed 5`; that used to run with "--seed" as the negative prompt
+// and a random seed.
 const char* argValue(int argc, char** argv, std::string_view key, const char* def = nullptr) {
-    for (int i = 1; i + 1 < argc; ++i)
-        if (key == argv[i]) return argv[i + 1];
+    for (int i = 1; i < argc; ++i) {
+        if (key != argv[i]) continue;
+        if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--"))
+            throw std::invalid_argument("missing value for " + std::string(key)
+                                        + " (leave the flag out for an empty value)");
+        return argv[i + 1];
+    }
     return def;
 }
 
@@ -63,7 +74,7 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
 
 } // namespace
 
-std::optional<int> maybeRunHeadless(int argc, char** argv) {
+std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (!hasFlag(argc, argv, "--headless-generate"))
         return std::nullopt;
 
@@ -136,6 +147,11 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) {
         return 1;
     std::cout << "headless-generate OK: " << out << "\n";
     return 0;
+} catch (const std::invalid_argument& e) {
+    // A bad command line (see argValue): nothing was loaded or generated.
+    Logger::error(std::string("headless-generate: ") + e.what());
+    std::cerr << "headless-generate: " << e.what() << "\n";
+    return 1;
 }
 
 } // namespace headless
