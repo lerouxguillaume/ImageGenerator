@@ -81,10 +81,6 @@
   characters, past CLIP's 77 tokens, so the images stopped changing. Look at `PromptMerge`
   and at what the LLM is given as the current prompt.
 
-- The `-> ...` preview line under the Negative field shows the Positive text.
-  (QA pass 5) Seen as `-> the quick brown fox...` under a Negative of `blurry lowres...`.
-  Not investigated.
-
 - The selected model is not kept across restarts.
   (QA pass 5) The Generate screen always comes back on the first model of the list.
 
@@ -166,6 +162,9 @@
   correct. Needs a folder with a fingerprint and no `model.json`, or a check by hand. The
   fixes made after pass 5 (Generate stops a running Enhance; wrapped failure reason and log
   path; the certificate message) are not verified on Windows either.
+  Same for the compiled-positive line of SD 1.5, moved from under the Negative field to
+  under the Positive field (it was read as a preview of the negative): never looked at in
+  the app.
 
 - Small findings of QA pass 4, none investigated.
   - Headless `--neg` takes a following `--seed` as its value when the shell drops an empty

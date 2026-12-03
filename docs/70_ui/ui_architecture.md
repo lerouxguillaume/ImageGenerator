@@ -50,7 +50,7 @@ The window is **resizable** (`sf::Style::Close | sf::Style::Resize`).
 │  (460px wide, fixed)     │  (win.width − 460, grows)        │
 │                          │                                  │
 │  MODEL & LORA            │  preview image [×deselect]       │
-│  PROMPT (pos/chips/neg)  │   (native size, downscaled)      │
+│  PROMPT (pos/chips/neg)* │   (native size, downscaled)      │
 │  (EDITING SOURCE)**      │  caption: file · WxH · N of M    │
 │  SAMPLING (steps/cfg/im) │  progress bar / cancel           │
 │  HIRES FIX               │  error banner                    │
@@ -142,7 +142,7 @@ Rendered between positive area and negative label. Read-only — visualises the 
 
 ### Compiled preview strip (Phase 6)
 
-Single muted line `→ <compiled string>` rendered below the negative area.
+Single muted line `→ <compiled string>` rendered directly under the positive area (above the chips).
 Visible **only when SD1.5 is selected** — hidden for SDXL since output matches input.
 Shows the full compiled positive including any quality boosters injected from `ModelDefaults.qualityBoosters`.
 

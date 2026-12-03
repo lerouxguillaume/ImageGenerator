@@ -249,6 +249,19 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         positiveArea.render(win, font);
         iy += fieldH;
 
+        // Compiled positive (SD 1.5): directly under the field it belongs to.
+        if (hasCompiled) {
+            measure.setCharacterSize(10);
+            std::string txt = compiledPreview;
+            measure.setString(txt);
+            while (!txt.empty() && measure.getLocalBounds().width > cinW - 14.f) {
+                txt.pop_back(); measure.setString(txt);
+            }
+            if (txt.size() < compiledPreview.size()) txt += "\xe2\x80\xa6";
+            drawText(win, font, "\xe2\x86\x92 " + txt, colors.muted, cinX, iy + 2.f, 10);
+            iy += 18.f;
+        }
+
         if (chipRows > 0) {
             iy += 6.f;
             float cx = cinX, cy = iy; int rows = 1;
@@ -275,16 +288,6 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         negativeArea.render(win, font);
         iy += fieldH_sm;
 
-        if (hasCompiled) {
-            measure.setCharacterSize(10);
-            std::string txt = compiledPreview;
-            measure.setString(txt);
-            while (!txt.empty() && measure.getLocalBounds().width > cinW - 14.f) {
-                txt.pop_back(); measure.setString(txt);
-            }
-            if (txt.size() < compiledPreview.size()) txt += "\xe2\x80\xa6";
-            drawText(win, font, "\xe2\x86\x92 " + txt, colors.muted, cinX, iy + 2.f, 10);
-        }
         y = top + cardH + cardGap;
     }
 

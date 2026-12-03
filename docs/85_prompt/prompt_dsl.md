@@ -252,7 +252,7 @@ Read-only chip row between positive area and negative label.
 
 ## Compiled preview
 
-Single muted line below the negative area, **only visible when SD1.5 is selected**.
+Single muted line directly under the positive area (above the chips), **only visible when SD1.5 is selected**.
 Shows the full compiled positive string including quality boosters from `ModelDefaults.qualityBoosters`,
 so the user sees exactly what will be sent to the model.
 Hidden for SDXL since output matches input.
