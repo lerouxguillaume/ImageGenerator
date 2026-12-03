@@ -23,6 +23,7 @@
 #include "presets/PresetManager.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptMerge.hpp"
+#include "portraits/sd/SdNoise.hpp"
 #include "prompt/PromptParser.hpp"
 #include "prompt/WeightedPrompt.hpp"
 
@@ -193,6 +194,63 @@ static void testPrompt() {
     auto again = PromptMerge::merge(merged, patch);
     CHECK(again.positive.size() == merged.positive.size());
     CHECK(again.negative.size() == merged.negative.size());
+}
+
+// ── Noise generator ───────────────────────────────────────────────────────────
+static void testNoise() {
+    // The engine is the standard one: its 10000th default-seeded output is fixed
+    // by the C++ standard, so the stream is the same on every platform.
+    {
+        std::mt19937_64 e;
+        e.discard(9999);
+        CHECK(e() == 9981545732273789042ULL);
+    }
+    const auto draw = [](uint64_t seed, int n) {
+        sd::NoiseRng rng(seed);
+        std::vector<float> v(static_cast<size_t>(n));
+        for (float& x : v) x = rng.normal();
+        return v;
+    };
+    const auto near = [](const std::vector<float>& got, std::initializer_list<double> want) {
+        size_t i = 0;
+        for (const double w : want)
+            if (i >= got.size() || std::abs(got[i++] - w) > 1e-5) return false;
+        return true;
+    };
+    // Pinned values (computed independently of this code): a change of algorithm,
+    // or a platform that draws differently, shows here.
+    CHECK(near(draw(3, 4), {0.3605925, 1.0168688, -0.5844661, 0.8443027}));
+    // The seed is used in full: s and s + 2^32 were the same image with srand().
+    CHECK(near(draw(3 + (1ULL << 32), 4), {-1.2667106, -0.4178660, -1.1784006, 3.7746582}));
+    CHECK(near(draw(3 + 0x9E3779B9ULL, 4), {-0.6440650, 2.4051967, -1.7402474, 0.0981098}));
+    // Same seed, same sequence; seed() restarts it, also in the middle of a pair.
+    {
+        sd::NoiseRng rng(42);
+        const float a = rng.normal(), b = rng.normal(), c = rng.normal();
+        rng.seed(42);
+        CHECK(rng.normal() == a && rng.normal() == b && rng.normal() == c);
+        CHECK(draw(42, 3) == (std::vector<float>{a, b, c}));
+        CHECK(draw(43, 3) != draw(42, 3));
+    }
+    // Distribution: mean 0, variance 1, real tails, nothing non-finite.
+    {
+        const std::vector<float> v = draw(7, 200000);
+        double sum = 0.0, sumSq = 0.0, maxAbs = 0.0;
+        int beyond3 = 0;
+        bool finite = true;
+        for (const float x : v) {
+            finite = finite && std::isfinite(x);
+            sum += x; sumSq += static_cast<double>(x) * x;
+            maxAbs = std::max(maxAbs, static_cast<double>(std::abs(x)));
+            if (std::abs(x) > 3.0f) ++beyond3;
+        }
+        const double mean = sum / static_cast<double>(v.size());
+        const double var  = sumSq / static_cast<double>(v.size()) - mean * mean;
+        CHECK(finite);
+        CHECK(std::abs(mean) < 0.01 && std::abs(var - 1.0) < 0.01);
+        CHECK(maxAbs > 4.0 && maxAbs < 7.0);
+        CHECK(beyond3 > 400 && beyond3 < 700);      // expected 0.27 % = 540
+    }
 }
 
 // ── Scheduler ─────────────────────────────────────────────────────────────────
@@ -1613,6 +1671,7 @@ int main(int argc, char** argv) {
     try {
         testTokenizer(modelsDir);
         testPrompt();
+        testNoise();
         testScheduler();
         testSafetensors(tmp);
         testImportPlan(tmp);

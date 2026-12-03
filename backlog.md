@@ -8,13 +8,6 @@
   generation and makes future background work fragile. Introduce an immutable `LoadedModel`
   for sessions/config/tokenizer-facing assets and a fresh `RunContext` per generation.
 
-- Replace `rand()` noise with a seeded 64-bit generator.
-  (`SdUtils.hpp`) The seed is truncated to 32 bits (seeds `s` and `s + 2^32` give the same
-  image) and noise comes from the global `rand()`/`srand()`. On Windows `RAND_MAX` is 32767, so
-  the noise is 15-bit quantised and seeds are not reproducible across platforms. Use a local
-  `std::mt19937_64` + `normal_distribution`. This changes every image for a given seed, so do it
-  deliberately and re-capture the goldens.
-
 - Re-import in place is not atomic.
   (`ModelImporter.cpp`, `import_plan`) Ids are now collision-safe and `--resume` only reuses
   components of the same checkpoint that finished exporting. What remains: re-importing an
@@ -156,6 +149,9 @@
   Same for the Windows command-line quoting (`windowsCommandLine`): the rule is covered by
   the domain tests, but the Windows half of `Subprocess.cpp` that calls it has not been
   compiled or run since. Any import exercises it.
+  Same for the new noise generator (`SdNoise.hpp`): the generator is covered by the
+  domain tests, no image has been made with it. Every seed gives a new image, so the
+  goldens must be re-captured on the GPU box before they are compared again.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so

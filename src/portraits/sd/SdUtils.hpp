@@ -8,6 +8,7 @@
 #include <onnxruntime_cxx_api.h>
 #include <opencv2/opencv.hpp>
 #include "../../managers/Logger.hpp"
+#include "SdNoise.hpp"
 
 namespace sd {
 
@@ -32,20 +33,20 @@ inline std::vector<Ort::Float16_t> toFp16(const std::vector<float>& src) {
 
 // ── RNG ───────────────────────────────────────────────────────────────────────
 
-// Box-Muller transform — diffusion models require N(0,1) latent initialisation.
+// One N(0,1) draw from the pipeline's noise source (see SdNoise.hpp) — diffusion
+// models require N(0,1) latent initialisation.
 inline float randNormal() {
-    const float u1 = (static_cast<float>(rand()) + 1.0f) / (static_cast<float>(RAND_MAX) + 2.0f);
-    const float u2 = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX) + 1.0f);
-    return sqrtf(-2.0f * logf(u1)) * cosf(2.0f * static_cast<float>(M_PI) * u2);
+    return pipelineNoise().normal();
 }
 
-// seed < 0 → generate randomly; otherwise use the provided value.
-// Returns the concrete seed applied (useful for logging/reproducing a random run).
-inline uint32_t seedRng(int64_t seed = -1) {
-    uint32_t s = (seed < 0)
-        ? std::random_device{}()
-        : static_cast<uint32_t>(seed);
-    srand(s);
+// seed < 0 → generate randomly; otherwise use the provided value, all 64 bits
+// of it. Returns the concrete seed applied (useful for logging/reproducing a
+// random run).
+inline uint64_t seedRng(int64_t seed = -1) {
+    const uint64_t s = (seed < 0)
+        ? ((static_cast<uint64_t>(std::random_device{}()) << 32) | std::random_device{}())
+        : static_cast<uint64_t>(seed);
+    pipelineNoise().seed(s);
     Logger::info("RNG seed: " + std::to_string(s));
     return s;
 }
