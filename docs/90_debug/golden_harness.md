@@ -76,6 +76,8 @@ made before that change gives other bytes.
 Both manifests were captured again after the padding mask of the text encoders was
 removed (docs/10_pipeline/pipeline_orchestration.md): a build from before that change
 gives other bytes on every combo.
+The SDXL manifest was captured once more after the second text encoder's padding
+token was corrected (id 0).
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
 `hires-repro` and `cancel-restore` pass on the SD 1.5 model. On the SDXL model

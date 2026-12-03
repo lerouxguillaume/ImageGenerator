@@ -40,3 +40,11 @@ SDXL requires:
 - different input wiring
 - extended conditioning pipeline
 - modified UNet signature
+
+---
+
+# Text encoder padding
+
+The second text encoder (OpenCLIP-G) is padded with id 0, not with the end-of-text
+token used for CLIP-L, and neither encoder gets a padding mask. See
+docs/10_pipeline/pipeline_orchestration.md, "Text encoding: no padding mask".

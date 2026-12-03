@@ -74,14 +74,6 @@
   and keeps it until its next import; the fp16 version is in
   `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
 
-- SDXL: the second text encoder is padded with the wrong token.
-  (2026-12-03, read in the code, not tested) The app sends the same 77 token ids to both
-  SDXL text encoders, padded with the end-of-text token (49407). The reference tokenizer
-  of the second encoder (OpenCLIP-G) pads with `!` (id 0). Now that the padding is no
-  longer masked (see below), those positions reach the UNet. Test first with diffusers:
-  same prompt with the padding of `tokenizer_2` forced to 49407, and see whether the
-  image changes visibly. A fix changes every SDXL image (goldens to re-capture).
-
 - The padding mask on the text encoders is gone; left to check.
   (2026-12-03) The app gave CLIP an attention mask with zeros on the padding (since
   `8f7073a`, May 2026). Every image was brownish and painting-like on SD 1.5 (what QA
@@ -90,8 +82,17 @@
   Fixed: the mask is all ones on exports that have the input, and new exports have no
   such input (docs/10_pipeline/pipeline_orchestration.md). Both shapes give byte-identical
   images on SD 1.5 and SDXL; both golden sets were re-captured.
-  Left: nothing of it has run on Windows; SDXL was compared before / after in the app,
-  not with a PyTorch reference; presets and seeds give other images than before.
+  Same day, SDXL only: the second text encoder (OpenCLIP-G) was padded with the
+  end-of-text token where its reference tokenizer pads with id 0; on the padding
+  positions its output was unrelated to the reference one (cosine 0.03 to 0.19). Now
+  padded with 0 (`encodeTextSDXL`). Four prompts before / after on
+  `juggernautXL_ragnarokBy`: no loss of quality, one image better
+  (`~/sd_models/reference_2026-12-03/sdxl_padding_before_after.png`); SDXL goldens
+  re-captured.
+  Left: none of it has run on Windows (the share has the mask fix, not the padding
+  token); SDXL was compared before / after in the app, never with a PyTorch reference
+  (a diffusers SDXL run needs about 14 GB of RAM on the CPU); presets and seeds give
+  other images than before.
   A re-export of only the two SDXL text encoders took 15 GB of RAM on the dev box (the
   whole pipeline is loaded first): a full SDXL import there may not fit in 19 GB.
 

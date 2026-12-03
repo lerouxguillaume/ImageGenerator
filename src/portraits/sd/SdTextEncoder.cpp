@@ -172,6 +172,22 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
                  + (weighted ? "  [weighted]" : "")
                  + "  prompt=\"" + prompt.substr(0, 80) + (prompt.size() > 80 ? "..." : "") + "\"");
 
+    // The second encoder (OpenCLIP-G) gets its own ids: same tokens, but padded
+    // with id 0 ("!") after the first end-of-text token, as its reference
+    // tokenizer does; CLIP-L pads with end-of-text. The padding is not masked
+    // (see encodeText), so its positions reach the UNet: padded with
+    // end-of-text, encoder 2 returns unrelated embeddings there (cosine 0.03 to
+    // 0.19 against the reference padding, Dec 2026). Real positions and the
+    // pooled output do not depend on the padding.
+    std::vector<int64_t> token_ids_2 = token_ids;
+    {
+        constexpr int64_t EOS = 49407;
+        constexpr int64_t PAD_G = 0;
+        auto eos = std::find(token_ids_2.begin(), token_ids_2.end(), EOS);
+        if (eos != token_ids_2.end())
+            std::fill(eos + 1, token_ids_2.end(), PAD_G);
+    }
+
     // Precompute per-token weights once; applied to both encoders below.
     std::vector<float> token_weights;
     if (weighted)
@@ -211,7 +227,7 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
     // ── Encoder 2: OpenCLIP-G → (1, 77, 1280) + pooled (1, 1280) ─────────────
     std::vector<Ort::Value> enc2_inputs;
     enc2_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
-        ctx.memory_info, token_ids.data(), token_ids.size(),
+        ctx.memory_info, token_ids_2.data(), token_ids_2.size(),
         token_shape.data(), token_shape.size()));
     std::vector<const char*> enc2_in = {ctx.te2_input.c_str()};
     if (ctx.te2_has_attn_mask) {

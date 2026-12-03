@@ -107,3 +107,16 @@ the UNet was trained on: the padding positions carry part of the conditioning.
   reproduces that look when given the same mask.
 
 Never reintroduce a padding mask for SD 1.5 or SDXL.
+
+## SDXL: each encoder has its own padding token
+
+Since the padding is not masked, the token used for it matters. The two SDXL encoders
+get the same tokens but not the same padding (`encodeTextSDXL`):
+
+- CLIP-L: padded with the end-of-text token (49407), like SD 1.5.
+- OpenCLIP-G: padded with id 0 (`!`) after the first end-of-text token, as its
+  reference tokenizer does.
+
+Padded with end-of-text, OpenCLIP-G returns unrelated embeddings on the padding
+positions (cosine 0.03 to 0.19 against the reference padding, measured Dec 2026); the
+real positions and the pooled output do not depend on the padding.
