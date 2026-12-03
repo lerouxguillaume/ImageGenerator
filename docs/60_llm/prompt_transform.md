@@ -36,6 +36,13 @@ Pre-fills the assistant turn with `{` so the model generates valid JSON directly
 `inputTokens + kMaxNewTokens` (400). A fixed total left almost no room for the
 answer once the system prompt (~600 tokens) and the user's prompt were counted.
 
+**Length.** The system prompt limits the answer to 50 words and tells the model to rework
+an already detailed prompt within that length instead of adding clauses: CLIP reads 75
+tokens, and an already enhanced prompt grew at every Enhance (QA pass 8: 396, 679, 803
+characters), so most of it was ignored. The wording has not been run through the real
+LLM. Whatever the source of the text, the pipeline logs a prompt that is cut
+(`Prompt is N tokens: CLIP reads 75, the last M are ignored`, `SdTextEncoder.cpp`).
+
 **Failure is reported, never faked.** When the model is unavailable, the answer
 is cut off, no valid JSON object is found, or GenAI throws, `transform()` returns
 `LLMResponse::failure(reason)`. It does not return the original prompt with a

@@ -31,16 +31,28 @@ using WeightedPrompt::parseWeightedPrompt;
 using WeightedPrompt::anyWeighted;
 using WeightedPrompt::stripToPlain;
 
-// Count content tokens (BOS at [0], stop at first EOS=49407).
-static int countContentTokens(ClipTokenizer& tokenizer, const std::string& text) {
+// Count content tokens (BOS at [0], stop at first EOS=49407). With the default
+// `maxLen` the count stops at what CLIP reads (75).
+static int countContentTokens(ClipTokenizer& tokenizer, const std::string& text, int maxLen = 77) {
     constexpr int64_t EOS = 49407;
-    auto ids = tokenizer.encode(text);
+    auto ids = tokenizer.encode(text, maxLen);
     int n = 0;
     for (size_t k = 1; k < ids.size(); ++k) {
         if (ids[k] == EOS) break;
         ++n;
     }
     return n;
+}
+
+// CLIP reads 75 tokens (77 with begin and end); a longer prompt is cut there
+// without any other sign, so say how much of it is not used.
+static void warnIfTruncated(ClipTokenizer& tokenizer, const std::string& plain) {
+    constexpr int kContentTokens = 75;
+    const int n = countContentTokens(tokenizer, plain, 1024);
+    if (n > kContentTokens)
+        Logger::info("Prompt is " + std::to_string(n) + " tokens: CLIP reads "
+                     + std::to_string(kContentTokens) + ", the last "
+                     + std::to_string(n - kContentTokens) + " are ignored");
 }
 
 // Build per-token weight vector [seq_len=77].
@@ -89,6 +101,7 @@ std::vector<float> encodeText(const std::string& prompt,
     const std::string plain = stripToPlain(segs);
 
     auto token_ids = tokenizer.encode(plain);
+    warnIfTruncated(tokenizer, plain);
     {
         std::string ids_str;
         for (int k = 0; k < std::min((int)token_ids.size(), 12); ++k)
@@ -168,6 +181,7 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
     const std::string plain = stripToPlain(segs);
 
     auto token_ids = tokenizer.encode(plain);
+    warnIfTruncated(tokenizer, plain);
     Logger::info("encodeTextSDXL: " + std::to_string(token_ids.size()) + " tokens"
                  + (weighted ? "  [weighted]" : "")
                  + "  prompt=\"" + prompt.substr(0, 80) + (prompt.size() > 80 ? "..." : "") + "\"");
