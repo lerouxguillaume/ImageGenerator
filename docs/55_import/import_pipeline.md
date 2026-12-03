@@ -261,6 +261,11 @@ End of a run: `Done` in green, `Failed` in red with the reason and, under it, th
 never cut to one line); `Cancelled` in a neutral colour with the step it stopped in marked
 "(cancelled)". Picking another file resets the importer, which clears the previous result.
 
+`export.log` is appended across runs, because a resumed export continues the log of its
+first half. Each run therefore starts with a dated line (`import_plan::runHeader`):
+`===== import 2026-12-03 21:04:05 | model.safetensors | resume =====` (`full` for any
+other mode). The error of the last run is the one under the last such line.
+
 The "time left" estimate is learned from the duration of the completed export steps. It is
 hidden for a resumed export (`isResumedExport()`): skipped components finish in about a
 second and gave "~0:02 left" with the whole UNet still to export.

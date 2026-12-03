@@ -94,4 +94,10 @@ Plan planImport(const fs::path& managedDir,
     throw std::runtime_error("no free model id for " + base);
 }
 
+std::string runHeader(const std::string& dateTime,
+                      const std::string& checkpointFile, Mode mode) {
+    return "===== import " + dateTime + " | " + checkpointFile + " | "
+         + (mode == Mode::Resume ? "resume" : "full") + " =====";
+}
+
 } // namespace import_plan

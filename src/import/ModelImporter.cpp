@@ -9,8 +9,23 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <sstream>
+
+// "YYYY-MM-DD HH:MM:SS", local time: the date of a run in export.log.
+static std::string localDateTime() {
+    const std::time_t t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[20];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+    return buf;
+}
 
 // ── Constructor / destructor ──────────────────────────────────────────────────
 
@@ -392,6 +407,8 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     appendLog("$ " + cmdDisplay);
     appendLog("Log: " + exportLogPath.string());
     if (exportLog) {
+        exportLog << import_plan::runHeader(localDateTime(), path.filename().string(),
+                                            plan.mode) << "\n";
         exportLog << "$ " << cmdDisplay << "\n";
         exportLog.flush();
     }

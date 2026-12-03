@@ -187,10 +187,8 @@
     Negative missed because of that. Decided: always reserve one chip row; the second-row
     jump stays. Proposed with it, not ruled on: reserve the preview line whenever an
     SD 1.5 model is selected, or the fix is only complete on SDXL.
-  - `export.log` is appended across imports (`ModelImporter.cpp`, `std::ios::app`), so a
-    failed import can send the user to an older run's error. Decided: keep appending
-    (a resume needs the first half) and start each run with a dated line:
-    `===== import <date time> | <checkpoint file> | full / resume =====`.
+  - Done, not seen on a real import: `export.log` starts each run with a dated line
+    (`===== import <date time> | <checkpoint file> | full / resume =====`).
   To verify once done: build and domain tests for the merge and the filter; the new
   system prompt with the real LLM, the layout by eye and the separator on a real import
   need the Windows build.

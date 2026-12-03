@@ -936,6 +936,14 @@ static void testImportPlan(const fs::path& tmp) {
     CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
     CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
 
+    // export.log is appended across runs; each run starts with this line.
+    CHECK(runHeader("2026-12-03 21:04:05", "my model.safetensors", Mode::Resume)
+          == "===== import 2026-12-03 21:04:05 | my model.safetensors | resume =====");
+    CHECK(runHeader("2026-12-03 21:04:05", "a.safetensors", Mode::Fresh)
+          == "===== import 2026-12-03 21:04:05 | a.safetensors | full =====");
+    CHECK(runHeader("d", "a", Mode::ReimportInPlace) == "===== import d | a | full =====");
+    CHECK(runHeader("d", "a", Mode::WipeAndFresh) == "===== import d | a | full =====");
+
     const fs::path a = srcDir / "my model.safetensors";
     const fs::path b = srcDir / "my_model.safetensors";        // same id, other content
     writeFile(a, "AAAA");

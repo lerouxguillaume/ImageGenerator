@@ -71,4 +71,10 @@ Plan planImport(const std::filesystem::path& managedDir,
                 const SourceFingerprint& sourceFp,
                 const std::vector<std::string>& registeredIds = {});
 
+// First line a run writes to `export.log`. The file is appended across runs (a
+// resume needs the first half), so this line is what separates one import from
+// the next: `===== import <date time> | <checkpoint file> | full / resume =====`.
+std::string runHeader(const std::string& dateTime,
+                      const std::string& checkpointFile, Mode mode);
+
 } // namespace import_plan
