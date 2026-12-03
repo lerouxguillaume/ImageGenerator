@@ -70,11 +70,6 @@
 
 ## Low Priority
 
-- The mouse wheel does not scroll the left panel.
-  (QA pass 12, G11, window 1300x560: only dragging the scrollbar works.) Earlier passes
-  reported the wheel direction as inverted; the code uses the same sign as the gallery.
-  Both may come from the QA tool's injected wheel, so check by hand first.
-
 - Seed and LoRA-strength fields: three details left (QA pass 12, section G; the rest
   passes: typing, paste, Ctrl+A, mouse selection, lock on edit, strength in the log,
   clipping under the Generate strip).
@@ -96,8 +91,6 @@
   - The import dialog showed "~14:35 left" at 0:17 for an import that took 1:15.
   - Started from PowerShell, the console prints σ, — and → garbled (`¤â`, `Ô Çö`); the
     log file is right.
-  - Once, the app started with `Start-Process` was gone about a minute later: no dialog,
-    no crash event, log ending at "ready in 5439 ms". Not reproduced.
   - A cancelled re-import leaves `<id>.staging/` on disk until the same file is imported
     again (it is what a resume reuses); nothing removes it otherwise.
   - After an SDXL generation about 5.7 GB of shared GPU memory stays in use next to
