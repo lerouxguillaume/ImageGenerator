@@ -19,22 +19,30 @@
   Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
   model's `model.json` with no `verification` / `capabilities` blocks.
 
-- Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
-  (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
-  background (latent mode is very blurred instead). Not the same-seed img2img defect fixed by
+- SD 1.5 hires fix at x2 destroys the image (pixel mode: blocky mosaic; latent mode: smear).
+  (QA pass 4 and 6, Dec 2026) anything-v5, x2 (1024, latent 128x128), seed 3, logs and
+  images in `qa-report-6/img/b*` and `d1_*`. Not the same-seed img2img defect fixed by
   `kImg2ImgSeedOffset`: the hires pass already draws from `seed + kHiresSeedOffset`.
-  Located, not explained (logs `qa-report-4/img/A6_sd15_*.log`, read 2026-12-03): the defect
-  is in the latent the VAE encoder returns for the upscaled 1024x1024 image, not in the
-  hires denoise. Latent mode and pixel mode run the same UNet pass at 128x128 with the same
-  noise seed and only pixel mode is a mosaic; the re-encoded latent spans -20.6 .. 14.5
-  where the base latent it came from spans -4.6 .. 5.8, and stays that wide to the last
-  step. Even at 512 the encoder returns -11.7 .. 7.2 for an image of this app.
-  Ruled out: a size baked in by the 64x64 export trace. In `vae_encoder.onnx` every
-  attention reshape takes its shape from the input at run time, as in the decoder.
-  Remaining candidate: fp16 precision. The SD 1.5 encoder is still fp16 (the decoder was
-  moved to fp32) and normalises over groups of about 4 million values at 1024. Next step:
-  export the encoder in fp32, re-import, and rerun A6 on the GPU; a pixel-hires run with
-  `--hires-strength` near 0 would show the encode -> decode round trip on its own.
+  What QA pass 6 measured:
+  - The damage grows with the number of pass-2 steps, in pixel mode: strength 0.05
+    (2 steps) is a clean 1024 version of the base, 0.3 (8 steps) is softened, 0.5
+    (13 steps) is a mosaic with the subject gone.
+  - Latent mode at 0.5 loses the subject too (`b1_latent.png`), so both modes fail; only
+    the texture differs.
+  - The VAE encoder is NOT the cause. An fp32 encoder was tried and reverted: same encoded
+    latent (-7.2 .. 6.9), same image (mean pixel difference 0.04), pixel pass 2 slower
+    (5.0 -> 8.3 s/step). A wide encoded range is normal: the 512 img2img encode of QA
+    case A6 spans -9.7 .. 11.8 and its image is clean. The earlier reading of this entry
+    (defect in the re-encoded latent) was wrong.
+  So the fault is in the pass-2 UNet run at 128x128. Cause not known. Candidates, neither
+  tested: fp16 precision in self-attention over 16384 tokens (4x the count at 512), or
+  something size-dependent in the UNet graph, which is traced at 64x64 (only the VAE
+  encoder's reshapes were checked, not the UNet's). SD 1.5 hires was seen working in
+  July 2026, scale not recorded. Next: the scale sweep of QA prompt 7 (1.25 / 1.5 / 1.75)
+  to see whether the damage grows with the size.
+  The anything-v5 folder on the share was re-imported with the fp32 encoder and keeps it
+  until its next import (it works; pixel hires is slower). The fp16 version is in
+  `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
 
 - Import never runs the fp16 UNet, so a broken UNet export is still registered.
   (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
@@ -76,6 +84,8 @@
   same size), so the pixel route's VAE encode at 1024 probably leaves the UNet short of
   VRAM. For the 1.9 s itself, a likely reason, not measured: the SD 1.5 UNet has
   self-attention at full latent resolution (16384 tokens at 128x128), SDXL has none there.
+  QA pass 6: pass 2 saturates dedicated VRAM (about 11.9 of 12 GB) and spills 6-10 GB into
+  shared GPU memory in every SD 1.5 x2 run, latent mode included (2.1 s/step).
 
 - VRAM-aware SDXL hires: warn/limit instead of OOM-mid-run.
   SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
@@ -115,50 +125,44 @@
   (QA Dec 2026) The code uses the same sign as the gallery, so this is probably the tool; check
   by hand.
 
-- Not verified yet: no time-left estimate on a resumed export.
-  (QA pass 5, E4) The test ran on a folder that still had `model.json` from a finished
-  import, so the importer did a full re-import (no `--resume`) and the estimate shown was
-  correct. Needs a folder with a fingerprint and no `model.json`, or a check by hand. The
-  fixes made after pass 5 (Generate stops a running Enhance; wrapped failure reason and log
-  path; the certificate message) are not verified on Windows either.
-  Same for the compiled-positive line of SD 1.5, moved from under the Negative field to
-  under the Positive field (it was read as a preview of the negative): never looked at in
-  the app.
-  Same for Enhance replacing the text it rewrote instead of adding to it (the prompt grew
-  to about 900 characters after four Enhance cycles): covered by the domain tests, not
-  tried with the real LLM.
-  Same for a full checkpoint that carries LoRA keys (`perfectdeliberate_v5SD15`, refused
-  as a LoRA in QA pass 4): the inspector now accepts it, but the export of that file has
-  never been run. Import `shared_vm/safetensorts/perfectdeliberate_v5SD15.safetensors`.
-  Same for the selected model being kept across restarts (`lastModelId` in `config.json`):
-  pick another model, restart, and check the Generate screen comes back on it.
-  Same for the pinned import packages: no venv has been built from the pinned file. The
-  next import re-runs `pip install -r`; on the machine the pins were read from it should
-  change nothing. Wheels for Python 3.10 / 3.11 are unchecked.
-  Same for the Model card note naming a registered model whose folder is missing: never
-  looked at in the app.
-  Same for the LoRA matching fixes (`lora_te1_` keys, UNet keys in the original block
-  naming, each key matched only against its own component): covered by the domain tests,
-  never run on a model. `JesscaTG_Style_IL` on juggernautXL should log UNet and text
-  encoder patches instead of 0. The `proj_in` / `proj_out` base weights of SD 1.5 need a
-  re-import of the model; then `goblin_v0.1a` should patch all 192 UNet layers.
-  Same for the LoRA injectors releasing their weights after a load: compiled, never run.
-  Check the `base weights and merged tensors released` log lines and that RAM drops back
-  after an SDXL load with a LoRA (about 12 GB used to stay).
-  Same for `python_env_setup.log` being written line by line: open it while a setup runs.
-  Same for the Windows command-line quoting (`windowsCommandLine`): the rule is covered by
-  the domain tests, but the Windows half of `Subprocess.cpp` that calls it has not been
-  compiled or run since. Any import exercises it.
-  Same for the new noise generator (`SdNoise.hpp`): the generator is covered by the
-  domain tests, no image has been made with it. Every seed gives a new image, so the
-  goldens must be re-captured on the GPU box before they are compared again.
-  Same for Enhance freeing the image model before the LLM reloads: compiled, never run.
-  After an SDXL generation an Enhance should take about 1 s once the LLM is loaded, the
-  log should show `ModelManager: releasing 1 cached model(s) on request`, and the next
-  Generate should reload the model (about 19 s). Check whether the SDXL step time still
-  settles 15 % higher after an Enhance -> Generate cycle (372 -> 425 ms in QA pass 5).
-  Same for the exporter reading the base config from the local cache first: never run.
-  An import should now go through behind Avast without `HF_HUB_OFFLINE=1`.
+- Not verified yet.
+  The pinned import packages: QA pass 6 ran `pip install -r` on the machine the pins were
+  read from and nothing changed, as expected. No venv has been built from the pinned file
+  from scratch, and wheels for Python 3.10 / 3.11 are unchecked.
+  The wrapped failure reason and log path of the import dialog, and the short certificate
+  message: pass 6 produced no failure long enough to wrap and no certificate error.
+  The goldens: every seed gives a new image since the new noise generator, so they must
+  be re-captured on the GPU box before they are compared again.
+  The 62-bit seed of unseeded runs (`sd::randomSeed()`, fix for pass 6 A4): covered by the
+  domain tests, not run in the app.
+  Everything else that was listed here was confirmed by QA pass 6 (build `bb6332f`,
+  `shared_vm/qa-report-6/report.md`).
+
+- Findings of QA pass 6, none investigated unless said.
+  - Import dialog: after a cancel and a resume the final elapsed time was 6:38 for a run
+    of 8:39 (C3). The counter was right for the first two minutes. The clock is started
+    in one place (`ModelImporter::start`) and nothing found restarts it; needs a repro.
+    A full import without cancel showed the right time (9:03 for 9:02).
+  - Import dialog: the status line under the steps shows raw Python tracer text
+    (`if dim % default_overall_up_factor != 0:`).
+  - Import dialog: the Arch field keeps the previous file's detected value until Import
+    is clicked on the new file (C5).
+  - `python_env_setup.log` says `Creating virtual environment` on every import; the
+    line in `PythonEnvManager.cpp` is logged whether or not the venv exists.
+  - A re-import sets `capabilities.verified` to false where the old `model.json` said
+    true. Expected: the UNet forward is skipped (see the fp16 UNet item), and the old
+    value predates that honesty.
+  - About 2 SDXL runs in 7 are 15 % slower (425 ms/step against 370), with no trend over
+    Enhance -> Generate cycles. Not explained.
+  - An SDXL generation leaves about 6.4 GB of shared GPU memory in use after the image
+    is done; it is released when Enhance unloads the model.
+  - Started from the Start menu shortcut, the app also opens a console window.
+  - Possible blocky patches in the SD 1.5 `goblin_v0.1a` LoRA image (D3,
+    `qa-report-6/img/d3_goblin_lora_seed42.png`); QA was unsure, not looked at.
+  - Enhance replaces everything that is in the Positive field when it is clicked,
+    including words typed by hand since the last Enhance, if the LLM leaves them out
+    (E5 dropped a nonsense marker). Left as is on Guillaume's decision 2026-12-03; QA
+    prompt 7 retries with real words.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
