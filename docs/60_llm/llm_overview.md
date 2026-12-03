@@ -59,9 +59,12 @@ with both loaded the UNet spilled into shared memory: 7.0 s/step against 0.37 (Q
   shows "LLM loading...", a few seconds) and then runs the enhancement.
 - While a generation is running Enhance is disabled (`LlmBar::generationBusy`). A load that
   finishes during a run is discarded.
-- Not handled: after a generation the image model stays cached, so an Enhance done then
-  loads the LLM next to it. The enhancement is slowed by that (11-32 s after an SDXL run
-  against about 1 s, QA pass 5); the LLM is unloaded again before the next run.
+- The reverse holds too: the Enhance that reloads a parked LLM first frees the cached image
+  model (`PortraitGeneratorAi::releaseLoadedModel()` → `ModelManager::clear()`), so the two
+  are never resident together. Loaded next to an SDXL model, the LLM spilled into shared
+  GPU memory and an Enhance took 11-32 s against about 1 s (QA pass 5). The cost is a model
+  reload on the next Generate (about 19 s for SDXL). It is only done when no generation
+  thread is alive.
 
 ---
 

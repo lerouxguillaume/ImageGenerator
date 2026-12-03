@@ -107,6 +107,16 @@ using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
 
 } // namespace
 
+// The one model cache of the process (ModelManager keeps a single model resident).
+static ModelManager& modelManager() {
+    static ModelManager manager;
+    return manager;
+}
+
+void releaseLoadedModels() {
+    modelManager().clear();
+}
+
 // ── DPM++ 2M Karras denoising loop ───────────────────────────────────────────
 
 static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
@@ -392,8 +402,7 @@ void runPipeline(const std::string& prompt,
     Logger::info("Neg:    " + neg_prompt);
 
     if (stage) stage->store(GenerationStage::LoadingModel);
-    static ModelManager s_modelManager;
-    GenerationContext& ctx = s_modelManager.get(cfg, modelDir, params.loras);
+    GenerationContext& ctx = modelManager().get(cfg, modelDir, params.loras);
     ctx.guidance_scale     = params.guidanceScale;
     ctx.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
                                ? params.negativeGuidanceScale

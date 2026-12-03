@@ -24,4 +24,9 @@ void runPipeline(const std::string& prompt,
                  std::stop_token               stopToken = {},
                  std::atomic<GenerationStage>* stage     = nullptr);
 
+// Free the cached image model (its ONNX sessions and their VRAM). The next
+// runPipeline() loads it again. Must NOT be called while runPipeline() is
+// running on another thread: the pipeline holds a reference into the cache.
+void releaseLoadedModels();
+
 } // namespace sd

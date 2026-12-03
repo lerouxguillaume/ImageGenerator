@@ -98,6 +98,15 @@ size_t ModelCacheKeyHash::operator()(const ModelCacheKey& k) const noexcept {
     return static_cast<size_t>(XXH64(buf.data(), buf.size(), 0));
 }
 
+// ── ModelManager::clear ───────────────────────────────────────────────────────
+
+void ModelManager::clear() {
+    if (cache_.empty()) return;
+    Logger::info("ModelManager: releasing " + std::to_string(cache_.size())
+                 + " cached model(s) on request.");
+    cache_.clear();
+}
+
 // ── ModelManager::get ─────────────────────────────────────────────────────────
 
 GenerationContext& ModelManager::get(const ModelConfig&            cfg,

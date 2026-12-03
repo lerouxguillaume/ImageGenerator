@@ -768,8 +768,15 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 // Unloaded for an earlier generation: load, then enhance.
                 view.llmBar.lastError.clear();
                 enhanceAfterLoad_ = true;
-                if (!llmLoadFuture.valid())
+                if (!llmLoadFuture.valid()) {
+                    // The image model is still cached from that generation; the
+                    // LLM loaded next to it spilled into shared GPU memory and
+                    // an Enhance took 11-32 s after an SDXL run (QA pass 5). It
+                    // goes first; the next Generate reloads it. No generation
+                    // thread is alive here (checked above), so nothing uses it.
+                    PortraitGeneratorAi::releaseLoadedModel();
                     startLlmLoad(config.promptEnhancer.modelDir);
+                }
             } else {
                 launchEnhancement(view);
             }

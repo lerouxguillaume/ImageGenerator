@@ -19,14 +19,6 @@
   Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
   model's `model.json` with no `verification` / `capabilities` blocks.
 
-- Enhance right after an SDXL generation takes 11-32 s instead of about 1 s.
-  (QA pass 5, D2/D4) The image model stays cached, so the LLM reloads next to it and
-  shared GPU memory climbs to about 10.5 GB. From the second Enhance -> Generate cycle the
-  SDXL step time also settles about 15 % higher (372 -> 425 ms); the guess that part of
-  SDXL stays in shared memory afterwards is unconfirmed. Undecided: evict the image model
-  when the LLM reloads (fast Enhance, but the next Generate pays the ~19 s SDXL reload) or
-  leave it.
-
 - Pixel hires fix on SD1.5 gives a blocky / staircase mosaic.
   (QA pass 4, Dec 2026) anything-v5, x2, pixel mode, seed 3: strong mosaic across the
   background (latent mode is very blurred instead). Not the same-seed img2img defect fixed by
@@ -152,6 +144,11 @@
   Same for the new noise generator (`SdNoise.hpp`): the generator is covered by the
   domain tests, no image has been made with it. Every seed gives a new image, so the
   goldens must be re-captured on the GPU box before they are compared again.
+  Same for Enhance freeing the image model before the LLM reloads: compiled, never run.
+  After an SDXL generation an Enhance should take about 1 s once the LLM is loaded, the
+  log should show `ModelManager: releasing 1 cached model(s) on request`, and the next
+  Generate should reload the model (about 19 s). Check whether the SDXL step time still
+  settles 15 % higher after an Enhance -> Generate cycle (372 -> 425 ms in QA pass 5).
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so

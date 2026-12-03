@@ -89,4 +89,9 @@ public:
                                    std::atomic<int>* currentImage  = nullptr,
                                    std::stop_token   stopToken     = {},
                                    std::atomic<GenerationStage>* stage = nullptr);
+
+    // Free the image model kept loaded after a generation (several GB of VRAM).
+    // The next generation reloads it. Only call this when no generation is
+    // running.
+    static void releaseLoadedModel();
 };

@@ -40,6 +40,12 @@ switching back) crawls (~4 s vs ~85 ms observed). The cost of the bound is a
 reload (~10–15 s) when returning to a previously used model — far cheaper than
 the VRAM spill. Note a LoRA change is a distinct key, so toggling LoRA reloads.
 
+`ModelManager::clear()` (reached through `sd::releaseLoadedModels()` /
+`PortraitGeneratorAi::releaseLoadedModel()`) drops the resident model on request. The
+controller calls it before reloading the LLM for an Enhance, so the image model and the LLM
+never share the card (docs/60_llm/llm_overview.md). It must not be called while a
+generation is running: `get()` hands out a reference into the cache.
+
 ---
 
 # Design goal

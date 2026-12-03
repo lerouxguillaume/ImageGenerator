@@ -65,6 +65,10 @@ public:
                            const std::string&            modelDir,
                            const std::vector<LoraEntry>& loras);
 
+    // Drop the resident model and free its GPU sessions. Any reference handed
+    // out by get() is dead afterwards: never call it while a generation runs.
+    void clear();
+
 private:
     std::unordered_map<ModelCacheKey, ModelInstance, ModelCacheKeyHash> cache_;
 };

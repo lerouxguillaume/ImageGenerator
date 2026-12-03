@@ -14,3 +14,7 @@ void PortraitGeneratorAi::generateFromPrompt(const std::string& prompt,
     sd::runPipeline(prompt, negativePrompt, outputPath, params, modelDir,
                     progressStep, currentImage, std::move(stopToken), stage);
 }
+
+void PortraitGeneratorAi::releaseLoadedModel() {
+    sd::releaseLoadedModels();
+}
