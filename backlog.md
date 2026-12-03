@@ -163,10 +163,13 @@
   - The LoRA strength field has no Ctrl+A (see "Numeric fields still edit by hand").
   - At the restored window size the Seed field is partly hidden behind Generate (see
     "Responsive layout for small windows").
-  - LoRAs, what is left: 6 of the 72 text-encoder layers of `goblin_v0.1a` are unmatched
-    on anything-v5 (guess: the export drops the last encoder layer; not checked). LoRAs
-    with 3x3 convolution layers (LoCon) are not supported: their base weights are not
-    exported and the resnet block names are not translated.
+  - LoRAs with 3x3 convolution layers (LoCon) are not supported: their base weights are
+    not exported and the resnet block names are not translated.
+  - Not a defect: an SD 1.5 LoRA patches 66 of its 72 text-encoder layers. The text
+    encoder is exported with clip-skip 2 (`export_onnx_models.py`, penultimate hidden
+    state), so encoder layer 11 is not in `text_encoder.onnx` and its 6 LoRA layers have
+    nothing to patch (checked on anything-v5 with `goblin_v0.1a`). They could not change
+    the output.
   - The import dialog reported "0:06 elapsed" after a 9-minute import. No cause found in the
     code (9:06 would be correct); ask for a screenshot next pass.
   - The app once took more than 3 s to exit after a long GUI session.
