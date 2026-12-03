@@ -1224,6 +1224,50 @@ def consolidate_external_data(path: str) -> None:
         print(f"  Removed {removed} old sidecar file(s)")
 
 
+def check_external_data_layout(model: Any, base_dir: str, name: str) -> None:
+    """Fail if a tensor's bytes in a weight sidecar are not all its own.
+
+    Reads the index only (offset and length of each external tensor), no tensor
+    data. Two things are refused: a tensor that overlaps the next one, and a
+    sidecar shorter than the end of its last tensor.
+
+    Why: onnx 1.21.0 on Windows reopened the sidecar in text mode for every
+    tensor, and the C runtime then removed a trailing 0x1A byte (Ctrl-Z). The next
+    tensor was appended one byte early, so the previous one read its last byte
+    from it: one wrong weight per affected tensor, about 1% of fp16 tensors.
+    Imports reported success and the models gave formless images or NaN.
+    """
+    from onnx import TensorProto
+
+    by_file: dict[str, list[tuple[int, int, str]]] = {}
+    for tensor in model.graph.initializer:
+        if tensor.data_location != TensorProto.EXTERNAL:
+            continue
+        info = {kv.key: kv.value for kv in tensor.external_data}
+        by_file.setdefault(info["location"], []).append(
+            (int(info.get("offset", 0)), int(info["length"]), tensor.name))
+
+    for location, items in by_file.items():
+        items.sort()
+        for (offset, length, tensor_name), (next_offset, _, next_name) in zip(items, items[1:]):
+            if next_offset < offset + length:
+                raise RuntimeError(
+                    f"verify: {name}: tensor '{tensor_name}' "
+                    f"(bytes {offset} to {offset + length}) overlaps '{next_name}' "
+                    f"(starts at {next_offset}) in {location}. The weight file is "
+                    f"damaged; the export cannot be used."
+                )
+        end = items[-1][0] + items[-1][1]
+        data_path = os.path.join(base_dir, location)
+        size = os.path.getsize(data_path) if os.path.exists(data_path) else -1
+        if size < end:
+            raise RuntimeError(
+                f"verify: {name}: {location} is {size} bytes but its last tensor "
+                f"'{items[-1][2]}' ends at byte {end}. The weight file is damaged; "
+                f"the export cannot be used."
+            )
+
+
 def verify_export(
     path: str,
     *,
@@ -1266,10 +1310,12 @@ def verify_export(
             f"scripts."
         )
 
+    check_external_data_layout(model, os.path.dirname(path), name)
+
     graph_inputs  = {i.name for i in model.graph.input}
     graph_outputs = {o.name for o in model.graph.output}
 
-    missing_in  = [n for n in expected_inputs  if n not in graph_inputs]
+    missing_in = [n for n in expected_inputs  if n not in graph_inputs]
     missing_out = [n for n in expected_outputs if n not in graph_outputs]
     if missing_in or missing_out:
         raise RuntimeError(

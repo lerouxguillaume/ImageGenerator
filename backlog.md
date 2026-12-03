@@ -41,30 +41,22 @@
   Cost of fp32: 140 ms/step against 80, about 9.2 GB of VRAM against 5.9, files twice as
   large. Not a fix as such. The fp32 UNet exported in 35 s against 514 s: tracing the
   UNet in half precision on the CPU is what makes an import take 9 minutes.
-  Settled 2026-12-03 on the Linux CUDA build: the fault is the half-precision trace, not
-  fp16 inference. The fp32 export converted to fp16 afterwards gives the fp32 images at
-  fp16 speed (seeds 1 and 3, eps +-1.4 to 1.7, about 85 ms/step). `export_sd15` now does
-  that (`convert_graph_to_fp16`, docs/50_export/export_overview.md); a real import of
-  `dreamshaper_8` took 97 s and the result was checked plain, with a LoRA (192/192
-  layers) and with hires x2. What the fp16 trace gets wrong is not known.
-  Same day, same path, `a photo of a cat` at seeds 1 and 3: `toonyou_beta6` no longer
-  gives NaN (two clean cartoon cats, eps +-1.6 to 1.9); `anything-v5` gives a cat at
-  both seeds (seed 1 was a window with no cat), still sepia and soft, not compared side
-  by side with its old export; `perfectdeliberate_v5SD15` is as good as before (same
-  images apart from fine detail) and its goldens were re-captured from the new export.
-  `hassakuSD15_v13` re-imported: seed 3 is the image QA pass 7 had (fine, painterly),
-  hires x2 runs clean; seed 1 is a sepia, soft picture of several cats (no earlier image
-  of that seed to compare). anything-v5 hires x2, pixel mode: seed 3 is a whole, soft cat
-  where the old export gave a mosaic (`qa-report-6/img/d1_pixel.png`); seed 1 likewise
-  whole and soft. Runs here used 20 steps and guidance 8, QA used 25 and 7.
-  So the half-precision trace explains the formless and NaN exports and the x2 mosaic,
-  not the sepia softness of the anime checkpoints on this prompt: that is still there
-  and may be the checkpoints themselves (no PyTorch reference image was made).
-  Still to do: an import on Windows (new pinned package `onnxconverter-common`, about
-  9 GB of RAM at the peak); re-import the SD 1.5 models on the share. The SDXL UNet is
-  still traced in fp16.
-  `dreamshaper_8` on the share is the fp32 debug export (LoRA untested on it); the fp16
-  one is in `qa-report-8/before/dreamshaper_8/`.
+  The 2026-12-03 conclusion "the half-precision trace is at fault" was wrong. `export_sd15`
+  now traces in fp32 and converts to fp16 (`convert_graph_to_fp16`), which cut an import
+  from 9 minutes to about 1.5, and on Linux all five models came out clean; but QA pass 9
+  on Windows still got a formless `dreamshaper_8` and a NaN `toonyou_beta6`.
+  Cause found 2026-12-03 from the pass 9 files: `onnx` 1.21.0 on Windows drops a trailing
+  0x1A byte of a tensor when it writes the weight file, so one weight per affected tensor
+  is wrong (docs/50_export/export_overview.md). The old exports show the same damage, and
+  the fp32 debug export escaped it because fp32 weights rarely end with that byte. Which
+  model breaks depends on which weight is hit: perfectdeliberate has 6 damaged tensors
+  and looks fine. Every SD 1.5 VAE encoder imported on Windows has one damaged tensor.
+  Done: pin moved to `onnx==1.23.2` (fixed upstream, same weight files as 1.21.0 on
+  Linux, same image); `check_external_data_layout` fails an import whose weight file is
+  damaged. Still to do: nothing of this has run on Windows; the five SD 1.5 models on
+  the share are damaged exports until re-imported with the new pin. Whether the sepia
+  softness QA saw on anything-v5 / hassaku before the padding-mask fix had a part of
+  this in it was not looked at. The SDXL UNet is still traced in fp16.
   Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the
   UNet forward on every machine; `model.json` records it (`verification.unet: "skipped"`,
   `verified: false`) and the dialog still says Done. A finite-output check would catch

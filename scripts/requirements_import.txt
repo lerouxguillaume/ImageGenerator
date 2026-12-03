@@ -8,7 +8,8 @@ diffusers==0.34.0
 # Keep this on the diffusers-compatible CLIP loader path (< 4.47). Python 3.13+
 # lacks wheels for the matching tokenizers range on Windows.
 transformers==4.46.3
-onnx==1.21.0
+# Not 1.21.0: on Windows it drops a trailing 0x1A byte of a tensor in the weight file.
+onnx==1.23.2
 onnxscript==0.7.0
 # Pulled in by onnxscript; it builds the graph the dynamo exporter writes.
 onnx_ir==0.2.1
