@@ -1,31 +1,10 @@
-# Technical Debt Backlog
+# Backlog
+
+Things to fix or to look at. Planned features are in `roadmap.md`.
 
 ## High Priority
 
-- Enhance is unreliable with the real LLM (QA pass 12, section A, build `0ca1c08`).
-  (`shared_vm/qa-report-12/report.md`; docs/60_llm/prompt_transform.md) Four things, seen
-  on Windows with `llama32-abliterated`:
-  - 4 Enhances of about 25 failed: answer cut off before the JSON closed (twice), invalid
-    JSON (`..display.", wearing a red cape }`), no JSON object at all. The fields are
-    left unchanged and the status line says so; a second click usually works.
-  - The 50-word rule holds on a short prompt (29 to 48 words, and five Enhances of
-    `a knight` stop growing at 48) but not on a prompt that is already enhanced: 87 words
-    (547 characters) on the second Enhance of the ramen prompt, 91 with a typed
-    "wearing a red cape", 71 on SD 1.5.
-  - Negatives. The model often answers with a sentence that mirrors the prompt ("A worn,
-    tired knight, clad in tattered armor, with a dull, unresponsive steed by his side,
-    ..."). The filter works on each comma-separated piece, so the pieces that pass are
-    kept as fragments: "A worn, clad in tattered armor, with a dull, set against a
-    bleak, gray-hued backdrop.", "barren forests, and a desolate, moonless lake.", "A
-    poorly armored, poorly trained". Otherwise the field gets the fixed fallback list
-    (ramen, lighthouse, portrait) or stays empty (fox: no `negative_prompt` key and no
-    fallback). No answer gave defect tags of its own.
-  - SD 1.5 (dreamshaper_8) gets sentences, not tags.
-  Also seen once: the meaning changed ("a lighthouse at night" became "at dusk").
-  Not shown by the pass: that a new prompt drops the negatives of earlier answers (A4:
-  the old and the new negatives were the same fallback list); the hand-typed tag was
-  kept. Still true: words typed by hand that the model reworded are put back next to its
-  wording ("wearing a red cape" next to "deep crimson cape").
+Nothing at the moment.
 
 ## Medium Priority
 
@@ -96,8 +75,6 @@
   - After an SDXL generation about 5.7 GB of shared GPU memory stays in use next to
     11.9 GB dedicated (I2, as in QA pass 6); both are released when Enhance unloads the
     model (553 MB / 169 MB left). To decide whether anything is done about it.
-  - The prompt dump of Enhance goes to the log as lines without a timestamp.
-
 - Not verified yet.
   Import:
   - No venv has been built from the pinned package file from scratch, and wheels for
@@ -119,28 +96,7 @@
   - The Windows build is deterministic (same bytes on two runs, and the same as QA pass
     10 for SD 1.5) but does not give the bytes of the Linux CUDA goldens (QA pass 12,
     F4), so the goldens say nothing about Windows.
-  Enhance:
-  - A `negative_prompt:` label inside the prompt string: covered by the domain tests,
-    not seen with the real LLM. (An extra JSON key was seen in QA pass 12, A6, and
-    ignored as intended.)
-
 - Small findings of QA pass 4, not investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`). Left as is on purpose:
     it is stable, and changing the clock would make every model imported so far look like
     a different file on its next re-import.
-
-- Evaluate FLUX.2 klein 4B support (undecided — spike first).
-  New base models have left the SD1.5/SDXL architecture; klein 4B (Apache 2.0, 4-step distilled)
-  is the forward-looking candidate that could fit the ~12 GB card. Qwen-Image (~27B) and klein 9B
-  (non-commercial, too big) are ruled out. Not a new `ModelType` branch: needs a separate pipeline
-  path (Qwen tokenizer, Qwen3 text encoder as feature extractor → `prompt_embeds[1,512,7680]`,
-  flow-matching sampler, 32-ch latent + patchify/position ids, no CFG pair so the negative prompt
-  is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
-  - Spike (~1 day, Python ORT on the CUDA box): run a community ONNX export
-    (e.g. `hlhc/FLUX.2-klein-4B-onnx`, `-int4`, `julienkay/FLUX.2-klein-4B-onnx`); measure peak
-    VRAM and s/image. Open questions: is int8 `MatMulNBits` fast on CUDA vs fp16; does
-    load-encoder → release → load-transformer work; is an ORT upgrade needed (one export pins
-    1.30, we build against 1.24.4).
-  - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.
-  - No prompt refusals when run locally (filters live in BFL's reference repo, not the weights),
-    but NSFW-filtered training data means some content renders weakly.
