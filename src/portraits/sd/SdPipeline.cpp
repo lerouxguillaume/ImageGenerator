@@ -9,6 +9,7 @@
 #include "SdVae.hpp"
 #include "../ClipTokenizer.hpp"
 #include "../../managers/Logger.hpp"
+#include <mutex>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -113,8 +114,23 @@ static ModelManager& modelManager() {
     return manager;
 }
 
+// Held for the whole of runPipeline(): the pipeline works on a reference into
+// the model cache, so nothing may free or replace the model meanwhile.
+static std::mutex& pipelineMutex() {
+    static std::mutex m;
+    return m;
+}
+
 void releaseLoadedModels() {
+    std::lock_guard lk(pipelineMutex());
     modelManager().clear();
+}
+
+void withLoadedModelsReleased(const std::function<void()>& action) {
+    std::lock_guard lk(pipelineMutex());
+    modelManager().clear();
+    dropLoraInjectors();   // their ONNX metadata describes the files being replaced
+    action();
 }
 
 // ── DPM++ 2M Karras denoising loop ───────────────────────────────────────────
@@ -345,6 +361,7 @@ void runPipeline(const std::string& prompt,
                  std::atomic<int>*             currentImage,
                  std::stop_token               stopToken,
                  std::atomic<GenerationStage>* stage) {
+    std::lock_guard pipelineLock(pipelineMutex());
     auto tTotal = Clock::now();
 
     Logger::info("=== runPipeline ===");

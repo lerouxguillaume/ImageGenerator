@@ -50,6 +50,14 @@ public:
                const std::string& archOverride = "auto",
                std::vector<std::string> registeredIds = {});
 
+    // How an existing model is replaced at the end of a re-import. The guard is
+    // called on the import thread with the action that swaps the directories;
+    // it must run it while nothing has the model's files open (no generation
+    // running, model unloaded). Without a guard the action is run directly.
+    // Set before start().
+    using ReplaceGuard = std::function<void(const std::function<void()>& replace)>;
+    void setReplaceGuard(ReplaceGuard guard) { replaceGuard_ = std::move(guard); }
+
     // Request cancellation. The background thread will stop at the next safe
     // point (or kill the subprocess immediately).
     void cancel();
@@ -97,6 +105,7 @@ public:
 private:
     void runThread(std::filesystem::path path, std::string archOverride,
                    const std::vector<std::string>& registeredIds);
+    ReplaceGuard replaceGuard_;
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);
     void recordVerify(const std::string& payload); // parse "status:name:detail"

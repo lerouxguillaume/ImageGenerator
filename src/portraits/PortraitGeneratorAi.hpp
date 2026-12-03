@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -94,4 +95,9 @@ public:
     // The next generation reloads it. Only call this when no generation is
     // running.
     static void releaseLoadedModel();
+
+    // Run `action` with no image model loaded and no generation running (it
+    // waits for a running one). For replacing a model's files: see
+    // sd::withLoadedModelsReleased().
+    static void withLoadedModelReleased(const std::function<void()>& action);
 };

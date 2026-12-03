@@ -297,12 +297,18 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds);
     const std::string&           id     = plan.id;
     const std::filesystem::path& outDir = plan.outDir;
+    // Where the script writes: outDir, or a staging directory next to it when
+    // the model exists already (swapped in at the end, see swapStaged()).
+    const std::filesystem::path& exportDir = plan.exportDir;
     {
         std::lock_guard lk(dataMutex_);
         modelId_   = id;
         outputDir_ = outDir;
     }
     appendLog("Output: " + outDir.string());
+    if (plan.staged())
+        appendLog("This model exists: exporting to " + exportDir.string()
+                  + " and replacing it when the export is complete.");
     if (const std::string stemId = import_plan::sanitizeId(path.stem().string());
         !stemId.empty() && id != stemId)
         appendLog("A different model already uses this name - importing as '" + id + "'.");
@@ -375,12 +381,18 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
                   + " - removing it and starting over.");
         std::filesystem::remove_all(outDir);
     }
-    const bool resumeExport = plan.mode == import_plan::Mode::Resume;
+    // A staging directory left by the re-import of another file. Never the
+    // model's own directory: staged() says exportDir is not outDir.
+    if (plan.staged() && plan.wipeExportDir && exportDir != managedModelsDir_) {
+        appendLog("Removing the unfinished re-import of another file in " + exportDir.string());
+        std::filesystem::remove_all(exportDir);
+    }
+    const bool resumeExport = plan.resume;
 
     std::vector<std::string> args = {
         pythonPath.string(), scriptPath.string(),
         "--input",  path.string(),
-        "--output", outDir.string(),
+        "--output", exportDir.string(),
         "--arch",   archOverride,
     };
     resumedExport_.store(resumeExport);
@@ -391,11 +403,11 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
     // Open a persistent log file so the full output survives past the modal's
     // visible line limit. Written to the output directory so it stays with the model.
-    std::filesystem::create_directories(outDir);
+    std::filesystem::create_directories(exportDir);
     // Record which checkpoint this directory belongs to before any component is
     // written, so an interrupted export can be recognised (or refused) next time.
-    import_plan::writeFingerprint(outDir, sourceFp);
-    const std::filesystem::path exportLogPath = outDir / "export.log";
+    import_plan::writeFingerprint(exportDir, sourceFp);
+    const std::filesystem::path exportLogPath = exportDir / "export.log";
     {
         std::lock_guard lk(dataMutex_);
         exportLogPath_ = exportLogPath;
@@ -409,7 +421,7 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     appendLog("Log: " + exportLogPath.string());
     if (exportLog) {
         exportLog << import_plan::runHeader(localDateTime(), path.filename().string(),
-                                            plan.mode) << "\n";
+                                            plan.resume) << "\n";
         exportLog << "$ " << cmdDisplay << "\n";
         exportLog.flush();
     }
@@ -503,6 +515,28 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         appendLog("Full log: " + exportLogPath.string());
         endRun(State::Failed);
         return;
+    }
+
+    // A re-import: the complete new export takes the place of the model. The
+    // model may be loaded, and a generation may be running with it: the guard
+    // waits for the run and unloads it, so no file of the old directory is open.
+    if (plan.staged()) {
+        setStatus("Replacing the model…");
+        appendLog("Export complete - replacing the model (waits for a running generation).");
+        exportLog.close();   // it is inside the directory that is about to move
+        try {
+            const auto swap = [&] { import_plan::swapStaged(outDir, exportDir); };
+            if (replaceGuard_) replaceGuard_(swap); else swap();
+        } catch (const std::exception& e) {
+            setStatus("The new export is complete but could not replace the model: "
+                      + std::string(e.what()) + ". The model is unchanged; import the "
+                      "same file again to retry (the export is kept and not redone).");
+            appendLog("New export kept in: " + exportDir.string());
+            endRun(State::Failed);
+            return;
+        }
+        std::lock_guard lk(dataMutex_);
+        exportLogPath_ = outDir / "export.log";
     }
 
     state_ = State::Done;

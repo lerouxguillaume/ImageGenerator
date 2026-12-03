@@ -15,6 +15,10 @@ namespace sd {
 // to the current working directory if the executable path cannot be determined.
 std::filesystem::path resourceDir();
 
+// Forget the ONNX metadata kept per model file for LoRA injection. To call when
+// a model's files are replaced on disk; never while loadModels() is running.
+void dropLoraInjectors();
+
 // loadModelConfig() is declared in SdModelConfig.hpp (included via SdTypes.hpp).
 
 // Creates and returns a fully initialised ModelInstance for cfg.

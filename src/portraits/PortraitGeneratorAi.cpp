@@ -18,3 +18,7 @@ void PortraitGeneratorAi::generateFromPrompt(const std::string& prompt,
 void PortraitGeneratorAi::releaseLoadedModel() {
     sd::releaseLoadedModels();
 }
+
+void PortraitGeneratorAi::withLoadedModelReleased(const std::function<void()>& action) {
+    sd::withLoadedModelsReleased(action);
+}

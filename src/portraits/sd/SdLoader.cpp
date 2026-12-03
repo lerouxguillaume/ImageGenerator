@@ -33,6 +33,8 @@ namespace sd {
     // sessions are built, and the injectors of other models are dropped.
     static std::unordered_map<std::string, LoraInjector> s_injectors;
 
+    void dropLoraInjectors() { s_injectors.clear(); }
+
     std::filesystem::path resourceDir() {
 #if defined(_WIN32)
         char buffer[MAX_PATH];

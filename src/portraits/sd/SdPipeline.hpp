@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "SdTypes.hpp"
 #include "../PortraitGeneratorAi.hpp"
 #include "../../enum/enums.hpp"
@@ -28,5 +29,13 @@ void runPipeline(const std::string& prompt,
 // runPipeline() loads it again. Must NOT be called while runPipeline() is
 // running on another thread: the pipeline holds a reference into the cache.
 void releaseLoadedModels();
+
+// Run `action` while no model is loaded and no generation is running: waits for
+// a running runPipeline() to return, frees the cached model and what was parsed
+// from its files, runs `action`, and only then lets the next runPipeline()
+// start. For replacing a model's files on disk (end of a re-import): the cache
+// is keyed by the model's directory, so without this the old weights would
+// stay in use, and on Windows a directory with an open file cannot be renamed.
+void withLoadedModelsReleased(const std::function<void()>& action);
 
 } // namespace sd

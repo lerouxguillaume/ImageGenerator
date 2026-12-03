@@ -1,6 +1,7 @@
 #include "MenuController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../managers/Logger.hpp"
+#include "../portraits/PortraitGeneratorAi.hpp"
 
 #include <filesystem>
 
@@ -80,7 +81,13 @@ std::filesystem::path MenuController::localDataDir() {
 MenuController::MenuController()
     : importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(managedModelsDir() / "registry.json")
-{}
+{
+    // A re-import replaces a model that may be loaded, or in use by a running
+    // generation: the swap waits for the run and unloads the model first.
+    importer_.setReplaceGuard([](const std::function<void()>& replace) {
+        PortraitGeneratorAi::withLoadedModelReleased(replace);
+    });
+}
 
 // ── Event handling ────────────────────────────────────────────────────────────
 

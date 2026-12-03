@@ -2,16 +2,23 @@
 
 ## High Priority
 
-- Re-import in place is not atomic.
-  (`ModelImporter.cpp`, `import_plan`) Ids are now collision-safe and `--resume` only reuses
-  components of the same checkpoint that finished exporting. What remains: re-importing an
-  existing model re-exports over its files while it may be loaded, and a cancelled or failed
-  re-import leaves the registered model half-replaced until the next successful import. Export
-  into a staging directory and swap on success; needs testing on Windows with the model's files
-  open. Also still true for models imported before fingerprints: a different file with the same
-  name overwrites them once.
-  Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
-  model's `model.json` with no `verification` / `capabilities` blocks.
+- Re-import is staged and swapped: written 2026-12-03, never run end to end.
+  (`import_plan`, `ModelImporter.cpp`, docs/55_import/import_pipeline.md) A model that
+  exists is now exported to `<id>.staging/` and swapped in when the export is complete,
+  after the loaded model is released. Covered by the domain tests: the plan rules and the
+  directory swap. Not run at all: an import through the dialog with this code, on Linux
+  or Windows. To check on Windows:
+  - a re-import that completes: the model is replaced, `<id>.staging` and `<id>.old` are
+    gone, and a generation right after uses the new files, also when that model was
+    loaded before the re-import;
+  - a re-import cancelled during export, and one cancelled during verification (QA pass
+    4, E5): the registered model still generates and its `model.json` is whole; the same
+    file imported again resumes;
+  - a re-import that ends while a generation is running with that model: the swap waits;
+  - whether the rename works with the app's files closed but the folder open elsewhere
+    (Explorer), and what the dialog says when it fails.
+  Still true: a model imported before fingerprints is replaced once by a different file
+  of the same name.
 
 ## Medium Priority
 

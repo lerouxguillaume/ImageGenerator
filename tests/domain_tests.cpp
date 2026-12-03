@@ -1003,12 +1003,10 @@ static void testImportPlan(const fs::path& tmp) {
     CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
 
     // export.log is appended across runs; each run starts with this line.
-    CHECK(runHeader("2026-12-03 21:04:05", "my model.safetensors", Mode::Resume)
+    CHECK(runHeader("2026-12-03 21:04:05", "my model.safetensors", true)
           == "===== import 2026-12-03 21:04:05 | my model.safetensors | resume =====");
-    CHECK(runHeader("2026-12-03 21:04:05", "a.safetensors", Mode::Fresh)
+    CHECK(runHeader("2026-12-03 21:04:05", "a.safetensors", false)
           == "===== import 2026-12-03 21:04:05 | a.safetensors | full =====");
-    CHECK(runHeader("d", "a", Mode::ReimportInPlace) == "===== import d | a | full =====");
-    CHECK(runHeader("d", "a", Mode::WipeAndFresh) == "===== import d | a | full =====");
 
     // The dialog's status line skips Python warnings and the source line under them.
     CHECK(statusLine({}).empty());
@@ -1060,19 +1058,69 @@ static void testImportPlan(const fs::path& tmp) {
         fs::create_directories(p.outDir);
         writeFingerprint(p.outDir, fb);
         CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Resume);
+        CHECK(plan(b).resume && !plan(b).staged() && plan(b).exportDir == p.outDir);
         writeFile(p.outDir / "model.json", "{}");
-        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::ReimportInPlace);
+        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Reimport);
     }
-    // Finished export of the same file: full re-export in place.
+    // Finished export of the same file: the model exists, so the new export is
+    // made in a staging directory next to it, never over it.
     writeFile(dirA / "model.json", "{}");
-    CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::ReimportInPlace);
+    CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::Reimport);
+    {
+        const fs::path staging = managed / "my_model.staging";
+        Plan p = plan(a);
+        CHECK(p.staged() && p.outDir == dirA && p.exportDir == staging);
+        CHECK(!p.resume && !p.wipeExportDir);                 // no staging yet: full export
+        // Cancelled or failed re-import of this file: its staging is resumed,
+        // with or without a model.json in it.
+        fs::create_directories(staging);
+        writeFingerprint(staging, fa);
+        p = plan(a);
+        CHECK(p.mode == Mode::Reimport && p.exportDir == staging && p.resume && !p.wipeExportDir);
+        writeFile(staging / "model.json", "{}");
+        CHECK(plan(a).resume && !plan(a).wipeExportDir);
+        // Staging left by another file, or of unknown origin: emptied first.
+        writeFingerprint(staging, fb);
+        p = plan(a);
+        CHECK(p.exportDir == staging && !p.resume && p.wipeExportDir);
+        fs::remove(staging / kFingerprintFile);
+        CHECK(!plan(a).resume && plan(a).wipeExportDir);
+
+        // The swap: the staged export becomes the model, the old one is gone.
+        writeFingerprint(staging, fa);
+        writeFile(staging / "unet.onnx", "NEW");
+        writeFile(dirA / "unet.onnx", "OLD");
+        writeFile(dirA / "only_in_old.txt", "x");
+        fs::create_directories(managed / "my_model.old");     // left by an interrupted swap
+        writeFile(managed / "my_model.old" / "junk", "x");
+        swapStaged(dirA, staging);
+        const auto read = [](const fs::path& f) {
+            std::ifstream in(f, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(dirA / "only_in_old.txt"));
+        CHECK(!fs::exists(staging) && !fs::exists(managed / "my_model.old"));
+        CHECK(plan(a).mode == Mode::Reimport && !plan(a).resume && !plan(a).wipeExportDir);
+
+        // A swap that cannot move the new export in leaves the model as it was.
+        bool threw = false;
+        try { swapStaged(dirA, managed / "no_such_staging"); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw && read(dirA / "unet.onnx") == "NEW");
+        CHECK(!fs::exists(managed / "my_model.old"));
+        // And one that cannot move the old model aside changes nothing.
+        threw = false;
+        try { swapStaged(managed / "no_such_model", staging); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw);
+    }
 
     // A model imported before fingerprints existed keeps its id on re-import.
     const fs::path legacy = srcDir / "legacy.safetensors";
     writeFile(legacy, "LLL");
     fs::create_directories(managed / "legacy");
     writeFile(managed / "legacy" / "model.json", "{}");
-    CHECK(plan(legacy).id == "legacy" && plan(legacy).mode == Mode::ReimportInPlace);
+    CHECK(plan(legacy).id == "legacy" && plan(legacy).mode == Mode::Reimport);
 
     // Unfinished export of unknown origin: start over — but never wipe a
     // directory the registry still lists.
@@ -1081,7 +1129,8 @@ static void testImportPlan(const fs::path& tmp) {
     fs::create_directories(managed / "orphan");
     writeFile(managed / "orphan" / "unet.onnx", "x");
     CHECK(plan(orphan).id == "orphan" && plan(orphan).mode == Mode::WipeAndFresh);
-    CHECK(plan(orphan, {"orphan"}).mode == Mode::ReimportInPlace);
+    CHECK(plan(orphan).wipeExportDir && !plan(orphan).staged() && !plan(orphan).resume);
+    CHECK(plan(orphan, {"orphan"}).mode == Mode::Reimport);
     // A corrupt fingerprint file is "unknown origin", not a crash.
     writeFile(managed / "orphan" / kFingerprintFile, "{\"size\": \"x\"");
     CHECK(!readFingerprint(managed / "orphan"));

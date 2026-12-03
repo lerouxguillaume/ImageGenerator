@@ -157,10 +157,10 @@ so moving the checkpoint does not make it a different model.
 |---|---|
 | absent | fresh export |
 | fingerprint matches, no `model.json` | `--resume` |
-| fingerprint matches, `model.json` present | full re-export in place (same id) |
+| fingerprint matches, `model.json` present | re-import (same id): exported next to the model and swapped in, see below |
 | fingerprint differs | a different model: try `<id>_2`, `<id>_3`, … |
-| no fingerprint, `model.json` present | full re-export in place — a model imported before fingerprints existed keeps its id, so presets and "re-import to upgrade" still work |
-| no fingerprint, no `model.json` | unfinished export of unknown origin: the directory is deleted and exported fresh — unless its id is in the registry, in which case it is re-exported in place |
+| no fingerprint, `model.json` present | re-import, as above — a model imported before fingerprints existed keeps its id, so presets and "re-import to upgrade" still work |
+| no fingerprint, no `model.json` | unfinished export of unknown origin: the directory is deleted and exported fresh — unless its id is in the registry, in which case it is a re-import |
 
 The two "no fingerprint" rows apply to the base id only; a suffixed directory is
 reused only on a fingerprint match. The modal log says when a suffixed id was
@@ -173,9 +173,36 @@ chosen ("A different model already uses this name").
 component starts. Non-empty files alone are not trusted: they also describe a
 component killed halfway.
 
-Not covered: a re-import in place rewrites the files of a model that may be
-loaded, and a cancelled one leaves a registered model half-replaced until the next
-successful import (tracked in `backlog.md`).
+### Re-import: staged, then swapped
+
+A model that exists is never written over (`Plan::exportDir`, `Plan::staged()`). Its new
+export goes to `models/imported/<id>.staging/` (an id never contains a `.`), with its own
+fingerprint and `export.log`. The registered model stays whole and usable during the
+export, and after a cancel or a failure.
+
+| `<id>.staging/` when the re-import starts | Result |
+|---|---|
+| absent | full export into it |
+| fingerprint matches (left by a cancelled or failed re-import of this file) | `--resume` in it |
+| other fingerprint, or none | emptied, then a full export |
+
+When the script has exited with success (export, validation and verification done), and
+only then, `import_plan::swapStaged()` renames `<id>` to `<id>.old`, `<id>.staging` to
+`<id>`, and deletes `<id>.old`. If the new export cannot be moved in, the old model is
+moved back and the import fails with the reason; the staging directory is kept, so
+importing the same file again only verifies and retries the swap.
+
+The swap runs inside `ModelImporter`'s replace guard, which `MenuController` sets to
+`PortraitGeneratorAi::withLoadedModelReleased()`: it waits for a running generation,
+unloads the cached model and drops the LoRA injectors' ONNX metadata, and only then
+renames. Two reasons: the model cache is keyed by the directory, so the old weights
+would otherwise stay in use after a re-import of the loaded model; and Windows refuses
+to rename a directory that holds an open file.
+
+Limits: a re-import needs disk room for two copies of the model until the swap. If the
+app dies between the two renames, `<id>` is missing and `<id>.old` holds the old model;
+the next import of the file exports into `<id>` again. The swap on Windows, with the
+model loaded, has not been run yet (`backlog.md`).
 
 ### Cancellation
 

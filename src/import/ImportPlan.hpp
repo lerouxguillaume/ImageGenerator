@@ -41,41 +41,73 @@ std::string sanitizeId(const std::string& stem);
 enum class Mode {
     Fresh,          // directory absent: plain export
     Resume,         // same source, export unfinished: skip completed components
-    ReimportInPlace,// same source (or a model predating fingerprints): full re-export
+    Reimport,       // same source (or a model predating fingerprints): the model
+                    // exists; the new export is made next to it and swapped in
     WipeAndFresh,   // unfinished export of unknown origin: delete it, then export
 };
 
+inline constexpr const char* kStagingSuffix  = ".staging";
+inline constexpr const char* kReplacedSuffix = ".old";
+
 struct Plan {
     std::string           id;
-    std::filesystem::path outDir;
+    std::filesystem::path outDir;      // where the model lives once imported
     Mode                  mode = Mode::Fresh;
+
+    // Where the export script writes. `outDir`, except for Mode::Reimport: an
+    // existing model is never written over. Its new export goes to
+    // `<outDir>.staging` and replaces it only when it is complete
+    // (swapStaged()), so a cancelled or failed re-import leaves the model as it
+    // was. A model id never contains a '.', so no model can own that name.
+    std::filesystem::path exportDir;
+    // Skip the components `exportDir` already holds: an unfinished export of
+    // this same checkpoint (Mode::Resume, or a re-import whose staging
+    // directory is left from an earlier attempt).
+    bool resume = false;
+    // Empty `exportDir` first: Mode::WipeAndFresh, or a staging directory left
+    // by the re-import of another file.
+    bool wipeExportDir = false;
+
+    bool staged() const { return exportDir != outDir; }
 };
 
 // Decide the id / directory / mode for importing `source` into `managedDir`.
 //
 //   <id>/ absent                         → Fresh
 //   fingerprint matches, no model.json   → Resume
-//   fingerprint matches, model.json      → ReimportInPlace
+//   fingerprint matches, model.json      → Reimport
 //   fingerprint differs                  → a different model: try <id>_2, <id>_3, …
-//   no fingerprint, model.json           → ReimportInPlace (imported before
+//   no fingerprint, model.json           → Reimport (imported before
 //                                          fingerprints existed; keeps its id so
 //                                          presets and the re-import flow still work)
 //   no fingerprint, no model.json        → WipeAndFresh, unless the id is in
-//                                          `registeredIds` (then ReimportInPlace:
+//                                          `registeredIds` (then Reimport:
 //                                          never delete a model the user can select)
 //
 // The two "no fingerprint" rules apply to the base id only; a suffixed directory
 // is reused only on a fingerprint match.
+//
+// Reimport then looks at `<id>.staging`: absent → a full export into it; left by
+// an earlier attempt on this same checkpoint → resumed; anything else → emptied.
 Plan planImport(const std::filesystem::path& managedDir,
                 const std::filesystem::path& source,
                 const SourceFingerprint& sourceFp,
                 const std::vector<std::string>& registeredIds = {});
 
+// End of a staged re-import: `stagingDir` becomes `outDir`. The model that was
+// there is moved aside first (`<outDir>.old`) and deleted last, and is put back
+// if the new one cannot be moved in, so `outDir` holds a whole model at every
+// step but between the two renames. Nothing may have a file of `outDir` open
+// (Windows refuses the rename): the caller unloads the model first.
+// Throws std::filesystem::filesystem_error; `outDir` is then the old model and
+// `stagingDir` is untouched.
+void swapStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
+
 // First line a run writes to `export.log`. The file is appended across runs (a
 // resume needs the first half), so this line is what separates one import from
 // the next: `===== import <date time> | <checkpoint file> | full / resume =====`.
 std::string runHeader(const std::string& dateTime,
-                      const std::string& checkpointFile, Mode mode);
+                      const std::string& checkpointFile, bool resume);
 
 // The line of the script output to show as the dialog's live status: the last
 // one that is not a Python warning. A warning is two lines, the location

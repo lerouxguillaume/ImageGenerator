@@ -66,6 +66,23 @@ Plan planImport(const fs::path& managedDir,
 
     // The suffix search is bounded only as a guard against a pathological
     // directory; in practice it stops at the first free or matching slot.
+    // Where the script writes, once the mode is known.
+    const auto finish = [&](Plan plan) {
+        plan.exportDir     = plan.outDir;
+        plan.resume        = plan.mode == Mode::Resume;
+        plan.wipeExportDir = plan.mode == Mode::WipeAndFresh;
+        if (plan.mode == Mode::Reimport) {
+            plan.exportDir = managedDir / (plan.id + kStagingSuffix);
+            std::error_code ec;
+            if (fs::exists(plan.exportDir, ec)) {
+                const auto staged = readFingerprint(plan.exportDir);
+                plan.resume        = staged && staged->sameSource(sourceFp);
+                plan.wipeExportDir = !plan.resume;
+            }
+        }
+        return plan;
+    };
+
     for (int n = 1; n < 10000; ++n) {
         Plan plan;
         plan.id     = n == 1 ? base : base + "_" + std::to_string(n);
@@ -74,30 +91,47 @@ Plan planImport(const fs::path& managedDir,
         std::error_code ec;
         if (!fs::exists(plan.outDir, ec)) {
             plan.mode = Mode::Fresh;
-            return plan;
+            return finish(plan);
         }
         const bool complete = fs::exists(plan.outDir / "model.json", ec);
 
         if (const auto existing = readFingerprint(plan.outDir)) {
             if (!existing->sameSource(sourceFp)) continue;   // someone else's directory
-            plan.mode = complete ? Mode::ReimportInPlace : Mode::Resume;
-            return plan;
+            plan.mode = complete ? Mode::Reimport : Mode::Resume;
+            return finish(plan);
         }
 
         // No fingerprint: only the base id may be claimed (see the header).
         if (n != 1) continue;
         const bool registered = std::find(registeredIds.begin(), registeredIds.end(), plan.id)
                                 != registeredIds.end();
-        plan.mode = (complete || registered) ? Mode::ReimportInPlace : Mode::WipeAndFresh;
-        return plan;
+        plan.mode = (complete || registered) ? Mode::Reimport : Mode::WipeAndFresh;
+        return finish(plan);
     }
     throw std::runtime_error("no free model id for " + base);
 }
 
+void swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
+    fs::path replaced = outDir;
+    replaced += kReplacedSuffix;
+    fs::remove_all(replaced);          // left by a swap that was interrupted
+    fs::rename(outDir, replaced);      // throws: nothing has changed
+    try {
+        fs::rename(stagingDir, outDir);
+    } catch (...) {
+        std::error_code ec;
+        fs::rename(replaced, outDir, ec);   // put the old model back
+        throw;
+    }
+    // The new model is in place; a leftover of the old one is only disk space.
+    std::error_code ec;
+    fs::remove_all(replaced, ec);
+}
+
 std::string runHeader(const std::string& dateTime,
-                      const std::string& checkpointFile, Mode mode) {
+                      const std::string& checkpointFile, bool resume) {
     return "===== import " + dateTime + " | " + checkpointFile + " | "
-         + (mode == Mode::Resume ? "resume" : "full") + " =====";
+         + (resume ? "resume" : "full") + " =====";
 }
 
 std::string statusLine(const std::vector<std::string>& outputLines) {
