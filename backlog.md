@@ -19,45 +19,33 @@
   Seen in QA pass 4 (E5): cancelling a re-import during verification left the registered
   model's `model.json` with no `verification` / `capabilities` blocks.
 
-- SD 1.5 hires fix at x2 destroys the image (pixel mode: blocky mosaic; latent mode: smear).
-  (QA pass 4 and 6, Dec 2026) anything-v5, x2 (1024, latent 128x128), seed 3, logs and
-  images in `qa-report-6/img/b*` and `d1_*`. Not the same-seed img2img defect fixed by
-  `kImg2ImgSeedOffset`: the hires pass already draws from `seed + kHiresSeedOffset`.
-  What QA pass 6 measured:
-  - The damage grows with the number of pass-2 steps, in pixel mode: strength 0.05
-    (2 steps) is a clean 1024 version of the base, 0.3 (8 steps) is softened, 0.5
-    (13 steps) is a mosaic with the subject gone.
-  - Latent mode at 0.5 loses the subject too (`b1_latent.png`), so both modes fail; only
-    the texture differs.
-  - The VAE encoder is NOT the cause. An fp32 encoder was tried and reverted: same encoded
-    latent (-7.2 .. 6.9), same image (mean pixel difference 0.04), pixel pass 2 slower
-    (5.0 -> 8.3 s/step). A wide encoded range is normal: the 512 img2img encode of QA
-    case A6 spans -9.7 .. 11.8 and its image is clean. The earlier reading of this entry
-    (defect in the re-encoded latent) was wrong.
-  So the fault is in the pass-2 UNet run at 128x128. Cause not known. Candidates, neither
-  tested: fp16 precision in self-attention over 16384 tokens (4x the count at 512), or
-  something size-dependent in the UNet graph, which is traced at 64x64 (only the VAE
-  encoder's reshapes were checked, not the UNet's). SD 1.5 hires was seen working in
-  July 2026, scale not recorded. Next: the scale sweep of QA prompt 7 (1.25 / 1.5 / 1.75)
-  to see whether the damage grows with the size.
-  The anything-v5 folder on the share was re-imported with the fp32 encoder and keeps it
-  until its next import (it works; pixel hires is slower). The fp16 version is in
+- The quality of an exported SD 1.5 UNet depends on the checkpoint; nothing detects it.
+  (QA Dec 2026, passes 2 to 7) Same exporter, same settings, `a photo of a cat`, 512:
+  - `perfectdeliberate_v5SD15`: clean, sharp. Hires x2 clean.
+  - `hassakuSD15_v13`: fine, a little painterly. Hires x2 clean.
+  - `anything-v5`: hazy; seed 1 gives a sepia window and no cat. Hires softens it more at
+    each scale (1.25, 1.5, 1.75) and destroys it at x2, in pixel and latent mode.
+  - `dreamshaper_8`: formless images at every seed, no NaN (last-step eps about +-3.6
+    against +-1.2 to 1.7 on the others). Reproduced in QA pass 7 with the pinned import
+    packages, GUI and headless identical: deterministic, not a package-version effect.
+  - `toonyou_beta6`: NaN at step 1 on every seed.
+  Images and logs: `qa-report-7/img/` (`a_sheet_models.png`, `b3_sheet.png`).
+  These were three entries (hires mosaic, haze, broken exports); pass 7 shows hires is
+  not at fault (x2 is clean on two models) and the weak models are weak at 512 already.
+  Cause not known. Ruled out: the VAE encoder (fp32 encoder tried and reverted; hassaku's
+  fp16 encoder returns +-25 and its image is clean), the VAE decoder (fp32 since Dec 2026,
+  haze unchanged), the hires pass, package versions, the cancel + resume of an import.
+  Next: export `dreamshaper_8` with an fp32 UNet (`IMAGEGEN_DEBUG_SD15_UNET_FP32=1`, debug
+  switch in `export_onnx_models.py`) and generate. Clean: half precision in the UNet is
+  the cause. Still corrupted: the fault is in loading or converting the checkpoint.
+  Detection: the import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the
+  UNet forward on every machine; `model.json` records it (`verification.unet: "skipped"`,
+  `verified: false`) and the dialog still says Done. A finite-output check would catch
+  toonyou only; catching the others needs a comparison with the PyTorch UNet on one
+  input, on a GPU (a GPU `onnxruntime` in the import venv, or a probe in the C++ app).
+  The anything-v5 folder on the share was re-imported in pass 6 with an fp32 VAE encoder
+  and keeps it until its next import; the fp16 version is in
   `qa-report-6/before/anything-v5/`, without the `proj_in` / `proj_out` LoRA weights.
-
-- Import never runs the fp16 UNet, so a broken UNet export is still registered.
-  (QA Dec 2026) toonyou_beta6 returns NaN at step 1 on every seed and is listed as usable. The
-  import venv installs CPU-only `onnxruntime`, so `verify_model.py` skips the UNet forward on
-  every machine. `model.json` now records this honestly (`verification.unet: "skipped"`,
-  `verified: false`) and the all-images-NaN error points at the export, but nothing detects the
-  defect at import time. Run one real UNet forward on a GPU: either a GPU `onnxruntime` in the
-  import venv, or a one-step probe in the C++ app after import. Needs the GPU box to validate.
-  QA pass 4: the new error wording was seen on toonyou_beta6. A second kind of broken export
-  showed up: `dreamshaper_8` imports cleanly and generates corrupted images with no NaN (final
-  eps about +-4.3 against +-1.7 on a working SD 1.5 model), while the same exporter on
-  anything-v5 weights is fine. A finite-output check alone would not catch it.
-  The `dreamshaper_8` export was deleted from the share on 2026-12-03: to look at it again,
-  re-import `shared_vm/safetensorts/dreamshaper_8.safetensors` (about 9 minutes; with
-  unpinned import packages the new export may not show the same defect).
 
 ## Medium Priority
 
@@ -65,11 +53,6 @@
   (QA Dec 2026) A failed (NaN) image is skipped and the batch continues, but this was never
   observed for a decode NaN or a partial batch: the only failing model fails at the UNet on
   every image.
-
-- Haze / washed-out whites on both SD1.5 models.
-  (QA Dec 2026) Unchanged by the fp32 VAE decoder (pixel-identical to the fp16 output). Likely
-  the checkpoint's baked-in VAE; not investigated. Still there in QA pass 4 (clean images
-  never reach full white, max luma 214-249).
 
 - SDXL VAE decode spills 5.5 GB into shared GPU memory at 1024.
   (QA pass 5, D1) With the LLM already unloaded: 162 MB before, 5,541 MB during the 7.6 s
@@ -135,14 +118,18 @@
   be re-captured on the GPU box before they are compared again.
   The 62-bit seed of unseeded runs (`sd::randomSeed()`, fix for pass 6 A4): covered by the
   domain tests, not run in the app.
+  Enhance keeping the words typed since the previous answer when the model drops them
+  (QA pass 7: "wearing a red cape", "(red cape:1.3)"), and accepting an answer with extra
+  JSON keys: covered by the domain tests, not tried with the real LLM.
+  The fp32 UNet debug export (`IMAGEGEN_DEBUG_SD15_UNET_FP32=1`): never run.
   Everything else that was listed here was confirmed by QA pass 6 (build `bb6332f`,
   `shared_vm/qa-report-6/report.md`).
 
 - Findings of QA pass 6, none investigated unless said.
   - Import dialog: after a cancel and a resume the final elapsed time was 6:38 for a run
-    of 8:39 (C3). The counter was right for the first two minutes. The clock is started
-    in one place (`ModelImporter::start`) and nothing found restarts it; needs a repro.
-    A full import without cancel showed the right time (9:03 for 9:02).
+    of 8:39 (C3). Seen once: QA pass 7 repeated it and got 8:46 for 8:46 (the values in
+    between could not be read). The clock is started in one place
+    (`ModelImporter::start`) and nothing found restarts it.
   - Import dialog: the status line under the steps shows raw Python tracer text
     (`if dim % default_overall_up_factor != 0:`).
   - Import dialog: the Arch field keeps the previous file's detected value until Import
@@ -156,13 +143,15 @@
     Enhance -> Generate cycles. Not explained.
   - An SDXL generation leaves about 6.4 GB of shared GPU memory in use after the image
     is done; it is released when Enhance unloads the model.
-  - Started from the Start menu shortcut, the app also opens a console window.
+  - The app opens a console window (the Windows build is a console program: plain
+    `add_executable` in `CMakeLists.txt`). During an import it comes to the front and
+    covers the app (QA pass 7). It also fills with `Failed to load font /usr/share/fonts/...`
+    lines: `Theme.cpp` and `Screen.cpp` try the Linux font paths first on every platform.
+    Proposed, not done: release the console at startup when the app owns it alone
+    (started from a shortcut) and keep it when started from a terminal, since headless
+    runs print there; try the platform's own font paths first.
   - Possible blocky patches in the SD 1.5 `goblin_v0.1a` LoRA image (D3,
     `qa-report-6/img/d3_goblin_lora_seed42.png`); QA was unsure, not looked at.
-  - Enhance replaces everything that is in the Positive field when it is clicked,
-    including words typed by hand since the last Enhance, if the LLM leaves them out
-    (E5 dropped a nonsense marker). Left as is on Guillaume's decision 2026-12-03; QA
-    prompt 7 retries with real words.
 
 - Small findings of QA pass 4, none investigated.
   - `import_source.json` stores a negative `mtime` (`-4662690312`); it is stable, so
