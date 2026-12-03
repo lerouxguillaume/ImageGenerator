@@ -59,7 +59,6 @@ void ModelImporter::start(const std::filesystem::path& path,
     exportStep_.store(0);
     exportTotal_.store(0);
     stoppedPhase_.store(State::Idle);
-    resumedExport_.store(false);
     {
         std::lock_guard lk(dataMutex_);
         statusMsg_.clear();
@@ -98,7 +97,6 @@ void ModelImporter::reset() {
     if (thread_.joinable()) thread_.join();
     state_ = State::Idle;
     stoppedPhase_.store(State::Idle);
-    resumedExport_.store(false);
     std::lock_guard lk(dataMutex_);
     statusMsg_.clear();
     logLines_.clear();
@@ -123,10 +121,6 @@ void ModelImporter::endRun(State terminal) {
 
 ModelImporter::State ModelImporter::getStoppedPhase() const {
     return stoppedPhase_.load();
-}
-
-bool ModelImporter::isResumedExport() const {
-    return resumedExport_.load();
 }
 
 std::filesystem::path ModelImporter::getExportLogPath() const {
@@ -395,7 +389,6 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         "--output", exportDir.string(),
         "--arch",   archOverride,
     };
-    resumedExport_.store(resumeExport);
     if (resumeExport) {
         args.push_back("--resume");
         appendLog("Unfinished export of this same file detected — resuming from the last completed component.");

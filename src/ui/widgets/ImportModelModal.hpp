@@ -53,7 +53,6 @@ private:
     ModelImporter::State  importerState_  = ModelImporter::State::Idle;
     // Phase a Failed / Cancelled run stopped in (Idle otherwise).
     ModelImporter::State  stoppedPhase_   = ModelImporter::State::Idle;
-    bool                  resumedExport_  = false;
     std::string           exportLogPath_;   // shown under the reason of a failure
     std::string           statusMsg_;
     std::string           latestLog_;       // last log line, shown as live caption
@@ -62,15 +61,4 @@ private:
     double                elapsed_    = 0.0; // seconds since start
     int                   exportStep_ = 0;
     int                   exportTotal_= 0;
-
-    // ETA estimate — a countdown re-based each time a discrete unit (export step
-    // or verify check) completes, so it ticks down instead of climbing. Export
-    // steps are cost-weighted (the UNet step dwarfs the text-encoder/VAE steps),
-    // so the rate is learned per weight-unit, not per step.
-    void   updateEta();
-    int    etaPhase_        = -1;   // which phase the unit tracking belongs to
-    int    etaUnitDone_     = -1;
-    double etaPhaseStart_   = 0.0;  // elapsed_ when the current phase began
-    double etaTargetSec_    = 0.0;  // predicted total elapsed at completion
-    bool   etaValid_        = false;
 };

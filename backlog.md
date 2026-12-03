@@ -29,10 +29,6 @@ Nothing at the moment.
 
 ## Low Priority
 
-- The import dialog's time estimate is far off.
-  (QA pass 12) It showed "~14:35 left" at 0:17 for an import that took 1:15. Not looked
-  at.
-
 - Non-ASCII log characters print garbled in a PowerShell console.
   (QA pass 12, H4) σ, — and → come out as `¤â`, `Ô Çö`; the log file is right. Can only
   be checked on Windows.
@@ -45,6 +41,9 @@ Nothing at the moment.
   runs of QA pass 12 gave the expected text.
 
 - Not verified yet.
+  - Import dialog, changed 2026-12-03, never seen in the window: no "time left" any
+    more, and a lighter band sweeps the filled part of the bar while an import runs. To
+    look at on Windows: is the band visible on the blue fill, and not distracting.
   - Staging directories of unfinished re-imports are deleted at app start since
     2026-12-03 (domain test only): to see once on Windows, where one is on the share
     (`realisticVisionV60B1_v51VAE.staging`), with its log line.

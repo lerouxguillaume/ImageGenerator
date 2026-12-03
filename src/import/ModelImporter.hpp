@@ -86,10 +86,6 @@ public:
     // has not). The dialog marks that step, instead of guessing it.
     State getStoppedPhase() const;
 
-    // True when this export resumed an unfinished one: completed components are
-    // skipped in about a second, so step timings say nothing about what is left.
-    bool isResumedExport() const;
-
     // Full output of the export script (empty until the export starts).
     std::filesystem::path getExportLogPath() const;
 
@@ -126,7 +122,6 @@ private:
     std::atomic<bool>      cancelRequested_{false};
     std::atomic<State>     state_{State::Idle};
     std::atomic<State>     stoppedPhase_{State::Idle};
-    std::atomic<bool>      resumedExport_{false};
 
     // Timing (steady_clock epoch nanoseconds). endNs_ frozen on first terminal poll.
     std::atomic<int64_t>   startNs_{0};

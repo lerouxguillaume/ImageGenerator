@@ -303,9 +303,11 @@ The line under the steps shows the last line of the script output that is not a 
 warning (`import_plan::statusLine`): the export prints dozens of tracer warnings, each
 followed by the source line it points at, and that source line used to be shown.
 
-The "time left" estimate is learned from the duration of the completed export steps. It is
-hidden for a resumed export (`isResumedExport()`): skipped components finish in about a
-second and gave "~0:02 left" with the whole UNet still to export.
+The dialog shows the elapsed time and no "time left": the steps are too uneven for an
+estimate that holds (learned from the text-encoder step, it said "~14:35 left" for an
+import of 1:15, QA pass 12). The bar fills step by step, and while an import runs a
+lighter band sweeps the filled part, so the bar does not look stuck during the UNet
+step. The band says the import is alive, not how far it is.
 
 `MenuController::handleModalActions()` registers a `Done` import before it handles any
 dialog action, because close, browse and import all reset the importer.

@@ -1387,7 +1387,6 @@ static void testImporterEndState(const fs::path& tmp) {
     // The dialog marks this step; it used to guess "Export ONNX" for any failure.
     CHECK(importer.getStoppedPhase() == State::Analyzing);
     CHECK(!importer.getStatusMsg().empty());
-    CHECK(!importer.isResumedExport());
     CHECK(importer.getExportLogPath().empty());
 
     // reset() gives a clean Idle importer, ready for another file.

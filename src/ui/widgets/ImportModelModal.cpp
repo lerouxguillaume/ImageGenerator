@@ -10,7 +10,7 @@
 #include "../Theme.h"
 #include "../../import/ImportPlan.hpp"
 
-// m:ss formatter for elapsed / ETA captions.
+// m:ss formatter for the elapsed caption.
 static std::string fmtClock(double seconds) {
     if (seconds < 0.0) seconds = 0.0;
     const int total = static_cast<int>(seconds + 0.5);
@@ -28,88 +28,10 @@ void ImportModelModal::syncFrom(const ModelImporter& importer) {
     verifyChecks_  = importer.getVerifyChecks();
     elapsed_       = importer.getElapsedSeconds();
     stoppedPhase_  = importer.getStoppedPhase();
-    resumedExport_ = importer.isResumedExport();
     exportLogPath_ = importer.getExportLogPath().string();
     importer.getExportProgress(exportStep_, exportTotal_);
 
     latestLog_ = import_plan::statusLine(importer.getLogLines());
-
-    updateEta();
-}
-
-// ── ETA: countdown re-based at each completed unit (never climbs) ──────────────
-
-// Cumulative relative cost of the first `k` steps of a phase. Export is heavily
-// dominated by the UNet step (~minutes vs seconds for the text-encoder/VAE
-// steps), so a step count alone is a poor time proxy; verify checks are roughly
-// uniform. `total` distinguishes the 5-step SDXL export from the 4-step SD1.5
-// export. Weights are relative — only their ratios matter, since the actual
-// seconds-per-weight rate is learned at runtime.
-static double phaseCumWeight(int phase, int k, int total) {
-    if (k <= 0) return 0.0;
-    if (phase == 2) { // Exporting
-        static const double sdxl[5] = {1.0, 1.0, 90.0, 5.0, 5.0}; // TE, TE2, UNet, VAEdec, VAEenc
-        static const double sd15[4] = {1.0, 60.0, 4.0, 4.0};      // TE, UNet, VAEdec, VAEenc
-        const double* w = total >= 5 ? sdxl : sd15;
-        const int     n = total >= 5 ? 5 : 4;
-        double sum = 0.0;
-        for (int i = 0; i < k && i < n; ++i) sum += w[i];
-        return sum;
-    }
-    return static_cast<double>(k); // uniform (verify)
-}
-
-void ImportModelModal::updateEta() {
-    // Pick the countable unit for the current phase. `done` counts the in-progress
-    // step for export (the log announces a step as it *starts*), but completed
-    // checks for verify — so completed-unit count differs by phase.
-    int  done = 0, total = 0, phase = -1;
-    bool doneIsInProgress = false;
-    if (importerState_ == ModelImporter::State::Exporting) {
-        done = exportStep_; total = exportTotal_; phase = 2; doneIsInProgress = true;
-    } else if (importerState_ == ModelImporter::State::Verifying) {
-        done  = static_cast<int>(verifyChecks_.size());
-        total = inspection_.architecture == SafetensorsInfo::Architecture::SDXL ? 4 : 3;
-        phase = 4;
-    }
-
-    // Reset tracking on a new import or when the phase changes.
-    if (importerState_ == ModelImporter::State::Idle || phase != etaPhase_) {
-        etaPhase_      = phase;
-        etaUnitDone_   = -1;
-        etaPhaseStart_ = elapsed_;
-        etaValid_      = false;
-    }
-
-    // A resumed export skips its completed components in about a second each:
-    // a rate learned from those gave "~0:02 left" with the whole UNet still to
-    // export (QA pass 4). No estimate is better than that one.
-    if (resumedExport_ && phase == 2) { etaValid_ = false; return; }
-
-    if (total <= 0 || done <= 0 || done > total) return;
-
-    // Re-base only when a unit boundary is crossed; between boundaries the
-    // displayed remaining = etaTargetSec_ - elapsed_ ticks down on its own.
-    if (done != etaUnitDone_) {
-        etaUnitDone_ = done;
-
-        // Steps whose duration is now known, and their cost weight.
-        const int    completedSteps = doneIsInProgress ? done - 1 : done;
-        const double completedW     = phaseCumWeight(phase, completedSteps, total);
-        const double totalW         = phaseCumWeight(phase, total, total);
-        const double timeInPhase    = elapsed_ - etaPhaseStart_;
-
-        // Need at least one completed unit to learn the seconds-per-weight rate;
-        // until then (e.g. still inside the first, fast text-encoder step) we show
-        // no ETA rather than a bogus one.
-        if (completedW > 0.0 && timeInPhase > 0.0 && totalW > completedW) {
-            const double rate = timeInPhase / completedW; // seconds per weight-unit
-            etaTargetSec_ = elapsed_ + rate * (totalW - completedW);
-            etaValid_     = true;
-        } else {
-            etaValid_ = false;
-        }
-    }
 }
 
 // Checklist row of a phase (0 = Analyze … 4 = Verify), -1 for the others.
@@ -160,7 +82,7 @@ float ImportModelModal::overallProgress() const {
     return 0.0f;
 }
 
-// ── Progress bar (with elapsed / ETA and an indeterminate marquee for setup) ──
+// ── Progress bar (elapsed time, a moving highlight while running, marquee for setup) ──
 
 void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, float w) {
     auto& theme        = Theme::instance();
@@ -172,7 +94,8 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
     const bool cancelled = importerState_ == ModelImporter::State::Cancelled;
     const bool done      = importerState_ == ModelImporter::State::Done;
 
-    // Phase caption (left) + elapsed / ETA (right).
+    // Phase caption (left) + elapsed time (right). No time estimate: the steps are
+    // too uneven for one that holds (it said "~14:35 left" for a 1:15 import).
     const char* phaseName = "Ready to import";
     switch (importerState_) {
         case ModelImporter::State::Analyzing:       phaseName = "Analyzing file";        break;
@@ -193,12 +116,6 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
     std::string rightCap;
     if (running || done || failed || cancelled)
         rightCap = fmtClock(elapsed_) + " elapsed";
-    // Countdown ETA — rebased at each completed unit, so it ticks down.
-    if (etaValid_ && running) {
-        const double remaining = etaTargetSec_ - elapsed_;
-        if (remaining > 0.5)
-            rightCap += "   ~" + fmtClock(remaining) + " left";
-    }
 
     Helpers::drawText(win, font, leftCap,
                       failed ? colors.red
@@ -228,6 +145,20 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
     } else if (frac > 0.0f) {
         const float fw = std::max(2.f, (w - 2.f) * frac);
         Helpers::drawRect(win, {x + 1.f, barY + 1.f, fw, barH - 2.f}, fillCol, fillCol, 0.f);
+        if (running) {
+            // The fill only moves when a step ends, and the UNet step is most of
+            // an import: a lighter band sweeps the fill so the bar never looks
+            // stuck. It says "working", not how much is left.
+            const float bandW = std::min(70.f, fw);
+            const float pos   = std::fmod(static_cast<float>(elapsed_) * 140.f, fw + bandW) - bandW;
+            const float left  = std::max(0.f, pos);
+            const float right = std::min(fw, pos + bandW);
+            if (right > left) {
+                const sf::Color band(255, 255, 255, 70);
+                Helpers::drawRect(win, {x + 1.f + left, barY + 1.f, right - left, barH - 2.f},
+                                  band, band, 0.f);
+            }
+        }
     }
 }
 
@@ -384,7 +315,7 @@ void ImportModelModal::render(sf::RenderWindow& win) {
 
     curY += rowH + 16.f;
 
-    // ── Progress bar (phase caption + elapsed/ETA + fill) ─────────────────────
+    // ── Progress bar (phase caption + elapsed time + fill) ────────────────────
     drawProgressBar(win, mX + pad, curY, mW - pad * 2.f);
     curY += 46.f;
 
