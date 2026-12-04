@@ -51,14 +51,31 @@ Needs `vaeEncoderAvailable`, like img2img.
 
 ## Upscaler (Real-ESRGAN family)
 
-A real 2x / 4x upscale of a finished image by a small dedicated model, run in tiles so
-there is no VRAM ceiling. Ready-made ONNX files exist, so no export of ours (to check:
-which files, their licence, fp16 on CUDA and DML).
+A real 4x (and 2x) upscale of a finished image by a small dedicated model, run in tiles so
+there is no VRAM ceiling. What exists is in docs/10_pipeline/upscaler.md: three default
+models with a description and tags each, the `upscalerDir` / `upscalerId` config entry,
+and the tiling rules (tested). A trial run on six gallery images was looked at on
+2026-12-04: the gain over a plain resize is not very visible (Guillaume), and the three
+models differ by kind of image. Guillaume chose to finish the feature.
 
-- As an action on an image (gallery / `ResultPanel`), saved as a new file through
-  `OutputGallery`.
-- Then as the resize step of the Pixel hires mode, in place of the plain resize.
-- The tile-and-blend code is close to what the tiled VAE below needs.
+Left, in order, each built and checked before the next:
+
+1. `Upscaler` next to the SD pipeline: runs the tiles, cancellable between tiles, its
+   session loaded for the job and released after. GPU on the CUDA build, CPU on the DML
+   build for now. A `--headless-upscale` flag to check it against the trial images and
+   to measure GPU time and VRAM. To measure: does it fit next to a loaded SDXL model; if
+   not, the SD model is released first.
+2. An Upscale button in `ResultPanel` with a x2 / x4 choice (x2 = the x4 result halved).
+   Runs on the generation thread, a new `Upscaling` stage counts tiles. Saved as a new
+   file through `OutputGallery`; the source image's generation data is copied in with an
+   "upscaled" entry (model, scale, source file), shown by Info.
+3. A third hires mode, "Upscaler", next to Pixel and Latent: decode, upscale, shrink to
+   the hires size, re-encode, second pass. Recorded as its own mode, so Reuse restores
+   it; Pixel and Latent are unchanged.
+
+Later, if wanted: a choice of upscaler in the window (the description and tags are there
+for it), and a recommendation from the image's SD model. The tile-and-blend code is close
+to what the tiled VAE below needs.
 
 ## Live preview while denoising
 

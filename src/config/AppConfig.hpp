@@ -35,6 +35,13 @@ struct AppConfig {
     std::string outputDir    = "assets/generated"; // Directory where generated images are written
     std::string loraBaseDir  = "loras";            // Directory scanned for .safetensors LoRA files
 
+    // Image upscalers: the directory scanned for .onnx files (each with an
+    // optional "<stem>.json" description), and the id (file stem) of the one in
+    // use. An id that is empty or no longer there: the first of the directory.
+    // docs/10_pipeline/upscaler.md
+    std::string upscalerDir  = "upscalers";
+    std::string upscalerId   = "realesrgan_x4plus";
+
     // Stable id (ModelEntry::id) of the model selected on the Generate screen,
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;

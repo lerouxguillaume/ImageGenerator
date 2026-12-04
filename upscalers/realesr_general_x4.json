@@ -1,0 +1,13 @@
+{
+    "name": "Real-ESRGAN general x4 v3 (compact)",
+    "description": "Small and fast, for any image. Less faithful than x4plus: it tends to draw outlines on photos.",
+    "tags": [
+        "general",
+        "fast"
+    ],
+    "scale": 4,
+    "tile": 256,
+    "overlap": 16,
+    "source": "https://huggingface.co/baker76/upscale-models/resolve/main/RealESR_General_x4.onnx (conversion to ONNX of the weights of https://github.com/xinntao/Real-ESRGAN)",
+    "license": "BSD-3-Clause (Real-ESRGAN)"
+}

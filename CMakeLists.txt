@@ -172,6 +172,13 @@ add_custom_command(TARGET image_generator POST_BUILD
     "${CMAKE_SOURCE_DIR}/models"
     "$<TARGET_FILE_DIR:image_generator>/models")
 
+# Copy the upscalers (description files, and the .onnx files when they have been
+# fetched: scripts/fetch_upscalers.sh) next to the binary
+add_custom_command(TARGET image_generator POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/upscalers"
+    "$<TARGET_FILE_DIR:image_generator>/upscalers")
+
 # Copy export scripts so the import pipeline can find them at runtime
 add_custom_command(TARGET image_generator POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -256,8 +263,11 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/gallery/OutputGallery.cpp
         src/gallery/ImageMetadata.cpp
         src/gallery/RecordSummary.cpp
+        src/upscale/UpscalePlan.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
+    target_compile_definitions(domain_tests PRIVATE
+        UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers")
     target_link_libraries(domain_tests nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)

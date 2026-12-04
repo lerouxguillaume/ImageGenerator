@@ -21,6 +21,8 @@ AppConfig AppConfig::load(const std::string& configPath) {
         } else {
             readField(j, "outputDir",            cfg.outputDir,            skipped);
             readField(j, "loraBaseDir",          cfg.loraBaseDir,          skipped);
+            readField(j, "upscalerDir",          cfg.upscalerDir,          skipped);
+            readField(j, "upscalerId",           cfg.upscalerId,           skipped);
             readField(j, "lastModelId",          cfg.lastModelId,          skipped);
             readField(j, "defaultNumSteps",      cfg.defaultNumSteps,      skipped);
             readField(j, "defaultGuidanceScale", cfg.defaultGuidanceScale, skipped);
@@ -87,6 +89,8 @@ void AppConfig::save(const std::string& configPath) const {
         nlohmann::json j;
         j["outputDir"]             = outputDir;
         j["loraBaseDir"]           = loraBaseDir;
+        j["upscalerDir"]           = upscalerDir;
+        j["upscalerId"]            = upscalerId;
         if (!lastModelId.empty()) j["lastModelId"] = lastModelId;
         j["defaultNumSteps"]       = defaultNumSteps;
         j["defaultGuidanceScale"]  = defaultGuidanceScale;

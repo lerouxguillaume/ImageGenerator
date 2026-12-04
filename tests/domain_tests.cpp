@@ -17,6 +17,7 @@
 #include "llm/NullPromptEnhancer.hpp"
 #include "managers/Logger.hpp"
 #include "ui/TextEditBuffer.hpp"
+#include "upscale/UpscalePlan.hpp"
 #include "portraits/ClipTokenizer.hpp"
 #include "portraits/sd/SdLoraMatch.hpp"
 #include "portraits/sd/SdModelConfig.hpp"
@@ -1813,6 +1814,7 @@ static void testAppConfig(const fs::path& tmp) {
     {
         const AppConfig c = AppConfig::load(path);
         CHECK(c.outputDir == "assets/generated" && c.defaultNumSteps == 25);
+        CHECK(c.upscalerDir == "upscalers" && c.upscalerId == "realesrgan_x4plus");
         CHECK(!fs::exists(path) && !fs::exists(corrupt));
     }
 
@@ -1820,6 +1822,7 @@ static void testAppConfig(const fs::path& tmp) {
     {
         AppConfig c;
         c.outputDir = "out"; c.loraBaseDir = "my loras";
+        c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -1835,6 +1838,7 @@ static void testAppConfig(const fs::path& tmp) {
 
         const AppConfig r = AppConfig::load(path);
         CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
+        CHECK(r.upscalerDir == "my upscalers" && r.upscalerId == "anime_x4");
         CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
         CHECK(r.lastModelId == "anything-v5_1a2b3c");
         CHECK(r.modelConfigs.size() == 2);
@@ -1901,6 +1905,122 @@ static void testAppConfig(const fs::path& tmp) {
         CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
     }
     fs::remove(corrupt);
+}
+
+// ── Upscaler: description files and tiling ───────────────────────────────────
+static void testUpscalePlan(const fs::path& tmp) {
+    using namespace upscale;
+
+    // Tile starts along one axis.
+    CHECK(tileStarts(0, 256, 16).empty());
+    CHECK(tileStarts(100, 256, 16) == std::vector<int>{0});        // smaller than a tile
+    CHECK(tileStarts(256, 256, 16) == std::vector<int>{0});        // exactly one tile
+    CHECK((tileStarts(257, 256, 16) == std::vector<int>{0, 1}));   // last tile moved back
+    CHECK((tileStarts(512, 256, 16) == std::vector<int>{0, 240, 256}));
+    CHECK((tileStarts(1024, 256, 16) == std::vector<int>{0, 240, 480, 720, 768}));
+    CHECK(tileCount(1024, 1024, 256, 16) == 25);                   // as measured in the trial run
+    CHECK(tileCount(768, 768, 256, 16) == 16);
+    CHECK(tileCount(512, 640, 256, 16) == 9);
+    CHECK(tileCount(200, 1024, 256, 16) == 5);
+    // An overlap as large as the tile must not loop forever.
+    CHECK(tileStarts(600, 256, 256).back() == 600 - 256);
+    CHECK(tileStarts(600, 256, 9999).back() == 600 - 256);
+
+    // Blend weights.
+    CHECK((blendWeights(4, 0, true, true) == std::vector<float>{1, 1, 1, 1}));
+    {
+        const auto w = blendWeights(8, 3, true, false);
+        CHECK(w.size() == 8 && w[0] == 0.25f && w[1] == 0.5f && w[2] == 0.75f && w[3] == 1.0f
+              && w[7] == 1.0f);
+        const auto both = blendWeights(8, 3, true, true);
+        CHECK(both[0] == 0.25f && both[7] == 0.25f && both[5] == 0.75f && both[4] == 1.0f);
+        // A ramp longer than half the tile is shortened, never crossed over.
+        const auto shortTile = blendWeights(4, 64, true, true);
+        CHECK(shortTile.size() == 4 && shortTile[0] == shortTile[3] && shortTile[1] == shortTile[2]);
+    }
+    CHECK(blendWeights(0, 4, true, true).empty());
+
+    // Every pixel of every size is covered, with a weight above zero, and no
+    // tile reads outside the image.
+    for (int length : {1, 31, 255, 256, 257, 300, 512, 640, 768, 1000, 1024, 1536}) {
+        const int tile = 256, overlap = 16, scale = 4;
+        const auto starts = tileStarts(length, tile, overlap);
+        std::vector<float> sum(static_cast<std::size_t>(length * scale), 0.0f);
+        bool inside = true, positive = true;
+        for (std::size_t k = 0; k < starts.size(); ++k) {
+            const int s = starts[k];
+            const int w = std::min(tile, length);
+            inside = inside && s >= 0 && s + w <= length;
+            const auto bw = blendWeights(w * scale, overlap * scale, s > 0, s + w < length);
+            for (int i = 0; i < w * scale; ++i) {
+                positive = positive && bw[static_cast<std::size_t>(i)] > 0.0f;
+                sum[static_cast<std::size_t>(s * scale + i)] += bw[static_cast<std::size_t>(i)];
+            }
+        }
+        bool covered = true;
+        for (float v : sum) covered = covered && v > 0.0f;
+        CHECK(inside && positive && covered);
+        // The image border is never faded: its only tile has weight 1 there.
+        CHECK(sum.front() == 1.0f && sum.back() == 1.0f);
+    }
+
+    // Description files.
+    const fs::path dir = tmp / "upscalers";
+    fs::create_directories(dir / "sub");
+    const auto write = [](const fs::path& p, const std::string& text) { std::ofstream(p) << text; };
+    write(dir / "b_full.onnx", "x");
+    write(dir / "b_full.json", R"({
+        "name": "Full one", "description": "général, lent", "tags": ["photo", 3, "general"],
+        "scale": 2, "tile": 128, "overlap": 8, "source": "somewhere", "license": "BSD-3-Clause"
+    })");
+    write(dir / "a_bare.ONNX", "x");                 // no description file
+    write(dir / "c_bad.onnx", "x");
+    write(dir / "c_bad.json", R"({"name": 5, "scale": 40, "tile": 3, "overlap": 9000, "tags": "photo"})");
+    write(dir / "d_garbage.onnx", "x");
+    write(dir / "d_garbage.json", "{ not json");
+    write(dir / "notes.txt", "x");                   // not a model
+    write(dir / "orphan.json", "{}");                // a description without a model
+    write(dir / "sub" / "nested.onnx", "x");         // not scanned
+
+    const auto list = scan(dir);
+    CHECK(list.size() == 4);
+    if (list.size() == 4) {
+        CHECK(list[0].id == "a_bare" && list[0].name == "a_bare" && list[0].description.empty());
+        CHECK(list[0].scale == 4 && list[0].tile == 256 && list[0].overlap == 16 && list[0].tags.empty());
+        CHECK(fs::path(list[0].path).filename() == "a_bare.ONNX");
+
+        CHECK(list[1].id == "b_full" && list[1].name == "Full one");
+        CHECK(list[1].description == "général, lent");
+        CHECK((list[1].tags == std::vector<std::string>{"photo", "general"}));
+        CHECK(list[1].scale == 2 && list[1].tile == 128 && list[1].overlap == 8);
+        CHECK(list[1].source == "somewhere" && list[1].license == "BSD-3-Clause");
+
+        // Wrong types and values out of range fall back to the defaults.
+        CHECK(list[2].id == "c_bad" && list[2].name == "c_bad");
+        CHECK(list[2].scale == 4 && list[2].tile == 256 && list[2].overlap == 16 && list[2].tags.empty());
+        CHECK(list[3].id == "d_garbage" && list[3].name == "d_garbage" && list[3].scale == 4);
+    }
+    CHECK(scan(tmp / "no_such_dir").empty());
+
+    // Selection: by id, else the first, else nothing.
+    const UpscalerInfo* byId = select(list, "b_full");
+    CHECK(byId && byId->id == "b_full");
+    const UpscalerInfo* fallback = select(list, "gone");
+    CHECK(fallback && fallback->id == "a_bare");
+    CHECK(select(list, "") == fallback);
+    CHECK(select({}, "b_full") == nullptr);
+
+    // The description files shipped with the app are readable and complete.
+    if (const fs::path shipped = fs::path(UPSCALERS_SOURCE_DIR); fs::exists(shipped)) {
+        int found = 0;
+        for (const char* id : {"realesrgan_x4plus", "realesrgan_anime_x4", "realesr_general_x4"}) {
+            const UpscalerInfo u = describe(shipped / (std::string(id) + ".onnx"));
+            if (!u.description.empty() && !u.tags.empty() && u.name != u.id && u.scale == 4
+                && !u.source.empty() && !u.license.empty())
+                ++found;
+        }
+        CHECK(found == 3);
+    }
 }
 
 // ── Presets ───────────────────────────────────────────────────────────────────
@@ -2493,6 +2613,7 @@ int main(int argc, char** argv) {
         testLlmAnswer();
         testTextEditBuffer();
         testAppConfig(tmp);
+        testUpscalePlan(tmp);
         testPresets(tmp);
         testModelConfig(tmp);
         testOnnxParser(tmp);

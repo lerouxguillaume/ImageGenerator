@@ -1,0 +1,13 @@
+{
+    "name": "Real-ESRGAN x4plus anime",
+    "description": "For drawings with flat colours and line art: clean, sharp lines. Turns a photo into a drawing, so not for photos.",
+    "tags": [
+        "anime",
+        "illustration"
+    ],
+    "scale": 4,
+    "tile": 256,
+    "overlap": 16,
+    "source": "https://huggingface.co/baker76/upscale-models/resolve/main/RealESRGAN_anime_x4.onnx (conversion to ONNX of the weights of https://github.com/xinntao/Real-ESRGAN)",
+    "license": "BSD-3-Clause (Real-ESRGAN)"
+}

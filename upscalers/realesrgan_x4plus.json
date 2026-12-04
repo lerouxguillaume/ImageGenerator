@@ -1,0 +1,14 @@
+{
+    "name": "Real-ESRGAN x4plus",
+    "description": "General purpose, the most faithful to the image: photos, realistic and painted styles. The slowest of the three.",
+    "tags": [
+        "general",
+        "photo",
+        "realistic"
+    ],
+    "scale": 4,
+    "tile": 256,
+    "overlap": 16,
+    "source": "https://huggingface.co/baker76/upscale-models/resolve/main/RealESRGAN_x4plus.onnx (conversion to ONNX of the weights of https://github.com/xinntao/Real-ESRGAN)",
+    "license": "BSD-3-Clause (Real-ESRGAN)"
+}
