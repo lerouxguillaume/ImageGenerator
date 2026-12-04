@@ -3,15 +3,16 @@
 Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
 built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
 
-The sections are in no order of priority, except the first one, which is the next
-feature. Nothing below is designed yet. The experiments on reusable characters are
+The sections are in no order of priority, except the first one, which is the feature
+in progress. Nothing below it is designed yet. The experiments on reusable characters are
 trials, not planned features.
 
-## ControlNet (next feature)
+## ControlNet (in progress)
 
 Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
-image: a pose, a depth map, edges. The app side is not designed or built; what was
-tried in Python is said where it applies.
+image: a pose, a depth map, edges. Edges (canny) on SD 1.5 are built from end to end;
+depth, pose and SDXL are not. What is built, what is left and what is not checked are
+said below, after how it works.
 
 A ControlNet is a second network run next to the UNet at each step. It reads the control
 image and gives corrections that are added inside the UNet. So:
@@ -33,8 +34,8 @@ image and gives corrections that are added inside the UNet. So:
   Not proven yet: the fp16 graphs on the GPU with corrections fed; SDXL beyond its
   structure; the old static SDXL exports (dynamo), which do not keep the block
   structure in their names; Windows.
-- One ControlNet model per kind of control and per family (SD 1.5, SDXL), each to export
-  or to find as ONNX, and to store somewhere (like `upscalers/`).
+- One ControlNet model per kind of control and per family (SD 1.5, SDXL), each exported
+  to ONNX by the Import dialog and kept in `controlnets/`.
 - The control image has to come from somewhere: edges are one OpenCV call
   (`cv::Canny`, OpenCV is already linked), depth and pose need a small detection model
   each, or the user supplies the image.
@@ -55,14 +56,21 @@ The import of a ControlNet from the window was built on 2026-12-04
 a ControlNet file and exports it to `controlnets/`, and the card lists it without a
 restart. A whole import has not been seen yet (`qa.md`).
 
-Left to build: depth and pose, each with its detection model.
+Left to build:
 
-First: edges (canny) on SD 1.5, to prove the whole chain: export of the ControlNet
-(`control_v11p_sd15_canny`, one file of 722 MB, in `~/sd_models/controlnet_src/`), the
-corrections fed to the UNet, one image compared with the PyTorch reference. Then depth
-and pose on SD 1.5, which give the real control; tile and inpaint later, for hires and
-inpainting; SDXL only after a memory measurement (our estimate for SDXL alone is
-already 11.5 GB of the 12).
+- Depth and pose on SD 1.5, which give the real control: for each, its ControlNet and a
+  small detection model that makes the control image from a photo.
+- Tile and inpaint ControlNets, later, for hires and inpainting.
+- SDXL, only after a memory measurement (our estimate for SDXL alone is already
+  11.5 GB of the 12). An SDXL ControlNet is refused at import today.
+
+Not checked yet (`qa.md`): the card and the import in the window, and anything on
+Windows, where no ControlNet code has run.
+
+The first step was edges (canny) on SD 1.5, to prove the whole chain: export of the
+ControlNet (`control_v11p_sd15_canny`, one file of 722 MB, in
+`~/sd_models/controlnet_src/`), the corrections fed to the UNet, one image compared
+with the PyTorch reference. It is done.
 
 The export scripts were reshaped for this on 2026-12-04 (`export_common.py` split by
 job, tests in `tests/scripts/`, docs/50_export/export_overview.md).
