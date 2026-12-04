@@ -33,16 +33,25 @@ For each timestep:
 
 ---
 
-# Context object
+# State: the loaded model, the run, the pass
 
-All state is stored in:
-- `GenerationContext`
+Three objects with three lifetimes (`src/sd/SdTypes.hpp`):
 
-Includes:
-- latents
-- embeddings
-- model sessions
-- dtype flags
+- `GenerationContext`: the loaded model. ONNX Runtime sessions, input / output names,
+  dtype flags, the VAE scaling factor. It lives in the model cache across runs
+  (docs/20_models/model_cache.md) and holds nothing about a particular run, except the
+  cancel handle `run_opts` (reset by `ModelManager::get()`) and the GPU failure flag
+  (docs/10_pipeline/gpu_fallback.md).
+- `Conditioning`: what one run conditions the UNet with. The two prompts' embeddings
+  and their shape, the SDXL pooled embeddings, the guidance scales. Built once in
+  `runPipeline()`, the same for every image and pass.
+- `PassGeometry`: one denoising pass. The latent grid it denoises and, on SDXL, the
+  `time_ids` for that size. The base pass and the hires pass each build their own.
+
+The last two are local values handed down to the denoise loop and the UNet call. Until
+2026-12-04 they were fields of the cached `GenerationContext`, and a pass at another
+size had to put them back afterwards (`ScopedLatentResolution`, `ScopedTimeIds`); a
+cancel or an error in the hires pass now leaves nothing to restore.
 - cancellation state
 
 ---

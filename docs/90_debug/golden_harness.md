@@ -33,7 +33,7 @@ scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] [--lora FILE]
 | `capture` | Generates the golden combos and writes them to `goldens/<model folder name>/` plus a `hashes.txt` manifest. Capture from a build made **before** the change under test. |
 | `verify` | Re-runs the combos on the current build and compares against the goldens (PNG byte/tolerance compare when the PNG is present, else the committed `hashes.txt`). Non-zero exit on any mismatch. |
 | `hires-repro` | Same seed + hires ON, twice → must be byte-identical (hires reproducibility). |
-| `cancel-restore` | Cancels mid-hires-pass, then generates native in the **same process** and compares against the `c1` golden — proves `ScopedLatentResolution` restores ctx dims on the cancel path. |
+| `cancel-restore` | Cancels mid-hires-pass, then generates native in the **same process** and compares against the `c1` golden — proves a cancel in the hires pass leaves nothing behind for the next generation. |
 
 The combos cover txt2img (×2), a multi-image seed-sequence batch, and img2img
 (init is a freshly-generated output, so the whole chain reproduces from scratch).

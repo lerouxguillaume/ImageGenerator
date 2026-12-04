@@ -45,67 +45,9 @@ constexpr int64_t kHiresSeedOffset = 0x9E3779B9;  // fixed constant (golden rati
 // Distinct from kHiresSeedOffset so an img2img + hires run keeps two streams.
 constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
 
-// ── ScopedLatentResolution ────────────────────────────────────────────────────
-// The ONLY sanctioned way to point the context at a latent resolution.
-// `ctx` is cache-owned — ModelManager::get() returns a reference into the model
-// cache — so any mutation of latent_shape/latent_size MUST be restored, even on
-// the exception and cancel paths, or the NEXT generation inherits these dims.
-// The destructor guarantees the restore; never set those fields directly.
-// In Phase 1 this always sets the native resolution (a no-op re-set); it exists
-// so a later hires pass can point ctx at a larger resolution safely.
-class ScopedLatentResolution {
-public:
-    ScopedLatentResolution(GenerationContext& ctx, int latentW, int latentH)
-        : ctx_(ctx), savedShape_(ctx.latent_shape), savedSize_(ctx.latent_size) {
-        ctx_.latent_shape = {1, 4, latentH, latentW};
-        ctx_.latent_size  = 4 * latentW * latentH;
-    }
-    ~ScopedLatentResolution() {
-        ctx_.latent_shape = savedShape_;
-        ctx_.latent_size  = savedSize_;
-    }
-    ScopedLatentResolution(const ScopedLatentResolution&)            = delete;
-    ScopedLatentResolution& operator=(const ScopedLatentResolution&) = delete;
-
-private:
-    GenerationContext&   ctx_;
-    std::vector<int64_t> savedShape_;
-    int                  savedSize_;
-};
-
-// ── ScopedTimeIds (SDXL only) ──────────────────────────────────────────────────
-// The SDXL analogue of ScopedLatentResolution for the one extra piece of
-// resolution-dependent state SDXL carries: ctx.time_ids. The UNet's time_ids
-// conditioning must match the resolution actually being denoised, so a hires
-// pass must swap it to the upscaled pixel resolution and restore on scope exit
-// (normal, exception, and cancel) — ctx is cache-owned, so an unrestored
-// time_ids would corrupt the NEXT generation. No-op for SD1.5 (time_ids unused).
-class ScopedTimeIds {
-public:
-    // pxW/pxH are the PIXEL dims of the pass being denoised. Convention (diffusers
-    // SDXL img2img default): original_size == target_size == that resolution,
-    // crop (0,0). Layout matches SdPipeline's native computation:
-    // {orig_h, orig_w, crop_top, crop_left, target_h, target_w}.
-    ScopedTimeIds(GenerationContext& ctx, bool isXL, int pxW, int pxH)
-        : ctx_(ctx), active_(isXL), saved_(ctx.time_ids) {
-        if (!active_) return;
-        const float w = static_cast<float>(pxW);
-        const float h = static_cast<float>(pxH);
-        ctx_.time_ids = { h, w, 0.0f, 0.0f, h, w };
-    }
-    ~ScopedTimeIds() { if (active_) ctx_.time_ids = std::move(saved_); }
-    ScopedTimeIds(const ScopedTimeIds&)            = delete;
-    ScopedTimeIds& operator=(const ScopedTimeIds&) = delete;
-
-private:
-    GenerationContext& ctx_;
-    bool               active_;
-    std::vector<float> saved_;
-};
-
-// Per-image pipeline seams. Both lists are empty in Phase 1; later phases push
-// a hires refinement pass / image post-processor without touching the control
-// flow in generateOneImage(). A refinement pass maps a latent to a latent (at a
+// Per-image pipeline seams: the hires pass is a refinement pass, the paste-back
+// of inpainting a post-processor, and neither touches the control flow in
+// generateOneImage(). A refinement pass maps a latent to a latent (at a
 // possibly different resolution); a post-processor maps a decoded image.
 using RefinementPass     = std::function<Latent(Latent, GenerationContext&)>;
 using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
@@ -151,6 +93,8 @@ void withLoadedModelsReleased(const std::function<void()>& action) {
 static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
                                   int num_steps,
                                   const std::vector<float>& alphas_cumprod,
+                                  const Conditioning& cond,
+                                  const PassGeometry& pass,
                                   GenerationContext& ctx,
                                   std::atomic<int>*  progressStep,
                                   std::stop_token    stopToken,
@@ -161,14 +105,15 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
     // the start again at every step, to put the cells outside the mask back to
     // the source image noised to that step. Same draws, in the same order, as
     // without a mask.
+    const int  latent_size = pass.latentSize();
     const bool inpainting = keepMask && !initLatent.empty();
     std::vector<float> startNoise;
-    if (inpainting) startNoise.resize(ctx.latent_size);
+    if (inpainting) startNoise.resize(latent_size);
 
-    std::vector<float> x(ctx.latent_size);
+    std::vector<float> x(latent_size);
     if (initLatent.empty() || startStep == 0) {
         // txt2img: pure noise at sigmas[0]
-        for (int j = 0; j < ctx.latent_size; ++j) {
+        for (int j = 0; j < latent_size; ++j) {
             const float n = randNormal();
             if (inpainting) startNoise[j] = n;
             x[j] = n * sigmas[0];
@@ -176,7 +121,7 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
     } else {
         // img2img: init latent + noise at the truncated start sigma
         const float sigma0 = sigmas[startStep];
-        for (int j = 0; j < ctx.latent_size; ++j) {
+        for (int j = 0; j < latent_size; ++j) {
             const float n = randNormal();
             if (inpainting) startNoise[j] = n;
             x[j] = initLatent.data[j] + n * sigma0;
@@ -197,18 +142,18 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
         auto  tStep      = Clock::now();
 
         float c_in = 1.0f / std::sqrt(1.0f + sigma * sigma);
-        std::vector<float> x_t(ctx.latent_size);
-        for (int j = 0; j < ctx.latent_size; ++j) x_t[j] = x[j] * c_in;
+        std::vector<float> x_t(latent_size);
+        for (int j = 0; j < latent_size; ++j) x_t[j] = x[j] * c_in;
 
-        auto eps = runUNetCFG(x_t, sigma, alphas_cumprod, ctx);
+        auto eps = runUNetCFG(x_t, sigma, alphas_cumprod, cond, pass, ctx);
         if (std::isnan(eps[0]) || std::isinf(eps[0]))
             throw UnetNonFiniteError("NaN/Inf in UNet output at step "
                                      + std::to_string(step + 1)
                                      + " (sigma=" + std::to_string(sigma)
                                      + ") — likely fp16 overflow; try reducing guidance scale");
 
-        std::vector<float> denoised(ctx.latent_size);
-        for (int j = 0; j < ctx.latent_size; ++j)
+        std::vector<float> denoised(latent_size);
+        for (int j = 0; j < latent_size; ++j)
             denoised[j] = x[j] - sigma * eps[j];
 
         const float ratio       = sigma_next / sigma;
@@ -218,11 +163,11 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
         const float h           = is_last ? 0.0f : std::log(sigma / sigma_next);
 
         if (prev_denoised.empty() || is_last) {
-            for (int j = 0; j < ctx.latent_size; ++j)
+            for (int j = 0; j < latent_size; ++j)
                 x[j] = ratio * x[j] + coeff * denoised[j];
         } else {
             const float r = h_prev / h;
-            for (int j = 0; j < ctx.latent_size; ++j) {
+            for (int j = 0; j < latent_size; ++j) {
                 float D = (1.0f + 1.0f / (2.0f * r)) * denoised[j]
                         - (1.0f / (2.0f * r)) * prev_denoised[j];
                 x[j] = ratio * x[j] + coeff * D;
@@ -252,18 +197,15 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
                 Logger::info("  step " + std::to_string(step + 1) + "/" + std::to_string(num_steps)
                              + "  σ=" + std::to_string(sigma)
                              + "  lat[" + std::to_string(x_mn) + ", " + std::to_string(x_mx)
-                             + "] mean=" + std::to_string(x_sum / static_cast<float>(ctx.latent_size))
+                             + "] mean=" + std::to_string(x_sum / static_cast<float>(latent_size))
                              + "  " + fmtMs(tStep));
         }
         if (progressStep) progressStep->fetch_add(1);
     }
 
     Logger::info("Denoising complete in " + fmtMs(tDenoise));
-    // Carry the latent's resolution out with its data. Read from ctx.latent_shape
-    // (the active source of truth, set by ScopedLatentResolution for this pass).
-    return Latent{ std::move(x),
-                   static_cast<int>(ctx.latent_shape[3]),
-                   static_cast<int>(ctx.latent_shape[2]) };
+    // Carry the latent's resolution out with its data.
+    return Latent{ std::move(x), pass.latentW, pass.latentH };
 }
 
 // ── Hires helpers ─────────────────────────────────────────────────────────────
@@ -314,13 +256,13 @@ static Latent upscaleLatent(const Latent& src, int targetW, int targetH, Upscale
 // Ort::Exception is NOT caught here — it propagates to runPipeline's handler so
 // cancellation via SetTerminate() is classified there exactly as before.
 static bool generateOneImage(GenerationContext& ctx,
+                             const Conditioning& cond,
+                             const PassGeometry& basePass,
                              const std::vector<float>& sigmas,
                              const std::vector<float>& alphas_cumprod,
                              int                num_steps,
                              int                startStep,
                              int64_t            imgSeed,
-                             int                nativeLatentW,
-                             int                nativeLatentH,
                              const Latent&      initLatent,
                              const std::vector<float>* keepMask,
                              const std::string& outPath,
@@ -336,13 +278,9 @@ static bool generateOneImage(GenerationContext& ctx,
     // its own offset stream, see kImg2ImgSeedOffset.
     seedRng(initLatent.empty() ? imgSeed : imgSeed + kImg2ImgSeedOffset);
 
-    // Point ctx at this pass's resolution (native in Phase 1) for the whole
-    // UNet + decode sequence; restored on scope exit incl. exception/cancel.
-    ScopedLatentResolution res(ctx, nativeLatentW, nativeLatentH);
-
     // ── base pass ──
     if (stage) stage->store(GenerationStage::Denoising);
-    Latent latent = denoiseSingleLatent(sigmas, num_steps, alphas_cumprod, ctx,
+    Latent latent = denoiseSingleLatent(sigmas, num_steps, alphas_cumprod, cond, basePass, ctx,
                                         progressStep, stopToken, startStep, initLatent, keepMask);
     if (latent.empty()) return false;             // cancelled/aborted inside denoising
     if (stopToken.stop_requested()) return false;
@@ -359,7 +297,7 @@ static bool generateOneImage(GenerationContext& ctx,
                      + "  mean: " + std::to_string(lat_sum / static_cast<float>(latent.data.size())));
     }
 
-    // ── refinement passes (empty in Phase 1) ──
+    // ── refinement passes ──
     for (const auto& pass : refinements) {
         latent = pass(std::move(latent), ctx);
         if (latent.empty() || stopToken.stop_requested()) return false;
@@ -369,7 +307,7 @@ static bool generateOneImage(GenerationContext& ctx,
     if (stage) stage->store(GenerationStage::DecodingImage);
     cv::Mat img = decodeLatent(latent, ctx);
 
-    // ── image post-processors (empty in Phase 1) ──
+    // ── image post-processors ──
     for (const auto& pp : postProcessors) img = pp(std::move(img));
 
     // ── save ──
@@ -490,11 +428,15 @@ void runPipeline(const std::string& prompt,
 
     if (stage) stage->store(GenerationStage::LoadingModel);
     GenerationContext& ctx = modelManager().get(cfg, modelDir, params.loras);
-    ctx.guidance_scale     = params.guidanceScale;
-    ctx.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
-                               ? params.negativeGuidanceScale
-                               : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
-    ctx.cfg_rescale        = params.cfgRescale;
+    // What this run conditions the UNet with, and the size of its base pass.
+    // Both are local to the run: `ctx` is the cached model and keeps none of it.
+    Conditioning cond;
+    cond.guidance_scale     = params.guidanceScale;
+    cond.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
+                                ? params.negativeGuidanceScale
+                                : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
+    cond.cfg_rescale        = params.cfgRescale;
+    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}};
 
     if (params.guidanceScale > 12.0f && params.cfgRescale == 0.0f)
         Logger::info("[WARN] guidance_scale=" + std::to_string(params.guidanceScale)
@@ -512,17 +454,12 @@ void runPipeline(const std::string& prompt,
     // (docs/10_pipeline/pipeline_orchestration.md).
     const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx);
     if (cfg.type == ModelType::SDXL) {
-        ctx.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, ctx.embed_shape, ctx.text_embeds_pool);
-        ctx.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, ctx.embed_shape, ctx.uncond_embeds_pool);
-        const float h    = static_cast<float>(cfg.image_h);
-        const float w    = static_cast<float>(cfg.image_w);
-        ctx.time_ids     = {h, w,
-                            static_cast<float>(params.cropTop),
-                            static_cast<float>(params.cropLeft),
-                            h, w};
+        cond.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, cond.embed_shape, cond.text_embeds_pool);
+        cond.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, cond.embed_shape, cond.uncond_embeds_pool);
+        basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
     } else {
-        ctx.text_embed   = encodeText(plans.positive, prompt,     ctx, ctx.embed_shape);
-        ctx.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, ctx.embed_shape);
+        cond.text_embed   = encodeText(plans.positive, prompt,     ctx, cond.embed_shape);
+        cond.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, cond.embed_shape);
     }
     Logger::info("Text encoding total: " + fmtMs(tEncode));
 
@@ -535,14 +472,14 @@ void runPipeline(const std::string& prompt,
             return std::sqrt(s / static_cast<float>(v.size()));
         };
         float dot = 0.0f, na = 0.0f, nb = 0.0f;
-        for (size_t i = 0; i < ctx.text_embed.size(); ++i) {
-            dot += ctx.text_embed[i] * ctx.uncond_embed[i];
-            na  += ctx.text_embed[i] * ctx.text_embed[i];
-            nb  += ctx.uncond_embed[i] * ctx.uncond_embed[i];
+        for (size_t i = 0; i < cond.text_embed.size(); ++i) {
+            dot += cond.text_embed[i] * cond.uncond_embed[i];
+            na  += cond.text_embed[i] * cond.text_embed[i];
+            nb  += cond.uncond_embed[i] * cond.uncond_embed[i];
         }
         const float sim = (na > 0.0f && nb > 0.0f) ? dot / (std::sqrt(na) * std::sqrt(nb)) : 0.0f;
-        Logger::info("Embeddings: cond_rms=" + std::to_string(rms(ctx.text_embed))
-                     + "  uncond_rms=" + std::to_string(rms(ctx.uncond_embed))
+        Logger::info("Embeddings: cond_rms=" + std::to_string(rms(cond.text_embed))
+                     + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
                      + "  cosine_sim=" + std::to_string(sim));
         if (sim > 0.99f) {
             Logger::info("[WARN] cond/uncond embeddings nearly identical"
@@ -550,15 +487,15 @@ void runPipeline(const std::string& prompt,
             // Log first few values at BOS (pos 0) and first content token (pos 1)
             // to determine whether the issue is in input_ids or the ONNX model.
             // embed shape: [1, 77, dim]
-            if (!ctx.text_embed.empty() && !ctx.uncond_embed.empty()) {
-                const int dim = static_cast<int>(ctx.embed_shape.size() >= 3 ? ctx.embed_shape[2] : 768);
+            if (!cond.text_embed.empty() && !cond.uncond_embed.empty()) {
+                const int dim = static_cast<int>(cond.embed_shape.size() >= 3 ? cond.embed_shape[2] : 768);
                 std::string cond_p0, uncond_p0, cond_p1, uncond_p1;
                 for (int d = 0; d < std::min(dim, 4); ++d) {
-                    cond_p0   += std::to_string(ctx.text_embed[d])   + " ";
-                    uncond_p0 += std::to_string(ctx.uncond_embed[d]) + " ";
-                    if (dim + d < (int)ctx.text_embed.size()) {
-                        cond_p1   += std::to_string(ctx.text_embed[dim + d])   + " ";
-                        uncond_p1 += std::to_string(ctx.uncond_embed[dim + d]) + " ";
+                    cond_p0   += std::to_string(cond.text_embed[d])   + " ";
+                    uncond_p0 += std::to_string(cond.uncond_embed[d]) + " ";
+                    if (dim + d < (int)cond.text_embed.size()) {
+                        cond_p1   += std::to_string(cond.text_embed[dim + d])   + " ";
+                        uncond_p1 += std::to_string(cond.uncond_embed[dim + d]) + " ";
                     }
                 }
                 Logger::info("  embed[pos=0]: cond=[" + cond_p0 + "]  uncond=[" + uncond_p0 + "]");
@@ -599,10 +536,7 @@ void runPipeline(const std::string& prompt,
         ctx.run_opts.SetTerminate();
     });
 
-    // Native latent grid; passed to each image so the base pass runs at native
-    // resolution. Post-processor seam stays empty (identity) for now.
-    const int nativeLatentW = cfg.image_w / 8;
-    const int nativeLatentH = cfg.image_h / 8;
+    // Post-processors of the decoded image (inpainting adds one below).
     std::vector<ImagePostProcessor> postProcessors;
 
     // ── Inpainting setup (docs/10_pipeline/inpainting.md) ────────────────────
@@ -652,7 +586,7 @@ void runPipeline(const std::string& prompt,
     // Constant across the batch: snapped target dims, the pass-2 sigma schedule,
     // and the truncated step bounds. Arch-agnostic — gated only on hiresCapable
     // (true for SD1.5 and for the dynamic-spatial SDXL export). SDXL adds one
-    // thing over SD1.5: per-pass time_ids (see ScopedTimeIds in the pass below).
+    // thing over SD1.5: per-pass time_ids (see the PassGeometry of the pass below).
     bool hiresOn = params.hires.enabled;
     if (hiresOn && !cfg.hiresCapable) {
         // The UI gates on this, but a preset could still carry hires.enabled onto
@@ -726,11 +660,11 @@ void runPipeline(const std::string& prompt,
                                         : randomSeed();
 
             // Per-image refinement list. The hires pass owns its noise stream and
-            // resolution (see the seed + ScopedLatentResolution contracts inside).
+            // its size (its own seed and PassGeometry, see inside).
             std::vector<RefinementPass> refinements;
             if (hiresOn) {
                 refinements.push_back(
-                    [&hiresSigmas, &alphas_cumprod, hiresEff, hiresStart,
+                    [&hiresSigmas, &alphas_cumprod, &cond, hiresEff, hiresStart,
                      hiresLatentW, hiresLatentH, imgSeed, progressStep, stopToken, stage,
                      mode = params.hires.mode, &hires = params.hires](Latent base, GenerationContext& c) -> Latent {
                         if (stage) stage->store(GenerationStage::HiresDenoising);
@@ -785,16 +719,15 @@ void runPipeline(const std::string& prompt,
                         // consumed all its draws, and the next image reseeds at its
                         // own start, so this reseed shifts neither.
                         seedRng(imgSeed + kHiresSeedOffset);
-                        // Point ctx at the hires resolution for the pass-2 UNet;
-                        // restored on scope exit incl. exception/cancel. decode reads
-                        // dims from the returned Latent, not ctx, so it follows suit.
-                        ScopedLatentResolution hiresRes(c, up.w, up.h);
-                        // SDXL: the pass-2 UNet also needs time_ids matching the
-                        // upscaled resolution; swapped + restored the same way.
-                        // No-op for SD1.5. (up.w/up.h are latent dims → ×8 = pixels.)
-                        ScopedTimeIds hiresTimeIds(c, c.model_type == ModelType::SDXL,
-                                                   up.w * 8, up.h * 8);
-                        return denoiseSingleLatent(hiresSigmas, hiresEff, alphas_cumprod, c,
+                        // The pass-2 UNet runs at the hires size. On SDXL its
+                        // time_ids match that size too (original size == target
+                        // size, no crop: the diffusers SDXL img2img default).
+                        // up.w / up.h are latent dims → ×8 = pixels. The decode
+                        // reads its size from the returned Latent.
+                        PassGeometry hiresPass{up.w, up.h, {}};
+                        if (c.model_type == ModelType::SDXL)
+                            hiresPass.time_ids = sdxlTimeIds(up.w * 8, up.h * 8);
+                        return denoiseSingleLatent(hiresSigmas, hiresEff, alphas_cumprod, cond, hiresPass, c,
                                                    progressStep, stopToken, hiresStart, up);
                     });
             }
@@ -843,14 +776,14 @@ void runPipeline(const std::string& prompt,
             bool produced = false;
             try {
                 produced = generateOneImage(
-                    ctx, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
-                    nativeLatentW, nativeLatentH, initLatent,
+                    ctx, cond, basePass, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
+                    initLatent,
                     inpaintOn ? &inpaintLatentMask : nullptr, outPath,
                     record ? &*record : nullptr, refinements, postProcessors, progressStep, stopToken, stage);
             } catch (const NonFiniteOutputError& e) {
                 // Content-dependent failure of this image only: nothing was saved
-                // for it and ctx was restored by the scoped guards as the stack
-                // unwound, so the remaining images run normally.
+                // for it, and the cached model holds no state of a pass, so the
+                // remaining images run normally.
                 Logger::error("Image " + std::to_string(i + 1) + "/" + std::to_string(num_images)
                               + " (seed " + std::to_string(imgSeed) + ") skipped: " + e.what());
                 skipped.push_back({i + 1, imgSeed, e.what(),
@@ -866,8 +799,8 @@ void runPipeline(const std::string& prompt,
         if (stopToken.stop_requested()) {
             Logger::info("Generation cancelled mid-step (ORT terminated).");
         } else {
-            // ScopedLatentResolution + ScopedTimeIds have already restored ctx as
-            // this exception unwound the stack, so the NEXT generation is clean.
+            // The cached model holds no state of the run or of a pass (see
+            // Conditioning / PassGeometry), so the NEXT generation is clean.
             s_inferenceFailureSeen.store(true);
             const std::string msg = e.what();
             const bool oom = msg.find("Failed to allocate") != std::string::npos
@@ -877,9 +810,6 @@ void runPipeline(const std::string& prompt,
             // Pixel-mode hires re-encodes the upscaled image; a static-shape VAE
             // encoder rejects it with an input-shape error on the "image" input.
             // Name the cause instead of surfacing a raw ORT message (mirrors OOM).
-            // The refinement pass threw before its ScopedLatentResolution/
-            // ScopedTimeIds were constructed, and generateOneImage's native-res
-            // guard restores ctx as the stack unwinds — the next generation is clean.
             const bool staticEncoder = msg.find("invalid dimensions for input: image")
                                        != std::string::npos;
             if (oom) {

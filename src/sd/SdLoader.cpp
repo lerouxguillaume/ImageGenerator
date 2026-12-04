@@ -545,9 +545,6 @@ namespace sd {
         Logger::info("Session EP       : CPU");
 #endif
 
-        ctx.latent_shape = {1, 4, latent_h, latent_w};
-        ctx.latent_size  = 1 * 4 * latent_h * latent_w;
-
         // Warmup: trigger ORT JIT compilation before first real inference.
         Logger::info("Warming up sessions...");
         warmupSession("text_encoder", ctx.text_encoder,   ctx.memory_info, ctx.allocator);

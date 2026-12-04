@@ -27,7 +27,7 @@ struct UnetNonFiniteError : NonFiniteOutputError {
 // boundaries so a pass knows the geometry of the latent it receives without
 // reading shared GenerationContext state. w/h are LATENT-GRID dimensions
 // (image pixels / 8); data is the [1, 4, h, w] latent, so data.size()==4*w*h.
-// Internal denoise loops still use ctx.latent_size; Latent is the boundary type.
+// Inside a pass the size comes from its PassGeometry; Latent is the boundary type.
 struct Latent {
     std::vector<float> data;
     int                w = 0;   // latent grid width  (image_w / 8)
@@ -36,10 +36,48 @@ struct Latent {
     bool empty() const { return data.empty(); }
 };
 
-// ── Runtime inference context ─────────────────────────────────────────────────
-// Owns all ONNX Runtime sessions and shared state for one pipeline run.
-// SDXL-only fields (te2_*, text_embeds_pool, time_ids) are left at default
-// for SD 1.5 and simply unused.
+// ── What one run conditions the UNet with ─────────────────────────────────────
+// Built once per runPipeline() call, the same for every image and every pass
+// of the run. The SDXL-only fields stay empty on SD 1.5.
+struct Conditioning {
+    std::vector<float>   text_embed,   uncond_embed;
+    std::vector<int64_t> embed_shape;                          // [1, seq_len, dim]
+    std::vector<float>   text_embeds_pool, uncond_embeds_pool; // SDXL pooled (1,1280)
+
+    float guidance_scale     = 8.0f;
+    float neg_guidance_scale = 8.0f; // independent negative-prompt CFG scale
+    float cfg_rescale        = 0.0f; // 0 = off; 0.7 typical for rescaling
+};
+
+// ── One denoising pass ────────────────────────────────────────────────────────
+// The latent grid a pass denoises and, on SDXL, the time_ids that go with that
+// size. A value handed to the pass: the base pass and the hires pass each build
+// their own, so nothing has to be put back afterwards.
+struct PassGeometry {
+    int                latentW = 0;   // latent grid width  (image_w / 8)
+    int                latentH = 0;   // latent grid height (image_h / 8)
+    std::vector<float> time_ids;      // SDXL time conditioning (6); empty on SD 1.5
+
+    int latentSize() const { return 4 * latentW * latentH; }
+};
+
+// SDXL time_ids for an image of pxW x pxH pixels:
+// {orig_h, orig_w, crop_top, crop_left, target_h, target_w}, with
+// original size == target size (the diffusers default).
+inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cropLeft = 0) {
+    const float w = static_cast<float>(pxW);
+    const float h = static_cast<float>(pxH);
+    return { h, w, static_cast<float>(cropTop), static_cast<float>(cropLeft), h, w };
+}
+
+// ── The loaded model ──────────────────────────────────────────────────────────
+// Owns the ONNX Runtime sessions of one model and what was read from them at
+// load. It lives in the model cache (ModelManager) across runs, so it holds
+// nothing about a particular run: the prompt's embeddings and the guidance are
+// in Conditioning, the size being denoised in PassGeometry. The exceptions are
+// `run_opts` (the cancel handle, reset by ModelManager::get()) and `dmlFailed`
+// (a GPU failure that stays true for this model).
+// SDXL-only fields (te2_*) are left at default for SD 1.5 and simply unused.
 
 struct GenerationContext {
     Ort::Env              env;
@@ -82,18 +120,6 @@ struct GenerationContext {
     std::string vae_in, vae_out;
     std::string vae_enc_in, vae_enc_out;     // VAE encoder I/O names
 
-    // Computed embeddings — filled by the text-encoding stage of runPipeline().
-    std::vector<float>   text_embed,   uncond_embed;
-    std::vector<int64_t> embed_shape;                    // [1, seq_len, dim]
-    std::vector<float>   text_embeds_pool, uncond_embeds_pool; // SDXL pooled (1,1280)
-    std::vector<float>   time_ids;                       // SDXL time conditioning (6)
-
-    std::vector<int64_t> latent_shape;   // [1, 4, H/8, W/8]
-    int                  latent_size = 0;
-
-    float           guidance_scale     = 8.0f;
-    float           neg_guidance_scale = 8.0f; // independent negative-prompt CFG scale
-    float           cfg_rescale        = 0.0f; // 0 = off; 0.7 typical for rescaling
     Ort::RunOptions run_opts;                   // shared across UNet steps; can be terminated
 
     GenerationContext()

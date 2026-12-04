@@ -35,7 +35,7 @@ ctx.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
                            : params.guidanceScale;
 ```
 
-`GenerationContext.neg_guidance_scale` defaults to `8.0f` (only used when explicitly set via params).
+`Conditioning.neg_guidance_scale` (`src/sd/SdTypes.hpp`) defaults to `8.0f` (only used when explicitly set via params).
 
 ---
 

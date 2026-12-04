@@ -28,7 +28,7 @@ struct ModelConfig {
     // an enlarged latent needs. Pre-hires exports have a static-shape VAE decoder
     // (and would also reject a larger UNet latent), so the pipeline refuses hires
     // unless this is true. A mis-set flag fails safe: the pass-2 Run throws an
-    // Ort::Exception surfaced as an error, and ScopedLatentResolution restores dims.
+    // Ort::Exception surfaced as an error.
     bool      hiresCapable        = false;
     // True only when model.json records that the import ran a UNet forward pass
     // and it passed ("verification": {"unet": "ok"}). The import skips that check

@@ -99,7 +99,7 @@ CLIP → UNet (CFG loop) → Scheduler → VAE → Image
 
 Each component is:
 - stateless per call
-- driven by GenerationContext
+- driven by `GenerationContext` (the loaded model), `Conditioning` (the run) and `PassGeometry` (the pass)
 - cached via ModelManager
 
 ---

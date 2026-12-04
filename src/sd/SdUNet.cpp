@@ -8,8 +8,11 @@ namespace sd {
 std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                  int t,
                                  const std::vector<float>& embed,
+                                 const std::vector<int64_t>& embed_shape_in,
                                  const std::vector<float>& pooled_embed,
+                                 const PassGeometry& pass,
                                  GenerationContext& ctx) {
+    const int latent_size = pass.latentSize();
     const bool isXL = ctx.model_type == ModelType::SDXL;
     const bool fp32 = ctx.unetExpectsFp32;
 
@@ -17,9 +20,9 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     std::vector<float>   embed_fp32  = embed;
     std::vector<float>   ts_fp32     = {static_cast<float>(t)};
 
-    std::vector<int64_t> latent_shape = {1, ctx.latent_shape[1], ctx.latent_shape[2], ctx.latent_shape[3]};
+    std::vector<int64_t> latent_shape = {1, 4, pass.latentH, pass.latentW};
     std::vector<int64_t> ts_shape     = {1};
-    std::vector<int64_t> embed_shape  = {1, ctx.embed_shape[1], ctx.embed_shape[2]};
+    std::vector<int64_t> embed_shape  = {1, embed_shape_in[1], embed_shape_in[2]};
 
     std::vector<const char*> in_names = {
         ctx.unet_in0.c_str(), ctx.unet_in1.c_str(), ctx.unet_in2.c_str()
@@ -57,7 +60,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     auto appendSDXLInputs = [&](std::vector<Ort::Value>& inputs) {
         if (!isXL) return;
         std::vector<int64_t> pool_shape = {1, static_cast<int64_t>(pooled_embed.size())};
-        std::vector<int64_t> time_shape = {1, static_cast<int64_t>(ctx.time_ids.size())};
+        std::vector<int64_t> time_shape = {1, static_cast<int64_t>(pass.time_ids.size())};
         if (fp32) {
             inputs.push_back(Ort::Value::CreateTensor<float>(
                 ctx.memory_info,
@@ -65,7 +68,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                 pool_shape.data(), pool_shape.size()));
             inputs.push_back(Ort::Value::CreateTensor<float>(
                 ctx.memory_info,
-                ctx.time_ids.data(), ctx.time_ids.size(),
+                const_cast<float*>(pass.time_ids.data()), pass.time_ids.size(),
                 time_shape.data(), time_shape.size()));
         } else {
             pool_fp16_buf = toFp16(pooled_embed);
@@ -73,7 +76,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                 ctx.memory_info,
                 pool_fp16_buf.data(), pool_fp16_buf.size(),
                 pool_shape.data(), pool_shape.size()));
-            time_fp16_buf = toFp16(ctx.time_ids);
+            time_fp16_buf = toFp16(pass.time_ids);
             inputs.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
                 ctx.memory_info,
                 time_fp16_buf.data(), time_fp16_buf.size(),
@@ -84,14 +87,14 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     auto decodeOutput = [&](std::vector<Ort::Value>& output) {
         auto& out_tensor = output.front();
         auto elem_type   = out_tensor.GetTensorTypeAndShapeInfo().GetElementType();
-        std::vector<float> result(ctx.latent_size);
+        std::vector<float> result(latent_size);
         if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
             const auto* data = out_tensor.GetTensorData<Ort::Float16_t>();
-            for (int j = 0; j < ctx.latent_size; ++j)
+            for (int j = 0; j < latent_size; ++j)
                 result[j] = static_cast<float>(data[j]);
         } else {
             const auto* data = out_tensor.GetTensorData<float>();
-            std::copy(data, data + ctx.latent_size, result.begin());
+            std::copy(data, data + latent_size, result.begin());
         }
         return result;
     };
@@ -147,29 +150,32 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
 std::vector<float> runUNetCFG(const std::vector<float>& x_t,
                               float sigma,
                               const std::vector<float>& alphas_cumprod,
+                              const Conditioning& cond,
+                              const PassGeometry& pass,
                               GenerationContext& ctx) {
+    const int latent_size = pass.latentSize();
     int t = sigmaToTimestep(sigma, alphas_cumprod);
     Logger::info("  UNet t=" + std::to_string(t) + "  (uncond)");
     auto tUncond = Clock::now();
-    auto u_eps   = runUNetSingle(x_t, t, ctx.uncond_embed, ctx.uncond_embeds_pool, ctx);
+    auto u_eps   = runUNetSingle(x_t, t, cond.uncond_embed, cond.embed_shape, cond.uncond_embeds_pool, pass, ctx);
     Logger::info("  uncond: " + fmtMs(tUncond) + "  (cond)");
     auto tCond   = Clock::now();
-    auto c_eps   = runUNetSingle(x_t, t, ctx.text_embed,   ctx.text_embeds_pool,   ctx);
+    auto c_eps   = runUNetSingle(x_t, t, cond.text_embed,   cond.embed_shape, cond.text_embeds_pool,   pass, ctx);
     Logger::info("  cond:   " + fmtMs(tCond));
 
     // CFG blend — optionally use a separate scale for the negative direction.
     // Standard:  eps = u + scale * (c - u)
     // Split:     eps = u * (1 - neg_scale) + pos_scale * c
     // When neg_scale == guidance_scale the two forms are identical.
-    std::vector<float> eps(ctx.latent_size);
-    for (int j = 0; j < ctx.latent_size; ++j)
-        eps[j] = u_eps[j] * (1.0f - ctx.neg_guidance_scale)
-               + ctx.guidance_scale * c_eps[j];
+    std::vector<float> eps(latent_size);
+    for (int j = 0; j < latent_size; ++j)
+        eps[j] = u_eps[j] * (1.0f - cond.neg_guidance_scale)
+               + cond.guidance_scale * c_eps[j];
 
     // CFG rescale (Lin et al. 2023): prevents oversaturation at high guidance scales.
     // Rescales the blended eps so its std matches the conditional eps, then blends
     // back with the original by cfg_rescale factor.
-    if (ctx.cfg_rescale > 0.0f) {
+    if (cond.cfg_rescale > 0.0f) {
         auto stddev = [](const std::vector<float>& v) {
             float mean = 0.0f;
             for (float x : v) mean += x;
@@ -182,8 +188,8 @@ std::vector<float> runUNetCFG(const std::vector<float>& x_t,
         const float std_eps = stddev(eps);
         if (std_eps > 0.0f && std_c > 0.0f) {
             const float phi = std_c / std_eps;
-            const float r   = ctx.cfg_rescale;
-            for (int j = 0; j < ctx.latent_size; ++j)
+            const float r   = cond.cfg_rescale;
+            for (int j = 0; j < latent_size; ++j)
                 eps[j] = (r * phi + (1.0f - r)) * eps[j];
         }
     }
