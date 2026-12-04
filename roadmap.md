@@ -15,8 +15,8 @@ Gallery search, variations and a job queue would build on this.
 
 Done on 2026-12-04: the data is written (docs/10_pipeline/generation_data.md), shown in
 an Info column of the result panel, and put back in the settings panel by a Reuse button
-(docs/70_ui/ui_architecture.md). Info and Reuse are built but not yet looked at in the
-window (`qa.md`). Decided with it: our own JSON record plus the
+(docs/70_ui/ui_architecture.md). Info and Reuse were checked on Windows (QA pass 13).
+Decided with it: our own JSON record plus the
 `parameters` text other tools read; no database for now, the file is the only record.
 
 Left, if wanted:
@@ -41,7 +41,12 @@ imported, no inpainting checkpoint and no re-export: the img2img path with, at e
 step, the latents outside the mask replaced by the source image noised to that step.
 Needs `vaeEncoderAvailable`, like img2img.
 
-- Most of the work is the UI: a mask brush on the image (size, erase, clear), entered
+Done on 2026-12-04: the pipeline and the headless `--mask` flag
+(docs/10_pipeline/inpainting.md), looked at on two SD 1.5 images. Chosen for now: a fixed
+soft edge, the area filled from the source noised by the strength, no hires on an
+inpainting run.
+
+- Left: the UI, a mask brush on the image (size, erase, clear), entered
   like Edit in `ResultPanel`.
 - To settle: mask blur / feathering at the edge, "only the masked area" at full
   resolution (crop, generate, paste back), what fills the area at high denoise.
@@ -62,20 +67,23 @@ Left, in order, each built and checked before the next:
 
 1. Done 2026-12-04: `Upscaler` next to the SD pipeline and the `--headless-upscale` flag.
    On the Linux CUDA build a 1024 px image takes 9 s with x4plus, in 2.3 GB of GPU
-   memory, and the results match the trial run. Not measured: next to a loaded SDXL
-   model (if it does not fit, the SD model is released first); nothing on Windows.
-2. Done 2026-12-04, not yet seen in the window (`qa.md`): an Upscale button in
+   memory, and the results match the trial run. On Windows (QA pass 13) it runs on
+   CUDA: 2.5 s for a 512 px image, 5.9 s for a 1024 px one.
+2. Done 2026-12-04, checked on Windows (QA pass 13): an Upscale button in
    `ResultPanel` with a x2 / x4 choice, on the generation thread, saved as a new file
    with the source's generation data and an "upscaled" entry shown by Info. The SD model
    is released before each upscale: next to a loaded SDXL model the card overflows and
    the upscale crawls. Not done: a field for the upscaler folder in the settings window
    (`config.json` only), and keeping an SD 1.5 model loaded (the hires mode shows it fits: 2.7 s next to the loaded model).
-3. Done 2026-12-04, not yet seen in the window (`qa.md`): a third hires mode,
+3. Done 2026-12-04, checked on Windows (QA pass 13): a third hires mode,
    "Upscaler", next to Pixel and Latent, with the configured upscaler (x4plus) on the
    GPU and the SD model loaded. When it is not expected to fit, a question at the click
    on Generate: on the processor, Pixel this time, or cancel. Checked headless with
    SD 1.5 (GPU and CPU routes, one portrait: sharper hair, beard and wool than Pixel,
-   same run time). Not run: SDXL, other styles, Windows.
+   same run time). On Windows (QA pass 13): SD 1.5 at x2 without a question, 91 s
+   against 77 s for Pixel and clearly sharper; SDXL at 1.1 asks the question and its
+   three answers work (the upscale takes 105 s on the processor). Not run: other
+   styles.
 
 Later, if wanted: a choice of upscaler in the window (the description and tags are there
 for it), and a recommendation from the image's SD model. The tile-and-blend code is close
@@ -194,7 +202,7 @@ Smaller points to settle in the same rework:
 
 The app reads the memory of the graphics card (NVIDIA only) and shows it: a meter in the
 top bar, a line in the settings window, log lines (docs/00_overview/gpu_memory.md, done
-2026-12-04, not yet seen in the window or on Windows: `qa.md`). What it is for:
+2026-12-04, checked on Windows in QA pass 13). What it is for:
 
 1. Done 2026-12-04: the question before a hires run in "Upscaler" mode
    (docs/10_pipeline/upscaler.md). The estimates behind it are rough (SD 1.5 5.5 GB,

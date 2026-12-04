@@ -11,6 +11,7 @@
 #include "Upscaler.hpp"
 #include "../ClipTokenizer.hpp"
 #include "../../managers/Logger.hpp"
+#include "../../inpaint/InpaintMask.hpp"
 #include <mutex>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <opencv2/opencv.hpp>
 #include <chrono>
 #include <random>
@@ -153,16 +155,32 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
                                   std::atomic<int>*  progressStep,
                                   std::stop_token    stopToken,
                                   int                startStep = 0,
-                                  const Latent&      initLatent = {}) {
+                                  const Latent&      initLatent = {},
+                                  const std::vector<float>* keepMask = nullptr) {
+    // Inpainting (keepMask: 1 = regenerate, per latent cell) needs the noise of
+    // the start again at every step, to put the cells outside the mask back to
+    // the source image noised to that step. Same draws, in the same order, as
+    // without a mask.
+    const bool inpainting = keepMask && !initLatent.empty();
+    std::vector<float> startNoise;
+    if (inpainting) startNoise.resize(ctx.latent_size);
+
     std::vector<float> x(ctx.latent_size);
     if (initLatent.empty() || startStep == 0) {
         // txt2img: pure noise at sigmas[0]
-        for (int j = 0; j < ctx.latent_size; ++j) x[j] = randNormal() * sigmas[0];
+        for (int j = 0; j < ctx.latent_size; ++j) {
+            const float n = randNormal();
+            if (inpainting) startNoise[j] = n;
+            x[j] = n * sigmas[0];
+        }
     } else {
         // img2img: init latent + noise at the truncated start sigma
         const float sigma0 = sigmas[startStep];
-        for (int j = 0; j < ctx.latent_size; ++j)
-            x[j] = initLatent.data[j] + randNormal() * sigma0;
+        for (int j = 0; j < ctx.latent_size; ++j) {
+            const float n = randNormal();
+            if (inpainting) startNoise[j] = n;
+            x[j] = initLatent.data[j] + n * sigma0;
+        }
     }
 
     std::vector<float> prev_denoised;
@@ -213,6 +231,12 @@ static Latent denoiseSingleLatent(const std::vector<float>& sigmas,
 
         prev_denoised = denoised;
         h_prev        = h;
+
+        // Outside the mask: the source image at the noise level this step ends
+        // at (none after the last step).
+        if (inpainting)
+            inpaint::keepOutside(x, initLatent.data, startNoise, sigma_next, *keepMask,
+                                 static_cast<int>(x.size() / keepMask->size()));
 
         {
             float x_mn = 1e9f, x_mx = -1e9f, x_sum = 0.0f;
@@ -298,6 +322,7 @@ static bool generateOneImage(GenerationContext& ctx,
                              int                nativeLatentW,
                              int                nativeLatentH,
                              const Latent&      initLatent,
+                             const std::vector<float>* keepMask,
                              const std::string& outPath,
                              const gallery::GenerationRecord* record,
                              const std::vector<RefinementPass>&     refinements,
@@ -318,7 +343,7 @@ static bool generateOneImage(GenerationContext& ctx,
     // ── base pass ──
     if (stage) stage->store(GenerationStage::Denoising);
     Latent latent = denoiseSingleLatent(sigmas, num_steps, alphas_cumprod, ctx,
-                                        progressStep, stopToken, startStep, initLatent);
+                                        progressStep, stopToken, startStep, initLatent, keepMask);
     if (latent.empty()) return false;             // cancelled/aborted inside denoising
     if (stopToken.stop_requested()) return false;
 
@@ -408,6 +433,17 @@ void runPipeline(const std::string& prompt,
         if (initImg.empty())
             throw std::runtime_error("Could not read the source image for img2img: "
                                      + params.initImagePath);
+    }
+
+    // Inpainting: the mask is read here for the same reason. It only means
+    // something with a source image.
+    cv::Mat maskImg;
+    if (!params.maskPath.empty()) {
+        if (params.initImagePath.empty())
+            throw std::runtime_error("A mask was given without a source image: " + params.maskPath);
+        maskImg = cv::imread(params.maskPath, cv::IMREAD_GRAYSCALE);
+        if (maskImg.empty())
+            throw std::runtime_error("Could not read the mask for inpainting: " + params.maskPath);
     }
 
     // A folder that is not there must be named as such: loadModelConfig() would
@@ -559,7 +595,50 @@ void runPipeline(const std::string& prompt,
     // resolution. Post-processor seam stays empty (identity) for now.
     const int nativeLatentW = cfg.image_w / 8;
     const int nativeLatentH = cfg.image_h / 8;
-    const std::vector<ImagePostProcessor> postProcessors;  // empty (identity) for now
+    std::vector<ImagePostProcessor> postProcessors;
+
+    // ── Inpainting setup (docs/10_pipeline/inpainting.md) ────────────────────
+    // The mask at the size of the image, with its soft edge, and at the size of
+    // the latents. The source at the size of the image is kept for the end: the
+    // generated image is laid over it through the mask, so what is outside the
+    // mask is the source's own pixels, not a trip through the VAE.
+    bool inpaintOn = false;
+    std::vector<float> inpaintLatentMask;
+    if (!maskImg.empty() && !initLatent.empty()) {
+        cv::Mat maskResized;
+        cv::resize(maskImg, maskResized, {cfg.image_w, cfg.image_h}, 0, 0, cv::INTER_LINEAR);
+        if (!maskResized.isContinuous()) maskResized = maskResized.clone();
+        const auto painted = inpaint::fromGrey(maskResized.data, cfg.image_w, cfg.image_h);
+        if (inpaint::isEmpty(painted)) {
+            Logger::info("Inpainting: the mask is empty, the whole image is edited (plain img2img).");
+        } else {
+            const int radius = inpaint::featherRadius(cfg.image_w, cfg.image_h);
+            auto feathered = std::make_shared<std::vector<float>>(
+                inpaint::feather(painted, cfg.image_w, cfg.image_h, radius));
+            inpaintLatentMask = inpaint::toLatent(*feathered, cfg.image_w, cfg.image_h);
+            inpaintOn = true;
+
+            auto sourcePx = std::make_shared<cv::Mat>();
+            cv::resize(initImg, *sourcePx, {cfg.image_w, cfg.image_h}, 0, 0, cv::INTER_LINEAR);
+            if (!sourcePx->isContinuous()) *sourcePx = sourcePx->clone();
+            const int imgW = cfg.image_w, imgH = cfg.image_h;
+            postProcessors.push_back([feathered, sourcePx, imgW, imgH](cv::Mat img) {
+                // Only the image of the base pass has the size of the mask.
+                if (img.cols != imgW || img.rows != imgH || img.type() != sourcePx->type()) return img;
+                if (!img.isContinuous()) img = img.clone();
+                inpaint::pasteBack(img.data, sourcePx->data, *feathered, imgW, imgH, img.channels());
+                return img;
+            });
+
+            const auto painted1 = static_cast<double>(std::count(painted.begin(), painted.end(), 1.0f));
+            const auto cells    = static_cast<double>(std::count(inpaintLatentMask.begin(),
+                                                                 inpaintLatentMask.end(), 1.0f));
+            Logger::info("Inpainting: " + std::to_string(std::lround(100.0 * painted1 / static_cast<double>(painted.size())))
+                         + " % of the image painted, soft edge " + std::to_string(radius) + " px, "
+                         + std::to_string(std::lround(100.0 * cells / static_cast<double>(inpaintLatentMask.size())))
+                         + " % of the latent cells regenerated");
+        }
+    }
 
     // ── Hires-fix setup ───────────────────────────────────────────────────────
     // Constant across the batch: snapped target dims, the pass-2 sigma schedule,
@@ -574,6 +653,12 @@ void runPipeline(const std::string& prompt,
         // latent. hiresCapable is derived from the actual graphs at import time.
         Logger::info("[WARN] Hires fix requested but this model is not hires-capable "
                      "(static-shape UNet/VAE) — ignoring. Re-import to enable hires.");
+        hiresOn = false;
+    }
+    if (hiresOn && inpaintOn) {
+        // The mask and the source have the size of the base image; a second
+        // pass at another size is not part of inpainting for now.
+        Logger::info("Hires fix is not applied to an inpainting run - ignoring.");
         hiresOn = false;
     }
     // Clamp the SDXL hires scale to the VRAM-validated ceiling (see kSdxlMaxHiresScale).
@@ -742,7 +827,8 @@ void runPipeline(const std::string& prompt,
                 if (!initLatent.empty())
                     record->img2img = {true,
                                        std::filesystem::path(params.initImagePath).filename().string(),
-                                       std::max(0.0f, std::min(params.strength, 1.0f))};
+                                       std::max(0.0f, std::min(params.strength, 1.0f)),
+                                       inpaintOn};
             }
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
@@ -750,7 +836,8 @@ void runPipeline(const std::string& prompt,
             try {
                 produced = generateOneImage(
                     ctx, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
-                    nativeLatentW, nativeLatentH, initLatent, outPath,
+                    nativeLatentW, nativeLatentH, initLatent,
+                    inpaintOn ? &inpaintLatentMask : nullptr, outPath,
                     record ? &*record : nullptr, refinements, postProcessors, progressStep, stopToken, stage);
             } catch (const NonFiniteOutputError& e) {
                 // Content-dependent failure of this image only: nothing was saved

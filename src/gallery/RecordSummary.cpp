@@ -75,7 +75,9 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     }
 
     if (r.img2img.enabled)
-        plan.notes.push_back("Made with Edit from " + r.img2img.source + ": the source is not restored");
+        plan.notes.push_back(r.img2img.inpaint
+            ? "Inpainted from " + r.img2img.source + ": the source and the mask are not restored"
+            : "Made with Edit from " + r.img2img.source + ": the source is not restored");
 
     return plan;
 }
@@ -120,7 +122,8 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     for (const auto& lora : r.loras)
         rows.push_back({"LORA", withoutExtension(lora.file) + "  " + number(lora.scale)});
     if (r.img2img.enabled)
-        rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)});
+        rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)
+                                      + (r.img2img.inpaint ? ", inpainted" : "")});
     if (r.upscale.enabled) {
         const std::string& name = !r.upscale.modelName.empty() ? r.upscale.modelName : r.upscale.model;
         rows.push_back({"UPSCALE", "\xc3\x97" + std::to_string(r.upscale.scale) + " to "

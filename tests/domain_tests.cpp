@@ -8,6 +8,7 @@
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "gpu/GpuMemory.hpp"
+#include "inpaint/InpaintMask.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
@@ -32,6 +33,7 @@
 #include "prompt/PromptParser.hpp"
 #include "prompt/WeightedPrompt.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -202,6 +204,75 @@ static void testPrompt() {
 }
 
 // ── Noise generator ───────────────────────────────────────────────────────────
+// Inpainting masks: soft edge outside the painted area, hard latent mask, the
+// two blends (docs/10_pipeline/inpainting.md).
+static void testInpaintMask() {
+    CHECK(inpaint::featherRadius(512, 512) == 8);
+    CHECK(inpaint::featherRadius(1024, 1024) == 16);
+    CHECK(inpaint::featherRadius(1024, 512) == 8);
+    CHECK(inpaint::featherRadius(64, 64) == 4);
+
+    // A 64x64 mask with a painted square from (24,24) to (39,39).
+    const int w = 64, h = 64;
+    std::vector<std::uint8_t> grey(static_cast<size_t>(w) * h, 0);
+    for (int y = 24; y < 40; ++y)
+        for (int x = 24; x < 40; ++x) grey[static_cast<size_t>(y) * w + x] = 255;
+    grey[0] = 127;   // mid-grey and below: not painted
+    const auto mask = inpaint::fromGrey(grey.data(), w, h);
+    auto at = [&](const std::vector<float>& m, int x, int y) { return m[static_cast<size_t>(y) * w + x]; };
+    CHECK(at(mask, 24, 24) == 1.0f && at(mask, 23, 24) == 0.0f && at(mask, 0, 0) == 0.0f);
+    CHECK(!inpaint::isEmpty(mask));
+    CHECK(inpaint::isEmpty(std::vector<float>(16, 0.0f)));
+
+    // Soft edge of 4 px: the painted area stays at 1, the value falls outside
+    // it over those 4 px, and is 0 beyond.
+    const auto soft = inpaint::feather(mask, w, h, 4);
+    bool paintedKept = true, monotone = true;
+    for (int y = 24; y < 40; ++y)
+        for (int x = 24; x < 40; ++x) paintedKept = paintedKept && at(soft, x, y) == 1.0f;
+    CHECK(paintedKept);
+    for (int x = 16; x < 24; ++x) monotone = monotone && at(soft, x, 32) <= at(soft, x + 1, 32);
+    CHECK(monotone);
+    CHECK(at(soft, 22, 32) > 0.0f && at(soft, 22, 32) < 1.0f);
+    CHECK(at(soft, 19, 32) == 0.0f && at(soft, 44, 32) == 0.0f && at(soft, 32, 19) == 0.0f);
+    bool inRange = true;
+    for (float v : soft) inRange = inRange && v >= 0.0f && v <= 1.0f;
+    CHECK(inRange);
+    // No soft edge asked: the mask as it is. A mask painted to the border works.
+    CHECK(inpaint::feather(mask, w, h, 0) == mask);
+    const auto full = inpaint::feather(std::vector<float>(static_cast<size_t>(w) * h, 1.0f), w, h, 4);
+    CHECK(std::all_of(full.begin(), full.end(), [](float v) { return v == 1.0f; }));
+
+    // Latent mask: 8x8 cells, 1 as soon as one pixel of the cell is touched by
+    // the soft edge. The square covers cells 3..4; its edge reaches cells 2 and 5.
+    const auto lat = inpaint::toLatent(soft, w, h);
+    CHECK(lat.size() == 64);
+    auto cell = [&](int cx, int cy) { return lat[static_cast<size_t>(cy) * 8 + cx]; };
+    CHECK(cell(3, 3) == 1.0f && cell(4, 4) == 1.0f);
+    CHECK(cell(2, 3) == 1.0f && cell(5, 4) == 1.0f);
+    CHECK(cell(0, 0) == 0.0f && cell(7, 7) == 0.0f && cell(1, 3) == 0.0f && cell(6, 3) == 0.0f);
+
+    // keepOutside: 2 channels of 4 cells, cells 1 and 2 are regenerated.
+    {
+        const std::vector<float> m{0, 1, 1, 0};
+        std::vector<float> x{10, 11, 12, 13, 20, 21, 22, 23};
+        const std::vector<float> src{1, 1, 1, 1, 2, 2, 2, 2};
+        const std::vector<float> noise{0.5f, 0.5f, 0.5f, 0.5f, -1, -1, -1, -1};
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 2);
+        CHECK((x == std::vector<float>{2, 11, 12, 2, 0, 21, 22, 0}));
+        inpaint::keepOutside(x, src, noise, 0.0f, m, 2);   // last step: the source itself
+        CHECK((x == std::vector<float>{1, 11, 12, 1, 2, 21, 22, 2}));
+    }
+
+    // pasteBack: 3 pixels of 3 channels; kept, half and half, regenerated.
+    {
+        std::vector<std::uint8_t> gen{200, 200, 200, 200, 100, 0, 9, 8, 7};
+        const std::vector<std::uint8_t> src{10, 20, 30, 100, 200, 101, 1, 2, 3};
+        inpaint::pasteBack(gen.data(), src.data(), {0.0f, 0.5f, 1.0f}, 3, 1, 3);
+        CHECK((gen == std::vector<std::uint8_t>{10, 20, 30, 150, 150, 51, 9, 8, 7}));
+    }
+}
+
 static void testNoise() {
     // The engine is the standard one: its 10000th default-seeded output is fixed
     // by the C++ standard, so the stream is the same on every platform.
@@ -1069,7 +1140,13 @@ static void testImageMetadata(const fs::path& tmp) {
             CHECK(odd->loras.size() == 1 && odd->loras[0].scale == 1.0f);
             CHECK(!odd->hires.enabled);
             CHECK(odd->img2img.enabled && odd->img2img.source == "img_1.png");
+            CHECK(!odd->img2img.inpaint);
         }
+        // An inpainted image says so, and the flag survives the round trip.
+        gallery::GenerationRecord painted;
+        painted.img2img = {true, "img_1.png", 0.75f, true};
+        const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
+        CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
     }
     // A file name that is not UTF-8 must not throw.
     {
@@ -1256,6 +1333,14 @@ static void testImageMetadata(const fs::path& tmp) {
         CHECK(plan.modelIndex == 0 && plan.loras.empty());
         CHECK(plan.notes == std::vector<std::string>{
             "Made with Edit from img_1.png: the source is not restored"});
+        edit.img2img.inpaint = true;
+        plan = gallery::planReuse(edit, models, 2, loraFiles);
+        CHECK(plan.notes == std::vector<std::string>{
+            "Inpainted from img_1.png: the source and the mask are not restored"});
+        bool sourceRow = false;
+        for (const auto& row : gallery::summarize(edit, true))
+            if (row.label == "SOURCE") sourceRow = row.value == "img_1.png, strength 0.6, inpainted";
+        CHECK(sourceRow);
     }
 }
 
@@ -2722,6 +2807,7 @@ int main(int argc, char** argv) {
         testOnnxParser(tmp);
         testLoraMath();
         testLoraMatching();
+        testInpaintMask();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

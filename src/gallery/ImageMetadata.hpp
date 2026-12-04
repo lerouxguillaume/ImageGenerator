@@ -76,6 +76,7 @@ struct GenerationRecord {
         bool        enabled  = false;
         std::string source;         // file name of the source image
         float       strength = 1.0f;
+        bool        inpaint  = false;  // only a painted area was regenerated
     } img2img;
 
     // Set on a file made by the Upscale button: the image is another one,

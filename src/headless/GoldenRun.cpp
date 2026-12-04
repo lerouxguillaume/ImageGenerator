@@ -142,6 +142,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--height"))      p.height        = std::atoi(v);
     if (auto v = argValue(argc, argv, "--init"))        p.initImagePath = v;
     if (auto v = argValue(argc, argv, "--strength"))    p.strength      = std::strtof(v, nullptr);
+    // Inpainting: a grey image, white = regenerate. Needs --init.
+    if (auto v = argValue(argc, argv, "--mask"))        p.maskPath      = v;
 
     // One LoRA, applied as given: the headless path does not consult the model's
     // lora_compatible capability the way the GUI does.

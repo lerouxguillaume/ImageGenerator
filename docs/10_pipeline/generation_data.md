@@ -39,7 +39,8 @@ The record (`gallery::GenerationRecord`):
   (0 = same as `steps`), `width` / `height` of the saved image. `mode` is `pixel`,
   `latent` or `upscaler`; with `upscaler`, also `upscaler` (id) and `upscalerName`.
 - `img2img`, only when the image was made from another: `source` (file name),
-  `strength`.
+  `strength`, and `inpaint: true` when only a painted area was regenerated
+  (inpainting.md; the mask is not saved).
 - `upscale`, only on a file made by the Upscale button: `model` (upscaler id), `name`,
   `scale` as applied, `source` (file name), `width` / `height` of the saved image.
   Everything else in such a file is the data of the source image, copied as it was

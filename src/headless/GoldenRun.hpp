@@ -14,6 +14,9 @@
 // two in-process generations: one that self-cancels after N cumulative steps
 // (pick N inside the hires pass) and a follow-up native generation to --out,
 // so the harness can prove ScopedLatentResolution restores ctx dims on cancel.
+//
+// "--init FILE --strength S" edits an image (img2img); "--mask FILE" with them
+// regenerates only the white area of the mask (docs/10_pipeline/inpainting.md).
 namespace headless {
 
 // "--headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
