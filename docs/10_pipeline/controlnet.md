@@ -108,7 +108,8 @@ on black). img2img, inpainting, hires and LoRAs go through the same loop.
 - A cancel during a run with ControlNet stops it; the next image in the same process is
   normal.
 - It runs with hires (both modes), with a LoRA, img2img, inpainting and a batch of two.
-- One image against PyTorch (`dreamshaper_8`, the drawn house, 20 steps, guidance 7.5,
+- One image against PyTorch, with `scripts/golden/pytorch_reference.py`
+  (docs/90_debug/golden_harness.md) (`dreamshaper_8`, the drawn house, 20 steps, guidance 7.5,
   strength 1). The reference is the original checkpoint and ControlNet in diffusers,
   fp32 on the CPU, with the app's sampler and noise source written out in Python and the
   text taken from the second-to-last layer of CLIP, as the app's export does. The app's

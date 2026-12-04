@@ -135,3 +135,29 @@ does.
 A value flag with no value (last argument, or followed by another `--flag`) stops the run
 before anything is loaded: `headless-generate: missing value for --neg`, exit code 1.
 PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negative.
+
+---
+
+# One image against PyTorch: `scripts/golden/pytorch_reference.py`
+
+The harness compares the app with itself. This script compares it with PyTorch: the
+original checkpoint (and optionally a ControlNet) in diffusers, fp32 on the CPU, with
+the app's sampler written out in Python (its noise levels, DPM++ 2M, timesteps,
+guidance, noise source, and the text from the second-to-last layer of CLIP, as the
+app's export does). The same seed gives the same starting noise, so the two images are
+compared pixel by pixel; `--compare <app image>` prints the difference.
+
+- Run by hand with the import venv's Python; one to two minutes. Not part of the
+  harness, and no golden is kept: the result depends on fp16 against fp32.
+- SD 1.5, txt2img, 512 x 512, a prompt of one chunk. It needs the checkpoint the app's
+  model was imported from.
+- `scripts/golden/control/house_edges.png` is the control image used for the ControlNet
+  comparison.
+- Measured on 2026-12-04 (`dreamshaper_8`, seed 11, 20 steps, guidance 7.5): mean
+  difference 0.76 / 255 without ControlNet, 0.63 with the canny ControlNet
+  (docs/10_pipeline/controlnet.md).
+- When the two differ a lot, compare the `lat[...] mean=` of each step in its output
+  with the app's log: the step where they part says where to look. A reference that
+  takes the text from the last layer of CLIP, for instance, differs from the first step
+  (mean difference about 20 / 255).
+
