@@ -246,6 +246,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/PromptBlocks.cpp
         src/prompt/PromptChunks.cpp
         src/sd/OnnxTextLength.cpp
+        src/sd/OnnxControlInputs.cpp
         src/prompt/PromptTokenCount.cpp
         src/llm/EnhancementApply.cpp
         src/llm/LlmAnswer.cpp
@@ -259,6 +260,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/config/AppConfig.cpp
         src/presets/PresetManager.cpp
         src/sd/SdModelConfig.cpp
+        src/sd/ControlNetInfo.cpp
         src/sd/OnnxParser.cpp
         src/sd/OnnxIndex.cpp
         src/sd/LoraParser.cpp

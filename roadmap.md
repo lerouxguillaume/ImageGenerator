@@ -41,9 +41,25 @@ image and gives corrections that are added inside the UNet. So:
 - Memory: one more network next to the UNet. SD 1.5 should fit in 12 GB; SDXL is to
   measure.
 
-To settle before building: which kind of control first, on which family, how it combines
-with img2img, inpainting, hires and LoRAs, and where the control image is chosen in the
-window.
+Built on 2026-12-04, from the headless flags only (docs/10_pipeline/controlnet.md): the
+inputs added to the SD 1.5 UNet at load, the ControlNet's session, its run at each step,
+`--controlnet DIR --control-image FILE --control-strength S`. With the canny ControlNet
+the image follows the control image, and one image matches the PyTorch reference (0.63
+on 255 on average). It runs with img2img, inpainting, hires and a LoRA; hires above
+about 640 px is slow with it on 12 GB (`backlog.md`).
+
+Left to build, in this order unless decided otherwise:
+
+1. The control image made in the app: edges from a photo (`cv::Canny`), so the user
+   gives a photo and not an edge image.
+2. The window: choosing the ControlNet and the image, the strength, a look at the
+   control image; the ControlNet in the generation data of the PNG (Info, Reuse).
+3. The import of a ControlNet from the window (`import_model.py` knows only full
+   checkpoints), and where ControlNets are stored (like `upscalers/`).
+4. Depth and pose, each with its detection model.
+
+To settle before the window: where the control image is chosen, and whether the edges
+are shown before generating.
 
 First: edges (canny) on SD 1.5, to prove the whole chain: export of the ControlNet
 (`control_v11p_sd15_canny`, one file of 722 MB, in `~/sd_models/controlnet_src/`), the

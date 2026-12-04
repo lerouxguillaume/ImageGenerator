@@ -93,6 +93,7 @@ Key facts:
 → docs/10_pipeline/gpu_fallback.md  
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
 → docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`)
+→ docs/10_pipeline/controlnet.md (ControlNet: the inputs added to the UNet at load, the ControlNet's session, the run at each step, the headless flags; SD 1.5, no window yet)
 → docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)
 
 ## Model system — `SdLoader.cpp`, `ModelManager`

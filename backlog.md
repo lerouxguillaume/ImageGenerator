@@ -9,6 +9,12 @@ Nothing at the moment.
 
 ## Medium Priority
 
+- Hires with ControlNet is slow above about 640 px on a 12 GB card (2026-12-04, SD 1.5):
+  2.8 s per step of the hires pass at 768 px in pixel mode, against 0.28 s without
+  ControlNet; 0.9 s in latent mode; 0.2 s at 640 px. The image is right. The card reads
+  full during the pass, so memory is the likely cause; two settings on the ControlNet's
+  session changed nothing. What was measured and what was not tried:
+  docs/10_pipeline/controlnet.md, "Open".
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
   (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,

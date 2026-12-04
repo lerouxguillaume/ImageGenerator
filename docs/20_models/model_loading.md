@@ -76,6 +76,9 @@ the weights are read from disk as before. No file of the model is changed and no
 re-import is needed. This is what lets a prompt of several chunks reach the UNet
 (docs/10_pipeline/pipeline_orchestration.md).
 
+- On SD 1.5 the same bytes then get the inputs for a ControlNet's corrections
+  (`sd::addControlInputs()`, docs/10_pipeline/controlnet.md). The log line is
+  `Loading unet (text length freed, ControlNet inputs added)...`.
 - The three places a UNet session is built go through it: the plain load, the LoRA load
   (the option is added to the LoRA path's own clone, which carries the overrides) and
   `cpu_unet`.

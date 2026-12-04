@@ -112,7 +112,7 @@ subject, past token 90, is in the image. Not seen: the steps below.
 
 1. A LoRA ticked and a prompt over 75 tokens, SD 1.5 then SDXL.
    Expected: the LoRA shows in the image; the log has `Loading unet (text length
-   freed)`. (With a short prompt the SD 1.5 LoRA golden matches exactly; a LoRA with a
+   freed, ControlNet inputs added)` on SD 1.5 and `(text length freed)` on SDXL. (With a short prompt the SD 1.5 LoRA golden matches exactly; a LoRA with a
    long prompt, and any SDXL LoRA, have not been run since the change.)
 2. In the window, type past 75 tokens, then past 225.
    Expected: the card goes from `N / 75 tokens` to `N tokens, 2 chunks`, then to red
@@ -158,3 +158,26 @@ on Windows, and the export scripts split the same day on an SDXL import.
    Expected: about the usual time, the model generates. (The split of the export
    scripts was proven byte-identical on an SD 1.5 import only; an SDXL import cannot
    run on the Linux box.)
+
+## ControlNet, headless (2026-12-04)
+
+Built and checked on Linux CUDA with SD 1.5 and the canny ControlNet
+(docs/10_pipeline/controlnet.md). There is nothing in the window yet. Not seen: Windows.
+A ControlNet folder has to be copied to the Windows machine first (from the Linux box:
+`~/sd_models/controlnet/control_v11p_sd15_canny/`, 690 MB), with an edge image (white
+lines on black).
+
+1. Windows, every SD 1.5 model on the share: generate without ControlNet.
+   Expected: as before; the log has `Loading unet (text length freed, ControlNet inputs
+   added)` and `UNet ControlNet  : 12 + 1 inputs`. A model whose log says `no inputs`
+   still generates: to note, with its name.
+2. Windows, headless: `--headless-generate --model <SD 1.5 model> --prompt "a house in a
+   meadow" --controlnet <folder> --control-image <edges.png> --out <file>`.
+   Expected: the image follows the lines of the edge image. With `--control-strength 0`
+   the image is the one made without the three flags.
+3. The same with `--hires`, with `--init <image> --strength 0.7`, and with a LoRA.
+   Expected: generates, still following the lines. Hires may be slow (backlog.md).
+4. The same with an SDXL model.
+   Expected: refused at once with `ControlNet is not available for SDXL models yet.`
+5. A DirectML build, if one is still made: item 2.
+   Expected: generates. (Never run: the ControlNet's session uses the UNet's options.)

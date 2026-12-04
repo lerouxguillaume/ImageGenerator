@@ -4,6 +4,7 @@
 #include "SdOnnxPatcher.hpp"
 #include "LoraInjector.hpp"
 #include "OnnxTextLength.hpp"
+#include "OnnxControlInputs.hpp"
 #include "../prompt/PromptChunks.hpp"
 #include <iterator>
 #include <optional>
@@ -272,24 +273,42 @@ namespace sd {
             return s;
         };
 
-        // ── UNet session: text length freed ───────────────────────────────────────
-        // The exports declare the UNet's text input as 77 tokens long; nothing in
-        // the graph needs that (OnnxTextLength.hpp). The graph file (a few MB,
-        // the weights are external) is read, the length freed in memory, and the
-        // session built from those bytes with the weights still read from the
-        // model folder. Whatever goes wrong, the file is loaded as it is and the
-        // model keeps prompts of one chunk. `optsAreOwn`: `opts` is the caller's
-        // private clone (the LoRA path: it carries the overrides, which must
-        // reach the session), so the entry is added to it; shared options are
-        // cloned first.
+        // ── UNet session: the graph edited in memory ──────────────────────────────
+        // Two things the exports do not have are given to the graph when it is
+        // loaded. The graph file (a few MB, the weights are external) is read,
+        // edited, and the session built from those bytes with the weights still
+        // read from the model folder.
+        //  - The text input is declared 77 tokens long; nothing in the graph
+        //    needs that (OnnxTextLength.hpp). Freed, a prompt of several chunks
+        //    reaches the UNet.
+        //  - The inputs for a ControlNet's corrections (OnnxControlInputs.hpp),
+        //    each with a default of zero: the same session serves runs with and
+        //    without a ControlNet. SD 1.5 only for now (no SDXL ControlNet is
+        //    exported, and SDXL memory is to measure first: roadmap.md).
+        // Whatever goes wrong, the file is loaded as it is: the model then keeps
+        // prompts of one chunk and runs without ControlNet. `optsAreOwn`: `opts`
+        // is the caller's private clone (the LoRA path: it carries the
+        // overrides, which must reach the session), so the entry is added to
+        // it; shared options are cloned first.
         auto loadUnetSession = [&](const char* label, const OnnxModelBundle& bundle,
                                    Ort::SessionOptions& opts, bool optsAreOwn = false) -> Ort::Session {
             try {
                 std::ifstream f(bundle.onnxPath, std::ios::binary);
-                const std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
-                                              std::istreambuf_iterator<char>());
-                if (const auto freed = freeTextLength(bytes)) {
-                    Logger::info("Loading " + std::string(label) + " (text length freed)...");
+                std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
+                                        std::istreambuf_iterator<char>());
+                std::string edits;
+                if (auto freed = freeTextLength(bytes)) {
+                    bytes = std::move(*freed);
+                    edits = "text length freed";
+                }
+                if (cfg.type == ModelType::SD15) {
+                    if (auto controlled = addControlInputs(bytes)) {
+                        bytes = std::move(*controlled);
+                        edits += std::string(edits.empty() ? "" : ", ") + "ControlNet inputs added";
+                    }
+                }
+                if (!edits.empty()) {
+                    Logger::info("Loading " + std::string(label) + " (" + edits + ")...");
                     auto ts = Clock::now();
                     std::optional<Ort::SessionOptions> clone;
                     if (!optsAreOwn) clone.emplace(opts.Clone());
@@ -297,12 +316,12 @@ namespace sd {
                     const auto folder = bundle.onnxPath.parent_path().u8string();
                     own.AddConfigEntry("session.model_external_initializers_file_folder_path",
                                        std::string(folder.begin(), folder.end()).c_str());
-                    Ort::Session s(ctx.env, freed->data(), freed->size(), own);
+                    Ort::Session s(ctx.env, bytes.data(), bytes.size(), own);
                     Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
                     return s;
                 }
             } catch (const std::exception& e) {
-                Logger::info(std::string("  ") + label + ": not loaded with a free text length ("
+                Logger::info(std::string("  ") + label + ": not loaded with the edited graph ("
                              + e.what() + "), loading the file as it is");
             }
             return loadSession(label, bundle.onnxPath, opts);
@@ -530,6 +549,32 @@ namespace sd {
         Logger::info("UNet text length : " + std::string(ctx.unetTextLengthFree
             ? "free (prompts of up to " + std::to_string(prompt_chunks::kMaxChunks) + " chunks)"
             : "77 (one chunk)"));
+        // ControlNet inputs of the UNet: they have a default, so ONNX Runtime
+        // lists them with the initializers that can be overridden, not the inputs.
+        {
+            const auto controlInputs = [](Ort::Session& unet, Ort::AllocatorWithDefaultOptions& alloc) {
+                int down = 0;
+                bool mid = false;
+                const std::string prefix = controlDownInputName(0).substr(0, controlDownInputName(0).size() - 1);
+                const size_t n = unet.GetOverridableInitializerCount();
+                for (size_t i = 0; i < n; ++i) {
+                    const std::string name = unet.GetOverridableInitializerNameAllocated(i, alloc).get();
+                    if (name == kControlMidInputName) mid = true;
+                    else if (name.compare(0, prefix.size(), prefix) == 0) ++down;
+                }
+                return mid ? down : 0;
+            };
+            ctx.unetControlResiduals = controlInputs(ctx.unet, ctx.allocator);
+#ifndef USE_CUDA
+            // The CPU fallback session runs the same inputs: both must take them.
+            if (ctx.cpuFallbackAvailable
+                && controlInputs(ctx.cpu_unet, ctx.allocator) != ctx.unetControlResiduals)
+                ctx.unetControlResiduals = 0;
+#endif
+        }
+        Logger::info("UNet ControlNet  : " + (ctx.unetControlResiduals > 0
+            ? std::to_string(ctx.unetControlResiduals) + " + 1 inputs"
+            : std::string("no inputs")));
         Logger::info("UNet input dtype : " + std::string(ctx.unetExpectsFp32 ? "float32" : "float16"));
         Logger::info("VAE  input dtype : " + std::string(ctx.vaeExpectsFp32  ? "float32" : "float16"));
         Logger::info("VAE encoder      : " + std::string(ctx.vaeEncoderAvailable

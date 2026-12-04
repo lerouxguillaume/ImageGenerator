@@ -155,6 +155,11 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     }
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
+    // ControlNet: an exported ControlNet folder and its control image (for
+    // canny, the edges: white on black).
+    if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
+    if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
+    if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
     if (hasFlag(argc, argv, "--hires"))                    p.hires.enabled  = true;
     if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--hires-strength")) p.hires.strength = std::strtof(v, nullptr);

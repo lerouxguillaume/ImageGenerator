@@ -15,7 +15,7 @@ Output:
     models/controlnet/<name>/controlnet.json
 
 Not called by the application yet: the import of a ControlNet from the window is not
-built.
+built. The application runs the output (docs/10_pipeline/controlnet.md).
 """
 from __future__ import annotations
 

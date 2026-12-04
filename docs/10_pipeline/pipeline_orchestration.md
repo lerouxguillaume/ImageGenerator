@@ -12,6 +12,7 @@ Main entry:
 | `SdHires.{hpp,cpp}` | `planHires()` (once per run: whether hires runs, its size and schedule) and `runHiresPass()` (once per image) |
 | `SdRun.hpp` | `RunHooks` (progress counters, stage, cancel token: one value handed to every pass) and `DenoiseSchedule` (sigmas, steps, start step) |
 | `SdUNet.{hpp,cpp}` | One UNet step with guidance |
+| `SdControlNet.{hpp,cpp}` | ControlNet: the second network of a step (docs/10_pipeline/controlnet.md) |
 
 ---
 

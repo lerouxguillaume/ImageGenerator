@@ -1,6 +1,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
+#include "SdControlNet.hpp"
 #include "SdDenoise.hpp"
 #include "SdHires.hpp"
 #include "SdRun.hpp"
@@ -55,6 +56,7 @@ using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
 struct SourceImages {
     cv::Mat init;   // img2img source (BGR); empty = txt2img
     cv::Mat mask;   // inpainting mask (grey, white = regenerate); empty = none
+    cv::Mat control;   // ControlNet's control image (BGR); empty = no ControlNet
 };
 
 SourceImages readSourceImages(const GenerationParams& params) {
@@ -86,6 +88,7 @@ SourceImages readSourceImages(const GenerationParams& params) {
         maskImg = cv::Mat(params.maskH, params.maskW, CV_8UC1,
                           const_cast<std::uint8_t*>(params.maskGrey.data())).clone();
     }
+    if (params.control.enabled()) src.control = readControlImage(params.control.imagePath);
     return src;
 }
 
@@ -519,6 +522,7 @@ void runPipeline(const std::string& prompt,
     }
 
     ModelConfig cfg = loadModelConfig(modelDir);
+    if (params.control.enabled()) checkControl(params.control, cfg.type);
     applyRequestedSize(cfg, params);
     // Clamp: presets / headless flags can carry 0 or negative values that the UI
     // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
@@ -543,7 +547,15 @@ void runPipeline(const std::string& prompt,
                                 ? params.negativeGuidanceScale
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
-    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}};
+    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}};
+    // ControlNet: its session is loaded next to the model's, or the one of an
+    // earlier run released when this run has none.
+    if (params.control.enabled()) {
+        cond.control = prepareControl(params.control, sources.control, ctx);
+        setControlImage(basePass, cond);
+    } else {
+        releaseControl(ctx);
+    }
 
     if (params.guidanceScale > 12.0f && params.cfgRescale == 0.0f)
         Logger::info("[WARN] guidance_scale=" + std::to_string(params.guidanceScale)

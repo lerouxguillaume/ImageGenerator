@@ -1,0 +1,147 @@
+# ControlNet
+
+The composition of an image follows a control image: edges, a depth map, a pose. A
+ControlNet is a second network run next to the UNet at each step; it reads the control
+image and gives corrections that are added inside the UNet.
+
+State on 2026-12-04: it runs from the headless flags, on SD 1.5, with the canny
+ControlNet (`control_v11p_sd15_canny`). Not built: the window, the import of a
+ControlNet from the window, making the control image in the app (edges from a photo),
+SDXL, the ControlNet in the generation data of the PNG. The plan is in `roadmap.md`.
+
+---
+
+# Files
+
+| File (`src/sd/`) | What it holds |
+|---|---|
+| `OnnxControlInputs.{hpp,cpp}` | `addControlInputs()`: the inputs added to the UNet's graph at load. Headless, in `domain_tests` |
+| `ControlNetInfo.{hpp,cpp}` | `loadControlNetInfo()`: reads `controlnet.json`. Headless, in `domain_tests` |
+| `SdControlNet.{hpp,cpp}` | Loading the ControlNet's session, the control image of a pass, the run at each step |
+| `OrtFeed.hpp` | The named input list of one ONNX Runtime call; takes the ControlNet's output tensors as UNet inputs |
+| `ProtoWire.hpp` | The protobuf reading and writing shared by the two graph edits |
+
+A ControlNet is a folder made by `scripts/export_controlnet.py`
+(docs/50_export/export_overview.md): `controlnet.onnx` (+ `.data`) and `controlnet.json`
+(`kind: controlnet`, `type`, `down_block_residuals`).
+
+---
+
+# The UNet takes the corrections without a re-import
+
+An exported UNet has no input for the corrections. `loadUnetSession` (`SdLoader.cpp`)
+adds them to the graph bytes when the UNet is loaded, after the text length is freed
+(docs/20_models/model_loading.md):
+
+- 12 inputs `down_block_residual_0 .. 11` (one per skip connection, in the order of
+  diffusers) and `mid_block_residual`. Each goes through a new `Add` node onto the
+  tensor the up blocks read.
+- The places are found from the structure, not from tensor names (they vary between
+  exports): a skip connection is the second input of a node
+  `/unet/up_blocks.<b>/Concat[_<k>]`; the middle block's output is the first input of
+  the first of them. The last skip connection is also what the middle block reads: only
+  the copy the up block reads is corrected, as in diffusers.
+- Each input has a default of zero (an initializer of the same name, shape `[1,1,1,1]`).
+  A run that does not feed them gets the same UNet: the goldens match exactly with the
+  inputs added. So one session serves runs with and without a ControlNet, and turning
+  ControlNet on does not reload the UNet.
+- ONNX Runtime lists an input that has a default with the initializers that can be
+  overridden, not with the inputs. The loader counts them there and sets
+  `ctx.unetControlResiduals` (0 = the model takes no ControlNet). The log has
+  `UNet ControlNet  : 12 + 1 inputs` or `no inputs`.
+- SD 1.5 only: the edit is not applied to an SDXL UNet for now.
+- An export that did not keep the block names (the old static SDXL exports) is loaded as
+  it is and runs without ControlNet.
+
+The C++ edit gives, on a real SD 1.5 UNet, the same graph as the Python trial whose
+wiring was checked against PyTorch (roadmap.md): same nodes in the same order, same
+inputs, same defaults.
+
+---
+
+# A run with a ControlNet
+
+`GenerationParams::control` (`ControlConfig`): the ControlNet's folder, the control
+image, a strength (0 to 2, 1 = as trained). An empty folder = off.
+
+1. `readSourceImages()` reads the control image before anything expensive.
+   `checkControl()` reads `controlnet.json` and refuses an SDXL model or a ControlNet of
+   the other family before the model is loaded.
+2. `prepareControl()` loads the ControlNet's session into `ctx.controlnet`, with the
+   UNet's session options (same device). It is kept for the next run when the folder is
+   the same; a run without ControlNet releases it (`releaseControl()`), so its memory is
+   held only by runs that use it. It is refused, with a message that names the cause,
+   when the model is SDXL, when the ControlNet is for another family, or when the graph
+   is not the one the export script writes.
+3. `setControlImage()` gives each pass the control image at its own size: stretched to
+   the pass's pixels, RGB in [0, 1]. The hires pass gets it at the hires size, so pass 2
+   keeps to it.
+4. At each UNet call (`runUNetSingle`), `runControlNet()` runs first on the same latent,
+   timestep and text, with the control image and the strength; its 13 outputs go to the
+   UNet as they are (`OrtFeed::add(name, Ort::Value&&)`; converted when the two models
+   do not have the same float type). It runs for the negative prompt and for the prompt,
+   as diffusers does by default.
+
+The control image is used as given: for canny it is the edge image itself (white lines
+on black). img2img, inpainting, hires and LoRAs go through the same loop.
+
+`ctx.run_opts` is used for the ControlNet's run, so a cancel stops it like a UNet step.
+
+---
+
+# Headless
+
+```bash
+./build-cuda/image_generator --headless-generate --model <model dir> --prompt "..." \
+    --controlnet <controlnet dir> --control-image edges.png [--control-strength 1.0]
+```
+
+---
+
+# What was checked (2026-12-04, Linux CUDA, SD 1.5)
+
+- The goldens, the hires reproducibility and the cancel check match exactly with the
+  inputs added to the UNet and not fed.
+- Strength 0 gives the same file as a run without ControlNet.
+- At strength 1 the image follows the control image (a drawn house: walls, roof, door,
+  windows at the drawn places).
+- A cancel during a run with ControlNet stops it; the next image in the same process is
+  normal.
+- It runs with hires (both modes), with a LoRA, img2img, inpainting and a batch of two.
+- One image against PyTorch (`dreamshaper_8`, the drawn house, 20 steps, guidance 7.5,
+  strength 1). The reference is the original checkpoint and ControlNet in diffusers,
+  fp32 on the CPU, with the app's sampler and noise source written out in Python and the
+  text taken from the second-to-last layer of CLIP, as the app's export does. The app's
+  image (fp16, GPU) differs from it by 0.63 on 255 on average, 99.8 % of the pixels
+  within 8. The same comparison without ControlNet gives 0.76 and 99.3 %: the app with
+  a ControlNet is as close to PyTorch as the app without one.
+
+# Open: hires with ControlNet is slow above about 640 px on 12 GB
+
+Measured on 2026-12-04 (SD 1.5, 12 GB card, per step of the hires pass):
+
+| Hires pass | Without ControlNet | With ControlNet |
+|---|---|---|
+| 640 px (scale 1.25), latent mode | not measured | 0.20 s |
+| 768 px (scale 1.5), latent mode | not measured | 0.90 s |
+| 768 px (scale 1.5), pixel mode | 0.28 s | 2.8 s |
+
+The image is right; only the time is wrong. The card reads full (11.9 GB) during the
+hires pass with and without ControlNet, so the likely cause is memory: the UNet, the
+ControlNet and the VAE each keep what they took for the base size and take more for the
+hires size. Giving the ControlNet's session its own CUDA options (memory taken as asked
+for instead of rounded up, no maximum cuDNN workspace) changed nothing, and was taken
+out again. Not tried: the same options on the UNet's session, releasing memory between
+the two passes, which of the two networks is the slow one. In `backlog.md`.
+
+Not checked: Windows, the DirectML and CPU builds, the CPU fallback of the UNet with
+corrections, a ControlNet other than canny, SDXL.
+
+---
+
+# Rules
+
+- Do NOT look for the connection points by tensor name: use the `Concat` structure.
+- Do NOT load a second UNet session for ControlNet: the inputs have a default of zero.
+- Do NOT keep the ControlNet's image or strength in `GenerationContext`: they are the
+  run's (`Conditioning::control`) and the pass's (`PassGeometry::control_image`).

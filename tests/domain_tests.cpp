@@ -23,6 +23,8 @@
 #include "upscale/UpscalePlan.hpp"
 #include "sd/ClipTokenizer.hpp"
 #include "sd/OnnxTextLength.hpp"
+#include "sd/OnnxControlInputs.hpp"
+#include "sd/ControlNetInfo.hpp"
 #include "sd/SdLoraMatch.hpp"
 #include "sd/SdModelConfig.hpp"
 #include "sd/SdOnnxPatcher.hpp"
@@ -2607,6 +2609,50 @@ static void testPresets(const fs::path& tmp) {
 }
 
 // ── model.json ────────────────────────────────────────────────────────────────
+// controlnet.json of an exported ControlNet (ControlNetInfo.hpp).
+static void testControlNetInfo(const fs::path& tmp) {
+    const fs::path dir = tmp / "controlnet_info";
+    const auto load  = [&] { return sd::loadControlNetInfo(dir.string()); };
+    const auto fails = [&](const char* expected) {
+        std::string msg;
+        try { load(); } catch (const std::exception& e) { msg = e.what(); }
+        return msg.find(expected) != std::string::npos;
+    };
+    CHECK(fails("folder not found"));
+    fs::create_directories(dir);
+    CHECK(fails("no controlnet.json"));
+    const auto write = [&](const std::string& body) { std::ofstream(dir / "controlnet.json") << body; };
+
+    // As scripts/export_controlnet.py writes it.
+    write(R"({"kind": "controlnet", "type": "sd15",
+              "components": {"controlnet": {"onnx": "controlnet.onnx"}},
+              "down_block_residuals": 12})");
+    {
+        const sd::ControlNetInfo info = load();
+        CHECK(info.type == ModelType::SD15 && info.onnxFile == "controlnet.onnx" && info.downResiduals == 12);
+    }
+    write(R"({"kind": "controlnet", "type": "sdxl",
+              "components": {"controlnet": {"onnx": "cn.onnx"}}, "down_block_residuals": 9})");
+    CHECK(load().type == ModelType::SDXL && load().downResiduals == 9);
+
+    // Refused, with the file named.
+    write("{ not json");
+    CHECK(fails("controlnet.json"));
+    write(R"({"type": "sd15", "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 12})");
+    CHECK(fails("kind"));                       // a model.json renamed, say
+    write(R"({"kind": "controlnet", "type": "sd3",
+              "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 12})");
+    CHECK(fails("unsupported type"));
+    write(R"({"kind": "controlnet", "type": "sd15", "down_block_residuals": 12})");
+    CHECK(fails("cannot be used"));             // no components
+    write(R"({"kind": "controlnet", "type": "sd15",
+              "components": {"controlnet": {"onnx": "../other/controlnet.onnx"}}, "down_block_residuals": 12})");
+    CHECK(fails("not a file name"));
+    write(R"({"kind": "controlnet", "type": "sd15",
+              "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 0})");
+    CHECK(fails("out of range"));
+}
+
 static void testModelConfig(const fs::path& tmp) {
     const fs::path dir = tmp / "model_cfg";
     fs::create_directories(dir);
@@ -2761,6 +2807,107 @@ static void testOnnxTextLength() {
     auto cut = model({{0, "batch"}, {77, nullptr}, {768, nullptr}}, true);
     cut.resize(cut.size() - 7);
     CHECK(!sd::freeTextLength(cut));
+}
+
+// The inputs for a ControlNet's corrections are added to the UNet's graph bytes
+// (OnnxControlInputs.hpp).
+static void testOnnxControlInputs() {
+    CHECK(sd::controlDownInputName(11) == "down_block_residual_11");
+
+    const auto node = [](const std::string& op, const std::string& name,
+                         const std::vector<std::string>& in, const std::string& out) {
+        std::string n;
+        for (const auto& i : in) pbBytes(n, 1, i);
+        pbBytes(n, 2, out);
+        pbBytes(n, 3, name);
+        pbBytes(n, 4, op);
+        return n;
+    };
+    const auto input = [](const std::string& name, int elem, const std::vector<std::string>& dims) {
+        std::string shape;
+        for (const auto& d : dims) { std::string dim; pbBytes(dim, 2, d); pbBytes(shape, 1, dim); }
+        std::string tensor; pbInt(tensor, 1, static_cast<uint64_t>(elem)); pbBytes(tensor, 2, shape);
+        std::string type;   pbBytes(type, 1, tensor);
+        std::string vi;     pbBytes(vi, 1, name); pbBytes(vi, 2, type);
+        return vi;
+    };
+    const auto zero = [](const std::string& name, int elem) {
+        std::string t;
+        for (int i = 0; i < 4; ++i) pbInt(t, 1, 1);
+        pbInt(t, 2, static_cast<uint64_t>(elem));
+        pbBytes(t, 8, name);
+        pbBytes(t, 9, std::string(elem == 10 ? 2 : 4, '\0'));
+        return t;
+    };
+    const auto controlInput = [&](const std::string& name, int elem) {
+        return input(name, elem, {name + "_batch", name + "_channels", name + "_height", name + "_width"});
+    };
+    const auto wrap = [](const std::string& graph) {
+        std::string m;
+        pbInt(m, 1, 8);
+        pbBytes(m, 7, graph);
+        std::string opset; pbInt(opset, 2, 18);
+        pbBytes(m, 8, opset);
+        return std::vector<char>(m.begin(), m.end());
+    };
+
+    // A UNet reduced to its shape: two skip connections (s0, s1), a middle
+    // block (m), two Concat nodes of the up blocks. s1 also feeds the middle
+    // block: only the copy the up block reads is corrected.
+    struct Options { int elem = 10; bool control = false; bool valueInfo = true;
+                     bool threeInputs = false; bool otherNames = false; bool already = false; };
+    const auto model = [&](const Options& o) {
+        const std::string up = o.otherNames ? "/model/up." : "/unet/up_blocks.";
+        std::string g;
+        pbBytes(g, 1, node("Conv", "/unet/conv_in/Conv", {"latent", "w"}, "s0"));
+        pbBytes(g, 1, node("Conv", "/unet/down_blocks.0/Conv", {"s0", "w"}, "s1"));
+        pbBytes(g, 1, node("Mul", "/unet/mid_block/Mul", {"s1", "s1"}, "m"));
+        if (o.control) {
+            pbBytes(g, 1, node("Add", "/controlnet/down_block_residual_1/Add", {"s1", "down_block_residual_1"}, "s1/controlled"));
+            pbBytes(g, 1, node("Add", "/controlnet/mid_block_residual/Add", {"m", "mid_block_residual"}, "m/controlled"));
+        }
+        std::vector<std::string> first = {o.control ? "m/controlled" : "m", o.control ? "s1/controlled" : "s1"};
+        if (o.threeInputs) first.push_back("s0");
+        pbBytes(g, 1, node("Concat", up + "0/Concat", first, "u0"));
+        // Not a skip connection: a Concat inside a layer of the block.
+        pbBytes(g, 1, node("Concat", "/unet/up_blocks.0/attentions.0/Concat", {"u0", "u0"}, "a0"));
+        if (o.control)
+            pbBytes(g, 1, node("Add", "/controlnet/down_block_residual_0/Add", {"s0", "down_block_residual_0"}, "s0/controlled"));
+        pbBytes(g, 1, node("Concat", up + "0/Concat_1", {"a0", o.control ? "s0/controlled" : "s0"}, "latent_out"));
+        pbBytes(g, 2, "main_graph");
+        pbBytes(g, 5, pbTensor("w", {4, 4, 3, 3}, o.elem, true));
+        pbBytes(g, 11, input("latent", o.elem, {"batch", "c", "height", "width"}));
+        if (o.already) pbBytes(g, 11, controlInput("mid_block_residual", o.elem));
+        pbBytes(g, 12, input("latent_out", o.elem, {"batch", "c", "height", "width"}));
+        if (o.valueInfo) pbBytes(g, 13, input("s0", o.elem, {"batch", "c", "height", "width"}));
+        if (o.control)
+            for (const std::string name : {"down_block_residual_0", "down_block_residual_1", "mid_block_residual"}) {
+                pbBytes(g, 11, controlInput(name, o.elem));
+                pbBytes(g, 5, zero(name, o.elem));
+            }
+        return wrap(g);
+    };
+
+    // fp16 and fp32: the inputs take the type of the latent; the recorded
+    // shapes are left out; the rest is byte for byte the same.
+    for (int elem : {10, 1}) {
+        const auto edited = sd::addControlInputs(model({.elem = elem}));
+        CHECK(edited.has_value());
+        if (edited)
+            CHECK(*edited == model({.elem = elem, .control = true, .valueInfo = false}));
+    }
+
+    // Nothing to do, or not the structure this knows.
+    CHECK(!sd::addControlInputs(model({.already = true})));
+    CHECK(!sd::addControlInputs(model({.otherNames = true})));
+    CHECK(!sd::addControlInputs(model({.threeInputs = true})));
+    CHECK(!sd::addControlInputs(model({.elem = 7})));                  // int64 latent
+    CHECK(!sd::addControlInputs({}));
+    const std::string junk = "this is not a protobuf message at all \xff\xff\xff\xff\xff";
+    CHECK(!sd::addControlInputs(std::vector<char>(junk.begin(), junk.end())));
+    auto cut = model({});
+    cut.resize(cut.size() - 7);
+    CHECK(!sd::addControlInputs(cut));
 }
 
 static void testOnnxParser(const fs::path& tmp) {
@@ -3160,7 +3307,9 @@ int main(int argc, char** argv) {
         testGpuMemory();
         testPresets(tmp);
         testOnnxTextLength();
+        testOnnxControlInputs();
         testModelConfig(tmp);
+        testControlNetInfo(tmp);
         testOnnxParser(tmp);
         testLoraMath();
         testLoraMatching();

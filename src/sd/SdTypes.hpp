@@ -36,6 +36,8 @@ struct Latent {
     bool empty() const { return data.empty(); }
 };
 
+struct ControlSource;   // SdControlNet.hpp
+
 // ── What one run conditions the UNet with ─────────────────────────────────────
 // Built once per runPipeline() call, the same for every image and every pass
 // of the run. The SDXL-only fields stay empty on SD 1.5.
@@ -47,6 +49,9 @@ struct Conditioning {
     float guidance_scale     = 8.0f;
     float neg_guidance_scale = 8.0f; // independent negative-prompt CFG scale
     float cfg_rescale        = 0.0f; // 0 = off; 0.7 typical for rescaling
+
+    // The ControlNet's image and strength; null = the run has no ControlNet.
+    std::shared_ptr<const ControlSource> control;
 };
 
 // ── One denoising pass ────────────────────────────────────────────────────────
@@ -57,6 +62,9 @@ struct PassGeometry {
     int                latentW = 0;   // latent grid width  (image_w / 8)
     int                latentH = 0;   // latent grid height (image_h / 8)
     std::vector<float> time_ids;      // SDXL time conditioning (6); empty on SD 1.5
+    // ControlNet: the control image at this pass's size, [1, 3, latentH*8,
+    // latentW*8] RGB in [0, 1] (setControlImage). Empty = no ControlNet.
+    std::vector<float> control_image;
 
     int latentSize() const { return 4 * latentW * latentH; }
 };
@@ -79,6 +87,16 @@ inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cro
 // (a GPU failure that stays true for this model).
 // SDXL-only fields (te2_*) are left at default for SD 1.5 and simply unused.
 
+// A loaded ControlNet (SdControlNet.hpp). It is its own model, kept with the
+// loaded model it runs next to: one at a time, released with it.
+struct ControlNet {
+    Ort::Session session{nullptr};
+    std::string  dir;                      // the folder it was loaded from
+    bool         expectsFp32   = false;    // dtype of its inputs, queried at load
+    int          downResiduals = 0;        // its outputs: this many, then the middle block's
+    std::vector<std::string> outputNames;
+};
+
 struct GenerationContext {
     Ort::Env              env;
     Ort::SessionOptions   session_opts;      // primary EP (GPU for UNet)
@@ -100,6 +118,10 @@ struct GenerationContext {
     // OnnxTextLength.hpp): a long prompt is encoded as several chunks. False:
     // one chunk, the prompt is cut at 75 tokens. Queried at load time.
     bool unetTextLengthFree   = false;
+    // The UNet takes a ControlNet's corrections: this many for skip connections
+    // plus one for the middle block (inputs added at load, OnnxControlInputs.hpp).
+    // 0: it does not (SDXL for now, or an export the inputs could not be added to).
+    int  unetControlResiduals = 0;
     bool vaeExpectsFp32       = false;  // queried at load time
     bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
     bool vaeEncoderExpectsFp32 = false;
@@ -121,6 +143,10 @@ struct GenerationContext {
     std::string vae_enc_in, vae_enc_out;     // VAE encoder I/O names
 
     Ort::RunOptions run_opts;                   // shared across UNet steps; can be terminated
+
+    // The ControlNet of the last run that used one; null when none is loaded.
+    // Declared last: released before the sessions above.
+    std::unique_ptr<ControlNet> controlnet;
 
     GenerationContext()
         : env(ORT_LOGGING_LEVEL_WARNING, "LocalAI")

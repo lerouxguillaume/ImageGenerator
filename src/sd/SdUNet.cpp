@@ -2,64 +2,37 @@
 #include "SdUtils.hpp"
 #include "SdScheduler.hpp"
 #include "../managers/Logger.hpp"
-#include <deque>
+#include "OnnxControlInputs.hpp"
+#include "OrtFeed.hpp"
+#include "SdControlNet.hpp"
 #include <string>
 
 namespace sd {
-
-namespace {
-
-// The inputs of one UNet call, by name, in the dtype the UNet takes (float32
-// values are converted to float16 here when it wants float16). Built once per
-// call and run on whichever session takes it: the GPU one, then the CPU copy
-// if the GPU fails. An input added here needs nothing else to reach both.
-// The data given to add() is not copied when the UNet is float32: it must
-// outlive the feed.
-class UNetFeed {
-public:
-    UNetFeed(const Ort::MemoryInfo& memory, bool fp32) : memory_(memory), fp32_(fp32) {}
-
-    void add(const std::string& name, const std::vector<float>& data, const std::vector<int64_t>& shape) {
-        names_.push_back(name.c_str());
-        if (fp32_) {
-            // ONNX Runtime takes a non-const pointer and does not write to an input.
-            values_.push_back(Ort::Value::CreateTensor<float>(
-                memory_, const_cast<float*>(data.data()), data.size(), shape.data(), shape.size()));
-        } else {
-            auto& half = fp16_.emplace_back(toFp16(data));
-            values_.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
-                memory_, half.data(), half.size(), shape.data(), shape.size()));
-        }
-    }
-
-    std::vector<Ort::Value> run(Ort::Session& session, const Ort::RunOptions& options,
-                                const std::string& outputName) {
-        const char* out = outputName.c_str();
-        return session.Run(options, names_.data(), values_.data(), values_.size(), &out, 1);
-    }
-
-private:
-    const Ort::MemoryInfo&                  memory_;
-    bool                                    fp32_;
-    std::vector<const char*>                names_;   // point into the context's strings
-    std::vector<Ort::Value>                 values_;
-    std::deque<std::vector<Ort::Float16_t>> fp16_;    // deque: a buffer never moves once a tensor points to it
-};
-
-} // namespace
 
 std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                  int t,
                                  const std::vector<float>& embed,
                                  const std::vector<int64_t>& embed_shape,
                                  const std::vector<float>& pooled_embed,
+                                 const Conditioning& cond,
                                  const PassGeometry& pass,
                                  GenerationContext& ctx) {
     const int latent_size = pass.latentSize();
 
+    // ControlNet: its corrections for this very call (same latent, timestep and
+    // text), one UNet input each. Without one the inputs keep their default, zero.
+    std::vector<std::string> controlNames;
+    std::vector<Ort::Value>  corrections;
+    if (!pass.control_image.empty()) {
+        corrections = runControlNet(x_t, t, embed, embed_shape, cond, pass, ctx);
+        for (int i = 0; i + 1 < static_cast<int>(corrections.size()); ++i)
+            controlNames.push_back(controlDownInputName(i));
+        controlNames.emplace_back(kControlMidInputName);
+    }
+
     // The inputs, built once: the GPU run and the CPU fallback take the same.
     const std::vector<float> timestep = {static_cast<float>(t)};
-    UNetFeed feed(ctx.memory_info, ctx.unetExpectsFp32);
+    OrtFeed feed(ctx.memory_info, ctx.unetExpectsFp32);
     feed.add(ctx.unet_in0, x_t,      {1, 4, pass.latentH, pass.latentW});
     feed.add(ctx.unet_in1, timestep, {1});
     feed.add(ctx.unet_in2, embed,    {1, embed_shape[1], embed_shape[2]});
@@ -67,6 +40,8 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
         feed.add(ctx.unet_in3, pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});   // text_embeds (1, 1280)
         feed.add(ctx.unet_in4, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});  // time_ids    (1, 6)
     }
+    for (size_t i = 0; i < corrections.size(); ++i)
+        feed.add(controlNames[i], std::move(corrections[i]));
 
     auto decodeOutput = [&](std::vector<Ort::Value>& output) {
         auto& out_tensor = output.front();
@@ -128,10 +103,10 @@ std::vector<float> runUNetCFG(const std::vector<float>& x_t,
     int t = sigmaToTimestep(sigma, alphas_cumprod);
     Logger::info("  UNet t=" + std::to_string(t) + "  (uncond)");
     auto tUncond = Clock::now();
-    auto u_eps   = runUNetSingle(x_t, t, cond.uncond_embed, cond.embed_shape, cond.uncond_embeds_pool, pass, ctx);
+    auto u_eps   = runUNetSingle(x_t, t, cond.uncond_embed, cond.embed_shape, cond.uncond_embeds_pool, cond, pass, ctx);
     Logger::info("  uncond: " + fmtMs(tUncond) + "  (cond)");
     auto tCond   = Clock::now();
-    auto c_eps   = runUNetSingle(x_t, t, cond.text_embed,   cond.embed_shape, cond.text_embeds_pool,   pass, ctx);
+    auto c_eps   = runUNetSingle(x_t, t, cond.text_embed,   cond.embed_shape, cond.text_embeds_pool,   cond, pass, ctx);
     Logger::info("  cond:   " + fmtMs(tCond));
 
     // CFG blend — optionally use a separate scale for the negative direction.

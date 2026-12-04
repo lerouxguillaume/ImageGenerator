@@ -40,6 +40,16 @@ struct HiresConfig {
 // pipeline clamp + UI slider.
 inline constexpr float kSdxlMaxHiresScale = 1.5f;
 
+// ControlNet: the composition follows a control image (edges, depth, a pose).
+// SD 1.5 only for now. `modelDir` empty = off.
+struct ControlConfig {
+    std::string modelDir;          // an exported ControlNet (controlnet.json + controlnet.onnx)
+    std::string imagePath;         // the control image, already in the form that ControlNet reads
+    float       strength = 1.0f;   // how strongly it steers, [0, 2]; 1 = as trained
+
+    bool enabled() const { return !modelDir.empty(); }
+};
+
 // Parameters shared by all generation entry points.
 struct GenerationParams {
     int     numSteps             = 20;   // DPM++ 2M Karras denoising steps (more = better quality, slower)
@@ -62,6 +72,7 @@ struct GenerationParams {
     int         cropTop          = 0;    // SDXL time_ids: crop_y offset in pixels (0 = no crop)
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert
+    ControlConfig control;               // ControlNet; modelDir empty → inert
     // What the caller knows about the run (prompt as typed, model id and name).
     // When set, each saved PNG carries its generation data
     // (gallery/ImageMetadata.hpp); when not, the files carry none. Not an input

@@ -1,4 +1,5 @@
 #include "SdHires.hpp"
+#include "SdControlNet.hpp"
 #include "SdDenoise.hpp"
 #include "SdScheduler.hpp"
 #include "SdUtils.hpp"
@@ -198,7 +199,9 @@ Latent runHiresPass(Latent                    base,
     // size, no crop: the diffusers SDXL img2img default).
     // up.w / up.h are latent dims → ×8 = pixels. The decode
     // reads its size from the returned Latent.
-    PassGeometry hiresPass{up.w, up.h, {}};
+    PassGeometry hiresPass{up.w, up.h, {}, {}};
+    // ControlNet: the control image at the hires size, so pass 2 keeps to it.
+    setControlImage(hiresPass, cond);
     if (c.model_type == ModelType::SDXL)
         hiresPass.time_ids = sdxlTimeIds(up.w * 8, up.h * 8);
     return denoiseLatent(plan.schedule, alphas_cumprod, cond, hiresPass, c, hooks, up);
