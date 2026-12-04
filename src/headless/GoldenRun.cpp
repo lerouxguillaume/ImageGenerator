@@ -96,12 +96,7 @@ int runUpscale(int argc, char** argv) {
         throw std::invalid_argument("--scale must be between 1 and the upscaler's own scale");
 
     try {
-        const cv::Mat src = cv::imread(in, cv::IMREAD_COLOR);
-        if (src.empty()) throw std::runtime_error(std::string("could not read the image ") + in);
-        cv::Mat big = sd::upscaleImage(src, *chosen);
-        if (big.cols != src.cols * scale)
-            cv::resize(big, big, {src.cols * scale, src.rows * scale}, 0, 0, cv::INTER_AREA);
-        if (!cv::imwrite(out, big)) throw std::runtime_error(std::string("could not write ") + out);
+        sd::upscaleFile(in, out, *chosen, scale);
     } catch (const std::exception& e) {
         Logger::error(std::string("headless-upscale failed: ") + e.what());
         std::cerr << "headless-upscale failed: " << e.what() << "\n";
@@ -209,6 +204,25 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (!runOne(prompt, neg, out, p, model, std::nullopt))
         return 1;
     std::cout << "headless-generate OK: " << out << "\n";
+
+    // --then-upscale ID: upscale the image just made, in the same process, so
+    // with the SD model still loaded, as the Upscale button does in the window.
+    // Written next to --out as "<out>.upscaled.png".
+    if (auto id = argValue(argc, argv, "--then-upscale")) {
+        const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
+        const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+        if (!chosen || chosen->id != id)
+            throw std::invalid_argument(std::string("no upscaler with id ") + id);
+        const std::string upOut = std::string(out) + ".upscaled.png";
+        try {
+            sd::upscaleFile(out, upOut, *chosen, chosen->scale);
+        } catch (const std::exception& e) {
+            Logger::error(std::string("then-upscale failed: ") + e.what());
+            std::cerr << "then-upscale failed: " << e.what() << "\n";
+            return 1;
+        }
+        std::cout << "then-upscale OK: " << upOut << "\n";
+    }
     return 0;
 } catch (const std::invalid_argument& e) {
     // A bad command line (see argValue): nothing was loaded or generated.

@@ -64,13 +64,18 @@ Left, in order, each built and checked before the next:
    On the Linux CUDA build a 1024 px image takes 9 s with x4plus, in 2.3 GB of GPU
    memory, and the results match the trial run. Not measured: next to a loaded SDXL
    model (if it does not fit, the SD model is released first); nothing on Windows.
-2. An Upscale button in `ResultPanel` with a x2 / x4 choice (x2 = the x4 result halved).
-   Runs on the generation thread, a new `Upscaling` stage counts tiles. Saved as a new
-   file through `OutputGallery`; the source image's generation data is copied in with an
-   "upscaled" entry (model, scale, source file), shown by Info.
+2. Done 2026-12-04, not yet seen in the window (`qa.md`): an Upscale button in
+   `ResultPanel` with a x2 / x4 choice, on the generation thread, saved as a new file
+   with the source's generation data and an "upscaled" entry shown by Info. The SD model
+   is released before each upscale: next to a loaded SDXL model the card overflows and
+   the upscale crawls. Not done: a field for the upscaler folder in the settings window
+   (`config.json` only), and keeping an SD 1.5 model loaded (not measured).
 3. A third hires mode, "Upscaler", next to Pixel and Latent: decode, upscale, shrink to
    the hires size, re-encode, second pass. Recorded as its own mode, so Reuse restores
-   it; Pixel and Latent are unchanged.
+   it; Pixel and Latent are unchanged. To settle first: here the SD model has to stay
+   loaded, so the 2.3 GB of x4plus do not fit next to SDXL on 12 GB. Candidates: the
+   general model (0.3 GB) for this mode, or the upscaler on the CPU (about 100 s for a
+   1024 px image with x4plus, 8 s with the general model).
 
 Later, if wanted: a choice of upscaler in the window (the description and tags are there
 for it), and a recommendation from the image's SD model. The tile-and-blend code is close

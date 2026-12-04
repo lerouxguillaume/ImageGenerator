@@ -172,6 +172,10 @@ std::string recordToJson(const GenerationRecord& r) {
                       {"width", r.hires.width},       {"height", r.hires.height}};
     if (r.img2img.enabled)
         j["img2img"] = {{"source", r.img2img.source}, {"strength", tidy(r.img2img.strength)}};
+    if (r.upscale.enabled)
+        j["upscale"] = {{"model", r.upscale.model},   {"name", r.upscale.modelName},
+                        {"scale", r.upscale.scale},   {"source", r.upscale.source},
+                        {"width", r.upscale.width},   {"height", r.upscale.height}};
 
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
@@ -225,6 +229,15 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*i, "source", r.img2img.source);
         readField(*i, "strength", r.img2img.strength);
     }
+    if (const auto u = j.find("upscale"); u != j.end() && u->is_object()) {
+        r.upscale.enabled = true;
+        readField(*u, "model", r.upscale.model);
+        readField(*u, "name", r.upscale.modelName);
+        readField(*u, "scale", r.upscale.scale);
+        readField(*u, "source", r.upscale.source);
+        readField(*u, "width", r.upscale.width);
+        readField(*u, "height", r.upscale.height);
+    }
     return r;
 }
 
@@ -255,6 +268,13 @@ std::string recordToParametersText(const GenerationRecord& r) {
               + ", Hires upscaler: " + (r.hires.mode == "latent" ? "Latent (bilinear)" : "Bicubic");
     } else if (r.img2img.enabled) {
         text += ", Denoising strength: " + shortNumber(r.img2img.strength);
+    }
+    // The names the common tools give to an upscale done after the generation.
+    if (r.upscale.enabled) {
+        std::string name = !r.upscale.modelName.empty() ? r.upscale.modelName : r.upscale.model;
+        for (char& ch : name) if (ch == ',') ch = ' ';
+        text += ", Postprocess upscale by: " + std::to_string(r.upscale.scale)
+              + ", Postprocess upscaler: " + name;
     }
     return text;
 }

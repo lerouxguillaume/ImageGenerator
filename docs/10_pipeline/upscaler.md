@@ -2,8 +2,8 @@
 
 A small dedicated model (Real-ESRGAN family) that enlarges a finished image 4x, run in
 tiles. Status, 2026-12-04: the files, the config entry, the tiling rules and the code
-that runs the model exist, and a headless flag runs it. **The window does not use it
-yet** (no button, no hires mode); the plan for those is in `roadmap.md`.
+that runs the model exist, a headless flag runs it, and the result panel has an Upscale
+button (not yet looked at in the window: `qa.md`). No hires mode yet (`roadmap.md`).
 
 ## Files
 
@@ -60,8 +60,9 @@ Measured on 2026-12-04 with six gallery images (512 to 1024 px), 256 px tiles:
 | `realesrgan_anime_x4` | 35 s | 3.3 s | 2.2 GB |
 | `realesr_general_x4` | 8 s | 1.2 s | 0.3 GB |
 
-Loading the model adds 0.3 to 0.6 s. Guillaume's reading of the crops: the gain over a
-plain resize is not very visible.
+Loading the model adds 0.3 to 0.6 s. Another program held about 4 GB of the card during
+these runs; with the card free, x4plus took 7.2 s on a 1024 px image. Guillaume's reading
+of the crops: the gain over a plain resize is not very visible.
 
 ## Running the model: `src/portraits/sd/Upscaler.{hpp,cpp}`
 
@@ -78,8 +79,26 @@ model's scale.
   first tile; a description that says otherwise gets a `[WARN]` line).
 - Cancel is checked between tiles; a cancelled call returns an empty image.
 - `progress` receives the number of tiles and the count of tiles done.
-- Not known yet: whether the 2.3 GB fit next to a loaded SDXL model on the 12 GB card.
-  To measure when the window uses it.
+
+`sd::upscaleFile(source, output, upscaler, scale, progress, stopToken)` is the Upscale
+action on a file:
+
+- **It releases the loaded SD model first** (`sd::releaseLoadedModels`); the next
+  generation loads it again. Reason: an SDXL generation alone peaks at 11.9 of the
+  12.3 GB of the card (measured with the card otherwise free), so the upscaler has no
+  room next to it. An overflow does not fail, it crawls: one upscale after an SDXL
+  generation took 296 s instead of 7 to 9 s (that day another program also held 3.3 GB
+  of the card). Not measured: whether an SD 1.5 model could stay loaded.
+- `scale` below the model's own (2 with a x4 model) shrinks the model's result (area
+  resize).
+- The file is read and written through streams (`imdecode` / `imencode`), like the
+  pipeline's own save. The result is always a PNG.
+- Generation data: a source that has some gives a file with the same data plus an
+  `upscale` entry (upscaler id and name, scale applied, source file name, size of the
+  saved image; `GenerationRecord::Upscale`, docs/10_pipeline/generation_data.md). The
+  `parameters` text gets `Postprocess upscale by` / `Postprocess upscaler`. A source
+  without data gives a file without data.
+- Stopped: returns false and writes nothing.
 
 Checked on the Linux CUDA build: the 18 results (3 models x 6 images) are the Python
 trial's to within 1 level out of 255 (3 for one value of the general model). Tiled against
@@ -93,9 +112,32 @@ Headless run, to check an upscaler without the window:
     [--upscaler-dir DIR] [--upscaler ID] [--scale N]
 ```
 
-`--upscaler-dir` defaults to `upscalers`, `--upscaler` to the first file of it. `--scale`
-below the model's own (2 with a x4 model) shrinks the result (area resize). The output
-carries no generation data.
+`--upscaler-dir` defaults to `upscalers`, `--upscaler` to the first file of it. It runs
+`sd::upscaleFile`, so the output carries the source's generation data.
+
+`--headless-generate ... --then-upscale ID` upscales the image just generated, in the same
+process, to `<out>.upscaled.png`: the sequence of the window (generate, then Upscale).
+
+## In the window
+
+- **Button.** `ResultPanel` draws Upscale after Reuse, with a small button beside it that
+  switches between x2 and the upscaler's own scale (x4). Greyed out, with the note "No
+  upscaler installed", when `upscalerDir` holds no `.onnx`. The choice of scale is not
+  saved.
+- **Which upscaler.** `config.upscalerId` among the files of `config.upscalerDir`, scanned
+  at start and when the settings are saved (with the LoRAs). Both are set in
+  `config.json` only: the settings window has no field for them, and there is no choice
+  of upscaler in the window yet.
+- **Run.** `ImageGeneratorController::launchUpscale` → `GenerationService::runUpscale`, on
+  the generation thread: an upscale and a generation can never overlap, and the Generate
+  button is busy meanwhile. The LLM is parked as for a generation.
+- **Progress.** The generation overlay, titled "Upscaling image...", stage
+  `GenerationStage::Upscaling`: "Loading upscaler..." then "Tile n / N"
+  (`generationStepTotal` is the number of tiles). Cancel stops between two tiles.
+- **Result.** A new file `img_<timestamp>.png` in the output directory, selected when
+  done. On an error or a cancel the source image is selected again. Info shows two more
+  rows, `UPSCALE` (scale, size, upscaler name) and `FROM` (source file); Reuse puts back
+  the settings of the generation, as for the source.
 
 ## Tiling rules: `src/upscale/UpscalePlan.{hpp,cpp}`
 

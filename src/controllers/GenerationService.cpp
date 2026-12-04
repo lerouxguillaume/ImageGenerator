@@ -2,6 +2,7 @@
 
 #include "../gallery/OutputGallery.hpp"
 #include "../managers/Logger.hpp"
+#include "../portraits/sd/Upscaler.hpp"
 
 void GenerationService::run(const GenerationJob& job,
                             GenerationProgress progress,
@@ -38,5 +39,30 @@ void GenerationService::run(const GenerationJob& job,
     } catch (...) {
         Logger::error("Generation failed: unknown error");
         if (callbacks.onError) callbacks.onError("Unknown error during generation. See log for details.");
+    }
+}
+
+void GenerationService::runUpscale(const UpscaleJob& job,
+                                   GenerationProgress progress,
+                                   GenerationCallbacks callbacks,
+                                   std::stop_token stopToken) const {
+    try {
+        if (progress.stepTotal) progress.stepTotal->store(0);
+        if (progress.step)      progress.step->store(0);
+        if (progress.stage)     progress.stage->store(GenerationStage::Upscaling);
+
+        const sd::UpscaleProgress tiles{progress.step, progress.stepTotal};
+        if (!sd::upscaleFile(job.sourcePath, job.outputPath, job.upscaler, job.scale,
+                             tiles, std::move(stopToken)))
+            return;   // stopped: nothing written
+
+        if (progress.stage) progress.stage->store(GenerationStage::Done);
+        if (callbacks.onResult) callbacks.onResult(GenerationResult{{job.outputPath}});
+    } catch (const std::exception& e) {
+        Logger::error("Upscale failed: " + std::string(e.what()));
+        if (callbacks.onError) callbacks.onError(e.what());
+    } catch (...) {
+        Logger::error("Upscale failed: unknown error");
+        if (callbacks.onError) callbacks.onError("Unknown error during the upscale. See log for details.");
     }
 }

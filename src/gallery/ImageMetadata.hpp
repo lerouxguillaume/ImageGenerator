@@ -75,6 +75,19 @@ struct GenerationRecord {
         std::string source;         // file name of the source image
         float       strength = 1.0f;
     } img2img;
+
+    // Set on a file made by the Upscale button: the image is another one,
+    // enlarged. Everything above is then the data of that source image, copied
+    // as it was (docs/10_pipeline/upscaler.md).
+    struct Upscale {
+        bool        enabled = false;
+        std::string model;          // upscaler id (file stem)
+        std::string modelName;      // its display name at the time
+        int         scale   = 0;    // as applied: 2 with a x4 model shrunk by half
+        std::string source;         // file name of the source image
+        int         width   = 0;    // size of the saved image
+        int         height  = 0;
+    } upscale;
 };
 
 // JSON text of a record. Never throws: bytes that are not UTF-8 (a file name in

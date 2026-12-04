@@ -38,6 +38,9 @@ public:
     std::atomic<bool>            generationDone{false};
     std::atomic<bool>            cancelToken{false};
     std::atomic<int>             generationStep{0};
+    // Denominator of generationStep during an upscale (number of tiles; 0 while
+    // the upscaler loads). A generation takes it from the settings instead.
+    std::atomic<int>             generationStepTotal{0};
     std::atomic<int>             generationImageNum{0};
     std::atomic<int>             generationTotalImages{1};
     std::atomic<bool>            generationFailed{false};
@@ -65,10 +68,19 @@ public:
     // in the action bar until another image is selected. Set by the controller.
     std::string                   reuseNote;
 
+    // ── Upscale: the shown image enlarged into a new file ─────────────────────
+    // Set by the controller: whether an upscaler is installed, its name (for the
+    // note shown when there is none) and its own scale. `upscaleScale` is the
+    // button's choice, cycled by the small button next to Upscale; not saved.
+    bool        upscaleAvailable = false;
+    int         upscaleMaxScale  = 4;
+    int         upscaleScale     = 4;
+
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
     bool reuseRequested    = false;  // put the shown image's settings back in the settings panel
+    bool upscaleRequested  = false;  // enlarge the shown image `upscaleScale` times
     bool deselectRequested = false;  // unselect the current image → exit edit mode
 
     // ── Interface ─────────────────────────────────────────────────────────────
@@ -88,6 +100,8 @@ private:
     sf::FloatRect btnDelete_;
     sf::FloatRect btnInfo_;
     sf::FloatRect btnReuse_;
+    sf::FloatRect btnUpscale_;
+    sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
 

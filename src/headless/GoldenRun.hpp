@@ -18,7 +18,8 @@ namespace headless {
 
 // "--headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
 // [--scale N]" runs one image through an image upscaler instead
-// (docs/10_pipeline/upscaler.md).
+// (docs/10_pipeline/upscaler.md). "--then-upscale ID" after a --headless-generate
+// upscales the image just made, in the same process.
 //
 // If argv contains "--headless-generate" or "--headless-upscale", run it and
 // return the process exit code (0 on success, 1 on failure). Otherwise return

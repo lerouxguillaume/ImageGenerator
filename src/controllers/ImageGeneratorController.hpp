@@ -50,6 +50,8 @@ private:
     void launchGeneration(ImageGeneratorView& view);
     void startGenerationTask(ImageGeneratorView& view,
                              std::function<void(std::stop_token)> task);
+    // "Upscale" on the shown image: a new, larger file (docs/10_pipeline/upscaler.md).
+    void launchUpscale(ImageGeneratorView& view);
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});
     void selectGalleryImage(ImageGeneratorView& view, int index);
@@ -62,6 +64,12 @@ private:
     std::shared_ptr<IPromptEnhancer> enhancer;
     bool                             modelsDirty     = true;
     bool                             lorasDirty      = true;
+    // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
+    // when the settings are saved).
+    std::vector<upscale::UpscalerInfo> upscalers_;
+    // Image to select again when the running job fails or is cancelled: the
+    // source of an upscale. Empty for a generation (the newest image is shown).
+    std::string                      reselectOnFailure_;
     std::filesystem::file_time_type  lastRegistryMtime_ = {};
     bool                             viewInitialized = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup

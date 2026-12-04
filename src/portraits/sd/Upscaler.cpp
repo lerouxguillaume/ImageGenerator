@@ -1,10 +1,14 @@
 #include "Upscaler.hpp"
+#include "SdPipeline.hpp"
 #include "SdUtils.hpp"
+#include "../../gallery/ImageMetadata.hpp"
 #include "../../managers/Logger.hpp"
 
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <onnxruntime_cxx_api.h>
 #include <stdexcept>
 #include <string>
@@ -181,6 +185,69 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                  + " → " + std::to_string(result.cols) + "x" + std::to_string(result.rows)
                  + " in " + fmtMs(t0));
     return result;
+}
+
+bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
+                 const upscale::UpscalerInfo& upscaler, int scale,
+                 UpscaleProgress progress, std::stop_token stopToken) {
+    // Read through a stream + imdecode, as the pipeline writes through imencode
+    // + a stream: the same path handling on both sides.
+    std::vector<uchar> bytes;
+    {
+        std::ifstream in(sourcePath, std::ios::binary);
+        if (in) bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const cv::Mat src = bytes.empty() ? cv::Mat() : cv::imdecode(bytes, cv::IMREAD_COLOR);
+    if (src.empty())
+        throw std::runtime_error("Could not read the image to upscale: " + sourcePath);
+
+    // The SD model goes first. An SDXL generation alone peaks at 11.9 of the
+    // 12.3 GB of the card and the upscaler needs up to 2.3 GB more. When the
+    // card overflows nothing fails: the memory spills into shared memory and
+    // the upscale crawls (5 minutes instead of 9 s, seen once with another
+    // program also holding 3.3 GB). The next generation loads the SD model again.
+    releaseLoadedModels();
+    Logger::info("SD model released for the upscale (loaded again by the next generation)");
+
+    cv::Mat big = upscaleImage(src, upscaler, progress, stopToken);
+    if (big.empty()) return false;   // stopped
+
+    const int modelScale = big.cols / src.cols;
+    scale = std::clamp(scale, 1, modelScale);
+    if (scale != modelScale)
+        cv::resize(big, big, {src.cols * scale, src.rows * scale}, 0, 0, cv::INTER_AREA);
+
+    std::vector<uchar> png;
+    if (!cv::imencode(".png", big, png))
+        throw std::runtime_error("Could not encode the upscaled image as PNG: " + outputPath);
+
+    // The source's generation data, plus what was done here. Never a reason to
+    // lose the image.
+    try {
+        const auto json = gallery::readPngText(bytes, gallery::kRecordKeyword);
+        if (auto record = json ? gallery::recordFromJson(*json) : std::nullopt) {
+            record->upscale.enabled   = true;
+            record->upscale.model     = upscaler.id;
+            record->upscale.modelName = upscaler.name;
+            record->upscale.scale     = scale;
+            record->upscale.source    = std::filesystem::path(sourcePath).filename().string();
+            record->upscale.width     = big.cols;
+            record->upscale.height    = big.rows;
+            if (!gallery::embedRecord(png, *record))
+                Logger::info("[WARN] Generation data not written: unexpected PNG layout: " + outputPath);
+        }
+    } catch (const std::exception& e) {
+        Logger::info("[WARN] Generation data not written (" + std::string(e.what()) + "): " + outputPath);
+    }
+
+    std::ofstream out(outputPath, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    out.flush();
+    if (!out)
+        throw std::runtime_error("Could not write the image file (check the output "
+                                 "directory and free disk space): " + outputPath);
+    Logger::info("Upscaled image saved: " + outputPath + " (x" + std::to_string(scale) + ")");
+    return true;
 }
 
 } // namespace sd

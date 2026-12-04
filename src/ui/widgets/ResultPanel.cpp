@@ -24,6 +24,9 @@ static std::string stageLabelText(GenerationStage stage, int step, int numSteps)
         // Run (no extra warmup session; the status is the mitigation).
         return "Hi-res refine — step " + std::to_string(step) + " / " + std::to_string(numSteps);
     case GenerationStage::DecodingImage:   return "Decoding image...";
+    case GenerationStage::Upscaling:
+        return numSteps > 0 ? "Tile " + std::to_string(step) + " / " + std::to_string(numSteps)
+                            : "Loading upscaler...";
     default:
         return numSteps > 0
             ? "Step " + std::to_string(step) + " / " + std::to_string(numSteps)
@@ -45,6 +48,9 @@ void ResultPanel::setRect(const sf::FloatRect& rect) {
 }
 
 void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
+    // An upscale counts tiles, not the denoising steps of the settings.
+    const bool upscaling = generationStage.load() == GenerationStage::Upscaling;
+    if (upscaling) numSteps = generationStepTotal.load();
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
     const auto& metrics = theme.metrics();
@@ -85,7 +91,8 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
         const int imgNum   = generationImageNum.load();
         const int imgTotal = generationTotalImages.load();
-        const std::string imgLabel = imgTotal > 1
+        const std::string imgLabel = upscaling ? "Upscaling image..."
+            : imgTotal > 1
             ? "Generating image " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."
             : "Generating image...";
         drawTextC(win, font, imgLabel, colors.goldLt, cx, modalY + 16.f, 15, true);
@@ -287,6 +294,20 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         btnReuse_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
         drawButton(win, btnReuse_, "Reuse", canReuse ? colors.panel2 : colors.surfaceInset,
                    canReuse ? colors.goldLt : colors.muted, false, type.body, font);
+        lx += actionAuxW + actionGap;
+        // Upscale: the shown image enlarged into a new file, with the scale
+        // chosen on the small button next to it. Disabled without an upscaler.
+        upscaleScale = std::clamp(upscaleScale, 1, std::max(1, upscaleMaxScale));
+        constexpr float scaleW = 38.f;
+        btnUpscale_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        drawButton(win, btnUpscale_, "Upscale", upscaleAvailable ? colors.panel2 : colors.surfaceInset,
+                   upscaleAvailable ? colors.goldLt : colors.muted, false, type.body, font);
+        lx += actionAuxW + 4.f;
+        btnUpscaleScale_ = {lx, y + h - 49.f, scaleW, actionButtonH};
+        drawButton(win, btnUpscaleScale_, "\xc3\x97" + std::to_string(upscaleScale),
+                   upscaleAvailable ? colors.panel2 : colors.surfaceInset,
+                   upscaleAvailable ? colors.text : colors.muted, false, type.body, font);
+        lx += scaleW - actionAuxW;   // the notes below start after one more button width
         if (!reuseNote.empty()) {
             const float noteX = lx + actionAuxW + actionGap + 4.f;
             const float noteW = actionBarX + actionBarW - 8.f - noteX;
@@ -300,12 +321,19 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             const std::string note = fitText(font, full, noteW, type.helper) == full ? full : "No VAE encoder";
             drawText(win, font, fitText(font, note, noteW, type.helper),
                      colors.muted, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+        } else if (!upscaleAvailable) {
+            const float noteX = lx + actionAuxW + actionGap + 4.f;
+            const float noteW = actionBarX + actionBarW - 8.f - noteX;
+            drawText(win, font, fitText(font, "No upscaler installed", noteW, type.helper),
+                     colors.muted, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
         }
     } else {
         btnImprove_ = {};
         btnDelete_  = {};
         btnInfo_    = {};
         btnReuse_   = {};
+        btnUpscale_ = {};
+        btnUpscaleScale_ = {};
     }
 }
 
@@ -530,6 +558,13 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
         if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
         if (btnReuse_.contains(pos))   { if (!infoRows.empty()) reuseRequested = true; return true; }
+        if (btnUpscale_.contains(pos)) { if (upscaleAvailable) upscaleRequested = true; return true; }
+        if (btnUpscaleScale_.contains(pos)) {
+            // x2 and the upscaler's own scale, in turn (a x2 upscaler has one choice).
+            if (upscaleAvailable && upscaleMaxScale > 2)
+                upscaleScale = upscaleScale == 2 ? upscaleMaxScale : 2;
+            return true;
+        }
 
         for (size_t i = 0; i < thumbnailRects_.size(); ++i) {
             if (thumbnailRects_[i].contains(pos)) {

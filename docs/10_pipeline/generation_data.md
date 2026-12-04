@@ -39,6 +39,10 @@ The record (`gallery::GenerationRecord`):
   (0 = same as `steps`), `width` / `height` of the saved image.
 - `img2img`, only when the image was made from another: `source` (file name),
   `strength`.
+- `upscale`, only on a file made by the Upscale button: `model` (upscaler id), `name`,
+  `scale` as applied, `source` (file name), `width` / `height` of the saved image.
+  Everything else in such a file is the data of the source image, copied as it was
+  (docs/10_pipeline/upscaler.md).
 
 The values are the ones the pipeline used, not the ones asked for: a size reverted to
 the model's own, the SDXL hires scale after its clamp, no `hires` block when hires was

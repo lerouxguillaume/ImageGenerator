@@ -72,6 +72,44 @@ batch of 2, accented prompt).
 3. One SDXL image, Info then Reuse.
    Expected: as for SD 1.5.
 
+## Upscale button (2026-12-04)
+
+docs/10_pipeline/upscaler.md. Checked so far, headless on the Linux CUDA build only: the
+upscale itself (three models, six images), the data copied into the new file, an SD 1.5
+and an SDXL generation each followed by an upscale. The button, the overlay and the
+gallery behaviour have not been seen. The `.onnx` files must be in `upscalers/` next to
+the binary (`scripts/fetch_upscalers.sh`, then a build).
+
+1. Select a generated image. Look at the action bar.
+   Expected: after Reuse, an **Upscale** button and a small **×4** button. In a narrow
+   window the buttons stay inside the bar.
+2. Click **Upscale** on a 512 px image.
+   Expected: the overlay says "Upscaling image...", then "Loading upscaler...", then
+   "Tile n / 9" with the bar filling; a few seconds. The new image is selected, first in
+   the gallery, 2048 px, same picture but sharper when zoomed. The original is still
+   there, unchanged.
+3. Open **Info** on the new image.
+   Expected: the rows of the original, plus `UPSCALE  ×4 to 2048 × 2048, Real-ESRGAN
+   x4plus` and `FROM  <original file name>`. **Reuse** puts back the original's settings.
+4. Click the small button, then **Upscale**.
+   Expected: the button shows ×2, and the new image is twice the size of the source.
+5. Upscale a 1024 px (SDXL) image right after generating it, then Generate again.
+   Expected: about 10 s for the upscale, not minutes (25 tiles). The next generation
+   starts by loading the model again, then works as usual.
+6. Start an upscale of a 1024 px image and click **Cancel** during the tiles.
+   Expected: it stops within a second or two, no new file, the source image is selected
+   again, no error banner.
+7. Upscale an image without generation data (made before 2026-12-04, or a `.jpg`).
+   Expected: it works; Info on the result says "No generation data in this file".
+8. Rename the `upscalers` folder next to the binary, restart.
+   Expected: Upscale and the small button are greyed out, a click does nothing, the bar
+   says "No upscaler installed". (Rename it back afterwards.)
+9. Click Generate, and during the generation look at the result panel; then during an
+   upscale, look at the Generate button.
+   Expected: no Upscale possible during a generation; Generate is busy during an upscale.
+10. Windows: 2 and 5.
+    Expected: as on Linux. To note: the time of a 1024 px upscale, and the GPU memory.
+
 ## Seed field (2026-12-03, QA pass 12 G6 / G8)
 
 Built on Linux only, to see in the window.

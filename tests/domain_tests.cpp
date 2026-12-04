@@ -1164,6 +1164,31 @@ static void testImageMetadata(const fs::path& tmp) {
               "SIZE=512 \xc3\x97 512\n"
               "SOURCE=img_1.png, strength 0.6\n");
         CHECK(text(gallery::summarize(gallery::GenerationRecord{}, true)).find("PROMPT*=(empty)\nMODEL=(unknown)\n") == 0);
+
+        // An upscaled copy: the source's data, plus what the upscale did.
+        gallery::GenerationRecord up = edit;
+        up.img2img = {};
+        up.upscale = {true, "realesrgan_x4plus", "Real-ESRGAN x4plus", 2, "img_7.png", 1024, 1024};
+        CHECK(text(gallery::summarize(up, true)) ==
+              "PROMPT*=a cat\n"
+              "MODEL=some-model\n"
+              "SEED=1\n"
+              "STEPS=20\n"
+              "CFG=7, negative 5\n"
+              "SIZE=512 \xc3\x97 512\n"
+              "UPSCALE=\xc3\x97" "2 to 1024 \xc3\x97 1024, Real-ESRGAN x4plus\n"
+              "FROM=img_7.png\n");
+        CHECK(gallery::recordToParametersText(up).ends_with(
+              "Size: 512x512, Postprocess upscale by: 2, Postprocess upscaler: Real-ESRGAN x4plus"));
+        const auto back = gallery::recordFromJson(gallery::recordToJson(up));
+        CHECK(back && back->upscale.enabled && back->upscale.model == "realesrgan_x4plus"
+              && back->upscale.modelName == "Real-ESRGAN x4plus" && back->upscale.scale == 2
+              && back->upscale.source == "img_7.png"
+              && back->upscale.width == 1024 && back->upscale.height == 1024);
+        // A record written before the upscaler existed has no such block.
+        const auto plain = gallery::recordFromJson(gallery::recordToJson(edit));
+        CHECK(plain && !plain->upscale.enabled);
+        CHECK(gallery::recordToJson(edit).find("upscale") == std::string::npos);
     }
 
     // Reuse: what goes back in the settings panel.

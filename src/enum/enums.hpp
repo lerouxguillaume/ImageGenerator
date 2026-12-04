@@ -21,6 +21,7 @@ enum class UpscaleMode : std::uint8_t { Pixel, Latent /*, Esrgan (future)*/ };
 // Stage reported by the generation thread to the UI thread via atomic<GenerationStage>.
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising
 //   → (HiresDenoising) → DecodingImage → Done.
+// The Upscale action on a finished image: Upscaling → Done.
 // Values are runtime-only (shared between threads within one process, never
 // persisted), so inserting HiresDenoising mid-enum is safe.
 enum class GenerationStage : int {
@@ -31,5 +32,6 @@ enum class GenerationStage : int {
     Denoising,        // step counter is meaningful while in this stage
     HiresDenoising,   // hires-fix pass-2 denoise at the upscaled resolution
     DecodingImage,
+    Upscaling,        // the Upscale action: the step counter counts tiles
     Done
 };

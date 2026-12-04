@@ -28,4 +28,21 @@ cv::Mat upscaleImage(const cv::Mat& bgr,
                      UpscaleProgress progress = {},
                      std::stop_token stopToken = {});
 
+// The Upscale action on a file: `sourcePath` enlarged `scale` times and saved
+// as a PNG at `outputPath`. `scale` is 1 to the model's own; below the model's
+// own, the model's result is shrunk (area resize).
+// The source's generation data, when it has some, is copied into the new file
+// with an "upscale" entry added (gallery::GenerationRecord::Upscale); a source
+// without data gives a file without data.
+// Releases the loaded SD model first (sd::releaseLoadedModels), so it must not
+// run while a generation does: both go through the one generation thread.
+// Returns false, with nothing written, when stopped. Throws like upscaleImage,
+// and when the source cannot be read or the result cannot be written.
+bool upscaleFile(const std::string& sourcePath,
+                 const std::string& outputPath,
+                 const upscale::UpscalerInfo& upscaler,
+                 int scale,
+                 UpscaleProgress progress = {},
+                 std::stop_token stopToken = {});
+
 } // namespace sd

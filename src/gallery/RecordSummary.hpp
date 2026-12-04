@@ -18,7 +18,7 @@ struct InfoRow {
 
 // `modelInstalled`: whether the record's model id is in the model list now.
 // Rows that do not apply (no negative prompt, no LoRA, no hires pass, not made
-// from another image) are left out.
+// from another image, not upscaled) are left out.
 std::vector<InfoRow> summarize(const GenerationRecord& record, bool modelInstalled);
 
 // ── "Reuse": the settings of an image put back in the settings panel ─────────

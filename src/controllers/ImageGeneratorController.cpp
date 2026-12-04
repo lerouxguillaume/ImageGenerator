@@ -348,6 +348,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
 
     parkLlm();   // leave the LLM's VRAM to the image model
 
+    reselectOnFailure_.clear();
     rp.generating = true;
     rp.generationDone.store(false);
     rp.cancelToken.store(false);
@@ -442,6 +443,76 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
             generationService->run(job, progress, std::move(callbacks), std::move(st));
+        });
+}
+
+// "Upscale" on the shown image. Runs on the generation thread, so it can never
+// overlap a generation, and reports through the same progress overlay.
+void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
+
+    const std::string source = rp.displayedImagePath;
+    const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+    if (source.empty() || !upscaler) return;    // the button is disabled in both cases
+
+    std::error_code ec;
+    std::filesystem::create_directories(config.outputDir, ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+        rp.generationFailed.store(true);
+        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
+                              + "' \xe2\x80\x94 fix it in Settings.";
+        Logger::error("Upscale aborted: output directory not usable: " + config.outputDir);
+        return;
+    }
+
+    UpscaleJob job;
+    job.sourcePath = source;
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    job.outputPath = (std::filesystem::path(config.outputDir)
+                      / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
+    job.upscaler   = *upscaler;
+    job.scale      = std::clamp(rp.upscaleScale, 1, upscaler->scale);
+
+    rp.lastImagePath   = job.outputPath;
+    reselectOnFailure_ = source;
+
+    parkLlm();   // leave the LLM's VRAM to the upscaler
+
+    rp.generating = true;
+    rp.generationDone.store(false);
+    rp.cancelToken.store(false);
+    rp.generationStep.store(0);
+    rp.generationStepTotal.store(0);
+    rp.generationImageNum.store(1);
+    rp.generationTotalImages.store(1);
+    rp.generationStage.store(GenerationStage::Upscaling);
+    rp.resultLoaded = false;
+    rp.displayedImagePath.clear();
+    rp.generationFailed.store(false);
+    rp.generationErrorMsg.clear();
+
+    Logger::info("Upscale requested: " + source + " x" + std::to_string(job.scale)
+                 + " with " + upscaler->id);
+
+    GenerationProgress progress;
+    progress.step      = &rp.generationStep;
+    progress.stepTotal = &rp.generationStepTotal;
+    progress.stage     = &rp.generationStage;
+
+    GenerationCallbacks callbacks;
+    callbacks.onError = [failed = &rp.generationFailed,
+                         errorMsg = &rp.generationErrorMsg](std::string err) {
+        *errorMsg = err;
+        failed->store(true);
+    };
+
+    GenerationService* generationService = &generationService_;
+    startGenerationTask(
+        view,
+        [job = std::move(job), generationService, progress,
+         callbacks = std::move(callbacks)](std::stop_token st) mutable {
+            generationService->runUpscale(job, progress, std::move(callbacks), std::move(st));
         });
 }
 
@@ -811,6 +882,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.resultPanel.reuseRequested = false;
             reuseImageSettings(view);
         }
+        if (view.resultPanel.upscaleRequested) {
+            view.resultPanel.upscaleRequested = false;
+            launchUpscale(view);
+        }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
             const std::filesystem::path selected = view.resultPanel.getSelectedImagePath();
@@ -1045,6 +1120,17 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
         sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
         sp.activeLoraScaleIdx = -1;
+
+        // The upscalers, on the same occasions.
+        upscalers_ = upscale::scan(config.upscalerDir);
+        const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+        rp.upscaleAvailable = upscaler != nullptr;
+        rp.upscaleMaxScale  = upscaler ? upscaler->scale : 4;
+        rp.upscaleScale     = rp.upscaleMaxScale;
+        Logger::info(upscaler
+            ? "Upscaler: " + upscaler->name + " (" + upscaler->id + "), "
+                  + std::to_string(upscalers_.size()) + " in " + config.upscalerDir
+            : "Upscaler: none in " + config.upscalerDir);
         lorasDirty = false;
     }
 
@@ -1086,7 +1172,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         rp.generating = false;
         // A failed or cancelled batch may still have saved its earlier images:
         // rescan either way, but only jump to the new image on success.
-        refreshGallery(view, succeeded ? rp.lastImagePath : std::string{});
+        // (A failed or cancelled upscale goes back to its source image.)
+        refreshGallery(view, succeeded ? rp.lastImagePath : reselectOnFailure_);
+        reselectOnFailure_.clear();
     }
 
     // Reflect the pipeline state on the Generate button: busy while the thread is

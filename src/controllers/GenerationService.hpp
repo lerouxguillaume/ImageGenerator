@@ -2,6 +2,7 @@
 
 #include "../enum/enums.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
+#include "../upscale/UpscalePlan.hpp"
 
 #include <atomic>
 #include <functional>
@@ -18,8 +19,19 @@ struct GenerationJob {
     bool loraCompatible = true;
 };
 
+// The Upscale action: one file of the gallery enlarged into a new file.
+struct UpscaleJob {
+    std::string           sourcePath;
+    std::string           outputPath;
+    upscale::UpscalerInfo upscaler;
+    int                   scale = 4;   // 1 to the upscaler's own
+};
+
 struct GenerationProgress {
     std::atomic<int>*              step         = nullptr;
+    // Denominator of `step` when the settings do not give it: the number of
+    // tiles of an upscale. 0 = not known yet. Unused by a generation.
+    std::atomic<int>*              stepTotal    = nullptr;
     std::atomic<int>*              currentImage = nullptr;
     std::atomic<GenerationStage>*  stage        = nullptr;
 };
@@ -39,4 +51,11 @@ public:
              GenerationProgress progress,
              GenerationCallbacks callbacks,
              std::stop_token stopToken) const;
+
+    // Same contract as run(): never throws, errors go through onError. A stop
+    // request ends it without a result and without an error.
+    void runUpscale(const UpscaleJob& job,
+                    GenerationProgress progress,
+                    GenerationCallbacks callbacks,
+                    std::stop_token stopToken) const;
 };

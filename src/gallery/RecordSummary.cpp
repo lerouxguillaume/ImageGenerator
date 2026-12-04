@@ -116,6 +116,13 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         rows.push_back({"LORA", withoutExtension(lora.file) + "  " + number(lora.scale)});
     if (r.img2img.enabled)
         rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)});
+    if (r.upscale.enabled) {
+        const std::string& name = !r.upscale.modelName.empty() ? r.upscale.modelName : r.upscale.model;
+        rows.push_back({"UPSCALE", "\xc3\x97" + std::to_string(r.upscale.scale) + " to "
+                                   + size(r.upscale.width, r.upscale.height)
+                                   + (name.empty() ? "" : ", " + name)});
+        if (!r.upscale.source.empty()) rows.push_back({"FROM", r.upscale.source});
+    }
 
     return rows;
 }
