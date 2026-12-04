@@ -45,10 +45,12 @@ The record (`gallery::GenerationRecord`):
   (inpainting.md; the mask is not saved).
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as
   shown at the time), `source` (file name of the image given), `strength` (as run,
-  0 to 2), and `preprocess: "canny"` when the edges of the image were detected (absent
-  when the image was given as a control image). The edge thresholds are not recorded.
-  In the Info column: the row `CONTROL`. In the `parameters` text: `ControlNet: <name>,
-  ControlNet strength: <s>`. Reuse does not restore it and says so.
+  0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
+  the two thresholds `cannyLow` / `cannyHigh` (all three absent when the image was
+  given as a control image). In the Info column: the row `CONTROL`. In the
+  `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the
+  card on with it when the ControlNet is installed and the image is found
+  (docs/10_pipeline/controlnet.md, "The window").
 - `upscale`, only on a file made by the Upscale button: `model` (upscaler id), `name`,
   `scale` as applied, `source` (file name), `width` / `height` of the saved image.
   Everything else in such a file is the data of the source image, copied as it was

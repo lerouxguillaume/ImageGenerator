@@ -40,15 +40,26 @@ struct ReusePlan {
     int         modelIndex = -1;   // model to select; `currentModel` when the record's is not installed
     struct Lora { int index; float scale; };
     std::vector<Lora> loras;   // the ones to tick (index in `loraFiles`); all others are unticked
+    // ControlNet: true when the record used one and it can be used again (it
+    // is installed and its image was found). The card is then turned on with
+    // the record's ControlNet, image and settings; otherwise it is turned off.
+    bool        controlOn = false;
     // One sentence per thing that could not be restored; empty when all was.
     std::vector<std::string> notes;
 };
 
+// What the caller knows about the ControlNet of a record.
+struct ReuseControl {
+    std::vector<std::string> installedIds;   // folder names of the ControlNets installed
+    bool                     imageFound = false;   // the record's image file was found
+};
+
 // `models`: the model list, in display order. `currentModel`: the selected
-// index (-1 for none). `loraFiles`: the LoRA files offered now (paths or file
+// index (-1 for none). `control`: see ReuseControl. `loraFiles`: the LoRA files offered now (paths or file
 // names; matched on the file name).
 ReusePlan planReuse(const GenerationRecord& record,
                     const std::vector<ReuseModel>& models, int currentModel,
-                    const std::vector<std::string>& loraFiles);
+                    const std::vector<std::string>& loraFiles,
+                    const ReuseControl& control = {});
 
 } // namespace gallery

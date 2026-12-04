@@ -1,4 +1,5 @@
 #include "RecordSummary.hpp"
+#include <algorithm>
 
 #include "../prompt/PromptBlocks.hpp"
 #include "../prompt/PromptCompiler.hpp"
@@ -38,7 +39,8 @@ bool hasTypedPrompt(const GenerationRecord& r) {
 } // namespace
 
 ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& models,
-                    int currentModel, const std::vector<std::string>& loraFiles) {
+                    int currentModel, const std::vector<std::string>& loraFiles,
+                    const ReuseControl& control) {
     ReusePlan plan;
 
     const bool typed = hasTypedPrompt(r);
@@ -80,8 +82,16 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         plan.notes.push_back(r.img2img.inpaint
             ? "Inpainted from " + r.img2img.source + ": the source and the mask are not restored"
             : "Made with Edit from " + r.img2img.source + ": the source is not restored");
-    if (r.control.enabled)
-        plan.notes.push_back("ControlNet image not restored: " + r.control.source);
+    if (r.control.enabled) {
+        const bool installed = std::find(control.installedIds.begin(), control.installedIds.end(),
+                                         r.control.model) != control.installedIds.end();
+        if (!installed)
+            plan.notes.push_back("ControlNet not installed: "
+                                 + (r.control.modelName.empty() ? r.control.model : r.control.modelName));
+        if (!control.imageFound)
+            plan.notes.push_back("ControlNet image not found: " + r.control.source);
+        plan.controlOn = installed && control.imageFound;
+    }
 
     return plan;
 }

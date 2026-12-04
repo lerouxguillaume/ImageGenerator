@@ -289,6 +289,10 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                            std::filesystem::path(params.control.imagePath).filename().string(),
                            params.control.preprocess == ControlPreprocess::Canny ? "canny" : "",
                            std::clamp(params.control.strength, 0.0f, 2.0f)};
+        if (params.control.preprocess == ControlPreprocess::Canny) {
+            record->control.cannyLow  = params.control.cannyLow;
+            record->control.cannyHigh = params.control.cannyHigh;
+        }
     }
     return record;
 }

@@ -1461,11 +1461,26 @@ static void testImageMetadata(const fs::path& tmp) {
         for (const auto& r : gallery::summarize(controlled, true))
             if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
         CHECK(row);
-        const gallery::ReusePlan plan = gallery::planReuse(controlled, {}, 0, {});
-        bool note = false;
-        for (const auto& n : plan.notes)
-            if (n == "ControlNet image not restored: photo.png") note = true;
-        CHECK(note);
+        // Reuse: on only with the ControlNet installed and the image found.
+        controlled.control.preprocess = "canny";
+        controlled.control.cannyLow = 60; controlled.control.cannyHigh = 120;
+        const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
+        CHECK(back4 && back4->control.cannyLow == 60 && back4->control.cannyHigh == 120);
+        const auto has = [](const gallery::ReusePlan& p, const std::string& text) {
+            return std::find(p.notes.begin(), p.notes.end(), text) != p.notes.end();
+        };
+        const gallery::ReusePlan none = gallery::planReuse(controlled, {}, 0, {});
+        CHECK(!none.controlOn && has(none, "ControlNet not installed: canny")
+              && has(none, "ControlNet image not found: photo.png"));
+        const gallery::ReusePlan noImage =
+            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false});
+        CHECK(!noImage.controlOn && !has(noImage, "ControlNet not installed: canny")
+              && has(noImage, "ControlNet image not found: photo.png"));
+        const gallery::ReusePlan all =
+            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true});
+        CHECK(all.controlOn);
+        for (const auto& n : all.notes) CHECK(n.find("ControlNet") == std::string::npos);
+        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true}).controlOn);
     }
     // A file name that is not UTF-8 must not throw.
     {
@@ -2285,6 +2300,7 @@ static void testAppConfig(const fs::path& tmp) {
         c.outputDir = "out"; c.loraBaseDir = "my loras";
         c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
         c.controlnetDir = "my controlnets";
+        c.controlCard = {true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -2302,6 +2318,8 @@ static void testAppConfig(const fs::path& tmp) {
         CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
         CHECK(r.upscalerDir == "my upscalers" && r.upscalerId == "anime_x4");
         CHECK(r.controlnetDir == "my controlnets");
+        CHECK(r.controlCard == c.controlCard);
+        CHECK(AppConfig{}.controlCard == AppConfig::ControlCard{});
         CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
         CHECK(r.lastModelId == "anything-v5_1a2b3c");
         CHECK(r.modelConfigs.size() == 2);

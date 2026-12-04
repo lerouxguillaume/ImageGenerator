@@ -197,9 +197,26 @@ the switch is on, the model is SD 1.5, a ControlNet is chosen and an image is gi
 (`SettingsPanel::controlActive()`). With the switch on and no image, the run is a plain
 one.
 
-**Not kept.** The card's settings are not saved in `config.json` or in a preset, and
-Reuse does not put them back: it says so in its note (`ControlNet image not restored:
-<file>`).
+**Kept across restarts.** `config.json`, block `controlCard` (`on`, `id`, `image`,
+`detectEdges`, `edgeDetail`, `strength`): written when the card changes (not while a
+slider is dragged), read once at start. An image that is no longer there is not put
+back. The ControlNet is kept by id, also while an SDXL model empties the list
+(`controlWantedId_`).
+
+**Reuse.** On an image made with a ControlNet, Reuse turns the card on with the
+record's ControlNet, image, edge switch, edge detail and strength; Generate then gives
+the same image (checked 2026-12-04, pixel for pixel). The record holds only the file
+name of the image: it is looked for in `config.outputDir`, then as the image the card
+holds now. An image chosen from another folder is therefore found only while it is
+still the card's. When the ControlNet is not installed or the image is not found, the
+card is turned off and the note says which (`ControlNet not installed: <name>`,
+`ControlNet image not found: <file>`). On an image made without a ControlNet, Reuse
+turns the card off and keeps its values. The rule is in `gallery::planReuse()`
+(`ReuseControl`), in `domain_tests`. An image made before the thresholds were recorded
+(2026-12-04, one afternoon) keeps the card's edge detail.
+
+**Not in presets.** A preset holds the prompt, steps, CFG, model and size; it holds
+neither hires nor LoRAs, and not the ControlNet card.
 
 ---
 

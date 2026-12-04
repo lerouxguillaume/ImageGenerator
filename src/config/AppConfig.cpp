@@ -62,6 +62,17 @@ AppConfig AppConfig::load(const std::string& configPath) {
                     cfg.modelConfigs[key] = md;
                 }
             }
+            if (const auto cc = j.find("controlCard"); cc != j.end()) {
+                if (!cc->is_object()) ++skipped;
+                else {
+                    readField(*cc, "on",          cfg.controlCard.on,          skipped);
+                    readField(*cc, "id",          cfg.controlCard.id,          skipped);
+                    readField(*cc, "image",       cfg.controlCard.image,       skipped);
+                    readField(*cc, "detectEdges", cfg.controlCard.detectEdges, skipped);
+                    readField(*cc, "edgeDetail",  cfg.controlCard.edgeDetail,  skipped);
+                    readField(*cc, "strength",    cfg.controlCard.strength,    skipped);
+                }
+            }
             if (const auto pe = j.find("promptEnhancer"); pe != j.end()) {
                 if (!pe->is_object()) ++skipped;
                 else {
@@ -94,6 +105,12 @@ void AppConfig::save(const std::string& configPath) const {
         j["upscalerDir"]           = upscalerDir;
         j["upscalerId"]            = upscalerId;
         j["controlnetDir"]         = controlnetDir;
+        if (!(controlCard == ControlCard{}))
+            j["controlCard"] = {{"on", controlCard.on},   {"id", controlCard.id},
+                                {"image", controlCard.image},
+                                {"detectEdges", controlCard.detectEdges},
+                                {"edgeDetail", controlCard.edgeDetail},
+                                {"strength", controlCard.strength}};
         if (!lastModelId.empty()) j["lastModelId"] = lastModelId;
         if (promptBlocks) j["promptBlocks"] = true;
         j["defaultNumSteps"]       = defaultNumSteps;

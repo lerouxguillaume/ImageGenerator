@@ -45,6 +45,16 @@ struct AppConfig {
     // ControlNets: the directory scanned for folders made by
     // scripts/export_controlnet.py. docs/10_pipeline/controlnet.md
     std::string controlnetDir = "controlnets";
+    // The CONTROLNET card as it was left, so a restart comes back on it.
+    struct ControlCard {
+        bool        on          = false;
+        std::string id;                  // ControlNet (folder name)
+        std::string image;               // path of the image given
+        bool        detectEdges = true;
+        float       edgeDetail  = 0.4f;  // 0 to 1
+        float       strength    = 1.0f;  // 0 to 2
+        bool operator==(const ControlCard&) const = default;
+    } controlCard;
 
     // Stable id (ModelEntry::id) of the model selected on the Generate screen,
     // so a restart comes back on it. Empty, or no longer registered: first model.

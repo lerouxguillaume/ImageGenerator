@@ -211,6 +211,12 @@ folder into `controlnets/` next to the exe (a folder to create), so that it is
 6. Select an SDXL model with the switch on.
    Expected: the card shows the switch off with "not for SDXL yet"; Generate makes a
    plain image. Back on the SD 1.5 model, the card is as it was.
-7. Reuse on an image made with the ControlNet.
-   Expected: prompt, seed and settings come back; the note says `ControlNet image not
-   restored: <file>`.
+7. Change `Edge detail` and `Control strength`, select an image made with the
+   ControlNet in step 4, Reuse, Generate.
+   Expected: the card comes back on that image's photo, detail and strength; the new
+   image is the same as the one reused. Reuse on an image made without ControlNet
+   turns the switch off.
+8. Reuse on an image whose photo was chosen from another folder, after `×` on the card.
+   Expected: the switch is off and the note says `ControlNet image not found: <file>`.
+9. Close the app with the card on and an image chosen, start it again.
+   Expected: the card is as it was left (switch, image, preview, sliders).

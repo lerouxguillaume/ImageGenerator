@@ -87,6 +87,8 @@ struct GenerationRecord {
         std::string source;         // file name of the image given
         std::string preprocess;     // "" = given as a control image, "canny" = its edges
         float       strength = 1.0f;
+        int         cannyLow  = 0;  // "canny": the two thresholds of the edge detection
+        int         cannyHigh = 0;
     } control;
 
     // Set on a file made by the Upscale button: the image is another one,

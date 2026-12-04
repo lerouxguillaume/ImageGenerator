@@ -763,8 +763,23 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
 
     std::vector<gallery::ReuseModel> models;
     for (const auto& m : sp.models) models.push_back({m.id, m.capabilities.loraCompatible});
+    // ControlNet: the record holds the file name of its image. It is looked
+    // for among the generated images, then as the image the card holds now.
+    gallery::ReuseControl control;
+    std::string controlImage;
+    if (record->control.enabled) {
+        for (const auto& e : controlNets_) control.installedIds.push_back(e.id);
+        std::error_code ec;
+        const auto inOutput = std::filesystem::path(config.outputDir) / record->control.source;
+        if (std::filesystem::is_regular_file(inOutput, ec))
+            controlImage = inOutput.string();
+        else if (std::filesystem::path(sp.controlImagePath).filename().string() == record->control.source
+                 && std::filesystem::is_regular_file(sp.controlImagePath, ec))
+            controlImage = sp.controlImagePath;
+        control.imageFound = !controlImage.empty();
+    }
     const gallery::ReusePlan plan =
-        gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras);
+        gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras, control);
 
     // An image made from blocks gives its blocks back; any other one a
     // classic prompt.
@@ -804,6 +819,20 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         cachedModelType_ = sp.currentModelType();
     }
 
+    // ControlNet: on with the record's, or off (Generate then gives the image
+    // of a record made without one). Off keeps the card's values.
+    sp.controlOn = plan.controlOn;
+    if (plan.controlOn) {
+        sp.controlImagePath   = controlImage;
+        sp.controlStrength    = std::clamp(record->control.strength, 0.0f, SettingsPanel::kControlStrengthMax);
+        sp.controlDetectEdges = record->control.preprocess == "canny";
+        if (sp.controlDetectEdges && record->control.cannyHigh > 0)
+            sp.controlEdgeDetail = std::clamp((300.f - static_cast<float>(record->control.cannyHigh)) / 250.f,
+                                              0.0f, 1.0f);
+        controlWantedId_ = record->control.model;
+        controlListKey_.clear();   // the list is filled again, on this ControlNet
+    }
+
     sp.loraSelected.assign(sp.availableLoras.size(), false);
     for (const auto& lora : plan.loras) {
         const auto i = static_cast<std::size_t>(lora.index);
@@ -837,16 +866,41 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
 
     // The list follows the model's family; the ControlNet in use is kept by id.
     const ModelType type = sp.currentModelType();
+    // The card as it was left at the last run of the app, once. An image that
+    // is no longer there is not put back.
+    if (!controlCardRestored_) {
+        controlCardRestored_ = true;
+        const auto& c = config.controlCard;
+        sp.controlOn          = c.on;
+        sp.controlDetectEdges = c.detectEdges;
+        sp.controlEdgeDetail  = std::clamp(c.edgeDetail, 0.0f, 1.0f);
+        sp.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
+        std::error_code ec;
+        if (!c.image.empty() && std::filesystem::is_regular_file(c.image, ec)) sp.controlImagePath = c.image;
+        controlWantedId_ = c.id;
+    }
+
     const std::string listKey = std::to_string(static_cast<int>(type)) + ":" + std::to_string(controlNets_.size());
     if (listKey != controlListKey_) {
         controlListKey_ = listKey;
-        const std::string current = static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size()
-            ? sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id : std::string();
         sp.controlNets.clear();
         sp.controlNetIdx = 0;
         for (const auto& e : controlnet::forModel(controlNets_, type)) {
-            if (e.id == current) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
+            if (e.id == controlWantedId_) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
             sp.controlNets.push_back({e.id, e.name, e.dir});
+        }
+    }
+    if (static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
+        controlWantedId_ = sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id;
+
+    // Kept across restarts, written when it changes; not while a slider is
+    // being dragged (one write per mouse move).
+    {
+        const AppConfig::ControlCard now{sp.controlOn, controlWantedId_, sp.controlImagePath,
+                                         sp.controlDetectEdges, sp.controlEdgeDetail, sp.controlStrength};
+        if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
+            config.controlCard = now;
+            config.save();
         }
     }
 

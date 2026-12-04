@@ -188,6 +188,10 @@ std::string recordToJson(const GenerationRecord& r) {
         j["controlnet"] = {{"model", r.control.model},   {"name", r.control.modelName},
                            {"source", r.control.source}, {"strength", tidy(r.control.strength)}};
         if (!r.control.preprocess.empty()) j["controlnet"]["preprocess"] = r.control.preprocess;
+        if (r.control.preprocess == "canny") {
+            j["controlnet"]["cannyLow"]  = r.control.cannyLow;
+            j["controlnet"]["cannyHigh"] = r.control.cannyHigh;
+        }
     }
     if (r.upscale.enabled)
         j["upscale"] = {{"model", r.upscale.model},   {"name", r.upscale.modelName},
@@ -256,6 +260,8 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*c, "source", r.control.source);
         readField(*c, "preprocess", r.control.preprocess);
         readField(*c, "strength", r.control.strength);
+        readField(*c, "cannyLow", r.control.cannyLow);
+        readField(*c, "cannyHigh", r.control.cannyHigh);
     }
     if (const auto u = j.find("upscale"); u != j.end() && u->is_object()) {
         r.upscale.enabled = true;
