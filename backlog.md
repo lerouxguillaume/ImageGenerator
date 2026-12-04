@@ -47,6 +47,11 @@ Nothing at the moment.
     (typed prompt without the boosters, the model's real id and display name), an
     img2img image, an SDXL image, and anything on Windows (a LoRA file name with an
     accent is the case to try there).
+  - Info column of the result panel (docs/70_ui/ui_architecture.md), added 2026-12-04,
+    built on Linux, never seen in the window. To look at: the column next to a square,
+    a wide and a tall image; a long prompt (cut after six lines); an image without data
+    ("No generation data in this file"); a small window, where the column goes over the
+    image; the `×` button left of the column; the Info button lit while on.
   - Seed field, fixed 2026-12-03 after QA pass 12 (G6, G8), built on Linux only, to see
     in the window: a locked seed of `-5` gives a random seed and the switch goes off; an
     emptied seed field shows its `auto` hint after a click anywhere else (image, empty

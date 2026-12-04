@@ -6,6 +6,7 @@
 #include <vector>
 #include <SFML/Graphics.hpp>
 #include "../../enum/enums.hpp"
+#include "../../gallery/RecordSummary.hpp"
 
 // Right panel: displays the generated image, Generate/Cancel buttons,
 // progress bar during generation, and error banner on failure.
@@ -54,6 +55,13 @@ public:
     };
     std::vector<ValidationChip> validationChips;
 
+    // ── Info column: generation data of the shown image ───────────────────────
+    // Rows set by the controller when an image is selected; empty when the file
+    // carries no generation data (the column then says so). `showInfo` is the
+    // Info button's state: kept while moving through the gallery, not saved.
+    std::vector<gallery::InfoRow> infoRows;
+    bool                          showInfo = false;
+
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
@@ -74,6 +82,7 @@ private:
     sf::FloatRect btnCancelGenerate_;
     sf::FloatRect btnImprove_;
     sf::FloatRect btnDelete_;
+    sf::FloatRect btnInfo_;
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
 
@@ -87,4 +96,5 @@ private:
     int   lastSelectedIndex_ = -1;                // to auto-scroll selection into view once
 
     void renderGallery(sf::RenderWindow& win, sf::Font& font, const sf::FloatRect& area);
+    void renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::FloatRect& area);
 };

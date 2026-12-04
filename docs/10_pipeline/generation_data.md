@@ -5,8 +5,9 @@ The file is the only record: there is no database and no side file, so the data 
 a copy, a move or a rename. Code: `src/gallery/ImageMetadata.{hpp,cpp}` (headless,
 covered by `domain_tests`).
 
-State on 2026-12-04: the data is **written**. Nothing reads it in the app yet (showing it
-and "reuse these settings" are the next steps, see `roadmap.md`).
+State on 2026-12-04: the data is **written** and **shown** (the Info column of the result
+panel, docs/70_ui/ui_architecture.md). "Reuse these settings" is the next step, see
+`roadmap.md`.
 
 ---
 
@@ -76,3 +77,9 @@ and stop at the image data: the picture is not decoded. They return nothing for 
 without the data (images made before 2026-12-04, `.jpg` files, images from other tools),
 for a damaged chunk (CRC) and for a compressed text chunk. The JSON read is lenient: a
 missing or wrong-typed field keeps its default.
+
+`gallery::summarize(record, modelInstalled)` (`src/gallery/RecordSummary.{hpp,cpp}`,
+headless, in `domain_tests`) turns a record into the label / value rows the Info column
+draws: the prompt as typed (recompiled from the DSL, so without the boosters; the compiled
+strings when the record has no typed prompt), the model's saved name with
+"(not installed)" when its id is not in the model list, and only the rows that apply.

@@ -187,6 +187,7 @@ static void clearSelectedGalleryImage(ResultPanel& rp) {
     rp.resultLoaded = false;
     rp.displayedImagePath.clear();
     rp.validationChips.clear();
+    rp.infoRows.clear();
 }
 
 // ── Model defaults ────────────────────────────────────────────────────────────
@@ -527,6 +528,16 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     rp.resultLoaded = true;
     rp.displayedImagePath = item.path;
     rp.validationChips.clear();
+
+    // Generation data for the Info column: read from the file's text chunks
+    // (not the picture), so it costs nothing next to the decode above.
+    rp.infoRows.clear();
+    if (const auto record = gallery::readRecord(std::filesystem::path(item.path))) {
+        const auto& models = view.settingsPanel.models;
+        const bool installed = std::any_of(models.begin(), models.end(),
+            [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
+        rp.infoRows = gallery::summarize(*record, installed);
+    }
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {

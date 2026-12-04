@@ -16,13 +16,12 @@ size, model id, LoRAs and strengths, hires and img2img settings. Then, from the 
 `ResultPanel`: show them, and "reuse these settings" (later: drop an image on the window).
 Gallery search, variations and a job queue would build on this.
 
-Step 1 of 3 is done (2026-12-04): the data is written
-(docs/10_pipeline/generation_data.md). Decided with it: our own JSON record plus the
+Steps 1 and 2 of 3 are done (2026-12-04): the data is written
+(docs/10_pipeline/generation_data.md) and shown in an Info column of the result panel
+(docs/70_ui/ui_architecture.md; built, not yet looked at in the window). Decided with it: our own JSON record plus the
 `parameters` text other tools read; no database for now, the file is the only record.
 Left:
 
-- Step 2, showing: an "Info" toggle next to Edit / Delete in `ResultPanel`, read when an
-  image is selected; images without data say so.
 - Step 3, "reuse these settings": prompt, negative, steps, CFG, size, seed, model (by
   id), LoRAs, hires; a model or LoRA that is gone is named. To settle then: restore the
   seed with the lock on (same image again) or leave the seed out (a variation); and

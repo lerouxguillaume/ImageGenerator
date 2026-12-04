@@ -35,6 +35,8 @@ constexpr float kThumb    = 84.f;   // thumbnail edge
 constexpr float kThumbGap = 8.f;
 constexpr float kHeaderH  = 30.f;   // gallery header row
 constexpr float kStripH   = 150.f;  // gallery strip height (header + one row)
+constexpr float kInfoW    = 280.f;  // Info column
+constexpr float kInfoMinImageW = 280.f;  // narrower than this, the column goes over the image
 
 }
 
@@ -154,7 +156,14 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             const float frameH = std::max(120.f, stripTop - frameY - captionH - infoH);
             drawRect(win, {frameX, frameY, frameW, frameH}, colors.panel, colors.border, metrics.borderWidth);
 
-            const float maxImgW = frameW - 24.f;
+            // Info column on the right of the frame; the image is fitted in what
+            // is left. In a frame too narrow for both, the column is drawn over
+            // the right part of the image instead.
+            const float infoW     = showInfo ? std::min(kInfoW, frameW - 40.f) : 0.f;
+            const bool  infoBeside = showInfo && frameW - infoW >= kInfoMinImageW;
+            const float imgAreaW  = infoBeside ? frameW - infoW : frameW;
+
+            const float maxImgW = imgAreaW - 24.f;
             const float maxImgH = std::max(80.f, frameH - 24.f);
             const auto  texSize = resultTexture.getSize();
             const float scale   = std::min(1.f,
@@ -162,7 +171,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
                                                     maxImgH / static_cast<float>(texSize.y)));
             const float imgW    = static_cast<float>(texSize.x) * scale;
             const float imgH    = static_cast<float>(texSize.y) * scale;
-            const float imgX    = frameX + (frameW - imgW) / 2.f;
+            const float imgX    = frameX + (imgAreaW - imgW) / 2.f;
             const float imgY    = frameY + (frameH - imgH) / 2.f;
 
             if (showCheckerboard) {
@@ -187,8 +196,11 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             sprite.setPosition(imgX, imgY);
             win.draw(sprite);
 
+            if (showInfo)
+                renderInfo(win, font, {frameX + frameW - infoW, frameY, infoW, frameH});
+
             // Deselect (×) — unselect this image and drop out of edit mode.
-            btnDeselect_ = {frameX + frameW - 30.f, frameY + 8.f, 22.f, 22.f};
+            btnDeselect_ = {frameX + frameW - infoW - 30.f, frameY + 8.f, 22.f, 22.f};
             drawButton(win, btnDeselect_, "\xc3\x97", colors.panel2, colors.muted, false, 14, font);
 
             // ── Caption: filename · dimensions · position ─────────────────────
@@ -262,6 +274,12 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         }
         btnDelete_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
         drawButton(win, btnDelete_, "Delete", colors.panel2, colors.redLt, false, type.body, font);
+        lx += actionAuxW + actionGap;
+        // Info: shows / hides the generation data column. Lit while it is on.
+        // No effect on the grid view, which has no preview.
+        btnInfo_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        drawButton(win, btnInfo_, "Info", showInfo ? colors.surfaceInset : colors.panel2,
+                   showInfo ? colors.goldLt : colors.text, false, type.body, font);
         if (showImproveButton && !editAvailable) {
             const float noteX = lx + actionAuxW + actionGap + 4.f;
             const float noteW = actionBarX + actionBarW - 8.f - noteX;
@@ -274,6 +292,63 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     } else {
         btnImprove_ = {};
         btnDelete_  = {};
+        btnInfo_    = {};
+    }
+}
+
+// Generation data of the shown image: the prompts word-wrapped under their
+// label, the other values on one line each (label left, value right of it).
+void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::FloatRect& area) {
+    const auto& theme  = Theme::instance();
+    const auto& colors = theme.colors();
+    const auto& type   = theme.typography();
+
+    drawRect(win, area, colors.panel2, colors.border, theme.metrics().borderWidth);
+
+    constexpr float pad    = 12.f;
+    constexpr float labelW = 62.f;
+    const float textX  = area.left + pad;
+    const float textW  = area.width - 2.f * pad;
+    const float lineH  = static_cast<float>(type.compact) + 5.f;
+    const float labelH = static_cast<float>(type.helper) + 6.f;
+    const float bottom = area.top + area.height - pad;
+    float ty = area.top + pad;
+
+    if (infoRows.empty()) {
+        for (const auto& line : wrapLines(font, "No generation data in this file", textW, type.compact, 3)) {
+            drawText(win, font, line, colors.muted, textX, ty, type.compact);
+            ty += lineH;
+        }
+        return;
+    }
+
+    // The one-line rows always get their place; the prompts share what is left,
+    // six lines each at most.
+    std::size_t blocks = 0, singles = 0;
+    for (const auto& row : infoRows) (row.block ? blocks : singles)++;
+    const float forBlocks = area.height - 2.f * pad - static_cast<float>(singles) * lineH
+                          - static_cast<float>(blocks) * (labelH + 6.f);
+    const std::size_t blockLines = blocks == 0 ? 0
+        : static_cast<std::size_t>(std::clamp(forBlocks / (lineH * static_cast<float>(blocks)), 1.f, 6.f));
+
+    for (const auto& row : infoRows) {
+        if (row.block) {
+            if (ty + labelH + lineH > bottom) break;
+            drawText(win, font, row.label, colors.muted, textX, ty, type.helper);
+            ty += labelH;
+            for (const auto& line : wrapLines(font, row.value, textW, type.compact, blockLines)) {
+                if (ty + lineH > bottom) break;
+                drawText(win, font, line, colors.text, textX, ty, type.compact);
+                ty += lineH;
+            }
+            ty += 6.f;
+        } else {
+            if (ty + lineH > bottom) break;
+            drawText(win, font, row.label, colors.muted, textX, ty + 1.f, type.helper);
+            drawText(win, font, fitText(font, row.value, textW - labelW, type.compact),
+                     colors.text, textX + labelW, ty, type.compact);
+            ty += lineH;
+        }
     }
 }
 
@@ -440,6 +515,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         }
         if (btnImprove_.contains(pos)) { if (editAvailable) improveRequested = true; return true; }
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
+        if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
 
         for (size_t i = 0; i < thumbnailRects_.size(); ++i) {
             if (thumbnailRects_[i].contains(pos)) {

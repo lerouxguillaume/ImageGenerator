@@ -5,6 +5,7 @@
 #include "config/JsonFileIO.hpp"
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/OutputGallery.hpp"
+#include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
@@ -1121,6 +1122,47 @@ static void testImageMetadata(const fs::path& tmp) {
         Bytes notPng{'h', 'e', 'l', 'l', 'o'};
         CHECK(!gallery::embedRecord(notPng, r));
         CHECK(notPng.size() == 5);
+    }
+
+    // The rows of the Info column.
+    {
+        const auto text = [](const std::vector<gallery::InfoRow>& rows) {
+            std::string out;
+            for (const auto& row : rows)
+                out += row.label + (row.block ? "*" : "") + "=" + row.value + "\n";
+            return out;
+        };
+        // The prompt as typed (no "masterpiece" booster), the model's saved name.
+        CHECK(text(gallery::summarize(r, true)) ==
+              "PROMPT*=a knight, (château:1.30), night\n"   // the compiler writes two decimals
+              "NEGATIVE*=blurry\n"
+              "MODEL=DreamShaper 8, pruned\n"
+              "SEED=4611686018427387903\n"
+              "STEPS=28\n"
+              "CFG=7.5, rescale 0.7\n"
+              "SIZE=512 \xc3\x97 768\n"
+              "HIRES=768 \xc3\x97 1152, pixel, strength 0.45\n"
+              "LORA=Warrior_Couture  0.8\n");
+        CHECK(text(gallery::summarize(r, false)).find("MODEL=DreamShaper 8, pruned (not installed)\n")
+              != std::string::npos);
+
+        // No typed prompt in the record: the compiled strings; rows that do not
+        // apply are left out.
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat";
+        edit.modelId = "some-model";
+        edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
+        edit.width = 512; edit.height = 512;
+        edit.img2img = {true, "img_1.png", 0.6f};
+        CHECK(text(gallery::summarize(edit, true)) ==
+              "PROMPT*=a cat\n"
+              "MODEL=some-model\n"
+              "SEED=1\n"
+              "STEPS=20\n"
+              "CFG=7, negative 5\n"
+              "SIZE=512 \xc3\x97 512\n"
+              "SOURCE=img_1.png, strength 0.6\n");
+        CHECK(text(gallery::summarize(gallery::GenerationRecord{}, true)).find("PROMPT*=(empty)\nMODEL=(unknown)\n") == 0);
     }
 }
 
