@@ -79,14 +79,17 @@ std::filesystem::path MenuController::localDataDir() {
 
 // ── Constructor ───────────────────────────────────────────────────────────────
 
-MenuController::MenuController()
-    : importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
+MenuController::MenuController(const AppConfig& config)
+    : config_(config)
+    , importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(managedModelsDir() / "registry.json")
 {
     // What a cancelled or failed re-import left behind is only disk space once
     // the app has been closed (this controller is built once, at start).
     for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
         Logger::info("Import: removed the unfinished re-import " + dir);
+    for (const std::string& dir : import_plan::removeStagingDirs(config_.controlnetDir))
+        Logger::info("Import: removed the unfinished ControlNet import " + dir);
 
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
@@ -141,7 +144,14 @@ void MenuController::handleModalActions() {
     if (importer_.getState() == ModelImporter::State::Done && !registeredThisRun_) {
         registeredThisRun_ = true;
         const std::string id = importer_.getModelId();
-        if (!id.empty()) {
+        const bool isControlNet = importer_.getInspectionResult().modelType
+                                  == SafetensorsInfo::ModelType::ControlNet;
+        if (isControlNet) {
+            // Not a model of the registry: the generator screen sees the new
+            // folder by itself (it watches the ControlNet folder).
+            Logger::info("Imported ControlNet: " + id + " in "
+                         + importer_.getOutputDir().string());
+        } else if (!id.empty()) {
             // Always (re)write the entry: add() replaces by id, so a re-import
             // refreshes arch/path and bumps the registry mtime, which is what
             // makes the generator screen reload the model's capabilities.
@@ -192,6 +202,8 @@ void MenuController::handleModalActions() {
         registeredThisRun_ = false;
         std::vector<std::string> registeredIds;
         for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
+        // Read at each import: the folder is a setting (config.json).
+        importer_.setControlNetDir(std::filesystem::absolute(config_.controlnetDir));
         importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
         return;
     }

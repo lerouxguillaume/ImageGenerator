@@ -228,3 +228,43 @@ folder into `controlnets/` next to the exe (a folder to create), so that it is
 12. Apply the preset of step 10 after deleting or moving its photo.
     Expected: the switch is off and the action bar says `Preset: ControlNet image not
     found: <file>`.
+
+## ControlNet imported from the window (2026-12-04)
+
+docs/55_import/import_pipeline.md, "A ControlNet file". Checked so far: the domain tests
+(the file recognised in both layouts, the family read from it, the id, the staging
+rules, staging folders not listed) and the script tests; the real file
+`control_v11p_sd15_canny_fp16.safetensors` is read as "ControlNet, SD 1.5, F16" with
+the id `control_v11p_sd15_canny`; the script alone (`import_model.py --kind
+controlnet`, Linux) imports that file in 48 s with a peak of 7 GB of memory and leaves
+`controlnet.onnx`, its 722 MB `.data` and `controlnet.json` (sd15, 12). Nothing has been
+seen in the window, on Linux or on Windows: the dialog, the move out of the staging
+folder and the card have not been run.
+
+1. Menu > Import Model, Browse, pick `control_v11p_sd15_canny_fp16.safetensors`, Import.
+   Expected: the Arch row reads `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)`; the
+   list has four steps (no "Verify inference"); the bar moves during "Export ONNX"
+   without `(1/1)`; the end is "Done" in green with `Import complete:
+   control_v11p_sd15_canny`. To note: the time it takes.
+2. Look at the ControlNet folder (`controlnets/` next to the app).
+   Expected: `control_v11p_sd15_canny/` with `controlnet.onnx`, `controlnet.onnx.data`,
+   `controlnet.json`; no `.staging` folder left. `models/imported/registry.json` has no
+   new entry and the model list is unchanged.
+3. Go to the generator without restarting, select an SD 1.5 model.
+   Expected: the CONTROLNET card offers `canny`; a generation with a control image
+   follows it (as in "ControlNet in the window").
+4. Import the same file again, with the card on that ControlNet; once with a
+   generation running.
+   Expected: the log says the ControlNet exists and is replaced when the export is
+   complete; the replacement waits for the generation; afterwards the card still has
+   `canny` selected and a generation works.
+5. Cancel an import during "Export ONNX", then import the file again.
+   Expected: "Cancelled", nothing new in the card; the second import ends as in step 1.
+   After a restart of the app there is no `.staging` folder in `controlnets/`.
+6. Import an SDXL ControlNet file, if one is at hand.
+   Expected: "Failed" at "Analyze file" at once, with "This ControlNet is for SDXL.
+   Only SD 1.5 ControlNets can be imported for now."
+7. With the app open on the generator, copy a ControlNet folder into `controlnets/` by
+   hand.
+   Expected: to note whether the card lists it without a restart (the folder is seen
+   when it appears; a folder still being copied at that moment may need a restart).

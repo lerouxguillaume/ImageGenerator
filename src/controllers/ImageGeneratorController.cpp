@@ -1453,10 +1453,26 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                   + std::to_string(upscalers_.size()) + " in " + config.upscalerDir
             : "Upscaler: none in " + config.upscalerDir);
         // The ControlNets, on the same occasions.
+        controlNetsDirty_ = true;
+        lorasDirty = false;
+    }
+
+    // The ControlNets: also when the folder itself changes, which is what an
+    // import from the window does when it moves the finished ControlNet in
+    // (docs/55_import/import_pipeline.md). The card keeps its ControlNet by id.
+    {
+        std::error_code ec;
+        const auto mtime = std::filesystem::last_write_time(config.controlnetDir, ec);
+        if (!ec && mtime != lastControlNetDirMtime_) {
+            controlNetsDirty_      = true;
+            lastControlNetDirMtime_ = mtime;
+        }
+    }
+    if (controlNetsDirty_) {
         controlNets_ = controlnet::scan(config.controlnetDir);
         controlListKey_.clear();
         Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
-        lorasDirty = false;
+        controlNetsDirty_ = false;
     }
 
     // Collect enhancement result — merge LLM patch into original DSL

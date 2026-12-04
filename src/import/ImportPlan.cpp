@@ -111,6 +111,38 @@ Plan planImport(const fs::path& managedDir,
     throw std::runtime_error("no free model id for " + base);
 }
 
+std::string controlNetId(const std::string& stem) {
+    std::string id = sanitizeId(stem);
+    static const std::string suffix = "_fp16";
+    if (id.size() > suffix.size()
+        && id.compare(id.size() - suffix.size(), suffix.size(), suffix) == 0)
+        id.erase(id.size() - suffix.size());
+    return id.empty() ? "controlnet" : id;
+}
+
+Plan planControlNetImport(const fs::path& controlnetDir,
+                          const fs::path& source,
+                          const SourceFingerprint& sourceFp) {
+    Plan plan;
+    plan.id        = controlNetId(source.stem().string());
+    plan.outDir    = controlnetDir / plan.id;
+    plan.exportDir = controlnetDir / (plan.id + kStagingSuffix);
+    std::error_code ec;
+    plan.mode = fs::exists(plan.outDir, ec) ? Mode::Reimport : Mode::Fresh;
+    if (fs::exists(plan.exportDir, ec)) {
+        const auto staged = readFingerprint(plan.exportDir);
+        plan.resume        = staged && staged->sameSource(sourceFp);
+        plan.wipeExportDir = !plan.resume;
+    }
+    return plan;
+}
+
+void installStaged(const fs::path& outDir, const fs::path& stagingDir) {
+    std::error_code ec;
+    if (fs::exists(outDir, ec)) swapStaged(outDir, stagingDir);
+    else                        fs::rename(stagingDir, outDir);
+}
+
 void swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
     fs::path replaced = outDir;
     replaced += kReplacedSuffix;

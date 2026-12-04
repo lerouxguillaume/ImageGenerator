@@ -143,6 +143,31 @@ class LoraCompatibility(Dir):
         self.assertTrue(im._detect_lora_compatible(self.dir, "sdxl"))
 
 
+class ControlNetOutput(Dir):
+    def write(self, description, files=("controlnet.onnx", "controlnet.onnx.data")):
+        for name in files:
+            open(self.file(name), "wb").close()
+        if description is not None:
+            with open(self.file("controlnet.json"), "w", encoding="utf-8") as f:
+                json.dump(description, f)
+
+    def test_a_complete_folder(self):
+        self.write({"kind": "controlnet", "type": "sd15", "down_block_residuals": 12})
+        im.validate_controlnet_output(self.dir)
+
+    def test_missing_files_are_named(self):
+        self.write({"kind": "controlnet", "down_block_residuals": 12}, files=("controlnet.onnx",))
+        with self.assertRaisesRegex(RuntimeError, "controlnet.onnx.data"):
+            im.validate_controlnet_output(self.dir)
+        with self.assertRaisesRegex(RuntimeError, "controlnet.json"):
+            im.validate_controlnet_output(tempfile.mkdtemp(dir=self.dir))
+
+    def test_a_description_of_something_else(self):
+        self.write({"type": "sd15"})
+        with self.assertRaisesRegex(RuntimeError, "does not describe"):
+            im.validate_controlnet_output(self.dir)
+
+
 class VerifierReport(unittest.TestCase):
     def test_lines(self):
         self.assertEqual(im.parse_verify_line("VERIFY:ok:unet:ran in 3 s: fine"), ("unet", "ok"))

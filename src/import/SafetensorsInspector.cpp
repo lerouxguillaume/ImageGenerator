@@ -1,6 +1,7 @@
 #include "SafetensorsInspector.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 
@@ -11,6 +12,7 @@ const char* SafetensorsInfo::modelTypeName() const noexcept {
         case ModelType::Checkpoint: return "Checkpoint";
         case ModelType::LoRA:       return "LoRA";
         case ModelType::VAE:        return "VAE";
+        case ModelType::ControlNet: return "ControlNet";
         default:                    return "Unknown";
     }
 }
@@ -46,6 +48,23 @@ static size_t countSubstr(const std::string& hay, const char* needle) {
 
 static bool contains(const std::string& hay, const char* needle) {
     return hay.find(needle) != std::string::npos;
+}
+
+// The width of the text a network reads: the second dimension of the first
+// cross-attention weight (`...attn2.to_k.weight`, shape [channels, text width]).
+// 0 when the header has no such tensor or its shape cannot be read.
+static long textWidth(const std::string& header) {
+    const size_t key = header.find("attn2.to_k.weight\"");
+    if (key == std::string::npos) return 0;
+    const size_t end   = header.find('}', key);
+    const size_t shape = header.find("\"shape\"", key);
+    if (shape == std::string::npos || end == std::string::npos || shape > end) return 0;
+    const size_t open  = header.find('[', shape);
+    const size_t comma = header.find(',', open);
+    const size_t close = header.find(']', open);
+    if (open == std::string::npos || comma == std::string::npos
+        || close == std::string::npos || comma > close || close > end) return 0;
+    return std::strtol(header.c_str() + comma + 1, nullptr, 10);
 }
 
 // ── Inspector ────────────────────────────────────────────────────────────────
@@ -99,7 +118,21 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
     const bool hasFullUnet =
         contains(header, "\"model.diffusion_model.input_blocks.0.0.weight\"");
 
-    if (hasFullUnet) {
+    // A ControlNet: the block that reads the control image, under the name of
+    // the published single files or of a diffusers file. Tested first: the
+    // first ControlNet files carry a whole model next to the ControlNet. Its
+    // family is the width of the text it reads, as it has no text encoder.
+    const bool isControlNet =
+        contains(header, "\"control_model.input_hint_block.0.weight\"")
+        || contains(header, "\"controlnet_cond_embedding.conv_in.weight\"");
+
+    if (isControlNet) {
+        info.modelType = SafetensorsInfo::ModelType::ControlNet;
+        const long width = textWidth(header);
+        info.architecture = width == 768  ? SafetensorsInfo::Architecture::SD15
+                          : width == 2048 ? SafetensorsInfo::Architecture::SDXL
+                          :                 SafetensorsInfo::Architecture::Unknown;
+    } else if (hasFullUnet) {
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;
     } else if (loraUp + loraDown >= 5) {
         info.modelType = SafetensorsInfo::ModelType::LoRA;

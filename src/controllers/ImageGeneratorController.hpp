@@ -81,7 +81,8 @@ private:
     // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
     // when the settings are saved).
     std::vector<upscale::UpscalerInfo> upscalers_;
-    // The ControlNets of config.controlnetDir, rescanned on the same occasions,
+    // The ControlNets of config.controlnetDir, rescanned on the same occasions
+    // and when the folder changes (an import from the window),
     // and what the CONTROLNET card was last filled / its preview last made for.
     std::vector<controlnet::Entry>   controlNets_;
     std::string                      controlListKey_;
@@ -98,6 +99,9 @@ private:
     // source of an upscale. Empty for a generation (the newest image is shown).
     std::string                      reselectOnFailure_;
     std::filesystem::file_time_type  lastRegistryMtime_ = {};
+    // The ControlNet folder is watched the same way (an import adds a folder).
+    std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
+    bool                             controlNetsDirty_ = true;
     bool                             viewInitialized = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
     int                              lastModelIdx     = -1;

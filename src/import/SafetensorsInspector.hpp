@@ -3,7 +3,7 @@
 #include <string>
 
 struct SafetensorsInfo {
-    enum class ModelType    { Checkpoint, LoRA, VAE, Unknown };
+    enum class ModelType    { Checkpoint, LoRA, VAE, ControlNet, Unknown };
     enum class Architecture { SD15, SDXL, Unknown };
 
     ModelType    modelType    = ModelType::Unknown;

@@ -272,6 +272,19 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         return;
     }
 
+    const bool isControlNet = info.modelType == SafetensorsInfo::ModelType::ControlNet;
+    if (isControlNet && controlnetDir_.empty()) {
+        setStatus("ControlNets cannot be imported here: no ControlNet folder is set.");
+        endRun(State::Failed);
+        return;
+    }
+    // Refused here, before the Python setup: the export script says the same.
+    if (isControlNet && info.architecture == SafetensorsInfo::Architecture::SDXL) {
+        setStatus("This ControlNet is for SDXL. Only SD 1.5 ControlNets can be imported for now.");
+        endRun(State::Failed);
+        return;
+    }
+
     appendLog(std::string("Type: ") + info.modelTypeName()
               + "  Architecture: " + info.architectureName()
               + "  Dtype: " + info.dtype
@@ -287,8 +300,11 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     // only when its recorded source fingerprint says it is this same checkpoint
     // (see ImportPlan.hpp for the full table).
     const import_plan::SourceFingerprint sourceFp = import_plan::fingerprintOf(path);
-    const import_plan::Plan plan =
-        import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds);
+    // A ControlNet goes to the ControlNet folder under its own rules: always
+    // through a staging directory, the same name replaced.
+    const import_plan::Plan plan = isControlNet
+        ? import_plan::planControlNetImport(controlnetDir_, path, sourceFp)
+        : import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds);
     const std::string&           id     = plan.id;
     const std::filesystem::path& outDir = plan.outDir;
     // Where the script writes: outDir, or a staging directory next to it when
@@ -300,11 +316,12 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         outputDir_ = outDir;
     }
     appendLog("Output: " + outDir.string());
-    if (plan.staged())
-        appendLog("This model exists: exporting to " + exportDir.string()
+    if (plan.mode == import_plan::Mode::Reimport)
+        appendLog(std::string(isControlNet ? "This ControlNet exists" : "This model exists")
+                  + ": exporting to " + exportDir.string()
                   + " and replacing it when the export is complete.");
     if (const std::string stemId = import_plan::sanitizeId(path.stem().string());
-        !stemId.empty() && id != stemId)
+        !isControlNet && !stemId.empty() && id != stemId)
         appendLog("A different model already uses this name - importing as '" + id + "'.");
 
     // 3. Python environment ───────────────────────────────────────────────────
@@ -377,8 +394,9 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     }
     // A staging directory left by the re-import of another file. Never the
     // model's own directory: staged() says exportDir is not outDir.
-    if (plan.staged() && plan.wipeExportDir && exportDir != managedModelsDir_) {
-        appendLog("Removing the unfinished re-import of another file in " + exportDir.string());
+    if (plan.staged() && plan.wipeExportDir
+        && exportDir != managedModelsDir_ && exportDir != controlnetDir_) {
+        appendLog("Removing the unfinished import of another file in " + exportDir.string());
         std::filesystem::remove_all(exportDir);
     }
     const bool resumeExport = plan.resume;
@@ -389,6 +407,10 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         "--output", exportDir.string(),
         "--arch",   archOverride,
     };
+    if (isControlNet) {
+        args.push_back("--kind");
+        args.push_back("controlnet");
+    }
     if (resumeExport) {
         args.push_back("--resume");
         appendLog("Unfinished export of this same file detected — resuming from the last completed component.");
@@ -483,8 +505,9 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         }
         if (line.find_first_not_of(" \t\r") != std::string::npos) lastOutputLine = line;
 
-        // Advance the export sub-progress bar on "N/M" component lines.
-        if (state_.load() == State::Exporting)
+        // Advance the export sub-progress bar on "N/M" component lines. A
+        // ControlNet is one component: "1/1" would fill the bar at the start.
+        if (state_.load() == State::Exporting && !isControlNet)
             parseExportStep(line);
 
         appendLog(line);
@@ -513,16 +536,29 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     // A re-import: the complete new export takes the place of the model. The
     // model may be loaded, and a generation may be running with it: the guard
     // waits for the run and unloads it, so no file of the old directory is open.
+    // A new ControlNet is staged too: its folder appears only when complete,
+    // and nothing can have it open, so it is moved in without the guard.
     if (plan.staged()) {
-        setStatus("Replacing the model…");
-        appendLog("Export complete - replacing the model (waits for a running generation).");
+        const bool  replaces = plan.mode == import_plan::Mode::Reimport;
+        const char* what     = isControlNet ? "ControlNet" : "model";
         exportLog.close();   // it is inside the directory that is about to move
         try {
-            const auto swap = [&] { import_plan::swapStaged(outDir, exportDir); };
-            if (replaceGuard_) replaceGuard_(swap); else swap();
+            const auto install = [&] { import_plan::installStaged(outDir, exportDir); };
+            if (replaces) {
+                setStatus(std::string("Replacing the ") + what + "…");
+                appendLog(std::string("Export complete - replacing the ") + what
+                          + " (waits for a running generation).");
+                if (replaceGuard_) replaceGuard_(install); else install();
+            } else {
+                install();
+            }
         } catch (const std::exception& e) {
-            setStatus("The new export is complete but could not replace the model: "
-                      + std::string(e.what()) + ". The model is unchanged; import the "
+            setStatus(!replaces
+                ? "The export is complete but could not be moved to " + outDir.string()
+                      + ": " + e.what() + ". Import the same file again to retry (the "
+                      "export is kept and not redone)."
+                : std::string("The new export is complete but could not replace the ") + what
+                      + ": " + e.what() + ". The " + what + " is unchanged; import the "
                       "same file again to retry (the export is kept and not redone).");
             appendLog("New export kept in: " + exportDir.string());
             endRun(State::Failed);
@@ -534,5 +570,5 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
 
     state_ = State::Done;
     setStatus("Import complete: " + id);
-    appendLog("Model ready at: " + outDir.string());
+    appendLog(std::string(isControlNet ? "ControlNet" : "Model") + " ready at: " + outDir.string());
 }

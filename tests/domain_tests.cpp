@@ -725,6 +725,35 @@ static void testSafetensorsInspect(const fs::path& tmp) {
     CHECK(inspect(R"("encoder.conv_in.weight")" + t + R"(,"decoder.conv_in.weight")" + t).modelType
           == Info::ModelType::VAE);
     CHECK(!SafetensorsInspector::inspect(tmp / "no_such_file.safetensors").valid);
+
+    // A ControlNet, in the two layouts of the published files. Its family is
+    // the width of the text it reads (768 = SD 1.5, 2048 = SDXL).
+    const auto attn = [](const std::string& key, int width) {
+        return "\"" + key + R"(":{"dtype":"F16","shape":[320,)" + std::to_string(width)
+             + R"(],"data_offsets":[0,2]})";
+    };
+    const std::string hint = R"("control_model.input_hint_block.0.weight")" + t;
+    const std::string attnKey = "control_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight";
+    {
+        const Info i = inspect(hint + "," + attn(attnKey, 768));
+        CHECK(i.valid && i.modelType == Info::ModelType::ControlNet
+              && i.architecture == Info::Architecture::SD15 && i.dtype == "F16");
+        CHECK(std::string(i.modelTypeName()) == "ControlNet" && std::string(i.archArg()) == "sd15");
+    }
+    {
+        const Info i = inspect(R"("controlnet_cond_embedding.conv_in.weight")" + t + ","
+                               + attn("down_blocks.1.attentions.0.transformer_blocks.0.attn2.to_k.weight", 2048));
+        CHECK(i.modelType == Info::ModelType::ControlNet && i.architecture == Info::Architecture::SDXL);
+    }
+    // Another text width (SD 2), or none to read: a ControlNet of unknown family.
+    CHECK(inspect(hint + "," + attn(attnKey, 1024)).architecture == Info::Architecture::Unknown);
+    CHECK(inspect(hint).modelType == Info::ModelType::ControlNet);
+    CHECK(inspect(hint).architecture == Info::Architecture::Unknown);
+    // The first ControlNet files hold a whole model too: still a ControlNet.
+    CHECK(inspect(sd15 + "," + hint + "," + attn(attnKey, 768)).modelType == Info::ModelType::ControlNet);
+    // A checkpoint is not one because it has cross-attention.
+    CHECK(inspect(sd15 + "," + attn("model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight", 768))
+              .modelType == Info::ModelType::Checkpoint);
 }
 
 static void testGallery(const fs::path& tmp) {
@@ -1987,6 +2016,54 @@ static void testImportPlan(const fs::path& tmp) {
         const Plan p = planImport(managed, fs::path(""), fa);
         CHECK(!p.id.empty() && p.outDir != managed);
     }
+
+    // A ControlNet: its own folder, always through a staging directory, the
+    // same name replaced (no `_2`), `_fp16` not part of the id.
+    {
+        const fs::path nets = tmp / "plan_controlnets";   // not created yet
+        const fs::path cn   = srcDir / "control_v11p_sd15_canny_fp16.safetensors";
+        const fs::path cnB  = srcDir / "other" / "control_v11p_sd15_canny.safetensors";
+        writeFile(cn, "CCCC");
+        writeFile(cnB, "another file, same ControlNet");
+        const auto cplan = [&](const fs::path& src) {
+            return planControlNetImport(nets, src, fingerprintOf(src));
+        };
+        const auto read = [](const fs::path& f) {
+            std::ifstream in(f, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        CHECK(controlNetId("control_v11p_sd15_canny_fp16") == "control_v11p_sd15_canny");
+        CHECK(controlNetId("my edges") == "my_edges");
+        CHECK(controlNetId("_fp16") == "_fp16" && controlNetId("") == "controlnet");
+
+        Plan p = cplan(cn);
+        CHECK(p.id == "control_v11p_sd15_canny" && p.mode == Mode::Fresh);
+        CHECK(p.outDir == nets / "control_v11p_sd15_canny");
+        CHECK(p.exportDir == nets / "control_v11p_sd15_canny.staging" && p.staged());
+        CHECK(!p.resume && !p.wipeExportDir);
+
+        // An export that stopped half-way: resumed for this file, emptied for another.
+        fs::create_directories(p.exportDir);
+        writeFingerprint(p.exportDir, fingerprintOf(cn));
+        writeFile(p.exportDir / "controlnet.onnx", "NEW");
+        CHECK(cplan(cn).resume && !cplan(cn).wipeExportDir);
+        CHECK(!cplan(cnB).resume && cplan(cnB).wipeExportDir);
+        CHECK(cplan(cnB).id == p.id);
+
+        // The finished export is moved in; nothing is left of the staging.
+        installStaged(p.outDir, p.exportDir);
+        CHECK(read(p.outDir / "controlnet.onnx") == "NEW" && !fs::exists(p.exportDir));
+
+        // The same name again: the ControlNet is replaced, under the same id.
+        p = cplan(cnB);
+        CHECK(p.id == "control_v11p_sd15_canny" && p.mode == Mode::Reimport && p.staged());
+        CHECK(!p.resume && !p.wipeExportDir);
+        fs::create_directories(p.exportDir);
+        writeFile(p.exportDir / "controlnet.onnx", "NEWER");
+        installStaged(p.outDir, p.exportDir);
+        CHECK(read(p.outDir / "controlnet.onnx") == "NEWER");
+        CHECK(!fs::exists(p.exportDir) && !fs::exists(nets / "control_v11p_sd15_canny.old"));
+    }
 }
 
 // ── Subprocess: Windows command-line quoting ──────────────────────────────────
@@ -2748,6 +2825,11 @@ static void testControlNetCatalog(const fs::path& tmp) {
     }
     CHECK(controlnet::forModel(all, ModelType::SD15).size() == 2);
     CHECK(controlnet::forModel(all, ModelType::SDXL).size() == 1);
+
+    // An import in progress and what a replaced ControlNet left are not listed.
+    add("control_v11p_sd15_pose.staging", sd15);
+    add("control_v11p_sd15_canny.old", sd15);
+    CHECK(controlnet::scan(dir).size() == 3);
 }
 
 static void testModelConfig(const fs::path& tmp) {

@@ -23,7 +23,8 @@ std::string displayName(const std::string& id);
 
 // The folders directly inside `dir` whose controlnet.json can be used, sorted
 // by id. Not recursive. A missing or unreadable directory gives an empty list;
-// a folder that is not a ControlNet's is left out. Never throws.
+// a folder that is not a ControlNet's is left out, and so are `<id>.staging`
+// and `<id>.old` (an import in progress). Never throws.
 std::vector<Entry> scan(const std::filesystem::path& dir);
 
 // The entries a model of this family can run with.

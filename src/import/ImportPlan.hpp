@@ -94,6 +94,28 @@ Plan planImport(const std::filesystem::path& managedDir,
                 const SourceFingerprint& sourceFp,
                 const std::vector<std::string>& registeredIds = {});
 
+// A ControlNet: where it goes inside `controlnetDir` (config.controlnetDir).
+//
+// The id is the sanitized file stem without a final `_fp16`: the export is
+// fp16 whatever the file was, and the two published files of one ControlNet
+// are then one ControlNet. There is no `_2`: the same name imported again
+// replaces the ControlNet and keeps its id, which is what presets and the
+// generation data of the images refer to.
+//
+// The export always goes to `<id>.staging`, which becomes `<id>` only when it
+// is complete (installStaged()): controlnet::scan() never lists a half-made
+// folder. `mode` is Fresh or Reimport (the ControlNet exists). A staging
+// folder left by an earlier attempt on this same file is resumed, any other is
+// emptied.
+std::string controlNetId(const std::string& stem);
+Plan planControlNetImport(const std::filesystem::path& controlnetDir,
+                          const std::filesystem::path& source,
+                          const SourceFingerprint& sourceFp);
+
+// End of a staged export: `stagingDir` becomes `outDir`, by swapStaged() when
+// `outDir` exists and by a plain rename when it does not. Throws like it.
+void installStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
+
 // End of a staged re-import: `stagingDir` becomes `outDir`. The model that was
 // there is moved aside first (`<outDir>.old`) and deleted last, and is put back
 // if the new one cannot be moved in, so `outDir` holds a whole model at every

@@ -1,5 +1,6 @@
 #include "ControlNetCatalog.hpp"
 #include "../sd/ControlNetInfo.hpp"
+#include "../import/ImportPlan.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -20,6 +21,9 @@ std::vector<Entry> scan(const std::filesystem::path& dir) {
     for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code isDir;
         if (!it->is_directory(isDir)) continue;
+        // An import in progress, or what a replaced ControlNet left behind.
+        const std::string ext = it->path().extension().string();
+        if (ext == import_plan::kStagingSuffix || ext == import_plan::kReplacedSuffix) continue;
         try {
             const sd::ControlNetInfo info = sd::loadControlNetInfo(it->path().string());
             Entry e;

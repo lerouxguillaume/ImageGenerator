@@ -123,6 +123,7 @@ Key facts:
 
 Key facts:
 - Entry point: Menu → "Import Model" button → `ImportModelModal`
+- The same dialog imports a ControlNet file: it goes to `<config.controlnetDir>/<id>/` through a `.staging` folder and is never added to the registry (docs/55_import/import_pipeline.md, "A ControlNet file")
 - Python is required to import, not to run — managed venv is set up automatically on first use
 - Venv lives in `localDataDir()`, not next to the binary, to avoid shared-drive failures on Windows (`%LOCALAPPDATA%\ImageGenerator\python_env\`)
 - Full setup log at `<localDataDir>/python_env_setup.log` — check this when import fails

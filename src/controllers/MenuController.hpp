@@ -6,6 +6,7 @@
 
 #include "../presenters/MenuPresenter.hpp"
 #include "../views/MenuView.hpp"
+#include "../config/AppConfig.hpp"
 #include "../import/ModelImporter.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../ui/widgets/ImportModelModal.hpp"
@@ -14,7 +15,8 @@ enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator };
 
 class MenuController {
 public:
-    MenuController();
+    // `config` is the app's (read for the ControlNet folder); it outlives this.
+    explicit MenuController(const AppConfig& config);
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
                      MenuView& screen, AppScreen& appScreen);
@@ -31,6 +33,7 @@ private:
     static std::filesystem::path managedModelsDir();
     static std::filesystem::path localDataDir(); // safe local path for venv (not on shared drives)
 
+    const AppConfig&      config_;
     MenuPresenter         presenter_;
     ModelImporter         importer_;
     ImportedModelRegistry registry_;

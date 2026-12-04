@@ -3,10 +3,11 @@ Unified model import entry point for ImageGenerator.
 
 Usage:
     python import_model.py --input MODEL_FILE --output OUTPUT_DIR [--arch auto|sd15|sdxl]
+    python import_model.py --input CONTROLNET_FILE --output OUTPUT_DIR --kind controlnet
 
 Stdout protocol (C++ parent reads these lines to drive the progress UI):
     PROGRESS:analyzing
-    PROGRESS:exporting_sd15   or   PROGRESS:exporting_sdxl
+    PROGRESS:exporting_sd15   or   PROGRESS:exporting_sdxl   or   PROGRESS:exporting_controlnet
     PROGRESS:validating
     PROGRESS:done
     ERROR:<human-readable message>
@@ -65,6 +66,18 @@ def validate_output(output_dir: str, arch: str) -> None:
     ]
     if missing:
         raise RuntimeError(f"Export incomplete - missing files: {', '.join(missing)}")
+
+
+CONTROLNET_REQUIRED = ["controlnet.onnx", "controlnet.onnx.data", "controlnet.json"]
+
+def validate_controlnet_output(output_dir: str) -> None:
+    missing = [f for f in CONTROLNET_REQUIRED if not os.path.exists(os.path.join(output_dir, f))]
+    if missing:
+        raise RuntimeError(f"Export incomplete - missing files: {', '.join(missing)}")
+    with open(os.path.join(output_dir, "controlnet.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    if data.get("kind") != "controlnet" or not data.get("down_block_residuals"):
+        raise RuntimeError("Export incomplete - controlnet.json does not describe a ControlNet")
 
 
 # ── Capabilities block ────────────────────────────────────────────────────────
@@ -514,6 +527,29 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
     print("PROGRESS:done", flush=True)
 
 
+def run_controlnet_import(model_file: str, output_dir: str, resume: bool = False) -> None:
+    """A ControlNet: one component, no model.json and no inference check (the
+    verifier knows only full models). The export script refuses what the app
+    cannot run (an SDXL ControlNet, pooled corrections) with its own sentence."""
+    scripts_dir = os.path.dirname(os.path.abspath(__file__))
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+    print("PROGRESS:analyzing", flush=True)
+    os.makedirs(output_dir, exist_ok=True)
+
+    t0 = time.time()
+    print("PROGRESS:exporting_controlnet", flush=True)
+    from export_controlnet import export_controlnet
+    export_controlnet(model_file, output_dir, resume=resume, validate=False)
+
+    print("PROGRESS:validating", flush=True)
+    validate_controlnet_output(output_dir)
+
+    print(f"Import complete in {time.time() - t0:.0f}s", flush=True)
+    print("PROGRESS:done", flush=True)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Import a safetensors model into ONNX format")
     parser.add_argument("--input",  required=True, help="Path to .safetensors checkpoint")
@@ -523,6 +559,12 @@ def parse_args() -> argparse.Namespace:
         default="auto",
         choices=["auto", "sd15", "sdxl"],
         help="Model architecture (default: auto-detect)",
+    )
+    parser.add_argument(
+        "--kind",
+        default="model",
+        choices=["model", "controlnet"],
+        help="What the file is: a full checkpoint (default) or a ControlNet",
     )
     parser.add_argument(
         "--resume",
@@ -535,7 +577,10 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     args = parse_args()
     try:
-        run_import(args.input, args.output, args.arch, resume=args.resume)
+        if args.kind == "controlnet":
+            run_controlnet_import(args.input, args.output, resume=args.resume)
+        else:
+            run_import(args.input, args.output, args.arch, resume=args.resume)
     except (FileNotFoundError, ImportError) as e:
         print(f"ERROR:{e}", flush=True)
         sys.exit(1)

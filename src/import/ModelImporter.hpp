@@ -58,6 +58,11 @@ public:
     using ReplaceGuard = std::function<void(const std::function<void()>& replace)>;
     void setReplaceGuard(ReplaceGuard guard) { replaceGuard_ = std::move(guard); }
 
+    // Where a ControlNet goes (config.controlnetDir): a ControlNet file is
+    // exported to `<dir>/<id>/` and is not a model of the registry. Without
+    // it a ControlNet file is refused. Set before start().
+    void setControlNetDir(std::filesystem::path dir) { controlnetDir_ = std::move(dir); }
+
     // Request cancellation. The background thread will stop at the next safe
     // point (or kill the subprocess immediately).
     void cancel();
@@ -72,7 +77,8 @@ public:
     std::string              getStatusMsg()  const;
     std::vector<std::string> getLogLines()   const; // up to kMaxLogLines
 
-    // Only valid in State::Done
+    // Only valid in State::Done. For a ControlNet (getInspectionResult()) the
+    // id is its folder name in the ControlNet directory, not a model id.
     std::filesystem::path getOutputDir() const;
     std::string           getModelId()   const;
 
@@ -117,6 +123,7 @@ private:
     std::filesystem::path scriptsDir_;
     std::filesystem::path managedModelsDir_;
     std::filesystem::path venvBaseDir_;
+    std::filesystem::path controlnetDir_;
 
     std::thread            thread_;
     std::atomic<bool>      cancelRequested_{false};

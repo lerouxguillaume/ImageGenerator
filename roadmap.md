@@ -50,12 +50,12 @@ the image follows the control image, and one image matches the PyTorch reference
 on 255 on average). It runs with img2img, inpainting, hires and a LoRA; hires above
 about 640 px is slow with it on 12 GB (`backlog.md`).
 
-Left to build, in this order unless decided otherwise:
+The import of a ControlNet from the window was built on 2026-12-04
+(docs/55_import/import_pipeline.md, "A ControlNet file"): the Import dialog recognises
+a ControlNet file and exports it to `controlnets/`, and the card lists it without a
+restart. A whole import has not been seen yet (`qa.md`).
 
-1. The import of a ControlNet from the window (`import_model.py` knows only full
-   checkpoints). Today a folder made by `scripts/export_controlnet.py` is copied by
-   hand into `controlnets/`.
-2. Depth and pose, each with its detection model.
+Left to build: depth and pose, each with its detection model.
 
 First: edges (canny) on SD 1.5, to prove the whole chain: export of the ControlNet
 (`control_v11p_sd15_canny`, one file of 722 MB, in `~/sd_models/controlnet_src/`), the
@@ -65,8 +65,7 @@ inpainting; SDXL only after a memory measurement (our estimate for SDXL alone is
 already 11.5 GB of the 12).
 
 The export scripts were reshaped for this on 2026-12-04 (`export_common.py` split by
-job, tests in `tests/scripts/`, docs/50_export/export_overview.md); `import_model.py`
-still knows only full checkpoints.
+job, tests in `tests/scripts/`, docs/50_export/export_overview.md).
 
 The generation code was reshaped for it the same day (docs/10_pipeline/pipeline_orchestration.md,
 "Files" and "State"): the cached model holds no state of a run, so a ControlNet's

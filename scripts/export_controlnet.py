@@ -14,8 +14,9 @@ Output:
     models/controlnet/<name>/controlnet.onnx        (+ controlnet.onnx.data)
     models/controlnet/<name>/controlnet.json
 
-Not called by the application yet: the import of a ControlNet from the window is not
-built. The application runs the output (docs/10_pipeline/controlnet.md).
+Called by the application through import_model.py (--kind controlnet) when a ControlNet
+file is given to the Import dialog; the output then goes to the ControlNet folder
+(docs/55_import/import_pipeline.md). Standalone use stays for debug (--fp32, --validate).
 """
 from __future__ import annotations
 

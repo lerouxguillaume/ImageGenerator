@@ -90,7 +90,7 @@ by `ctest`): the files of an exported component (`export_files.py`: stale files,
 single weight file, the damaged-weight-file check, `verify_export`), the graph changes
 (`export_graph_fixes.py`: fp16 conversion, the Resize / Sqrt-cast / constant fixes) and
 the parts of `import_model.py` that need no export (architecture detection, the hires
-and LoRA capabilities, the verifier's report). They build small graphs by hand and need
+and LoRA capabilities, the verifier's report, the files of an imported ControlNet). They build small graphs by hand and need
 `onnx`, `numpy` and `onnxconverter-common` but not torch, so they run in a second with
 the import environment's Python:
 

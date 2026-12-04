@@ -34,6 +34,7 @@ App::App()
     , win(sf::VideoMode(Theme::instance().metrics().windowWidth,
                         Theme::instance().metrics().windowHeight),
           "Image generator", sf::Style::Close | sf::Style::Resize)
+    , menuController(config)
     , imageGenController(config)
 {
     Logger::info("app constructor");

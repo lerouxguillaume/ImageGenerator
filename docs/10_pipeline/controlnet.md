@@ -7,8 +7,10 @@ image and gives corrections that are added inside the UNet.
 State on 2026-12-04: it runs from the window (the CONTROLNET card) and from the
 headless flags, on SD 1.5, with the canny ControlNet (`control_v11p_sd15_canny`); the
 control image is given as it is or made from a photo (its edges). Each PNG records the
-ControlNet it was made with (docs/10_pipeline/generation_data.md). Not built: the
-import of a ControlNet from the window, SDXL, depth and pose. The plan is in `roadmap.md`.
+ControlNet it was made with (docs/10_pipeline/generation_data.md). A ControlNet file is
+imported from the Import dialog (docs/55_import/import_pipeline.md, "A ControlNet
+file"; built 2026-12-04, a whole import not seen yet). Not built: SDXL, depth and pose.
+The plan is in `roadmap.md`.
 
 ---
 
@@ -167,8 +169,12 @@ corrections, a ControlNet other than canny, SDXL.
 **Where ControlNets are found.** `config.json`: `controlnetDir` (default `controlnets`,
 next to the binary; no field in the Settings window). Each folder directly inside it
 with a usable `controlnet.json` is one ControlNet (`controlnet::scan()`, not
-recursive), scanned with the LoRAs and the upscalers: at start and when the settings
-are saved. Nothing is shipped or downloaded: a folder made by
+recursive; `<id>.staging` and `<id>.old` are left out), scanned with the LoRAs and the
+upscalers, at start and when the settings are saved, and again whenever the folder
+itself changes (its modification time, read in `update()` like the registry's): a
+ControlNet imported from the window appears in the card without a restart. Nothing is
+shipped or downloaded: the `.safetensors` file of a ControlNet is given to the Import
+dialog (docs/55_import/import_pipeline.md), or a folder made by
 `scripts/export_controlnet.py` is copied there by hand. The name shown is the folder
 name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
 

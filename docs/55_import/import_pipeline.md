@@ -10,6 +10,9 @@ The application **never uses `.safetensors` at runtime**. ONNX is the only infer
 
 Menu → **Import Model** button → `ImportModelModal`.
 
+The same dialog imports a **ControlNet**: the file says what it is, and a ControlNet
+goes to the ControlNet folder instead of the models (see "A ControlNet file" below).
+
 ---
 
 # Components
@@ -27,6 +30,12 @@ Detection is done by substring search on the raw header string:
 | the key `model.diffusion_model.input_blocks.0.0.weight` present | Checkpoint, even with LoRA keys beside it |
 | otherwise, ≥ 5 keys ending in `lora_up.weight` / `lora_down.weight` | LoRA adapter |
 | `encoder.` + `decoder.` present, no diffusion model keys | Standalone VAE |
+| the key `control_model.input_hint_block.0.weight` or `controlnet_cond_embedding.conv_in.weight` present | ControlNet (tested before all the others) |
+
+A ControlNet has no text encoder, so its family is read from the width of the text it
+takes: the second dimension of its first `attn2.to_k.weight` (768 = SD 1.5, 2048 =
+SDXL, anything else = unknown, left to the export script). It is tested first because
+the first ControlNet files (`control_sd15_*.pth` converted) hold a whole model too.
 
 Dominant dtype (`F16` / `F32` / `BF16`) is determined by counting dtype string occurrences in the header.
 
@@ -210,6 +219,49 @@ app dies between the two renames, `<id>` is missing and `<id>.old` holds the old
 the next import of the file exports into `<id>` again. The swap on Windows, with the
 model loaded, works (QA pass 12, also with the Explorer open on the model folder).
 
+### A ControlNet file
+
+A ControlNet (`SafetensorsInfo::ModelType::ControlNet`) follows the same thread and the
+same script protocol, with these differences:
+
+| | A model | A ControlNet |
+|---|---|---|
+| Destination | `models/imported/<id>/` | `<config.controlnetDir>/<id>/` (`ModelImporter::setControlNetDir()`, set by `MenuController` at each import) |
+| Id | sanitized file stem, `_2`, `_3` when another model has it | sanitized file stem without a final `_fp16` (`import_plan::controlNetId()`); the same name **replaces** the ControlNet, there is no `_2` |
+| Staging | only for a re-import | always: the export is written to `<id>.staging` and becomes `<id>` when complete (`import_plan::installStaged()`) |
+| Script | `import_model.py --arch ...` | `import_model.py --kind controlnet`, which calls `export_controlnet()` |
+| Steps | Analyze, Python, Export, Validate, Verify | the same without Verify: `verify_model.py` knows only full models, so the first run in the app is the test |
+| After `Done` | added to the registry | nothing registered: the generator screen watches the folder (docs/10_pipeline/controlnet.md, "Where ControlNets are found") |
+
+The id keeps no `_fp16` because the export is fp16 whatever the file was, and the two
+published files of one ControlNet (`..._canny.safetensors`, `..._canny_fp16.safetensors`)
+are then one ControlNet, with the id presets and the generation data of images already
+use. The plan (`planControlNetImport()`) is in `domain_tests`.
+
+Staging is what keeps a half-made folder out of the card: `controlnet::scan()` lists
+every folder with a usable `controlnet.json`, and leaves out `<id>.staging` and
+`<id>.old`. A staging folder left by an earlier attempt on the same file (size and
+mtime, as for a model) is resumed within the session; the ones left at app start are
+deleted (`removeStagingDirs(config.controlnetDir)`).
+
+Replacing a ControlNet that exists goes through the replace guard like a model: it may
+be loaded with the model in use (its session is part of the cached model), so the swap
+waits for a running generation and unloads first. A new ControlNet is moved in directly.
+
+An SDXL ControlNet is refused at "Analyze file", before the Python setup ("This
+ControlNet is for SDXL. Only SD 1.5 ControlNets can be imported for now."). One of
+unknown family reaches the export script, which refuses what the app cannot run with
+its own sentence.
+
+The dialog shows `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)` in the Arch row once
+the file is analysed, and a list of four steps. The export is one component, so the bar
+does not show `1/1` (it would be full from the start): it stays at the middle of the
+export step with the moving band.
+
+Checked (2026-12-04, Linux): the script alone, `import_model.py --kind controlnet` on
+`control_v11p_sd15_canny_fp16.safetensors`, ends in 48 s with a peak of 7 GB of memory.
+Not checked: a whole import from the window; see `qa.md`.
+
 ### Cancellation
 
 `ModelImporter::cancel()` sets `cancelRequested_` and calls `Subprocess::kill()` on the active subprocess immediately. The thread checks `cancelRequested_` between steps and after each line read.
@@ -331,7 +383,7 @@ The C++ parent reads stdout line by line and classifies each line:
 | Prefix | Action |
 |---|---|
 | `PROGRESS:analyzing` | State → Analyzing |
-| `PROGRESS:exporting_sd15` or `PROGRESS:exporting_sdxl` | State → Exporting |
+| `PROGRESS:exporting_sd15`, `PROGRESS:exporting_sdxl` or `PROGRESS:exporting_controlnet` | State → Exporting |
 | `PROGRESS:validating` | State → Validating |
 | `PROGRESS:verifying` | State → Verifying |
 | `VERIFY:ok\|warn\|fail:<check>:<detail>` | Parsed into a `VerifyCheck`; not logged |
@@ -459,6 +511,13 @@ models/
       <component>.onnx.complete    (export finished for that component; gates --resume)
       import_source.json           (source checkpoint fingerprint: size, mtime, path)
       model.json                   (includes capabilities block)
+
+<config.controlnetDir>/            (default: controlnets/)
+  <controlnet_id>/
+    controlnet.onnx[.data]
+    controlnet.json                (kind, type, down_block_residuals)
+    import_source.json, export.log
+  <controlnet_id>.staging/         (an import in progress; never listed)
 ```
 
 ---
@@ -511,4 +570,6 @@ the requirements signature, so the next import updates the venv in place.
 - Never place the venv on a network or shared drive — use `localDataDir()` which resolves to `%LOCALAPPDATA%` on Windows
 - Never call `ImportedModelRegistry::add()` before `ModelImporter::getState() == Done`
 - Never read `getOutputDir()` / `getModelId()` before `State::Done`
+- Never add a ControlNet to the registry: it is found by its folder
+- Never export a ControlNet straight into `<controlnetDir>/<id>/`: the folder would be listed before it is complete
 - Never regenerate the sentinel file manually — it is written only by `PythonEnvManager::setup()` on full success

@@ -171,7 +171,8 @@ void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, fl
 
     static const char* kSteps[] = {
         "Analyze file", "Set up Python", "Export ONNX", "Validate files", "Verify inference"};
-    constexpr int kN = 5;
+    // A ControlNet has no inference check: its list ends at "Validate files".
+    const int kN = inspection_.modelType == SafetensorsInfo::ModelType::ControlNet ? 4 : 5;
 
     // Current step index, and whether the run failed or was cancelled there.
     // An ended run marks the phase the importer says it stopped in (it used to
@@ -302,13 +303,21 @@ void ImportModelModal::render(sf::RenderWindow& win) {
     const sf::FloatRect archField = {mX + pad + labelW, curY, fieldW + 76.f, rowH};
     Helpers::drawRect(win, archField, colors.surfaceInset, colors.border, 1.f);
 
-    const bool archDetected =
+    const bool isControlNet =
+        inspection_.valid && inspection_.modelType == SafetensorsInfo::ModelType::ControlNet;
+    const bool familyKnown =
         inspection_.valid
         && inspection_.architecture != SafetensorsInfo::Architecture::Unknown;
-    const std::string archText =
-        archDetected ? (std::string(inspection_.architectureName())
-                        + "  ·  " + inspection_.dtype + "   (auto-detected)")
-                     : "Auto-detected from file on import";
+    const bool archDetected = familyKnown || isControlNet;
+    // "ControlNet  ·  SD 1.5  ·  F16": what the file is comes first, as it
+    // decides where the import goes (the ControlNet folder, not the models).
+    std::string archText = "Auto-detected from file on import";
+    if (archDetected) {
+        archText.clear();
+        if (isControlNet) archText = "ControlNet  ·  ";
+        if (familyKnown)  archText += std::string(inspection_.architectureName()) + "  ·  ";
+        archText += inspection_.dtype + "   (auto-detected)";
+    }
     Helpers::drawText(win, font, archText,
                       archDetected ? colors.goldLt : colors.muted,
                       archField.left + 8.f, curY + 9.f, type.sectionTitle, false);
