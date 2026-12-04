@@ -68,7 +68,7 @@ Loading the model adds 0.3 to 0.6 s. Another program held about 4 GB of the card
 these runs; with the card free, x4plus took 7.2 s on a 1024 px image. Guillaume's reading
 of the crops: the gain over a plain resize is not very visible.
 
-## Running the model: `src/portraits/sd/Upscaler.{hpp,cpp}`
+## Running the model: `src/sd/Upscaler.{hpp,cpp}`
 
 `sd::upscaleImage(bgr, upscaler, progress, stopToken)` returns the image enlarged by the
 model's scale.

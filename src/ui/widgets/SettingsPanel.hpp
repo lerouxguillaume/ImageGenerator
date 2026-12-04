@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
-#include "../../portraits/PortraitGeneratorAi.hpp"  // GenerationParams, LoraEntry
+#include "../../sd/GenerationParams.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
 #include "../../prompt/PromptBlocks.hpp"
 #include "../../enum/enums.hpp"

@@ -4,7 +4,7 @@
 #include "SdOnnxPatcher.hpp"
 #include "LoraInjector.hpp"
 #include "OnnxTextLength.hpp"
-#include "../../prompt/PromptChunks.hpp"
+#include "../prompt/PromptChunks.hpp"
 #include <iterator>
 #include <optional>
 #include <vector>
@@ -12,7 +12,7 @@
 #include <fstream>
 #include <thread>
 #include <nlohmann/json.hpp>
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include <unordered_map>
 
 #if defined(_WIN32)

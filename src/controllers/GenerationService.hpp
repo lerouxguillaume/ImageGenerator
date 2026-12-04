@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../enum/enums.hpp"
-#include "../portraits/PortraitGeneratorAi.hpp"
+#include "../sd/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
 
 #include <atomic>

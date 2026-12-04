@@ -1,8 +1,9 @@
 #pragma once
+// The generation pipeline as the rest of the app sees it. No ONNX Runtime in
+// this header: the sessions and their types stay inside src/sd/.
 #include <functional>
-#include "SdTypes.hpp"
-#include "../PortraitGeneratorAi.hpp"
-#include "../../enum/enums.hpp"
+#include "GenerationParams.hpp"
+#include "../enum/enums.hpp"
 #include <atomic>
 #include <stop_token>
 #include <string>
@@ -11,7 +12,13 @@
 namespace sd {
 
 // Full generation pipeline: model load → text encode → denoise → VAE decode → save.
-// Called by PortraitGeneratorAi::generateFromPrompt.
+// Runs synchronously on the calling thread. The execution provider (CPU / CUDA /
+// DML) is selected at compile time via the USE_CUDA / USE_DML defines.
+// outputPath: destination .png file (its parent directory is created if needed).
+// modelDir:   directory containing text_encoder.onnx, unet.onnx, vae_decoder.onnx,
+//             and optionally text_encoder_2.onnx (SDXL) plus model.json.
+// progressStep: if non-null, incremented after each denoising step.
+// currentImage: if non-null, set to the 1-based index of the image being generated.
 // stopToken: each jthread owns its own stop_source; request_stop() fires SetTerminate()
 // immediately via std::stop_callback, with no polling delay.
 // stage: if non-null, updated at each pipeline phase so the UI can show meaningful labels.

@@ -12,7 +12,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
-#include "../portraits/ClipTokenizer.hpp"
+#include "../sd/ClipTokenizer.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "GenerationService.hpp"

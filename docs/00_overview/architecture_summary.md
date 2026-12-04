@@ -64,7 +64,7 @@ LLM enhancement, per-frame display update). It is not stored as persistent UI st
 # Generation service architecture
 
 `GenerationService` sits between the controller and the pipeline. It owns:
-- `PortraitGeneratorAi::generateFromPrompt()` invocation
+- `sd::runPipeline()` invocation
 - The final `Done` stage transition after the pipeline returns
 - Error handling — exceptions are caught internally and routed through typed callbacks
 

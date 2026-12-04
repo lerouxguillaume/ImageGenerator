@@ -22,7 +22,7 @@ Built with C++20, SFML, and ONNX Runtime. Runs on Linux and Windows; GPU acceler
 
 ```
 ├── src/
-│   ├── portraits/          # SD pipeline: tokenizer, ONNX inference
+│   ├── sd/                 # SD pipeline: tokenizer, ONNX inference
 │   ├── import/             # Model import pipeline + ImportedModelRegistry
 │   ├── controllers/        # Input handling (MVC controller layer)
 │   ├── views/              # SFML rendering (MVC view layer)

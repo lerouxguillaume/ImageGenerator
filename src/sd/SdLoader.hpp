@@ -1,6 +1,6 @@
 #pragma once
 #include "SdTypes.hpp"
-#include "../../config/AppConfig.hpp"
+#include "../config/AppConfig.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>

@@ -46,7 +46,7 @@ to a session reload that takes far longer.
 
 The merge (`computeLoraDelta`), the fp16 upcast of a weight read from the data file, the
 NaN check and the conversion back to fp16 are shared between the CPU threads
-(`parallelFor`, `src/portraits/sd/ParallelFor.hpp`); each output row or element is still
+(`parallelFor`, `src/sd/ParallelFor.hpp`); each output row or element is still
 computed by one thread in the same order, so the result is the same bytes as a single
 loop. A LoCon's convolutions are the heavy case: about 8 s for the SD 1.5 UNet with a
 rank-30 LoCon on the dev box (29 s on one thread).

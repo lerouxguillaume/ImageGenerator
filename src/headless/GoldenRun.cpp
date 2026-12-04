@@ -1,8 +1,8 @@
 #include "GoldenRun.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
-#include "../portraits/PortraitGeneratorAi.hpp"
-#include "../portraits/sd/Upscaler.hpp"
+#include "../sd/SdPipeline.hpp"
+#include "../sd/Upscaler.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -67,8 +67,8 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
 
     bool ok = true;
     try {
-        PortraitGeneratorAi::generateFromPrompt(prompt, neg, out, params, model,
-                                                &progressStep, nullptr, src.get_token(), nullptr);
+        sd::runPipeline(prompt, neg, out, params, model,
+                        &progressStep, nullptr, src.get_token(), nullptr);
     } catch (const std::exception& e) {
         Logger::error(std::string("headless-generate failed: ") + e.what());
         std::cerr << "headless-generate failed: " << e.what() << "\n";

@@ -3,7 +3,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../managers/Logger.hpp"
-#include "../portraits/sd/SdNoise.hpp"
+#include "../sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -11,7 +11,8 @@
 #include "../prompt/PromptChunks.hpp"
 #include "../prompt/PromptMerge.hpp"
 #include "../prompt/PromptTokenCount.hpp"
-#include "../portraits/sd/SdLoader.hpp"   // resourceDir()
+#include "../sd/SdLoader.hpp"   // resourceDir()
+#include "../sd/SdPipeline.hpp"
 #include <SFML/Window/Clipboard.hpp>
 
 #include <algorithm>
@@ -1058,7 +1059,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                     // an Enhance took 11-32 s after an SDXL run (QA pass 5). It
                     // goes first; the next Generate reloads it. No generation
                     // thread is alive here (checked above), so nothing uses it.
-                    PortraitGeneratorAi::releaseLoadedModel();
+                    sd::releaseLoadedModels();
                     startLlmLoad(config.promptEnhancer.modelDir);
                 }
             } else {
@@ -1310,7 +1311,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // With no image model of ours loaded, what the card holds is the other
     // programs: kept for the "does the hires upscaler fit" question.
     if (!generationThread_.joinable() && view.menuBar.gpuMemory.detected
-        && PortraitGeneratorAi::noModelLoaded())
+        && sd::noModelLoaded())
         gpuOtherUsedMb_ = view.menuBar.gpuMemory.usedMb;
 
     // Reflect the pipeline state on the Generate button: busy while the thread is

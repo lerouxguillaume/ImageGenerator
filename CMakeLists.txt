@@ -186,7 +186,7 @@ add_custom_command(TARGET image_generator POST_BUILD
     "${CMAKE_SOURCE_DIR}/scripts"
     "$<TARGET_FILE_DIR:image_generator>/scripts")
 
-# Create generated portraits directory next to the binary and drop a placeholder
+# Create the generated-images directory next to the binary and drop a placeholder
 # so the empty directory survives zip packaging (zip tools drop empty dirs).
 add_custom_command(TARGET image_generator POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory
@@ -237,15 +237,15 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     add_executable(domain_tests
         tests/domain_tests.cpp
-        src/portraits/ClipTokenizer.cpp
-        src/portraits/sd/SdScheduler.cpp
+        src/sd/ClipTokenizer.cpp
+        src/sd/SdScheduler.cpp
         src/prompt/PromptParser.cpp
         src/prompt/WeightedPrompt.cpp
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
         src/prompt/PromptBlocks.cpp
         src/prompt/PromptChunks.cpp
-        src/portraits/sd/OnnxTextLength.cpp
+        src/sd/OnnxTextLength.cpp
         src/prompt/PromptTokenCount.cpp
         src/llm/EnhancementApply.cpp
         src/llm/LlmAnswer.cpp
@@ -258,12 +258,12 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/import/SafetensorsInspector.cpp
         src/config/AppConfig.cpp
         src/presets/PresetManager.cpp
-        src/portraits/sd/SdModelConfig.cpp
-        src/portraits/sd/OnnxParser.cpp
-        src/portraits/sd/OnnxIndex.cpp
-        src/portraits/sd/LoraParser.cpp
-        src/portraits/sd/LoraMath.cpp
-        src/portraits/sd/SdLoraMatch.cpp
+        src/sd/SdModelConfig.cpp
+        src/sd/OnnxParser.cpp
+        src/sd/OnnxIndex.cpp
+        src/sd/LoraParser.cpp
+        src/sd/LoraMath.cpp
+        src/sd/SdLoraMatch.cpp
         src/managers/Logger.cpp
         src/gallery/OutputGallery.cpp
         src/gallery/ImageMetadata.cpp

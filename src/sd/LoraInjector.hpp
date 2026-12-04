@@ -1,6 +1,6 @@
 #pragma once
 #include "SdOnnxPatcher.hpp"
-#include "../../config/AppConfig.hpp"
+#include "../config/AppConfig.hpp"
 #include <memory>
 #include <mutex>
 #include <string>

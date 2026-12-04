@@ -2,7 +2,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/ImportPlan.hpp"
 #include "../managers/Logger.hpp"
-#include "../portraits/PortraitGeneratorAi.hpp"
+#include "../sd/SdPipeline.hpp"
 
 #include <filesystem>
 
@@ -91,7 +91,7 @@ MenuController::MenuController()
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
     importer_.setReplaceGuard([](const std::function<void()>& replace) {
-        PortraitGeneratorAi::withLoadedModelReleased(replace);
+        sd::withLoadedModelsReleased(replace);
     });
 }
 

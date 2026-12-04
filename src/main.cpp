@@ -1,7 +1,7 @@
 #include "app.hpp"
 #include "headless/GoldenRun.hpp"
 #include "managers/Logger.hpp"
-#include "portraits/PortraitGeneratorAi.hpp"
+#include "sd/SdPipeline.hpp"
 
 #include <csignal>
 #include <exception>
@@ -75,12 +75,12 @@ void onTerminate() {
 // that case nothing is released and the process leaves at once; the system frees
 // the memory, and the static cache is not destroyed either.
 void releaseModelBeforeExit(int exitCode) {
-    if (PortraitGeneratorAi::inferenceFailureSeen()) {
+    if (sd::inferenceFailureSeen()) {
         Logger::info("Exit after a GPU error: the model is not released, the process ends now.");
         std::_Exit(exitCode);
     }
     try {
-        PortraitGeneratorAi::releaseLoadedModel();
+        sd::releaseLoadedModels();
     } catch (const std::exception& e) {
         Logger::error("Releasing the model at exit failed: " + std::string(e.what()));
     }

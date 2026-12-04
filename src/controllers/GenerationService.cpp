@@ -2,7 +2,8 @@
 
 #include "../gallery/OutputGallery.hpp"
 #include "../managers/Logger.hpp"
-#include "../portraits/sd/Upscaler.hpp"
+#include "../sd/SdPipeline.hpp"
+#include "../sd/Upscaler.hpp"
 
 void GenerationService::run(const GenerationJob& job,
                             GenerationProgress progress,
@@ -15,7 +16,7 @@ void GenerationService::run(const GenerationJob& job,
             effectiveParams.loras.clear();
         }
 
-        PortraitGeneratorAi::generateFromPrompt(
+        sd::runPipeline(
             job.prompt,
             job.negativePrompt,
             job.outputPath,

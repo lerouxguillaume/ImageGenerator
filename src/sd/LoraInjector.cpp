@@ -24,7 +24,7 @@
 #include "ParallelFor.hpp"
 #include "SdLoraMatch.hpp"
 #include "SdSafetensors.hpp"
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include <atomic>
 #include <cmath>
 #include <filesystem>

@@ -1,7 +1,7 @@
 # LoRA Key Format (Kohya)
 
 LoRA keys follow naming patterns. The prefix names the component
-(`LoraComponent`, `src/portraits/sd/LoraParser.cpp`):
+(`LoraComponent`, `src/sd/LoraParser.cpp`):
 
 | Prefix | Component |
 |---|---|

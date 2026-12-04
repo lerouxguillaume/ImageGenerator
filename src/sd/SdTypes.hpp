@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include "../../enum/enums.hpp"
+#include "../enum/enums.hpp"
 #include "SdModelConfig.hpp"
 
 namespace sd {

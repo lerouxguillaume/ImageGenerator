@@ -30,7 +30,7 @@ It supports:
 7. Image saved via OpenCV
 
 Entry point:
-- `PortraitGeneratorAi::generateFromPrompt()`
+- `sd::runPipeline()`
 - `sd::runPipeline()`
 
 ---

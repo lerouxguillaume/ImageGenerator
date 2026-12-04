@@ -1,8 +1,8 @@
 #include "Upscaler.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
-#include "../../gallery/ImageMetadata.hpp"
-#include "../../managers/Logger.hpp"
+#include "../gallery/ImageMetadata.hpp"
+#include "../managers/Logger.hpp"
 
 #include <algorithm>
 #include <array>

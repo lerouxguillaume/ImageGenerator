@@ -2,7 +2,7 @@
 #include "PromptBlocks.hpp"
 #include "PromptCompiler.hpp"
 #include "WeightedPrompt.hpp"
-#include "../portraits/ClipTokenizer.hpp"
+#include "../sd/ClipTokenizer.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -40,15 +40,14 @@ switching back) crawls (~4 s vs ~85 ms observed). The cost of the bound is a
 reload (~10–15 s) when returning to a previously used model — far cheaper than
 the VRAM spill. Note a LoRA change is a distinct key, so toggling LoRA reloads.
 
-`ModelManager::clear()` (reached through `sd::releaseLoadedModels()` /
-`PortraitGeneratorAi::releaseLoadedModel()`) drops the resident model on request. The
+`ModelManager::clear()` (reached through `sd::releaseLoadedModels()`) drops the resident model on request. The
 controller calls it before reloading the LLM for an Enhance, so the image model and the LLM
 never share the card (docs/60_llm/llm_overview.md). It must not be called while a
 generation is running: `get()` hands out a reference into the cache. `runPipeline()`
 holds a process-wide mutex for its whole duration and the release takes the same one, so
 a call made during a run now waits for it instead of freeing the model under it.
 
-`sd::withLoadedModelsReleased(action)` (`PortraitGeneratorAi::withLoadedModelReleased`)
+`sd::withLoadedModelsReleased(action)`
 takes that mutex, clears the cache and the LoRA injectors, runs `action`, and only then
 lets the next run start. The import uses it to replace a model's directory at the end of
 a re-import (docs/55_import/import_pipeline.md): the cache key is the directory, not the

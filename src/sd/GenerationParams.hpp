@@ -1,9 +1,9 @@
 #pragma once
+// What a generation is asked to do. No ONNX Runtime here: the window and the
+// controllers include this, and sd/SdPipeline.hpp to run it.
 #include <algorithm>
-#include <atomic>
-#include <functional>
+#include <cstdint>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -84,46 +84,4 @@ struct GenerationParams {
     }
     // Cumulative denoise-step count across the base pass and the hires pass.
     int totalDenoiseSteps() const { return numSteps + hiresExtraSteps(); }
-};
-
-// Static facade over the full Stable Diffusion pipeline (text encoding → UNet denoising → VAE decode).
-// All methods run synchronously on the calling thread; launch in a std::thread for non-blocking use.
-// Execution provider (CPU / CUDA / DML) is selected at compile time via USE_CUDA / USE_DML defines.
-class PortraitGeneratorAi {
-public:
-    // Generate an image from an explicit prompt pair.
-    // outputPath: destination .png file (parent directory must exist or be creatable).
-    // modelDir:   directory containing text_encoder.onnx, unet.onnx, vae_decoder.onnx,
-    //             and optionally text_encoder_2.onnx (SDXL) plus model.json.
-    // progressStep: incremented after each denoising step.
-    // currentImage: set to the 1-based index of the image currently being generated.
-    // cancelToken:  set to true from another thread to abort; the pipeline checks it
-    //               before each step and also calls OrtRunOptions::SetTerminate() to
-    //               abort any in-flight ORT Run() call immediately.
-    static void generateFromPrompt(const std::string& prompt,
-                                   const std::string& negativePrompt,
-                                   const std::string& outputPath,
-                                   const GenerationParams& params,
-                                   const std::string& modelDir     = "models",
-                                   std::atomic<int>* progressStep  = nullptr,
-                                   std::atomic<int>* currentImage  = nullptr,
-                                   std::stop_token   stopToken     = {},
-                                   std::atomic<GenerationStage>* stage = nullptr);
-
-    // Free the image model kept loaded after a generation (several GB of VRAM).
-    // The next generation reloads it. Only call this when no generation is
-    // running.
-    static void releaseLoadedModel();
-
-    // Whether no image model is kept loaded now (false while a generation runs).
-    static bool noModelLoaded();
-
-    // True once a generation has failed inside the GPU runtime in this process
-    // (see sd::inferenceFailureSeen()).
-    static bool inferenceFailureSeen();
-
-    // Run `action` with no image model loaded and no generation running (it
-    // waits for a running one). For replacing a model's files: see
-    // sd::withLoadedModelsReleased().
-    static void withLoadedModelReleased(const std::function<void()>& action);
 };

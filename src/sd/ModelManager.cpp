@@ -1,6 +1,6 @@
 #include "ModelManager.hpp"
 #include "SdLoader.hpp"
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -11,7 +11,7 @@
 // into this single translation unit.
 #define XXH_STATIC_LINKING_ONLY
 #define XXH_IMPLEMENTATION
-#include "../../../third_party/xxhash/xxhash.h"
+#include "../../third_party/xxhash/xxhash.h"
 
 namespace sd {
 

@@ -1,5 +1,5 @@
-#include "../../gallery/ImageMetadata.hpp"
-#include "../../gallery/OutputGallery.hpp"
+#include "../gallery/ImageMetadata.hpp"
+#include "../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
 #include "SdLoader.hpp"
@@ -9,9 +9,9 @@
 #include "SdUNet.hpp"
 #include "SdVae.hpp"
 #include "Upscaler.hpp"
-#include "../ClipTokenizer.hpp"
-#include "../../managers/Logger.hpp"
-#include "../../inpaint/InpaintMask.hpp"
+#include "ClipTokenizer.hpp"
+#include "../managers/Logger.hpp"
+#include "../inpaint/InpaintMask.hpp"
 #include <mutex>
 #include <filesystem>
 #include <fstream>

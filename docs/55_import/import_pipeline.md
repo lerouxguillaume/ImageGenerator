@@ -193,7 +193,7 @@ moved back and the import fails with the reason; the staging directory is kept, 
 importing the same file again only verifies and retries the swap.
 
 The swap runs inside `ModelImporter`'s replace guard, which `MenuController` sets to
-`PortraitGeneratorAi::withLoadedModelReleased()`: it waits for a running generation,
+`sd::withLoadedModelsReleased()`: it waits for a running generation,
 unloads the cached model and drops the LoRA injectors' ONNX metadata, and only then
 renames. Two reasons: the model cache is keyed by the directory, so the old weights
 would otherwise stay in use after a re-import of the loaded model; and Windows refuses

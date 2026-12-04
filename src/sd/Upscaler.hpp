@@ -1,5 +1,5 @@
 #pragma once
-#include "../../upscale/UpscalePlan.hpp"
+#include "../upscale/UpscalePlan.hpp"
 
 #include <atomic>
 #include <opencv2/opencv.hpp>

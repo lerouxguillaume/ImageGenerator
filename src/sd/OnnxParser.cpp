@@ -9,7 +9,7 @@
 // below is the sole implementation path; wire-format details do not leak to callers.
 #include "ParallelFor.hpp"
 #include "SdOnnxPatcher.hpp"
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>

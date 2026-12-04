@@ -1,5 +1,5 @@
 #include "SdModelConfig.hpp"
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>

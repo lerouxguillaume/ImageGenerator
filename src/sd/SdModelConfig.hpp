@@ -2,7 +2,7 @@
 // ModelConfig + its model.json reader. Kept free of ONNX Runtime so the parsing
 // rules can be covered by the headless domain tests.
 #include <string>
-#include "../../enum/enums.hpp"
+#include "../enum/enums.hpp"
 
 namespace sd {
 

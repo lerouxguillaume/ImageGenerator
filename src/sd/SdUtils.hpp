@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <onnxruntime_cxx_api.h>
 #include <opencv2/opencv.hpp>
-#include "../../managers/Logger.hpp"
+#include "../managers/Logger.hpp"
 #include "SdNoise.hpp"
 
 namespace sd {

@@ -315,7 +315,7 @@ SettingsPanel::promptDsl()      ← Classic: parse(positiveArea, negativeArea)
     → compilePositive(): injectBoosters(dsl, ModelDefaults)   ← dedup against subject + positive
                          + BREAK between blocks when several chunks are needed
     → PromptCompiler::compile(p, modelType)
-    → std::string  →  PortraitGeneratorAi::generateFromPrompt()
+    → std::string  →  sd::runPipeline()
 ```
 
 `injectBoosters` is a file-local helper in `ImageGeneratorController.cpp`, shared by
