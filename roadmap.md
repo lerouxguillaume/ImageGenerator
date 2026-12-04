@@ -69,13 +69,13 @@ Left, in order, each built and checked before the next:
    with the source's generation data and an "upscaled" entry shown by Info. The SD model
    is released before each upscale: next to a loaded SDXL model the card overflows and
    the upscale crawls. Not done: a field for the upscaler folder in the settings window
-   (`config.json` only), and keeping an SD 1.5 model loaded (not measured).
-3. A third hires mode, "Upscaler", next to Pixel and Latent: decode, upscale, shrink to
-   the hires size, re-encode, second pass. Recorded as its own mode, so Reuse restores
-   it; Pixel and Latent are unchanged. To settle first: here the SD model has to stay
-   loaded, so the 2.3 GB of x4plus do not fit next to SDXL on 12 GB. Candidates: the
-   general model (0.3 GB) for this mode, or the upscaler on the CPU (about 100 s for a
-   1024 px image with x4plus, 8 s with the general model).
+   (`config.json` only), and keeping an SD 1.5 model loaded (the hires mode shows it fits: 2.7 s next to the loaded model).
+3. Done 2026-12-04, not yet seen in the window (`qa.md`): a third hires mode,
+   "Upscaler", next to Pixel and Latent, with the configured upscaler (x4plus) on the
+   GPU and the SD model loaded. When it is not expected to fit, a question at the click
+   on Generate: on the processor, Pixel this time, or cancel. Checked headless with
+   SD 1.5 (GPU and CPU routes, one portrait: sharper hair, beard and wool than Pixel,
+   same run time). Not run: SDXL, other styles, Windows.
 
 Later, if wanted: a choice of upscaler in the window (the description and tags are there
 for it), and a recommendation from the image's SD model. The tile-and-blend code is close
@@ -194,15 +194,12 @@ Smaller points to settle in the same rework:
 
 The app reads the memory of the graphics card (NVIDIA only) and shows it: a meter in the
 top bar, a line in the settings window, log lines (docs/00_overview/gpu_memory.md, done
-2026-12-04, not yet seen in the window or on Windows: `qa.md`). Nothing decides on it
-yet. What it is for, in the order wanted so far:
+2026-12-04, not yet seen in the window or on Windows: `qa.md`). What it is for:
 
-1. The hires mode "Upscaler" (see the upscaler section; Guillaume chose x4plus on the
-   GPU with the SD model loaded, for quality). At the click on Generate, when the
-   upscaler is not expected to fit, ask: run it on the CPU (with the time it adds), use
-   Pixel instead, or cancel. Needs a memory figure per upscaler in its description file
-   (measured: 2.3 GB for x4plus and the anime model, 0.3 GB for the general one) and an
-   estimate of what the SD model takes (SDXL: about 11.5 GB here).
+1. Done 2026-12-04: the question before a hires run in "Upscaler" mode
+   (docs/10_pipeline/upscaler.md). The estimates behind it are rough (SD 1.5 5.5 GB,
+   SDXL 11.5 GB, whatever the image size); to refine if the question comes up when it
+   should not, or does not when it should.
 2. The Upscale button: keep the SD model loaded when there is room, instead of always
    releasing it.
 3. The SDXL hires scale: a limit or a warning from the memory detected, in place of the

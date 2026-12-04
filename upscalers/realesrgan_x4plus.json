@@ -9,6 +9,7 @@
     "scale": 4,
     "tile": 256,
     "overlap": 16,
+    "vramMb": 2300,
     "source": "https://huggingface.co/baker76/upscale-models/resolve/main/RealESRGAN_x4plus.onnx (conversion to ONNX of the weights of https://github.com/xinntao/Real-ESRGAN)",
     "license": "BSD-3-Clause (Real-ESRGAN)"
 }

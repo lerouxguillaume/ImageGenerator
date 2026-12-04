@@ -36,7 +36,8 @@ The record (`gallery::GenerationRecord`):
   (size of the base pass).
 - `loras`: file name (no directory) and strength of each.
 - `hires`, only when a hires pass ran: `mode`, `scale`, `strength`, `steps`
-  (0 = same as `steps`), `width` / `height` of the saved image.
+  (0 = same as `steps`), `width` / `height` of the saved image. `mode` is `pixel`,
+  `latent` or `upscaler`; with `upscaler`, also `upscaler` (id) and `upscalerName`.
 - `img2img`, only when the image was made from another: `source` (file name),
   `strength`.
 - `upscale`, only on a file made by the Upscale button: `model` (upscaler id), `name`,

@@ -39,6 +39,7 @@ UpscalerInfo describe(const std::filesystem::path& onnxFile) {
     readField(j, "scale",       info.scale,       skipped);
     readField(j, "tile",        info.tile,        skipped);
     readField(j, "overlap",     info.overlap,     skipped);
+    readField(j, "vramMb",      info.vramMb,      skipped);
     readField(j, "source",      info.source,      skipped);
     readField(j, "license",     info.license,     skipped);
     if (const auto t = j.find("tags"); t != j.end() && t->is_array())
@@ -47,6 +48,7 @@ UpscalerInfo describe(const std::filesystem::path& onnxFile) {
 
     // Values the tiling cannot work with go back to the defaults.
     if (info.name.empty())                          info.name    = info.id;
+    if (info.vramMb < 0)                            info.vramMb  = 0;
     if (info.scale < 1 || info.scale > 8)           info.scale   = kDefaultScale;
     if (info.tile < 32 || info.tile > 2048)         info.tile    = kDefaultTile;
     if (info.overlap < 0 || info.overlap * 2 >= info.tile)

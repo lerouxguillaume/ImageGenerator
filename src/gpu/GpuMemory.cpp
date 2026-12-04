@@ -44,4 +44,12 @@ Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb) {
                ? Fit::Yes : Fit::No;
 }
 
+Fit fitsBeside(const GpuMemory& m, std::int64_t otherUsedMb, std::int64_t modelMb,
+               std::int64_t neededMb, std::int64_t marginMb) {
+    if (!m.detected || m.totalMb <= 0) return Fit::Unknown;
+    const auto pos = [](std::int64_t v) { return std::max<std::int64_t>(v, 0); };
+    return m.totalMb - pos(otherUsedMb) - pos(modelMb) - pos(neededMb) >= pos(marginMb)
+               ? Fit::Yes : Fit::No;
+}
+
 } // namespace gpu

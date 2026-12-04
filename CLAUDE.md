@@ -62,7 +62,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 ## Overview & architecture
 → docs/00_overview/system_overview.md  
 → docs/00_overview/architecture_summary.md  
-→ docs/00_overview/gpu_memory.md (GPU memory detection: the reading, the meter in the top bar, the `fits` check; nothing decides on it yet)
+→ docs/00_overview/gpu_memory.md (GPU memory detection: the reading, the meter in the top bar, the `fits` / `fitsBeside` checks; one caller, the hires mode "Upscaler")
 
 ## Build system
 → docs/00_overview/build_system.md
@@ -92,7 +92,7 @@ Key facts:
 → docs/10_pipeline/cancellation.md  
 → docs/10_pipeline/gpu_fallback.md  
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
-→ docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, `--headless-upscale`; no hires mode yet)
+→ docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)
 
 ## Model system — `SdLoader.cpp`, `ModelManager`
 → docs/20_models/model_loading.md  

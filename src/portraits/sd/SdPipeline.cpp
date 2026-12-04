@@ -8,6 +8,7 @@
 #include "SdTextEncoder.hpp"
 #include "SdUNet.hpp"
 #include "SdVae.hpp"
+#include "Upscaler.hpp"
 #include "../ClipTokenizer.hpp"
 #include "../../managers/Logger.hpp"
 #include <mutex>
@@ -131,6 +132,11 @@ void releaseLoadedModels() {
     modelManager().clear();
 }
 
+bool noModelLoaded() {
+    std::unique_lock lk(pipelineMutex(), std::try_to_lock);
+    return lk.owns_lock() && modelManager().empty();
+}
+
 void withLoadedModelsReleased(const std::function<void()>& action) {
     std::lock_guard lk(pipelineMutex());
     modelManager().clear();
@@ -249,6 +255,13 @@ static int snapTo64(int target, int native) {
     int snapped = ((target + 32) / 64) * 64;
     if (snapped <= native) snapped = (native / 64 + 1) * 64;
     return snapped;
+}
+
+// The hires mode as run, and as written in the generation data. Pixel and
+// Upscaler both need the VAE encoder; without it the latent route runs.
+static const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable) {
+    if (!vaeEncoderAvailable || mode == UpscaleMode::Latent) return "latent";
+    return mode == UpscaleMode::Upscaler ? "upscaler" : "pixel";
 }
 
 // Bilinear per-channel upscale of a [1,4,h,w] latent to a new latent grid.
@@ -582,8 +595,14 @@ void runPipeline(const std::string& prompt,
         hiresEff     = params.hiresEffectiveSteps();
         hiresStart   = params.hiresStartStep();
         hiresSigmas  = buildKarrasSchedule(alphas_cumprod, hiresEff);
-        const bool pixelMode = params.hires.mode == UpscaleMode::Pixel && ctx.vaeEncoderAvailable;
-        Logger::info("Hires fix: mode=" + std::string(pixelMode ? "pixel" : "latent")
+        if (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
+            && params.hires.upscaler.path.empty())
+            throw std::runtime_error("Hires mode Upscaler: no upscaler model was given.");
+        Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, ctx.vaeEncoderAvailable))
+                     + (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
+                            ? " (" + params.hires.upscaler.id
+                                  + (params.hires.upscalerOnCpu ? ", on the CPU)" : ")")
+                            : std::string())
                      + "  scale=" + std::to_string(hiresScale)
                      + "  target=" + std::to_string(hiresPxW) + "x" + std::to_string(hiresPxH)
                      + " (latent " + std::to_string(hiresLatentW) + "x" + std::to_string(hiresLatentH) + ")"
@@ -620,13 +639,29 @@ void runPipeline(const std::string& prompt,
                 refinements.push_back(
                     [&hiresSigmas, &alphas_cumprod, hiresEff, hiresStart,
                      hiresLatentW, hiresLatentH, imgSeed, progressStep, stopToken, stage,
-                     mode = params.hires.mode](Latent base, GenerationContext& c) -> Latent {
+                     mode = params.hires.mode, &hires = params.hires](Latent base, GenerationContext& c) -> Latent {
                         if (stage) stage->store(GenerationStage::HiresDenoising);
                         const int hiresPxW = hiresLatentW * 8;
                         const int hiresPxH = hiresLatentH * 8;
                         // Grow the base latent to the snapped hires grid.
                         Latent up;
-                        if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
+                        if (mode == UpscaleMode::Upscaler && c.vaeEncoderAvailable) {
+                            // Upscaler route: as the Pixel route below, with an upscaler
+                            // model in place of the plain resize. The model gives its own
+                            // scale (x4); the result is shrunk to the hires size. The SD
+                            // model stays loaded: whether the upscaler fits next to it on
+                            // the GPU is the caller's decision (hires.upscalerOnCpu).
+                            if (stage) stage->store(GenerationStage::HiresUpscaling);
+                            cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
+                            cv::Mat bigImg  = upscaleImage(baseImg, hires.upscaler, {}, stopToken,
+                                                           hires.upscalerOnCpu);
+                            if (bigImg.empty()) return Latent{};       // cancelled between tiles
+                            if (bigImg.cols != hiresPxW || bigImg.rows != hiresPxH)
+                                cv::resize(bigImg, bigImg, {hiresPxW, hiresPxH}, 0, 0,
+                                           bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
+                            if (stage) stage->store(GenerationStage::HiresDenoising);
+                            up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false);
+                        } else if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
                             // Pixel route: decode base → sharp bicubic RGB upscale →
                             // re-encode. The re-encoded latent is ON-manifold and sharp,
                             // so pass 2 adds detail. (Latent-space bilinear is off-manifold
@@ -696,11 +731,13 @@ void runPipeline(const std::string& prompt,
                     record->loras.push_back(
                         {std::filesystem::path(lora.path).filename().string(), lora.scale});
                 if (hiresOn) {
-                    const bool pixel = params.hires.mode == UpscaleMode::Pixel
-                                       && ctx.vaeEncoderAvailable;
-                    record->hires = {true, pixel ? "pixel" : "latent", hiresScale,
-                                     params.hires.strength, params.hires.steps,
-                                     hiresLatentW * 8, hiresLatentH * 8};
+                    record->hires = {true, hiresModeName(params.hires.mode, ctx.vaeEncoderAvailable),
+                                     hiresScale, params.hires.strength, params.hires.steps,
+                                     hiresLatentW * 8, hiresLatentH * 8, {}, {}};
+                    if (record->hires.mode == "upscaler") {
+                        record->hires.upscaler     = params.hires.upscaler.id;
+                        record->hires.upscalerName = params.hires.upscaler.name;
+                    }
                 }
                 if (!initLatent.empty())
                     record->img2img = {true,

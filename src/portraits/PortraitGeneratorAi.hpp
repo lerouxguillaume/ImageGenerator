@@ -10,6 +10,7 @@
 #include "../enum/enums.hpp"
 #include "../config/AppConfig.hpp"   // for LoraEntry
 #include "../gallery/ImageMetadata.hpp"   // for GenerationSource
+#include "../upscale/UpscalePlan.hpp"     // for UpscalerInfo
 
 // ── Hires-fix configuration ───────────────────────────────────────────────────
 // "Hires fix": after the base pass at native resolution, run a second
@@ -22,6 +23,11 @@ struct HiresConfig {
     float       strength = 0.5f;   // pass-2 denoise fraction (UI range 0.3–0.7)
     int         steps    = 0;      // 0 = reuse the base numSteps for pass 2
     UpscaleMode mode     = UpscaleMode::Pixel;  // Pixel adds detail; Latent blurs
+    // Upscaler mode only: the upscaler to run, and where. On the GPU it has to
+    // fit next to the loaded SD model; the caller decides (the window asks when
+    // it is not expected to fit) and can send it to the CPU instead.
+    upscale::UpscalerInfo upscaler;
+    bool                  upscalerOnCpu = false;
 };
 
 // Upper bound on the SDXL hires scale. 1.5× (1536px) is the validated max where the
@@ -102,6 +108,9 @@ public:
     // The next generation reloads it. Only call this when no generation is
     // running.
     static void releaseLoadedModel();
+
+    // Whether no image model is kept loaded now (false while a generation runs).
+    static bool noModelLoaded();
 
     // True once a generation has failed inside the GPU runtime in this process
     // (see sd::inferenceFailureSeen()).

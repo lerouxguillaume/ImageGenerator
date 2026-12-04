@@ -48,7 +48,12 @@ private:
     void parkLlm();
 
     // ── Generation ────────────────────────────────────────────────────────────
-    void launchGeneration(ImageGeneratorView& view);
+    // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
+    // it is expected to fit next to the SD model, else the user is asked (the
+    // generation starts again with their answer). docs/10_pipeline/upscaler.md
+    enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
+    void launchGeneration(ImageGeneratorView& view,
+                          HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
     void startGenerationTask(ImageGeneratorView& view,
                              std::function<void(std::stop_token)> task);
     // "Upscale" on the shown image: a new, larger file (docs/10_pipeline/upscaler.md).
@@ -72,6 +77,9 @@ private:
     // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
     // when the settings are saved).
     std::vector<upscale::UpscalerInfo> upscalers_;
+    // What the graphics card held the last time no image model of ours was
+    // loaded: the other programs. -1 = never seen.
+    std::int64_t                     gpuOtherUsedMb_ = -1;
     // Image to select again when the running job fails or is cancelled: the
     // source of an upscale. Empty for a generation (the newest image is shown).
     std::string                      reselectOnFailure_;

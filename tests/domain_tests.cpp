@@ -1025,7 +1025,7 @@ static void testImageMetadata(const fs::path& tmp) {
     r.width = 512;
     r.height = 768;
     r.loras = {{"Warrior_Couture.safetensors", 0.8f}};
-    r.hires = {true, "pixel", 1.5f, 0.45f, 0, 768, 1152};
+    r.hires = {true, "pixel", 1.5f, 0.45f, 0, 768, 1152, {}, {}};
 
     const std::string json = gallery::recordToJson(r);
     // Numbers as set, not as a float prints (0.800000011920929, 1.2999999523162842).
@@ -1088,6 +1088,23 @@ static void testImageMetadata(const fs::path& tmp) {
                       "Seed: 4611686018427387903, Size: 512x768, Model: DreamShaper 8  pruned, "
                       "CFG Rescale: 0.7, Denoising strength: 0.45, Hires upscale: 1.5, "
                       "Hires steps: 28, Hires upscaler: Bicubic");
+        // Hires mode "upscaler": the upscaler is recorded and named; the other
+        // modes do not write the two fields.
+        CHECK(gallery::recordToJson(r).find("upscalerName") == std::string::npos);
+        gallery::GenerationRecord up = r;
+        up.hires.mode = "upscaler";
+        up.hires.upscaler = "realesrgan_x4plus";
+        up.hires.upscalerName = "Real-ESRGAN x4plus, big";
+        const auto upBack = gallery::recordFromJson(gallery::recordToJson(up));
+        CHECK(upBack && upBack->hires.mode == "upscaler" && upBack->hires.upscaler == "realesrgan_x4plus"
+              && upBack->hires.upscalerName == "Real-ESRGAN x4plus, big");
+        CHECK(gallery::recordToParametersText(up).ends_with(", Hires upscaler: Real-ESRGAN x4plus  big"));
+        bool hiresRow = false;
+        for (const auto& row : gallery::summarize(up, true))
+            if (row.value.find("upscaler Real-ESRGAN x4plus, big, strength 0.45") != std::string::npos) hiresRow = true;
+        CHECK(hiresRow);
+        up.hires.upscalerName.clear();
+        CHECK(gallery::recordToParametersText(up).ends_with("Hires upscaler: realesrgan_x4plus"));
         gallery::GenerationRecord edit;
         edit.compiledPrompt = "a cat";
         edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
@@ -1967,6 +1984,22 @@ static void testGpuMemory() {
     // The upscale after an SDXL generation: 11.9 GB used, x4plus needs 2.3 GB.
     m.usedMb = 11947; CHECK(fits(m, 2300) == Fit::No);
 
+    // Next to an SD model (hires mode "Upscaler"): from the card's total, not
+    // from the reading of the moment.
+    {
+        GpuMemory card; card.detected = true; card.totalMb = 12282; card.usedMb = 11000;
+        CHECK(fitsBeside(card, 900, kSd15ModelMb, 2300) == Fit::Yes);    // 3582 left
+        CHECK(fitsBeside(card, 3970, kSd15ModelMb, 2300) == Fit::Yes);   // 512 left: just
+        CHECK(fitsBeside(card, 3971, kSd15ModelMb, 2300) == Fit::No);
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 2300) == Fit::No);       // SDXL on 12 GB: never
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 350) == Fit::No);        // 432 left < margin
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 350, 0) == Fit::Yes);
+        CHECK(fitsBeside(card, -50, kSd15ModelMb, -1) == Fit::Yes);      // negatives count as none
+        card.totalMb = 24564;
+        CHECK(fitsBeside(card, 2000, kSdxlModelMb, 2300) == Fit::Yes);
+        CHECK(fitsBeside(GpuMemory{}, 0, kSd15ModelMb, 2300) == Fit::Unknown);
+    }
+
     // A detected card with no total is treated as not detected.
     const GpuMemory odd{true, "x", 0, 0};
     CHECK(levelOf(odd) == Level::Unknown && fits(odd, 1) == Fit::Unknown
@@ -2039,7 +2072,7 @@ static void testUpscalePlan(const fs::path& tmp) {
     write(dir / "b_full.onnx", "x");
     write(dir / "b_full.json", R"({
         "name": "Full one", "description": "général, lent", "tags": ["photo", 3, "general"],
-        "scale": 2, "tile": 128, "overlap": 8, "source": "somewhere", "license": "BSD-3-Clause"
+        "scale": 2, "tile": 128, "overlap": 8, "vramMb": 900, "source": "somewhere", "license": "BSD-3-Clause"
     })");
     write(dir / "a_bare.ONNX", "x");                 // no description file
     write(dir / "c_bad.onnx", "x");
@@ -2061,6 +2094,7 @@ static void testUpscalePlan(const fs::path& tmp) {
         CHECK(list[1].description == "général, lent");
         CHECK((list[1].tags == std::vector<std::string>{"photo", "general"}));
         CHECK(list[1].scale == 2 && list[1].tile == 128 && list[1].overlap == 8);
+        CHECK(list[1].vramMb == 900 && list[0].vramMb == 0);   // 0 = not known
         CHECK(list[1].source == "somewhere" && list[1].license == "BSD-3-Clause");
 
         // Wrong types and values out of range fall back to the defaults.
@@ -2084,7 +2118,7 @@ static void testUpscalePlan(const fs::path& tmp) {
         for (const char* id : {"realesrgan_x4plus", "realesrgan_anime_x4", "realesr_general_x4"}) {
             const UpscalerInfo u = describe(shipped / (std::string(id) + ".onnx"));
             if (!u.description.empty() && !u.tags.empty() && u.name != u.id && u.scale == 4
-                && !u.source.empty() && !u.license.empty())
+                && u.vramMb > 0 && !u.source.empty() && !u.license.empty())
                 ++found;
         }
         CHECK(found == 3);

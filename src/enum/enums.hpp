@@ -15,12 +15,15 @@ enum class ModelType : std::uint8_t { SD15, SDXL };
 //            decode+encode) but off-manifold: the VAE amplifies the interpolation
 //            into blur and pass 2 preserves it (measured softer than a plain
 //            bicubic upscale). Kept for models without a VAE encoder / for A/B.
-// Esrgan is a future variant (learned upscaler in place of cv::resize).
-enum class UpscaleMode : std::uint8_t { Pixel, Latent /*, Esrgan (future)*/ };
+//   Upscaler — as Pixel, with an upscaler model (Real-ESRGAN family) in place
+//            of the plain resize: decode → model (x4) → shrink to the hires
+//            size → re-encode. Needs the VAE encoder like Pixel, and an
+//            upscaler file (docs/10_pipeline/upscaler.md).
+enum class UpscaleMode : std::uint8_t { Pixel, Latent, Upscaler };
 
 // Stage reported by the generation thread to the UI thread via atomic<GenerationStage>.
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising
-//   → (HiresDenoising) → DecodingImage → Done.
+//   → (HiresUpscaling) → (HiresDenoising) → DecodingImage → Done.
 // The Upscale action on a finished image: Upscaling → Done.
 // Values are runtime-only (shared between threads within one process, never
 // persisted), so inserting HiresDenoising mid-enum is safe.
@@ -30,6 +33,7 @@ enum class GenerationStage : int {
     EncodingText,
     EncodingImage,    // img2img VAE encode only
     Denoising,        // step counter is meaningful while in this stage
+    HiresUpscaling,   // hires-fix, Upscaler mode: the upscaler model runs on the base image
     HiresDenoising,   // hires-fix pass-2 denoise at the upscaled resolution
     DecodingImage,
     Upscaling,        // the Upscale action: the step counter counts tiles

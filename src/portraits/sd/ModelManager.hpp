@@ -69,6 +69,9 @@ public:
     // out by get() is dead afterwards: never call it while a generation runs.
     void clear();
 
+    // Whether a model is resident.
+    bool empty() const { return cache_.empty(); }
+
 private:
     std::unordered_map<ModelCacheKey, ModelInstance, ModelCacheKeyHash> cache_;
 };

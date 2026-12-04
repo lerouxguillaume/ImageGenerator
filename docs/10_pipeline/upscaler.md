@@ -3,7 +3,8 @@
 A small dedicated model (Real-ESRGAN family) that enlarges a finished image 4x, run in
 tiles. Status, 2026-12-04: the files, the config entry, the tiling rules and the code
 that runs the model exist, a headless flag runs it, and the result panel has an Upscale
-button (not yet looked at in the window: `qa.md`). No hires mode yet (`roadmap.md`).
+button and the hires fix has a third mode, "Upscaler" (neither looked at in the window
+yet: `qa.md`).
 
 ## Files
 
@@ -23,6 +24,7 @@ Upscalers work like LoRAs: a directory is scanned, the user can add files to it.
     "scale": 4,
     "tile": 256,
     "overlap": 16,
+    "vramMb": 2300,
     "source": "https://...",
     "license": "BSD-3-Clause (Real-ESRGAN)"
 }
@@ -30,7 +32,9 @@ Upscalers work like LoRAs: a directory is scanned, the user can add files to it.
 
 Without the file, or for a field that is missing, of the wrong type or out of range
 (`scale` 1 to 8, `tile` 32 to 2048, `overlap` under half a tile), the defaults apply:
-name = id, scale 4, tile 256, overlap 16. The tags and the description are there to help
+name = id, scale 4, tile 256, overlap 16. `vramMb` is the GPU memory the model takes at
+this tile size, as measured (2300 for x4plus and the anime model, 350 for the general
+one); absent or 0 means not known, and then nothing is asked before a hires run. The tags and the description are there to help
 choose a model, and later to recommend one for an image.
 
 Model contract (checked on the three default files): input `[1, 3, H, W]` float32, RGB,
@@ -138,6 +142,51 @@ process, to `<out>.upscaled.png`: the sequence of the window (generate, then Ups
   done. On an error or a cancel the source image is selected again. Info shows two more
   rows, `UPSCALE` (scale, size, upscaler name) and `FROM` (source file); Reuse puts back
   the settings of the generation, as for the source.
+
+## Hires mode "Upscaler"
+
+A third choice in the hires card, next to Pixel and Latent (`UpscaleMode::Upscaler`). It
+is the Pixel route with the upscaler in place of the plain resize: decode the base
+image, run the upscaler (x4), shrink the result to the hires size (`INTER_AREA`),
+re-encode, second denoising pass. Pixel and Latent are unchanged.
+
+- **Which upscaler.** The configured one (`config.upscalerId`), copied into
+  `HiresConfig::upscaler` by the controller; `HiresConfig::upscalerOnCpu` says where it
+  runs. `sd::upscaleImage(..., onCpu)` is the same code as the Upscale button.
+- **Needs.** A model whose VAE encoder takes any size (the Pixel capability) and an
+  installed upscaler. Without the first the button is not drawn and the mode runs as
+  Latent; without the second the button is greyed out and the mode runs as Pixel
+  (`SettingsPanel::effectiveHiresMode()`, and the same in `launchGeneration`).
+- **The SD model stays loaded**, unlike the Upscale button: the upscaler has to fit next
+  to it. Before the run, `launchGeneration` asks `gpu::fitsBeside` (card total, minus the
+  other programs, minus an estimate for the SD model, minus `vramMb`,
+  docs/00_overview/gpu_memory.md). On `No` nothing starts and a question is shown
+  (`ChoiceModal`): **Upscaler on the processor**, **Use Pixel this time** (the setting is
+  not changed), **Cancel** (Escape is Cancel). The answer starts the generation again
+  with that route. Nothing detected, or no `vramMb`: no question, the GPU is used.
+- **Progress.** Stage `HiresUpscaling` ("Hi-res upscale..."), between the base pass and
+  `HiresDenoising`; no tile count. Cancel stops between two tiles.
+- **Generation data.** `hires.mode` is `upscaler`, with `hires.upscaler` (id) and
+  `hires.upscalerName`; the `parameters` text says `Hires upscaler: <name>`; Info shows
+  `upscaler <name>` in the HIRES row; Reuse selects the mode again. Whether the CPU was
+  used is not recorded (the image is the same within rounding).
+- **Headless.** `--hires-mode upscaler [--hires-upscaler ID] [--upscaler-dir DIR]
+  [--hires-upscaler-cpu]`. No question is asked there.
+
+Measured on the Linux CUDA build, SD 1.5, 512 px base, hires x2, x4plus (2026-12-04):
+
+| | Upscale step | Whole run | GPU peak |
+|---|---|---|---|
+| Pixel | - | 122 s | 11.9 GB |
+| Upscaler, GPU | 2.7 s (9 tiles) | 122 s | 11.6 GB |
+| Upscaler, CPU | 59 s (9 tiles) | not comparable (another program held 4.9 GB) | |
+
+The run is long in every mode because the second pass at 1024 px takes about 8 s per
+step with this SD 1.5 model on the 12 GB card; the upscaler adds little to it. GPU and
+CPU give the same image (mean difference 0.2 level out of 255). Not run: SDXL with this
+mode (on 12 GB it is always the CPU route, about 25 tiles for a 1024 px base, so an
+estimated 2 to 3 minutes for the upscale step), anything in the window, anything on
+Windows.
 
 ## Tiling rules: `src/upscale/UpscalePlan.{hpp,cpp}`
 

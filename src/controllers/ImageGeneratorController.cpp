@@ -307,7 +307,7 @@ static void injectBoosters(Prompt& dsl, const ModelDefaults& md) {
 
 // ── Generation ────────────────────────────────────────────────────────────────
 
-void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
+void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresUpscalerRoute route) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
 
@@ -325,6 +325,43 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
         rp.generationErrorMsg = "No model selected — import a model before generating.";
         Logger::error("Generation aborted: no model selected");
         return;
+    }
+
+    // Hires mode "Upscaler": the upscaler runs with the SD model loaded. When it
+    // is not expected to fit on the card the user decides, before anything
+    // starts: the click is dropped here and their answer starts the run again
+    // (handleEvent). Nothing detected, or no memory figure for the upscaler:
+    // no question, it runs on the GPU.
+    const upscale::UpscalerInfo* hiresUpscaler = nullptr;
+    if (sp.generationParams.hires.enabled && sp.currentModelHiresCapable()
+        && sp.effectiveHiresMode() == UpscaleMode::Upscaler && route != HiresUpscalerRoute::Pixel) {
+        hiresUpscaler = upscale::select(upscalers_, config.upscalerId);
+        if (hiresUpscaler && route == HiresUpscalerRoute::Ask && hiresUpscaler->vramMb > 0) {
+            const gpu::GpuMemory mem = gpuMemory_.latest();
+            const std::int64_t other   = std::max<std::int64_t>(gpuOtherUsedMb_, 0);
+            const std::int64_t modelMb = sp.currentModelType() == ModelType::SDXL ? gpu::kSdxlModelMb
+                                                                                 : gpu::kSd15ModelMb;
+            if (gpu::fitsBeside(mem, other, modelMb, hiresUpscaler->vramMb) == gpu::Fit::No) {
+                const auto gb = [](std::int64_t mb) {
+                    char buf[32];
+                    std::snprintf(buf, sizeof buf, "%.1f GB", static_cast<double>(mb) / 1024.0);
+                    return std::string(buf);
+                };
+                Logger::info("Hires upscaler not expected to fit on the GPU: card " + gb(mem.totalMb)
+                             + ", other programs " + gb(other) + ", model " + gb(modelMb)
+                             + ", upscaler " + gb(hiresUpscaler->vramMb) + " - asking");
+                view.choiceModal.ask(
+                    "The upscaler may not fit on the graphics card",
+                    hiresUpscaler->name + " needs about " + gb(hiresUpscaler->vramMb)
+                        + " next to the image model (about " + gb(modelMb) + "). The card has "
+                        + gb(mem.totalMb) + (other > 0 ? ", " + gb(other) + " of it used by other programs." : ".")
+                        + "\nWhen it does not fit the run does not fail, it becomes very slow."
+                        + "\nOn the processor the upscale step takes one to three minutes instead of a few seconds; "
+                          "the result is the same. Pixel is the plain resize, for this image only.",
+                    {{"Upscaler on the processor", true}, {"Use Pixel this time", false}, {"Cancel", false}});
+                return;
+            }
+        }
     }
 
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
@@ -415,9 +452,19 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
     // encoder" error. The UI gates the Pixel control on the same capability, so a
     // Pixel request reaching here is stale/preset state, not a live user choice;
     // normalizing keeps requested == shown == executed (no silent mode switch).
-    if (params.hires.enabled && params.hires.mode == UpscaleMode::Pixel
+    if (params.hires.enabled && params.hires.mode != UpscaleMode::Latent
         && !selected->capabilities.pixelHiresCapable) {
         params.hires.mode = UpscaleMode::Latent;
+    }
+    // Upscaler mode: the upscaler chosen above and where it runs; without one
+    // (none installed, or "Use Pixel this time") the plain resize.
+    if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler) {
+        if (hiresUpscaler) {
+            params.hires.upscaler      = *hiresUpscaler;
+            params.hires.upscalerOnCpu = route == HiresUpscalerRoute::Cpu;
+        } else {
+            params.hires.mode = UpscaleMode::Pixel;
+        }
     }
 
     GenerationProgress progress;
@@ -644,7 +691,11 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     // turned on.
     gp.hires.enabled = record->hires.enabled;
     if (record->hires.enabled) {
-        gp.hires.mode     = record->hires.mode == "latent" ? UpscaleMode::Latent : UpscaleMode::Pixel;
+        // "upscaler" without an upscaler installed is shown and run as Pixel
+        // (SettingsPanel::effectiveHiresMode).
+        gp.hires.mode     = record->hires.mode == "latent"   ? UpscaleMode::Latent
+                          : record->hires.mode == "upscaler" ? UpscaleMode::Upscaler
+                                                             : UpscaleMode::Pixel;
         gp.hires.scale    = record->hires.scale;
         gp.hires.strength = record->hires.strength;
         gp.hires.steps    = record->hires.steps;
@@ -734,6 +785,24 @@ void ImageGeneratorController::flushPendingThumbs(ImageGeneratorView& view) {
 void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow& win,
                                             ImageGeneratorView& view, AppScreen& appScreen) {
     if (e.type == sf::Event::Closed) { win.close(); return; }
+
+    // A question is on screen: it takes every event. Escape = no answer.
+    if (view.choiceModal.open) {
+        if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
+            view.choiceModal.close();
+            return;
+        }
+        view.choiceModal.handleEvent(e);
+        const int chosen = view.choiceModal.chosen;
+        if (chosen >= 0) {
+            // The only question so far: where the hires upscaler runs
+            // (launchGeneration). 0 = on the CPU, 1 = Pixel this time, 2 = cancel.
+            view.choiceModal.close();
+            if (chosen == 0)      launchGeneration(view, HiresUpscalerRoute::Cpu);
+            else if (chosen == 1) launchGeneration(view, HiresUpscalerRoute::Pixel);
+        }
+        return;
+    }
 
     // Escape: close modals/dropdowns in priority order, or navigate to menu
     if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
@@ -1128,6 +1197,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         upscalers_ = upscale::scan(config.upscalerDir);
         const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
         rp.upscaleAvailable = upscaler != nullptr;
+        view.settingsPanel.upscalerAvailable = upscaler != nullptr;
         rp.upscaleMaxScale  = upscaler ? upscaler->scale : 4;
         rp.upscaleScale     = rp.upscaleMaxScale;
         Logger::info(upscaler
@@ -1181,6 +1251,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
 
     view.menuBar.gpuMemory = gpuMemory_.latest();
+    // With no image model of ours loaded, what the card holds is the other
+    // programs: kept for the "does the hires upscaler fit" question.
+    if (!generationThread_.joinable() && view.menuBar.gpuMemory.detected
+        && PortraitGeneratorAi::noModelLoaded())
+        gpuOtherUsedMb_ = view.menuBar.gpuMemory.usedMb;
 
     // Reflect the pipeline state on the Generate button: busy while the thread is
     // alive; "cancelling" once the user cancelled but the thread is still winding down.

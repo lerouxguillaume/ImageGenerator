@@ -155,8 +155,21 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--hires-strength")) p.hires.strength = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--hires-steps"))    p.hires.steps    = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--hires-mode"))     // "pixel" (default) | "latent"
-        p.hires.mode = (std::string_view(v) == "latent") ? UpscaleMode::Latent : UpscaleMode::Pixel;
+    if (auto v = argValue(argc, argv, "--hires-mode"))     // "pixel" (default) | "latent" | "upscaler"
+        p.hires.mode = std::string_view(v) == "latent"   ? UpscaleMode::Latent
+                     : std::string_view(v) == "upscaler" ? UpscaleMode::Upscaler
+                                                         : UpscaleMode::Pixel;
+    // Upscaler mode: --hires-upscaler ID (default: the first of --upscaler-dir),
+    // --hires-upscaler-cpu to run it on the CPU.
+    if (p.hires.mode == UpscaleMode::Upscaler) {
+        const char* id = argValue(argc, argv, "--hires-upscaler", "");
+        const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
+        const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+        if (!chosen || (*id && chosen->id != id))
+            throw std::invalid_argument("--hires-mode upscaler: no such upscaler");
+        p.hires.upscaler      = *chosen;
+        p.hires.upscalerOnCpu = hasFlag(argc, argv, "--hires-upscaler-cpu");
+    }
 
     // Off by default, and the golden harness never passes it: its files must
     // stay byte-identical. With the flag, the PNG carries its generation data as

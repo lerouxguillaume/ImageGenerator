@@ -42,4 +42,5 @@ void ImageGeneratorView::render(sf::RenderWindow& win) {
 
     if (showSettings)
         settingsModal.render(win, font);
+    choiceModal.render(win, font);
 }

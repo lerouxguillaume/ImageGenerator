@@ -58,7 +58,7 @@ std::vector<float> runTile(Ort::Session& session, const Ort::MemoryInfo& mem,
 } // namespace
 
 cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
-                     UpscaleProgress progress, std::stop_token stopToken) {
+                     UpscaleProgress progress, std::stop_token stopToken, bool onCpu) {
     if (bgr.empty() || bgr.type() != CV_8UC3)
         throw std::runtime_error("Upscaler: the image is empty or not 8-bit colour");
     namespace fs = std::filesystem;
@@ -76,7 +76,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
     opts.SetIntraOpNumThreads(static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
     std::string device = "CPU";
 #if defined(USE_CUDA)
-    try {
+    if (!onCpu) try {
         OrtCUDAProviderOptions cuda;
         // The default exhaustive search tries every convolution algorithm and
         // takes whatever workspace it likes; the SD model may still hold most of
@@ -87,6 +87,8 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
     } catch (const Ort::Exception& e) {
         Logger::info(std::string("Upscaler: CUDA EP unavailable, using the CPU: ") + e.what());
     }
+#else
+    (void)onCpu;
 #endif
     // DirectML builds: CPU for now (not tried on DML).
     Ort::Session session(env, modelPath.c_str(), opts);

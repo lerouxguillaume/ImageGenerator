@@ -170,6 +170,10 @@ std::string recordToJson(const GenerationRecord& r) {
         j["hires"] = {{"mode", r.hires.mode},         {"scale", tidy(r.hires.scale)},
                       {"strength", tidy(r.hires.strength)}, {"steps", r.hires.steps},
                       {"width", r.hires.width},       {"height", r.hires.height}};
+    if (r.hires.enabled && r.hires.mode == "upscaler") {
+        j["hires"]["upscaler"]     = r.hires.upscaler;
+        j["hires"]["upscalerName"] = r.hires.upscalerName;
+    }
     if (r.img2img.enabled)
         j["img2img"] = {{"source", r.img2img.source}, {"strength", tidy(r.img2img.strength)}};
     if (r.upscale.enabled)
@@ -223,6 +227,8 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*h, "steps", r.hires.steps);
         readField(*h, "width", r.hires.width);
         readField(*h, "height", r.hires.height);
+        readField(*h, "upscaler", r.hires.upscaler);
+        readField(*h, "upscalerName", r.hires.upscalerName);
     }
     if (const auto i = j.find("img2img"); i != j.end() && i->is_object()) {
         r.img2img.enabled = true;
@@ -265,7 +271,14 @@ std::string recordToParametersText(const GenerationRecord& r) {
         text += ", Denoising strength: " + shortNumber(r.hires.strength)
               + ", Hires upscale: " + shortNumber(r.hires.scale)
               + ", Hires steps: " + std::to_string(r.hires.steps > 0 ? r.hires.steps : r.steps)
-              + ", Hires upscaler: " + (r.hires.mode == "latent" ? "Latent (bilinear)" : "Bicubic");
+              + ", Hires upscaler: ";
+        if (r.hires.mode == "upscaler") {
+            std::string name = !r.hires.upscalerName.empty() ? r.hires.upscalerName : r.hires.upscaler;
+            for (char& ch : name) if (ch == ',') ch = ' ';
+            text += name.empty() ? "Upscaler" : name;
+        } else {
+            text += r.hires.mode == "latent" ? "Latent (bilinear)" : "Bicubic";
+        }
     } else if (r.img2img.enabled) {
         text += ", Denoising strength: " + shortNumber(r.img2img.strength);
     }

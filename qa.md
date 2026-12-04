@@ -138,6 +138,34 @@ the binary (`scripts/fetch_upscalers.sh`, then a build).
 10. Windows: 2 and 5.
     Expected: as on Linux. To note: the time of a 1024 px upscale, and the GPU memory.
 
+## Hires mode "Upscaler" (2026-12-04)
+
+Built and checked headless on the Linux CUDA build with SD 1.5 only (GPU and CPU routes).
+Never seen in the window, never run with SDXL or on Windows.
+docs/10_pipeline/upscaler.md
+
+1. SD 1.5 model, hires on. Expected: three buttons, Pixel / Latent / Upscaler, all inside
+   the card.
+2. Choose Upscaler, scale 2, generate. Expected on a 12 GB card with little else running:
+   no question; the overlay shows "Hi-res upscale..." for a few seconds between the two
+   passes; the image is saved.
+3. Info on that image. Expected: HIRES row with "upscaler Real-ESRGAN x4plus".
+4. Same seed with Pixel, compare the two images at full size (hair, fabric, skin).
+5. Reuse the Upscaler image. Expected: hires on, Upscaler selected.
+6. SDXL model, hires on, Upscaler, generate. Expected on 12 GB: a question, "The upscaler
+   may not fit on the graphics card", with the sizes and three buttons. Nothing has
+   started behind it.
+7. Cancel, then Escape on a second try. Expected: back to the screen, nothing generated.
+8. "Use Pixel this time". Expected: a normal Pixel hires run; the card still shows
+   Upscaler selected; Info says pixel.
+9. "Upscaler on the processor". Expected: the run goes through, "Hi-res upscale..." stays
+   for 2 to 3 minutes, Cancel works during it; Info says upscaler.
+10. Ctrl+Enter with the question open. Expected: nothing.
+11. Rename the upscalers folder in `config.json` to one that does not exist, restart.
+    Expected: Upscaler greyed out; an image reused from step 2 shows Pixel.
+12. A model without the Pixel capability (old import). Expected: no Upscaler button, the
+    "re-import for Pixel" note as before.
+
 ## Seed field (2026-12-03, QA pass 12 G6 / G8)
 
 Built on Linux only, to see in the window.

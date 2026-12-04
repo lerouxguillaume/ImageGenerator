@@ -23,10 +23,12 @@ struct UpscaleProgress {
 // Returns an empty Mat when `stopToken` asked to stop (checked between tiles).
 // Throws std::runtime_error on an image or a model it cannot use, and lets
 // Ort::Exception through (out of GPU memory, a file that is not a model).
+// `onCpu`: run on the CPU even in a CUDA build (when the card has no room).
 cv::Mat upscaleImage(const cv::Mat& bgr,
                      const upscale::UpscalerInfo& upscaler,
                      UpscaleProgress progress = {},
-                     std::stop_token stopToken = {});
+                     std::stop_token stopToken = {},
+                     bool onCpu = false);
 
 // The Upscale action on a file: `sourcePath` enlarged `scale` times and saved
 // as a PNG at `outputPath`. `scale` is 1 to the model's own; below the model's

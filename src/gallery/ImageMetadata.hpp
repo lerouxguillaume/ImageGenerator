@@ -62,12 +62,14 @@ struct GenerationRecord {
 
     struct Hires {
         bool        enabled  = false;
-        std::string mode;           // "pixel" | "latent", as run
+        std::string mode;           // "pixel" | "latent" | "upscaler", as run
         float       scale    = 1.0f;   // as run (after the SDXL clamp)
         float       strength = 0.0f;
         int         steps    = 0;      // as set: 0 = same as `steps`
         int         width    = 0;      // size of the saved image
         int         height   = 0;
+        std::string upscaler;       // "upscaler" mode: upscaler id (file stem)
+        std::string upscalerName;   // and its display name at the time
     } hires;
 
     struct Img2Img {

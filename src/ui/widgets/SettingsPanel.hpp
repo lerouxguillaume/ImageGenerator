@@ -62,6 +62,18 @@ public:
     }
     // Pixel-mode hires needs a dynamic-shape VAE encoder. False when absent, same
     // as hiresCapable — a static-encoder model must use latent-mode hires.
+    // Whether an upscaler model is installed (set by the controller). The
+    // Upscaler hires mode needs it, and the Pixel capability of the model.
+    bool upscalerAvailable = false;
+    // The hires mode as it will run on the selected model: Pixel and Upscaler
+    // fall back to Latent without a dynamic VAE encoder, Upscaler to Pixel
+    // without an upscaler.
+    UpscaleMode effectiveHiresMode() const {
+        const UpscaleMode m = generationParams.hires.mode;
+        if (!currentModelPixelHiresCapable()) return UpscaleMode::Latent;
+        if (m == UpscaleMode::Upscaler && !upscalerAvailable) return UpscaleMode::Pixel;
+        return m;
+    }
     bool currentModelPixelHiresCapable() const {
         const auto* m = currentModel();
         return m && m->capabilities.pixelHiresCapable;
@@ -136,6 +148,7 @@ private:
     sf::FloatRect hiresStrengthSliderTrack_;
     sf::FloatRect btnHiresModePixel_;       // upscale-mode segmented toggle (Pixel|Latent)
     sf::FloatRect btnHiresModeLatent_;
+    sf::FloatRect btnHiresModeUpscaler_;    // third choice: an upscaler model in place of the resize
     sf::FloatRect btnClearInit_;
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;

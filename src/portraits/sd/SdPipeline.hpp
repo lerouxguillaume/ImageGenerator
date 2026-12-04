@@ -30,6 +30,10 @@ void runPipeline(const std::string& prompt,
 // running on another thread: the pipeline holds a reference into the cache.
 void releaseLoadedModels();
 
+// Whether no image model is kept loaded now. False while a generation is
+// running (the answer would have to wait for it).
+bool noModelLoaded();
+
 // True once an inference call has failed in this process for another reason than
 // a cancel (out of GPU memory, in practice). The model stays usable for the next
 // run, but freeing its sessions can then throw from inside ONNX Runtime, where

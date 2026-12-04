@@ -44,4 +44,19 @@ enum class Fit { Yes, No, Unknown };
 inline constexpr std::int64_t kDefaultMarginMb = 512;
 Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb = kDefaultMarginMb);
 
+// The same question before a run that will first load, or already holds, an SD
+// model: will `neededMb` fit NEXT TO that model? The reading of the moment
+// cannot answer (the model is loaded, or grows, during the run), so this works
+// from the card's total: total - otherUsedMb - modelMb - neededMb >= marginMb.
+// `otherUsedMb`: what the card holds apart from this app's model (other
+// programs, the desktop). `modelMb`: what the SD model takes at its peak.
+Fit fitsBeside(const GpuMemory& m, std::int64_t otherUsedMb, std::int64_t modelMb,
+               std::int64_t neededMb, std::int64_t marginMb = kDefaultMarginMb);
+
+// Peak GPU memory of a generation, in MiB, by model family: rough figures from
+// the 12 GB dev card (2026-12-04), where ONNX Runtime keeps what it has taken.
+// SDXL alone was seen at 11.5 GB; SD 1.5 at about 5.5 GB at 512 px.
+inline constexpr std::int64_t kSd15ModelMb = 5500;
+inline constexpr std::int64_t kSdxlModelMb = 11500;
+
 } // namespace gpu

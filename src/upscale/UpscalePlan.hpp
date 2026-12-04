@@ -27,6 +27,9 @@ struct UpscalerInfo {
     int scale   = kDefaultScale;
     int tile    = kDefaultTile;
     int overlap = kDefaultOverlap;
+    // GPU memory the model takes at this tile size, in MiB, as measured; 0 =
+    // not known. Used to tell, before a run, whether it fits (gpu::fitsBeside).
+    int vramMb  = 0;
     std::string source;        // where the file comes from
     std::string license;
 };

@@ -2,8 +2,8 @@
 
 The app reads how much memory the graphics card has and how much is in use, shows it,
 and offers a "does this fit" check. Status, 2026-12-04: the reading, the meter and the
-log lines exist. **Nothing decides on it yet** (no prompt, no limit derived from it); the
-planned uses are in `roadmap.md`.
+log lines exist, and one decision is taken from it: the question asked before a hires run
+in "Upscaler" mode. The other planned uses are in `roadmap.md`.
 
 ## The reading: `src/gpu/GpuMemoryMonitor.{hpp,cpp}`
 
@@ -45,6 +45,15 @@ Headless, covered by `domain_tests`.
   the log and the settings window.
 - `fits(memory, neededMb, marginMb = 512)`: `Yes` when the free memory covers the need
   plus the margin, `No` otherwise, `Unknown` when nothing is detected. No caller yet.
+- `fitsBeside(memory, otherUsedMb, modelMb, neededMb, marginMb = 512)`: the same
+  question before a run that loads or already holds an SD model. It works from the
+  card's total, not from the reading of the moment:
+  `total - other - model - needed >= margin`. `kSd15ModelMb` = 5500 and `kSdxlModelMb`
+  = 11500 are the estimates for the model, rough figures from the 12 GB dev card.
+  Caller: `ImageGeneratorController::launchGeneration`, for the hires mode "Upscaler"
+  (docs/10_pipeline/upscaler.md). `otherUsedMb` is what the card held the last time no
+  image model of ours was loaded (`gpuOtherUsedMb_`, refreshed in `update()` through
+  `sd::noModelLoaded()`); a loaded LLM counts as "other".
 
 ## Where it shows
 

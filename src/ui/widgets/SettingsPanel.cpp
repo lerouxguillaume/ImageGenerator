@@ -387,15 +387,27 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             hy += 30.f;
 
             const bool pixelCapable = currentModelPixelHiresCapable();
-            const UpscaleMode effMode = pixelCapable ? hires.mode : UpscaleMode::Latent;
+            const UpscaleMode effMode = effectiveHiresMode();
             drawText(win, font, "Upscale", colors.muted, cinX, hy + 5.f, 10);
-            btnHiresModePixel_  = {cinX + 62.f,  hy, 64.f, 22.f};
-            btnHiresModeLatent_ = {cinX + 132.f, hy, 64.f, 22.f};
+            // Three buttons share the row after the label; narrower on a narrow rail.
+            const float modeW = std::clamp((cinW - 62.f - 12.f) / 3.f, 48.f, 72.f);
+            btnHiresModePixel_  = {cinX + 62.f,                  hy, modeW, 22.f};
+            btnHiresModeLatent_ = {cinX + 62.f + modeW + 6.f,    hy, modeW, 22.f};
             const sf::Color pixelCol  = !pixelCapable ? colors.muted
                                         : (effMode == UpscaleMode::Pixel ? colors.goldLt : colors.text);
             const sf::Color latentCol = effMode == UpscaleMode::Latent ? colors.goldLt : colors.text;
             drawButton(win, btnHiresModePixel_,  "Pixel",  colors.surfaceInset, pixelCol,  !pixelCapable, 11, font);
             drawButton(win, btnHiresModeLatent_, "Latent", colors.surfaceInset, latentCol, false, 11, font);
+            // Upscaler: an upscaler model in place of the plain resize of Pixel.
+            // Not drawn on a model without Pixel: the note below takes its place.
+            btnHiresModeUpscaler_ = {};
+            if (pixelCapable) {
+                btnHiresModeUpscaler_ = {cinX + 62.f + 2.f * (modeW + 6.f), hy, modeW, 22.f};
+                drawButton(win, btnHiresModeUpscaler_, "Upscaler", colors.surfaceInset,
+                           !upscalerAvailable ? colors.muted
+                               : (effMode == UpscaleMode::Upscaler ? colors.goldLt : colors.text),
+                           !upscalerAvailable, 11, font);
+            }
             if (!pixelCapable)
                 drawTextR(win, font, "re-import for Pixel", colors.muted, cinX + cinW, hy + 5.f, 10);
         } else {
@@ -403,6 +415,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             hiresStrengthSliderTrack_ = {};
             btnHiresModePixel_        = {};
             btnHiresModeLatent_       = {};
+            btnHiresModeUpscaler_     = {};
         }
         y = top + cardH + cardGap;
     } else {
@@ -411,6 +424,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         hiresStrengthSliderTrack_ = {};
         btnHiresModePixel_        = {};
         btnHiresModeLatent_       = {};
+        btnHiresModeUpscaler_     = {};
     }
 
     // ── Seed card ─────────────────────────────────────────────────────────────
@@ -693,6 +707,11 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     }
     if (btnHiresModeLatent_.contains(pos)) {
         generationParams.hires.mode = UpscaleMode::Latent;
+        return true;
+    }
+    if (btnHiresModeUpscaler_.contains(pos)) {
+        if (currentModelPixelHiresCapable() && upscalerAvailable)
+            generationParams.hires.mode = UpscaleMode::Upscaler;
         return true;
     }
 

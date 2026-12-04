@@ -107,7 +107,12 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
 
     rows.push_back({"SIZE", size(r.width, r.height)});
     if (r.hires.enabled) {
-        std::string hires = size(r.hires.width, r.hires.height) + ", " + r.hires.mode
+        std::string mode = r.hires.mode;
+        if (mode == "upscaler") {
+            const std::string& name = !r.hires.upscalerName.empty() ? r.hires.upscalerName : r.hires.upscaler;
+            if (!name.empty()) mode += " " + name;
+        }
+        std::string hires = size(r.hires.width, r.hires.height) + ", " + mode
                           + ", strength " + number(r.hires.strength);
         if (r.hires.steps > 0) hires += ", " + std::to_string(r.hires.steps) + " steps";
         rows.push_back({"HIRES", hires});
