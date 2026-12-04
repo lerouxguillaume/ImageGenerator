@@ -5,9 +5,9 @@ The file is the only record: there is no database and no side file, so the data 
 a copy, a move or a rename. Code: `src/gallery/ImageMetadata.{hpp,cpp}` (headless,
 covered by `domain_tests`).
 
-State on 2026-12-04: the data is **written** and **shown** (the Info column of the result
-panel, docs/70_ui/ui_architecture.md). "Reuse these settings" is the next step, see
-`roadmap.md`.
+State on 2026-12-04: the data is **written**, **shown** (the Info column of the result
+panel) and **reusable** (the Reuse button); both are described in
+docs/70_ui/ui_architecture.md.
 
 ---
 
@@ -83,3 +83,8 @@ headless, in `domain_tests`) turns a record into the label / value rows the Info
 draws: the prompt as typed (recompiled from the DSL, so without the boosters; the compiled
 strings when the record has no typed prompt), the model's saved name with
 "(not installed)" when its id is not in the model list, and only the rows that apply.
+
+`gallery::planReuse(record, models, currentModel, loraFiles)` (same files, same tests)
+decides the parts of Reuse that depend on what is installed now: the prompt texts, the
+model to select (the record's id, else the current one), the LoRAs to tick (matched on
+the file name) and one sentence per thing that could not be restored.

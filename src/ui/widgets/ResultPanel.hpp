@@ -61,10 +61,14 @@ public:
     // Info button's state: kept while moving through the gallery, not saved.
     std::vector<gallery::InfoRow> infoRows;
     bool                          showInfo = false;
+    // What the last Reuse could not restore (a model or LoRA that is gone), shown
+    // in the action bar until another image is selected. Set by the controller.
+    std::string                   reuseNote;
 
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
+    bool reuseRequested    = false;  // put the shown image's settings back in the settings panel
     bool deselectRequested = false;  // unselect the current image → exit edit mode
 
     // ── Interface ─────────────────────────────────────────────────────────────
@@ -83,6 +87,7 @@ private:
     sf::FloatRect btnImprove_;
     sf::FloatRect btnDelete_;
     sf::FloatRect btnInfo_;
+    sf::FloatRect btnReuse_;
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
 

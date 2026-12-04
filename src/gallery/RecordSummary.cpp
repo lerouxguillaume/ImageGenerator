@@ -25,14 +25,67 @@ std::string withoutExtension(const std::string& fileName) {
     return dot == std::string::npos || dot == 0 ? fileName : fileName.substr(0, dot);
 }
 
+std::string fileNameOf(const std::string& path) {
+    const auto slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+bool hasTypedPrompt(const GenerationRecord& r) {
+    return r.prompt.subject || !r.prompt.positive.empty() || !r.prompt.negative.empty();
+}
+
 } // namespace
+
+ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& models,
+                    int currentModel, const std::vector<std::string>& loraFiles) {
+    ReusePlan plan;
+
+    const bool typed = hasTypedPrompt(r);
+    const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
+    plan.positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
+    plan.negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
+
+    plan.modelIndex = currentModel;
+    bool found = false;
+    for (int i = 0; i < static_cast<int>(models.size()); ++i)
+        if (models[static_cast<std::size_t>(i)].id == r.modelId) {
+            plan.modelIndex = i;
+            found = true;
+            break;
+        }
+    if (!found) {
+        const std::string name = !r.modelName.empty() ? r.modelName : r.modelId;
+        plan.notes.push_back(name.empty() ? "Model unknown" : "Model not installed: " + name);
+    }
+
+    const bool lorasUsable = plan.modelIndex >= 0 && plan.modelIndex < static_cast<int>(models.size())
+                          && models[static_cast<std::size_t>(plan.modelIndex)].loraCompatible;
+    if (!r.loras.empty() && !lorasUsable) {
+        plan.notes.push_back("LoRAs not applied: the selected model takes none");
+    } else {
+        std::string missing;
+        for (const auto& lora : r.loras) {
+            int index = -1;
+            for (int i = 0; i < static_cast<int>(loraFiles.size()); ++i)
+                if (fileNameOf(loraFiles[static_cast<std::size_t>(i)]) == lora.file) { index = i; break; }
+            if (index >= 0) plan.loras.push_back({index, lora.scale});
+            else missing += (missing.empty() ? "" : ", ") + withoutExtension(lora.file);
+        }
+        if (!missing.empty()) plan.notes.push_back("LoRA not found: " + missing);
+    }
+
+    if (r.img2img.enabled)
+        plan.notes.push_back("Made with Edit from " + r.img2img.source + ": the source is not restored");
+
+    return plan;
+}
 
 std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     std::vector<InfoRow> rows;
 
     // The prompt as typed. A record without it (written by something else than
     // the app's window) falls back to the strings the text encoders received.
-    const bool typed = r.prompt.subject || !r.prompt.positive.empty() || !r.prompt.negative.empty();
+    const bool typed = hasTypedPrompt(r);
     const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
     const std::string positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
     const std::string negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;

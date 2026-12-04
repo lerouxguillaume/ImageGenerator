@@ -79,6 +79,7 @@ Key facts:
 - `cachedModelType_` is updated in `update()` on model change; `launchGeneration` and `launchEnhancement` use it — `inferModelType()` is only called from `update()`
 - `GenerationStage` enum is in `src/enum/enums.hpp`; generation: `LoadingModel → EncodingText → (EncodingImage) → Denoising → DecodingImage → Done`
 - `GenerationResult` returns raw output paths
+- Each PNG generated in the app records its own generation data as text chunks (`src/gallery/ImageMetadata`); the Info column and the Reuse button of `ResultPanel` read it back through `src/gallery/RecordSummary` — docs/10_pipeline/generation_data.md
 - The gallery is a flat, newest-first scan of `config.outputDir` (`.png`/`.jpg`); generated images are written directly there as `img_<timestamp>.png` (a batch writes `img_<timestamp>_1.png … _N.png`). The naming, scan, selection and delete-guard rules live in the headless `src/gallery/OutputGallery.{hpp,cpp}` — use them, do not re-derive paths
 
 ## SD Pipeline — `sd/SdPipeline.cpp → runPipeline()` (txt2img + img2img)

@@ -76,7 +76,7 @@ output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-firs
 "direct child of the output directory" delete guard), and the generation data saved in
 each PNG (`src/gallery/ImageMetadata.cpp`: text chunk insertion and reading with its CRC,
 damaged / cut / non-PNG input, the record's JSON round trip and lenient read, the
-`parameters` text; `src/gallery/RecordSummary.cpp`: the rows of the Info column).
+`parameters` text; `src/gallery/RecordSummary.cpp`: the rows of the Info column and the Reuse plan).
 
 ```bash
 ctest --test-dir build --output-on-failure
@@ -144,7 +144,7 @@ The log lines printed there are UTF-8, and a console decodes them with its own o
 page, which the manifest does not change. `main()` sets it to UTF-8 (`SetConsoleOutputCP`)
 for the time the app runs and puts the previous one back when `main()` returns; after a
 crash the console stays in UTF-8. Compiled by the Windows build only; not yet seen in a
-PowerShell window (`backlog.md`).
+PowerShell window (`qa.md`).
 
 Running the Windows exe from WSL: a process started through WSL interop (directly, or from
 a `powershell.exe` started there) loads `C:\Windows\System32\onnxruntime.dll` (1.17) instead

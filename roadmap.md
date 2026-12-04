@@ -1,7 +1,7 @@
 # Roadmap
 
-Planned features and reworks. Things to fix or to look at are in `backlog.md`. Ideas that
-are not decided yet are in `ideas.md`.
+Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
+built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
 
 Order agreed 2026-12-04: the features that need no new model export come before the
 multi-week bets (animated output, FLUX.2 klein). In order: generation data in the PNG,
@@ -16,17 +16,20 @@ size, model id, LoRAs and strengths, hires and img2img settings. Then, from the 
 `ResultPanel`: show them, and "reuse these settings" (later: drop an image on the window).
 Gallery search, variations and a job queue would build on this.
 
-Steps 1 and 2 of 3 are done (2026-12-04): the data is written
-(docs/10_pipeline/generation_data.md) and shown in an Info column of the result panel
-(docs/70_ui/ui_architecture.md; built, not yet looked at in the window). Decided with it: our own JSON record plus the
+Done on 2026-12-04: the data is written (docs/10_pipeline/generation_data.md), shown in
+an Info column of the result panel, and put back in the settings panel by a Reuse button
+(docs/70_ui/ui_architecture.md). Info and Reuse are built but not yet looked at in the
+window (`qa.md`). Decided with it: our own JSON record plus the
 `parameters` text other tools read; no database for now, the file is the only record.
-Left:
 
-- Step 3, "reuse these settings": prompt, negative, steps, CFG, size, seed, model (by
-  id), LoRAs, hires; a model or LoRA that is gone is named. To settle then: restore the
-  seed with the lock on (same image again) or leave the seed out (a variation); and
-  whether reuse re-enters img2img on the source image or restores the txt2img settings
-  only.
+Left, if wanted:
+
+- Reuse restores the seed with the lock on (Guillaume, 2026-12-04). Set aside for now: a
+  "this seed for the next image only, then random" state, which would need a third seed
+  state next to locked / unlocked.
+- Reuse on an image made with Edit restores prompt and settings only. Re-entering Edit on
+  the source image (which may be gone) is a separate piece.
+- Drop an image on the window; read the `parameters` text of images made by other tools.
 
 If a database comes later (Guillaume was considering one): the PNG stays the source of
 truth (it survives a copy, a move, a delete outside the app) and the database is an index

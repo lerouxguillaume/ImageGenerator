@@ -280,7 +280,19 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         btnInfo_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
         drawButton(win, btnInfo_, "Info", showInfo ? colors.surfaceInset : colors.panel2,
                    showInfo ? colors.goldLt : colors.text, false, type.body, font);
-        if (showImproveButton && !editAvailable) {
+        lx += actionAuxW + actionGap;
+        // Reuse: the shown image's settings go back in the settings panel. Needs
+        // the generation data, so it is disabled on a file without any.
+        const bool canReuse = !infoRows.empty();
+        btnReuse_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        drawButton(win, btnReuse_, "Reuse", canReuse ? colors.panel2 : colors.surfaceInset,
+                   canReuse ? colors.goldLt : colors.muted, false, type.body, font);
+        if (!reuseNote.empty()) {
+            const float noteX = lx + actionAuxW + actionGap + 4.f;
+            const float noteW = actionBarX + actionBarW - 8.f - noteX;
+            drawText(win, font, fitText(font, reuseNote, noteW, type.helper),
+                     colors.goldLt, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+        } else if (showImproveButton && !editAvailable) {
             const float noteX = lx + actionAuxW + actionGap + 4.f;
             const float noteW = actionBarX + actionBarW - 8.f - noteX;
             // Full sentence when there is room, a short label at small window sizes.
@@ -293,6 +305,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         btnImprove_ = {};
         btnDelete_  = {};
         btnInfo_    = {};
+        btnReuse_   = {};
     }
 }
 
@@ -516,6 +529,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         if (btnImprove_.contains(pos)) { if (editAvailable) improveRequested = true; return true; }
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
         if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
+        if (btnReuse_.contains(pos))   { if (!infoRows.empty()) reuseRequested = true; return true; }
 
         for (size_t i = 0; i < thumbnailRects_.size(); ++i) {
             if (thumbnailRects_[i].contains(pos)) {

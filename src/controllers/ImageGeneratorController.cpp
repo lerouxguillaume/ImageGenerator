@@ -188,6 +188,7 @@ static void clearSelectedGalleryImage(ResultPanel& rp) {
     rp.displayedImagePath.clear();
     rp.validationChips.clear();
     rp.infoRows.clear();
+    rp.reuseNote.clear();
 }
 
 // ── Model defaults ────────────────────────────────────────────────────────────
@@ -532,12 +533,83 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     // Generation data for the Info column: read from the file's text chunks
     // (not the picture), so it costs nothing next to the decode above.
     rp.infoRows.clear();
+    rp.reuseNote.clear();
     if (const auto record = gallery::readRecord(std::filesystem::path(item.path))) {
         const auto& models = view.settingsPanel.models;
         const bool installed = std::any_of(models.begin(), models.end(),
             [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
         rp.infoRows = gallery::summarize(*record, installed);
     }
+}
+
+// "Reuse" on the shown image: its generation data goes back in the settings
+// panel, so that Generate gives that image again (the seed is locked). The
+// record is read again from the file; it is the only copy.
+void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
+    auto& sp = view.settingsPanel;
+    auto& rp = view.resultPanel;
+    const auto record = gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+    if (!record) return;
+
+    std::vector<gallery::ReuseModel> models;
+    for (const auto& m : sp.models) models.push_back({m.id, m.capabilities.loraCompatible});
+    const gallery::ReusePlan plan =
+        gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras);
+
+    sp.positiveArea.setText(plan.positive);
+    sp.negativeArea.setText(plan.negative);
+
+    auto& gp = sp.generationParams;
+    gp.numSteps              = std::max(record->steps, 1);
+    gp.guidanceScale         = record->cfg;
+    gp.negativeGuidanceScale = record->negativeCfg;
+    gp.cfgRescale            = record->cfgRescale;
+    gp.width                 = record->width;
+    gp.height                = record->height;
+    // Hires off keeps the slider values as they are, for the next time it is
+    // turned on.
+    gp.hires.enabled = record->hires.enabled;
+    if (record->hires.enabled) {
+        gp.hires.mode     = record->hires.mode == "latent" ? UpscaleMode::Latent : UpscaleMode::Pixel;
+        gp.hires.scale    = record->hires.scale;
+        gp.hires.strength = record->hires.strength;
+        gp.hires.steps    = record->hires.steps;
+    }
+
+    sp.seedField.setText(std::to_string(record->seed));
+    sp.seedLocked = true;
+
+    // Same as a preset that switches model: sync the tracked index so update()
+    // does not take it for a model change by hand and put the model's default
+    // steps / CFG over the ones just restored.
+    if (plan.modelIndex >= 0 && plan.modelIndex != sp.selectedModelIdx) {
+        sp.selectedModelIdx = plan.modelIndex;
+        if (viewInitialized) lastModelIdx = plan.modelIndex;
+        cachedModelType_ = sp.currentModelType();
+    }
+
+    sp.loraSelected.assign(sp.availableLoras.size(), false);
+    for (const auto& lora : plan.loras) {
+        const auto i = static_cast<std::size_t>(lora.index);
+        if (i >= sp.loraSelected.size() || i >= sp.loraScales.size() || i >= sp.loraScaleFields.size())
+            continue;
+        sp.loraSelected[i] = true;
+        sp.loraScales[i]   = lora.scale;
+        char text[32];
+        std::snprintf(text, sizeof text, "%.4g", static_cast<double>(lora.scale));
+        sp.loraScaleFields[i].setText(text);
+    }
+
+    // The panel no longer shows the active preset's settings: "save" must not
+    // write these over it.
+    sp.activePresetId.clear();
+    dslDirty_ = true;
+
+    std::string note;
+    for (const auto& n : plan.notes) note += (note.empty() ? "" : "  \xc2\xb7  ") + n;
+    rp.reuseNote = note;
+    Logger::info("Settings reused from " + rp.displayedImagePath
+                 + (note.empty() ? std::string() : " (" + note + ")"));
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
@@ -734,6 +806,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                     || view.settingsPanel.generationParams.strength >= 1.f)
                     view.settingsPanel.generationParams.strength = 0.5f;
             }
+        }
+        if (view.resultPanel.reuseRequested) {
+            view.resultPanel.reuseRequested = false;
+            reuseImageSettings(view);
         }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;

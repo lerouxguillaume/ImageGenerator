@@ -53,6 +53,7 @@ private:
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});
     void selectGalleryImage(ImageGeneratorView& view, int index);
+    void reuseImageSettings(ImageGeneratorView& view);
 
     // ── State ─────────────────────────────────────────────────────────────────
     AppConfig&                       config;

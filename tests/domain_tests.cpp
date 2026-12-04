@@ -1164,6 +1164,55 @@ static void testImageMetadata(const fs::path& tmp) {
               "SOURCE=img_1.png, strength 0.6\n");
         CHECK(text(gallery::summarize(gallery::GenerationRecord{}, true)).find("PROMPT*=(empty)\nMODEL=(unknown)\n") == 0);
     }
+
+    // Reuse: what goes back in the settings panel.
+    {
+        using Models = std::vector<gallery::ReuseModel>;
+        const Models models{{"other-model", true}, {"dreamshaper-8", true}, {"no-lora-model", false}};
+        const std::vector<std::string> loraFiles{
+            "loras/goblin.safetensors", "C:\\loras\\Warrior_Couture.safetensors"};
+
+        // Everything is there: the image's model, its LoRA, no note.
+        auto plan = gallery::planReuse(r, models, 0, loraFiles);
+        CHECK(plan.positive == "a knight, (château:1.30), night");   // as typed: no booster
+        CHECK(plan.negative == "blurry");
+        CHECK(plan.modelIndex == 1);
+        CHECK(plan.loras.size() == 1 && plan.loras[0].index == 1);
+        CHECK(plan.loras.size() == 1 && std::fabs(plan.loras[0].scale - 0.8f) < 1e-6f);
+        CHECK(plan.notes.empty());
+
+        // The LoRA file is gone: named, not ticked.
+        plan = gallery::planReuse(r, models, 0, {"loras/goblin.safetensors"});
+        CHECK(plan.modelIndex == 1 && plan.loras.empty());
+        CHECK(plan.notes == std::vector<std::string>{"LoRA not found: Warrior_Couture"});
+
+        // The model is gone: the current one stays and is named.
+        const Models without{{"other-model", true}, {"no-lora-model", false}};
+        plan = gallery::planReuse(r, without, 0, loraFiles);
+        CHECK(plan.modelIndex == 0 && plan.loras.size() == 1);
+        CHECK(plan.notes == std::vector<std::string>{"Model not installed: DreamShaper 8, pruned"});
+        // ... and when the current one takes no LoRA, none is ticked.
+        plan = gallery::planReuse(r, without, 1, loraFiles);
+        CHECK(plan.modelIndex == 1 && plan.loras.empty());
+        CHECK(plan.notes == (std::vector<std::string>{
+            "Model not installed: DreamShaper 8, pruned",
+            "LoRAs not applied: the selected model takes none"}));
+        // No model at all.
+        plan = gallery::planReuse(r, {}, -1, loraFiles);
+        CHECK(plan.modelIndex == -1 && plan.loras.empty() && plan.notes.size() == 2);
+
+        // Made with Edit, no typed prompt: compiled strings, the source is named.
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat, masterpiece";
+        edit.compiledNegative = "blurry";
+        edit.modelId = "other-model";
+        edit.img2img = {true, "img_1.png", 0.6f};
+        plan = gallery::planReuse(edit, models, 2, loraFiles);
+        CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
+        CHECK(plan.modelIndex == 0 && plan.loras.empty());
+        CHECK(plan.notes == std::vector<std::string>{
+            "Made with Edit from img_1.png: the source is not restored"});
+    }
 }
 
 static void testThumbnailQueue() {
