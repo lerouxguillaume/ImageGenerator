@@ -3,8 +3,35 @@
 Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
 built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
 
-The sections are in no order of priority. Nothing below is designed yet. The experiments
-on reusable characters are trials, not planned features.
+The sections are in no order of priority, except the first one, which is the next
+feature. Nothing below is designed yet. The experiments on reusable characters are
+trials, not planned features.
+
+## ControlNet (next feature)
+
+Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
+image: a pose, a depth map, edges. Nothing is designed or verified; what follows is how
+ControlNet works in general, not something checked against our exports.
+
+A ControlNet is a second network run next to the UNet at each step. It reads the control
+image and gives corrections that are added inside the UNet. So:
+
+- The UNet needs extra inputs for these corrections. `ideas.md` said "every model is
+  re-exported: expensive"; that was written during the brainstorm and not checked. To
+  find out first: a re-import of each model, or the inputs added to the graph at load
+  (as was done for the text length, docs/20_models/model_loading.md).
+- One ControlNet model per kind of control and per family (SD 1.5, SDXL), each to export
+  or to find as ONNX, and to store somewhere (like `upscalers/`).
+- The control image has to come from somewhere: edges are plain code, depth and pose
+  need a small detection model each, or the user supplies the image.
+- Memory: one more network next to the UNet. SD 1.5 should fit in 12 GB; SDXL is to
+  measure.
+
+To settle before building: which kind of control first, on which family, how it combines
+with img2img, inpainting, hires and LoRAs, and where the control image is chosen in the
+window.
+
+First step: read the export and load code, and answer the re-export question.
 
 ## Generation data in the PNG
 

@@ -87,8 +87,8 @@ These belong with "Revisit the LLM prompt enhancer" in the roadmap if one is cho
   captions.
 - **In-app model download** from a URL, or pre-converted models, so that a new user never
   meets the Python import.
-- **ControlNet / IP-Adapter.** Pose, depth, reference-image control. The UNet needs extra
-  inputs, so every model is re-exported: expensive.
+- **IP-Adapter.** Reference-image control. The UNet needs extra inputs, so every model
+  is re-exported: expensive. (ControlNet moved to `roadmap.md` on 2026-12-04.)
 - **Textual inversion embeddings.** Medium: the token table is inside the graph.
 
 ## Experiments that are cheap to run
