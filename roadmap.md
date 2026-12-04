@@ -1,6 +1,129 @@
 # Roadmap
 
-Planned features and reworks. Things to fix or to look at are in `backlog.md`.
+Planned features and reworks. Things to fix or to look at are in `backlog.md`. Ideas that
+are not decided yet are in `ideas.md`.
+
+Order agreed 2026-12-04: the features that need no new model export come before the
+multi-week bets (animated output, FLUX.2 klein). In order: generation data in the PNG,
+inpainting, upscaler. Live preview and few-step LoRAs are low priority (speed is not the
+problem at the moment). Nothing below is designed yet. The experiments on reusable
+characters come after these sections; they are trials, not planned features.
+
+## Generation data in the PNG
+
+Save what produced an image with the image: prompt, negative prompt, seed, steps, CFG,
+size, model id, LoRAs and strengths, hires and img2img settings. Then, from the gallery or
+`ResultPanel`: show them, and "reuse these settings" (later: drop an image on the window).
+Gallery search, variations and a job queue would build on this.
+
+- Writing: the PNG is encoded with `cv::imencode` (`SdPipeline.cpp`), which writes no
+  text chunk, so the chunk (`tEXt` / `iTXt`, with its CRC) is inserted into the encoded
+  buffer before it goes to disk. No new dependency.
+- Format, to settle: our own JSON (the `Prompt` DSL and the stable model id go in as they
+  are), and whether to also write the `parameters` text other tools read.
+- Database, to settle (Guillaume is considering one): the file as the only record, or a
+  database as well. Suggested: the PNG stays the source of truth (it survives a copy, a
+  move, a delete outside the app) and a database, if added, is an index rebuilt from the
+  files, for search and filters over many images. The gallery is a flat scan today
+  (`OutputGallery`); a database only pays once that scan or the search is too slow.
+- Images made before this have no data: the gallery has to show that plainly.
+
+## Inpainting, then outpainting
+
+Paint a mask on an image and regenerate only that part. Works with the models already
+imported, no inpainting checkpoint and no re-export: the img2img path with, at each
+step, the latents outside the mask replaced by the source image noised to that step.
+Needs `vaeEncoderAvailable`, like img2img.
+
+- Most of the work is the UI: a mask brush on the image (size, erase, clear), entered
+  like Edit in `ResultPanel`.
+- To settle: mask blur / feathering at the edge, "only the masked area" at full
+  resolution (crop, generate, paste back), what fills the area at high denoise.
+- Outpainting is the same mechanism on an enlarged canvas, once inpainting works.
+- Known limit of the method: seams and weaker coherence than a real inpainting model at
+  high denoise. To judge on real images before polishing.
+
+## Upscaler (Real-ESRGAN family)
+
+A real 2x / 4x upscale of a finished image by a small dedicated model, run in tiles so
+there is no VRAM ceiling. Ready-made ONNX files exist, so no export of ours (to check:
+which files, their licence, fp16 on CUDA and DML).
+
+- As an action on an image (gallery / `ResultPanel`), saved as a new file through
+  `OutputGallery`.
+- Then as the resize step of the Pixel hires mode, in place of the plain resize.
+- The tile-and-blend code is close to what the tiled VAE below needs.
+
+## Live preview while denoising (low priority)
+
+Show the image forming during the steps. Cheapest route: a fixed linear projection of
+the latents to RGB (4 channels to 3, per model family), no extra model; a tiny VAE
+(TAESD) gives a better picture but is one more model to ship. The frames are also the
+"process animation" mentioned under animated output.
+
+## Few-step LoRAs (low priority)
+
+Lightning / Hyper-SD / DMD2 / LCM LoRAs give an image in 4 to 8 steps, and at CFG 1 the
+second UNet pass can be skipped. They load through the existing LoRA merge; missing are
+the sampler / timestep spacing they expect (only DPM++ 2M Karras exists,
+docs/10_pipeline/scheduler.md) and a path without the unconditional pass. Not a priority
+while speed is not the problem.
+
+## Experiments: a reusable character, placed in different scenes
+
+Goal (Guillaume, 2026-12-04): build a character once, reuse it, put it in different
+scenes. And the daily annoyance behind it: the prompt is one long line, so changing one
+thing means finding it in the whole prompt. These are experiments: each one is tried and
+looked at before anything is designed. None has been run.
+
+**1. A prompt made of blocks.** Today a `Prompt` is a flat list (a subject, the other
+tokens, the negatives; docs/85_prompt/prompt_dsl.md): nothing says "this is the outfit,
+this is the place". Try blocks, each with its own field: Character, Outfit, Pose, Scene,
+Lighting, Style. Changing the scene is then editing or swapping one block. Blocks are
+saved and reused: a library of characters, a library of scenes, combined freely. Not a
+run but a design trial: the DSL (blocks compile to the same string as today), the prompt
+area, what presets become. It also gives the LLM a smaller job, proposing the content of
+one block.
+
+**2. Consistency ladder.** One character in five scenes, compared by eye at each level:
+
+- text block only (expected: same hair, clothes and build, the face drifts);
+- with a character LoRA (a downloaded one is enough for a first look);
+- with the detailer of experiment 4 on top.
+
+Tells how much each level buys, and whether the text block alone is ever enough.
+
+**3. A LoRA from picked images.** The route to a character of one's own: generate many
+images from the character block, pick about twenty that look like the same person, train
+a LoRA on them. The character becomes a card: LoRA, trigger word, description block.
+To find out: does the training fit in 12 GB (SD 1.5, then SDXL), how long it takes, and
+whether a LoRA trained on generated images holds the face. Python, through the import
+venv; training is new ground for this project, and one heavy run at a time applies.
+
+**4. Detailer: the app repairs faces and hands.** A small detection model (ready-made
+ONNX, to choose) finds faces and hands in the finished image; each area is regenerated at
+high resolution and pasted back, with the mechanism of inpainting (above). For a
+character, the face is regenerated with the character's block and LoRA only, which is
+what keeps the identity when the face is small in a wide scene. Also a quality gain on
+its own, for any image. To find out: detection quality on stylised images, visible seams,
+time added per image.
+
+**5. Guidance variants.** At each step the model predicts with and without the prompt,
+and CFG is how hard the image is pushed from the second to the first; a hard push follows
+the prompt but burns contrast and colours. Variants that change only that combination, so
+no export: the push applied in the middle steps only, a rescaled push, a projected push.
+To find out with the golden harness prompts: is the burnt look gone at high CFG, on
+SD 1.5 and SDXL. If yes, CFG stops being a setting to worry about.
+
+Related, not experiments of this group:
+
+- Two characters in one scene: traits bleed from one to the other. The usual answer is a
+  prompt per region of the image (`ideas.md` does not have it yet).
+- A reference image instead of a LoRA (IP-Adapter family): one image, no training, but a
+  re-export of every model. The expensive route here.
+- The new models may do this natively: FLUX.2 klein is said to take reference images and
+  an instruction ("put this character in a café"). Not verified for the 4B version; to
+  check first in the klein spike below, because it would change the weight of that spike.
 
 ## Revisit the LLM prompt enhancer
 
@@ -73,7 +196,9 @@ is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
   (e.g. `hlhc/FLUX.2-klein-4B-onnx`, `-int4`, `julienkay/FLUX.2-klein-4B-onnx`); measure peak
   VRAM and s/image. Open questions: is int8 `MatMulNBits` fast on CUDA vs fp16; does
   load-encoder → release → load-transformer work; is an ORT upgrade needed (one export pins
-  1.30, we build against 1.24.4).
+  1.30, we build against 1.24.4). Also: does the 4B version take reference images
+  (a character put in a new scene, see the experiments above), and do the exports keep
+  that input.
 - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.
 - No prompt refusals when run locally (filters live in BFL's reference repo, not the weights),
   but NSFW-filtered training data means some content renders weakly.
@@ -131,3 +256,50 @@ exist. No model involved: the text is drawn with SFML and the result saved. To s
 - Controls: position, font, size, colour, outline or band behind the text for legibility.
 - Saving: a new file next to the original (naming through `OutputGallery`), never over it.
 - Animations: the same text on every frame, so this part waits for the animation writer.
+
+## Captions written by an LLM, in a chosen style and fitting the image (experiments)
+
+Goal (Guillaume, 2026-12-04): the text of a caption is proposed by an LLM, in a
+particular kind of caption that it has been trained for, and knowing the image so that
+the text fits it. The drawing of the text is the section above; this is about the words.
+Nothing has been run. Guillaume can supply example captions.
+
+Why it suits an LLM better than Enhance: the answer is a short free line, not JSON to
+parse, and a poor answer costs nothing (several are proposed, one is picked, or asked
+again). Placing and styling the text is not the LLM's job.
+
+Telling the LLM what is in the image:
+
+- From the prompt: known for images made in the app (and kept with the file once
+  "Generation data in the PNG" exists). No new model. It does not see what came out.
+- From the image: a vision model describes it, any image. Small ones exist as ONNX; which
+  one fits ORT GenAI and the 12 GB card is to check.
+
+Getting the style, cheapest first:
+
+1. Examples in the prompt: ten or twenty captions of the wanted kind given to the current
+   model, more asked for. No training.
+2. A LoRA on the text LLM, trained on a few hundred examples (Python, like the import).
+   A 3B model should train within 12 GB; not run here. Into the app: the LoRA merged into
+   the model and exported with `scripts/export_llm_onnx.py`, one model per style; or
+   adapters loaded on one base model, if our ORT GenAI version has them (to check).
+3. Style and image together, two routes:
+   - two stages: a stock vision model describes, the trained text LLM writes the caption
+     from the description (and the prompt). Training stays text-only. Try first.
+   - one vision-language model trained on image-and-caption pairs: reacts to what is
+     really in the picture, but pairs are harder to gather and the export has several
+     parts.
+
+The examples decide the result more than the training. Sources: captions collected by
+Guillaume (with their images for the one-model route), and the app's own use, each
+caption picked or corrected being saved as an example for a later training.
+
+Experiments, in order, each looked at before the next:
+
+1. Examples in the prompt, current model, ten gallery images with their prompts.
+2. The same with a vision model's description added: does knowing the image change the
+   captions?
+3. Only if 1 and 2 fall short: a LoRA on a few hundred examples, compared side by side.
+
+Further out, same pieces: the LLM writes a short story as a series of captions and each
+caption becomes the prompt of its image.
