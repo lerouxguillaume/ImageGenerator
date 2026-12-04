@@ -1,5 +1,6 @@
 #include "RecordSummary.hpp"
 
+#include "../prompt/PromptBlocks.hpp"
 #include "../prompt/PromptCompiler.hpp"
 
 #include <cmath>
@@ -44,6 +45,7 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
     plan.positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
     plan.negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
+    plan.inBlocks = typed && prompt_blocks::valid(r.prompt);
 
     plan.modelIndex = currentModel;
     bool found = false;

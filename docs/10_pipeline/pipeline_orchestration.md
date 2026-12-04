@@ -95,7 +95,8 @@ Pipeline is deterministic given:
 A prompt longer than 75 CLIP tokens (about 300 characters of English) is cut there; the
 rest has no effect on the image. There is no chunking. `encodeText` / `encodeTextSDXL`
 log it: `Prompt is N tokens: CLIP reads 75, the last M are ignored`. The prompt fields
-accept 2000 characters and show nothing.
+accept 2000 characters; the PROMPT card shows the token count and turns it red past 75
+(docs/70_ui/ui_architecture.md).
 
 # Text encoding: no padding mask
 

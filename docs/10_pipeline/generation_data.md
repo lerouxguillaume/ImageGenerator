@@ -26,7 +26,9 @@ otherwise, so an accented prompt is kept as typed.
 The record (`gallery::GenerationRecord`):
 
 - `prompt`: the prompt as typed, as `Prompt` DSL JSON (same shape as in `presets.json`),
-  before the model's quality boosters are added.
+  before the model's quality boosters are added. A prompt written in blocks also has its
+  `blocks` (docs/85_prompt/prompt_dsl.md); Reuse then gives the blocks back
+  (`ReusePlan::inBlocks`), and the Info column shows the prompt as one text.
 - `compiled.positive` / `compiled.negative`: the strings given to the text encoders
   (boosters included).
 - `model.id` (stable id), `model.name` (display name at the time), `model.type`

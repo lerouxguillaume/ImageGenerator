@@ -1,10 +1,12 @@
 #pragma once
+#include <array>
 #include <atomic>
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
 #include "../../portraits/PortraitGeneratorAi.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
+#include "../../prompt/PromptBlocks.hpp"
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "MultiLineTextArea.hpp"
@@ -18,6 +20,38 @@ public:
     // ── Prompt fields ─────────────────────────────────────────────────────────
     MultiLineTextArea positiveArea{2000};
     MultiLineTextArea negativeArea{2000, 3};
+
+    // ── Prompt in blocks (docs/85_prompt/prompt_dsl.md) ───────────────────────
+    // The PROMPT card has two forms, chosen by a switch in its header: Classic
+    // (positiveArea) and Blocks (one field per block, joined in order when the
+    // prompt is compiled). The negative field is the same in both. Read and
+    // write the prompt through the functions below, not through the fields:
+    // only the fields of the current form are shown and take input.
+    bool blocksMode = false;
+    std::array<MultiLineTextArea, prompt_blocks::kCount> blockAreas;
+
+    // The positive prompt as one text, in either form.
+    std::string positiveText() const;
+    // The prompt of the fields; in Blocks it carries the cut into blocks.
+    Prompt      promptDsl() const;
+    // Loads a prompt (preset, Reuse). The form follows the prompt: Blocks when
+    // it carries a cut, Classic otherwise.
+    void setPrompt(const Prompt& p);
+    // Loads two texts as a classic prompt; the form becomes Classic.
+    void setClassicPrompt(const std::string& positive, const std::string& negative);
+    // Loads a positive text without changing the form: in Blocks it goes to the
+    // first block. For the model's default prompt.
+    void setPositiveKeepingForm(const std::string& positive);
+    // Classic → Blocks: the blocks come back as they were when the text has not
+    // changed since Blocks was left; otherwise the whole text goes to the first
+    // block. Blocks → Classic: the blocks joined.
+    void setBlocksMode(bool on);
+    bool promptFieldActive() const;
+    void clearPromptFocus();
+    // Tokens of the compiled positive prompt, boosters included (set by the
+    // controller; -1 = not known). CLIP reads kPromptTokenLimit of them.
+    int  promptTokens = -1;
+    static constexpr int kPromptTokenLimit = 75;
 
     // ── Generation parameters ─────────────────────────────────────────────────
     GenerationParams generationParams;
@@ -146,6 +180,12 @@ private:
 
     // Hit rects (written during render, read by handleEvent)
     sf::FloatRect btnModelDropdown_;
+    sf::FloatRect btnPromptClassic_;        // PROMPT card header: Classic | Blocks
+    sf::FloatRect btnPromptBlocks_;
+    // Classic text the blocks were joined into when Blocks was last left.
+    std::string   blocksJoinedAtSwitch_;
+    // The prompt fields of the current form, in Tab order.
+    std::vector<MultiLineTextArea*> promptAreas();
     sf::FloatRect btnLoraPanel_;
     std::vector<sf::FloatRect> modelDropdownItems_;
     std::vector<sf::FloatRect> loraRowToggleRects_;

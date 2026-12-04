@@ -139,8 +139,10 @@ void applyPresetToSettings(const Preset& preset, SettingsPanel& panel);
 Free function declared in `PresetManager.hpp`, defined in `PresetManager.cpp`.
 
 Sets:
-- `panel.positiveArea` via `PromptCompiler::compile(preset.dsl, ModelType::SDXL)`
-- `panel.negativeArea` via `PromptCompiler::compileNegative(preset.dsl, ModelType::SDXL)`
+- the prompt, through `panel.setPrompt(preset.dsl)`: a preset saved from the Blocks form
+  of the PROMPT card fills the six block fields and shows Blocks; any other one fills
+  the classic field (`PromptCompiler::compile(preset.dsl, ModelType::SDXL)`) and shows
+  Classic. The negative field is set in both cases (docs/85_prompt/prompt_dsl.md)
 - `panel.generationParams.numSteps`, `guidanceScale`, `width`, `height`
 - `panel.selectedModelIdx` (linear scan of `panel.models` matching `preset.modelId` against `ModelEntry::id`)
 - `panel.activePresetId`
@@ -157,7 +159,7 @@ The controller's `buildGenerationSettings(view)` helper captures current state:
 
 ```cpp
 GenerationSettings gs;
-gs.dsl     = PromptParser::parse(sp.positiveArea.getText(), sp.negativeArea.getText());
+gs.dsl     = sp.promptDsl();   // with the cut into blocks when the card is in Blocks
 gs.modelId = sp.currentModel() ? sp.currentModel()->id : std::string{};
 gs.steps   = sp.generationParams.numSteps;
 gs.cfg     = sp.generationParams.guidanceScale;

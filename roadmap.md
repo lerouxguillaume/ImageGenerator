@@ -124,6 +124,24 @@ run but a design trial: the DSL (blocks compile to the same string as today), th
 area, what presets become. It also gives the LLM a smaller job, proposing the content of
 one block.
 
+Started on 2026-12-04, as an option next to the classic prompt (Guillaume: "we should
+still be able to use classic prompt"): a Classic / Blocks switch on the PROMPT card, six
+fields, saved with presets and images (docs/85_prompt/prompt_dsl.md). Built, domain
+tests pass, seen working in the window on Linux with SD 1.5; what is left to check
+(Enhance, SDXL, Windows) is in `qa.md`. Found on the way: CLIP reads 75 tokens for
+all the blocks together, and the exported UNets have a fixed text length, so a longer
+prompt needs a re-export; the card now shows the token count.
+
+Left:
+
+- The library: save a block under a name ("Mira", "rainy café") and pick it on its
+  field. The part that gives "build a character once". To propose once the fields have
+  been used.
+- Enhance on a prompt in blocks (not offered today): the LLM filling one block belongs
+  to the enhancer rework below.
+- A character card carrying its LoRA and trigger word.
+- Classic → Blocks cannot sort a flat text: it all lands in Character.
+
 **2. Consistency ladder.** One character in five scenes, compared by eye at each level:
 
 - text block only (expected: same hair, clothes and build, the face drifts);

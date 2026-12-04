@@ -12,6 +12,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
+#include "../portraits/ClipTokenizer.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "GenerationService.hpp"
@@ -93,6 +94,11 @@ private:
     std::string                      lastPositiveText_;
     std::string                      lastNegativeText_;
     bool                             dslDirty_        = true;
+    // For the token count of the PROMPT card; loaded at the first count.
+    std::unique_ptr<ClipTokenizer>   promptTokenizer_;
+    bool                             promptTokenizerFailed_ = false;
+    // config.promptBlocks was given to the settings panel (once, at startup).
+    bool                             promptFormRestored_    = false;
 
     // Async LLM model load
     std::future<std::unique_ptr<IPromptEnhancer>> llmLoadFuture;

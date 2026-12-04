@@ -1,0 +1,92 @@
+#include "PromptBlocks.hpp"
+#include "PromptCompiler.hpp"
+#include "PromptParser.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+namespace prompt_blocks {
+
+namespace {
+
+int indexOfName(const std::string& name) {
+    for (std::size_t i = 0; i < kCount; ++i)
+        if (name == kNames[i]) return static_cast<int>(i);
+    return -1;
+}
+
+std::string trimmed(const std::string& s) {
+    auto b = s.begin(), e = s.end();
+    while (b != e && std::isspace(static_cast<unsigned char>(*b))) ++b;
+    while (e != b && std::isspace(static_cast<unsigned char>(*(e - 1)))) --e;
+    // A block text ending with a comma must not leave ", ," in the joined text.
+    while (e != b && (*(e - 1) == ',' || std::isspace(static_cast<unsigned char>(*(e - 1))))) --e;
+    return {b, e};
+}
+
+} // namespace
+
+Prompt fromTexts(const Texts& texts, const std::string& negative) {
+    Prompt out;
+    out.negative = PromptParser::parse({}, negative).negative;
+
+    std::vector<Token> all;
+    for (std::size_t i = 0; i < kCount; ++i) {
+        const Prompt part = PromptParser::parse(texts[i]);
+        int n = 0;
+        if (part.subject) { all.push_back(*part.subject); ++n; }
+        for (const auto& t : part.positive) { all.push_back(t); ++n; }
+        out.blocks.push_back({kNames[i], n});
+    }
+    if (!all.empty()) {
+        out.subject = all.front();
+        out.positive.assign(all.begin() + 1, all.end());
+    }
+    return out;
+}
+
+bool valid(const Prompt& p) {
+    if (p.blocks.empty()) return false;
+    int last = -1;
+    std::size_t total = 0;
+    for (const auto& b : p.blocks) {
+        const int idx = indexOfName(b.name);
+        if (idx <= last || b.count < 0) return false;   // unknown, repeated or out of order
+        last = idx;
+        total += static_cast<std::size_t>(b.count);
+    }
+    return total == (p.subject ? 1u : 0u) + p.positive.size();
+}
+
+Texts toTexts(const Prompt& p) {
+    Texts texts;
+    if (!valid(p)) return texts;
+
+    std::vector<Token> all;
+    if (p.subject) all.push_back(*p.subject);
+    all.insert(all.end(), p.positive.begin(), p.positive.end());
+
+    std::size_t at = 0;
+    for (const auto& b : p.blocks) {
+        Prompt part;
+        part.positive.assign(all.begin() + static_cast<std::ptrdiff_t>(at),
+                             all.begin() + static_cast<std::ptrdiff_t>(at + static_cast<std::size_t>(b.count)));
+        at += static_cast<std::size_t>(b.count);
+        texts[static_cast<std::size_t>(indexOfName(b.name))] =
+            PromptCompiler::compile(part, ModelType::SDXL);
+    }
+    return texts;
+}
+
+std::string join(const Texts& texts) {
+    std::string out;
+    for (const auto& raw : texts) {
+        const std::string t = trimmed(raw);
+        if (t.empty()) continue;
+        if (!out.empty()) out += ", ";
+        out += t;
+    }
+    return out;
+}
+
+} // namespace prompt_blocks

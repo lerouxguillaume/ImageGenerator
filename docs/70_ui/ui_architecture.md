@@ -100,7 +100,7 @@ GPU memory meter (`gpuMemory`, set each frame by the controller): `GPU  3.2 / 12
 
 ## `SettingsPanel`
 
-State: `positiveArea`, `negativeArea`, `generationParams`, model selection, LoRA list, seed (+ `seedLocked`), body scroll offset, slider drag  
+State: `positiveArea`, `negativeArea`, `blocksMode` + `blockAreas` (prompt in blocks), `generationParams`, model selection, LoRA list, seed (+ `seedLocked`), body scroll offset, slider drag  
 DSL display state (set by controller each frame): `currentDsl`, `compiledPreview`  
 All params always visible (no Advanced toggle)  
 Renders as a stack of **framed cards** inside the left rail, each with an uppercase micro-label header: `MODEL & LORA`, `PROMPT`, (`EDITING SOURCE`), `SAMPLING`, `HIRES FIX`, `SEED`. `render()` uses a local `drawCard(top,h,title)` helper (draws the framed box + header, returns the content-start y) and a `drawSwitch(box,on,enabled)` helper. Card heights are computed per-frame from their content (chip rows, hires on/off, img2img on/off) so a card's box exactly wraps its controls.
@@ -117,15 +117,26 @@ Renders as a stack of **framed cards** inside the left rail, each with an upperc
 - **Keyboard:** `Ctrl+Enter` starts a generation from anywhere on the screen (ignored while a run is alive or a modal is open). `Escape` closes, in order: save modal, settings, preset dropdown, model dropdown, LoRA panel, seed field, a focused prompt / LLM instruction field. Only then does it go back to the menu, and never while a generation thread is alive (the Back button still does).
 - Seed field and LoRA-strength fields: `SingleLineTextField`s with a numeric rule (see below), so they edit like the other fields (selection, Ctrl+A / C / X / V, undo, mouse). Any edit that changes the seed locks it, an edit that empties it unlocks it. A strength is re-read on every edit; an empty field or a lone `.` counts as 0. `Escape` closes the dropdown / LoRA panel / a focused seed field before it navigates back to the menu. Long model names, LoRA names and error messages are ellipsized with `Helpers::fitText()` rather than overflowing their boxes.
 - A model-list repopulation (Settings save, new import) **keeps the current selection by `ModelEntry::id`**; model defaults are only re-applied when the selection genuinely changes.
-Tab cycles focus: positive → negative → positive.  
+Tab moves the focus to the next prompt field of the current form and from the last back to the first (Shift+Tab: the previous one): positive → negative in Classic, the six blocks → negative in Blocks.  
 `positiveArea` shows 4 visible lines (fieldH=86); `negativeArea` shows 3 visible lines (fieldH=68).  
 Focus is mutually exclusive with `LlmBar::instructionArea` — controller enforces this after each handleEvent.
 
 **Always shown**:
-- positive prompt field
-- token chip visualisation
+- positive prompt field (Classic) or the six block fields (Blocks)
+- token chip visualisation (Classic only)
 - negative prompt field
 - compiled preview (SD1.5 only)
+
+### PROMPT card: Classic / Blocks, token count (2026-12-04)
+
+The card header has, after the title, the token count of the compiled positive prompt with the model's boosters (`promptTokens`, set by the controller when the text or the model changes): `62 / 75 tokens`, in red with `: the end is not read` past 75 (docs/10_pipeline/pipeline_orchestration.md). Nothing is drawn when the tokenizer files could not be read. On the right, two buttons, **Classic** and **Blocks** (`btnPromptClassic_` / `btnPromptBlocks_`), the current one lit.
+
+- **Classic** (default): the card as before.
+- **Blocks** (`blocksMode`): six two-line fields `blockAreas` (Character, Outfit, Pose, Scene, Lighting, Style; docs/85_prompt/prompt_dsl.md) in place of the Positive field and the chip row, then the compiled line (SD 1.5) and Negative. The prompt is the fields joined in that order.
+- **Switching** (`setBlocksMode`): Blocks → Classic puts the joined text in the classic field. Classic → Blocks gives the blocks back when that text has not changed since; otherwise the whole text goes to Character.
+- The form is kept in `config.json` (`promptBlocks`, written by the controller when it changes). A preset or a Reuse sets the form of the prompt it loads.
+- **Code reads and writes the prompt through `positiveText()` / `promptDsl()` / `setPrompt()` / `setClassicPrompt()` / `setPositiveKeepingForm()`, and the focus through `promptFieldActive()` / `clearPromptFocus()`** — not through `positiveArea` or `blockAreas`. The fields of the other form are given an empty rect at each render, so they take no click and no wheel. The model's default prompt, seeded at first open, goes to Character when the card is in Blocks.
+- **Enhance** is drawn disabled in Blocks, with "Enhance works on a Classic prompt" (`LlmBar::promptInBlocks`). An answer that arrives after the card was put in Blocks is not applied (a log line says so).
 
 **Img2img controls** — an `EDITING SOURCE` card (shown only when `generationParams.initImagePath` is set):
 - The card header shows the source `<file>` name + a `×` button (`btnClearInit_`) — clicking `×` sets `initImagePath = ""`, returning to txt2img

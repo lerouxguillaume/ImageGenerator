@@ -34,6 +34,9 @@ struct ReuseModel {
 struct ReusePlan {
     std::string positive;      // text for the prompt fields: as typed, or the
     std::string negative;      // compiled strings when the record has no typed prompt
+    // The typed prompt was written in blocks: the panel takes `record.prompt`
+    // itself (SettingsPanel::setPrompt) and shows its blocks.
+    bool        inBlocks = false;
     int         modelIndex = -1;   // model to select; `currentModel` when the record's is not installed
     struct Lora { int index; float scale; };
     std::vector<Lora> loras;   // the ones to tick (index in `loraFiles`); all others are unticked

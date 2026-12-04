@@ -33,12 +33,15 @@ void LlmBar::render(sf::RenderWindow& win, sf::Font& font) {
         btnEnhance_ = {};
     } else if (promptEnhancerAvailable) {
         const std::string enhLabel = enhancing ? "Enhancing..." : "Enhance";
-        const sf::Color   enhCol   = (enhancing || generationBusy) ? colors.muted : colors.goldLt;
+        const sf::Color   enhCol   = (enhancing || generationBusy || promptInBlocks) ? colors.muted : colors.goldLt;
         btnEnhance_ = {x + w - pad - 100.f, y + (barH - 22.f) / 2.f, 100.f, 22.f};
         drawButton(win, btnEnhance_, enhLabel, colors.panel, enhCol, false, 11, font);
         // A failed enhance leaves the prompts untouched, so say why nothing changed.
         if (generationBusy && !enhancing) {
             drawText(win, font, "Enhance is available when the generation is done", colors.muted,
+                     btnToggle_.left + btnToggle_.width + 10.f, y + (barH - 12.f) / 2.f, 11);
+        } else if (promptInBlocks && !enhancing) {
+            drawText(win, font, "Enhance works on a Classic prompt", colors.muted,
                      btnToggle_.left + btnToggle_.width + 10.f, y + (barH - 12.f) / 2.f, 11);
         } else if (!enhancing && !lastError.empty()) {
             const float textX = btnToggle_.left + btnToggle_.width + 10.f;
@@ -80,7 +83,8 @@ bool LlmBar::handleEvent(const sf::Event& e) {
             if (!expanded) instructionArea.setActive(false);
             return true;
         }
-        if (promptEnhancerAvailable && !enhancing && !generationBusy && btnEnhance_.contains(pos)) {
+        if (promptEnhancerAvailable && !enhancing && !generationBusy && !promptInBlocks
+            && btnEnhance_.contains(pos)) {
             enhanceRequested = true;
             return true;
         }

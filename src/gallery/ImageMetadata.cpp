@@ -151,6 +151,13 @@ std::string recordToJson(const GenerationRecord& r) {
     if (r.prompt.subject) prompt["subject"] = token(*r.prompt.subject);
     for (const auto& t : r.prompt.positive) prompt["positive"].push_back(token(t));
     for (const auto& t : r.prompt.negative) prompt["negative"].push_back(token(t));
+    // A prompt written in blocks keeps its cut (PromptBlocks.hpp); a classic
+    // prompt has no such key.
+    if (!r.prompt.blocks.empty()) {
+        prompt["blocks"] = nlohmann::json::array();
+        for (const auto& b : r.prompt.blocks)
+            prompt["blocks"].push_back({{"name", b.name}, {"count", b.count}});
+    }
     j["prompt"]     = std::move(prompt);
     j["model"]      = {{"id", r.modelId}, {"name", r.modelName}, {"type", r.modelType}};
     j["compiled"]   = {{"positive", r.compiledPrompt}, {"negative", r.compiledNegative}};

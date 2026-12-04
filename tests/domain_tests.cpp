@@ -28,10 +28,13 @@
 #include "portraits/sd/SdSafetensors.hpp"
 #include "portraits/sd/SdScheduler.hpp"
 #include "presets/PresetManager.hpp"
+#include "prompt/PromptBlocks.hpp"
 #include "prompt/PromptCompiler.hpp"
+#include "prompt/PromptJson.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "portraits/sd/SdNoise.hpp"
 #include "prompt/PromptParser.hpp"
+#include "prompt/PromptTokenCount.hpp"
 #include "prompt/WeightedPrompt.hpp"
 
 #include <algorithm>
@@ -202,6 +205,108 @@ static void testPrompt() {
     auto again = PromptMerge::merge(merged, patch);
     CHECK(again.positive.size() == merged.positive.size());
     CHECK(again.negative.size() == merged.negative.size());
+}
+
+// ── Prompt in blocks ──────────────────────────────────────────────────────────
+// docs/85_prompt/prompt_dsl.md: the blocks are a cut of the flat token list.
+static void testPromptBlocks(const fs::path& modelsDir) {
+    using prompt_blocks::Texts;
+    const Texts texts = {"Mira, (red hair:1.3), green eyes", "leather jacket", "",
+                         "rainy cafe, window seat,", "  (soft light)  ", "oil painting"};
+    const Prompt p = prompt_blocks::fromTexts(texts, "blurry, (ugly:1.5)");
+
+    // Same string as the classic prompt made of the texts joined in order.
+    const std::string joined = prompt_blocks::join(texts);
+    CHECK(joined == "Mira, (red hair:1.3), green eyes, leather jacket, rainy cafe, window seat, "
+                    "(soft light), oil painting");
+    const Prompt classic = PromptParser::parse(joined, "blurry, (ugly:1.5)");
+    CHECK(PromptCompiler::compile(p, ModelType::SDXL) == PromptCompiler::compile(classic, ModelType::SDXL));
+    CHECK(PromptCompiler::compileNegative(p) == "blurry, (ugly:1.5)");
+    CHECK(p.subject && p.subject->value == "Mira" && p.positive.size() == classic.positive.size());
+
+    // The cut: six blocks in order, the empty one with a count of 0.
+    CHECK(prompt_blocks::valid(p) && !prompt_blocks::valid(classic));
+    CHECK(p.blocks.size() == prompt_blocks::kCount);
+    const int counts[] = {3, 1, 0, 2, 1, 1};
+    for (std::size_t i = 0; i < p.blocks.size(); ++i)
+        CHECK(p.blocks[i].name == prompt_blocks::kNames[i] && p.blocks[i].count == counts[i]);
+
+    // Back to the six texts (weights written as the compiler writes them).
+    const Texts back = prompt_blocks::toTexts(p);
+    CHECK(back[0] == "Mira, (red hair:1.3), green eyes" && back[1] == "leather jacket" && back[2].empty());
+    CHECK(back[3] == "rainy cafe, window seat" && back[4] == "(soft light:1.1)" && back[5] == "oil painting");
+    // Stable from there on.
+    CHECK(prompt_blocks::toTexts(prompt_blocks::fromTexts(back, "")) == back);
+
+    // The first block may be empty: the subject is then the first token of the
+    // first block that has one.
+    {
+        Texts t; t[3] = "forest, dusk"; t[5] = "watercolor";
+        const Prompt q = prompt_blocks::fromTexts(t, "");
+        CHECK(q.subject && q.subject->value == "forest" && q.positive.size() == 2);
+        CHECK(prompt_blocks::valid(q) && prompt_blocks::toTexts(q) == t);
+    }
+    // No text at all is still a prompt in blocks (the form is kept by a preset).
+    {
+        const Prompt q = prompt_blocks::fromTexts(Texts{}, "blurry");
+        CHECK(!q.subject && q.positive.empty() && prompt_blocks::valid(q));
+        CHECK(prompt_blocks::join(prompt_blocks::toTexts(q)).empty());
+    }
+
+    // JSON round trip; a classic prompt keeps the old shape (no "blocks" key).
+    {
+        const nlohmann::json j = p;
+        CHECK(j.contains("blocks") && j["blocks"].size() == prompt_blocks::kCount);
+        Prompt r; CHECK(promptFromJsonLenient(j, r) == 0);
+        CHECK(prompt_blocks::valid(r) && prompt_blocks::toTexts(r) == back);
+        CHECK(!nlohmann::json(classic).contains("blocks"));
+
+        // A reader that ignores the cut sees the classic prompt.
+        nlohmann::json old = j; old.erase("blocks");
+        Prompt o; CHECK(promptFromJsonLenient(old, o) == 0);
+        CHECK(!prompt_blocks::valid(o)
+              && PromptCompiler::compile(o, ModelType::SDXL) == PromptCompiler::compile(p, ModelType::SDXL));
+    }
+    // A cut that does not fit is dropped whole; the tokens stay.
+    {
+        const auto broken = [&](const nlohmann::json& blocks) {
+            nlohmann::json j = p; j["blocks"] = blocks;
+            Prompt r; const int skipped = promptFromJsonLenient(j, r);
+            return skipped == 1 && r.blocks.empty() && r.positive.size() == p.positive.size();
+        };
+        using J = nlohmann::json;
+        CHECK(broken(J::array({{{"name", "character"}, {"count", 2}}})));              // counts do not add up
+        CHECK(broken(J::array({{{"name", "style"}, {"count", 4}}, {{"name", "character"}, {"count", 4}}})));  // order
+        CHECK(broken(J::array({{{"name", "mood"}, {"count", 8}}})));                   // unknown name
+        CHECK(broken(J::array({{{"name", "scene"}, {"count", 4}}, {{"name", "scene"}, {"count", 4}}})));     // twice
+        CHECK(broken(J::array({{{"name", "scene"}, {"count", -1}}, {{"name", "style"}, {"count", 9}}})));
+        CHECK(broken(J::array({{{"name", "scene"}, {"count", "8"}}})));                // wrong type
+        CHECK(broken("character"));
+    }
+    // Fewer blocks than six is fine when they are in order and add up.
+    {
+        nlohmann::json j = classic;
+        j["blocks"] = nlohmann::json::array({{{"name", "character"}, {"count", 4}}, {{"name", "style"}, {"count", 4}}});
+        Prompt r; CHECK(promptFromJsonLenient(j, r) == 0);
+        const Texts t = prompt_blocks::toTexts(r);
+        CHECK(t[0] == "Mira, (red hair:1.3), green eyes, leather jacket"
+              && t[5] == "rainy cafe, window seat, (soft light:1.1), oil painting" && t[3].empty());
+    }
+
+    // A merge changes the token list: its result is a classic prompt.
+    CHECK(PromptMerge::merge(p, PromptParser::parse("fog")).blocks.empty());
+
+    // Token count: what CLIP gets, weights and tags removed, no 75-token cut.
+    {
+        const ClipTokenizer tok((modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+        CHECK(prompt_tokens::count(tok, "") == 0);
+        CHECK(prompt_tokens::count(tok, "a photo of a cat") == 5);
+        CHECK(prompt_tokens::count(tok, "(a knight:1.4)") == 2);
+        CHECK(prompt_tokens::count(tok, "a knight <lora:foo:0.8>") == 2);
+        std::string longPrompt;
+        for (int i = 0; i < 100; ++i) longPrompt += "castle, ";
+        CHECK(prompt_tokens::count(tok, longPrompt) == 200);
+    }
 }
 
 // ── Noise generator ───────────────────────────────────────────────────────────
@@ -1357,6 +1462,19 @@ static void testImageMetadata(const fs::path& tmp) {
         CHECK(plan.loras.size() == 1 && plan.loras[0].index == 1);
         CHECK(plan.loras.size() == 1 && std::fabs(plan.loras[0].scale - 0.8f) < 1e-6f);
         CHECK(plan.notes.empty());
+
+        // A classic prompt is not in blocks; one written in blocks says so, keeps
+        // its cut through the record's JSON, and reads as the same one text.
+        CHECK(!plan.inBlocks);
+        {
+            gallery::GenerationRecord blocks = r;
+            prompt_blocks::Texts t; t[0] = "a knight"; t[3] = "(château:1.3), night";
+            blocks.prompt = prompt_blocks::fromTexts(t, "blurry");
+            const auto back = gallery::recordFromJson(gallery::recordToJson(blocks));
+            CHECK(back && prompt_blocks::valid(back->prompt) && prompt_blocks::toTexts(back->prompt) == t);
+            const auto bp = gallery::planReuse(*back, models, 0, loraFiles);
+            CHECK(bp.inBlocks && bp.positive == "a knight, (château:1.3), night" && bp.negative == "blurry");
+        }
 
         // The LoRA file is gone: named, not ticked.
         plan = gallery::planReuse(r, models, 0, {"loras/goblin.safetensors"});
@@ -2836,6 +2954,7 @@ int main(int argc, char** argv) {
     try {
         testTokenizer(modelsDir);
         testPrompt();
+        testPromptBlocks(modelsDir);
         testNoise();
         testScheduler();
         testSafetensors(tmp);

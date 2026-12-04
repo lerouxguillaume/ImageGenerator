@@ -15,6 +15,9 @@ public:
     // A generation is running: Enhance is drawn disabled and ignores clicks (the
     // LLM is unloaded for the run, loading it back would take the run's VRAM).
     bool generationBusy          = false;
+    // The prompt is written in blocks: Enhance rewrites one text and is not
+    // offered (drawn disabled, clicks ignored). Set by the controller.
+    bool promptInBlocks          = false;
 
     // ── Instruction field ─────────────────────────────────────────────────────
     MultiLineTextArea instructionArea{500, 2};

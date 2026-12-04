@@ -9,6 +9,8 @@
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptMerge.hpp"
+#include "../prompt/PromptTokenCount.hpp"
+#include "../portraits/sd/SdLoader.hpp"   // resourceDir()
 #include <SFML/Window/Clipboard.hpp>
 
 #include <algorithm>
@@ -105,7 +107,7 @@ static ModelType modelTypeFromArch(const std::string& arch) {
 static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view) {
     const auto& sp = view.settingsPanel;
     GenerationSettings gs;
-    gs.dsl     = PromptParser::parse(sp.positiveArea.getText(), sp.negativeArea.getText());
+    gs.dsl     = sp.promptDsl();
     const auto* selected = sp.currentModel();
     gs.modelId = selected ? selected->id : std::string{};
     gs.steps   = sp.generationParams.numSteps;
@@ -205,11 +207,11 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool
     // A model change (or a registry repopulation after an import) must never
     // discard in-progress prompt/negative text, so leave them untouched here.
     if (applyPromptDefaults) {
-        sp.positiveArea.setText((md && !md->positivePrompt.empty()) ? md->positivePrompt : std::string{});
-        sp.positiveArea.setActive(true);
-
+        // In Blocks the default prompt goes to the first block.
+        sp.setPositiveKeepingForm((md && !md->positivePrompt.empty()) ? md->positivePrompt : std::string{});
         sp.negativeArea.setText((md && !md->negativePrompt.empty()) ? md->negativePrompt : std::string{});
-        sp.negativeArea.setActive(false);
+        sp.clearPromptFocus();
+        (sp.blocksMode ? sp.blockAreas[0] : sp.positiveArea).setActive(true);
     }
 
     sp.generationParams.numSteps = (md && md->numSteps > 0)
@@ -400,8 +402,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     rp.generationTotalImages.store(sp.generationParams.numImages);
 
-    Prompt dsl = PromptParser::parse(sp.positiveArea.getText(),
-                                     sp.negativeArea.getText());
+    // In Blocks the prompt carries its cut into blocks, saved with the image.
+    Prompt dsl = sp.promptDsl();
     // The prompt as typed, for the generation data saved in the image: the
     // model's quality boosters are added below and belong to the model's
     // settings, not to the prompt.
@@ -603,6 +605,10 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     auto& sp  = view.settingsPanel;
     auto& llm = view.llmBar;
 
+    // Enhance rewrites one text: not on a prompt in blocks (the bar says so).
+    // Reached when the form changed while the LLM was loading for an Enhance.
+    if (sp.blocksMode) return;
+
     llm.enhancing = true;
     llm.lastError.clear();
 
@@ -683,8 +689,10 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     const gallery::ReusePlan plan =
         gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras);
 
-    sp.positiveArea.setText(plan.positive);
-    sp.negativeArea.setText(plan.negative);
+    // An image made from blocks gives its blocks back; any other one a
+    // classic prompt.
+    if (plan.inBlocks) sp.setPrompt(record->prompt);
+    else               sp.setClassicPrompt(plan.positive, plan.negative);
 
     auto& gp = sp.generationParams;
     gp.numSteps              = std::max(record->steps, 1);
@@ -824,10 +832,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.settingsPanel.seedInputActive) { view.settingsPanel.seedInputActive = false; return; }
         // A focused text field: Escape only leaves the field.
         auto& sp = view.settingsPanel;
-        if (sp.positiveArea.isActive() || sp.negativeArea.isActive()
-            || view.llmBar.instructionArea.isActive()) {
-            sp.positiveArea.setActive(false);
-            sp.negativeArea.setActive(false);
+        if (sp.promptFieldActive() || view.llmBar.instructionArea.isActive()) {
+            sp.clearPromptFocus();
             view.llmBar.instructionArea.setActive(false);
             return;
         }
@@ -917,8 +923,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
 
     // Panels handle their own events
     if (view.settingsPanel.handleEvent(e)) {
-        if (view.settingsPanel.positiveArea.isActive() ||
-            view.settingsPanel.negativeArea.isActive() ||
+        if (view.settingsPanel.promptFieldActive() ||
             view.settingsPanel.seedInputActive) {
             view.llmBar.instructionArea.setActive(false);
         }
@@ -1000,8 +1005,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
 
     if (view.llmBar.handleEvent(e)) {
         if (view.llmBar.instructionArea.isActive()) {
-            view.settingsPanel.positiveArea.setActive(false);
-            view.settingsPanel.negativeArea.setActive(false);
+            view.settingsPanel.clearPromptFocus();
             view.settingsPanel.seedInputActive = false;
         }
         if (view.llmBar.enhanceRequested && !view.llmBar.enhancing) {
@@ -1035,6 +1039,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
 void ImageGeneratorController::update(ImageGeneratorView& view) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
+
+    // The PROMPT card opens in the form it was left in (Classic or Blocks).
+    if (!promptFormRestored_) {
+        sp.blocksMode       = config.promptBlocks;
+        promptFormRestored_ = true;
+    }
 
     // Auto-detect new imports by watching the registry file mtime
     {
@@ -1111,7 +1121,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // a first launch with an empty registry the first imported model still
         // seeds its default prompts.
         const bool seedPrompts = !promptsInitialized_
-                                 && sp.positiveArea.getText().empty()
+                                 && sp.positiveText().empty()
                                  && sp.negativeArea.getText().empty();
         applyModelDefaults(view, /*applyPromptDefaults=*/seedPrompts);
         if (sp.currentModel() != nullptr || !seedPrompts)
@@ -1172,6 +1182,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     view.llmBar.promptEnhancerAvailable =
         !view.llmBar.llmLoading && (enhancer->isAvailable() || llmParked_);
     view.llmBar.generationBusy = generationThread_.joinable();
+    view.llmBar.promptInBlocks = view.settingsPanel.blocksMode;
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
 
     // Poll async folder browse
@@ -1223,6 +1234,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         if (enhanceStop_.source.stop_requested()) {
             // Stopped by a Generate (see parkLlm()): not an error, and an answer
             // that still came through is not applied behind the run's back.
+        } else if (sp.blocksMode) {
+            // The prompt was put in blocks while the model ran: the answer is one
+            // text and has no block to go to.
+            Logger::info("Enhance: answer not applied, the prompt is now in blocks");
         } else if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
                                                      sp.positiveArea.getText(),
                                                      sp.negativeArea.getText(), result,
@@ -1308,25 +1323,45 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // Sync preset list in menu bar (cheap — only name/id comparison needed)
     view.menuBar.setPresets(presetManager.getAllPresets(), sp.activePresetId);
 
-    // Update DSL-derived display state (chips + compiled preview) every frame
-    // Re-parse only when text or model actually changed
-    const std::string& posText = sp.positiveArea.getText();
+    // The form of the PROMPT card is kept across restarts, written when it
+    // changes (the switch, a preset, Reuse).
+    if (sp.blocksMode != config.promptBlocks) {
+        config.promptBlocks = sp.blocksMode;
+        config.save();
+    }
+
+    // Update DSL-derived display state (chips, compiled preview, token count)
+    // every frame. Re-parse only when text or model actually changed; the
+    // positive text is the blocks joined when the prompt is in blocks.
+    const std::string  posText = sp.positiveText();
     const std::string& negText = sp.negativeArea.getText();
     if (dslDirty_ || posText != lastPositiveText_ || negText != lastNegativeText_) {
         lastPositiveText_ = posText;
         lastNegativeText_ = negText;
         dslDirty_         = false;
 
-        sp.currentDsl = PromptParser::parse(posText, negText);
-        if (cachedModelType_ == ModelType::SD15) {
-            Prompt previewDsl = sp.currentDsl;
-            const auto* selected = sp.currentModel();
-            const std::string previewKey = selected ? selected->id : std::string{};
-            if (const auto it = config.modelConfigs.find(previewKey); it != config.modelConfigs.end())
-                injectBoosters(previewDsl, it->second);
-            sp.compiledPreview = PromptCompiler::compile(previewDsl, ModelType::SD15);
-        } else {
-            sp.compiledPreview = std::string{};
+        sp.currentDsl = sp.promptDsl();
+        // What the text encoder will get: the model's quality boosters included.
+        Prompt compiledDsl = sp.currentDsl;
+        const auto* selected = sp.currentModel();
+        const std::string modelKey = selected ? selected->id : std::string{};
+        if (const auto it = config.modelConfigs.find(modelKey); it != config.modelConfigs.end())
+            injectBoosters(compiledDsl, it->second);
+        const std::string compiled = PromptCompiler::compile(compiledDsl, cachedModelType_);
+        sp.compiledPreview = cachedModelType_ == ModelType::SD15 ? compiled : std::string{};
+
+        // Token count against the 75 CLIP reads. The tokenizer files are read
+        // once, at the first count; without them the count is not shown.
+        if (!promptTokenizer_ && !promptTokenizerFailed_) {
+            try {
+                const auto modelsDir = sd::resourceDir() / "models";
+                promptTokenizer_ = std::make_unique<ClipTokenizer>(
+                    (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+            } catch (const std::exception& ex) {
+                promptTokenizerFailed_ = true;
+                Logger::error(std::string("Prompt token count unavailable: ") + ex.what());
+            }
         }
+        sp.promptTokens = promptTokenizer_ ? prompt_tokens::count(*promptTokenizer_, compiled) : -1;
     }
 }

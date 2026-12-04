@@ -8,8 +8,19 @@ struct Token {
     float       weight = 1.0f;
 };
 
+// One block of a prompt written in blocks (Character, Outfit, ...): its name and
+// how many of the positive tokens belong to it. See PromptBlocks.hpp.
+struct PromptBlock {
+    std::string name;
+    int         count = 0;
+};
+
 struct Prompt {
     std::optional<Token> subject;
     std::vector<Token>   positive;
     std::vector<Token>   negative;
+    // Empty: a classic prompt. Otherwise how `subject` + `positive`, taken in
+    // order as one list, are cut into blocks. The flat list stays the prompt:
+    // whatever ignores the cut (compiler, merge) reads the same prompt.
+    std::vector<PromptBlock> blocks;
 };

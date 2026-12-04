@@ -46,6 +46,10 @@ struct AppConfig {
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;
 
+    // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
+    // field per block). docs/85_prompt/prompt_dsl.md
+    bool promptBlocks = false;
+
     int   defaultNumSteps      = 25;
     float defaultGuidanceScale = 7.0f;
 

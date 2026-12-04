@@ -76,6 +76,7 @@ namespace PromptMerge {
 
 Prompt merge(const Prompt& base, const Prompt& patch) {
     Prompt result = base;
+    result.blocks.clear();   // the cut does not survive a change of the token list
     if (patch.subject && !normKey(patch.subject->value).empty())
         result.subject = patch.subject;
     mergeTokens(result.positive, patch.positive);

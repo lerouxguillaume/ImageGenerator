@@ -33,6 +33,8 @@ struct Prompt {
 `subject` is an `optional<Token>` — it carries a clean value and weight, exactly
 like any other positive token. It is placed first in the compiled output.
 
+`Prompt` also has `blocks`, empty for a classic prompt: see "Prompt in blocks" below.
+
 ---
 
 # Parser (`src/prompt/PromptParser.hpp/cpp`)
@@ -205,6 +207,65 @@ the new one and the prompt grew on every Enhance.
 
 ---
 
+# Prompt in blocks (`src/prompt/PromptBlocks.hpp/cpp`)
+
+An option of the PROMPT card (the Classic / Blocks switch, docs/70_ui/ui_architecture.md):
+the positive prompt is written in six fields instead of one, so that changing the scene
+or the outfit is editing one field. Classic stays the default. Built on 2026-12-04 and seen
+working in the window on Linux; what is left to check is in `qa.md`.
+
+The blocks, in the order of the fields and of the compiled string:
+Character, Outfit, Pose, Scene, Lighting, Style (`prompt_blocks::kNames` / `kLabels`).
+
+## The blocks are a cut of the flat list
+
+```cpp
+struct PromptBlock { std::string name; int count = 0; };
+struct Prompt { ...; std::vector<PromptBlock> blocks; };   // empty = classic
+```
+
+`subject` + `positive`, taken in order as one list, stay the prompt. `blocks` only says
+how that list is cut: a name and a number of tokens per block. So:
+
+- a prompt in blocks compiles to the same string as the classic prompt made of the six
+  texts joined in order; the compiler, the pipeline and the `parameters` text of the PNG
+  do not know about blocks;
+- the subject is the first token of the first block that has one;
+- whatever reads a prompt and ignores `blocks` sees a normal prompt.
+
+| Function | What it does |
+|---|---|
+| `fromTexts(texts, negative)` | six texts → `Prompt`; all six blocks are recorded, an empty one with a count of 0 |
+| `valid(p)` | the cut is usable: known names, in the order above, none twice, counts that add up to the token list |
+| `toTexts(p)` | the six texts of a valid cut (weights written as the compiler writes them) |
+| `join(texts)` | the non-empty texts as one classic text |
+
+The negative prompt is one list in both forms.
+
+A cut that is not valid is ignored and the prompt is a classic one. `PromptMerge::merge`
+drops the cut (it changes the token list). Quality boosters are appended to a copy at
+compile time, after the last block.
+
+## 75 tokens for all the blocks
+
+CLIP reads 75 tokens (docs/10_pipeline/pipeline_orchestration.md) and the blocks share
+them: what comes last is cut first, the boosters before Style. The card shows the count
+(`src/prompt/PromptTokenCount.hpp`, `prompt_tokens::count()`: the compiled string with
+boosters, weights and `<tags>` removed, counted without the cut).
+
+## Where blocks go
+
+- **Presets** and the **generation data of the PNG** save the cut with the prompt
+  (`"blocks": [{"name": "character", "count": 3}, ...]`, written only for a prompt in
+  blocks). A preset or an image saved from Blocks comes back in Blocks, one saved from
+  Classic in Classic (`SettingsPanel::setPrompt`, `gallery::ReusePlan::inBlocks`).
+- **Enhance** is not offered on a prompt in blocks: it rewrites one text.
+- The form of the card is kept in `config.json` (`promptBlocks`).
+
+Not built: a library of saved blocks (a character, a scene, reused across prompts).
+
+---
+
 # JSON serialisation (`src/prompt/PromptJson.hpp`)
 
 Header-only ADL hooks for `nlohmann_json`. Used by the preset system.
@@ -224,6 +285,9 @@ Header-only ADL hooks for `nlohmann_json`. Used by the preset system.
 }
 ```
 
+A prompt in blocks also has a `blocks` array (above); a wrong-typed or non-fitting one
+is dropped and counted as one skipped value.
+
 **Legacy compatibility:** old `presets.json` files where `subject` is a plain string
 are loaded automatically — the string is converted to `Token{value, 1.0f}`.
 
@@ -234,8 +298,8 @@ are loaded automatically — the string is converted to `Token{value, 1.0f}`.
 ## Generation (`ImageGeneratorController::launchGeneration`)
 
 ```
-positiveArea.getText() + negativeArea.getText()
-    → PromptParser::parse()
+SettingsPanel::promptDsl()      ← Classic: parse(positiveArea, negativeArea)
+                                  Blocks:  prompt_blocks::fromTexts(blockAreas, negativeArea)
     → Prompt
     → injectBoosters(dsl, ModelDefaults)   ← dedup against subject + positive
     → PromptCompiler::compile(p, modelType)
@@ -257,19 +321,19 @@ mergeRewrite(launch, current, rewrite) → compile(SDXL) → back to the two fie
 ## Preset save (`buildGenerationSettings`)
 
 ```
-positiveArea.getText() + negativeArea.getText()
-    → PromptParser::parse()
+SettingsPanel::promptDsl()
     → GenerationSettings::dsl  →  PresetManager::createFromGeneration()
 ```
 
 ## Preset load (`applyPresetToSettings`)
 
 ```
-Preset::dsl → PromptCompiler::compile(dsl, SDXL)  →  positiveArea.setText()
-             → PromptCompiler::compileNegative(dsl, SDXL) → negativeArea.setText()
+Preset::dsl → SettingsPanel::setPrompt(dsl)
 ```
 
-SDXL (neutral) form is used for display; generation re-compiles with actual model type.
+A valid cut fills the six block fields and shows Blocks; otherwise the compiled text
+(SDXL, neutral form) goes to the classic field. Generation re-compiles with the actual
+model type.
 
 ---
 
@@ -306,5 +370,7 @@ src/prompt/
 ├── PromptCompiler.cpp — formatting/ordering only; no semantic injection
 ├── PromptMerge.hpp    — merge() / mergeRewrite() declarations
 ├── PromptMerge.cpp    — merge() / mergeRewrite() implementation
+├── PromptBlocks.hpp/cpp     — prompt in blocks: fromTexts / valid / toTexts / join
+├── PromptTokenCount.hpp/cpp — CLIP token count of a compiled prompt
 └── PromptJson.hpp     — nlohmann_json ADL hooks (header-only)
 ```

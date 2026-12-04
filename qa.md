@@ -74,3 +74,30 @@ synthetic mouse moves, not by hand. Not seen: steps 5 to 9, SDXL, Windows.
    Expected: nothing is painted during a run.
 10. An SDXL model: steps 1 to 4. Windows: steps 1 to 4.
     Expected: the same. To note: whether painting stays fluid on a 1024 px image.
+
+## Prompt in blocks (2026-12-04)
+
+docs/85_prompt/prompt_dsl.md, docs/70_ui/ui_architecture.md. Checked so far, in the
+window on Linux in a nested display driven by a script (SD 1.5): the card in both forms,
+the token count and its red state, the six fields filled with Tab / Shift+Tab, the wheel
+in a long field, a generation (identical to the pixel to the Classic image with the same
+words and seed), Info, Reuse of a Blocks image and of a Classic image, the switch both
+ways with and without an edit, a preset saved in Blocks, the form kept across a restart,
+the compiled line with boosters. Not seen: the steps below.
+
+1. In Blocks, click the **Blocks** / **Classic** buttons right after typing a long text.
+   Expected: one click is enough. (In the scripted check one click on Blocks, sent right
+   after a typed text, did nothing; the next ones all worked. Probably the synthetic
+   input; to confirm by hand.)
+2. In a block field: double-click a word, select with the mouse, Ctrl+Z, copy and paste.
+   Expected: as in the classic field.
+3. Apply a preset saved before this feature, in Blocks.
+   Expected: the card goes to Classic with the preset's text. (Covered by the domain
+   tests only.)
+4. With an LLM loaded, in Blocks.
+   Expected: Enhance is greyed, with "Enhance works on a Classic prompt"; in Classic it
+   works as before.
+5. An SDXL model: type in Blocks, generate, Info, Reuse.
+   Expected: as on SD 1.5; no compiled line under Style.
+6. Windows: the card in both forms, a generation from Blocks, Info, Reuse, a preset.
+   Expected: the same as on Linux.

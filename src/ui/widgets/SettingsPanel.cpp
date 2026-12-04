@@ -2,6 +2,8 @@
 #include "../../ui/Buttons.hpp"
 #include "../../ui/Helpers.hpp"
 #include "../../ui/Theme.h"
+#include "../../prompt/PromptCompiler.hpp"
+#include "../../prompt/PromptParser.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,6 +23,95 @@ std::string SettingsPanel::getSelectedModelDir() const {
 
 sf::FloatRect SettingsPanel::getRect() const {
     return rect_;
+}
+
+// ── Prompt: Classic / Blocks ──────────────────────────────────────────────────
+
+namespace {
+prompt_blocks::Texts blockTexts(const std::array<MultiLineTextArea, prompt_blocks::kCount>& areas) {
+    prompt_blocks::Texts t;
+    for (std::size_t i = 0; i < areas.size(); ++i) t[i] = areas[i].getText();
+    return t;
+}
+} // namespace
+
+std::vector<MultiLineTextArea*> SettingsPanel::promptAreas() {
+    std::vector<MultiLineTextArea*> areas;
+    if (blocksMode) for (auto& a : blockAreas) areas.push_back(&a);
+    else            areas.push_back(&positiveArea);
+    areas.push_back(&negativeArea);
+    return areas;
+}
+
+std::string SettingsPanel::positiveText() const {
+    return blocksMode ? prompt_blocks::join(blockTexts(blockAreas)) : positiveArea.getText();
+}
+
+Prompt SettingsPanel::promptDsl() const {
+    return blocksMode ? prompt_blocks::fromTexts(blockTexts(blockAreas), negativeArea.getText())
+                      : PromptParser::parse(positiveArea.getText(), negativeArea.getText());
+}
+
+void SettingsPanel::setPrompt(const Prompt& p) {
+    if (!prompt_blocks::valid(p)) {
+        setClassicPrompt(PromptCompiler::compile(p, ModelType::SDXL), PromptCompiler::compileNegative(p));
+        return;
+    }
+    const prompt_blocks::Texts texts = prompt_blocks::toTexts(p);
+    for (std::size_t i = 0; i < blockAreas.size(); ++i) blockAreas[i].setText(texts[i]);
+    // The classic field holds the same prompt, so a switch to Classic and back
+    // keeps the blocks.
+    blocksJoinedAtSwitch_ = prompt_blocks::join(texts);
+    positiveArea.setText(blocksJoinedAtSwitch_);
+    negativeArea.setText(PromptCompiler::compileNegative(p));
+    positiveArea.setActive(false);
+    blocksMode = true;
+}
+
+void SettingsPanel::setClassicPrompt(const std::string& positive, const std::string& negative) {
+    for (auto& a : blockAreas) { a.setText({}); a.setActive(false); }
+    blocksJoinedAtSwitch_.clear();
+    positiveArea.setText(positive);
+    negativeArea.setText(negative);
+    blocksMode = false;
+}
+
+void SettingsPanel::setPositiveKeepingForm(const std::string& positive) {
+    if (!blocksMode) { positiveArea.setText(positive); return; }
+    for (auto& a : blockAreas) a.setText({});
+    blockAreas[0].setText(positive);
+}
+
+void SettingsPanel::setBlocksMode(bool on) {
+    if (on == blocksMode) return;
+    const bool hadFocus = promptFieldActive() && !negativeArea.isActive();
+    if (on) {
+        if (positiveArea.getText() != blocksJoinedAtSwitch_) {
+            for (auto& a : blockAreas) a.setText({});
+            blockAreas[0].setText(positiveArea.getText());
+        }
+        positiveArea.setActive(false);
+        blocksMode = true;
+        if (hadFocus) blockAreas[0].setActive(true);
+    } else {
+        blocksJoinedAtSwitch_ = prompt_blocks::join(blockTexts(blockAreas));
+        positiveArea.setText(blocksJoinedAtSwitch_);
+        for (auto& a : blockAreas) a.setActive(false);
+        blocksMode = false;
+        if (hadFocus) positiveArea.setActive(true);
+    }
+}
+
+bool SettingsPanel::promptFieldActive() const {
+    if (positiveArea.isActive() || negativeArea.isActive()) return true;
+    return std::any_of(blockAreas.begin(), blockAreas.end(),
+                       [](const MultiLineTextArea& a) { return a.isActive(); });
+}
+
+void SettingsPanel::clearPromptFocus() {
+    positiveArea.setActive(false);
+    negativeArea.setActive(false);
+    for (auto& a : blockAreas) a.setActive(false);
 }
 
 // ── Draw helpers ──────────────────────────────────────────────────────────────
@@ -222,18 +313,53 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float chipsBlockH    = 6.f + static_cast<float>(reservedRows) * chipStep + 6.f;
         const bool  hasCompiled    = !compiledPreview.empty();
         const bool  reserveCompiled = hasCompiled || currentModelType() == ModelType::SD15;
-        const float contentH = 16.f + fieldH + chipsBlockH + 16.f + fieldH_sm + (reserveCompiled ? 18.f : 0.f);
+        // Blocks: one two-line field per block in place of the Positive field
+        // and its chips (the fields are the structure the chips showed).
+        constexpr float blockFieldH = 46.f, blockStep = 16.f + blockFieldH + 6.f;
+        const float positiveH = blocksMode
+            ? static_cast<float>(prompt_blocks::kCount) * blockStep
+            : 16.f + fieldH + chipsBlockH;
+        const float contentH = positiveH + 16.f + fieldH_sm + (reserveCompiled ? 18.f : 0.f);
         const float cardH    = 32.f + contentH + 10.f;
 
         const float top   = y;
         const float inner = drawCard(top, cardH, "PROMPT");
 
+        // Header: the token count next to the title, the form switch on the right.
+        if (promptTokens >= 0) {
+            const bool over = promptTokens > kPromptTokenLimit;
+            drawText(win, font,
+                     std::to_string(promptTokens) + " / " + std::to_string(kPromptTokenLimit) + " tokens"
+                         + (over ? ": the end is not read" : ""),
+                     over ? colors.red : colors.muted, cinX + 58.f, top + 11.f, 10);
+        }
+        constexpr float formW = 56.f, formH = 18.f;
+        btnPromptBlocks_  = {cinX + cinW - formW,              top + 7.f, formW, formH};
+        btnPromptClassic_ = {cinX + cinW - formW * 2.f - 4.f,  top + 7.f, formW, formH};
+        drawButton(win, btnPromptClassic_, "Classic", colors.surfaceInset,
+                   blocksMode ? colors.text : colors.goldLt, false, 10, font);
+        drawButton(win, btnPromptBlocks_,  "Blocks",  colors.surfaceInset,
+                   blocksMode ? colors.goldLt : colors.text, false, 10, font);
+
         float iy = inner;
-        drawText(win, font, "Positive", colors.muted, cinX, iy, 11);
-        iy += 16.f;
-        positiveArea.setRect({cinX, iy, cinW, fieldH});
-        positiveArea.render(win, font);
-        iy += fieldH;
+        if (blocksMode) {
+            // A hidden field keeps no rect: clicks and the wheel cannot reach it.
+            positiveArea.setRect({});
+            for (std::size_t b = 0; b < blockAreas.size(); ++b) {
+                drawText(win, font, prompt_blocks::kLabels[b], colors.muted, cinX, iy, 11);
+                iy += 16.f;
+                blockAreas[b].setRect({cinX, iy, cinW, blockFieldH});
+                blockAreas[b].render(win, font);
+                iy += blockFieldH + 6.f;
+            }
+        } else {
+            for (auto& a : blockAreas) a.setRect({});
+            drawText(win, font, "Positive", colors.muted, cinX, iy, 11);
+            iy += 16.f;
+            positiveArea.setRect({cinX, iy, cinW, fieldH});
+            positiveArea.render(win, font);
+            iy += fieldH;
+        }
 
         // Compiled positive (SD 1.5): directly under the field it belongs to.
         if (hasCompiled) {
@@ -248,7 +374,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         }
         if (reserveCompiled) iy += 18.f;
 
-        if (chipRows > 0) {
+        if (!blocksMode && chipRows > 0) {
             float cx = cinX, cy = iy + 6.f; int rows = 1;
             for (const auto& chip : chips) {
                 measure.setString(chip.label);
@@ -262,7 +388,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 cx += cw + chipGap;
             }
         }
-        iy += 6.f + static_cast<float>(reservedRows) * chipStep + 6.f;
+        if (!blocksMode) iy += chipsBlockH;
 
         drawText(win, font, "Negative", colors.muted, cinX, iy, 11);
         iy += 16.f;
@@ -784,30 +910,30 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
 
+    // Prompt form: Classic | Blocks
+    if (btnPromptClassic_.contains(pos)) { setBlocksMode(false); return true; }
+    if (btnPromptBlocks_.contains(pos))  { setBlocksMode(true);  return true; }
+
     // Text field focus
-    if (positiveArea.getRect().contains(pos)) {
-        positiveArea.handleClick(pos);
-        negativeArea.setActive(false);
-        seedInputActive = false;
-        return true;
-    }
-    if (negativeArea.getRect().contains(pos)) {
-        negativeArea.handleClick(pos);
-        positiveArea.setActive(false);
+    for (MultiLineTextArea* area : promptAreas()) {
+        if (!area->getRect().contains(pos)) continue;
+        // The others lose the focus; the clicked one keeps its own state (a
+        // double-click needs to know it was already active).
+        for (MultiLineTextArea* other : promptAreas())
+            if (other != area) other->setActive(false);
+        area->handleClick(pos);
         seedInputActive = false;
         return true;
     }
     if (btnSeedLock_.contains(pos)) {
         seedLocked = !seedLocked;
-        positiveArea.setActive(false);
-        negativeArea.setActive(false);
+        clearPromptFocus();
         return true;
     }
     if (seedField_.contains(pos)) {
         seedInputActive = true;
         seedField.handleClick(pos);
-        positiveArea.setActive(false);
-        negativeArea.setActive(false);
+        clearPromptFocus();
         return true;
     }
 
@@ -896,8 +1022,9 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         const bool inBody = bodyRegion_.contains(pos);
         // A field with nothing to scroll lets the wheel through to the rail — the
         // two prompt fields cover most of the rail, which otherwise feels stuck.
-        if (inBody && positiveArea.canScroll() && positiveArea.getRect().contains(pos)) { positiveArea.handleScroll(delta); return true; }
-        if (inBody && negativeArea.canScroll() && negativeArea.getRect().contains(pos)) { negativeArea.handleScroll(delta); return true; }
+        if (inBody)
+            for (MultiLineTextArea* area : promptAreas())
+                if (area->canScroll() && area->getRect().contains(pos)) { area->handleScroll(delta); return true; }
         // Anywhere else over the rail (incl. the pinned Generate strip) scrolls it.
         if (scrollMax_ > 0.f && rect_.contains(pos)) {
             scrollY_ = std::clamp(scrollY_ - e.mouseWheelScroll.delta * 48.f, 0.f, scrollMax_);
@@ -969,21 +1096,23 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         return used || key || e.type == sf::Event::TextEntered;
     }
 
-    // Tab: cycle focus between the positive and negative prompt fields.
+    // Tab: focus goes to the next prompt field (Shift: the previous one), and
+    // from the last back to the first.
     if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Tab) {
-        if (positiveArea.isActive()) {
-            positiveArea.setActive(false);
-            negativeArea.setActive(true);
-        } else if (negativeArea.isActive()) {
-            negativeArea.setActive(false);
-            positiveArea.setActive(true);
+        const auto areas = promptAreas();
+        const int n = static_cast<int>(areas.size());
+        for (int i = 0; i < n; ++i) {
+            if (!areas[static_cast<std::size_t>(i)]->isActive()) continue;
+            areas[static_cast<std::size_t>(i)]->setActive(false);
+            areas[static_cast<std::size_t>((i + (e.key.shift ? n - 1 : 1)) % n)]->setActive(true);
+            break;
         }
         return true;
     }
 
     // Delegate text input to the active prompt field
-    if (positiveArea.isActive() && positiveArea.handleEvent(e)) return true;
-    if (negativeArea.isActive() && negativeArea.handleEvent(e)) return true;
+    for (MultiLineTextArea* area : promptAreas())
+        if (area->isActive() && area->handleEvent(e)) return true;
 
     return false;
 }

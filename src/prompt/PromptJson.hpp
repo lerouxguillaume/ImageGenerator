@@ -1,5 +1,6 @@
 #pragma once
 #include "Prompt.hpp"
+#include "PromptBlocks.hpp"
 #include <nlohmann/json.hpp>
 
 // ADL hooks for nlohmann_json — must be in the same namespace as Token/Prompt (global).
@@ -33,6 +34,12 @@ inline void to_json(nlohmann::json& j, const Prompt& p) {
     if (p.subject) j["subject"] = *p.subject;
     j["positive"] = p.positive;
     j["negative"] = p.negative;
+    // Written only for a prompt in blocks: a classic prompt keeps the old shape.
+    if (!p.blocks.empty()) {
+        auto arr = nlohmann::json::array();
+        for (const auto& b : p.blocks) arr.push_back({{"name", b.name}, {"count", b.count}});
+        j["blocks"] = std::move(arr);
+    }
 }
 
 // Lenient prompt read: wrong-typed parts (a non-array token list, a malformed
@@ -58,6 +65,19 @@ inline int promptFromJsonLenient(const nlohmann::json& j, Prompt& p) {
     };
     readList("positive", p.positive);
     readList("negative", p.negative);
+    // The cut into blocks. One that is wrong-typed, or that does not fit the
+    // token list, is dropped whole: the prompt is then a classic one.
+    if (const auto it = j.find("blocks"); it != j.end()) {
+        bool ok = it->is_array();
+        if (ok) for (const auto& e : *it) {
+            const auto n = e.is_object() ? e.find("name")  : e.end();
+            const auto c = e.is_object() ? e.find("count") : e.end();
+            if (!e.is_object() || n == e.end() || !n->is_string()
+                || c == e.end() || !c->is_number_integer()) { ok = false; break; }
+            p.blocks.push_back({n->get<std::string>(), c->get<int>()});
+        }
+        if (!ok || !prompt_blocks::valid(p)) { p.blocks.clear(); ++skipped; }
+    }
     return skipped;
 }
 

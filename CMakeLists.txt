@@ -243,6 +243,8 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/WeightedPrompt.cpp
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
+        src/prompt/PromptBlocks.cpp
+        src/prompt/PromptTokenCount.cpp
         src/llm/EnhancementApply.cpp
         src/llm/LlmAnswer.cpp
         src/ui/TextEditBuffer.cpp
