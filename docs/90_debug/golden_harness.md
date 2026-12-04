@@ -116,13 +116,14 @@ of its log (`golden_harness_failed_*.log` in the temp directory).
 
 The combos are expressed as flags on the binary (`--headless-generate --prompt
 --neg --seed --steps --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
---hires-strength --cancel-after-steps --generation-data --out`), parsed in `src/main.cpp` /
+--hires-strength --cancel-after-steps --no-generation-data --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode.
 
-`--generation-data` makes the run write the generation data into the PNG, as the app does
-(docs/10_pipeline/generation_data.md), with the model's folder name as its id and name.
-The harness never passes it: without the flag the files carry no text chunk, which is
-what keeps them comparable byte for byte with the goldens.
+A headless run writes the generation data into the PNG, as the app does
+(docs/10_pipeline/generation_data.md), with the model's folder name as its id and name
+(since 2026-12-04; before, only with `--generation-data`, which is still accepted).
+`--no-generation-data` leaves it out. The harness always passes it: its files carry no
+text chunk, which is what keeps them comparable byte for byte with the goldens.
 
 `--mask FILE` with `--init` regenerates only the white area of the mask
 (docs/10_pipeline/inpainting.md). No golden uses it.

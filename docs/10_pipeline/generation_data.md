@@ -68,10 +68,10 @@ hash, so a tool that identifies models by hash shows the settings but not the mo
   model id, model name). `ImageGeneratorController::launchGeneration` does.
 - `runPipeline()` builds one record per image in its loop and `generateOneImage()` inserts
   the chunks into the buffer `cv::imencode` returned, before the file is written.
-- **No `source`, no chunk.** The headless run sets none unless `--generation-data` is
-  passed, so the golden harness files stay byte-identical
-  (docs/90_debug/golden_harness.md). Checked 2026-12-04: `verify` passes on the SD 1.5
-  goldens with this code in.
+- **No `source`, no chunk.** The headless run sets one (the prompt given, the model's
+  folder name as id and name) unless `--no-generation-data` is passed. The golden
+  harness passes it, so its files stay byte-identical
+  (docs/90_debug/golden_harness.md).
 - A failure to insert the data is logged (`[WARN] Generation data not written`) and the
   image is saved without it; it never fails a generation.
 

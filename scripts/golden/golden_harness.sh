@@ -79,7 +79,8 @@ echo "bin   : $BIN"
 run_combo() {
     local name="$1"; shift
     echo "  [$name] $*"
-    if ! "$BIN" --headless-generate --model "$MODEL" --out "$WORK/$name.png" "$@" \
+    # --no-generation-data: the goldens are bare PNGs, compared byte for byte.
+    if ! "$BIN" --headless-generate --no-generation-data --model "$MODEL" --out "$WORK/$name.png" "$@" \
             >>"$WORK/harness.log" 2>&1; then
         # Most modes delete $WORK on exit: keep the log, or the reason is lost.
         local kept; kept="$(mktemp "${TMPDIR:-/tmp}/golden_harness_failed_XXXXXX.log")"

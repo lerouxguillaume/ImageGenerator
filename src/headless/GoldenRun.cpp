@@ -175,11 +175,12 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         p.hires.upscalerOnCpu = hasFlag(argc, argv, "--hires-upscaler-cpu");
     }
 
-    // Off by default, and the golden harness never passes it: its files must
-    // stay byte-identical. With the flag, the PNG carries its generation data as
-    // an image made in the app does (gallery/ImageMetadata.hpp); the model's
-    // folder name stands in for its id and display name.
-    if (hasFlag(argc, argv, "--generation-data")) {
+    // The PNG carries its generation data, as an image made in the app does
+    // (gallery/ImageMetadata.hpp); the model's folder name stands in for its id
+    // and display name. --no-generation-data leaves it out: the golden harness
+    // passes it, its files are compared byte for byte with goldens that have
+    // none. (--generation-data, the former opt-in, is still accepted.)
+    if (!hasFlag(argc, argv, "--no-generation-data")) {
         const std::string folder = std::filesystem::path(model).filename().string();
         p.source = gallery::GenerationSource{PromptParser::parse(prompt, neg), folder, folder};
     }
