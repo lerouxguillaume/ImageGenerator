@@ -50,6 +50,7 @@ enum class ControlPreprocess {
 
 struct ControlConfig {
     std::string modelDir;          // an exported ControlNet (controlnet.json + controlnet.onnx)
+    std::string modelName;         // its display name, for the generation data only
     std::string imagePath;         // the control image, or the photo it is made from
     ControlPreprocess preprocess = ControlPreprocess::None;
     int         cannyLow  = 100;   // Canny: edge thresholds (sd::kCannyLow / kCannyHigh)

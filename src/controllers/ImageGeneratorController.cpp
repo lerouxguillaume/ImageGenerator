@@ -11,6 +11,7 @@
 #include "../prompt/PromptChunks.hpp"
 #include "../prompt/PromptMerge.hpp"
 #include "../prompt/PromptTokenCount.hpp"
+#include "../sd/ControlImage.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
 #include "../sd/SdPipeline.hpp"
 #include <SFML/Window/Clipboard.hpp>
@@ -75,6 +76,44 @@ static std::string browseForFolder(const std::string& startPath) {
     std::string cmd = "zenity --file-selection --directory --title='Select folder'";
     if (!startPath.empty()) cmd += " --filename='" + startPath + "/'";
     cmd += " 2>/dev/null";
+    FILE* pipe = popen(cmd.c_str(), "r");
+    if (!pipe) return {};
+    char buf[4096] = {};
+    std::string result;
+    while (fgets(buf, sizeof(buf), pipe)) result += buf;
+    pclose(pipe);
+    while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) result.pop_back();
+    return result;
+}
+#endif
+
+// ── Image file browser ────────────────────────────────────────────────────────
+// For the control image of a ControlNet. Empty when the dialog is closed.
+
+#ifdef _WIN32
+#include <commdlg.h>
+static std::string browseForImage() {
+    wchar_t buf[4096] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.lpstrFilter = L"Images\0*.png;*.jpg;*.jpeg;*.webp;*.bmp\0All files\0*.*\0\0";
+    ofn.lpstrFile   = buf;
+    ofn.nMaxFile    = 4096;
+    ofn.lpstrTitle  = L"Select the control image";
+    // OFN_NOCHANGEDIR: the dialog must not change the process working directory;
+    // config.json / presets.json / outputDir are resolved relative to it.
+    ofn.Flags       = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    std::string result;
+    if (GetOpenFileNameW(&ofn)) {
+        const int len = WideCharToMultiByte(CP_UTF8, 0, buf, -1, nullptr, 0, nullptr, nullptr);
+        if (len > 1) { result.resize(len - 1); WideCharToMultiByte(CP_UTF8, 0, buf, -1, &result[0], len, nullptr, nullptr); }
+    }
+    return result;
+}
+#else
+static std::string browseForImage() {
+    const std::string cmd = "zenity --file-selection --title='Select the control image'"
+                            " --file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp' 2>/dev/null";
     FILE* pipe = popen(cmd.c_str(), "r");
     if (!pipe) return {};
     char buf[4096] = {};
@@ -454,6 +493,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     const std::string negPrompt = PromptCompiler::compileNegative(dsl);
     const std::string outPath   = rawOutPath.string();
     GenerationParams params = sp.generationParams;
+    // ControlNet: off unless the card is on with a ControlNet and an image.
+    params.control = sp.controlConfig();
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (!params.initImagePath.empty() && !rp.maskCanvas.empty()) {
         params.maskGrey = rp.maskCanvas.grey();
@@ -785,6 +826,75 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     rp.reuseNote = note;
     Logger::info("Settings reused from " + rp.displayedImagePath
                  + (note.empty() ? std::string() : " (" + note + ")"));
+}
+
+// The CONTROLNET card of the settings panel, each frame: the ControlNets the
+// selected model can run with, the two ways an image is given, and the
+// preview of what the model will follow.
+void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
+    auto& sp = view.settingsPanel;
+    auto& rp = view.resultPanel;
+
+    // The list follows the model's family; the ControlNet in use is kept by id.
+    const ModelType type = sp.currentModelType();
+    const std::string listKey = std::to_string(static_cast<int>(type)) + ":" + std::to_string(controlNets_.size());
+    if (listKey != controlListKey_) {
+        controlListKey_ = listKey;
+        const std::string current = static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size()
+            ? sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id : std::string();
+        sp.controlNets.clear();
+        sp.controlNetIdx = 0;
+        for (const auto& e : controlnet::forModel(controlNets_, type)) {
+            if (e.id == current) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
+            sp.controlNets.push_back({e.id, e.name, e.dir});
+        }
+    }
+
+    const std::string selected = rp.getSelectedImagePath();
+    sp.controlSelectedAvailable = !selected.empty();
+    if (sp.controlChooseRequested) {
+        sp.controlChooseRequested = false;
+        const std::string file = browseForImage();
+        if (!file.empty()) sp.controlImagePath = file;
+    }
+    if (sp.controlUseSelectedRequested) {
+        sp.controlUseSelectedRequested = false;
+        if (!selected.empty()) sp.controlImagePath = selected;
+    }
+
+    // The preview: the image as the model will read it, at the size of the
+    // run. Made again only when what it depends on changes.
+    if (!sp.controlOn || sp.controlImagePath.empty()) {
+        if (!controlPreviewKey_.empty()) { controlPreviewKey_.clear(); sp.clearControlPreview(); }
+        return;
+    }
+    const int side = type == ModelType::SDXL ? 1024 : 512;
+    const int w = sp.generationParams.width  > 0 ? sp.generationParams.width  : side;
+    const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
+    const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
+        + (sp.controlDetectEdges ? "|edges " + std::to_string(sp.controlCannyHigh()) : "|as given");
+    if (key == controlPreviewKey_) return;
+    controlPreviewKey_ = key;
+    try {
+        const cv::Mat image = cv::imread(sp.controlImagePath, cv::IMREAD_COLOR);
+        if (image.empty()) throw std::runtime_error("could not read the image");
+        cv::Mat shown;
+        if (sp.controlDetectEdges)
+            shown = sd::cannyEdges(image, w, h, sp.controlCannyLow(), sp.controlCannyHigh());
+        else
+            cv::resize(image, shown, {w, h}, 0, 0, cv::INTER_AREA);
+        cv::Mat rgba;
+        cv::cvtColor(shown, rgba, cv::COLOR_BGR2RGBA);
+        sp.setControlPreview(rgba.data, static_cast<unsigned>(rgba.cols), static_cast<unsigned>(rgba.rows));
+    } catch (const std::exception& e) {
+        // An image that cannot be read is not kept: a run would fail on it.
+        Logger::error("ControlNet: " + sp.controlImagePath + ": " + e.what());
+        rp.reuseNote = "Control image not readable: "
+                     + std::filesystem::path(sp.controlImagePath).filename().string();
+        sp.controlImagePath.clear();
+        sp.clearControlPreview();
+        controlPreviewKey_.clear();
+    }
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
@@ -1257,6 +1367,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             ? "Upscaler: " + upscaler->name + " (" + upscaler->id + "), "
                   + std::to_string(upscalers_.size()) + " in " + config.upscalerDir
             : "Upscaler: none in " + config.upscalerDir);
+        // The ControlNets, on the same occasions.
+        controlNets_ = controlnet::scan(config.controlnetDir);
+        controlListKey_.clear();
+        Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
         lorasDirty = false;
     }
 
@@ -1349,6 +1463,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             sp.maskClearRequested = false;
             rp.maskCanvas.clear();
         }
+        updateControlNetCard(view);
         rp.maskShown       = sourceShown;
         rp.maskMode        = sourceShown && sp.maskToolOn && !rp.generating;
         rp.maskBrush       = sp.maskBrush;

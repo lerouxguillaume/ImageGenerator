@@ -261,6 +261,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/presets/PresetManager.cpp
         src/sd/SdModelConfig.cpp
         src/sd/ControlNetInfo.cpp
+        src/controlnet/ControlNetCatalog.cpp
         src/sd/OnnxParser.cpp
         src/sd/OnnxIndex.cpp
         src/sd/LoraParser.cpp

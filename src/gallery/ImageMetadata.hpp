@@ -79,6 +79,16 @@ struct GenerationRecord {
         bool        inpaint  = false;  // only a painted area was regenerated
     } img2img;
 
+    // ControlNet: the image followed a control image.
+    struct Control {
+        bool        enabled  = false;
+        std::string model;          // ControlNet id (folder name)
+        std::string modelName;      // its display name at the time
+        std::string source;         // file name of the image given
+        std::string preprocess;     // "" = given as a control image, "canny" = its edges
+        float       strength = 1.0f;
+    } control;
+
     // Set on a file made by the Upscale button: the image is another one,
     // enlarged. Everything above is then the data of that source image, copied
     // as it was (docs/10_pipeline/upscaler.md).

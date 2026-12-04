@@ -4,10 +4,11 @@ The composition of an image follows a control image: edges, a depth map, a pose.
 ControlNet is a second network run next to the UNet at each step; it reads the control
 image and gives corrections that are added inside the UNet.
 
-State on 2026-12-04: it runs from the headless flags, on SD 1.5, with the canny
-ControlNet (`control_v11p_sd15_canny`); the control image is given as it is or made
-from a photo (its edges). Not built: the window, the import of a ControlNet from the
-window, SDXL, the ControlNet in the generation data of the PNG. The plan is in `roadmap.md`.
+State on 2026-12-04: it runs from the window (the CONTROLNET card) and from the
+headless flags, on SD 1.5, with the canny ControlNet (`control_v11p_sd15_canny`); the
+control image is given as it is or made from a photo (its edges). Each PNG records the
+ControlNet it was made with (docs/10_pipeline/generation_data.md). Not built: the
+import of a ControlNet from the window, SDXL, depth and pose. The plan is in `roadmap.md`.
 
 ---
 
@@ -21,6 +22,7 @@ window, SDXL, the ControlNet in the generation data of the PNG. The plan is in `
 | `ControlImage.{hpp,cpp}` | `cannyEdges()`: the control image made from a photo. OpenCV only, so the window can call it |
 | `OrtFeed.hpp` | The named input list of one ONNX Runtime call; takes the ControlNet's output tensors as UNet inputs |
 | `ProtoWire.hpp` | The protobuf reading and writing shared by the two graph edits |
+| `src/controlnet/ControlNetCatalog.{hpp,cpp}` | `controlnet::scan()`: the ControlNets installed. Headless, in `domain_tests` |
 
 A ControlNet is a folder made by `scripts/export_controlnet.py`
 (docs/50_export/export_overview.md): `controlnet.onnx` (+ `.data`) and `controlnet.json`
@@ -160,8 +162,50 @@ corrections, a ControlNet other than canny, SDXL.
 
 ---
 
+# The window: the CONTROLNET card
+
+**Where ControlNets are found.** `config.json`: `controlnetDir` (default `controlnets`,
+next to the binary; no field in the Settings window). Each folder directly inside it
+with a usable `controlnet.json` is one ControlNet (`controlnet::scan()`, not
+recursive), scanned with the LoRAs and the upscalers: at start and when the settings
+are saved. Nothing is shipped or downloaded: a folder made by
+`scripts/export_controlnet.py` is copied there by hand. The name shown is the folder
+name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
+
+**The card** (`SettingsPanel`, under HIRES FIX; drawn when a model is selected):
+
+- A switch, "Follow a control image". Off and greyed out with "none installed" when
+  no ControlNet of the model's family is installed, and with "not for SDXL yet" on an
+  SDXL model.
+- On: `Type` (the ControlNet; with several installed a click takes the next one),
+  `Choose image...` (a file dialog) and `Use selected` (the image selected in the
+  gallery), a switch between "Detect the edges of the image" (a photo) and "The image
+  is already edges", the `Edge detail` slider (only when detecting), the preview, and
+  the `Control strength` slider (0 to 2). The file name is in the card's header with a
+  `×` that removes the image.
+- `Edge detail` (0 to 100 %, 40 % at start) sets the two thresholds of `cv::Canny`:
+  high = 300 - 250 x detail, low = high / 2 (40 % = 100 / 200, the headless default).
+- The preview is the control image as the model will read it, at the size of the run:
+  `ImageGeneratorController::updateControlNetCard()` makes it with `sd::cannyEdges()`
+  (the function the run uses) and gives the panel RGBA pixels; it is made again only
+  when the image, the size, the switch or the detail changes. The panel does not use
+  OpenCV. An image that cannot be read is dropped, with a note in the action bar.
+- With hires on, a line says that hires with ControlNet can be slow.
+
+**The run.** `launchGeneration` sets `params.control = sp.controlConfig()`: off unless
+the switch is on, the model is SD 1.5, a ControlNet is chosen and an image is given
+(`SettingsPanel::controlActive()`). With the switch on and no image, the run is a plain
+one.
+
+**Not kept.** The card's settings are not saved in `config.json` or in a preset, and
+Reuse does not put them back: it says so in its note (`ControlNet image not restored:
+<file>`).
+
+---
+
 # Rules
 
+- Do NOT call OpenCV from `SettingsPanel`: the controller makes the preview.
 - Do NOT look for the connection points by tensor name: use the `Concat` structure.
 - Do NOT load a second UNet session for ControlNet: the inputs have a default of zero.
 - Do NOT keep the ControlNet's image or strength in `GenerationContext`: they are the

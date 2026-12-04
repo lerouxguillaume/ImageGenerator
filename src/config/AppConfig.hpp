@@ -42,6 +42,10 @@ struct AppConfig {
     std::string upscalerDir  = "upscalers";
     std::string upscalerId   = "realesrgan_x4plus";
 
+    // ControlNets: the directory scanned for folders made by
+    // scripts/export_controlnet.py. docs/10_pipeline/controlnet.md
+    std::string controlnetDir = "controlnets";
+
     // Stable id (ModelEntry::id) of the model selected on the Generate screen,
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;

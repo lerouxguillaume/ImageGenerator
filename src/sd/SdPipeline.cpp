@@ -279,6 +279,17 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                std::max(0.0f, std::min(params.strength, 1.0f)),
                                inpaintOn};
     }
+    if (params.control.enabled()) {
+        const std::filesystem::path dir(params.control.modelDir);
+        // A folder given with a separator at its end has no last part.
+        const std::string id = dir.has_filename() ? dir.filename().string()
+                                                  : dir.parent_path().filename().string();
+        record->control = {true, id,
+                           params.control.modelName.empty() ? id : params.control.modelName,
+                           std::filesystem::path(params.control.imagePath).filename().string(),
+                           params.control.preprocess == ControlPreprocess::Canny ? "canny" : "",
+                           std::clamp(params.control.strength, 0.0f, 2.0f)};
+    }
     return record;
 }
 

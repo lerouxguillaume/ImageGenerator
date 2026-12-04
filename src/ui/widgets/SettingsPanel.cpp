@@ -595,6 +595,122 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnHiresModeUpscaler_     = {};
     }
 
+    // ── ControlNet card ───────────────────────────────────────────────────────
+    // The image follows a control image. Off, or nothing installed for this
+    // model: one row. On: the ControlNet, the image and what is made of it.
+    btnControlToggle_ = btnControlModel_ = btnControlChoose_ = btnControlUseSelected_ = {};
+    btnControlClear_  = btnControlEdges_ = controlDetailSliderTrack_ = controlStrengthSliderTrack_ = {};
+    if (currentModel() != nullptr) {
+        const bool sdxl      = currentModelType() == ModelType::SDXL;
+        const bool installed = !sdxl && !controlNets.empty();
+        const bool on        = installed && controlOn;
+        const bool hasImage  = !controlImagePath.empty();
+        const bool preview   = on && hasImage && controlPreviewSet_;
+        const bool hiresNote = on && generationParams.hires.enabled;
+        const float previewH = 180.f;
+        const float cardH = !on ? 32.f + 24.f + 8.f
+            : 32.f + 24.f + 8.f                       // switch
+            + 30.f                                     // ControlNet
+            + 30.f                                     // image buttons
+            + 28.f                                     // detect edges
+            + (controlDetectEdges ? 34.f : 0.f)        // edge detail
+            + (preview ? previewH + 8.f : 0.f)
+            + 14.f + 34.f                              // strength
+            + (hiresNote ? 18.f : 0.f);
+        const float top   = y;
+        const float inner = drawCard(top, cardH, "CONTROLNET");
+
+        if (on && hasImage) {
+            const std::string file = std::filesystem::path(controlImagePath).filename().string();
+            btnControlClear_ = {cardX + cardW - 30.f, top + 9.f, 20.f, 18.f};
+            drawButton(win, btnControlClear_, "\xc3\x97", colors.panel, colors.muted, false, 12, font);
+            drawTextR(win, font, fitText(font, file, cinW - 150.f, 10), colors.blueLt,
+                      btnControlClear_.left - 8.f, top + 11.f, 10);
+        }
+
+        btnControlToggle_ = {cinX, inner, cinW, 22.f};
+        drawSwitch({cinX, inner, 38.f, 21.f}, on, installed);
+        drawText(win, font, "Follow a control image", installed ? colors.text : colors.muted,
+                 cinX + 48.f, inner + 4.f, 12);
+        if (!installed)
+            drawTextR(win, font, sdxl ? "not for SDXL yet" : "none installed", colors.muted,
+                      cinX + cinW, inner + 5.f, 10);
+
+        if (on) {
+            float cy = inner + 24.f + 8.f;
+            if (static_cast<size_t>(controlNetIdx) >= controlNets.size()) controlNetIdx = 0;
+
+            // The ControlNet. With several installed, a click takes the next one.
+            drawText(win, font, "Type", colors.muted, cinX, cy + 5.f, 10);
+            btnControlModel_ = {cinX + 62.f, cy, cinW - 62.f, 22.f};
+            const bool several = controlNets.size() > 1;
+            const std::string label = controlNets[static_cast<size_t>(controlNetIdx)].name
+                + (several ? "   (" + std::to_string(controlNetIdx + 1) + " of "
+                                 + std::to_string(controlNets.size()) + ")" : "");
+            drawButton(win, btnControlModel_, fitText(font, label, btnControlModel_.width - 12.f, 11),
+                       colors.surfaceInset, colors.text, !several, 11, font);
+            cy += 30.f;
+
+            // The image: from a file, or the one selected in the gallery.
+            const float half = (cinW - 8.f) / 2.f;
+            btnControlChoose_      = {cinX, cy, half, 22.f};
+            btnControlUseSelected_ = {cinX + half + 8.f, cy, half, 22.f};
+            drawButton(win, btnControlChoose_, hasImage ? "Other image..." : "Choose image...",
+                       colors.surfaceInset, colors.text, false, 11, font);
+            drawButton(win, btnControlUseSelected_, "Use selected", colors.surfaceInset,
+                       controlSelectedAvailable ? colors.text : colors.muted,
+                       !controlSelectedAvailable, 11, font);
+            cy += 30.f;
+
+            // A photo (its edges are detected) or an image that is already edges.
+            btnControlEdges_ = {cinX, cy, cinW, 22.f};
+            drawSwitch({cinX, cy, 38.f, 21.f}, controlDetectEdges, true);
+            drawText(win, font, controlDetectEdges ? "Detect the edges of the image"
+                                                   : "The image is already edges",
+                     colors.text, cinX + 48.f, cy + 4.f, 12);
+            cy += 28.f;
+
+            if (controlDetectEdges) {
+                cy += 14.f;
+                controlDetailSliderTrack_ = {cinX, cy, cinW, sliderH};
+                char buf[16]; std::snprintf(buf, sizeof(buf), "%d%%",
+                                            static_cast<int>(controlEdgeDetail * 100.f + 0.5f));
+                drawSlider(win, font, controlDetailSliderTrack_,
+                           std::clamp(controlEdgeDetail, 0.f, 1.f), "Edge detail", buf);
+                cy += 20.f;
+            }
+
+            // What the model will follow.
+            if (preview) {
+                sf::RectangleShape frame({cinW, previewH});
+                frame.setPosition(cinX, cy);
+                frame.setFillColor(colors.surfaceInset);
+                win.draw(frame);
+                const sf::Vector2u size = controlPreviewTex_.getSize();
+                const float scale = std::min(cinW / static_cast<float>(size.x),
+                                             previewH / static_cast<float>(size.y));
+                sf::Sprite sprite(controlPreviewTex_);
+                sprite.setScale(scale, scale);
+                sprite.setPosition(cinX + (cinW - size.x * scale) / 2.f,
+                                   cy + (previewH - size.y * scale) / 2.f);
+                win.draw(sprite);
+                cy += previewH + 8.f;
+            }
+
+            cy += 14.f;
+            controlStrengthSliderTrack_ = {cinX, cy, cinW, sliderH};
+            char sbuf[8]; std::snprintf(sbuf, sizeof(sbuf), "%.2f", controlStrength);
+            drawSlider(win, font, controlStrengthSliderTrack_,
+                       std::clamp(controlStrength / kControlStrengthMax, 0.f, 1.f), "Control strength", sbuf);
+            cy += 20.f;
+
+            if (hiresNote)
+                drawText(win, font, fitText(font, "Hires with ControlNet can be slow at large sizes", cinW, 10),
+                         colors.muted, cinX, cy + 2.f, 10);
+        }
+        y = top + cardH + cardGap;
+    }
+
     // ── Seed card ─────────────────────────────────────────────────────────────
     {
         const float cardH = 32.f + 30.f + 8.f + 22.f + 10.f;
@@ -859,6 +975,27 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (maskBrushSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::MaskBrush; return true; }
     if (hiresScaleSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::HiresScale;    return true; }
     if (hiresStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::HiresStrength; return true; }
+    if (controlDetailSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   return true; }
+    if (controlStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::ControlStrength; return true; }
+
+    // ControlNet card. The switch is live only with a ControlNet installed for
+    // this model (the hit rects are empty otherwise, except the switch row).
+    if (btnControlClear_.contains(pos))       { controlImagePath.clear(); clearControlPreview(); return true; }
+    if (btnControlToggle_.contains(pos)) {
+        if (currentModelType() != ModelType::SDXL && !controlNets.empty()) controlOn = !controlOn;
+        return true;
+    }
+    if (btnControlModel_.contains(pos)) {
+        if (controlNets.size() > 1)
+            controlNetIdx = (controlNetIdx + 1) % static_cast<int>(controlNets.size());
+        return true;
+    }
+    if (btnControlChoose_.contains(pos))      { controlChooseRequested = true; return true; }
+    if (btnControlUseSelected_.contains(pos)) {
+        if (controlSelectedAvailable) controlUseSelectedRequested = true;
+        return true;
+    }
+    if (btnControlEdges_.contains(pos))       { controlDetectEdges = !controlDetectEdges; return true; }
 
     // Hires-fix toggle (checkbox). Only interactive when the model is hires-capable.
     if (btnHiresToggle_.contains(pos)) {
@@ -1000,6 +1137,12 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             const float t = std::clamp((mousePos.x - hiresStrengthSliderTrack_.left) / hiresStrengthSliderTrack_.width, 0.f, 1.f);
             const float raw = 0.3f + t * 0.4f;                 // 0.3–0.7
             generationParams.hires.strength = std::round(raw / 0.05f) * 0.05f;
+        } else if (draggingSlider_ == DraggingSlider::ControlDetail) {
+            const float t = std::clamp((mousePos.x - controlDetailSliderTrack_.left) / controlDetailSliderTrack_.width, 0.f, 1.f);
+            controlEdgeDetail = std::round(t / 0.05f) * 0.05f;
+        } else if (draggingSlider_ == DraggingSlider::ControlStrength) {
+            const float t = std::clamp((mousePos.x - controlStrengthSliderTrack_.left) / controlStrengthSliderTrack_.width, 0.f, 1.f);
+            controlStrength = std::round(t * kControlStrengthMax / 0.05f) * 0.05f;
         }
         return true;
     }
@@ -1120,3 +1263,34 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
 
     return false;
 }
+
+// ── ControlNet ────────────────────────────────────────────────────────────────
+
+void SettingsPanel::setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h) {
+    controlPreviewSet_ = false;
+    if (!rgba || w == 0 || h == 0 || !controlPreviewTex_.create(w, h)) return;
+    controlPreviewTex_.update(rgba);
+    controlPreviewTex_.setSmooth(true);
+    // Thin lines shown several times smaller: without this they break into dots.
+    controlPreviewTex_.generateMipmap();
+    controlPreviewSet_ = true;
+}
+
+void SettingsPanel::clearControlPreview() {
+    controlPreviewSet_ = false;
+}
+
+ControlConfig SettingsPanel::controlConfig() const {
+    ControlConfig c;
+    if (!controlActive()) return c;
+    const ControlNetChoice& net = controlNets[static_cast<size_t>(controlNetIdx)];
+    c.modelDir   = net.dir;
+    c.modelName  = net.name;
+    c.imagePath  = controlImagePath;
+    c.preprocess = controlDetectEdges ? ControlPreprocess::Canny : ControlPreprocess::None;
+    c.cannyLow   = controlCannyLow();
+    c.cannyHigh  = controlCannyHigh();
+    c.strength   = controlStrength;
+    return c;
+}
+

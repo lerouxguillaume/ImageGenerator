@@ -162,7 +162,7 @@ on Windows, and the export scripts split the same day on an SDXL import.
 ## ControlNet, headless (2026-12-04)
 
 Built and checked on Linux CUDA with SD 1.5 and the canny ControlNet
-(docs/10_pipeline/controlnet.md). There is nothing in the window yet. Not seen: Windows.
+(docs/10_pipeline/controlnet.md). Not seen: Windows.
 A ControlNet folder has to be copied to the Windows machine first (from the Linux box:
 `~/sd_models/controlnet/control_v11p_sd15_canny/`, 690 MB), with an edge image (white
 lines on black).
@@ -184,3 +184,33 @@ lines on black).
    --out <file>` writes the edge image alone (white lines on black).
 5. A DirectML build, if one is still made: item 2.
    Expected: generates. (Never run: the ControlNet's session uses the UNet's options.)
+
+## ControlNet in the window (2026-12-04)
+
+The CONTROLNET card of the settings panel, under HIRES FIX
+(docs/10_pipeline/controlnet.md, "The window"). Checked on Linux CUDA with SD 1.5.
+Not seen: Windows, and the file dialog on either system. Before: copy the ControlNet
+folder into `controlnets/` next to the exe (a folder to create), so that it is
+`controlnets/control_v11p_sd15_canny/controlnet.json`.
+
+1. An SD 1.5 model, no `controlnets/` folder.
+   Expected: the card shows the switch greyed out with "none installed"; a click does
+   nothing.
+2. With the folder: turn the switch on, select a photo in the gallery, `Use selected`.
+   Expected: the file name in the card's header, and under `Edge detail` the edges of
+   the photo, white on black. Moving `Edge detail` changes the number of lines.
+3. `Choose image...`, pick a photo from another folder.
+   Expected: a file dialog opens; the preview shows the edges of that photo. After the
+   dialog the app still saves images and presets in the usual places.
+4. Generate with a prompt that names another subject.
+   Expected: the image keeps the outlines of the photo. Info shows a `CONTROL` row
+   (`canny, strength 1, edges of <file>`). `Control strength` at 0 gives an image that
+   ignores the photo.
+5. Turn off "Detect the edges", with an edge image (white lines on black) as the image.
+   Expected: the preview is the image itself; the generated image follows its lines.
+6. Select an SDXL model with the switch on.
+   Expected: the card shows the switch off with "not for SDXL yet"; Generate makes a
+   plain image. Back on the SD 1.5 model, the card is as it was.
+7. Reuse on an image made with the ControlNet.
+   Expected: prompt, seed and settings come back; the note says `ControlNet image not
+   restored: <file>`.

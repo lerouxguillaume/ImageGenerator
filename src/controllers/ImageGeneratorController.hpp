@@ -7,6 +7,7 @@
 #include <thread>
 #include <SFML/Graphics.hpp>
 #include "../config/AppConfig.hpp"
+#include "../controlnet/ControlNetCatalog.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -80,6 +81,12 @@ private:
     // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
     // when the settings are saved).
     std::vector<upscale::UpscalerInfo> upscalers_;
+    // The ControlNets of config.controlnetDir, rescanned on the same occasions,
+    // and what the CONTROLNET card was last filled / its preview last made for.
+    std::vector<controlnet::Entry>   controlNets_;
+    std::string                      controlListKey_;
+    std::string                      controlPreviewKey_;
+    void updateControlNetCard(ImageGeneratorView& view);
     // What the graphics card held the last time no image model of ours was
     // loaded: the other programs. -1 = never seen.
     std::int64_t                     gpuOtherUsedMb_ = -1;

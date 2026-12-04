@@ -157,6 +157,44 @@ public:
     bool  maskPainted        = false;   // set by the controller: something is painted
     bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
 
+    // ── ControlNet (docs/10_pipeline/controlnet.md) ───────────────────────────
+    // The CONTROLNET card: the image follows a control image. The controller
+    // sets the list (the ControlNets installed for the selected model's family)
+    // and the preview; a run takes its settings from controlConfig().
+    struct ControlNetChoice {
+        std::string id;     // folder name
+        std::string name;   // shown
+        std::string dir;
+    };
+    std::vector<ControlNetChoice> controlNets;
+    int         controlNetIdx      = 0;
+    bool        controlOn          = false;
+    std::string controlImagePath;            // the image given; empty = none yet
+    bool        controlDetectEdges = true;   // the image is a photo: its edges are used
+    // Edge detail, 0 to 1: more lines at 1. Mapped to the two thresholds of
+    // the edge detection by controlCannyHigh() / controlCannyLow().
+    float       controlEdgeDetail  = 0.4f;
+    float       controlStrength    = 1.0f;   // 0 to 2
+    static constexpr float kControlStrengthMax = 2.0f;
+    int  controlCannyHigh() const { return static_cast<int>(300.f - 250.f * controlEdgeDetail + 0.5f); }
+    int  controlCannyLow()  const { return controlCannyHigh() / 2; }
+    // Set by the controller: an image is selected in the gallery ("Use selected").
+    bool controlSelectedAvailable   = false;
+    // Action flags, read and cleared by the controller.
+    bool controlChooseRequested      = false;   // "Choose image": open the file dialog
+    bool controlUseSelectedRequested = false;   // "Use selected": take the gallery's image
+    // The control image as the model will read it (RGBA, w x h), drawn in the
+    // card. The controller makes it again when the image or the edge settings change.
+    void setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h);
+    void clearControlPreview();
+    // True when a run started now would use the ControlNet.
+    bool controlActive() const {
+        return controlOn && currentModelType() == ModelType::SD15 && !controlImagePath.empty()
+            && static_cast<size_t>(controlNetIdx) < controlNets.size();
+    }
+    // The settings of that run; a config that is off when controlActive() is false.
+    ControlConfig controlConfig() const;
+
     // ── Primary action ────────────────────────────────────────────────────────
     // The Generate / Edit Image button lives at the bottom of this rail; the
     // controller checks generateRequested after handleEvent (mirrors ResultPanel).
@@ -211,6 +249,16 @@ private:
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;
     sf::FloatRect btnStrengthStrong_;
+    sf::FloatRect btnControlToggle_;        // CONTROLNET card
+    sf::FloatRect btnControlModel_;         // the ControlNet's name; a click takes the next one
+    sf::FloatRect btnControlChoose_;
+    sf::FloatRect btnControlUseSelected_;
+    sf::FloatRect btnControlClear_;
+    sf::FloatRect btnControlEdges_;
+    sf::FloatRect controlDetailSliderTrack_;
+    sf::FloatRect controlStrengthSliderTrack_;
+    sf::Texture   controlPreviewTex_;
+    bool          controlPreviewSet_ = false;
     sf::FloatRect seedField_;
     sf::FloatRect btnSeedLock_;   // lock toggle row (reuse seed vs random each run)
     sf::FloatRect btnGenerate_;   // primary action, pinned to the rail bottom

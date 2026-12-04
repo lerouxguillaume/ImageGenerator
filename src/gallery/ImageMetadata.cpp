@@ -184,6 +184,11 @@ std::string recordToJson(const GenerationRecord& r) {
     if (r.img2img.enabled)
         j["img2img"] = {{"source", r.img2img.source}, {"strength", tidy(r.img2img.strength)}};
     if (r.img2img.enabled && r.img2img.inpaint) j["img2img"]["inpaint"] = true;
+    if (r.control.enabled) {
+        j["controlnet"] = {{"model", r.control.model},   {"name", r.control.modelName},
+                           {"source", r.control.source}, {"strength", tidy(r.control.strength)}};
+        if (!r.control.preprocess.empty()) j["controlnet"]["preprocess"] = r.control.preprocess;
+    }
     if (r.upscale.enabled)
         j["upscale"] = {{"model", r.upscale.model},   {"name", r.upscale.modelName},
                         {"scale", r.upscale.scale},   {"source", r.upscale.source},
@@ -244,6 +249,14 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*i, "strength", r.img2img.strength);
         readField(*i, "inpaint", r.img2img.inpaint);
     }
+    if (const auto c = j.find("controlnet"); c != j.end() && c->is_object()) {
+        r.control.enabled = true;
+        readField(*c, "model", r.control.model);
+        readField(*c, "name", r.control.modelName);
+        readField(*c, "source", r.control.source);
+        readField(*c, "preprocess", r.control.preprocess);
+        readField(*c, "strength", r.control.strength);
+    }
     if (const auto u = j.find("upscale"); u != j.end() && u->is_object()) {
         r.upscale.enabled = true;
         readField(*u, "model", r.upscale.model);
@@ -290,6 +303,11 @@ std::string recordToParametersText(const GenerationRecord& r) {
         }
     } else if (r.img2img.enabled) {
         text += ", Denoising strength: " + shortNumber(r.img2img.strength);
+    }
+    if (r.control.enabled) {
+        std::string name = !r.control.modelName.empty() ? r.control.modelName : r.control.model;
+        for (char& ch : name) if (ch == ',') ch = ' ';
+        text += ", ControlNet: " + name + ", ControlNet strength: " + shortNumber(r.control.strength);
     }
     // The names the common tools give to an upscale done after the generation.
     if (r.upscale.enabled) {

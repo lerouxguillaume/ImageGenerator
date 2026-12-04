@@ -25,6 +25,7 @@
 #include "sd/OnnxTextLength.hpp"
 #include "sd/OnnxControlInputs.hpp"
 #include "sd/ControlNetInfo.hpp"
+#include "controlnet/ControlNetCatalog.hpp"
 #include "sd/SdLoraMatch.hpp"
 #include "sd/SdModelConfig.hpp"
 #include "sd/SdOnnxPatcher.hpp"
@@ -1434,6 +1435,37 @@ static void testImageMetadata(const fs::path& tmp) {
         painted.img2img = {true, "img_1.png", 0.75f, true};
         const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
         CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
+        CHECK(back2 && !back2->control.enabled);
+        CHECK(gallery::recordToJson(painted).find("controlnet") == std::string::npos);
+
+        // ControlNet: written only when used, and read back.
+        gallery::GenerationRecord controlled;
+        controlled.steps = 20;
+        controlled.control = {true, "control_v11p_sd15_canny", "canny", "photo.png", "canny", 0.8f};
+        const auto back3 = gallery::recordFromJson(gallery::recordToJson(controlled));
+        CHECK(back3.has_value());
+        if (back3) {
+            CHECK(back3->control.enabled && back3->control.model == "control_v11p_sd15_canny");
+            CHECK(back3->control.modelName == "canny" && back3->control.source == "photo.png");
+            CHECK(back3->control.preprocess == "canny" && std::fabs(back3->control.strength - 0.8f) < 1e-4f);
+        }
+        CHECK(gallery::recordToParametersText(controlled).find("ControlNet: canny, ControlNet strength: 0.8")
+              != std::string::npos);
+        // Info row and Reuse note.
+        bool row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, edges of photo.png";
+        CHECK(row);
+        controlled.control.preprocess.clear();
+        row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
+        CHECK(row);
+        const gallery::ReusePlan plan = gallery::planReuse(controlled, {}, 0, {});
+        bool note = false;
+        for (const auto& n : plan.notes)
+            if (n == "ControlNet image not restored: photo.png") note = true;
+        CHECK(note);
     }
     // A file name that is not UTF-8 must not throw.
     {
@@ -2243,6 +2275,7 @@ static void testAppConfig(const fs::path& tmp) {
         const AppConfig c = AppConfig::load(path);
         CHECK(c.outputDir == "assets/generated" && c.defaultNumSteps == 25);
         CHECK(c.upscalerDir == "upscalers" && c.upscalerId == "realesrgan_x4plus");
+        CHECK(c.controlnetDir == "controlnets");
         CHECK(!fs::exists(path) && !fs::exists(corrupt));
     }
 
@@ -2251,6 +2284,7 @@ static void testAppConfig(const fs::path& tmp) {
         AppConfig c;
         c.outputDir = "out"; c.loraBaseDir = "my loras";
         c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
+        c.controlnetDir = "my controlnets";
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -2267,6 +2301,7 @@ static void testAppConfig(const fs::path& tmp) {
         const AppConfig r = AppConfig::load(path);
         CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
         CHECK(r.upscalerDir == "my upscalers" && r.upscalerId == "anime_x4");
+        CHECK(r.controlnetDir == "my controlnets");
         CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
         CHECK(r.lastModelId == "anything-v5_1a2b3c");
         CHECK(r.modelConfigs.size() == 2);
@@ -2651,6 +2686,44 @@ static void testControlNetInfo(const fs::path& tmp) {
     write(R"({"kind": "controlnet", "type": "sd15",
               "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 0})");
     CHECK(fails("out of range"));
+}
+
+// Installed ControlNets (ControlNetCatalog.hpp).
+static void testControlNetCatalog(const fs::path& tmp) {
+    CHECK(controlnet::displayName("control_v11p_sd15_canny") == "canny");
+    CHECK(controlnet::displayName("control_v11f1p_sd15_depth") == "depth");
+    CHECK(controlnet::displayName("control_v11p_sd15_canny_fp16") == "canny");
+    CHECK(controlnet::displayName("control_sd15_openpose") == "openpose");
+    CHECK(controlnet::displayName("my edges") == "my edges");
+    CHECK(controlnet::displayName("control_v11p_sd15_") == "control_v11p_sd15_");
+
+    const fs::path dir = tmp / "controlnets";
+    CHECK(controlnet::scan(dir).empty());                   // no such directory
+    const auto add = [&](const std::string& name, const std::string& json) {
+        fs::create_directories(dir / name);
+        if (!json.empty()) std::ofstream(dir / name / "controlnet.json") << json;
+    };
+    const std::string sd15 = R"({"kind": "controlnet", "type": "sd15",
+        "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 12})";
+    const std::string sdxl = R"({"kind": "controlnet", "type": "sdxl",
+        "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 9})";
+    add("control_v11p_sd15_depth", sd15);
+    add("control_v11p_sd15_canny", sd15);
+    add("control_sdxl_canny", sdxl);
+    add("empty_folder", "");
+    add("broken", "{ not json");
+    std::ofstream(dir / "a_file.txt") << "x";
+
+    const auto all = controlnet::scan(dir);
+    CHECK(all.size() == 3);
+    if (all.size() == 3) {
+        CHECK(all[0].id == "control_sdxl_canny" && all[0].type == ModelType::SDXL);
+        CHECK(all[1].id == "control_v11p_sd15_canny" && all[1].name == "canny");
+        CHECK(all[1].dir == (dir / "control_v11p_sd15_canny").string());
+        CHECK(all[2].id == "control_v11p_sd15_depth" && all[2].type == ModelType::SD15);
+    }
+    CHECK(controlnet::forModel(all, ModelType::SD15).size() == 2);
+    CHECK(controlnet::forModel(all, ModelType::SDXL).size() == 1);
 }
 
 static void testModelConfig(const fs::path& tmp) {
@@ -3310,6 +3383,7 @@ int main(int argc, char** argv) {
         testOnnxControlInputs();
         testModelConfig(tmp);
         testControlNetInfo(tmp);
+        testControlNetCatalog(tmp);
         testOnnxParser(tmp);
         testLoraMath();
         testLoraMatching();
