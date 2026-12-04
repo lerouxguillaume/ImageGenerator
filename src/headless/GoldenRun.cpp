@@ -1,4 +1,5 @@
 #include "GoldenRun.hpp"
+#include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
 #include "../portraits/sd/Upscaler.hpp"
@@ -87,8 +88,9 @@ int runUpscale(int argc, char** argv) {
     const char* id  = argValue(argc, argv, "--upscaler", "");
     if (!*in || !*out) throw std::invalid_argument("--headless-upscale needs --in and --out");
 
+    // Without --upscaler: the app's default one, as a click on Upscale uses.
     const auto list = upscale::scan(dir);
-    const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+    const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : AppConfig{}.upscalerId);
     if (!chosen) throw std::invalid_argument(std::string("no upscaler (.onnx) in ") + dir);
     if (*id && chosen->id != id) throw std::invalid_argument(std::string("no upscaler with id ") + id);
     int scale = chosen->scale;
@@ -159,12 +161,12 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         p.hires.mode = std::string_view(v) == "latent"   ? UpscaleMode::Latent
                      : std::string_view(v) == "upscaler" ? UpscaleMode::Upscaler
                                                          : UpscaleMode::Pixel;
-    // Upscaler mode: --hires-upscaler ID (default: the first of --upscaler-dir),
+    // Upscaler mode: --hires-upscaler ID (default: the app's default upscaler),
     // --hires-upscaler-cpu to run it on the CPU.
     if (p.hires.mode == UpscaleMode::Upscaler) {
         const char* id = argValue(argc, argv, "--hires-upscaler", "");
         const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
-        const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+        const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : AppConfig{}.upscalerId);
         if (!chosen || (*id && chosen->id != id))
             throw std::invalid_argument("--hires-mode upscaler: no such upscaler");
         p.hires.upscaler      = *chosen;

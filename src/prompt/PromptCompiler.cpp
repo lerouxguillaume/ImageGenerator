@@ -17,7 +17,11 @@ std::string formatToken(const Token& t) {
     // (a fixed "(%s:%.2f)" buffer used to truncate long tokens and drop the ")").
     char num[32];
     std::snprintf(num, sizeof(num), "%.2f", t.weight);
-    return "(" + t.value + ":" + num + ")";
+    // Two decimals at most, written as typed: 1.3 and not 1.30, 2.0 and not 2.00.
+    std::string weight = num;
+    while (weight.size() > 3 && weight.back() == '0' && weight[weight.size() - 2] != '.')
+        weight.pop_back();
+    return "(" + t.value + ":" + weight + ")";
 }
 
 } // namespace

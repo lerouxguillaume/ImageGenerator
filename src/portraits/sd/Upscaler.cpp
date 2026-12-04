@@ -208,8 +208,10 @@ bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
     // card overflows nothing fails: the memory spills into shared memory and
     // the upscale crawls (5 minutes instead of 9 s, seen once with another
     // program also holding 3.3 GB). The next generation loads the SD model again.
+    const bool modelLoaded = !noModelLoaded();
     releaseLoadedModels();
-    Logger::info("SD model released for the upscale (loaded again by the next generation)");
+    if (modelLoaded)
+        Logger::info("SD model released for the upscale (loaded again by the next generation)");
 
     cv::Mat big = upscaleImage(src, upscaler, progress, stopToken);
     if (big.empty()) return false;   // stopped

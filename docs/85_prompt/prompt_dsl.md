@@ -117,7 +117,7 @@ by the compiler.
 
 ```
 weight ≈ 1.0  →  value
-weight ≠ 1.0  →  (value:1.30)
+weight ≠ 1.0  →  (value:1.3)      two decimals at most, trailing zero dropped
 ```
 
 ## Logging
@@ -125,7 +125,7 @@ weight ≠ 1.0  →  (value:1.30)
 Every `compile()` call emits:
 
 ```
-[PromptCompiler] model=SD15 output="girl, cinematic lighting, (85mm:1.30)"
+[PromptCompiler] model=SD15 output="girl, cinematic lighting, (85mm:1.3)"
 ```
 
 ---

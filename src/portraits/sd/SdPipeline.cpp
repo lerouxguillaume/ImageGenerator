@@ -764,7 +764,9 @@ void runPipeline(const std::string& prompt,
             }
             if (!produced) break;  // cancelled or aborted
         }
-        Logger::info("=== Pipeline complete in " + fmtMs(tTotal) + " ===");
+        Logger::info(stopToken.stop_requested()
+                         ? "=== Pipeline cancelled after " + fmtMs(tTotal) + " ==="
+                         : "=== Pipeline complete in " + fmtMs(tTotal) + " ===");
     } catch (const Ort::Exception& e) {
         if (stopToken.stop_requested()) {
             Logger::info("Generation cancelled mid-step (ORT terminated).");

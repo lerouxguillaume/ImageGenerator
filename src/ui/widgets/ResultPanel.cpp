@@ -62,12 +62,33 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     const float h  = rect_.height;
     const float cx = x + w / 2.f;
     const float actionBarX = x + 16.f;
-    const float actionBarY = y + h - 60.f;
     const float actionBarW = w - 32.f;
-    const float actionBarH = 44.f;
     const float actionButtonH = 30.f;
-    const float actionAuxW = 76.f;
-    const float actionGap = 10.f;
+    // The buttons of the action bar sit on one row when the panel is wide
+    // enough. In a narrow panel they get smaller and go onto more rows, and the
+    // bar grows upwards. Upscale and its small scale button stay together.
+    constexpr float actionScaleW = 38.f;
+    constexpr float actionRowGap = 6.f;
+    const float actionInnerW = actionBarW - 16.f;
+    const int   actionButtons = showImproveButton ? 5 : 4;
+    const float actionLastW = 4.f + actionScaleW;   // what the scale button adds to Upscale
+    float actionAuxW = 76.f;
+    float actionGap  = 10.f;
+    int   actionRows = 1;
+    if (resultLoaded
+        && static_cast<float>(actionButtons) * actionAuxW
+               + static_cast<float>(actionButtons - 1) * actionGap + actionLastW > actionInnerW) {
+        actionAuxW = 58.f;
+        actionGap  = 6.f;
+        float used = 0.f;   // same rule as placeAction below
+        for (int i = 0; i < actionButtons; ++i) {
+            const float bw = actionAuxW + (i == actionButtons - 1 ? actionLastW : 0.f);
+            if (used > 0.f && used + bw > actionInnerW) { ++actionRows; used = 0.f; }
+            used += bw + actionGap;
+        }
+    }
+    const float actionBarH = 44.f + static_cast<float>(actionRows - 1) * (actionButtonH + actionRowGap);
+    const float actionBarY = y + h - 16.f - actionBarH;
 
     // Panel background
     drawRect(win, rect_, colors.panel2, colors.border, metrics.borderWidth);
@@ -271,62 +292,72 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     if (resultLoaded) {
         drawRect(win, {actionBarX, actionBarY, actionBarW, actionBarH},
                  colors.panel, colors.border, metrics.borderWidth);
-        float lx = actionBarX + 8.f;
+        const float actionLeft = actionBarX + 8.f;
+        float lx = actionLeft;
+        float ly = actionBarY + 11.f;
+        // Top-left corner of the next button, on a new row when it does not fit.
+        auto placeAction = [&](float bw) {
+            if (lx > actionLeft && lx + bw > actionLeft + actionInnerW) {
+                lx = actionLeft;
+                ly += actionButtonH + actionRowGap;
+            }
+            const sf::Vector2f at{lx, ly};
+            lx += bw + actionGap;
+            return at;
+        };
         if (showImproveButton) {
-            btnImprove_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+            const auto at = placeAction(actionAuxW);
+            btnImprove_ = {at.x, at.y, actionAuxW, actionButtonH};
             drawButton(win, btnImprove_, "Edit", editAvailable ? colors.panel2 : colors.surfaceInset,
                        editAvailable ? colors.goldLt : colors.muted, false, type.body, font);
-            lx += actionAuxW + actionGap;
         } else {
             btnImprove_ = {};
         }
-        btnDelete_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        auto at = placeAction(actionAuxW);
+        btnDelete_ = {at.x, at.y, actionAuxW, actionButtonH};
         drawButton(win, btnDelete_, "Delete", colors.panel2, colors.redLt, false, type.body, font);
-        lx += actionAuxW + actionGap;
         // Info: shows / hides the generation data column. Lit while it is on.
         // No effect on the grid view, which has no preview.
-        btnInfo_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        at = placeAction(actionAuxW);
+        btnInfo_ = {at.x, at.y, actionAuxW, actionButtonH};
         drawButton(win, btnInfo_, "Info", showInfo ? colors.surfaceInset : colors.panel2,
                    showInfo ? colors.goldLt : colors.text, false, type.body, font);
-        lx += actionAuxW + actionGap;
         // Reuse: the shown image's settings go back in the settings panel. Needs
         // the generation data, so it is disabled on a file without any.
         const bool canReuse = !infoRows.empty();
-        btnReuse_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        at = placeAction(actionAuxW);
+        btnReuse_ = {at.x, at.y, actionAuxW, actionButtonH};
         drawButton(win, btnReuse_, "Reuse", canReuse ? colors.panel2 : colors.surfaceInset,
                    canReuse ? colors.goldLt : colors.muted, false, type.body, font);
-        lx += actionAuxW + actionGap;
         // Upscale: the shown image enlarged into a new file, with the scale
         // chosen on the small button next to it. Disabled without an upscaler.
         upscaleScale = std::clamp(upscaleScale, 1, std::max(1, upscaleMaxScale));
-        constexpr float scaleW = 38.f;
-        btnUpscale_ = {lx, y + h - 49.f, actionAuxW, actionButtonH};
+        at = placeAction(actionAuxW + actionLastW);
+        btnUpscale_ = {at.x, at.y, actionAuxW, actionButtonH};
         drawButton(win, btnUpscale_, "Upscale", upscaleAvailable ? colors.panel2 : colors.surfaceInset,
                    upscaleAvailable ? colors.goldLt : colors.muted, false, type.body, font);
-        lx += actionAuxW + 4.f;
-        btnUpscaleScale_ = {lx, y + h - 49.f, scaleW, actionButtonH};
+        btnUpscaleScale_ = {at.x + actionAuxW + 4.f, at.y, actionScaleW, actionButtonH};
         drawButton(win, btnUpscaleScale_, "\xc3\x97" + std::to_string(upscaleScale),
                    upscaleAvailable ? colors.panel2 : colors.surfaceInset,
                    upscaleAvailable ? colors.text : colors.muted, false, type.body, font);
-        lx += scaleW - actionAuxW;   // the notes below start after one more button width
-        if (!reuseNote.empty()) {
-            const float noteX = lx + actionAuxW + actionGap + 4.f;
-            const float noteW = actionBarX + actionBarW - 8.f - noteX;
+        // The notes go right of the last button, in what is left of its row.
+        const float noteX = lx + 4.f;
+        const float noteW = actionLeft + actionInnerW - noteX;
+        const float noteY = ly + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f;
+        if (noteW < 40.f) {
+            // No room for a note next to the buttons.
+        } else if (!reuseNote.empty()) {
             drawText(win, font, fitText(font, reuseNote, noteW, type.helper),
-                     colors.goldLt, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+                     colors.goldLt, noteX, noteY, type.helper);
         } else if (showImproveButton && !editAvailable) {
-            const float noteX = lx + actionAuxW + actionGap + 4.f;
-            const float noteW = actionBarX + actionBarW - 8.f - noteX;
             // Full sentence when there is room, a short label at small window sizes.
             const std::string full = "Edit needs a VAE encoder \xe2\x80\x94 this model has none";
             const std::string note = fitText(font, full, noteW, type.helper) == full ? full : "No VAE encoder";
             drawText(win, font, fitText(font, note, noteW, type.helper),
-                     colors.muted, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+                     colors.muted, noteX, noteY, type.helper);
         } else if (!upscaleAvailable) {
-            const float noteX = lx + actionAuxW + actionGap + 4.f;
-            const float noteW = actionBarX + actionBarW - 8.f - noteX;
             drawText(win, font, fitText(font, "No upscaler installed", noteW, type.helper),
-                     colors.muted, noteX, y + h - 49.f + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f, type.helper);
+                     colors.muted, noteX, noteY, type.helper);
         }
     } else {
         btnImprove_ = {};
@@ -366,14 +397,22 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
 
     // The one-line rows always get their place; the prompts share what is left,
     // six lines each at most.
+    // A one-line row whose value is too long (hires with an upscaler, an edit's
+    // source file) goes onto a second line under the value, not under the label.
     std::size_t blocks = 0, singles = 0;
-    for (const auto& row : infoRows) (row.block ? blocks : singles)++;
+    std::vector<std::vector<std::string>> valueLines(infoRows.size());
+    for (std::size_t i = 0; i < infoRows.size(); ++i) {
+        if (infoRows[i].block) { ++blocks; continue; }
+        valueLines[i] = wrapLines(font, infoRows[i].value, textW - labelW, type.compact, 2);
+        singles += std::max<std::size_t>(1, valueLines[i].size());
+    }
     const float forBlocks = area.height - 2.f * pad - static_cast<float>(singles) * lineH
                           - static_cast<float>(blocks) * (labelH + 6.f);
     const std::size_t blockLines = blocks == 0 ? 0
         : static_cast<std::size_t>(std::clamp(forBlocks / (lineH * static_cast<float>(blocks)), 1.f, 6.f));
 
-    for (const auto& row : infoRows) {
+    for (std::size_t i = 0; i < infoRows.size(); ++i) {
+        const auto& row = infoRows[i];
         if (row.block) {
             if (ty + labelH + lineH > bottom) break;
             drawText(win, font, row.label, colors.muted, textX, ty, type.helper);
@@ -387,9 +426,12 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
         } else {
             if (ty + lineH > bottom) break;
             drawText(win, font, row.label, colors.muted, textX, ty + 1.f, type.helper);
-            drawText(win, font, fitText(font, row.value, textW - labelW, type.compact),
-                     colors.text, textX + labelW, ty, type.compact);
-            ty += lineH;
+            if (valueLines[i].empty()) ty += lineH;   // no value: the label alone
+            for (const auto& line : valueLines[i]) {
+                if (ty + lineH > bottom) break;
+                drawText(win, font, line, colors.text, textX + labelW, ty, type.compact);
+                ty += lineH;
+            }
         }
     }
 }

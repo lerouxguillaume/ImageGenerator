@@ -137,7 +137,7 @@ static void testPrompt() {
     // Round trip.
     CHECK(PromptCompiler::compile(PromptParser::parse("a knight, castle"), ModelType::SDXL)
           == "a knight, castle");
-    CHECK(PromptCompiler::compileNegative(p) == "blurry, (ugly:1.50)");
+    CHECK(PromptCompiler::compileNegative(p) == "blurry, (ugly:1.5)");
 
     // Empty / separators only.
     auto e = PromptParser::parse("", "");
@@ -184,7 +184,7 @@ static void testPrompt() {
     Prompt big;
     big.subject = Token{std::string(900, 'x'), 1.5f};
     const std::string compiled = PromptCompiler::compile(big, ModelType::SD15);
-    CHECK(compiled.size() == 900 + std::string("(:1.50)").size());
+    CHECK(compiled.size() == 900 + std::string("(:1.5)").size());
     CHECK(compiled.back() == ')');
 
     // Merge: dedup is case/space-insensitive, patch weight wins, subject not duplicated.
@@ -792,10 +792,10 @@ static void testEnhancementApply() {
         // A weighted token keeps its weight, dropped or not by the rewrite.
         field = a1 + ", (red cape:1.3)";
         const auto t6 = llm::applyEnhancement(field, field, neg, LLMResponse{a2, "", true, {}}, a1);
-        CHECK(t6 && t6->positive.ends_with("high quality, (red cape:1.30)"));
+        CHECK(t6 && t6->positive.ends_with("high quality, (red cape:1.3)"));
         const auto t7 = llm::applyEnhancement(field, field, neg,
                                               LLMResponse{a2 + ", red cape", "", true, {}}, a1);
-        CHECK(t7 && t7->positive.ends_with("high quality., (red cape:1.30)"));
+        CHECK(t7 && t7->positive.ends_with("high quality., (red cape:1.3)"));
         // A new prompt typed over the old answer is replaced as a whole.
         const auto t8 = llm::applyEnhancement("a dragon, red scales", "a dragon, red scales", neg,
                                               LLMResponse{"A dragon with crimson scales.", "", true, {}}, a1);
@@ -1153,7 +1153,7 @@ static void testImageMetadata(const fs::path& tmp) {
         };
         // The prompt as typed (no "masterpiece" booster), the model's saved name.
         CHECK(text(gallery::summarize(r, true)) ==
-              "PROMPT*=a knight, (château:1.30), night\n"   // the compiler writes two decimals
+              "PROMPT*=a knight, (château:1.3), night\n"
               "NEGATIVE*=blurry\n"
               "MODEL=DreamShaper 8, pruned\n"
               "SEED=4611686018427387903\n"
@@ -1218,7 +1218,7 @@ static void testImageMetadata(const fs::path& tmp) {
 
         // Everything is there: the image's model, its LoRA, no note.
         auto plan = gallery::planReuse(r, models, 0, loraFiles);
-        CHECK(plan.positive == "a knight, (château:1.30), night");   // as typed: no booster
+        CHECK(plan.positive == "a knight, (château:1.3), night");   // as typed: no booster
         CHECK(plan.negative == "blurry");
         CHECK(plan.modelIndex == 1);
         CHECK(plan.loras.size() == 1 && plan.loras[0].index == 1);

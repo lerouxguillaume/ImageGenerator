@@ -116,7 +116,8 @@ Headless run, to check an upscaler without the window:
     [--upscaler-dir DIR] [--upscaler ID] [--scale N]
 ```
 
-`--upscaler-dir` defaults to `upscalers`, `--upscaler` to the first file of it. It runs
+`--upscaler-dir` defaults to `upscalers`, `--upscaler` to the app's default
+(`realesrgan_x4plus`, or the first file of the folder when that one is missing). It runs
 `sd::upscaleFile`, so the output carries the source's generation data.
 
 `--headless-generate ... --then-upscale ID` upscales the image just generated, in the same
@@ -171,7 +172,8 @@ re-encode, second denoising pass. Pixel and Latent are unchanged.
   `upscaler <name>` in the HIRES row; Reuse selects the mode again. Whether the CPU was
   used is not recorded (the image is the same within rounding).
 - **Headless.** `--hires-mode upscaler [--hires-upscaler ID] [--upscaler-dir DIR]
-  [--hires-upscaler-cpu]`. No question is asked there.
+  [--hires-upscaler-cpu]`. No question is asked there. `--hires-upscaler` has the same default
+  as `--upscaler`.
 
 Measured on the Linux CUDA build, SD 1.5, 512 px base, hires x2, x4plus (2026-12-04):
 

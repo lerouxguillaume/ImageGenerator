@@ -2,6 +2,7 @@
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/System/String.hpp>
 #include <sstream>
+#include <cmath>
 
 #include "Helpers.hpp"
 #include "Theme.h"
@@ -49,7 +50,9 @@ void drawText(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     t.setCharacterSize(size);
     t.setFillColor(color);
     t.setStyle(bold ? sf::Text::Bold : sf::Text::Regular);
-    t.setPosition(x, y);
+    // Whole pixels: between two pixels a one-pixel-high glyph (the underscore)
+    // can fall out of the drawing.
+    t.setPosition(std::round(x), std::round(y));
     rt.draw(t);
 }
 
@@ -83,7 +86,7 @@ void drawTextC(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     t.setFont(font); t.setString(toSfString(str)); t.setCharacterSize(size);
     t.setFillColor(color);
     t.setStyle(bold ? sf::Text::Bold : sf::Text::Regular);
-    t.setPosition(cx - t.getLocalBounds().width / 2.f, y);
+    t.setPosition(std::round(cx - t.getLocalBounds().width / 2.f), std::round(y));
     rt.draw(t);
 }
 
@@ -92,7 +95,7 @@ void drawTextR(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     sf::Text t;
     t.setFont(font); t.setString(toSfString(str)); t.setCharacterSize(size);
     t.setFillColor(color);
-    t.setPosition(rx - t.getLocalBounds().width, y);
+    t.setPosition(std::round(rx - t.getLocalBounds().width), std::round(y));
     rt.draw(t);
 }
 
