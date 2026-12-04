@@ -96,6 +96,38 @@ void MenuBar::render(sf::RenderWindow& win, sf::Font& font) {
     // Settings button
     drawButton(win, btnSettings_, "Settings", colors.panel2, colors.text, false, 12, font);
 
+    // ── GPU memory meter: text, then a thin bar, left of the buttons ──────────
+    // Dropped piece by piece when the window is too narrow to show it without
+    // reaching the title: first the bar, then the whole meter.
+    {
+        const gpu::Level level = gpu::levelOf(gpuMemory);
+        const sf::Color accent = level == gpu::Level::Full  ? colors.redLt
+                               : level == gpu::Level::Tight ? colors.injury   // the theme's orange
+                               : level == gpu::Level::Normal ? colors.green
+                                                             : colors.muted;
+        constexpr unsigned size = 11;
+        constexpr float barW = 64.f, barH = 6.f, gap = 8.f;
+        const std::string label = gpu::meterText(gpuMemory);
+        sf::Text measure(sf::String::fromUtf8(label.begin(), label.end()), font, size);
+        const float textW = measure.getLocalBounds().width;
+        sf::Text titleMeasure(sf::String::fromUtf8(title.begin(), title.end()), font, 16);
+        titleMeasure.setStyle(sf::Text::Bold);
+        const float titleRight = cx + titleMeasure.getLocalBounds().width / 2.f + 16.f;
+        const float right = (showPresetControls ? btnQuickSave_.left : btnSettings_.left) - 14.f;
+        const bool  withBar = level != gpu::Level::Unknown && right - barW - gap - textW >= titleRight;
+        const float textRight = withBar ? right - barW - gap : right;
+        if (textRight - textW >= titleRight) {
+            drawTextR(win, font, label, level == gpu::Level::Unknown ? colors.muted : colors.text,
+                      textRight, y + (h - static_cast<float>(size)) / 2.f - 2.f, size);
+            if (withBar) {
+                const sf::FloatRect bar{right - barW, y + (h - barH) / 2.f, barW, barH};
+                drawRect(win, bar, colors.surfaceInset, colors.border, 1.f);
+                const float fill = barW * gpu::usedFraction(gpuMemory);
+                if (fill >= 1.f) drawRect(win, {bar.left, bar.top, fill, barH}, accent);
+            }
+        }
+    }
+
     // ── Preset dropdown (overlay) ─────────────────────────────────────────────
     if (showPresetControls && showPresetDropdown) {
         constexpr float itemH   = 24.f;

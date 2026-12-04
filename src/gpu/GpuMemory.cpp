@@ -1,0 +1,47 @@
+#include "GpuMemory.hpp"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace gpu {
+
+namespace {
+
+// MiB → "12.0" (the unit shown is GB, as the driver's own tools do).
+std::string gb(std::int64_t mb) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(std::max<std::int64_t>(mb, 0)) / 1024.0);
+    return buf;
+}
+
+} // namespace
+
+float usedFraction(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return 0.0f;
+    return std::clamp(static_cast<float>(m.usedMb) / static_cast<float>(m.totalMb), 0.0f, 1.0f);
+}
+
+Level levelOf(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return Level::Unknown;
+    const float f = usedFraction(m);
+    return f >= kFullFrom ? Level::Full : f >= kTightFrom ? Level::Tight : Level::Normal;
+}
+
+std::string meterText(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return "GPU memory: not detected";
+    return "GPU  " + gb(m.usedMb) + " / " + gb(m.totalMb) + " GB";
+}
+
+std::string describe(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return "not detected";
+    return (m.name.empty() ? std::string("GPU") : m.name) + ", " + gb(m.usedMb) + " of "
+         + gb(m.totalMb) + " GB used (" + gb(m.freeMb()) + " GB free)";
+}
+
+Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb) {
+    if (!m.detected || m.totalMb <= 0) return Fit::Unknown;
+    return m.freeMb() >= std::max<std::int64_t>(neededMb, 0) + std::max<std::int64_t>(marginMb, 0)
+               ? Fit::Yes : Fit::No;
+}
+
+} // namespace gpu

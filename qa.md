@@ -72,6 +72,34 @@ batch of 2, accented prompt).
 3. One SDXL image, Info then Reuse.
    Expected: as for SD 1.5.
 
+## GPU memory meter (2026-12-04)
+
+docs/00_overview/gpu_memory.md. Checked so far, on the Linux box only: the reading
+against `nvidia-smi` (`./image_generator --headless-gpu-info`, CPU and CUDA builds). The
+meter and the settings line have not been seen.
+
+1. Open the generator screen and look at the top bar.
+   Expected: left of the Save and Settings buttons, `GPU  x.x / 12.0 GB` and a small bar,
+   green. The figures are close to those of `nvidia-smi` or the Task Manager.
+2. Generate an image and watch the meter.
+   Expected: it climbs while the model loads, about once per second, and the window
+   stays fluid. With SDXL the bar turns orange, then red above 90 %.
+3. Click Upscale on the image, then look again.
+   Expected: the meter drops when the SD model is released, climbs by about 2 GB during
+   the tiles, drops again at the end.
+4. Make the window narrow.
+   Expected: the bar disappears first, then the text; nothing is drawn over the title
+   or the buttons.
+5. Open Settings.
+   Expected: bottom left, `GPU: NVIDIA GeForce RTX 4070 SUPER, x.x of 12.0 GB used (x.x
+   GB free)`, clear of the Cancel button.
+6. Read `Image_generator.log` after a generation and an upscale.
+   Expected: a `GPU memory: ...` line near the start, and one `GPU memory at the start
+   of the generation / of the upscale` line per run.
+7. Windows: 1, 2 and `image_generator.exe --headless-gpu-info` from a terminal.
+   Expected: as on Linux. If the meter says "GPU memory: not detected", the log line
+   `GPU memory: not detected: ...` gives the reason.
+
 ## Upscale button (2026-12-04)
 
 docs/10_pipeline/upscaler.md. Checked so far, headless on the Linux CUDA build only: the

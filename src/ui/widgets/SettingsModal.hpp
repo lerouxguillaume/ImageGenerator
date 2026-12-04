@@ -38,6 +38,9 @@ public:
 
     // llmLoading is displayed inside the modal when true
     bool llmLoading = false;
+    // The graphics card and its memory, as detected when the window was opened
+    // (gpu::describe). Shown bottom left, read-only.
+    std::string gpuLine;
 
     // ── Interface ─────────────────────────────────────────────────────────────
     void render(sf::RenderWindow& win, sf::Font& font);

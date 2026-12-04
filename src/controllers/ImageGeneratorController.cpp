@@ -259,6 +259,7 @@ void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
     m.cancelRequested             = false;
     m.browseTarget                = SettingsModal::BrowseTarget::None;
     m.llmLoading                  = view.llmBar.llmLoading;
+    m.gpuLine                     = gpu::describe(gpuMemory_.latest());
     view.showSettings             = true;
 }
 
@@ -347,6 +348,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
                                                sp.generationParams.numImages);
 
     parkLlm();   // leave the LLM's VRAM to the image model
+    Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
 
     reselectOnFailure_.clear();
     rp.generating = true;
@@ -478,6 +480,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     reselectOnFailure_ = source;
 
     parkLlm();   // leave the LLM's VRAM to the upscaler
+    Logger::info("GPU memory at the start of the upscale: " + gpu::describe(gpuMemory_.latest()));
 
     rp.generating = true;
     rp.generationDone.store(false);
@@ -1176,6 +1179,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         refreshGallery(view, succeeded ? rp.lastImagePath : reselectOnFailure_);
         reselectOnFailure_.clear();
     }
+
+    view.menuBar.gpuMemory = gpuMemory_.latest();
 
     // Reflect the pipeline state on the Generate button: busy while the thread is
     // alive; "cancelling" once the user cancelled but the thread is still winding down.

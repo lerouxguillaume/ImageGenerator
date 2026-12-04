@@ -72,6 +72,17 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     settingsBtnSave   = {fieldX + fieldW - btnW,              btnY, btnW, btnH};
     drawButton(win, settingsBtnCancel, "Cancel", colors.panel, colors.muted,  false, 12, font);
     drawButton(win, settingsBtnSave,   "Save",   colors.blue,  colors.goldLt, false, 12, font);
+
+    // The graphics card, left of the buttons.
+    if (!gpuLine.empty()) {
+        const float lineW = settingsBtnCancel.left - 12.f - (boxX + padX);
+        const auto lines = wrapLines(font, "GPU: " + gpuLine, lineW, 10, 2);
+        float ly = btnY + (lines.size() > 1 ? 0.f : 8.f);
+        for (const auto& line : lines) {
+            drawText(win, font, line, colors.muted, boxX + padX, ly, 10);
+            ly += 14.f;
+        }
+    }
 }
 
 bool SettingsModal::handleEvent(const sf::Event& e) {

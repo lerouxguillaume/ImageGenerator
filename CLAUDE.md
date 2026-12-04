@@ -61,7 +61,8 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 
 ## Overview & architecture
 → docs/00_overview/system_overview.md  
-→ docs/00_overview/architecture_summary.md
+→ docs/00_overview/architecture_summary.md  
+→ docs/00_overview/gpu_memory.md (GPU memory detection: the reading, the meter in the top bar, the `fits` check; nothing decides on it yet)
 
 ## Build system
 → docs/00_overview/build_system.md

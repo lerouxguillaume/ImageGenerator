@@ -1,0 +1,47 @@
+#pragma once
+#include <cstdint>
+#include <string>
+
+// What the app knows about the memory of the graphics card, and the rules built
+// on it: the text and level of the meter in the top bar, and whether something
+// that needs N MiB can be expected to fit. Headless (no SFML, no driver call),
+// covered by domain_tests. The reading itself is GpuMemoryMonitor.
+// docs/00_overview/gpu_memory.md
+namespace gpu {
+
+// One reading. Sizes in MiB. The figures are those of the whole card, all
+// programs together: the driver does not say what each program holds.
+struct GpuMemory {
+    bool         detected = false;   // false: no NVIDIA card, or its library could not be read
+    std::string  name;               // "NVIDIA GeForce RTX 4070 SUPER"
+    std::int64_t totalMb = 0;
+    std::int64_t usedMb  = 0;
+
+    std::int64_t freeMb() const { return totalMb > usedMb ? totalMb - usedMb : 0; }
+};
+
+// Share of the card in use, 0 to 1. 0 when nothing is detected.
+float usedFraction(const GpuMemory& m);
+
+// How full the card is: the colour of the meter.
+enum class Level { Unknown, Normal, Tight, Full };
+inline constexpr float kTightFrom = 0.75f;
+inline constexpr float kFullFrom  = 0.90f;
+Level levelOf(const GpuMemory& m);
+
+// "GPU  3.2 / 12.0 GB", or "GPU memory: not detected".
+std::string meterText(const GpuMemory& m);
+
+// For the log and the settings window:
+// "NVIDIA GeForce RTX 4070 SUPER, 3.2 of 12.0 GB used (8.8 GB free)", or
+// "not detected".
+std::string describe(const GpuMemory& m);
+
+// Can something that needs `neededMb` more be expected to fit now? `marginMb`
+// is kept free on top (the driver and the desktop move by a few hundred MiB).
+// Unknown when nothing is detected: the caller then has nothing to go by.
+enum class Fit { Yes, No, Unknown };
+inline constexpr std::int64_t kDefaultMarginMb = 512;
+Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb = kDefaultMarginMb);
+
+} // namespace gpu

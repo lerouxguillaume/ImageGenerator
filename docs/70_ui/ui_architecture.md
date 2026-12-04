@@ -96,6 +96,7 @@ Action flags: `backRequested`, `settingsRequested`, `saveConfirmed`, `selectedPr
 `showPresetControls` is always enabled on this screen.  
 Save modal and overlay dim use `win.getSize()` for centering.
 The menu bar now renders as a themed header surface rather than a flat strip.
+GPU memory meter (`gpuMemory`, set each frame by the controller): `GPU  3.2 / 12.0 GB` and a thin bar, left of the Save / Settings buttons; green, orange from 75 % used, red from 90 %; dropped when the window is too narrow to keep clear of the title. Read-only. Details: docs/00_overview/gpu_memory.md.
 
 ## `SettingsPanel`
 

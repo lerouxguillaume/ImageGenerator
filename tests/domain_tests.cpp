@@ -7,6 +7,7 @@
 #include "gallery/OutputGallery.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "gpu/GpuMemory.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
@@ -1932,6 +1933,48 @@ static void testAppConfig(const fs::path& tmp) {
     fs::remove(corrupt);
 }
 
+// ── GPU memory: meter text, level, "does it fit" ─────────────────────────────
+static void testGpuMemory() {
+    using namespace gpu;
+    const GpuMemory none;
+    CHECK(!none.detected && none.freeMb() == 0);
+    CHECK(usedFraction(none) == 0.0f && levelOf(none) == Level::Unknown);
+    CHECK(meterText(none) == "GPU memory: not detected" && describe(none) == "not detected");
+    CHECK(fits(none, 100) == Fit::Unknown);
+
+    // The card of the dev box, as read on 2026-12-04.
+    GpuMemory m{true, "NVIDIA GeForce RTX 4070 SUPER", 12282, 1105};
+    CHECK(m.freeMb() == 11177);
+    CHECK(meterText(m) == "GPU  1.1 / 12.0 GB");
+    CHECK(describe(m) == "NVIDIA GeForce RTX 4070 SUPER, 1.1 of 12.0 GB used (10.9 GB free)");
+    CHECK(levelOf(m) == Level::Normal);
+
+    // Levels at 75 % and 90 %.
+    m.usedMb = 9211; CHECK(levelOf(m) == Level::Normal);    // 74.99 %
+    m.usedMb = 9212; CHECK(levelOf(m) == Level::Tight);
+    m.usedMb = 11053; CHECK(levelOf(m) == Level::Tight);    // 89.99 %
+    m.usedMb = 11054; CHECK(levelOf(m) == Level::Full);
+    m.usedMb = 12282; CHECK(levelOf(m) == Level::Full && usedFraction(m) == 1.0f && m.freeMb() == 0);
+    // A reading above the total (seen when memory spills into shared memory) is clamped.
+    m.usedMb = 13000; CHECK(usedFraction(m) == 1.0f && m.freeMb() == 0 && fits(m, 1) == Fit::No);
+
+    // Fit: the need plus the margin kept free (512 MiB unless said otherwise).
+    m.usedMb = 12282 - 3000;                                // 3000 free
+    CHECK(fits(m, 2300) == Fit::Yes);                       // 2300 + 512 <= 3000
+    CHECK(fits(m, 2488) == Fit::Yes && fits(m, 2489) == Fit::No);
+    CHECK(fits(m, 3000, 0) == Fit::Yes && fits(m, 3001, 0) == Fit::No);
+    CHECK(fits(m, -5) == Fit::Yes);                         // a negative need counts as none
+    // The upscale after an SDXL generation: 11.9 GB used, x4plus needs 2.3 GB.
+    m.usedMb = 11947; CHECK(fits(m, 2300) == Fit::No);
+
+    // A detected card with no total is treated as not detected.
+    const GpuMemory odd{true, "x", 0, 0};
+    CHECK(levelOf(odd) == Level::Unknown && fits(odd, 1) == Fit::Unknown
+          && meterText(odd) == "GPU memory: not detected");
+    // No name: the description still reads.
+    CHECK(describe(GpuMemory{true, "", 2048, 1024}) == "GPU, 1.0 of 2.0 GB used (1.0 GB free)");
+}
+
 // ── Upscaler: description files and tiling ───────────────────────────────────
 static void testUpscalePlan(const fs::path& tmp) {
     using namespace upscale;
@@ -2639,6 +2682,7 @@ int main(int argc, char** argv) {
         testTextEditBuffer();
         testAppConfig(tmp);
         testUpscalePlan(tmp);
+        testGpuMemory();
         testPresets(tmp);
         testModelConfig(tmp);
         testOnnxParser(tmp);

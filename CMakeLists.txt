@@ -143,6 +143,7 @@ target_include_directories(image_generator PRIVATE
 )
 
 target_link_libraries(image_generator
+    ${CMAKE_DL_LIBS}
     sfml-graphics
     sfml-window
     sfml-system
@@ -264,6 +265,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/gallery/ImageMetadata.cpp
         src/gallery/RecordSummary.cpp
         src/upscale/UpscalePlan.cpp
+        src/gpu/GpuMemory.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE

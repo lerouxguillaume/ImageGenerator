@@ -1,4 +1,5 @@
 #include "GoldenRun.hpp"
+#include "../gpu/GpuMemoryMonitor.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
 #include "../portraits/sd/Upscaler.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -111,6 +112,15 @@ int runUpscale(int argc, char** argv) {
 std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (hasFlag(argc, argv, "--headless-upscale"))
         return runUpscale(argc, argv);
+    // --headless-gpu-info: what the app detects of the graphics card's memory.
+    if (hasFlag(argc, argv, "--headless-gpu-info")) {
+        const gpu::GpuMemory m = gpu::readGpuMemory();
+        std::cout << "GPU memory: " << gpu::describe(m) << "\n";
+        if (m.detected)
+            std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
+                      << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
+        return m.detected ? 0 : 1;
+    }
     if (!hasFlag(argc, argv, "--headless-generate"))
         return std::nullopt;
 

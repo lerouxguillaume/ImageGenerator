@@ -1,0 +1,70 @@
+# GPU memory detection
+
+The app reads how much memory the graphics card has and how much is in use, shows it,
+and offers a "does this fit" check. Status, 2026-12-04: the reading, the meter and the
+log lines exist. **Nothing decides on it yet** (no prompt, no limit derived from it); the
+planned uses are in `roadmap.md`.
+
+## The reading: `src/gpu/GpuMemoryMonitor.{hpp,cpp}`
+
+- Source: NVIDIA's management library, the one `nvidia-smi` uses: `libnvidia-ml.so.1`
+  on Linux (also looked for in `/usr/lib/wsl/lib/`, where WSL2 puts it), `nvml.dll` on
+  Windows (`System32`, or the old `NVSMI` folder). It is loaded at run time, with the
+  few entry points declared in our own code: no NVIDIA header, no build dependency, the
+  same code in the CPU, CUDA and DirectML builds.
+- `gpu::readGpuMemory()`: one reading, now. Never throws. No NVIDIA card, no library, or
+  a failed call give `detected == false`; the reason is logged once
+  (`GPU memory: not detected: ...`).
+- `gpu::GpuMemoryMonitor`: a thread that reads once per second and keeps the last
+  reading (`latest()`), so the thread that draws never waits on the driver. Owned by
+  `ImageGeneratorController`.
+- The figures are those of the **whole card, all programs together**. Under Windows and
+  WSL the driver does not say what each program holds, so the app cannot tell its own
+  share from another program's.
+- `usedMb` is the library's "used", which counts the memory the driver reserves for
+  itself (about 280 MiB on the dev box): it is that much higher than the "used" printed
+  by `nvidia-smi`, while total and free are the same.
+- The first card is read (index 0). On a machine with several cards this may not be the
+  one the models run on: not handled.
+- Not covered: cards that are not NVIDIA (DirectML on AMD / Intel). Windows has its own
+  query for those; not written.
+
+Checked on the Linux box (WSL2, RTX 4070 SUPER), CPU and CUDA builds, against
+`nvidia-smi`: same name, total and free. Not run on Windows.
+
+## The rules: `src/gpu/GpuMemory.{hpp,cpp}`
+
+Headless, covered by `domain_tests`.
+
+- `GpuMemory`: `detected`, `name`, `totalMb`, `usedMb`, `freeMb()`.
+- `meterText()`: `GPU  3.2 / 12.0 GB` (MiB divided by 1024, one decimal), or
+  `GPU memory: not detected`.
+- `levelOf()`: `Normal` under 75 % used, `Tight` from 75 %, `Full` from 90 %, `Unknown`
+  when nothing is detected.
+- `describe()`: `NVIDIA GeForce RTX 4070 SUPER, 3.2 of 12.0 GB used (8.8 GB free)`, for
+  the log and the settings window.
+- `fits(memory, neededMb, marginMb = 512)`: `Yes` when the free memory covers the need
+  plus the margin, `No` otherwise, `Unknown` when nothing is detected. No caller yet.
+
+## Where it shows
+
+- **Top bar** (`MenuBar::gpuMemory`, set each frame by the controller): the meter text
+  and a 64 px bar, left of the Save / Settings buttons. Bar colour: green, the theme's
+  orange from 75 %, red from 90 %. When the window is too narrow to keep clear of the
+  title, the bar goes first, then the whole meter. Not detected: the text alone, muted.
+- **Settings window**: one line bottom left, `GPU: <describe()>`, as read when the
+  window was opened.
+- **Log**: `GPU memory: ...` when the generator screen is created, and
+  `GPU memory at the start of the generation: ...` / `... of the upscale: ...`.
+- **Headless**: `./image_generator --headless-gpu-info` prints the description and the
+  raw figures; exit code 1 when nothing is detected.
+
+## What the figures mean in practice (12 GB card, 2026-12-04)
+
+- An SDXL generation alone peaks at 11.9 of 12.3 GB.
+- When the card overflows on Windows / WSL nothing fails: the memory spills into shared
+  memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
+  sign to look for.
+- The free memory at the click on Generate is not the free memory during the run: the
+  SD model is loaded, or grows, afterwards. A check made before a run has to subtract an
+  estimate for what the run itself will take.

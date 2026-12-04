@@ -9,6 +9,7 @@
 #include "../config/AppConfig.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/WorkQueue.hpp"
+#include "../gpu/GpuMemoryMonitor.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
 #include "../presets/PresetManager.hpp"
@@ -61,6 +62,10 @@ private:
     AppConfig&                       config;
     PresetManager                    presetManager;
     GenerationService                generationService_;
+    // Memory of the graphics card, read once per second on its own thread: the
+    // meter of the top bar, the line of the settings window, the log lines at
+    // the start of a generation or an upscale.
+    gpu::GpuMemoryMonitor            gpuMemory_;
     std::shared_ptr<IPromptEnhancer> enhancer;
     bool                             modelsDirty     = true;
     bool                             lorasDirty      = true;

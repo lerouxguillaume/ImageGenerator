@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
+#include "../../gpu/GpuMemory.hpp"
 #include "../../presets/Preset.hpp"
 #include "SingleLineTextField.hpp"
 
@@ -11,6 +12,11 @@ class MenuBar {
 public:
     bool        showPresetControls = true;
     std::string titleOverride;
+
+    // ── GPU memory meter ──────────────────────────────────────────────────────
+    // The last reading, set by the controller each frame; drawn left of the
+    // buttons on the right. Read-only (docs/00_overview/gpu_memory.md).
+    gpu::GpuMemory gpuMemory;
 
     // ── Preset dropdown state ─────────────────────────────────────────────────
     bool showPresetDropdown = false;

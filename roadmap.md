@@ -190,6 +190,28 @@ Smaller points to settle in the same rework:
   ignored as intended.)
 - The prompt dump of Enhance goes to the log as lines without a timestamp.
 
+## GPU memory: deciding on what is detected
+
+The app reads the memory of the graphics card (NVIDIA only) and shows it: a meter in the
+top bar, a line in the settings window, log lines (docs/00_overview/gpu_memory.md, done
+2026-12-04, not yet seen in the window or on Windows: `qa.md`). Nothing decides on it
+yet. What it is for, in the order wanted so far:
+
+1. The hires mode "Upscaler" (see the upscaler section; Guillaume chose x4plus on the
+   GPU with the SD model loaded, for quality). At the click on Generate, when the
+   upscaler is not expected to fit, ask: run it on the CPU (with the time it adds), use
+   Pixel instead, or cancel. Needs a memory figure per upscaler in its description file
+   (measured: 2.3 GB for x4plus and the anime model, 0.3 GB for the general one) and an
+   estimate of what the SD model takes (SDXL: about 11.5 GB here).
+2. The Upscale button: keep the SD model loaded when there is room, instead of always
+   releasing it.
+3. The SDXL hires scale: a limit or a warning from the memory detected, in place of the
+   fixed clamp (section below).
+
+Known limits: the figures are those of the whole card, not of the app; a check made
+before a run is right in the clear cases and approximate near the edge, because the SD
+model is loaded or grows afterwards. Cards that are not NVIDIA are not read.
+
 ## SDXL hires without the 12 GB ceiling (tiled VAE, VRAM-aware limits)
 
 SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
