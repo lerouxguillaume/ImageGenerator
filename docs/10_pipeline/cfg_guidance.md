@@ -30,9 +30,9 @@ eps = u_eps + guidance_scale * (c_eps - u_eps)
 
 Set in `SdPipeline.cpp`:
 ```cpp
-ctx.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
-                           ? params.negativeGuidanceScale
-                           : params.guidanceScale;
+cond.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
+                            ? params.negativeGuidanceScale
+                            : params.guidanceScale;
 ```
 
 `Conditioning.neg_guidance_scale` (`src/sd/SdTypes.hpp`) defaults to `8.0f` (only used when explicitly set via params).
@@ -58,5 +58,5 @@ Implemented in `SdUNet.cpp:159-175`.
 
 # Rules
 
-- Do NOT set `ctx.neg_guidance_scale` directly — it is set by `SdPipeline.cpp` from `GenerationParams`
+- Do NOT set `Conditioning.neg_guidance_scale` anywhere else — it is set by `SdPipeline.cpp` from `GenerationParams`
 - `cfg_rescale = 0.0f` disables rescale entirely — skip the stddev computation

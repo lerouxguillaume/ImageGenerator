@@ -1,0 +1,34 @@
+#pragma once
+// What the passes of one run share besides the model: where progress goes,
+// how the run is cancelled, and the noise schedule of a pass.
+#include "../enum/enums.hpp"
+#include <atomic>
+#include <stop_token>
+#include <vector>
+
+namespace sd {
+
+// Progress out, cancel in. Every pointer may be null (headless runs pass few).
+struct RunHooks {
+    std::atomic<int>*             progressStep = nullptr;  // +1 after each denoising step
+    std::atomic<int>*             currentImage = nullptr;  // 1-based index of the image being made
+    std::atomic<GenerationStage>* stage        = nullptr;  // phase shown by the window
+    std::stop_token               stopToken;
+
+    void setStage(GenerationStage s) const { if (stage) stage->store(s); }
+    void stepDone() const { if (progressStep) progressStep->fetch_add(1); }
+    void startImage(int oneBased) const {
+        if (currentImage) currentImage->store(oneBased);
+        if (progressStep) progressStep->store(0);
+    }
+    bool cancelled() const { return stopToken.stop_requested(); }
+};
+
+// The noise levels of one denoising pass (DPM++ 2M Karras, SdScheduler.hpp).
+struct DenoiseSchedule {
+    std::vector<float> sigmas;        // steps + 1 values, the last one is 0
+    int                steps     = 0;
+    int                startStep = 0; // img2img / hires: the pass starts partway down
+};
+
+} // namespace sd

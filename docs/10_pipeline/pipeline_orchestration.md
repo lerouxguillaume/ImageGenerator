@@ -3,6 +3,16 @@
 Main entry:
 - `sd::runPipeline()`
 
+# Files
+
+| File (`src/sd/`) | What it holds |
+|---|---|
+| `SdPipeline.cpp` | `runPipeline()`: the order of a run. Each step it names is a function of the same file: `readSourceImages`, `applyRequestedSize`, `encodePrompts`, `prepareInpainting`, `buildRecord`, `generateOneImage`, `saveImage`, `describeOrtFailure`, `throwForSkipped` |
+| `SdDenoise.{hpp,cpp}` | `denoiseLatent()`: one denoising pass (base pass, img2img, hires pass 2) |
+| `SdHires.{hpp,cpp}` | `planHires()` (once per run: whether hires runs, its size and schedule) and `runHiresPass()` (once per image) |
+| `SdRun.hpp` | `RunHooks` (progress counters, stage, cancel token: one value handed to every pass) and `DenoiseSchedule` (sigmas, steps, start step) |
+| `SdUNet.{hpp,cpp}` | One UNet step with guidance |
+
 ---
 
 # Execution stages

@@ -66,8 +66,8 @@ hash, so a tool that identifies models by hash shows the settings but not the mo
 
 - The caller sets `GenerationParams::source` (`gallery::GenerationSource`: typed prompt,
   model id, model name). `ImageGeneratorController::launchGeneration` does.
-- `runPipeline()` builds one record per image in its loop and `generateOneImage()` inserts
-  the chunks into the buffer `cv::imencode` returned, before the file is written.
+- `runPipeline()` builds one record per image in its loop (`buildRecord()`) and
+  `saveImage()` inserts the chunks into the buffer `cv::imencode` returned, before the file is written.
 - **No `source`, no chunk.** The headless run sets one (the prompt given, the model's
   folder name as id and name) unless `--no-generation-data` is passed. The golden
   harness passes it, so its files stay byte-identical

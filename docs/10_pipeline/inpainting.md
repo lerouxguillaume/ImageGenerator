@@ -26,7 +26,7 @@ No image library and no model in this file: masks are arrays of floats.
 - **Latent mask** (`toLatent`): one cell per 8 x 8 pixels, 1 as soon as the soft edge
   touches the cell. Hard on purpose: a half-kept cell would be the average of two noisy
   latents.
-- **During the steps** (`keepOutside`, called from `denoiseSingleLatent`): after each
+- **During the steps** (`keepOutside`, called from `denoiseLatent`, `src/sd/SdDenoise.cpp`): after each
   step the cells outside the mask are set to the source latent plus the start noise times
   the sigma the step ends at. The start noise is the one the run began with, so a mask
   adds no random draw: the same seed gives the same image, and img2img without a mask is
