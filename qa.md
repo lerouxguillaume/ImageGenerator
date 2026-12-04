@@ -220,3 +220,11 @@ folder into `controlnets/` next to the exe (a folder to create), so that it is
    Expected: the switch is off and the note says `ControlNet image not found: <file>`.
 9. Close the app with the card on and an image chosen, start it again.
    Expected: the card is as it was left (switch, image, preview, sliders).
+10. With the card on and a photo chosen, Presets > Save As. Change the photo and the
+    sliders, then apply that preset.
+    Expected: the card comes back on the preset's photo, switch and sliders.
+11. Apply a preset saved earlier (or saved with the card off) while the card is on.
+    Expected: the card does not change.
+12. Apply the preset of step 10 after deleting or moving its photo.
+    Expected: the switch is off and the action bar says `Preset: ControlNet image not
+    found: <file>`.

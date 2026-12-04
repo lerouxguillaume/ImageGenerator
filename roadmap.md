@@ -57,10 +57,6 @@ Left to build, in this order unless decided otherwise:
    hand into `controlnets/`.
 2. Depth and pose, each with its detection model.
 
-Not decided: the ControlNet card in a preset. A preset holds neither hires nor LoRAs
-today; a rule is needed for a preset saved with the card off (leave the card alone, or
-turn it off).
-
 First: edges (canny) on SD 1.5, to prove the whole chain: export of the ControlNet
 (`control_v11p_sd15_canny`, one file of 722 MB, in `~/sd_models/controlnet_src/`), the
 corrections fed to the UNet, one image compared with the PyTorch reference. Then depth

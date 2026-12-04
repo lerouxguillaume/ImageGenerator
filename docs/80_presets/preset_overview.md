@@ -20,6 +20,7 @@ Plain data struct persisted to `presets.json`:
 | `modelId` | `std::string` | Stable model id (matches `SettingsPanel::ModelEntry::id`) |
 | `width` | `int` | Output width in pixels; 0 = model default |
 | `height` | `int` | Output height in pixels; 0 = model default |
+| `control` | `PresetControl` | The CONTROLNET card, only when it was on with an image (`enabled`); JSON block `controlnet`, absent otherwise. A preset without it leaves the card alone when applied (docs/10_pipeline/controlnet.md, "The window") |
 | `createdAt` | `uint64_t` | Unix seconds at creation |
 
 Raw `basePrompt`/`negativePrompt` strings are gone. The `Prompt` DSL (`src/prompt/Prompt.hpp`)
@@ -38,6 +39,7 @@ Intentionally decoupled from `SettingsPanel` to avoid circular includes.
 | `cfg` | `float` | |
 | `width` | `int` | |
 | `height` | `int` | |
+| `control` | `PresetControl` | The card, when on with an image |
 | `presetId` | `std::string` | Empty if no preset is active |
 
 ---

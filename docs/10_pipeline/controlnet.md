@@ -215,8 +215,14 @@ turns the card off and keeps its values. The rule is in `gallery::planReuse()`
 (`ReuseControl`), in `domain_tests`. An image made before the thresholds were recorded
 (2026-12-04, one afternoon) keeps the card's edge detail.
 
-**Not in presets.** A preset holds the prompt, steps, CFG, model and size; it holds
-neither hires nor LoRAs, and not the ControlNet card.
+**Presets.** A preset saved (Save, Save As) while the card is on with an image holds
+the card: ControlNet id, image path, edge switch, edge detail, strength
+(`Preset::control`, block `controlnet` in `presets.json`). Saved with the card off, or
+before 2026-12-04, it holds nothing about it. Applying a preset that holds the card
+puts it back; when its ControlNet is not installed or its image is no longer there,
+the card is turned off and the action bar says which (`Preset: ControlNet not
+installed: <name>`, `Preset: ControlNet image not found: <file>`). Applying a preset
+that does not hold it leaves the card as it is: it does not turn it off.
 
 ---
 

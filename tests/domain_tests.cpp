@@ -2579,6 +2579,7 @@ static void testPresets(const fs::path& tmp) {
         g.dsl.positive = {{"forest", 1.0f}, {"cinematic lighting", 1.3f}};
         g.dsl.negative = {{"blurry", 1.0f}};
         g.modelId = "model_a"; g.steps = 33; g.cfg = 6.5f; g.width = 768; g.height = 1024;
+        g.control = {true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
         const Preset a = pm.createFromGeneration(g, "Ranger");
         idA = a.id;
         CHECK(!idA.empty() && a.createdAt > 0);
@@ -2586,6 +2587,7 @@ static void testPresets(const fs::path& tmp) {
         idCopy = pm.duplicatePreset(idA, "Ranger copy").id;
         CHECK(!idCopy.empty() && idCopy != idA);   // also when made in the same millisecond
         g.steps = 40;
+        g.control = {};          // saved again with the card off: the copy keeps it
         pm.updateFromGeneration(idA, g);
         pm.updateFromGeneration("no_such_preset", g);   // no-op
         CHECK(pm.duplicatePreset("no_such_preset", "x").id.empty());
@@ -2598,6 +2600,10 @@ static void testPresets(const fs::path& tmp) {
         if (a) {
             CHECK(a->name == "Ranger" && a->steps == 40 && a->cfg == 6.5f);
             CHECK(a->modelId == "model_a" && a->width == 768 && a->height == 1024);
+            CHECK(!a->control.enabled);
+            const auto copy = pm.getPreset(idCopy);
+            const PresetControl saved{true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
+            CHECK(copy && copy->control == saved);
             CHECK(a->dsl.subject && a->dsl.subject->value == "elf ranger"
                   && a->dsl.subject->weight == 1.2f);
             CHECK(a->dsl.positive.size() == 2 && a->dsl.negative.size() == 1);

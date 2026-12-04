@@ -155,6 +155,11 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     gs.cfg     = sp.generationParams.guidanceScale;
     gs.width   = sp.generationParams.width;
     gs.height  = sp.generationParams.height;
+    // The CONTROLNET card, only when it is on with an image.
+    if (sp.controlOn && !sp.controlImagePath.empty()
+        && static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
+        gs.control = {true, sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id, sp.controlImagePath,
+                      sp.controlDetectEdges, sp.controlEdgeDetail, sp.controlStrength};
     gs.presetId = sp.activePresetId;
     return gs;
 }
@@ -1090,6 +1095,32 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             const auto p = presetManager.getPreset(view.menuBar.selectedPresetId);
             if (p) {
                 applyPresetToSettings(*p, view.settingsPanel);
+                // The CONTROLNET card: a preset saved with it puts it back, any
+                // other leaves the card alone. As for Reuse, the card is turned
+                // off when the ControlNet or the image is no longer there.
+                if (p->control.enabled) {
+                    auto& panel = view.settingsPanel;
+                    const auto& c = p->control;
+                    std::error_code ec;
+                    const bool installed = std::any_of(controlNets_.begin(), controlNets_.end(),
+                        [&](const controlnet::Entry& e) { return e.id == c.id; });
+                    const bool imageFound = std::filesystem::is_regular_file(c.image, ec);
+                    panel.controlOn = installed && imageFound;
+                    if (panel.controlOn) {
+                        panel.controlImagePath   = c.image;
+                        panel.controlDetectEdges = c.detectEdges;
+                        panel.controlEdgeDetail  = std::clamp(c.edgeDetail, 0.0f, 1.0f);
+                        panel.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
+                        controlWantedId_ = c.id;
+                        controlListKey_.clear();
+                    } else {
+                        view.resultPanel.reuseNote = !installed
+                            ? "Preset: ControlNet not installed: " + controlnet::displayName(c.id)
+                            : "Preset: ControlNet image not found: "
+                              + std::filesystem::path(c.image).filename().string();
+                        Logger::info(view.resultPanel.reuseNote);
+                    }
+                }
                 // The preset may have switched model. Sync the tracked index so
                 // update() does not treat it as a user model change and overwrite
                 // the preset's steps/CFG with the model defaults.

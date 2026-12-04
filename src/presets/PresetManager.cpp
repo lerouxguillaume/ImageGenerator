@@ -46,6 +46,10 @@ static nlohmann::json presetToJson(const Preset& p) {
     j["width"]     = p.width;
     j["height"]    = p.height;
     j["createdAt"] = p.createdAt;
+    if (p.control.enabled)
+        j["controlnet"] = {{"id", p.control.id},                   {"image", p.control.image},
+                           {"detectEdges", p.control.detectEdges}, {"edgeDetail", p.control.edgeDetail},
+                           {"strength", p.control.strength}};
     return j;
 }
 
@@ -62,6 +66,17 @@ static Preset presetFromJson(const nlohmann::json& j, int& skipped) {
     readField(j, "width",     p.width,     skipped);
     readField(j, "height",    p.height,    skipped);
     readField(j, "createdAt", p.createdAt, skipped);
+    if (const auto c = j.find("controlnet"); c != j.end()) {
+        if (!c->is_object()) ++skipped;
+        else {
+            p.control.enabled = true;
+            readField(*c, "id",          p.control.id,          skipped);
+            readField(*c, "image",       p.control.image,       skipped);
+            readField(*c, "detectEdges", p.control.detectEdges, skipped);
+            readField(*c, "edgeDetail",  p.control.edgeDetail,  skipped);
+            readField(*c, "strength",    p.control.strength,    skipped);
+        }
+    }
     if (const auto d = j.find("dsl"); d != j.end())
         skipped += promptFromJsonLenient(*d, p.dsl);
     return p;
@@ -128,6 +143,7 @@ Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const 
     p.modelId   = gen.modelId;
     p.width     = gen.width;
     p.height    = gen.height;
+    p.control   = gen.control;
     p.createdAt = nowSeconds();
     presets_.push_back(p);
     save();
@@ -143,6 +159,7 @@ void PresetManager::updateFromGeneration(const std::string& presetId, const Gene
             p.modelId = gen.modelId;
             p.width   = gen.width;
             p.height  = gen.height;
+            p.control = gen.control;
             // id, name, createdAt intentionally preserved
             save();
             return;
