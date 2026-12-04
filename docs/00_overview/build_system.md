@@ -85,6 +85,22 @@ ctest --test-dir build --output-on-failure
 Pipeline output itself is covered by the golden harness (`docs/90_debug/golden_harness.md`),
 which needs a real model.
 
+The import scripts have their own tests in `tests/scripts/` (Python `unittest`, not run
+by `ctest`): the files of an exported component (`export_files.py`: stale files, the
+single weight file, the damaged-weight-file check, `verify_export`), the graph changes
+(`export_graph_fixes.py`: fp16 conversion, the Resize / Sqrt-cast / constant fixes) and
+the parts of `import_model.py` that need no export (architecture detection, the hires
+and LoRA capabilities, the verifier's report). They build small graphs by hand and need
+`onnx`, `numpy` and `onnxconverter-common` but not torch, so they run in a second with
+the import environment's Python:
+
+```bash
+cd tests/scripts && ~/sd_models/.import_venv/bin/python -m unittest discover -b
+```
+
+An export itself (the trace of a real checkpoint) is not covered by them: that is checked
+by importing a model and comparing its files, or with the golden harness.
+
 ## Post-build copy steps
 
 The build copies runtime assets next to the binary via POST_BUILD commands:

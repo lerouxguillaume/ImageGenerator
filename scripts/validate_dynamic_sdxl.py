@@ -421,12 +421,12 @@ def _compare_torch(model_dir: str, ckpt: str) -> None:
     try:
         import torch
         from diffusers import StableDiffusionXLPipeline
-        from export_common import (
-            VAEDecoderWrapper,
+        from export_env import (
             disable_attention_upcasting,
             load_single_file_pipeline,
             prepare_libraries_for_export,
         )
+        from export_common import VAEDecoderWrapper
         from sdxl_export_onnx_models import UNetWrapper
     except Exception as e:  # torch/diffusers/checkpoint infra problem — not a defect
         _emit("warn", "torch_ref", f"could not set up torch reference: {str(e)[:200]}")

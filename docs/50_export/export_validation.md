@@ -14,7 +14,7 @@ Detects:
 - missing component files (`*.onnx`, `*.onnx.data`) for the arch
 - missing per-component LoRA weight sidecars
 - (during per-component export) dtype mismatch and invalid graph structure via a
-  dummy ORT forward pass in `export_common.py`
+  dummy ORT forward pass (`validate_with_ort` in `export_trace.py`)
 
 This proves the files exist and load — it does **not** prove they produce useful
 output.

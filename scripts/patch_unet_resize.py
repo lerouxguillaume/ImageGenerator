@@ -19,7 +19,7 @@ import glob
 import os
 import sys
 
-from export_common import fix_fp16_graph
+from export_graph_fixes import fix_fp16_graph
 
 
 def main() -> None:
