@@ -22,6 +22,7 @@
 #include "ui/TextEditBuffer.hpp"
 #include "upscale/UpscalePlan.hpp"
 #include "portraits/ClipTokenizer.hpp"
+#include "portraits/sd/OnnxTextLength.hpp"
 #include "portraits/sd/SdLoraMatch.hpp"
 #include "portraits/sd/SdModelConfig.hpp"
 #include "portraits/sd/SdOnnxPatcher.hpp"
@@ -29,6 +30,7 @@
 #include "portraits/sd/SdScheduler.hpp"
 #include "presets/PresetManager.hpp"
 #include "prompt/PromptBlocks.hpp"
+#include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptJson.hpp"
 #include "prompt/PromptMerge.hpp"
@@ -306,6 +308,128 @@ static void testPromptBlocks(const fs::path& modelsDir) {
         std::string longPrompt;
         for (int i = 0; i < 100; ++i) longPrompt += "castle, ";
         CHECK(prompt_tokens::count(tok, longPrompt) == 200);
+    }
+}
+
+// ── Prompt chunks ─────────────────────────────────────────────────────────────
+// docs/10_pipeline/pipeline_orchestration.md: a long prompt is cut into chunks
+// of 75 tokens, each encoded on its own.
+static void testPromptChunks(const fs::path& modelsDir) {
+    const ClipTokenizer tok((modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+    using prompt_chunks::plan;
+    constexpr int64_t BOS = 49406, EOS = 49407, COMMA = 267;
+
+    // A prompt that fits: one chunk, the ids the tokenizer always gave.
+    {
+        const auto p = plan(tok, "a photo of a cat");
+        CHECK(p.chunks.size() == 1 && p.tokens == 5 && p.dropped == 0 && !p.weighted);
+        CHECK(p.chunks[0].ids == tok.encode("a photo of a cat"));
+        CHECK(p.chunks[0].weights == std::vector<float>(77, 1.0f));
+        const auto e = plan(tok, "");
+        CHECK(e.chunks.size() == 1 && e.tokens == 0 && e.chunks[0].ids == tok.encode(""));
+        CHECK(e.chunks[0].ids == prompt_chunks::emptyChunk().ids);
+    }
+    // Weights go to the tokens of their group; tags are removed.
+    {
+        const auto p = plan(tok, "(red cape:1.3), a knight <lora:foo:0.8>");
+        CHECK(p.weighted && p.chunks.size() == 1 && p.tokens == 5);
+        CHECK(p.chunks[0].ids == tok.encode("red cape, a knight"));
+        const auto& w = p.chunks[0].weights;
+        CHECK(w[0] == 1.0f && w[1] == 1.3f && w[2] == 1.3f && w[3] == 1.0f && w[5] == 1.0f);
+    }
+    // Longer than a chunk: cut after a comma, nothing lost up to three chunks.
+    {
+        std::string longPrompt;
+        for (int i = 0; i < 100; ++i) longPrompt += "castle, ";      // 200 tokens
+        const auto p = plan(tok, longPrompt);
+        CHECK(p.tokens == 200 && p.dropped == 0 && p.chunks.size() == 3);
+        for (const auto& c : p.chunks) CHECK(c.ids.size() == 77 && c.ids[0] == BOS && c.ids[76] == EOS);
+        // 75 would end on "castle": the chunk ends on the comma before, at 74.
+        CHECK(p.chunks[0].ids[74] == COMMA && p.chunks[0].ids[75] == EOS);
+        CHECK(p.chunks[1].ids[1] == p.chunks[0].ids[1] && p.chunks[1].ids[74] == COMMA);
+        CHECK(p.chunks[2].ids[52] == COMMA && p.chunks[2].ids[53] == EOS);   // 200 - 148
+
+        // Past three chunks the end is dropped, and counted.
+        const auto big = plan(tok, longPrompt + longPrompt);
+        CHECK(big.tokens == 400 && big.chunks.size() == 3 && big.dropped == 400 - 3 * 74);
+
+        // A UNet of 77 tokens only: one chunk, cut at the limit as it always was.
+        const auto one = plan(tok, longPrompt, 1);
+        CHECK(one.chunks.size() == 1 && one.tokens == 200 && one.dropped == 125);
+        CHECK(one.chunks[0].ids == tok.encode(WeightedPrompt::plainText(longPrompt)));
+    }
+    // No comma nearby: cut at the limit.
+    {
+        std::string words;
+        for (int i = 0; i < 100; ++i) words += "castle ";
+        const auto p = plan(tok, words);
+        CHECK(p.chunks.size() == 2 && p.chunks[0].ids[75] != EOS && p.chunks[1].ids[25] != EOS
+              && p.chunks[1].ids[26] == EOS);
+    }
+    // A weight group that crosses the cut keeps its weight on both sides.
+    {
+        std::string filler;
+        for (int i = 0; i < 74; ++i) filler += "castle ";
+        const auto p = plan(tok, filler + "(red cape:1.3)");
+        CHECK(p.chunks.size() == 2 && p.tokens == 76);
+        CHECK(p.chunks[0].weights[74] == 1.0f && p.chunks[0].weights[75] == 1.3f);
+        CHECK(p.chunks[1].weights[1] == 1.3f && p.chunks[1].weights[2] == 1.0f);
+    }
+    // BREAK ends a chunk; the separators next to it go; a longer word is text.
+    {
+        const auto p = plan(tok, "a knight, BREAK, castle");
+        CHECK(p.chunks.size() == 2 && p.tokens == 3);
+        CHECK(p.chunks[0].ids == tok.encode("a knight") && p.chunks[1].ids == tok.encode("castle"));
+        CHECK(plan(tok, "a knight BREAK castle").chunks[1].ids == tok.encode("castle"));
+        CHECK(plan(tok, "a knight BREAK").chunks.size() == 1);
+        CHECK(plan(tok, "BREAKFAST, a knight").chunks.size() == 1);
+        CHECK(plan(tok, "a break, a knight").chunks.size() == 1);
+        // One chunk only: BREAK is dropped, the parts are one text.
+        const auto one = plan(tok, "a knight BREAK castle", 1);
+        CHECK(one.chunks.size() == 1 && one.chunks[0].ids == tok.encode("a knight, castle"));
+    }
+    // Two prompts are given the same number of chunks.
+    {
+        auto p = plan(tok, "blurry");
+        prompt_chunks::padTo(p, 3);
+        CHECK(p.chunks.size() == 3 && p.chunks[2].ids == tok.encode("") && p.tokens == 1);
+    }
+    // The count shown on the card.
+    {
+        std::string longPrompt;
+        for (int i = 0; i < 100; ++i) longPrompt += "castle, ";
+        const auto st = prompt_tokens::stats(tok, longPrompt, prompt_chunks::kMaxChunks);
+        CHECK(st.tokens == 200 && st.chunks == 3 && st.dropped == 0);
+        CHECK(prompt_tokens::count(tok, "a knight BREAK castle") == 3);   // BREAK is not a token
+    }
+
+    // Blocks: whole blocks are packed into chunks, BREAK between the chunks.
+    {
+        const std::vector<Token> boosters{{"masterpiece", 1.0f}, {"best quality", 1.0f}};
+        prompt_blocks::Texts t;
+        t[0] = "a knight"; t[3] = "castle courtyard";
+        const Prompt small = prompt_blocks::fromTexts(t, "");
+        // Everything fits: the plain compiled string.
+        CHECK(prompt_chunks::compileBlocks(tok, small, boosters, ModelType::SD15)
+              == "a knight, castle courtyard, masterpiece, best quality");
+        CHECK(prompt_chunks::compileBlocks(tok, PromptParser::parse("a knight, castle"), {}, ModelType::SD15)
+              == "a knight, castle");
+
+        std::string forty;   // 40 tokens
+        for (int i = 0; i < 20; ++i) forty += (i ? ", castle" : "castle");
+        CHECK(prompt_tokens::count(tok, forty) == 39);
+        t[0] = forty; t[1] = "(red cape:1.3)"; t[3] = forty; t[5] = "oil painting";
+        const Prompt big = prompt_blocks::fromTexts(t, "");
+        const std::string compiled = prompt_chunks::compileBlocks(tok, big, boosters, ModelType::SD15);
+        // Character + Outfit fill the first chunk; Scene would cross the limit.
+        CHECK(compiled == forty + ", (red cape:1.3) BREAK " + forty + ", oil painting, masterpiece, best quality");
+        const auto p = plan(tok, compiled);
+        CHECK(p.chunks.size() == 2 && p.dropped == 0 && p.weighted);
+        CHECK(p.chunks[0].ids == tok.encode(forty + ", red cape"));
+        // The same tokens as the plain string, BREAK aside.
+        Prompt flat = big; flat.blocks.clear();
+        flat.positive.insert(flat.positive.end(), boosters.begin(), boosters.end());
+        CHECK(p.tokens == prompt_tokens::count(tok, PromptCompiler::compile(flat, ModelType::SD15)) - 1);
     }
 }
 
@@ -2583,6 +2707,62 @@ static std::string pbTensor(const std::string& name, std::vector<int64_t> dims, 
     return t;
 }
 
+// The UNet's declared text length is freed in the graph bytes (OnnxTextLength.hpp).
+static void testOnnxTextLength() {
+    // ValueInfoProto: name, type { tensor_type { elem_type, shape { dim... } } }.
+    // A dim is {fixed value} or {name}.
+    struct Dim { int64_t value; const char* name; };
+    const auto valueInfo = [](const std::string& name, const std::vector<Dim>& dims) {
+        std::string shape;
+        for (const auto& d : dims) {
+            std::string dim;
+            if (d.name) pbBytes(dim, 2, d.name); else pbInt(dim, 1, static_cast<uint64_t>(d.value));
+            pbBytes(shape, 1, dim);
+        }
+        std::string tensor; pbInt(tensor, 1, 10); pbBytes(tensor, 2, shape);
+        std::string type;   pbBytes(type, 1, tensor);
+        std::string vi;     pbBytes(vi, 1, name); pbBytes(vi, 2, type);
+        return vi;
+    };
+    const auto model = [&](const std::vector<Dim>& textDims, bool valueInfos) {
+        std::string graph;
+        pbBytes(graph, 1, "node bytes, kept as they are");
+        pbBytes(graph, 2, "main_graph");
+        pbBytes(graph, 5, pbTensor("unet.conv_in.weight", {320, 4, 3, 3}, 10, true));
+        pbBytes(graph, 11, valueInfo("latent", {{0, "batch"}, {4, nullptr}, {0, "height"}, {0, "width"}}));
+        pbBytes(graph, 11, valueInfo("timestep", {{0, "batch"}}));
+        pbBytes(graph, 11, valueInfo("encoder_hidden_states", textDims));
+        pbBytes(graph, 12, valueInfo("latent_out", {{0, "batch"}, {4, nullptr}, {0, "height"}, {0, "width"}}));
+        if (valueInfos) pbBytes(graph, 13, valueInfo("/attn2/Reshape_output_0", {{8, nullptr}, {77, nullptr}, {40, nullptr}}));
+        std::string m;
+        pbInt(m, 1, 8);
+        pbBytes(m, 2, "domain_tests");
+        pbBytes(m, 7, graph);
+        std::string opset; pbInt(opset, 2, 18);
+        pbBytes(m, 8, opset);
+        return std::vector<char>(m.begin(), m.end());
+    };
+
+    // 77 → free; the shapes recorded at export time are left out; the rest is
+    // byte for byte the same.
+    const auto freed = sd::freeTextLength(model({{0, "batch"}, {77, nullptr}, {768, nullptr}}, true));
+    CHECK(freed.has_value());
+    if (freed)
+        CHECK(*freed == model({{0, "batch"}, {0, "text_len"}, {768, nullptr}}, false));
+
+    // Nothing to do: already free, no such input, not an ONNX file.
+    CHECK(!sd::freeTextLength(model({{0, "batch"}, {0, "sequence"}, {768, nullptr}}, true)));
+    CHECK(!sd::freeTextLength(model({{0, "batch"}, {77, nullptr}, {768, nullptr}}, true), "no_such_input"));
+    CHECK(!sd::freeTextLength(model({{0, "batch"}}, true)));           // no second dimension
+    CHECK(!sd::freeTextLength({}));
+    const std::string junk = "this is not a protobuf message at all \xff\xff\xff\xff\xff";
+    CHECK(!sd::freeTextLength(std::vector<char>(junk.begin(), junk.end())));
+    // A file cut short is refused, not half rewritten.
+    auto cut = model({{0, "batch"}, {77, nullptr}, {768, nullptr}}, true);
+    cut.resize(cut.size() - 7);
+    CHECK(!sd::freeTextLength(cut));
+}
+
 static void testOnnxParser(const fs::path& tmp) {
     const fs::path onnx = tmp / "unet.onnx";
 
@@ -2955,6 +3135,7 @@ int main(int argc, char** argv) {
         testTokenizer(modelsDir);
         testPrompt();
         testPromptBlocks(modelsDir);
+        testPromptChunks(modelsDir);
         testNoise();
         testScheduler();
         testSafetensors(tmp);
@@ -2978,6 +3159,7 @@ int main(int argc, char** argv) {
         testUpscalePlan(tmp);
         testGpuMemory();
         testPresets(tmp);
+        testOnnxTextLength();
         testModelConfig(tmp);
         testOnnxParser(tmp);
         testLoraMath();

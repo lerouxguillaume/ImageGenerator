@@ -63,6 +63,8 @@ private:
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});
     void selectGalleryImage(ImageGeneratorView& view, int index);
     void reuseImageSettings(ImageGeneratorView& view);
+    const ClipTokenizer* promptTokenizer();
+    std::string compilePositive(const Prompt& typed, const ModelDefaults* defaults);
 
     // ── State ─────────────────────────────────────────────────────────────────
     AppConfig&                       config;

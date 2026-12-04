@@ -101,3 +101,37 @@ the compiled line with boosters. Not seen: the steps below.
    Expected: as on SD 1.5; no compiled line under Style.
 6. Windows: the card in both forms, a generation from Blocks, Info, Reuse, a preset.
    Expected: the same as on Linux.
+
+## Long prompts (2026-12-04)
+
+docs/10_pipeline/pipeline_orchestration.md, docs/20_models/model_loading.md. Checked so
+far, headless on the Linux CUDA build: the domain tests (cut rules, `BREAK`, weights
+across a cut, blocks packed into chunks, the freeing of the UNet's text length); the
+SD 1.5 goldens, the LoRA one included (exact); one SD 1.5 and one SDXL image with a 105-token prompt whose last
+subject, past token 90, is in the image. Not seen: the steps below.
+
+1. A LoRA ticked and a prompt over 75 tokens, SD 1.5 then SDXL.
+   Expected: the LoRA shows in the image; the log has `Loading unet (text length
+   freed)`. (With a short prompt the SD 1.5 LoRA golden matches exactly; a LoRA with a
+   long prompt, and any SDXL LoRA, have not been run since the change.)
+2. In the window, type past 75 tokens, then past 225.
+   Expected: the card goes from `N / 75 tokens` to `N tokens, 2 chunks`, then to red
+   `N tokens: the last M are not read`. Generating works in each case.
+3. In Blocks, fill the fields until the count passes 75; generate; open Info.
+   Expected: the compiled line (SD 1.5) shows `BREAK` between two blocks, not inside
+   one; Info shows the prompt without `BREAK`; Reuse gives the fields back.
+4. Type `a knight BREAK a castle at night` in Classic.
+   Expected: `N tokens, 2 chunks`; the image has both.
+5. A long negative prompt (over 75 tokens) with a short prompt.
+   Expected: generates; the log says `Negative prompt is N tokens: 2 chunks`.
+6. Hires on, img2img and inpainting, each with a prompt over 75 tokens.
+   Expected: as with a short prompt.
+7. Time per step with a 2-chunk and a 3-chunk prompt against a short one, SD 1.5 and
+   SDXL.
+   Expected: about the same; to note if not.
+8. Windows: the log line `UNet text length : free` for each model on the share (the
+   older SDXL exports were not looked at), one long prompt on SD 1.5 and on SDXL, and a
+   model in a folder whose path has an accent.
+   Expected: `free` everywhere; a model that says `77 (one chunk)` still generates, cut
+   at 75.
+

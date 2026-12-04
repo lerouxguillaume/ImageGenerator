@@ -508,9 +508,12 @@ void runPipeline(const std::string& prompt,
     const auto modelsDir = resourceDir() / "models";
     ClipTokenizer tokenizer((modelsDir / "vocab.json").string(),
                             (modelsDir / "merges.txt").string());
+    // Both prompts cut into chunks of 77 tokens, the same number for the two
+    // (docs/10_pipeline/pipeline_orchestration.md).
+    const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx);
     if (cfg.type == ModelType::SDXL) {
-        ctx.text_embed   = encodeTextSDXL(prompt,     tokenizer, ctx, ctx.embed_shape, ctx.text_embeds_pool);
-        ctx.uncond_embed = encodeTextSDXL(neg_prompt, tokenizer, ctx, ctx.embed_shape, ctx.uncond_embeds_pool);
+        ctx.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, ctx.embed_shape, ctx.text_embeds_pool);
+        ctx.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, ctx.embed_shape, ctx.uncond_embeds_pool);
         const float h    = static_cast<float>(cfg.image_h);
         const float w    = static_cast<float>(cfg.image_w);
         ctx.time_ids     = {h, w,
@@ -518,8 +521,8 @@ void runPipeline(const std::string& prompt,
                             static_cast<float>(params.cropLeft),
                             h, w};
     } else {
-        ctx.text_embed   = encodeText(prompt,     tokenizer, ctx, ctx.embed_shape);
-        ctx.uncond_embed = encodeText(neg_prompt, tokenizer, ctx, ctx.embed_shape);
+        ctx.text_embed   = encodeText(plans.positive, prompt,     ctx, ctx.embed_shape);
+        ctx.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, ctx.embed_shape);
     }
     Logger::info("Text encoding total: " + fmtMs(tEncode));
 

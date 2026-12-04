@@ -90,13 +90,46 @@ Pipeline is deterministic given:
 
 ---
 
-# Text encoding: 75 tokens
+# Text encoding: chunks of 75 tokens
 
-A prompt longer than 75 CLIP tokens (about 300 characters of English) is cut there; the
-rest has no effect on the image. There is no chunking. `encodeText` / `encodeTextSDXL`
-log it: `Prompt is N tokens: CLIP reads 75, the last M are ignored`. The prompt fields
-accept 2000 characters; the PROMPT card shows the token count and turns it red past 75
-(docs/70_ui/ui_architecture.md).
+CLIP reads 75 tokens at once (77 with begin and end). A longer prompt is cut into
+**chunks**; each chunk goes through the text encoder on its own and the hidden states
+are put end to end, so the UNet gets a text of 77 x chunks positions (since 2026-12-04;
+before, the prompt was cut at 75 and the rest had no effect).
+
+The cutting is `prompt_chunks::plan()` (`src/prompt/PromptChunks.{hpp,cpp}`, headless,
+in `domain_tests`):
+
+- At most `kMaxChunks` = 3 chunks (225 tokens), the longest text the UNets were run
+  with. What falls past the third chunk is not read; the log says how many tokens.
+- The word `BREAK`, in capitals, ends a chunk: what follows starts a new one. It is a
+  keyword, not prompt text, in the window and in `--headless-generate`.
+- A part longer than a chunk is cut after the last comma found in the 20 tokens before
+  the limit, else at the limit.
+- A prompt written in blocks is compiled with `BREAK` between blocks when it needs more
+  than one chunk (`prompt_chunks::compileBlocks`, docs/85_prompt/prompt_dsl.md).
+- A prompt that fits in one chunk gives the ids and weights it always gave: the SD 1.5
+  goldens match exactly with this code in (2026-12-04).
+
+`planPrompts()` (`SdTextEncoder.cpp`) cuts the prompt and the negative prompt and gives
+both the same number of chunks, the shorter one padded with empty chunks: the UNet step
+uses one text shape for the two. Weights `(text:1.3)` apply to their tokens in whatever
+chunk these fall. SDXL runs both encoders per chunk; the pooled vector is the one of the
+first chunk. Log lines: `Prompt is N tokens: K chunks`, then one `encodeText: ... chunk
+i/K` line per chunk.
+
+**The UNet must take a text of any length.** The exports declare 77, but nothing in the
+graph depends on it; the loader frees the declared length in memory
+(docs/20_models/model_loading.md) and sets `ctx.unetTextLengthFree`. When that is false
+(the freeing failed on some export) the model keeps one chunk: the prompt is cut at 75
+as before and the log says `CLIP reads 75, the last M are ignored`.
+
+Seen on 2026-12-04 (Linux CUDA, headless): a subject written at tokens 90 to 105 appears
+in the image on SD 1.5 and on SDXL. Not measured: what long prompts do to image quality
+in general. Each chunk is encoded without knowing the others, and the more text the
+UNet gets, the less each word weighs.
+
+The PROMPT card shows the count and the chunks (docs/70_ui/ui_architecture.md).
 
 # Text encoding: no padding mask
 

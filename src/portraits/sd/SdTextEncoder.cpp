@@ -1,6 +1,5 @@
 #include "SdTextEncoder.hpp"
 #include "SdUtils.hpp"
-#include "../../prompt/WeightedPrompt.hpp"
 #include "../../managers/Logger.hpp"
 
 #include <algorithm>
@@ -23,55 +22,12 @@ static std::vector<float> tensorToFloat(Ort::Value& tensor) {
     return out;
 }
 
-// Prompt pre-processing (tag stripping, A1111 weight groups) lives in
-// prompt/WeightedPrompt.{hpp,cpp} so it is covered by the headless domain tests.
-using WeightedPrompt::WeightedSegment;
-using WeightedPrompt::stripAngleBracketTags;
-using WeightedPrompt::parseWeightedPrompt;
-using WeightedPrompt::anyWeighted;
-using WeightedPrompt::stripToPlain;
-
-// Count content tokens (BOS at [0], stop at first EOS=49407). With the default
-// `maxLen` the count stops at what CLIP reads (75).
-static int countContentTokens(ClipTokenizer& tokenizer, const std::string& text, int maxLen = 77) {
-    constexpr int64_t EOS = 49407;
-    auto ids = tokenizer.encode(text, maxLen);
-    int n = 0;
-    for (size_t k = 1; k < ids.size(); ++k) {
-        if (ids[k] == EOS) break;
-        ++n;
-    }
-    return n;
-}
-
-// CLIP reads 75 tokens (77 with begin and end); a longer prompt is cut there
-// without any other sign, so say how much of it is not used.
-static void warnIfTruncated(ClipTokenizer& tokenizer, const std::string& plain) {
-    constexpr int kContentTokens = 75;
-    const int n = countContentTokens(tokenizer, plain, 1024);
-    if (n > kContentTokens)
-        Logger::info("Prompt is " + std::to_string(n) + " tokens: CLIP reads "
-                     + std::to_string(kContentTokens) + ", the last "
-                     + std::to_string(n - kContentTokens) + " are ignored");
-}
-
-// Build per-token weight vector [seq_len=77].
-// Position 0 (BOS) and trailing EOS/pad positions stay at 1.0.
-static std::vector<float> buildTokenWeights(
-    const std::vector<WeightedSegment>& segs,
-    ClipTokenizer& tokenizer,
-    int seq_len = 77)
-{
-    std::vector<float> weights(seq_len, 1.0f);
-    int pos = 1;  // skip BOS at position 0
-    for (const auto& seg : segs) {
-        if (pos >= seq_len - 1) break;
-        int n = countContentTokens(tokenizer, seg.text);
-        for (int t = 0; t < n && pos < seq_len - 1; ++t, ++pos)
-            weights[pos] = seg.weight;
-    }
-    return weights;
-}
+// The cutting into chunks and the weight of each token (tag stripping, A1111
+// weight groups) live in prompt/PromptChunks.{hpp,cpp} and
+// prompt/WeightedPrompt.{hpp,cpp}, covered by the headless domain tests.
+using prompt_chunks::Chunk;
+using prompt_chunks::Plan;
+using prompt_chunks::kChunkLength;
 
 // Scale hidden states in-place: embedding[seq * dim + d] *= weight[seq].
 static void applyTokenWeights(std::vector<float>& embedding,
@@ -87,33 +43,49 @@ static void applyTokenWeights(std::vector<float>& embedding,
     Logger::info("  token weights applied to " + std::to_string(weighted_count) + " position(s)");
 }
 
+static bool chunkWeighted(const Chunk& c) {
+    return std::any_of(c.weights.begin(), c.weights.end(),
+                       [](float w) { return std::abs(w - 1.0f) >= 1e-4f; });
+}
+
+static std::string chunkLabel(const Plan& plan, std::size_t i) {
+    return plan.chunks.size() > 1
+        ? "  chunk " + std::to_string(i + 1) + "/" + std::to_string(plan.chunks.size())
+        : std::string{};
+}
+
+PromptPlans planPrompts(const ClipTokenizer& tokenizer, const std::string& prompt,
+                        const std::string& negative, const GenerationContext& ctx) {
+    const int maxChunks = ctx.unetTextLengthFree ? prompt_chunks::kMaxChunks : 1;
+    PromptPlans plans{prompt_chunks::plan(tokenizer, prompt, maxChunks),
+                      prompt_chunks::plan(tokenizer, negative, maxChunks)};
+    const auto report = [&](const char* which, const Plan& p) {
+        if (p.dropped > 0)
+            // One chunk: CLIP reads 75 tokens (77 with begin and end) and a longer
+            // prompt is cut there without any other sign.
+            Logger::info(std::string(which) + " is " + std::to_string(p.tokens) + " tokens: "
+                         + (maxChunks == 1 ? "CLIP reads " + std::to_string(prompt_chunks::kChunkTokens)
+                                           : std::to_string(p.chunks.size()) + " chunks are read")
+                         + ", the last " + std::to_string(p.dropped) + " are ignored");
+        else if (p.chunks.size() > 1)
+            Logger::info(std::string(which) + " is " + std::to_string(p.tokens) + " tokens: "
+                         + std::to_string(p.chunks.size()) + " chunks");
+    };
+    report("Prompt", plans.positive);
+    report("Negative prompt", plans.negative);
+    const std::size_t n = std::max(plans.positive.chunks.size(), plans.negative.chunks.size());
+    prompt_chunks::padTo(plans.positive, n);
+    prompt_chunks::padTo(plans.negative, n);
+    return plans;
+}
+
 // ── SD 1.5 single-encoder ─────────────────────────────────────────────────────
 
-std::vector<float> encodeText(const std::string& prompt,
-                              ClipTokenizer& tokenizer,
-                              GenerationContext& ctx,
-                              std::vector<int64_t>& out_shape) {
-    auto segs     = parseWeightedPrompt(stripAngleBracketTags(prompt));
-    bool weighted = anyWeighted(segs);
-    // Always tokenize the stripped text: a group whose weight came out as 1.0
-    // ("(a knight:nan)", "(a knight:1.0)") must not leave its parentheses and
-    // ":weight" suffix in the prompt.
-    const std::string plain = stripToPlain(segs);
-
-    auto token_ids = tokenizer.encode(plain);
-    warnIfTruncated(tokenizer, plain);
-    {
-        std::string ids_str;
-        for (int k = 0; k < std::min((int)token_ids.size(), 12); ++k)
-            ids_str += std::to_string(token_ids[k]) + " ";
-        Logger::info("encodeText: " + std::to_string(token_ids.size()) + " tokens"
-                     + (weighted ? "  [weighted]" : "")
-                     + "  ids=[" + ids_str + "...]"
-                     + "  prompt=\"" + prompt.substr(0, 60) + (prompt.size() > 60 ? "..." : "") + "\"");
-    }
-
+// One chunk through CLIP-L → (77, dim) hidden states, weights applied.
+static std::vector<float> encodeChunk(const Chunk& chunk, GenerationContext& ctx, int& dim) {
+    std::vector<int64_t> token_ids = chunk.ids;
     auto tEnc = Clock::now();
-    std::vector<int64_t> token_shape = {1, 77};
+    std::vector<int64_t> token_shape = {1, kChunkLength};
 
     std::vector<Ort::Value> te_inputs;
     te_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
@@ -130,7 +102,7 @@ std::vector<float> encodeText(const std::string& prompt,
     std::vector<int64_t> attn_mask;
     std::vector<const char*> in_names = {ctx.te_input.c_str()};
     if (ctx.te_has_attn_mask) {
-        attn_mask.assign(77, 1);
+        attn_mask.assign(kChunkLength, 1);
         te_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
             ctx.memory_info, attn_mask.data(), attn_mask.size(),
             token_shape.data(), token_shape.size()));
@@ -143,17 +115,34 @@ std::vector<float> encodeText(const std::string& prompt,
                                        out_names, 1);
     Logger::info("  text encoder run: " + fmtMs(tEnc));
 
-    auto shape_info = te_out.front().GetTensorTypeAndShapeInfo();
-    auto shape      = shape_info.GetShape();
-    out_shape       = std::vector<int64_t>(shape.begin(), shape.end());
-
+    const auto shape = te_out.front().GetTensorTypeAndShapeInfo().GetShape();
+    dim = static_cast<int>(shape[2]);
     auto embedding = tensorToFloat(te_out.front());
-    const int dim  = static_cast<int>(out_shape[2]);
+    if (chunkWeighted(chunk))
+        applyTokenWeights(embedding, chunk.weights, kChunkLength, dim);
+    return embedding;
+}
 
-    if (weighted) {
-        auto token_weights = buildTokenWeights(segs, tokenizer);
-        applyTokenWeights(embedding, token_weights, 77, dim);
+std::vector<float> encodeText(const Plan& plan,
+                              const std::string& prompt,
+                              GenerationContext& ctx,
+                              std::vector<int64_t>& out_shape) {
+    std::vector<float> embedding;
+    int dim = 0;
+    for (std::size_t i = 0; i < plan.chunks.size(); ++i) {
+        const Chunk& chunk = plan.chunks[i];
+        std::string ids_str;
+        for (int k = 0; k < std::min((int)chunk.ids.size(), 12); ++k)
+            ids_str += std::to_string(chunk.ids[k]) + " ";
+        Logger::info("encodeText: " + std::to_string(chunk.ids.size()) + " tokens"
+                     + (chunkWeighted(chunk) ? "  [weighted]" : "")
+                     + chunkLabel(plan, i)
+                     + "  ids=[" + ids_str + "...]"
+                     + "  prompt=\"" + prompt.substr(0, 60) + (prompt.size() > 60 ? "..." : "") + "\"");
+        const auto part = encodeChunk(chunk, ctx, dim);
+        embedding.insert(embedding.end(), part.begin(), part.end());
     }
+    out_shape = {1, static_cast<int64_t>(kChunkLength * plan.chunks.size()), dim};
 
     {
         float mn = 1e9f, mx = -1e9f, sum = 0.0f;
@@ -168,28 +157,17 @@ std::vector<float> encodeText(const std::string& prompt,
 
 // ── SDXL dual-encoder ────────────────────────────────────────────────────────
 
-std::vector<float> encodeTextSDXL(const std::string& prompt,
-                                  ClipTokenizer& tokenizer,
-                                  GenerationContext& ctx,
-                                  std::vector<int64_t>& out_shape,
-                                  std::vector<float>& out_pooled) {
-    auto segs     = parseWeightedPrompt(stripAngleBracketTags(prompt));
-    bool weighted = anyWeighted(segs);
-    // Always tokenize the stripped text: a group whose weight came out as 1.0
-    // ("(a knight:nan)", "(a knight:1.0)") must not leave its parentheses and
-    // ":weight" suffix in the prompt.
-    const std::string plain = stripToPlain(segs);
-
-    auto token_ids = tokenizer.encode(plain);
-    warnIfTruncated(tokenizer, plain);
-    Logger::info("encodeTextSDXL: " + std::to_string(token_ids.size()) + " tokens"
-                 + (weighted ? "  [weighted]" : "")
-                 + "  prompt=\"" + prompt.substr(0, 80) + (prompt.size() > 80 ? "..." : "") + "\"");
+// One chunk through both encoders → (77, dim1 + dim2), weights applied.
+// `pooled` receives the pooled output of encoder 2 for this chunk.
+static std::vector<float> encodeChunkSDXL(const Chunk& chunk, GenerationContext& ctx,
+                                          int& dim_total, std::vector<float>& pooled) {
+    std::vector<int64_t> token_ids = chunk.ids;
+    const bool weighted = chunkWeighted(chunk);
 
     // The second encoder (OpenCLIP-G) gets its own ids: same tokens, but padded
     // with id 0 ("!") after the first end-of-text token, as its reference
     // tokenizer does; CLIP-L pads with end-of-text. The padding is not masked
-    // (see encodeText), so its positions reach the UNet: padded with
+    // (see encodeChunk), so its positions reach the UNet: padded with
     // end-of-text, encoder 2 returns unrelated embeddings there (cosine 0.03 to
     // 0.19 against the reference padding, Dec 2026). Real positions and the
     // pooled output do not depend on the padding.
@@ -202,19 +180,14 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
             std::fill(eos + 1, token_ids_2.end(), PAD_G);
     }
 
-    // Precompute per-token weights once; applied to both encoders below.
-    std::vector<float> token_weights;
-    if (weighted)
-        token_weights = buildTokenWeights(segs, tokenizer);
-
-    std::vector<int64_t> token_shape = {1, 77};
+    std::vector<int64_t> token_shape = {1, kChunkLength};
 
     // Legacy mask input, shared by both encoders (exports made May to December
     // 2026 only). Always all ones: the padding is never masked for CLIP, see
-    // encodeText above.
+    // encodeChunk above.
     std::vector<int64_t> attn_mask_data;
     if (ctx.te_has_attn_mask || ctx.te2_has_attn_mask)
-        attn_mask_data.assign(77, 1);
+        attn_mask_data.assign(kChunkLength, 1);
 
     // ── Encoder 1: CLIP-L → (1, 77, 768) ─────────────────────────────────────
     std::vector<Ort::Value> enc1_inputs;
@@ -260,26 +233,48 @@ std::vector<float> encodeTextSDXL(const std::string& prompt,
     auto emb2   = tensorToFloat(enc2_result[0]);
     const int dim2 = static_cast<int>(shape2[2]); // 1280
 
-    out_pooled = tensorToFloat(enc2_result[1]);
+    pooled = tensorToFloat(enc2_result[1]);
 
     // Apply weights to both encoder outputs before concatenation.
     if (weighted) {
         Logger::info("  applying weights: CLIP-L");
-        applyTokenWeights(emb1, token_weights, 77, dim1);
+        applyTokenWeights(emb1, chunk.weights, kChunkLength, dim1);
         Logger::info("  applying weights: OpenCLIP-G");
-        applyTokenWeights(emb2, token_weights, 77, dim2);
+        applyTokenWeights(emb2, chunk.weights, kChunkLength, dim2);
     }
 
-    // ── Concatenate along embedding dim → (1, 77, dim1+dim2) ─────────────────
-    const int seq_len   = 77;
-    const int dim_total = dim1 + dim2;
-    std::vector<float> combined(seq_len * dim_total);
-    for (int s = 0; s < seq_len; ++s) {
+    // ── Concatenate along embedding dim → (77, dim1+dim2) ────────────────────
+    dim_total = dim1 + dim2;
+    std::vector<float> combined(static_cast<std::size_t>(kChunkLength) * dim_total);
+    for (int s = 0; s < kChunkLength; ++s) {
         std::copy(emb1.begin() + s * dim1, emb1.begin() + (s + 1) * dim1,
                   combined.begin() + s * dim_total);
         std::copy(emb2.begin() + s * dim2, emb2.begin() + (s + 1) * dim2,
                   combined.begin() + s * dim_total + dim1);
     }
+    return combined;
+}
+
+std::vector<float> encodeTextSDXL(const Plan& plan,
+                                  const std::string& prompt,
+                                  GenerationContext& ctx,
+                                  std::vector<int64_t>& out_shape,
+                                  std::vector<float>& out_pooled) {
+    std::vector<float> combined;
+    int dim_total = 0;
+    for (std::size_t i = 0; i < plan.chunks.size(); ++i) {
+        const Chunk& chunk = plan.chunks[i];
+        Logger::info("encodeTextSDXL: " + std::to_string(chunk.ids.size()) + " tokens"
+                     + (chunkWeighted(chunk) ? "  [weighted]" : "")
+                     + chunkLabel(plan, i)
+                     + "  prompt=\"" + prompt.substr(0, 80) + (prompt.size() > 80 ? "..." : "") + "\"");
+        // The pooled vector of the first chunk stands for the prompt.
+        std::vector<float> pooled;
+        const auto part = encodeChunkSDXL(chunk, ctx, dim_total, pooled);
+        if (i == 0) out_pooled = std::move(pooled);
+        combined.insert(combined.end(), part.begin(), part.end());
+    }
+    const int seq_len = kChunkLength * static_cast<int>(plan.chunks.size());
     out_shape = {1, seq_len, dim_total};
     {
         float mn = 1e9f, mx = -1e9f, sum = 0.0f;

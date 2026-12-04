@@ -49,8 +49,12 @@ public:
     bool promptFieldActive() const;
     void clearPromptFocus();
     // Tokens of the compiled positive prompt, boosters included (set by the
-    // controller; -1 = not known). CLIP reads kPromptTokenLimit of them.
-    int  promptTokens = -1;
+    // controller; -1 = not known). CLIP reads kPromptTokenLimit of them at
+    // once: a longer prompt is cut into `promptChunks` chunks, and
+    // `promptDropped` tokens fall past the last chunk allowed.
+    int  promptTokens  = -1;
+    int  promptChunks  = 1;
+    int  promptDropped = 0;
     static constexpr int kPromptTokenLimit = 75;
 
     // ── Generation parameters ─────────────────────────────────────────────────

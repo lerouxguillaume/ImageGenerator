@@ -108,6 +108,25 @@ second UNet pass can be skipped. They load through the existing LoRA merge; miss
 the sampler / timestep spacing they expect (only DPM++ 2M Karras exists,
 docs/10_pipeline/scheduler.md) and a path without the unconditional pass.
 
+## Long prompts (chunks of 75 tokens)
+
+Asked after a tester's feedback (2026-12-04): the 75-token limit is too low. Built the
+same day: a prompt is cut into up to three chunks, each encoded on its own and put end
+to end for the UNet; `BREAK` ends a chunk; a prompt in blocks is cut between blocks; the
+card shows tokens and chunks (docs/10_pipeline/pipeline_orchestration.md). No re-import:
+the UNet's declared text length is freed in memory at load
+(docs/20_models/model_loading.md). Weights `(text:1.3)` existed already.
+
+Checked headless on the Linux CUDA build: the SD 1.5 goldens match exactly, and a
+subject written past token 90 appears in the image on SD 1.5 and SDXL. Left to check:
+`qa.md`.
+
+Worth knowing: this is compatibility with long and copied prompts, not a quality lever.
+Chunks do not see each other, and more text means less weight per word.
+
+Later, if wanted: more than three chunks (longer texts have not been run), showing on
+the card where a chunk ends.
+
 ## Experiments: a reusable character, placed in different scenes
 
 Goal (Guillaume, 2026-12-04): build a character once, reuse it, put it in different
@@ -130,7 +149,9 @@ fields, saved with presets and images (docs/85_prompt/prompt_dsl.md). Built, dom
 tests pass, seen working in the window on Linux with SD 1.5; what is left to check
 (Enhance, SDXL, Windows) is in `qa.md`. Found on the way: CLIP reads 75 tokens for
 all the blocks together, and the exported UNets have a fixed text length, so a longer
-prompt needs a re-export; the card now shows the token count.
+prompt needs a re-export; the card now shows the token count. (Wrong on the second
+point, see "Long prompts" below: the UNets take a longer text once the declared length
+is freed at load.)
 
 Left:
 

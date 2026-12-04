@@ -58,6 +58,10 @@ struct GenerationContext {
     bool dmlFailed            = false;
     bool cpuFallbackAvailable = false;  // true only if cpu_unet was loaded successfully
     bool unetExpectsFp32      = false;  // queried at load time
+    // The UNet takes a text of any length (its declared 77 was freed at load,
+    // OnnxTextLength.hpp): a long prompt is encoded as several chunks. False:
+    // one chunk, the prompt is cut at 75 tokens. Queried at load time.
+    bool unetTextLengthFree   = false;
     bool vaeExpectsFp32       = false;  // queried at load time
     bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
     bool vaeEncoderExpectsFp32 = false;

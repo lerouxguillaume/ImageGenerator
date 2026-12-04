@@ -246,12 +246,23 @@ A cut that is not valid is ignored and the prompt is a classic one. `PromptMerge
 drops the cut (it changes the token list). Quality boosters are appended to a copy at
 compile time, after the last block.
 
-## 75 tokens for all the blocks
+## Blocks and chunks
 
-CLIP reads 75 tokens (docs/10_pipeline/pipeline_orchestration.md) and the blocks share
-them: what comes last is cut first, the boosters before Style. The card shows the count
-(`src/prompt/PromptTokenCount.hpp`, `prompt_tokens::count()`: the compiled string with
-boosters, weights and `<tags>` removed, counted without the cut).
+CLIP reads 75 tokens at once; a longer prompt is cut into up to three chunks
+(docs/10_pipeline/pipeline_orchestration.md). For a prompt in blocks the cut is placed
+between blocks: `prompt_chunks::compileBlocks()` (`src/prompt/PromptChunks.hpp`) packs
+the blocks in order into chunks and writes the keyword `BREAK` between two chunks, with
+the model's boosters after the last block. So Character and Outfit stay together in the
+first chunk where they fit, instead of a cut in the middle of a phrase. A prompt that
+fits in one chunk compiles as before, without `BREAK`. A single block longer than a
+chunk is cut at a comma like any long text.
+
+The compiled string with its `BREAK` is what the image records (`compiled.positive`, the
+`parameters` text); the typed prompt and its blocks are recorded without it.
+
+The card shows the count (`src/prompt/PromptTokenCount.hpp`: `prompt_tokens::stats()`
+gives the tokens, the chunks and what falls past the last chunk; weights, `<tags>` and
+`BREAK` are not tokens).
 
 ## Where blocks go
 
@@ -301,7 +312,8 @@ are loaded automatically — the string is converted to `Token{value, 1.0f}`.
 SettingsPanel::promptDsl()      ← Classic: parse(positiveArea, negativeArea)
                                   Blocks:  prompt_blocks::fromTexts(blockAreas, negativeArea)
     → Prompt
-    → injectBoosters(dsl, ModelDefaults)   ← dedup against subject + positive
+    → compilePositive(): injectBoosters(dsl, ModelDefaults)   ← dedup against subject + positive
+                         + BREAK between blocks when several chunks are needed
     → PromptCompiler::compile(p, modelType)
     → std::string  →  PortraitGeneratorAi::generateFromPrompt()
 ```
@@ -371,6 +383,7 @@ src/prompt/
 ├── PromptMerge.hpp    — merge() / mergeRewrite() declarations
 ├── PromptMerge.cpp    — merge() / mergeRewrite() implementation
 ├── PromptBlocks.hpp/cpp     — prompt in blocks: fromTexts / valid / toTexts / join
-├── PromptTokenCount.hpp/cpp — CLIP token count of a compiled prompt
+├── PromptChunks.hpp/cpp     — a long prompt cut into chunks of 75 tokens; BREAK; blocks packed into chunks
+├── PromptTokenCount.hpp/cpp — CLIP token count of a compiled prompt, with its chunks
 └── PromptJson.hpp     — nlohmann_json ADL hooks (header-only)
 ```

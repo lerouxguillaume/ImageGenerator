@@ -8,6 +8,7 @@
 #include "../presets/PresetManager.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
+#include "../prompt/PromptChunks.hpp"
 #include "../prompt/PromptMerge.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../portraits/sd/SdLoader.hpp"   // resourceDir()
@@ -307,6 +308,39 @@ static void injectBoosters(Prompt& dsl, const ModelDefaults& md) {
     }
 }
 
+// The CLIP tokenizer, for the token count of the PROMPT card and the packing of
+// blocks into chunks. Its files are read once, at the first use; nullptr when
+// they cannot be read (logged once).
+const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
+    if (!promptTokenizer_ && !promptTokenizerFailed_) {
+        try {
+            const auto modelsDir = sd::resourceDir() / "models";
+            promptTokenizer_ = std::make_unique<ClipTokenizer>(
+                (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+        } catch (const std::exception& ex) {
+            promptTokenizerFailed_ = true;
+            Logger::error(std::string("Prompt token count unavailable: ") + ex.what());
+        }
+    }
+    return promptTokenizer_.get();
+}
+
+// The positive string given to the text encoder: `typed` with the model's
+// quality boosters. A prompt in blocks that needs more than one chunk gets
+// BREAK between blocks (prompt_chunks::compileBlocks), so that a block is not
+// cut in two where whole blocks fit.
+std::string ImageGeneratorController::compilePositive(const Prompt& typed, const ModelDefaults* defaults) {
+    Prompt boosted = typed;
+    if (defaults) injectBoosters(boosted, *defaults);
+    const ClipTokenizer* tok = promptTokenizer();
+    if (!tok || !prompt_blocks::valid(typed))
+        return PromptCompiler::compile(boosted, cachedModelType_);
+    const std::vector<Token> extra(boosted.positive.begin()
+                                       + static_cast<std::ptrdiff_t>(typed.positive.size()),
+                                   boosted.positive.end());
+    return prompt_chunks::compileBlocks(*tok, typed, extra, cachedModelType_);
+}
+
 // ── Generation ────────────────────────────────────────────────────────────────
 
 void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresUpscalerRoute route) {
@@ -411,10 +445,11 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     // modelDir is non-empty (guarded above), so currentModel() is non-null.
     const SettingsPanel::ModelEntry* selected = sp.currentModel();
+    const ModelDefaults* modelDefaults = nullptr;
     if (const auto it = config.modelConfigs.find(selected->id); it != config.modelConfigs.end())
-        injectBoosters(dsl, it->second);
+        modelDefaults = &it->second;
 
-    const std::string prompt    = PromptCompiler::compile(dsl, cachedModelType_);
+    const std::string prompt    = compilePositive(typedPrompt, modelDefaults);
     const std::string negPrompt = PromptCompiler::compileNegative(dsl);
     const std::string outPath   = rawOutPath.string();
     GenerationParams params = sp.generationParams;
@@ -1341,27 +1376,22 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         dslDirty_         = false;
 
         sp.currentDsl = sp.promptDsl();
-        // What the text encoder will get: the model's quality boosters included.
-        Prompt compiledDsl = sp.currentDsl;
+        // What the text encoder will get: the model's quality boosters included,
+        // and BREAK between blocks when a prompt in blocks needs several chunks.
         const auto* selected = sp.currentModel();
         const std::string modelKey = selected ? selected->id : std::string{};
-        if (const auto it = config.modelConfigs.find(modelKey); it != config.modelConfigs.end())
-            injectBoosters(compiledDsl, it->second);
-        const std::string compiled = PromptCompiler::compile(compiledDsl, cachedModelType_);
+        const auto defaults = config.modelConfigs.find(modelKey);
+        const std::string compiled = compilePositive(
+            sp.currentDsl, defaults != config.modelConfigs.end() ? &defaults->second : nullptr);
         sp.compiledPreview = cachedModelType_ == ModelType::SD15 ? compiled : std::string{};
 
-        // Token count against the 75 CLIP reads. The tokenizer files are read
-        // once, at the first count; without them the count is not shown.
-        if (!promptTokenizer_ && !promptTokenizerFailed_) {
-            try {
-                const auto modelsDir = sd::resourceDir() / "models";
-                promptTokenizer_ = std::make_unique<ClipTokenizer>(
-                    (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
-            } catch (const std::exception& ex) {
-                promptTokenizerFailed_ = true;
-                Logger::error(std::string("Prompt token count unavailable: ") + ex.what());
-            }
+        // Token count, and the chunks the prompt is cut into. Without the
+        // tokenizer files the count is not shown.
+        if (const ClipTokenizer* tok = promptTokenizer()) {
+            const auto st = prompt_tokens::stats(*tok, compiled, prompt_chunks::kMaxChunks);
+            sp.promptTokens = st.tokens; sp.promptChunks = st.chunks; sp.promptDropped = st.dropped;
+        } else {
+            sp.promptTokens = -1;
         }
-        sp.promptTokens = promptTokenizer_ ? prompt_tokens::count(*promptTokenizer_, compiled) : -1;
     }
 }

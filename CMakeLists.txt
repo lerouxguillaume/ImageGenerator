@@ -244,6 +244,8 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/prompt/PromptCompiler.cpp
         src/prompt/PromptMerge.cpp
         src/prompt/PromptBlocks.cpp
+        src/prompt/PromptChunks.cpp
+        src/portraits/sd/OnnxTextLength.cpp
         src/prompt/PromptTokenCount.cpp
         src/llm/EnhancementApply.cpp
         src/llm/LlmAnswer.cpp

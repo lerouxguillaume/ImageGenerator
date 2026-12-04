@@ -63,6 +63,28 @@ The `vae_scaling_factor` field sets the latent scaling constant used by `encodeI
 
 # Session creation
 
+**The UNet is loaded with its text length freed** (2026-12-04, `loadUnetSession` in
+`SdLoader.cpp`). The exports declare the `encoder_hidden_states` input as
+`[batch, 77, dim]`; nothing in the graph depends on the 77 (checked on an SD 1.5 and an
+SDXL export: no shape constant holds it, and both run with texts of 154 and 231). The
+loader reads `unet.onnx` (a few MB, the weights are external), frees that dimension in
+memory with `sd::freeTextLength()` (`OnnxTextLength.{hpp,cpp}`, headless, in
+`domain_tests`; it also leaves out the shapes recorded at export time), and builds the
+session from those bytes, with the session option
+`session.model_external_initializers_file_folder_path` pointing at the model folder so
+the weights are read from disk as before. No file of the model is changed and no
+re-import is needed. This is what lets a prompt of several chunks reach the UNet
+(docs/10_pipeline/pipeline_orchestration.md).
+
+- The three places a UNet session is built go through it: the plain load, the LoRA load
+  (the option is added to the LoRA path's own clone, which carries the overrides) and
+  `cpu_unet`.
+- Anything that fails (file not understood, session refused) falls back to loading the
+  file as it is; `ctx.unetTextLengthFree` is then false and prompts stay at one chunk.
+  The log has `UNet text length : free (...)` or `77 (one chunk)`.
+- The LoRA load was checked on 2026-12-04: the SD 1.5 LoRA golden matches exactly.
+  Not checked yet: the DML and CPU builds, Windows (`qa.md`).
+
 Each model produces:
 - UNet session
 - VAE decoder session

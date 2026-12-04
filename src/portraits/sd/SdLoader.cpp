@@ -3,6 +3,11 @@
 #include "SdSafetensors.hpp"
 #include "SdOnnxPatcher.hpp"
 #include "LoraInjector.hpp"
+#include "OnnxTextLength.hpp"
+#include "../../prompt/PromptChunks.hpp"
+#include <iterator>
+#include <optional>
+#include <vector>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -267,6 +272,42 @@ namespace sd {
             return s;
         };
 
+        // ── UNet session: text length freed ───────────────────────────────────────
+        // The exports declare the UNet's text input as 77 tokens long; nothing in
+        // the graph needs that (OnnxTextLength.hpp). The graph file (a few MB,
+        // the weights are external) is read, the length freed in memory, and the
+        // session built from those bytes with the weights still read from the
+        // model folder. Whatever goes wrong, the file is loaded as it is and the
+        // model keeps prompts of one chunk. `optsAreOwn`: `opts` is the caller's
+        // private clone (the LoRA path: it carries the overrides, which must
+        // reach the session), so the entry is added to it; shared options are
+        // cloned first.
+        auto loadUnetSession = [&](const char* label, const OnnxModelBundle& bundle,
+                                   Ort::SessionOptions& opts, bool optsAreOwn = false) -> Ort::Session {
+            try {
+                std::ifstream f(bundle.onnxPath, std::ios::binary);
+                const std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
+                                              std::istreambuf_iterator<char>());
+                if (const auto freed = freeTextLength(bytes)) {
+                    Logger::info("Loading " + std::string(label) + " (text length freed)...");
+                    auto ts = Clock::now();
+                    std::optional<Ort::SessionOptions> clone;
+                    if (!optsAreOwn) clone.emplace(opts.Clone());
+                    Ort::SessionOptions& own = optsAreOwn ? opts : *clone;
+                    const auto folder = bundle.onnxPath.parent_path().u8string();
+                    own.AddConfigEntry("session.model_external_initializers_file_folder_path",
+                                       std::string(folder.begin(), folder.end()).c_str());
+                    Ort::Session s(ctx.env, freed->data(), freed->size(), own);
+                    Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
+                    return s;
+                }
+            } catch (const std::exception& e) {
+                Logger::info(std::string("  ") + label + ": not loaded with a free text length ("
+                             + e.what() + "), loading the file as it is");
+            }
+            return loadSession(label, bundle.onnxPath, opts);
+        };
+
         // ── Execution-provider session-option routing ─────────────────────────────
         // DML: SDXL UNet falls back to CPU (unsupported Reshape nodes at runtime).
         //      VAE and text encoders always use CPU under DML.
@@ -291,14 +332,14 @@ namespace sd {
             Logger::info("No LoRA adapters — loading models directly from disk");
 
             ctx.text_encoder = loadSession("text_encoder", teBundle.onnxPath,  auxOpts);
-            ctx.unet         = loadSession("unet",         unetBundle.onnxPath, unetOpts);
+            ctx.unet         = loadUnetSession("unet", unetBundle, unetOpts);
 
             // cpu_unet is the DML GPU→CPU fallback.  Skip under CUDA: loading a
             // second copy of a multi-GB UNet would OOM.  For DML/CPU builds, wrap
             // in try-catch so a low-RAM machine degrades gracefully.
 #ifndef USE_CUDA
             try {
-                ctx.cpu_unet = loadSession("cpu_unet", unetBundle.onnxPath, ctx.cpu_session_opts);
+                ctx.cpu_unet = loadUnetSession("cpu_unet", unetBundle, ctx.cpu_session_opts);
                 ctx.cpuFallbackAvailable = true;
             } catch (const std::exception& e) {
                 Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ") + e.what());
@@ -350,13 +391,16 @@ namespace sd {
                 LoraOverrides       overrides =
                     injector.applyLoras(cloned, weightsPath(bundle), loras, component);
 
+                const bool isUnet = component == LoraComponent::Unet;
                 if (overrides.empty()) {
                     Logger::info("  No LoRA matches for " + std::string(label)
                                  + " — loading from path");
-                    return loadSession(label, bundle.onnxPath, baseOpts);
+                    return isUnet ? loadUnetSession(label, bundle, baseOpts)
+                                  : loadSession(label, bundle.onnxPath, baseOpts);
                 }
 
                 // overrides (backing buffers) must stay alive until session is constructed.
+                if (isUnet) return loadUnetSession(label, bundle, cloned, /*optsAreOwn=*/true);
                 auto ts = Clock::now();
                 Ort::Session s(ctx.env, bundle.onnxPath.c_str(), cloned);
                 Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
@@ -470,6 +514,22 @@ namespace sd {
                  == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
         }
 
+        // Text length of the UNet (input 2: [batch, length, dim]): free when it
+        // was freed above or exported so.
+        {
+            const auto textShape = ctx.unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
+            ctx.unetTextLengthFree = textShape.size() == 3 && textShape[1] < 0;
+#ifndef USE_CUDA
+            // The CPU fallback session runs the same inputs: both must take them.
+            if (ctx.cpuFallbackAvailable) {
+                const auto cpuShape = ctx.cpu_unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
+                ctx.unetTextLengthFree = ctx.unetTextLengthFree && cpuShape.size() == 3 && cpuShape[1] < 0;
+            }
+#endif
+        }
+        Logger::info("UNet text length : " + std::string(ctx.unetTextLengthFree
+            ? "free (prompts of up to " + std::to_string(prompt_chunks::kMaxChunks) + " chunks)"
+            : "77 (one chunk)"));
         Logger::info("UNet input dtype : " + std::string(ctx.unetExpectsFp32 ? "float32" : "float16"));
         Logger::info("VAE  input dtype : " + std::string(ctx.vaeExpectsFp32  ? "float32" : "float16"));
         Logger::info("VAE encoder      : " + std::string(ctx.vaeEncoderAvailable
