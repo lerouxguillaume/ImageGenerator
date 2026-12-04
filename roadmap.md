@@ -16,17 +16,24 @@ size, model id, LoRAs and strengths, hires and img2img settings. Then, from the 
 `ResultPanel`: show them, and "reuse these settings" (later: drop an image on the window).
 Gallery search, variations and a job queue would build on this.
 
-- Writing: the PNG is encoded with `cv::imencode` (`SdPipeline.cpp`), which writes no
-  text chunk, so the chunk (`tEXt` / `iTXt`, with its CRC) is inserted into the encoded
-  buffer before it goes to disk. No new dependency.
-- Format, to settle: our own JSON (the `Prompt` DSL and the stable model id go in as they
-  are), and whether to also write the `parameters` text other tools read.
-- Database, to settle (Guillaume is considering one): the file as the only record, or a
-  database as well. Suggested: the PNG stays the source of truth (it survives a copy, a
-  move, a delete outside the app) and a database, if added, is an index rebuilt from the
-  files, for search and filters over many images. The gallery is a flat scan today
-  (`OutputGallery`); a database only pays once that scan or the search is too slow.
-- Images made before this have no data: the gallery has to show that plainly.
+Step 1 of 3 is done (2026-12-04): the data is written
+(docs/10_pipeline/generation_data.md). Decided with it: our own JSON record plus the
+`parameters` text other tools read; no database for now, the file is the only record.
+Left:
+
+- Step 2, showing: an "Info" toggle next to Edit / Delete in `ResultPanel`, read when an
+  image is selected; images without data say so.
+- Step 3, "reuse these settings": prompt, negative, steps, CFG, size, seed, model (by
+  id), LoRAs, hires; a model or LoRA that is gone is named. To settle then: restore the
+  seed with the lock on (same image again) or leave the seed out (a variation); and
+  whether reuse re-enters img2img on the source image or restores the txt2img settings
+  only.
+
+If a database comes later (Guillaume was considering one): the PNG stays the source of
+truth (it survives a copy, a move, a delete outside the app) and the database is an index
+rebuilt from the files, for search and filters over many images. The gallery is a flat
+scan today (`OutputGallery`); a database only pays once that scan or the search is too
+slow.
 
 ## Inpainting, then outpainting
 

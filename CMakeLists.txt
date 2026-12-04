@@ -254,6 +254,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/portraits/sd/SdLoraMatch.cpp
         src/managers/Logger.cpp
         src/gallery/OutputGallery.cpp
+        src/gallery/ImageMetadata.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_link_libraries(domain_tests nlohmann_json::nlohmann_json)

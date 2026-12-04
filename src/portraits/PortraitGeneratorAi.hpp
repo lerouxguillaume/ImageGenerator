@@ -2,12 +2,14 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <vector>
 
 #include "../enum/enums.hpp"
 #include "../config/AppConfig.hpp"   // for LoraEntry
+#include "../gallery/ImageMetadata.hpp"   // for GenerationSource
 
 // ── Hires-fix configuration ───────────────────────────────────────────────────
 // "Hires fix": after the base pass at native resolution, run a second
@@ -48,6 +50,11 @@ struct GenerationParams {
     int         cropTop          = 0;    // SDXL time_ids: crop_y offset in pixels (0 = no crop)
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert
+    // What the caller knows about the run (prompt as typed, model id and name).
+    // When set, each saved PNG carries its generation data
+    // (gallery/ImageMetadata.hpp); when not, the files carry none. Not an input
+    // of the image itself.
+    std::optional<gallery::GenerationSource> source;
 
     // ── Hires step accounting (single source of truth for pipeline + UI) ──────
     // The pipeline uses these to drive the pass-2 denoise; the progress bar uses

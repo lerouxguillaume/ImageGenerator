@@ -360,6 +360,10 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
 
     Prompt dsl = PromptParser::parse(sp.positiveArea.getText(),
                                      sp.negativeArea.getText());
+    // The prompt as typed, for the generation data saved in the image: the
+    // model's quality boosters are added below and belong to the model's
+    // settings, not to the prompt.
+    const Prompt typedPrompt = dsl;
 
     // modelDir is non-empty (guarded above), so currentModel() is non-null.
     const SettingsPanel::ModelEntry* selected = sp.currentModel();
@@ -389,6 +393,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view) {
         sp.seedLocked = false;
     }
     params.seed = resolvedSeed;
+    params.source = gallery::GenerationSource{typedPrompt, selected->id, selected->displayName};
 
     if (selected->capabilities.loraCompatible) {
         for (size_t i = 0; i < sp.availableLoras.size(); ++i) {

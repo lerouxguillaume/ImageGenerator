@@ -1,0 +1,78 @@
+# Generation data in the PNG
+
+Each image generated in the app carries what produced it, as text chunks inside the PNG.
+The file is the only record: there is no database and no side file, so the data survives
+a copy, a move or a rename. Code: `src/gallery/ImageMetadata.{hpp,cpp}` (headless,
+covered by `domain_tests`).
+
+State on 2026-12-04: the data is **written**. Nothing reads it in the app yet (showing it
+and "reuse these settings" are the next steps, see `roadmap.md`).
+
+---
+
+# What is written
+
+Two chunks, placed right after the PNG header chunk:
+
+| Keyword | Content |
+|---|---|
+| `image_generator` | The app's own record, JSON, with a `version` (1). The one the app reads. |
+| `parameters` | The same settings as the text the common Stable Diffusion tools write and read. |
+
+A chunk is `tEXt` when its text is pure ASCII and an uncompressed `iTXt` (UTF-8)
+otherwise, so an accented prompt is kept as typed.
+
+The record (`gallery::GenerationRecord`):
+
+- `prompt`: the prompt as typed, as `Prompt` DSL JSON (same shape as in `presets.json`),
+  before the model's quality boosters are added.
+- `compiled.positive` / `compiled.negative`: the strings given to the text encoders
+  (boosters included).
+- `model.id` (stable id), `model.name` (display name at the time), `model.type`
+  (`sd15` / `sdxl`).
+- `seed`: the seed of this image (image `i` of a batch has `seed + i`).
+- `steps`, `cfg`, `negativeCfg` (0 = same as `cfg`), `cfgRescale`, `width`, `height`
+  (size of the base pass).
+- `loras`: file name (no directory) and strength of each.
+- `hires`, only when a hires pass ran: `mode`, `scale`, `strength`, `steps`
+  (0 = same as `steps`), `width` / `height` of the saved image.
+- `img2img`, only when the image was made from another: `source` (file name),
+  `strength`.
+
+The values are the ones the pipeline used, not the ones asked for: a size reverted to
+the model's own, the SDXL hires scale after its clamp, no `hires` block when hires was
+ignored, no `img2img` block when the model has no VAE encoder.
+
+There is no timestamp in the data (the file name and the file time carry it): the same
+inputs give the same bytes.
+
+The `parameters` text has the compiled prompt with each LoRA appended as
+`<lora:name:strength>`, a `Negative prompt:` line, then
+`Steps, Sampler (DPM++ 2M Karras), CFG scale, Seed, Size, Model, …`. It has no model
+hash, so a tool that identifies models by hash shows the settings but not the model.
+
+---
+
+# Where it is written
+
+- The caller sets `GenerationParams::source` (`gallery::GenerationSource`: typed prompt,
+  model id, model name). `ImageGeneratorController::launchGeneration` does.
+- `runPipeline()` builds one record per image in its loop and `generateOneImage()` inserts
+  the chunks into the buffer `cv::imencode` returned, before the file is written.
+- **No `source`, no chunk.** The headless run sets none unless `--generation-data` is
+  passed, so the golden harness files stay byte-identical
+  (docs/90_debug/golden_harness.md). Checked 2026-12-04: `verify` passes on the SD 1.5
+  goldens with this code in.
+- A failure to insert the data is logged (`[WARN] Generation data not written`) and the
+  image is saved without it; it never fails a generation.
+
+---
+
+# Reading
+
+`gallery::readRecord(file)` returns the record of a file written by this app, and
+`gallery::readPngText(file, keyword)` any text chunk. Both read the file chunk by chunk
+and stop at the image data: the picture is not decoded. They return nothing for a file
+without the data (images made before 2026-12-04, `.jpg` files, images from other tools),
+for a damaged chunk (CRC) and for a compressed text chunk. The JSON read is lenient: a
+missing or wrong-typed field keeps its default.

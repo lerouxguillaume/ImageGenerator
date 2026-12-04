@@ -73,7 +73,10 @@ thumbnail worker queue and thumbnail reuse (`src/gallery/WorkQueue.hpp`,
 `carryOverThumbnails`), and the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,
 `img_<timestamp>.png` and batch `_N` naming, selection after refresh / delete, the
-"direct child of the output directory" delete guard).
+"direct child of the output directory" delete guard), and the generation data saved in
+each PNG (`src/gallery/ImageMetadata.cpp`: text chunk insertion and reading with its CRC,
+damaged / cut / non-PNG input, the record's JSON round trip and lenient read, the
+`parameters` text).
 
 ```bash
 ctest --test-dir build --output-on-failure

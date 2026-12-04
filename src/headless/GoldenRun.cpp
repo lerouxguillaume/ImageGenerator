@@ -1,11 +1,13 @@
 #include "GoldenRun.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
 #include "../managers/Logger.hpp"
+#include "../prompt/PromptParser.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -111,6 +113,15 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--hires-steps"))    p.hires.steps    = std::atoi(v);
     if (auto v = argValue(argc, argv, "--hires-mode"))     // "pixel" (default) | "latent"
         p.hires.mode = (std::string_view(v) == "latent") ? UpscaleMode::Latent : UpscaleMode::Pixel;
+
+    // Off by default, and the golden harness never passes it: its files must
+    // stay byte-identical. With the flag, the PNG carries its generation data as
+    // an image made in the app does (gallery/ImageMetadata.hpp); the model's
+    // folder name stands in for its id and display name.
+    if (hasFlag(argc, argv, "--generation-data")) {
+        const std::string folder = std::filesystem::path(model).filename().string();
+        p.source = gallery::GenerationSource{PromptParser::parse(prompt, neg), folder, folder};
+    }
 
     // Cancel-restore harness hook: cancel after N cumulative denoise steps.
     std::optional<int> cancelAfter;

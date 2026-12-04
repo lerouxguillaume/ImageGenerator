@@ -40,6 +40,13 @@ Nothing at the moment.
   - Staging directories of unfinished re-imports are deleted at app start since
     2026-12-03 (domain test only): to see once on Windows, where one is on the share
     (`realisticVisionV60B1_v51VAE.staging`), with its log line.
+  - Generation data in the PNG (docs/10_pipeline/generation_data.md), written since
+    2026-12-04. Checked on the Linux CUDA build through the headless run only
+    (`--generation-data`: SD 1.5, LoRA, hires, batch of 2, accented prompt; both chunks
+    read back by an independent reader). Not seen: an image generated from the window
+    (typed prompt without the boosters, the model's real id and display name), an
+    img2img image, an SDXL image, and anything on Windows (a LoRA file name with an
+    accent is the case to try there).
   - Seed field, fixed 2026-12-03 after QA pass 12 (G6, G8), built on Linux only, to see
     in the window: a locked seed of `-5` gives a random seed and the switch goes off; an
     emptied seed field shows its `auto` hint after a click anywhere else (image, empty

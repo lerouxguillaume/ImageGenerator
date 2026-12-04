@@ -1,3 +1,4 @@
+#include "../../gallery/ImageMetadata.hpp"
 #include "../../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
@@ -285,6 +286,7 @@ static bool generateOneImage(GenerationContext& ctx,
                              int                nativeLatentH,
                              const Latent&      initLatent,
                              const std::string& outPath,
+                             const gallery::GenerationRecord* record,
                              const std::vector<RefinementPass>&     refinements,
                              const std::vector<ImagePostProcessor>& postProcessors,
                              std::atomic<int>*             progressStep,
@@ -341,6 +343,16 @@ static bool generateOneImage(GenerationContext& ctx,
     std::vector<uchar> encBuf;
     if (!cv::imencode(".png", img, encBuf))
         throw std::runtime_error("Could not encode the image as PNG: " + normPath);
+    // Generation data, as text chunks in the encoded file. An image without
+    // them is still a good image: a failure here is logged, never thrown.
+    if (record) {
+        try {
+            if (!gallery::embedRecord(encBuf, *record))
+                Logger::info("[WARN] Generation data not written: unexpected PNG layout: " + normPath);
+        } catch (const std::exception& e) {
+            Logger::info("[WARN] Generation data not written (" + std::string(e.what()) + "): " + normPath);
+        }
+    }
     {
         std::ofstream ofs(normPath, std::ios::binary);
         ofs.write(reinterpret_cast<const char*>(encBuf.data()),
@@ -662,13 +674,47 @@ void runPipeline(const std::string& prompt,
             // Multi-image runs write <stem>_N<ext> for every image.
             const std::string outPath = gallery::batchImagePath(outputPath, i + 1, num_images);
 
+            // Generation data of this image, with the values this run uses.
+            // No source from the caller: no data (see GenerationParams::source).
+            std::optional<gallery::GenerationRecord> record;
+            if (params.source) {
+                record.emplace();
+                record->prompt           = params.source->prompt;
+                record->modelId          = params.source->modelId;
+                record->modelName        = params.source->modelName;
+                record->modelType        = cfg.type == ModelType::SDXL ? "sdxl" : "sd15";
+                record->compiledPrompt   = prompt;
+                record->compiledNegative = neg_prompt;
+                record->seed             = imgSeed;
+                record->steps            = num_steps;
+                record->cfg              = params.guidanceScale;
+                record->negativeCfg      = params.negativeGuidanceScale;
+                record->cfgRescale       = params.cfgRescale;
+                record->width            = cfg.image_w;
+                record->height           = cfg.image_h;
+                for (const auto& lora : params.loras)
+                    record->loras.push_back(
+                        {std::filesystem::path(lora.path).filename().string(), lora.scale});
+                if (hiresOn) {
+                    const bool pixel = params.hires.mode == UpscaleMode::Pixel
+                                       && ctx.vaeEncoderAvailable;
+                    record->hires = {true, pixel ? "pixel" : "latent", hiresScale,
+                                     params.hires.strength, params.hires.steps,
+                                     hiresLatentW * 8, hiresLatentH * 8};
+                }
+                if (!initLatent.empty())
+                    record->img2img = {true,
+                                       std::filesystem::path(params.initImagePath).filename().string(),
+                                       std::max(0.0f, std::min(params.strength, 1.0f))};
+            }
+
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
             bool produced = false;
             try {
                 produced = generateOneImage(
                     ctx, sigmas, alphas_cumprod, num_steps, startStep, imgSeed,
                     nativeLatentW, nativeLatentH, initLatent, outPath,
-                    refinements, postProcessors, progressStep, stopToken, stage);
+                    record ? &*record : nullptr, refinements, postProcessors, progressStep, stopToken, stage);
             } catch (const NonFiniteOutputError& e) {
                 // Content-dependent failure of this image only: nothing was saved
                 // for it and ctx was restored by the scoped guards as the stack

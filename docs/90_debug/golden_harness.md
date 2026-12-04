@@ -116,8 +116,13 @@ of its log (`golden_harness_failed_*.log` in the temp directory).
 
 The combos are expressed as flags on the binary (`--headless-generate --prompt
 --neg --seed --steps --guidance --images --init --strength --lora --lora-scale --hires --hires-scale
---hires-strength --cancel-after-steps --out`), parsed in `src/main.cpp` /
+--hires-strength --cancel-after-steps --generation-data --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode.
+
+`--generation-data` makes the run write the generation data into the PNG, as the app does
+(docs/10_pipeline/generation_data.md), with the model's folder name as its id and name.
+The harness never passes it: without the flag the files carry no text chunk, which is
+what keeps them comparable byte for byte with the goldens.
 
 `--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI

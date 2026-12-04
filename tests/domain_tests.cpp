@@ -3,6 +3,7 @@
 #include "config/AppConfig.hpp"
 #include "import/SafetensorsInspector.hpp"
 #include "config/JsonFileIO.hpp"
+#include "gallery/ImageMetadata.hpp"
 #include "gallery/OutputGallery.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "import/ImportPlan.hpp"
@@ -919,6 +920,210 @@ static void testLlmAnswer() {
 }
 
 // ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────
+// ── Generation data in the PNG ────────────────────────────────────────────────
+// A PNG with the smallest valid layout: header chunk, one (fake) image data
+// chunk, end chunk. The text chunk code never looks inside the image data.
+static std::vector<unsigned char> tinyPng() {
+    std::vector<unsigned char> png{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    const auto chunk = [&png](const char* type, const std::vector<unsigned char>& data) {
+        const auto be32 = [&png](std::uint32_t v) {
+            for (int shift = 24; shift >= 0; shift -= 8)
+                png.push_back(static_cast<unsigned char>(v >> shift));
+        };
+        std::vector<unsigned char> body(type, type + 4);
+        body.insert(body.end(), data.begin(), data.end());
+        be32(static_cast<std::uint32_t>(data.size()));
+        png.insert(png.end(), body.begin(), body.end());
+        be32(gallery::crc32(body.data(), body.size()));
+    };
+    chunk("IHDR", {0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0});
+    chunk("IDAT", {1, 2, 3, 4, 5});
+    chunk("IEND", {});
+    return png;
+}
+
+static void testImageMetadata(const fs::path& tmp) {
+    using Bytes = std::vector<unsigned char>;
+
+    // CRC-32: the standard check value, and the CRC every PNG ends with.
+    CHECK(gallery::crc32(reinterpret_cast<const unsigned char*>("123456789"), 9) == 0xCBF43926u);
+    CHECK(gallery::crc32(reinterpret_cast<const unsigned char*>("IEND"), 4) == 0xAE426082u);
+
+    const Bytes plain = tinyPng();
+    CHECK(!gallery::readPngText(plain, "parameters"));
+
+    // ASCII text: a tEXt chunk, right after the header, the rest untouched.
+    {
+        Bytes png = plain;
+        CHECK(gallery::insertPngText(png, "parameters", "a cat\nSteps: 20"));
+        CHECK(std::string(png.begin() + 37, png.begin() + 41) == "tEXt");
+        CHECK(png.size() == plain.size() + 12 + std::string("parameters").size() + 1 + 15);
+        CHECK(Bytes(png.begin(), png.begin() + 33) == Bytes(plain.begin(), plain.begin() + 33));
+        CHECK(Bytes(png.end() - static_cast<std::ptrdiff_t>(plain.size() - 33), png.end())
+              == Bytes(plain.begin() + 33, plain.end()));
+        CHECK(gallery::readPngText(png, "parameters") == std::string("a cat\nSteps: 20"));
+        CHECK(!gallery::readPngText(png, "param"));          // a prefix is another keyword
+        CHECK(!gallery::readPngText(png, "image_generator"));
+    }
+    // Accents: an iTXt chunk, read back byte for byte.
+    {
+        Bytes png = plain;
+        const std::string text = "un château, été — 夜";
+        CHECK(gallery::insertPngText(png, "image_generator", text));
+        CHECK(std::string(png.begin() + 37, png.begin() + 41) == "iTXt");
+        CHECK(gallery::readPngText(png, "image_generator") == text);
+        // A second chunk goes in front; both stay readable.
+        CHECK(gallery::insertPngText(png, "parameters", "x"));
+        CHECK(gallery::readPngText(png, "image_generator") == text);
+        CHECK(gallery::readPngText(png, "parameters") == std::string("x"));
+
+        // One flipped bit in the text: the chunk is refused, not returned.
+        Bytes damaged = png;
+        damaged[damaged.size() - (plain.size() - 33) - 6] ^= 0x01;
+        CHECK(!gallery::readPngText(damaged, "image_generator"));
+        // Cut anywhere: no crash, and no text unless the chunk is whole.
+        for (std::size_t cut = 0; cut < png.size(); ++cut) {
+            const Bytes part(png.begin(), png.begin() + static_cast<std::ptrdiff_t>(cut));
+            const auto got = gallery::readPngText(part, "image_generator");
+            CHECK(!got || *got == text);
+        }
+    }
+    // Not a PNG, or a bad keyword: refused and left untouched.
+    {
+        Bytes jpeg{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
+        const Bytes before = jpeg;
+        CHECK(!gallery::insertPngText(jpeg, "parameters", "x"));
+        CHECK(jpeg == before);
+        CHECK(!gallery::readPngText(jpeg, "parameters"));
+        Bytes png = plain;
+        CHECK(!gallery::insertPngText(png, "", "x"));
+        CHECK(!gallery::insertPngText(png, std::string(80, 'k'), "x"));
+        CHECK(!gallery::insertPngText(png, "clé", "x"));
+        CHECK(png == plain);
+        Bytes empty;
+        CHECK(!gallery::insertPngText(empty, "parameters", "x"));
+        CHECK(!gallery::readPngText(empty, "parameters"));
+    }
+
+    // The record: JSON round trip.
+    gallery::GenerationRecord r;
+    r.prompt.subject  = Token{"a knight", 1.0f};
+    r.prompt.positive = {{"château", 1.3f}, {"night", 1.0f}};
+    r.prompt.negative = {{"blurry", 1.0f}};
+    r.modelId = "dreamshaper-8";
+    r.modelName = "DreamShaper 8, pruned";
+    r.modelType = "sd15";
+    r.compiledPrompt = "a knight, (château:1.3), night, masterpiece";
+    r.compiledNegative = "blurry";
+    r.seed = 4611686018427387903LL;   // past 2^53: must not go through a double
+    r.steps = 28;
+    r.cfg = 7.5f;
+    r.cfgRescale = 0.7f;
+    r.width = 512;
+    r.height = 768;
+    r.loras = {{"Warrior_Couture.safetensors", 0.8f}};
+    r.hires = {true, "pixel", 1.5f, 0.45f, 0, 768, 1152};
+
+    const std::string json = gallery::recordToJson(r);
+    // Numbers as set, not as a float prints (0.800000011920929, 1.2999999523162842).
+    CHECK(json.find(R"("scale":0.8})") != std::string::npos);
+    CHECK(json.find(R"("weight":1.3})") != std::string::npos);
+    const auto back = gallery::recordFromJson(json);
+    CHECK(back.has_value());
+    if (back) {
+        CHECK(back->version == gallery::kRecordVersion);
+        CHECK(back->prompt.subject && back->prompt.subject->value == "a knight");
+        CHECK(back->prompt.positive.size() == 2 && back->prompt.positive[0].value == "château");
+        CHECK(back->prompt.positive.size() == 2
+              && std::fabs(back->prompt.positive[0].weight - 1.3f) < 1e-4f);
+        CHECK(back->prompt.negative.size() == 1);
+        CHECK(back->modelId == "dreamshaper-8" && back->modelName == "DreamShaper 8, pruned");
+        CHECK(back->modelType == "sd15");
+        CHECK(back->compiledPrompt == r.compiledPrompt && back->compiledNegative == "blurry");
+        CHECK(back->seed == 4611686018427387903LL);
+        CHECK(back->steps == 28 && back->width == 512 && back->height == 768);
+        CHECK(back->cfg == 7.5f && back->negativeCfg == 0.0f);
+        CHECK(std::fabs(back->cfgRescale - 0.7f) < 1e-4f);
+        CHECK(back->loras.size() == 1 && back->loras[0].file == "Warrior_Couture.safetensors");
+        CHECK(back->loras.size() == 1 && std::fabs(back->loras[0].scale - 0.8f) < 1e-4f);
+        CHECK(back->hires.enabled && back->hires.mode == "pixel");
+        CHECK(back->hires.width == 768 && back->hires.height == 1152 && back->hires.steps == 0);
+        CHECK(std::fabs(back->hires.strength - 0.45f) < 1e-4f);
+        CHECK(!back->img2img.enabled);
+    }
+
+    // Lenient read; refused only when it is not a record at all.
+    CHECK(!gallery::recordFromJson("not json"));
+    CHECK(!gallery::recordFromJson("[1,2]"));
+    CHECK(!gallery::recordFromJson(R"({"steps":20})"));              // no version
+    {
+        const auto odd = gallery::recordFromJson(
+            R"({"version":1,"steps":"many","seed":7,"loras":[3,{"scale":1},{"file":"a.safetensors"}],
+                "model":"x","img2img":{"source":"img_1.png","strength":0.6}})");
+        CHECK(odd.has_value());
+        if (odd) {
+            CHECK(odd->steps == 0 && odd->seed == 7 && odd->modelId.empty());
+            CHECK(odd->loras.size() == 1 && odd->loras[0].scale == 1.0f);
+            CHECK(!odd->hires.enabled);
+            CHECK(odd->img2img.enabled && odd->img2img.source == "img_1.png");
+        }
+    }
+    // A file name that is not UTF-8 must not throw.
+    {
+        gallery::GenerationRecord bad;
+        bad.loras = {{std::string("caf\xE9.safetensors"), 1.0f}};
+        CHECK(!throws([&] { (void)gallery::recordToJson(bad); }));
+        CHECK(gallery::recordFromJson(gallery::recordToJson(bad)).has_value());
+    }
+
+    // The text other tools read.
+    {
+        const std::string text = gallery::recordToParametersText(r);
+        CHECK(text == "a knight, (château:1.3), night, masterpiece <lora:Warrior_Couture:0.8>\n"
+                      "Negative prompt: blurry\n"
+                      "Steps: 28, Sampler: DPM++ 2M Karras, CFG scale: 7.5, "
+                      "Seed: 4611686018427387903, Size: 512x768, Model: DreamShaper 8  pruned, "
+                      "CFG Rescale: 0.7, Denoising strength: 0.45, Hires upscale: 1.5, "
+                      "Hires steps: 28, Hires upscaler: Bicubic");
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat";
+        edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
+        edit.img2img = {true, "img_1.png", 0.6f};
+        CHECK(gallery::recordToParametersText(edit)
+              == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
+                 "Seed: 1, Size: 512x512, Denoising strength: 0.6");
+    }
+
+    // On disk: both chunks, read without loading the picture.
+    {
+        Bytes png = plain;
+        CHECK(gallery::embedRecord(png, r));
+        const fs::path file = tmp / "with_data.png";
+        std::ofstream(file, std::ios::binary)
+            .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        const auto fromFile = gallery::readRecord(file);
+        CHECK(fromFile && fromFile->seed == r.seed && fromFile->modelId == r.modelId);
+        CHECK(gallery::readPngText(file, gallery::kParametersKeyword)
+              == gallery::recordToParametersText(r));
+        CHECK(gallery::readPngText(file, gallery::kRecordKeyword) == gallery::recordToJson(r));
+
+        const fs::path bare = tmp / "without_data.png";
+        std::ofstream(bare, std::ios::binary)
+            .write(reinterpret_cast<const char*>(plain.data()), static_cast<std::streamsize>(plain.size()));
+        CHECK(!gallery::readRecord(bare));
+        CHECK(!gallery::readRecord(tmp / "missing.png"));
+
+        // A file cut in the middle of the record.
+        const fs::path cut = tmp / "cut.png";
+        std::ofstream(cut, std::ios::binary).write(reinterpret_cast<const char*>(png.data()), 80);
+        CHECK(!gallery::readRecord(cut));
+
+        Bytes notPng{'h', 'e', 'l', 'l', 'o'};
+        CHECK(!gallery::embedRecord(notPng, r));
+        CHECK(notPng.size() == 5);
+    }
+}
+
 static void testThumbnailQueue() {
     using Queue = gallery::WorkQueue<int, int>;
     const auto waitFor = [](const auto& done) {
@@ -2191,6 +2396,7 @@ int main(int argc, char** argv) {
         testRegistryOrder(tmp);
         testSafetensorsInspect(tmp);
         testGallery(tmp);
+        testImageMetadata(tmp);
         testThumbnailQueue();
         testEnhancementApply();
         testLlmAnswer();
