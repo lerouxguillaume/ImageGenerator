@@ -416,6 +416,12 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     const std::string negPrompt = PromptCompiler::compileNegative(dsl);
     const std::string outPath   = rawOutPath.string();
     GenerationParams params = sp.generationParams;
+    // Inpainting: the mask painted on the Edit source goes with this run only.
+    if (!params.initImagePath.empty() && !rp.maskCanvas.empty()) {
+        params.maskGrey = rp.maskCanvas.grey();
+        params.maskW    = rp.maskCanvas.width();
+        params.maskH    = rp.maskCanvas.height();
+    }
 
     // Seed resolution + display. When the lock is on and the field holds a valid
     // value, reuse it verbatim (reproducible). Otherwise draw a fresh random seed
@@ -1270,6 +1276,34 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.generationParams.initImagePath.clear();
     }
     sp.generateCancelling = sp.generateBusy && !rp.generating;
+
+    // Inpainting mask: it belongs to the Edit source. A new source (or none)
+    // starts without a mask and with the brush off; the mask is drawn, and can
+    // be painted, only while that source is the image shown.
+    {
+        const std::string& source = sp.generationParams.initImagePath;
+        if (source != maskSourcePath_) {
+            maskSourcePath_ = source;
+            rp.maskCanvas.reset(0, 0);
+            sp.maskToolOn = false;
+        }
+        const bool sourceShown = !source.empty() && rp.resultLoaded && rp.displayedImagePath == source;
+        if (sourceShown && !rp.maskCanvas.hasCanvas()) {
+            const auto size = rp.resultTexture.getSize();
+            const auto [mw, mh] = inpaint::MaskCanvas::sizeFor(static_cast<int>(size.x),
+                                                               static_cast<int>(size.y));
+            rp.maskCanvas.reset(mw, mh);
+        }
+        if (sp.maskClearRequested) {
+            sp.maskClearRequested = false;
+            rp.maskCanvas.clear();
+        }
+        rp.maskShown       = sourceShown;
+        rp.maskMode        = sourceShown && sp.maskToolOn && !rp.generating;
+        rp.maskBrush       = sp.maskBrush;
+        sp.maskPainted     = !rp.maskCanvas.empty();
+        sp.maskSourceShown = sourceShown;
+    }
 
     // Sync preset list in menu bar (cheap — only name/id comparison needed)
     view.menuBar.setPresets(presetManager.getAllPresets(), sp.activePresetId);

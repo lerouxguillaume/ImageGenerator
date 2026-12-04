@@ -141,6 +141,8 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
     const bool haveGallery = !gallery.empty();
     btnDeselect_ = {};   // only shown over the preview (set below when resultLoaded)
+    imageRect_ = {};     // same for the image itself (mask painting)
+    imagePaintRect_ = {};
 
     // ── Expanded grid mode: the gallery takes over the whole panel body ───────
     if (galleryExpanded_ && haveGallery) {
@@ -224,6 +226,49 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             sprite.setScale(scale, scale);
             sprite.setPosition(imgX, imgY);
             win.draw(sprite);
+
+            // ── Inpainting mask over the image, and the brush ─────────────────
+            imageRect_      = {imgX, imgY, imgW, imgH};
+            imagePaintRect_ = imageRect_;
+            if (showInfo && !infoBeside)   // the column covers the right part of the image
+                imagePaintRect_.width = std::max(0.f, frameX + frameW - infoW - imgX);
+            if (maskShown && maskCanvas.hasCanvas()) {
+                if (!maskTextureValid_ || maskTextureRevision_ != maskCanvas.revision()
+                    || maskTexture_.getSize().x != static_cast<unsigned>(maskCanvas.width())
+                    || maskTexture_.getSize().y != static_cast<unsigned>(maskCanvas.height())) {
+                    const auto& grey = maskCanvas.grey();
+                    std::vector<sf::Uint8> rgba(grey.size() * 4, 0);
+                    for (std::size_t i = 0; i < grey.size(); ++i)
+                        if (grey[i]) {
+                            rgba[i * 4] = 255; rgba[i * 4 + 1] = 70; rgba[i * 4 + 2] = 90; rgba[i * 4 + 3] = 120;
+                        }
+                    sf::Image overlay;
+                    overlay.create(static_cast<unsigned>(maskCanvas.width()),
+                                   static_cast<unsigned>(maskCanvas.height()), rgba.data());
+                    maskTextureValid_    = maskTexture_.loadFromImage(overlay);
+                    maskTexture_.setSmooth(true);
+                    maskTextureRevision_ = maskCanvas.revision();
+                }
+                if (maskTextureValid_ && !maskCanvas.empty()) {
+                    sf::Sprite maskSprite(maskTexture_);
+                    maskSprite.setScale(imgW / static_cast<float>(maskCanvas.width()),
+                                        imgH / static_cast<float>(maskCanvas.height()));
+                    maskSprite.setPosition(imgX, imgY);
+                    win.draw(maskSprite);
+                }
+                if (maskMode && imagePaintRect_.contains(cursor_)) {
+                    const float r = brushRadiusOnCanvas() * imgW / static_cast<float>(maskCanvas.width());
+                    sf::CircleShape ring(r, 48);
+                    ring.setOrigin(r, r);
+                    ring.setPosition(cursor_);
+                    ring.setFillColor(sf::Color::Transparent);
+                    ring.setOutlineThickness(1.5f);
+                    ring.setOutlineColor(sf::Color(255, 255, 255, 220));
+                    win.draw(ring);
+                }
+            } else {
+                painting_ = false;
+            }
 
             if (showInfo)
                 renderInfo(win, font, {frameX + frameW - infoW, frameY, infoW, frameH});
@@ -560,7 +605,50 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
     }
 }
 
+sf::Vector2f ResultPanel::toCanvas(sf::Vector2f screen) const {
+    if (imageRect_.width <= 0.f || imageRect_.height <= 0.f) return {};
+    return {(screen.x - imageRect_.left) / imageRect_.width * static_cast<float>(maskCanvas.width()),
+            (screen.y - imageRect_.top) / imageRect_.height * static_cast<float>(maskCanvas.height())};
+}
+
+float ResultPanel::brushRadiusOnCanvas() const {
+    return std::max(1.f, maskBrush * static_cast<float>(std::min(maskCanvas.width(), maskCanvas.height())));
+}
+
 bool ResultPanel::handleEvent(const sf::Event& e) {
+    // ── Mask painting: left drag paints, right drag erases ───────────────────
+    if (e.type == sf::Event::MouseMoved) {
+        cursor_ = {static_cast<float>(e.mouseMove.x), static_cast<float>(e.mouseMove.y)};
+        if (painting_) {
+            if (maskMode && !generating && maskCanvas.hasCanvas()) {
+                const sf::Vector2f a = toCanvas(paintLast_), b = toCanvas(cursor_);
+                maskCanvas.stroke(a.x, a.y, b.x, b.y, brushRadiusOnCanvas(), !paintErases_);
+                paintLast_ = cursor_;
+            } else {
+                painting_ = false;
+            }
+            return true;
+        }
+        return false;
+    }
+    if (e.type == sf::Event::MouseButtonReleased) {
+        const bool was = painting_;
+        painting_ = false;
+        return was;
+    }
+    if (e.type == sf::Event::MouseButtonPressed && maskMode && !generating && maskCanvas.hasCanvas()
+        && (e.mouseButton.button == sf::Mouse::Left || e.mouseButton.button == sf::Mouse::Right)) {
+        const sf::Vector2f pos{static_cast<float>(e.mouseButton.x), static_cast<float>(e.mouseButton.y)};
+        if (imagePaintRect_.contains(pos) && !btnDeselect_.contains(pos)) {
+            painting_    = true;
+            paintErases_ = e.mouseButton.button == sf::Mouse::Right;
+            paintLast_   = cursor_ = pos;
+            const sf::Vector2f c = toCanvas(pos);
+            maskCanvas.stroke(c.x, c.y, c.x, c.y, brushRadiusOnCanvas(), !paintErases_);
+            return true;
+        }
+    }
+
     // Wheel over the gallery region scrolls it (horizontal strip / vertical grid).
     if (e.type == sf::Event::MouseWheelScrolled) {
         const sf::Vector2f pos{static_cast<float>(e.mouseWheelScroll.x),

@@ -32,7 +32,11 @@ void ImageGeneratorView::render(sf::RenderWindow& win) {
 
     settingsPanel.render(win, font);
     // Denominator spans both passes so the bar reaches full during the hires pass.
-    resultPanel.render(win, font, settingsPanel.generationParams.totalDenoiseSteps());
+    // Hires is not applied to an inpainting run (a mask is painted): the bar
+    // then spans the base pass only.
+    const auto& gp = settingsPanel.generationParams;
+    const bool inpaintRun = !gp.initImagePath.empty() && settingsPanel.maskPainted;
+    resultPanel.render(win, font, inpaintRun ? gp.numSteps : gp.totalDenoiseSteps());
     menuBar.render(win, font);
 
     if (hasLlm) {

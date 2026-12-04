@@ -1,0 +1,59 @@
+#include "MaskCanvas.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace inpaint {
+
+std::pair<int, int> MaskCanvas::sizeFor(int imageW, int imageH, int maxSide) {
+    if (imageW <= 0 || imageH <= 0) return {0, 0};
+    const int longer = std::max(imageW, imageH);
+    if (longer <= maxSide) return {imageW, imageH};
+    const double k = static_cast<double>(maxSide) / longer;
+    return {std::max(1, static_cast<int>(std::lround(imageW * k))),
+            std::max(1, static_cast<int>(std::lround(imageH * k)))};
+}
+
+void MaskCanvas::reset(int w, int h) {
+    w_ = std::max(0, w);
+    h_ = std::max(0, h);
+    grey_.assign(static_cast<std::size_t>(w_) * h_, 0);
+    painted_ = 0;
+    ++revision_;
+}
+
+void MaskCanvas::clear() {
+    if (painted_ == 0) return;
+    std::fill(grey_.begin(), grey_.end(), std::uint8_t{0});
+    painted_ = 0;
+    ++revision_;
+}
+
+void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bool paint) {
+    if (!hasCanvas() || radius <= 0.0f) return;
+    const int left   = std::max(0, static_cast<int>(std::floor(std::min(x0, x1) - radius)));
+    const int right  = std::min(w_ - 1, static_cast<int>(std::ceil(std::max(x0, x1) + radius)));
+    const int top    = std::max(0, static_cast<int>(std::floor(std::min(y0, y1) - radius)));
+    const int bottom = std::min(h_ - 1, static_cast<int>(std::ceil(std::max(y0, y1) + radius)));
+    const float dx = x1 - x0, dy = y1 - y0;
+    const float len2 = dx * dx + dy * dy;
+    const float r2 = radius * radius;
+    const std::uint8_t value = paint ? 255 : 0;
+    bool changed = false;
+    for (int y = top; y <= bottom; ++y)
+        for (int x = left; x <= right; ++x) {
+            // Distance from the centre of the pixel to the segment.
+            const float px = static_cast<float>(x) + 0.5f - x0, py = static_cast<float>(y) + 0.5f - y0;
+            const float t  = len2 > 0.0f ? std::clamp((px * dx + py * dy) / len2, 0.0f, 1.0f) : 0.0f;
+            const float ex = px - t * dx, ey = py - t * dy;
+            if (ex * ex + ey * ey > r2) continue;
+            std::uint8_t& cell = grey_[static_cast<std::size_t>(y) * w_ + x];
+            if (cell == value) continue;
+            cell = value;
+            if (paint) ++painted_; else --painted_;
+            changed = true;
+        }
+    if (changed) ++revision_;
+}
+
+} // namespace inpaint

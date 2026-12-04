@@ -108,6 +108,17 @@ public:
     Prompt      currentDsl;       // parsed DSL — drives token chip display
     std::string compiledPreview;  // non-empty only for SD1.5 (shows compiled positive)
 
+    // ── Inpainting mask (docs/10_pipeline/inpainting.md) ──────────────────────
+    // The Edit card's mask tools. The mask itself is in the result panel; the
+    // controller carries these values across each frame.
+    bool  maskToolOn         = false;   // the brush is on
+    float maskBrush          = 0.04f;   // brush radius, part of the image's shorter side
+    static constexpr float kMaskBrushMin = 0.01f;
+    static constexpr float kMaskBrushMax = 0.15f;
+    bool  maskClearRequested = false;   // Clear was clicked
+    bool  maskPainted        = false;   // set by the controller: something is painted
+    bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
+
     // ── Primary action ────────────────────────────────────────────────────────
     // The Generate / Edit Image button lives at the bottom of this rail; the
     // controller checks generateRequested after handleEvent (mirrors ResultPanel).
@@ -150,6 +161,9 @@ private:
     sf::FloatRect btnHiresModeLatent_;
     sf::FloatRect btnHiresModeUpscaler_;    // third choice: an upscaler model in place of the resize
     sf::FloatRect btnClearInit_;
+    sf::FloatRect btnMaskTool_;
+    sf::FloatRect btnMaskClear_;
+    sf::FloatRect maskBrushSliderTrack_;
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;
     sf::FloatRect btnStrengthStrong_;

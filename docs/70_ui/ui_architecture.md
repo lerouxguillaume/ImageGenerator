@@ -132,6 +132,7 @@ Focus is mutually exclusive with `LlmBar::instructionArea` — controller enforc
 - Strength presets: `[Subtle]`, `[Medium]`, `[Strong]` map to coarse strength defaults before fine-tuning
 - Strength slider: range 0.05–1.0 in 0.05 steps; stored in `generationParams.strength`
 - The normal positive/negative prompt drives the edit — there is no separate edit-instruction field
+- Mask tools for inpainting, under the strength slider: `[Paint mask]` (`maskToolOn`), `[Clear mask]`, and with the brush on a Brush slider (`maskBrush`) and a line of help; the primary button reads **Inpaint** when a mask is painted (`maskPainted`, set by the controller). The mask itself is painted and drawn in `ResultPanel` (`maskCanvas`, `maskShown`, `maskMode`). Details: docs/10_pipeline/inpainting.md
 - If the selected model has no VAE encoder, a "img2img not supported by this model" note replaces the strength controls
 
 ### Token chip row (Phase 8)

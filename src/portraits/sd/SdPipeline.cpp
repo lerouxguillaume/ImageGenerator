@@ -444,6 +444,11 @@ void runPipeline(const std::string& prompt,
         maskImg = cv::imread(params.maskPath, cv::IMREAD_GRAYSCALE);
         if (maskImg.empty())
             throw std::runtime_error("Could not read the mask for inpainting: " + params.maskPath);
+    } else if (!params.maskGrey.empty() && !params.initImagePath.empty()
+               && params.maskW > 0 && params.maskH > 0
+               && params.maskGrey.size() == static_cast<std::size_t>(params.maskW) * params.maskH) {
+        maskImg = cv::Mat(params.maskH, params.maskW, CV_8UC1,
+                          const_cast<std::uint8_t*>(params.maskGrey.data())).clone();
     }
 
     // A folder that is not there must be named as such: loadModelConfig() would

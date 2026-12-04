@@ -266,6 +266,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/gallery/RecordSummary.cpp
         src/upscale/UpscalePlan.cpp
         src/inpaint/InpaintMask.cpp
+        src/inpaint/MaskCanvas.cpp
         src/gpu/GpuMemory.cpp
     )
     target_include_directories(domain_tests PRIVATE src)

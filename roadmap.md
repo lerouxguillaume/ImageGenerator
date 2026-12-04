@@ -46,8 +46,13 @@ Done on 2026-12-04: the pipeline and the headless `--mask` flag
 soft edge, the area filled from the source noised by the strength, no hires on an
 inpainting run.
 
-- Left: the UI, a mask brush on the image (size, erase, clear), entered
-  like Edit in `ResultPanel`.
+The brush was built the same day (Paint mask / Clear mask / Brush on the Edit card,
+painting on the source image in `ResultPanel`); seen working once on Linux, the full
+check is in `qa.md`.
+
+- Left, seen on the first images: a small area (a face of 60 px) comes out soft, and at
+  high strength the new content does not always continue what is next to it. The first
+  is the "only the masked area" point below.
 - To settle: mask blur / feathering at the edge, "only the masked area" at full
   resolution (crop, generate, paste back), what fills the area at high denoise.
 - Outpainting is the same mechanism on an enlarged canvas, once inpainting works.

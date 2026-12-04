@@ -1,2 +1,2 @@
 #pragma once
-enum class DraggingSlider { None, Steps, Cfg, Images, Strength, HiresScale, HiresStrength };
+enum class DraggingSlider { None, Steps, Cfg, Images, Strength, HiresScale, HiresStrength, MaskBrush };

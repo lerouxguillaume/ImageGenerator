@@ -283,7 +283,12 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // ── Editing source card (img2img — shown only with an input image) ────────
     if (!generationParams.initImagePath.empty()) {
         const bool hasVae = currentModelVaeEncoderAvailable();
-        const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f : 32.f + 22.f + 10.f;
+        // With a VAE encoder: strength, then the mask tools (one row of buttons,
+        // and with the brush on its size slider and a line of help), then a note
+        // when hires is on with a mask.
+        const bool  maskHiresNote = hasVae && maskPainted && generationParams.hires.enabled;
+        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f) + (maskHiresNote ? 18.f : 0.f);
+        const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
         const float top   = y;
         const float inner = drawCard(top, cardH, "EDITING SOURCE");
 
@@ -311,15 +316,48 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             const float strengthNorm = (generationParams.strength - 0.05f) / 0.95f;
             char strBuf[8]; std::snprintf(strBuf, sizeof(strBuf), "%.2f", generationParams.strength);
             drawSlider(win, font, strengthSliderTrack_, std::clamp(strengthNorm, 0.f, 1.f), "Strength", strBuf);
+
+            // Mask tools: paint the area to regenerate on the source image.
+            float my = inner + 28.f + 34.f + 6.f;
+            const float half = (cinW - 8.f) / 2.f;
+            btnMaskTool_  = {cinX, my, half, 24.f};
+            btnMaskClear_ = {cinX + half + 8.f, my, half, 24.f};
+            drawButton(win, btnMaskTool_, "Paint mask", colors.surfaceInset,
+                       maskToolOn ? colors.goldLt : colors.text, false, 11, font);
+            drawButton(win, btnMaskClear_, "Clear mask", colors.surfaceInset,
+                       maskPainted ? colors.text : colors.muted, false, 11, font);
+            my += 32.f;
+            if (maskToolOn) {
+                maskBrushSliderTrack_ = {cinX, my + 14.f, cinW, sliderH};
+                const float brushNorm = (maskBrush - kMaskBrushMin) / (kMaskBrushMax - kMaskBrushMin);
+                char brushBuf[16];
+                std::snprintf(brushBuf, sizeof(brushBuf), "%d %%",
+                              static_cast<int>(std::lround(maskBrush * 200.f)));
+                drawSlider(win, font, maskBrushSliderTrack_, std::clamp(brushNorm, 0.f, 1.f), "Brush", brushBuf);
+                my += 34.f;
+                drawText(win, font, fitText(font, maskSourceShown
+                                                ? "Left drag paints, right drag erases"
+                                                : "Select the source image to paint",
+                                            cinW, 10),
+                         colors.muted, cinX, my, 10);
+                my += 18.f;
+            } else {
+                maskBrushSliderTrack_ = {};
+            }
+            if (maskHiresNote)
+                drawText(win, font, fitText(font, "Hires fix is not applied with a mask", cinW, 10),
+                         colors.muted, cinX, my, 10);
         } else {
             btnStrengthSubtle_ = {}; btnStrengthMedium_ = {}; btnStrengthStrong_ = {};
             strengthSliderTrack_ = {};
+            btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
             drawText(win, font, "img2img not supported by this model", colors.muted, cinX, inner + 4.f, 11);
         }
         y = top + cardH + cardGap;
     } else {
         btnClearInit_        = {};
         strengthSliderTrack_ = {};
+        btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
     }
 
     // ── Sampling card ─────────────────────────────────────────────────────────
@@ -460,7 +498,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnGenerate_ = {cardX, genY, cardW, genH};
         const char* label = generateCancelling ? "Cancelling..."
                           : generateBusy       ? "Generating..."
-                          : generationParams.initImagePath.empty() ? "Generate" : "Edit Image";
+                          : generationParams.initImagePath.empty() ? "Generate"
+                          : maskPainted ? "Inpaint" : "Edit Image";
         drawButton(win, btnGenerate_, label,
                    generateBusy ? colors.surfaceInset : colors.blue,
                    generateBusy ? colors.muted : colors.goldLt, false, 14, font);
@@ -687,6 +726,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (cfgSliderTrack_.contains(pos))      { draggingSlider_ = DraggingSlider::Cfg;      return true; }
     if (imagesSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::Images;   return true; }
     if (strengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::Strength; return true; }
+    if (maskBrushSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::MaskBrush; return true; }
     if (hiresScaleSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::HiresScale;    return true; }
     if (hiresStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::HiresStrength; return true; }
 
@@ -718,6 +758,17 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     // Clear init image — return to plain text-to-image
     if (btnClearInit_.contains(pos)) {
         generationParams.initImagePath.clear();
+        return true;
+    }
+    if (btnMaskTool_.contains(pos)) {
+        maskToolOn = !maskToolOn;
+        // A painted area is usually to be replaced, not retouched: start high.
+        if (maskToolOn && !maskPainted && generationParams.strength < 0.75f)
+            generationParams.strength = 0.75f;
+        return true;
+    }
+    if (btnMaskClear_.contains(pos)) {
+        if (maskPainted) maskClearRequested = true;
         return true;
     }
     if (btnStrengthSubtle_.contains(pos)) {
@@ -806,6 +857,9 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             const float t = std::clamp((mousePos.x - strengthSliderTrack_.left) / strengthSliderTrack_.width, 0.f, 1.f);
             const float raw = 0.05f + t * 0.95f;
             generationParams.strength = std::round(raw / 0.05f) * 0.05f;
+        } else if (draggingSlider_ == DraggingSlider::MaskBrush) {
+            const float t = std::clamp((mousePos.x - maskBrushSliderTrack_.left) / maskBrushSliderTrack_.width, 0.f, 1.f);
+            maskBrush = kMaskBrushMin + t * (kMaskBrushMax - kMaskBrushMin);
         } else if (draggingSlider_ == DraggingSlider::HiresScale) {
             const float t = std::clamp((mousePos.x - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
             // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.

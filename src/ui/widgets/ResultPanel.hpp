@@ -7,6 +7,7 @@
 #include <SFML/Graphics.hpp>
 #include "../../enum/enums.hpp"
 #include "../../gallery/RecordSummary.hpp"
+#include "../../inpaint/MaskCanvas.hpp"
 
 // Right panel: displays the generated image, Generate/Cancel buttons,
 // progress bar during generation, and error banner on failure.
@@ -76,6 +77,15 @@ public:
     int         upscaleMaxScale  = 4;
     int         upscaleScale     = 4;
 
+    // ── Inpainting mask (docs/10_pipeline/inpainting.md) ──────────────────────
+    // The mask of the Edit source. The controller owns the rules: it resets the
+    // canvas when the source changes and sets the three values below each
+    // frame. The panel paints into the canvas and shows it.
+    inpaint::MaskCanvas maskCanvas;
+    bool  maskShown = false;   // the shown image is the Edit source: draw its mask
+    bool  maskMode  = false;   // and the brush is on: left drag paints, right drag erases
+    float maskBrush = 0.04f;   // brush radius, as a part of the image's shorter side
+
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
@@ -104,6 +114,21 @@ private:
     sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
+
+    // Mask painting: where the image is on screen (the part not covered by the
+    // Info column), the overlay built from the canvas, the stroke in progress.
+    sf::FloatRect imageRect_;
+    sf::FloatRect imagePaintRect_;
+    sf::Texture   maskTexture_;
+    unsigned      maskTextureRevision_ = 0;
+    bool          maskTextureValid_    = false;
+    bool          painting_ = false;
+    bool          paintErases_ = false;
+    sf::Vector2f  paintLast_;
+    sf::Vector2f  cursor_;
+    // Screen position → canvas pixels, and the brush radius in canvas pixels.
+    sf::Vector2f toCanvas(sf::Vector2f screen) const;
+    float        brushRadiusOnCanvas() const;
 
     // Single interaction model: click a thumbnail to select; wheel to scroll.
     std::vector<sf::FloatRect> thumbnailRects_;   // on-screen rects of visible thumbs

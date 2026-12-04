@@ -9,6 +9,7 @@
 #include "gallery/WorkQueue.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "inpaint/InpaintMask.hpp"
+#include "inpaint/MaskCanvas.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
@@ -271,6 +272,61 @@ static void testInpaintMask() {
         inpaint::pasteBack(gen.data(), src.data(), {0.0f, 0.5f, 1.0f}, 3, 1, 3);
         CHECK((gen == std::vector<std::uint8_t>{10, 20, 30, 150, 150, 51, 9, 8, 7}));
     }
+}
+
+// The mask painted in the window: size, strokes, erase, the "nothing painted"
+// state the controller relies on.
+static void testMaskCanvas() {
+    using inpaint::MaskCanvas;
+    CHECK((MaskCanvas::sizeFor(512, 768) == std::pair<int, int>{512, 768}));
+    CHECK((MaskCanvas::sizeFor(4096, 2048) == std::pair<int, int>{1024, 512}));
+    CHECK((MaskCanvas::sizeFor(0, 10) == std::pair<int, int>{0, 0}));
+
+    MaskCanvas c;
+    CHECK(!c.hasCanvas() && c.empty());
+    c.stroke(1, 1, 2, 2, 3, true);               // no canvas: nothing happens
+    CHECK(c.empty());
+
+    c.reset(64, 32);
+    CHECK(c.hasCanvas() && c.empty() && c.grey().size() == 64u * 32u);
+    auto at = [&](int x, int y) { return c.grey()[static_cast<size_t>(y) * 64 + x]; };
+
+    // A dot of radius 3 at (10, 10).
+    unsigned rev = c.revision();
+    c.stroke(10, 10, 10, 10, 3, true);
+    CHECK(!c.empty() && c.revision() != rev);
+    CHECK(at(10, 10) == 255 && at(8, 10) == 255 && at(10, 12) == 255);
+    CHECK(at(14, 10) == 0 && at(10, 14) == 0 && at(13, 13) == 0);
+
+    // A line joins its two ends without holes.
+    c.stroke(10, 20, 50, 20, 2, true);
+    bool solid = true;
+    for (int x = 10; x <= 49; ++x) solid = solid && at(x, 20) == 255;
+    CHECK(solid && at(30, 23) == 0 && at(30, 16) == 0);
+
+    // Painting the same place again changes nothing; erasing removes it.
+    rev = c.revision();
+    c.stroke(10, 10, 10, 10, 3, true);
+    CHECK(c.revision() == rev);
+    c.stroke(10, 10, 10, 10, 5, false);
+    CHECK(at(10, 10) == 0 && !c.empty());       // the line is still there
+    c.stroke(0, 20, 64, 20, 6, false);
+    CHECK(c.empty());
+
+    // A stroke partly or wholly outside the canvas.
+    c.stroke(-5, -5, 3, 3, 2, true);
+    CHECK(at(0, 0) == 255 && at(3, 3) == 255);
+    rev = c.revision();
+    c.stroke(200, 200, 300, 300, 4, true);
+    CHECK(c.revision() == rev);
+
+    c.clear();
+    CHECK(c.empty() && at(0, 0) == 0 && c.hasCanvas());
+    rev = c.revision();
+    c.clear();                                   // already clear: no change
+    CHECK(c.revision() == rev);
+    c.reset(0, 0);
+    CHECK(!c.hasCanvas());
 }
 
 static void testNoise() {
@@ -2808,6 +2864,7 @@ int main(int argc, char** argv) {
         testLoraMath();
         testLoraMatching();
         testInpaintMask();
+        testMaskCanvas();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

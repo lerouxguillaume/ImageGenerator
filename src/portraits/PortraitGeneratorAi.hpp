@@ -54,6 +54,11 @@ struct GenerationParams {
     std::string initImagePath;           // img2img: path to input image; empty = txt2img
     float       strength         = 1.0f; // img2img: denoising strength [0,1]; 1 = full noise (txt2img)
     std::string maskPath;                // inpainting: grey image, white = regenerate; needs initImagePath. Empty = whole image
+    // The same mask handed over in memory (the brush of the window): maskW *
+    // maskH grey bytes. Used when maskPath is empty.
+    std::vector<std::uint8_t> maskGrey;
+    int         maskW            = 0;
+    int         maskH            = 0;
     int         cropTop          = 0;    // SDXL time_ids: crop_y offset in pixels (0 = no crop)
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert

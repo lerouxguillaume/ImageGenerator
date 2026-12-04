@@ -88,6 +88,8 @@ private:
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
     int                              lastModelIdx     = -1;
     ModelType                        cachedModelType_ = ModelType::SDXL;
+    // The Edit source the inpainting mask of the result panel was painted on.
+    std::string                      maskSourcePath_;
     std::string                      lastPositiveText_;
     std::string                      lastNegativeText_;
     bool                             dslDirty_        = true;

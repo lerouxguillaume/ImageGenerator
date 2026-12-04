@@ -4,13 +4,15 @@ Regenerating only a painted area of an image. It is the img2img path
 (pipeline_orchestration.md) with a mask; no inpainting checkpoint and no re-export.
 Needs a source image and the VAE encoder, like img2img.
 
-State on 2026-12-04: the pipeline and the headless flag exist; the brush in the window
-does not yet (`roadmap.md`).
+State on 2026-12-04: the pipeline and the headless flag were looked at on two images;
+the brush in the window was seen working once on Linux (paint, erase, clear, brush
+size, one Inpaint run); the rest of its checks are in `qa.md`.
 
 ## Input
 
 `GenerationParams::maskPath`: a grey image of any size, read with the source image
-before anything is loaded. White (above mid-grey) = regenerate, black = keep. It is
+before anything is loaded. The window hands its mask over in memory instead
+(`maskGrey`, `maskW`, `maskH`; used when `maskPath` is empty), same meaning. White (above mid-grey) = regenerate, black = keep. It is
 resized to the size of the run, as the source image is. A mask without a source image is
 an error; a mask with no white pixel is logged and the run is a plain img2img.
 
@@ -44,6 +46,32 @@ No image library and no model in this file: masks are arrays of floats.
   resolution and pasting it back is not built.
 - At high strength the new content does not always continue what is next to it (a wall
   that stops at the edge of the mask).
+
+## In the window
+
+- **Canvas** (`src/inpaint/MaskCanvas.{hpp,cpp}`, domain-tested): the mask being painted,
+  a grey image at the size of the source (scaled down to 1024 px on its longer side for a
+  larger image). `stroke()` paints or erases a line of a given radius; `revision()`
+  changes with the content.
+- **Edit card** (`SettingsPanel`, shown with a source image and a VAE encoder): a
+  **Paint mask** button (the brush on / off; turning it on raises the strength to 0.75
+  when it is lower and nothing is painted yet), **Clear mask**, and with the brush on a
+  **Brush** slider (radius 1 to 15 % of the image's shorter side, shown as the diameter)
+  and a line of help. The primary button reads **Inpaint** when something is painted.
+- **Result panel**: while the shown image is the Edit source, the mask is drawn over it
+  in translucent red. With the brush on, a left drag on the image paints, a right drag
+  erases, and a ring shows the brush under the pointer. The part of the image under the
+  Info column is not painted.
+- **Controller** (`ImageGeneratorController::update`): the mask belongs to the Edit
+  source. Another source, or leaving Edit, drops the mask and turns the brush off.
+  Selecting another image only hides it. `launchGeneration` copies a non-empty mask into
+  the run's parameters; the settings themselves never hold it, so presets and Reuse do
+  not carry a mask.
+- After a run the new image is selected and the mask is kept on the source: Inpaint
+  again gives another try of the same area. To go on from a result, click Edit on it
+  (new source, no mask).
+- With a mask painted the progress bar spans the base pass only, and the card notes that
+  hires is not applied.
 
 ## Generation data
 

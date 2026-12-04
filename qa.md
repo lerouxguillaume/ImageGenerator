@@ -33,3 +33,44 @@ The report is `qa-report-13/report.md` on the share (exe `500a9f8`): 50 PASS, 2 
    model released for the upscale" line.
 6. Cancel a generation, read the log.
    Expected: `=== Pipeline cancelled after ... ===`, not "Pipeline complete".
+
+## Inpainting (2026-12-04)
+
+docs/10_pipeline/inpainting.md. Checked so far, headless on the Linux CUDA build, SD 1.5
+only: two masks drawn outside the app (a monument replaced by a barrel, a helmet by a
+bare head), pixels outside the mask unchanged. In the window, on Linux in a nested
+display driven by a script (SD 1.5, one image): steps 1 to 4 below went as expected,
+except that nobody has looked at the result of step 4 closely, and painting was done by
+synthetic mouse moves, not by hand. Not seen: steps 5 to 9, SDXL, Windows.
+
+1. Select an image, click **Edit**.
+   Expected: the EDITING SOURCE card has, under the strength slider, **Paint mask** and
+   **Clear mask** (greyed). The primary button reads "Edit Image".
+2. Click **Paint mask**.
+   Expected: the button is lit, the strength goes to 0.75 if it was lower, a Brush slider
+   and "Left drag paints, right drag erases" appear. Over the image a white ring follows
+   the pointer; the slider changes its size.
+3. Drag with the left button on the image, then with the right button over part of it.
+   Expected: a translucent red area follows the brush without holes, the right button
+   removes it. The primary button reads "Inpaint", Clear mask is no longer greyed. The
+   `×` on the image and the buttons of the action bar still work.
+4. Paint an object, write what should replace it in the prompt, click **Inpaint**.
+   Expected: the overlay as for a generation; the new image is selected, the painted
+   area is replaced, the rest is the same image to the pixel, no visible line at the
+   join. Info on it: `SOURCE  <file>, strength 0.75, inpainted`.
+5. Select the source again in the gallery.
+   Expected: the mask is still on it; Inpaint again gives another version of the area.
+   On any other image the mask is not drawn and the help line says "Select the source
+   image to paint".
+6. Click **Clear mask**; then paint again, and click **Edit** on another image.
+   Expected: the mask goes and the button reads "Edit Image"; with a new source the mask
+   is gone and the brush is off.
+7. Turn hires on with a mask painted, Inpaint.
+   Expected: the card says "Hires fix is not applied with a mask"; the image has the
+   size of the model, the progress bar fills once.
+8. Open Info with the brush on, in a wide then in a narrow window.
+   Expected: painting works on the visible part of the image and never under the column.
+9. Click Inpaint and try to paint while the run is going.
+   Expected: nothing is painted during a run.
+10. An SDXL model: steps 1 to 4. Windows: steps 1 to 4.
+    Expected: the same. To note: whether painting stays fluid on a 1024 px image.
