@@ -14,6 +14,7 @@ Converts Stable Diffusion models to ONNX for use with ONNX Runtime.
 | `scripts/export_vae_encoder.py` | Retrofit: add or replace `vae_encoder.onnx` in an older existing model directory |
 | `scripts/patch_unet_resize.py` | Retrofit: fix fp16 Resize nodes in an already-exported directory |
 | `scripts/validate_dynamic_sdxl.py` | Standalone GPU-box validator for a dynamic-spatial SDXL export (see Rules) |
+| `scripts/export_controlnet.py` | SD 1.5 ControlNet export (one component, `controlnet.onnx` + `controlnet.json`). Standalone for now: the app does not import ControlNets yet (see below) |
 
 `import_model.py` is the only script the application calls directly. The per-architecture scripts are invoked through it and should not be called directly when using the in-app import flow.
 
@@ -28,6 +29,8 @@ The export scripts share these modules (split out of `export_common.py` on 2026-
 | `scripts/export_graph_fixes.py` | `convert_graph_to_fp16()`, `fix_fp16_graph()`, `simplify_with_onnxsim()`. No torch |
 | `scripts/export_files.py` | Stale files, `consolidate_external_data()`, `check_external_data_layout()`, `verify_export()`, the completion marker. No torch |
 | `scripts/export_console.py` | Console output that replaces a character it cannot encode; imported by every module above |
+
+**ControlNet export (2026-12-04, not used by the app yet).** `export_controlnet.py` loads a single-file SD 1.5 ControlNet and exports it through `export_component_to_dir()`, traced in fp32 and converted to fp16 like the SD 1.5 UNet. Inputs: `latent`, `timestep`, `encoder_hidden_states` (as the UNet, text length free), `control_image` (`[batch, 3, 8 x latent height, 8 x latent width]`, values 0 to 1) and `conditioning_scale` (`[1]`, the strength, applied inside the graph). Outputs: `down_block_residual_0` .. `11` and `mid_block_residual`, in the order of the UNet's skip connections. `controlnet.json` records the family and the number of skip connections. Checked with `control_v11p_sd15_canny`: the export takes under 30 s on the Linux box, and an fp32 copy (`--fp32`, debug) gives PyTorch's 13 outputs to 2e-6 on another image size, batch, text length and strength than the trace. Not checked: the fp16 graph's values (no GPU ONNX Runtime in Python here), SDXL ControlNets (refused), Windows. The first export of a ControlNet fetches its small config from Hugging Face, like the first import of a checkpoint.
 
 The two modules without torch, and the parts of `import_model.py` that need no export, have tests on small hand-made graphs (`tests/scripts/`, see docs/00_overview/build_system.md).
 

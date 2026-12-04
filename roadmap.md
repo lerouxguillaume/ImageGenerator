@@ -16,10 +16,19 @@ ControlNet works in general, not something checked against our exports.
 A ControlNet is a second network run next to the UNet at each step. It reads the control
 image and gives corrections that are added inside the UNet. So:
 
-- The UNet needs extra inputs for these corrections. `ideas.md` said "every model is
-  re-exported: expensive"; that was written during the brainstorm and not checked. To
-  find out first: a re-import of each model, or the inputs added to the graph at load
-  (as was done for the text length, docs/20_models/model_loading.md).
+- The UNet needs extra inputs for these corrections, and the exports do not have them.
+  No re-import is needed (trial of 2026-12-04, Python on the Linux CUDA box, no app
+  code): the inputs can be added to the graph at load, as was done for the text length
+  (docs/20_models/model_loading.md). The 12 skip connections of an SD 1.5 UNet (9 on
+  SDXL) and the output of the middle block are each read directly by a `Concat` of the
+  up blocks, so they are found from what those nodes read (not from names: they vary).
+  A copy of `perfectdeliberate_v5SD15` with 13 inputs and 13 `Add` nodes added, each
+  input with a default of zero, gives the six goldens exactly, LoRA combo included, with
+  the app unchanged: one UNet session can serve runs with and without a ControlNet.
+  Not proven yet: that the corrections land in the right places (zeros say nothing
+  about that) and that the inputs take real values; SDXL beyond its structure; the old
+  static SDXL exports (dynamo), which do not keep the block structure in their names;
+  Windows.
 - One ControlNet model per kind of control and per family (SD 1.5, SDXL), each to export
   or to find as ONNX, and to store somewhere (like `upscalers/`).
 - The control image has to come from somewhere: edges are plain code, depth and pose
@@ -31,7 +40,16 @@ To settle before building: which kind of control first, on which family, how it 
 with img2img, inpainting, hires and LoRAs, and where the control image is chosen in the
 window.
 
-First step: read the export and load code, and answer the re-export question.
+First: edges (canny) on SD 1.5, to prove the whole chain: export of the ControlNet
+(`control_v11p_sd15_canny`, one file of 722 MB, in `~/sd_models/controlnet_src/`), the
+corrections fed to the UNet, one image compared with the PyTorch reference. Then depth
+and pose on SD 1.5, which give the real control; tile and inpaint later, for hires and
+inpainting; SDXL only after a memory measurement (our estimate for SDXL alone is
+already 11.5 GB of the 12).
+
+The export scripts were reshaped for this on 2026-12-04 (`export_common.py` split by
+job, tests in `tests/scripts/`, docs/50_export/export_overview.md); `import_model.py`
+still knows only full checkpoints.
 
 ## Generation data in the PNG
 
