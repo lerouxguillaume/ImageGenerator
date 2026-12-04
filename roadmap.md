@@ -10,8 +10,8 @@ trials, not planned features.
 ## ControlNet (next feature)
 
 Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
-image: a pose, a depth map, edges. Nothing is designed or verified; what follows is how
-ControlNet works in general, not something checked against our exports.
+image: a pose, a depth map, edges. The app side is not designed or built; what was
+tried in Python is said where it applies.
 
 A ControlNet is a second network run next to the UNet at each step. It reads the control
 image and gives corrections that are added inside the UNet. So:
@@ -25,14 +25,19 @@ image and gives corrections that are added inside the UNet. So:
   A copy of `perfectdeliberate_v5SD15` with 13 inputs and 13 `Add` nodes added, each
   input with a default of zero, gives the six goldens exactly, LoRA combo included, with
   the app unchanged: one UNet session can serve runs with and without a ControlNet.
-  Not proven yet: that the corrections land in the right places (zeros say nothing
-  about that) and that the inputs take real values; SDXL beyond its structure; the old
-  static SDXL exports (dynamo), which do not keep the block structure in their names;
-  Windows.
+  The corrections land in the right places (2026-12-04, Python, fp32 graphs on the
+  CPU, `dreamshaper_8` with the canny ControlNet exported by
+  `scripts/export_controlnet.py`): the ControlNet in ONNX gives PyTorch's corrections
+  to 2e-6, and the UNet fed with them gives PyTorch's output to 2.2e-6, where a wrong
+  order of the corrections differs by 0.17 to 0.71.
+  Not proven yet: the fp16 graphs on the GPU with corrections fed; SDXL beyond its
+  structure; the old static SDXL exports (dynamo), which do not keep the block
+  structure in their names; Windows.
 - One ControlNet model per kind of control and per family (SD 1.5, SDXL), each to export
   or to find as ONNX, and to store somewhere (like `upscalers/`).
-- The control image has to come from somewhere: edges are plain code, depth and pose
-  need a small detection model each, or the user supplies the image.
+- The control image has to come from somewhere: edges are one OpenCV call
+  (`cv::Canny`, OpenCV is already linked), depth and pose need a small detection model
+  each, or the user supplies the image.
 - Memory: one more network next to the UNet. SD 1.5 should fit in 12 GB; SDXL is to
   measure.
 
@@ -50,6 +55,12 @@ already 11.5 GB of the 12).
 The export scripts were reshaped for this on 2026-12-04 (`export_common.py` split by
 job, tests in `tests/scripts/`, docs/50_export/export_overview.md); `import_model.py`
 still knows only full checkpoints.
+
+The generation code was reshaped for it the same day (docs/10_pipeline/pipeline_orchestration.md,
+"Files" and "State"): the cached model holds no state of a run, so a ControlNet's
+corrections are values of a step like the rest; the denoising loop and the hires pass
+are their own files; the inputs of a UNet call are one named list, so 13 more inputs
+are 13 more lines in one place and reach the GPU run and the CPU fallback alike.
 
 ## Generation data in the PNG
 

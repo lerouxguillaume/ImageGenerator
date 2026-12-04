@@ -2,87 +2,71 @@
 #include "SdUtils.hpp"
 #include "SdScheduler.hpp"
 #include "../managers/Logger.hpp"
+#include <deque>
+#include <string>
 
 namespace sd {
+
+namespace {
+
+// The inputs of one UNet call, by name, in the dtype the UNet takes (float32
+// values are converted to float16 here when it wants float16). Built once per
+// call and run on whichever session takes it: the GPU one, then the CPU copy
+// if the GPU fails. An input added here needs nothing else to reach both.
+// The data given to add() is not copied when the UNet is float32: it must
+// outlive the feed.
+class UNetFeed {
+public:
+    UNetFeed(const Ort::MemoryInfo& memory, bool fp32) : memory_(memory), fp32_(fp32) {}
+
+    void add(const std::string& name, const std::vector<float>& data, const std::vector<int64_t>& shape) {
+        names_.push_back(name.c_str());
+        if (fp32_) {
+            // ONNX Runtime takes a non-const pointer and does not write to an input.
+            values_.push_back(Ort::Value::CreateTensor<float>(
+                memory_, const_cast<float*>(data.data()), data.size(), shape.data(), shape.size()));
+        } else {
+            auto& half = fp16_.emplace_back(toFp16(data));
+            values_.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
+                memory_, half.data(), half.size(), shape.data(), shape.size()));
+        }
+    }
+
+    std::vector<Ort::Value> run(Ort::Session& session, const Ort::RunOptions& options,
+                                const std::string& outputName) {
+        const char* out = outputName.c_str();
+        return session.Run(options, names_.data(), values_.data(), values_.size(), &out, 1);
+    }
+
+private:
+    const Ort::MemoryInfo&                  memory_;
+    bool                                    fp32_;
+    std::vector<const char*>                names_;   // point into the context's strings
+    std::vector<Ort::Value>                 values_;
+    std::deque<std::vector<Ort::Float16_t>> fp16_;    // deque: a buffer never moves once a tensor points to it
+};
+
+} // namespace
 
 std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                  int t,
                                  const std::vector<float>& embed,
-                                 const std::vector<int64_t>& embed_shape_in,
+                                 const std::vector<int64_t>& embed_shape,
                                  const std::vector<float>& pooled_embed,
                                  const PassGeometry& pass,
                                  GenerationContext& ctx) {
     const int latent_size = pass.latentSize();
-    const bool isXL = ctx.model_type == ModelType::SDXL;
-    const bool fp32 = ctx.unetExpectsFp32;
 
-    std::vector<float>   latent_fp32 = x_t;
-    std::vector<float>   embed_fp32  = embed;
-    std::vector<float>   ts_fp32     = {static_cast<float>(t)};
-
-    std::vector<int64_t> latent_shape = {1, 4, pass.latentH, pass.latentW};
-    std::vector<int64_t> ts_shape     = {1};
-    std::vector<int64_t> embed_shape  = {1, embed_shape_in[1], embed_shape_in[2]};
-
-    std::vector<const char*> in_names = {
-        ctx.unet_in0.c_str(), ctx.unet_in1.c_str(), ctx.unet_in2.c_str()
-    };
-    if (isXL) {
-        in_names.push_back(ctx.unet_in3.c_str()); // text_embeds (1, 1280)
-        in_names.push_back(ctx.unet_in4.c_str()); // time_ids    (1, 6)
+    // The inputs, built once: the GPU run and the CPU fallback take the same.
+    const std::vector<float> timestep = {static_cast<float>(t)};
+    UNetFeed feed(ctx.memory_info, ctx.unetExpectsFp32);
+    feed.add(ctx.unet_in0, x_t,      {1, 4, pass.latentH, pass.latentW});
+    feed.add(ctx.unet_in1, timestep, {1});
+    feed.add(ctx.unet_in2, embed,    {1, embed_shape[1], embed_shape[2]});
+    if (ctx.model_type == ModelType::SDXL) {
+        feed.add(ctx.unet_in3, pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});   // text_embeds (1, 1280)
+        feed.add(ctx.unet_in4, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});  // time_ids    (1, 6)
     }
-    const char* out_names[] = {ctx.unet_out0.c_str()};
-
-    // FP16 copies — only populated when the model expects FP16.
-    std::vector<Ort::Float16_t> latent_fp16, ts_fp16, embed_fp16;
-    if (!fp32) {
-        latent_fp16 = toFp16(latent_fp32);
-        ts_fp16     = toFp16(ts_fp32);
-        embed_fp16  = toFp16(embed_fp32);
-    }
-
-    // Push one of the three main typed inputs (latent / timestep / embedding).
-    auto pushMain = [&](std::vector<Ort::Value>& v,
-                        std::vector<float>& f32,
-                        std::vector<Ort::Float16_t>& f16,
-                        std::vector<int64_t>& shape) {
-        if (fp32)
-            v.push_back(Ort::Value::CreateTensor<float>(
-                ctx.memory_info, f32.data(), f32.size(), shape.data(), shape.size()));
-        else
-            v.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
-                ctx.memory_info, f16.data(), f16.size(), shape.data(), shape.size()));
-    };
-
-    // Append SDXL extra inputs (text_embeds + time_ids); no-op for SD 1.5.
-    // FP16 buffers are kept alive in these locals until Run() returns.
-    std::vector<Ort::Float16_t> pool_fp16_buf, time_fp16_buf;
-    auto appendSDXLInputs = [&](std::vector<Ort::Value>& inputs) {
-        if (!isXL) return;
-        std::vector<int64_t> pool_shape = {1, static_cast<int64_t>(pooled_embed.size())};
-        std::vector<int64_t> time_shape = {1, static_cast<int64_t>(pass.time_ids.size())};
-        if (fp32) {
-            inputs.push_back(Ort::Value::CreateTensor<float>(
-                ctx.memory_info,
-                const_cast<float*>(pooled_embed.data()), pooled_embed.size(),
-                pool_shape.data(), pool_shape.size()));
-            inputs.push_back(Ort::Value::CreateTensor<float>(
-                ctx.memory_info,
-                const_cast<float*>(pass.time_ids.data()), pass.time_ids.size(),
-                time_shape.data(), time_shape.size()));
-        } else {
-            pool_fp16_buf = toFp16(pooled_embed);
-            inputs.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
-                ctx.memory_info,
-                pool_fp16_buf.data(), pool_fp16_buf.size(),
-                pool_shape.data(), pool_shape.size()));
-            time_fp16_buf = toFp16(pass.time_ids);
-            inputs.push_back(Ort::Value::CreateTensor<Ort::Float16_t>(
-                ctx.memory_info,
-                time_fp16_buf.data(), time_fp16_buf.size(),
-                time_shape.data(), time_shape.size()));
-        }
-    };
 
     auto decodeOutput = [&](std::vector<Ort::Value>& output) {
         auto& out_tensor = output.front();
@@ -100,13 +84,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     };
 
     auto runOnCpu = [&]() {
-        std::vector<Ort::Value> inputs;
-        pushMain(inputs, latent_fp32, latent_fp16, latent_shape);
-        pushMain(inputs, ts_fp32,     ts_fp16,     ts_shape);
-        pushMain(inputs, embed_fp32,  embed_fp16,  embed_shape);
-        appendSDXLInputs(inputs);
-        auto output = ctx.cpu_unet.Run(ctx.run_opts,
-                                       in_names.data(), inputs.data(), inputs.size(), out_names, 1);
+        auto output = feed.run(ctx.cpu_unet, ctx.run_opts, ctx.unet_out0);
         return decodeOutput(output);
     };
 
@@ -116,15 +94,8 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
         return runOnCpu();
     }
 
-    std::vector<Ort::Value> gpu_inputs;
-    pushMain(gpu_inputs, latent_fp32, latent_fp16, latent_shape);
-    pushMain(gpu_inputs, ts_fp32,     ts_fp16,     ts_shape);
-    pushMain(gpu_inputs, embed_fp32,  embed_fp16,  embed_shape);
-    appendSDXLInputs(gpu_inputs);
-
     try {
-        auto output = ctx.unet.Run(ctx.run_opts,
-                                   in_names.data(), gpu_inputs.data(), gpu_inputs.size(), out_names, 1);
+        auto output = feed.run(ctx.unet, ctx.run_opts, ctx.unet_out0);
         return decodeOutput(output);
     } catch (const Ort::Exception& e) {
         // Only latch the "GPU is unusable" flag when it can actually route

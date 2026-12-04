@@ -135,3 +135,26 @@ subject, past token 90, is in the image. Not seen: the steps below.
    Expected: `free` everywhere; a model that says `77 (one chunk)` still generates, cut
    at 75.
 
+## Generation code reshaped (2026-12-04)
+
+Four commits that move code and change no image (`src/portraits` to `src/sd`, the run
+and pass state out of the cached model, `runPipeline` split, one input list for the
+UNet). On Linux CUDA the goldens are exact on SD 1.5 and SDXL after each, hires and
+cancel in the hires pass included; the Windows exe compiles. Not seen: anything running
+on Windows, and the export scripts split the same day on an SDXL import.
+
+1. Windows: generate on SD 1.5 and on SDXL, then with a LoRA, img2img, inpainting, and
+   hires in each of its three modes.
+   Expected: as before the change; with the same seed and settings, the same image as
+   the exe `500a9f8` gave.
+2. Windows: cancel during the hires pass, then generate again without hires.
+   Expected: the second image is normal, at the base size.
+3. Windows: Enhance, then generate; import a model while another is loaded.
+   Expected: as before (the image model is released for the LLM and for the import).
+4. A DirectML build, if one is still made: generate on SD 1.5.
+   Expected: generates. (The CPU fallback of the UNet now takes the same input list as
+   the GPU run; that path was compiled, never run.)
+5. Windows: import one SDXL checkpoint.
+   Expected: about the usual time, the model generates. (The split of the export
+   scripts was proven byte-identical on an SD 1.5 import only; an SDXL import cannot
+   run on the Linux box.)

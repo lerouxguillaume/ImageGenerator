@@ -18,6 +18,10 @@ All future runs:
 - use `cpu_unet` session
 - skip GPU execution entirely
 
+The inputs of a UNet call are built once (`UNetFeed`, `src/sd/SdUNet.cpp`) and that one
+list is run on the GPU session, then on `cpu_unet` if the GPU fails: an input added to
+the list reaches both.
+
 ---
 
 # Persistence
