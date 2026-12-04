@@ -3,11 +3,8 @@
 Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
 built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
 
-Order agreed 2026-12-04: the features that need no new model export come before the
-multi-week bets (animated output, FLUX.2 klein). In order: generation data in the PNG,
-inpainting, upscaler. Live preview and few-step LoRAs are low priority (speed is not the
-problem at the moment). Nothing below is designed yet. The experiments on reusable
-characters come after these sections; they are trials, not planned features.
+The sections are in no order of priority. Nothing below is designed yet. The experiments
+on reusable characters are trials, not planned features.
 
 ## Generation data in the PNG
 
@@ -63,20 +60,19 @@ which files, their licence, fp16 on CUDA and DML).
 - Then as the resize step of the Pixel hires mode, in place of the plain resize.
 - The tile-and-blend code is close to what the tiled VAE below needs.
 
-## Live preview while denoising (low priority)
+## Live preview while denoising
 
 Show the image forming during the steps. Cheapest route: a fixed linear projection of
 the latents to RGB (4 channels to 3, per model family), no extra model; a tiny VAE
 (TAESD) gives a better picture but is one more model to ship. The frames are also the
 "process animation" mentioned under animated output.
 
-## Few-step LoRAs (low priority)
+## Few-step LoRAs
 
 Lightning / Hyper-SD / DMD2 / LCM LoRAs give an image in 4 to 8 steps, and at CFG 1 the
 second UNet pass can be skipped. They load through the existing LoRA merge; missing are
 the sampler / timestep spacing they expect (only DPM++ 2M Karras exists,
-docs/10_pipeline/scheduler.md) and a path without the unconditional pass. Not a priority
-while speed is not the problem.
+docs/10_pipeline/scheduler.md) and a path without the unconditional pass.
 
 ## Experiments: a reusable character, placed in different scenes
 
@@ -219,7 +215,7 @@ is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
 
 The ~12 GB card and the SD-shaped pipeline (CLIP + UNet + VAE) decide almost everything.
 
-- **Illustrious XL** (SDXL fine-tune, anime / illustration): do first. v0.1 to v2.0 should
+- **Illustrious XL** (SDXL fine-tune, anime / illustration): the cheapest to try. v0.1 to v2.0 should
   import through the existing SDXL import, with LoRA, hires and img2img carried over; first
   step is to import a v1.0 or v2.0 checkpoint and look at the result, no code. To check:
   tag-style prompts in `PromptCompiler`. v3.0 / v3.5 are v-prediction, which the scheduler

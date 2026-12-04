@@ -44,7 +44,7 @@ possible: known-good defaults, checks for known-bad values, and cheap exploratio
 - **Evolve.** Four images; one is picked and four neighbours of it are shown. Neighbours
   come from noise blended with the picked seed, or from one prompt fragment swapped.
 - **Draft, then develop.** Explore with fast rough images, re-run only the picked one at
-  full quality. This is where the few-step LoRAs (roadmap, low priority) become useful.
+  full quality. This is where the few-step LoRAs (roadmap) become useful.
 - **Style sheet.** The model renders one thumbnail per style snippet, once, unattended.
   A style is then picked by clicking a picture.
 - **Sliders without words.** A "darker" / "more detailed" slider that moves the text
