@@ -5,9 +5,9 @@ ControlNet is a second network run next to the UNet at each step; it reads the c
 image and gives corrections that are added inside the UNet.
 
 State on 2026-12-04: it runs from the headless flags, on SD 1.5, with the canny
-ControlNet (`control_v11p_sd15_canny`). Not built: the window, the import of a
-ControlNet from the window, making the control image in the app (edges from a photo),
-SDXL, the ControlNet in the generation data of the PNG. The plan is in `roadmap.md`.
+ControlNet (`control_v11p_sd15_canny`); the control image is given as it is or made
+from a photo (its edges). Not built: the window, the import of a ControlNet from the
+window, SDXL, the ControlNet in the generation data of the PNG. The plan is in `roadmap.md`.
 
 ---
 
@@ -18,6 +18,7 @@ SDXL, the ControlNet in the generation data of the PNG. The plan is in `roadmap.
 | `OnnxControlInputs.{hpp,cpp}` | `addControlInputs()`: the inputs added to the UNet's graph at load. Headless, in `domain_tests` |
 | `ControlNetInfo.{hpp,cpp}` | `loadControlNetInfo()`: reads `controlnet.json`. Headless, in `domain_tests` |
 | `SdControlNet.{hpp,cpp}` | Loading the ControlNet's session, the control image of a pass, the run at each step |
+| `ControlImage.{hpp,cpp}` | `cannyEdges()`: the control image made from a photo. OpenCV only, so the window can call it |
 | `OrtFeed.hpp` | The named input list of one ONNX Runtime call; takes the ControlNet's output tensors as UNet inputs |
 | `ProtoWire.hpp` | The protobuf reading and writing shared by the two graph edits |
 
@@ -82,8 +83,15 @@ image, a strength (0 to 2, 1 = as trained). An empty folder = off.
    do not have the same float type). It runs for the negative prompt and for the prompt,
    as diffusers does by default.
 
-The control image is used as given: for canny it is the edge image itself (white lines
-on black). img2img, inpainting, hires and LoRAs go through the same loop.
+`ControlConfig::preprocess` says what the image given is. `None`: a control image, used
+as it is (for canny, white lines on black). `Canny`: a photo; `prepareControl()` makes
+its edges with `cannyEdges()` (`cv::Canny` on the three colour channels, thresholds
+100 / 200 by default, lower = more lines) after stretching the photo to the size of the
+run, so the lines are one pixel wide at that size. The hires pass enlarges that edge
+image; it does not detect the edges again at the hires size. An image of another shape
+than the run is stretched, not cropped.
+
+img2img, inpainting, hires and LoRAs go through the same loop.
 
 `ctx.run_opts` is used for the ControlNet's run, so a cancel stops it like a UNet step.
 
@@ -94,6 +102,14 @@ on black). img2img, inpainting, hires and LoRAs go through the same loop.
 ```bash
 ./build-cuda/image_generator --headless-generate --model <model dir> --prompt "..." \
     --controlnet <controlnet dir> --control-image edges.png [--control-strength 1.0]
+
+# A photo instead of an edge image: its edges are detected first
+./build-cuda/image_generator --headless-generate ... --controlnet <controlnet dir> \
+    --control-image photo.png --control-canny [--control-canny-low 100 --control-canny-high 200]
+
+# The edges alone, to look at them
+./build-cuda/image_generator --headless-canny --in photo.png --out edges.png \
+    [--width 512 --height 512] [--low 100 --high 200]
 ```
 
 ---
@@ -105,6 +121,10 @@ on black). img2img, inpainting, hires and LoRAs go through the same loop.
 - Strength 0 gives the same file as a run without ControlNet.
 - At strength 1 the image follows the control image (a drawn house: walls, roof, door,
   windows at the drawn places).
+- A photo with `--control-canny` gives the same file as its edge image (made by
+  `--headless-canny`) given directly; the image keeps the photo's outlines (a fox photo,
+  the prompt "a wolf in a snowy forest": the wolf has the fox's pose, the trees are in
+  place).
 - A cancel during a run with ControlNet stops it; the next image in the same process is
   normal.
 - It runs with hires (both modes), with a LoRA, img2img, inpainting and a batch of two.

@@ -1,4 +1,5 @@
 #include "SdControlNet.hpp"
+#include "ControlImage.hpp"
 #include "ControlNetInfo.hpp"
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
@@ -90,7 +91,7 @@ void checkControl(const ControlConfig& config, ModelType modelType) {
 }
 
 std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat image,
-                                                    GenerationContext& ctx) {
+                                                    int imageW, int imageH, GenerationContext& ctx) {
     if (ctx.unetControlResiduals == 0)
         throw std::runtime_error(ctx.model_type == ModelType::SDXL
             ? "ControlNet is not available for SDXL models yet."
@@ -101,6 +102,12 @@ std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config,
         ctx.controlnet = loadControlNet(config.modelDir, ctx);
     }
     auto source = std::make_shared<ControlSource>();
+    if (config.preprocess == ControlPreprocess::Canny) {
+        Logger::info("ControlNet: edges of the image (canny " + std::to_string(config.cannyLow)
+                     + " / " + std::to_string(config.cannyHigh) + ") at "
+                     + std::to_string(imageW) + "x" + std::to_string(imageH));
+        image = cannyEdges(image, imageW, imageH, config.cannyLow, config.cannyHigh);
+    }
     source->image    = std::move(image);
     source->strength = std::clamp(config.strength, 0.0f, 2.0f);
     Logger::info("ControlNet: strength " + std::to_string(source->strength));

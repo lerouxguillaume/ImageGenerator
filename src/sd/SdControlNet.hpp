@@ -31,8 +31,10 @@ void checkControl(const ControlConfig& config, ModelType modelType);
 // the run conditions with: the ControlNet's session is loaded into `ctx` (kept
 // from the last run when it is the same folder) and checked against the UNet.
 // Throws std::runtime_error when the model cannot take this ControlNet.
+// `image` is what readControlImage() gave; with ControlPreprocess::Canny its
+// edges at imageW x imageH (the size of the run) become the control image.
 std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat image,
-                                                    GenerationContext& ctx);
+                                                    int imageW, int imageH, GenerationContext& ctx);
 
 // A run without ControlNet: the session of the last one is released.
 void releaseControl(GenerationContext& ctx);

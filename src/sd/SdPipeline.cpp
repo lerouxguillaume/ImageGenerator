@@ -551,7 +551,7 @@ void runPipeline(const std::string& prompt,
     // ControlNet: its session is loaded next to the model's, or the one of an
     // earlier run released when this run has none.
     if (params.control.enabled()) {
-        cond.control = prepareControl(params.control, sources.control, ctx);
+        cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
         setControlImage(basePass, cond);
     } else {
         releaseControl(ctx);

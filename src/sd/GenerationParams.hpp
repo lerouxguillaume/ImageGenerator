@@ -42,9 +42,18 @@ inline constexpr float kSdxlMaxHiresScale = 1.5f;
 
 // ControlNet: the composition follows a control image (edges, depth, a pose).
 // SD 1.5 only for now. `modelDir` empty = off.
+// What is done to the image given before the ControlNet reads it.
+enum class ControlPreprocess {
+    None,    // nothing: the image is already a control image (edges, a depth map...)
+    Canny,   // a photo: its edges are detected (sd::cannyEdges)
+};
+
 struct ControlConfig {
     std::string modelDir;          // an exported ControlNet (controlnet.json + controlnet.onnx)
-    std::string imagePath;         // the control image, already in the form that ControlNet reads
+    std::string imagePath;         // the control image, or the photo it is made from
+    ControlPreprocess preprocess = ControlPreprocess::None;
+    int         cannyLow  = 100;   // Canny: edge thresholds (sd::kCannyLow / kCannyHigh)
+    int         cannyHigh = 200;
     float       strength = 1.0f;   // how strongly it steers, [0, 2]; 1 = as trained
 
     bool enabled() const { return !modelDir.empty(); }

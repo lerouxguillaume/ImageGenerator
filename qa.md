@@ -179,5 +179,8 @@ lines on black).
    Expected: generates, still following the lines. Hires may be slow (backlog.md).
 4. The same with an SDXL model.
    Expected: refused at once with `ControlNet is not available for SDXL models yet.`
+6. Windows, headless: item 2 with a photo as `--control-image` and `--control-canny`.
+   Expected: the image keeps the outlines of the photo. `--headless-canny --in <photo>
+   --out <file>` writes the edge image alone (white lines on black).
 5. A DirectML build, if one is still made: item 2.
    Expected: generates. (Never run: the ControlNet's session uses the UNet's options.)

@@ -1,6 +1,7 @@
 #include "GoldenRun.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
+#include "../sd/ControlImage.hpp"
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -109,11 +110,33 @@ int runUpscale(int argc, char** argv) {
     return 0;
 }
 
+// --headless-canny --in FILE --out FILE [--width W --height H] [--low N --high N]:
+// the edges of a photo as a canny ControlNet reads them, to look at them
+// without a generation. Without a size: the photo's own.
+int runCanny(int argc, char** argv) {
+    const char* in  = argValue(argc, argv, "--in", "");
+    const char* out = argValue(argc, argv, "--out", "");
+    if (!*in || !*out) throw std::invalid_argument("--headless-canny needs --in and --out");
+    const cv::Mat photo = cv::imread(in, cv::IMREAD_COLOR);
+    if (photo.empty()) throw std::invalid_argument(std::string("could not read ") + in);
+    int w = photo.cols, h = photo.rows, low = sd::kCannyLow, high = sd::kCannyHigh;
+    if (auto v = argValue(argc, argv, "--width"))  w    = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--height")) h    = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--low"))    low  = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--high"))   high = std::atoi(v);
+    if (!cv::imwrite(out, sd::cannyEdges(photo, w, h, low, high)))
+        throw std::invalid_argument(std::string("could not write ") + out);
+    std::cout << "headless-canny OK: " << out << "\n";
+    return 0;
+}
+
 } // namespace
 
 std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (hasFlag(argc, argv, "--headless-upscale"))
         return runUpscale(argc, argv);
+    if (hasFlag(argc, argv, "--headless-canny"))
+        return runCanny(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.
     if (hasFlag(argc, argv, "--headless-gpu-info")) {
         const gpu::GpuMemory m = gpu::readGpuMemory();
@@ -156,7 +179,11 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
     // ControlNet: an exported ControlNet folder and its control image (for
-    // canny, the edges: white on black).
+    // canny, the edges: white on black). --control-canny: the image is a
+    // photo, its edges are detected first.
+    if (hasFlag(argc, argv, "--control-canny"))              p.control.preprocess = ControlPreprocess::Canny;
+    if (auto v = argValue(argc, argv, "--control-canny-low"))  p.control.cannyLow  = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--control-canny-high")) p.control.cannyHigh = std::atoi(v);
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
