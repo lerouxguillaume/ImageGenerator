@@ -563,13 +563,12 @@ void runPipeline(const std::string& prompt,
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
     PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}};
-    // ControlNet: its session is loaded next to the model's, or the one of an
-    // earlier run released when this run has none.
-    if (params.control.enabled()) {
-        cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
-        setControlImage(basePass, cond);
-    } else {
+    // The text encoders of this model, when the last run released them (SDXL
+    // with a ControlNet, below). The ControlNet of that run goes first: the
+    // two do not fit on a 12 GB card together with the SDXL UNet.
+    if (ctx.textEncodersReleased) {
         releaseControl(ctx);
+        reloadTextEncoders(ctx, cfg, modelDir, params.loras);
     }
 
     if (params.guidanceScale > 12.0f && params.cfgRescale == 0.0f)
@@ -581,6 +580,19 @@ void runPipeline(const std::string& prompt,
     encodePrompts(prompt, neg_prompt, cfg, params, ctx, cond, basePass);
     Logger::info("Text encoding total: " + fmtMs(tEncode));
     logEmbeddingStats(cond);
+
+    // ControlNet: its session is loaded next to the model's, or the one of an
+    // earlier run released when this run has none. After the text is encoded:
+    // on SDXL the text encoders (about 3.3 GB on the card, used for a fraction
+    // of a second) are released first, which is the room the ControlNet takes
+    // (docs/10_pipeline/controlnet.md, "SDXL").
+    if (params.control.enabled()) {
+        if (cfg.type == ModelType::SDXL) releaseTextEncoders(ctx);
+        cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
+        setControlImage(basePass, cond);
+    } else {
+        releaseControl(ctx);
+    }
 
     auto alphas_cumprod = buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end);
     DenoiseSchedule baseSchedule{buildKarrasSchedule(alphas_cumprod, num_steps), num_steps, 0};

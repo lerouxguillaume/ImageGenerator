@@ -189,7 +189,7 @@ public:
     void clearControlPreview();
     // True when a run started now would use the ControlNet.
     bool controlActive() const {
-        return controlOn && currentModelType() == ModelType::SD15 && !controlImagePath.empty()
+        return controlOn && !controlImagePath.empty()
             && static_cast<size_t>(controlNetIdx) < controlNets.size();
     }
     // The settings of that run; a config that is off when controlActive() is false.

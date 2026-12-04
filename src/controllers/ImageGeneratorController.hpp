@@ -87,9 +87,12 @@ private:
     std::vector<controlnet::Entry>   controlNets_;
     std::string                      controlListKey_;
     std::string                      controlPreviewKey_;
-    // The ControlNet to select when the list is filled: the one of the card
-    // (kept while an SDXL model empties the list), of config.json, of Reuse.
-    std::string                      controlWantedId_;
+    // The ControlNet to select when the list is filled, per family ([0] SD 1.5,
+    // [1] SDXL): the one of the card, of config.json, of Reuse, of a preset.
+    std::string                      controlWantedId_[2];
+    // An id from outside the card (its family is not looked up: the slot of
+    // the other family finds no such ControlNet and takes its first one).
+    void wantControlNet(const std::string& id) { controlWantedId_[0] = controlWantedId_[1] = id; }
     bool                             controlCardRestored_ = false;
     void updateControlNetCard(ImageGeneratorView& view);
     // What the graphics card held the last time no image model of ours was

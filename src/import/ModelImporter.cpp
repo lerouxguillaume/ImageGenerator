@@ -278,13 +278,6 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         endRun(State::Failed);
         return;
     }
-    // Refused here, before the Python setup: the export script says the same.
-    if (isControlNet && info.architecture == SafetensorsInfo::Architecture::SDXL) {
-        setStatus("This ControlNet is for SDXL. Only SD 1.5 ControlNets can be imported for now.");
-        endRun(State::Failed);
-        return;
-    }
-
     appendLog(std::string("Type: ") + info.modelTypeName()
               + "  Architecture: " + info.architectureName()
               + "  Dtype: " + info.dtype

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Export a ControlNet (SD 1.5) to ONNX.
+Export a ControlNet (SD 1.5 or SDXL) to ONNX.
 
 A ControlNet runs next to the UNet at each step: it reads the control image (edges,
 depth, a pose) and gives one correction per skip connection of the UNet, plus one for
 the middle block. The outputs are named like the inputs the runtime adds to the UNet
-(roadmap.md, "ControlNet"): down_block_residual_0 .. N-1 and mid_block_residual.
+(roadmap.md, "ControlNet"): down_block_residual_0 .. N-1 and mid_block_residual
+(N = 12 on SD 1.5, 9 on SDXL). An SDXL ControlNet takes the two extra inputs of the
+SDXL UNet, text_embeds and time_ids. The family is read from the file.
 
 Usage:
     python scripts/export_controlnet.py <controlnet.safetensors> [--name <output_name>]
@@ -37,7 +39,7 @@ from export_env import (
     load_single_file_pipeline,
     prepare_libraries_for_export,
 )
-from export_policy import SD15ExportPolicy
+from export_policy import SD15ExportPolicy, SDXLExportPolicy
 from export_common import ExportComponentSpec, export_component_to_dir
 
 
@@ -60,7 +62,45 @@ class ControlNetWrapper(torch.nn.Module):
         return (*down, mid)
 
 
+class ControlNetXLWrapper(torch.nn.Module):
+    """The same for SDXL: the pooled text and the size values go in as they do in
+    the SDXL UNet (docs/10_pipeline/sdxl_specifics.md)."""
+    def __init__(self, controlnet):
+        super().__init__()
+        self.controlnet = controlnet
+
+    def forward(self, latent, timestep, encoder_hidden_states, text_embeds, time_ids,
+                control_image, conditioning_scale):
+        down, mid = self.controlnet(
+            latent, timestep,
+            encoder_hidden_states=encoder_hidden_states,
+            controlnet_cond=control_image,
+            conditioning_scale=conditioning_scale,
+            added_cond_kwargs={"text_embeds": text_embeds, "time_ids": time_ids},
+            guess_mode=False,
+            return_dict=False,
+        )
+        return (*down, mid)
+
+
 INPUT_NAMES = ["latent", "timestep", "encoder_hidden_states", "control_image", "conditioning_scale"]
+INPUT_NAMES_SDXL = ["latent", "timestep", "encoder_hidden_states", "text_embeds", "time_ids",
+                    "control_image", "conditioning_scale"]
+SDXL_POOLED_DIM = 1280   # the pooled output of OpenCLIP-G
+
+
+def controlnet_family(config) -> str:
+    """"sd15" or "sdxl", from the text the ControlNet reads and what it takes
+    beside it. Raises RuntimeError for anything else (SD 2, pooled text only...)."""
+    extra = config.addition_embed_type
+    if config.cross_attention_dim == 768 and extra is None:
+        return "sd15"
+    if config.cross_attention_dim == 2048 and extra == "text_time":
+        return "sdxl"
+    raise RuntimeError(
+        f"This ControlNet is neither for SD 1.5 nor for SDXL (text width "
+        f"{config.cross_attention_dim}, extra conditioning {extra})."
+    )
 
 
 def skip_connection_count(config) -> int:
@@ -76,7 +116,7 @@ def output_names(skip_connections: int) -> list[str]:
     return [f"down_block_residual_{i}" for i in range(skip_connections)] + ["mid_block_residual"]
 
 
-def dynamic_axes(outputs: list[str]) -> dict[str, dict[int, str]]:
+def dynamic_axes(outputs: list[str], sdxl: bool = False) -> dict[str, dict[int, str]]:
     """Batch, image size and text length are free. The control image is 8 times the
     latent; each correction has the size of its skip connection."""
     axes = {
@@ -85,6 +125,9 @@ def dynamic_axes(outputs: list[str]) -> dict[str, dict[int, str]]:
         "encoder_hidden_states": {0: "batch", 1: "text_len"},
         "control_image": {0: "batch", 2: "image_height", 3: "image_width"},
     }
+    if sdxl:
+        axes["text_embeds"] = {0: "batch"}
+        axes["time_ids"] = {0: "batch"}
     for name in outputs:
         axes[name] = {0: "batch", 2: f"{name}_height", 3: f"{name}_width"}
     return axes
@@ -104,7 +147,6 @@ def write_controlnet_json(output_dir: str, model_type: str, skip_connections: in
 
 def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
                       validate: bool = False, fp32: bool = False) -> None:
-    policy = SD15ExportPolicy()
     check_dependencies(
         required=["torch", "diffusers", "transformers", "onnx", "onnxscript",
                   "onnxconverter_common"],
@@ -120,12 +162,10 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
     assert_no_meta_tensors(controlnet, "controlnet")
 
     config = controlnet.config
-    if config.cross_attention_dim != 768 or config.addition_embed_type is not None:
-        raise RuntimeError(
-            f"This ControlNet is not for SD 1.5 (text width {config.cross_attention_dim}, "
-            f"extra conditioning {config.addition_embed_type}). Only SD 1.5 ControlNets "
-            "are exported for now."
-        )
+    family = controlnet_family(config)
+    sdxl = family == "sdxl"
+    policy = SDXLExportPolicy() if sdxl else SD15ExportPolicy()
+    print(f"  Family: {'SDXL' if sdxl else 'SD 1.5'}")
     if config.global_pool_conditions:
         raise RuntimeError("ControlNets with pooled corrections are not supported.")
 
@@ -135,6 +175,8 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
     # Shipped in fp16, traced in fp32 and converted afterwards, like the SD 1.5
     # UNet (docs/50_export/export_overview.md): the same layers, so the same
     # risk in a half-precision trace, and an fp32 trace is far faster on the CPU.
+    # The SDXL UNet is traced in fp16 instead, only to avoid a 10 GB fp32 file;
+    # an SDXL ControlNet is at most half of that.
     # DEBUG ONLY: fp32=True keeps the fp32 graph (file twice as large), to compare
     # its outputs with PyTorch on a machine without a GPU ONNX Runtime.
     controlnet.to(torch.float32)
@@ -143,17 +185,28 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
     dummy_embeds = torch.randn(1, 77, config.cross_attention_dim, dtype=torch.float32)
     dummy_image = torch.rand(1, config.conditioning_channels, 512, 512, dtype=torch.float32)
     dummy_scale = torch.ones(1, dtype=torch.float32)
+    if sdxl:
+        dummy_pooled = torch.zeros(1, SDXL_POOLED_DIM, dtype=torch.float32)
+        dummy_time_ids = torch.zeros(1, 6, dtype=torch.float32)
+        wrapper = ControlNetXLWrapper(controlnet).eval()
+        dummies = (dummy_latent, dummy_timestep, dummy_embeds, dummy_pooled, dummy_time_ids,
+                   dummy_image, dummy_scale)
+        inputs = INPUT_NAMES_SDXL
+    else:
+        wrapper = ControlNetWrapper(controlnet).eval()
+        dummies = (dummy_latent, dummy_timestep, dummy_embeds, dummy_image, dummy_scale)
+        inputs = INPUT_NAMES
     export_component_to_dir(
         output_dir,
         ExportComponentSpec(
             step_name="1/1  ControlNet",
             component_name="controlnet",
             filename="controlnet.onnx",
-            model=ControlNetWrapper(controlnet).eval(),
-            dummy_inputs=(dummy_latent, dummy_timestep, dummy_embeds, dummy_image, dummy_scale),
-            input_names=INPUT_NAMES,
+            model=wrapper,
+            dummy_inputs=dummies,
+            input_names=inputs,
             output_names=outputs,
-            dynamic_axes=dynamic_axes(outputs),
+            dynamic_axes=dynamic_axes(outputs, sdxl),
             exporter=policy.unet_exporter(),
             convert_to_fp16=not fp32,
             fix_resize_fp16=False,
@@ -162,7 +215,7 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
             release_after=(controlnet,),
         ),
     )
-    del dummy_latent, dummy_timestep, dummy_embeds, dummy_image, dummy_scale
+    del dummies, dummy_latent, dummy_timestep, dummy_embeds, dummy_image, dummy_scale
     gc.collect()
 
     write_controlnet_json(output_dir, policy.model_type, skip_connections)
@@ -172,7 +225,7 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Export an SD 1.5 ControlNet to ONNX")
+    parser = argparse.ArgumentParser(description="Export an SD 1.5 or SDXL ControlNet to ONNX")
     parser.add_argument("model_file", help="Path to the ControlNet .safetensors file")
     parser.add_argument("--name", help="Output directory name (default: file stem)")
     parser.add_argument("--output-dir", help="Override output directory path")

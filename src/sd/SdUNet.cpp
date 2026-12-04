@@ -24,7 +24,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     std::vector<std::string> controlNames;
     std::vector<Ort::Value>  corrections;
     if (!pass.control_image.empty()) {
-        corrections = runControlNet(x_t, t, embed, embed_shape, cond, pass, ctx);
+        corrections = runControlNet(x_t, t, embed, embed_shape, pooled_embed, cond, pass, ctx);
         for (int i = 0; i + 1 < static_cast<int>(corrections.size()); ++i)
             controlNames.push_back(controlDownInputName(i));
         controlNames.emplace_back(kControlMidInputName);

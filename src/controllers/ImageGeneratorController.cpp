@@ -834,7 +834,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         if (sp.controlDetectEdges && record->control.cannyHigh > 0)
             sp.controlEdgeDetail = std::clamp((300.f - static_cast<float>(record->control.cannyHigh)) / 250.f,
                                               0.0f, 1.0f);
-        controlWantedId_ = record->control.model;
+        wantControlNet(record->control.model);
         controlListKey_.clear();   // the list is filled again, on this ControlNet
     }
 
@@ -882,26 +882,29 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         sp.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
         std::error_code ec;
         if (!c.image.empty() && std::filesystem::is_regular_file(c.image, ec)) sp.controlImagePath = c.image;
-        controlWantedId_ = c.id;
+        wantControlNet(c.id);
     }
 
+    // One choice per family: going to a model of the other family and back
+    // keeps each.
+    std::string& wanted = controlWantedId_[type == ModelType::SDXL ? 1 : 0];
     const std::string listKey = std::to_string(static_cast<int>(type)) + ":" + std::to_string(controlNets_.size());
     if (listKey != controlListKey_) {
         controlListKey_ = listKey;
         sp.controlNets.clear();
         sp.controlNetIdx = 0;
         for (const auto& e : controlnet::forModel(controlNets_, type)) {
-            if (e.id == controlWantedId_) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
+            if (e.id == wanted) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
             sp.controlNets.push_back({e.id, e.name, e.dir});
         }
     }
     if (static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
-        controlWantedId_ = sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id;
+        wanted = sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id;
 
     // Kept across restarts, written when it changes; not while a slider is
     // being dragged (one write per mouse move).
     {
-        const AppConfig::ControlCard now{sp.controlOn, controlWantedId_, sp.controlImagePath,
+        const AppConfig::ControlCard now{sp.controlOn, wanted, sp.controlImagePath,
                                          sp.controlDetectEdges, sp.controlEdgeDetail, sp.controlStrength};
         if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
             config.controlCard = now;
@@ -1111,7 +1114,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                         panel.controlDetectEdges = c.detectEdges;
                         panel.controlEdgeDetail  = std::clamp(c.edgeDetail, 0.0f, 1.0f);
                         panel.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
-                        controlWantedId_ = c.id;
+                        wantControlNet(c.id);
                         controlListKey_.clear();
                     } else {
                         view.resultPanel.reuseNote = !installed

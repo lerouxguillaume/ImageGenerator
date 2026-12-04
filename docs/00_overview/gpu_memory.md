@@ -70,7 +70,13 @@ Headless, covered by `domain_tests`.
 
 ## What the figures mean in practice (12 GB card, 2026-12-04)
 
-- An SDXL generation alone peaks at 11.9 of 12.3 GB.
+- An SDXL generation alone peaks at 11.9 of 12.3 GB. Where it goes (Linux CUDA,
+  `juggernautXL_ragnarokBy`, 1024 px, read once per half second, 2026-12-04): CUDA and
+  the small text encoder 1.4 GB, the UNet's weights 5.1, the two VAE halves 0.3, the
+  large text encoder (OpenCLIP-G, fp32) 3.1, the UNet's working memory, taken at its
+  warm-up, 2.0. The figure is then flat until the end of the run. The text encoders are
+  about 3.3 GB that are used for under 0.1 s: a run with an SDXL ControlNet releases
+  them for the steps (docs/10_pipeline/controlnet.md, "SDXL").
 - When the card overflows on Windows / WSL nothing fails: the memory spills into shared
   memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
   sign to look for.

@@ -17,6 +17,8 @@ namespace {
 const std::string kLatent   = "latent";
 const std::string kTimestep = "timestep";
 const std::string kText     = "encoder_hidden_states";
+const std::string kPooled   = "text_embeds";   // SDXL only, as the SDXL UNet
+const std::string kTimeIds  = "time_ids";      // SDXL only
 const std::string kImage    = "control_image";
 const std::string kScale    = "conditioning_scale";
 
@@ -46,7 +48,9 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
 
     // It must be the graph the export script writes: the inputs by name, in one
     // float type, and the outputs in the order of the UNet's control inputs.
-    const std::vector<std::string> expected = {kLatent, kTimestep, kText, kImage, kScale};
+    const std::vector<std::string> expected = info.type == ModelType::SDXL
+        ? std::vector<std::string>{kLatent, kTimestep, kText, kPooled, kTimeIds, kImage, kScale}
+        : std::vector<std::string>{kLatent, kTimestep, kText, kImage, kScale};
     if (net->session.GetInputCount() != expected.size())
         throw std::runtime_error("ControlNet with unexpected inputs: " + onnxPath.string());
     for (size_t i = 0; i < expected.size(); ++i) {
@@ -84,19 +88,18 @@ cv::Mat readControlImage(const std::string& path) {
 
 void checkControl(const ControlConfig& config, ModelType modelType) {
     const ControlNetInfo info = loadControlNetInfo(config.modelDir);
-    if (modelType == ModelType::SDXL)
-        throw std::runtime_error("ControlNet is not available for SDXL models yet.");
     if (info.type != modelType)
-        throw std::runtime_error("This ControlNet is for SDXL models, the model is SD 1.5: " + config.modelDir);
+        throw std::runtime_error(std::string("This ControlNet is for ")
+                                 + (info.type == ModelType::SDXL ? "SDXL" : "SD 1.5")
+                                 + " models, the model is "
+                                 + (modelType == ModelType::SDXL ? "SDXL" : "SD 1.5") + ": " + config.modelDir);
 }
 
 std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat image,
                                                     int imageW, int imageH, GenerationContext& ctx) {
     if (ctx.unetControlResiduals == 0)
-        throw std::runtime_error(ctx.model_type == ModelType::SDXL
-            ? "ControlNet is not available for SDXL models yet."
-            : "This model cannot take a ControlNet: its UNet does not have the structure "
-              "the inputs are added to. Import the model again.");
+        throw std::runtime_error("This model cannot take a ControlNet: its UNet does not have the "
+                                 "structure the inputs are added to. Import the model again.");
     if (!ctx.controlnet || ctx.controlnet->dir != config.modelDir) {
         ctx.controlnet.reset();   // the old one first: the two never share the card
         ctx.controlnet = loadControlNet(config.modelDir, ctx);
@@ -116,7 +119,7 @@ std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config,
 
 void releaseControl(GenerationContext& ctx) {
     if (!ctx.controlnet) return;
-    Logger::info("ControlNet released (this run has none): " + ctx.controlnet->dir);
+    Logger::info("ControlNet released: " + ctx.controlnet->dir);
     ctx.controlnet.reset();
 }
 
@@ -150,6 +153,7 @@ std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
                                       int t,
                                       const std::vector<float>& embed,
                                       const std::vector<int64_t>& embed_shape,
+                                      const std::vector<float>& pooled_embed,
                                       const Conditioning& cond,
                                       const PassGeometry& pass,
                                       GenerationContext& ctx) {
@@ -163,6 +167,10 @@ std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
     feed.add(kLatent,   x_t,                {1, 4, pass.latentH, pass.latentW});
     feed.add(kTimestep, timestep,           {1});
     feed.add(kText,     embed,              {1, embed_shape[1], embed_shape[2]});
+    if (ctx.model_type == ModelType::SDXL) {
+        feed.add(kPooled,  pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});
+        feed.add(kTimeIds, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});
+    }
     feed.add(kImage,    pass.control_image, {1, 3, pass.latentH * 8, pass.latentW * 8});
     feed.add(kScale,    scale,              {1});
 

@@ -23,8 +23,8 @@ struct ControlSource {
 cv::Mat readControlImage(const std::string& path);
 
 // Refuses, before the model is loaded, a ControlNet this model cannot run:
-// a folder that is not a ControlNet's, an SDXL model (not available yet), a
-// ControlNet made for the other family. Throws std::runtime_error.
+// a folder that is not a ControlNet's, a ControlNet made for the other family.
+// Throws std::runtime_error.
 void checkControl(const ControlConfig& config, ModelType modelType);
 
 // Makes the loaded model ready for a run with this ControlNet and returns what
@@ -46,11 +46,13 @@ void setControlImage(PassGeometry& pass, const Conditioning& cond);
 
 // The corrections for one UNet call, in the order of the UNet's control inputs:
 // one per skip connection, then the middle block. The ControlNet takes the
-// same latent, timestep and text as that UNet call.
+// same latent, timestep and text as that UNet call, and on SDXL the same pooled
+// text (`pooled_embed`; empty on SD 1.5) and time_ids (of `pass`).
 std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
                                       int t,
                                       const std::vector<float>& embed,
                                       const std::vector<int64_t>& embed_shape,
+                                      const std::vector<float>& pooled_embed,
                                       const Conditioning& cond,
                                       const PassGeometry& pass,
                                       GenerationContext& ctx);

@@ -283,8 +283,7 @@ namespace sd {
         //    reaches the UNet.
         //  - The inputs for a ControlNet's corrections (OnnxControlInputs.hpp),
         //    each with a default of zero: the same session serves runs with and
-        //    without a ControlNet. SD 1.5 only for now (no SDXL ControlNet is
-        //    exported, and SDXL memory is to measure first: roadmap.md).
+        //    without a ControlNet (12 + 1 on SD 1.5, 9 + 1 on SDXL).
         // Whatever goes wrong, the file is loaded as it is: the model then keeps
         // prompts of one chunk and runs without ControlNet. `optsAreOwn`: `opts`
         // is the caller's private clone (the LoRA path: it carries the
@@ -301,11 +300,9 @@ namespace sd {
                     bytes = std::move(*freed);
                     edits = "text length freed";
                 }
-                if (cfg.type == ModelType::SD15) {
-                    if (auto controlled = addControlInputs(bytes)) {
-                        bytes = std::move(*controlled);
-                        edits += std::string(edits.empty() ? "" : ", ") + "ControlNet inputs added";
-                    }
+                if (auto controlled = addControlInputs(bytes)) {
+                    bytes = std::move(*controlled);
+                    edits += std::string(edits.empty() ? "" : ", ") + "ControlNet inputs added";
                 }
                 if (!edits.empty()) {
                     Logger::info("Loading " + std::string(label) + " (" + edits + ")...");
@@ -607,6 +604,61 @@ namespace sd {
         Logger::info("All models loaded in " + fmtMs(t0));
         Logger::info("=================");
         return result;
+    }
+
+    // ── Text encoders released for a run, loaded again for the next ──────────
+    // The options the text encoders are loaded with, as in loadModels().
+    static Ort::SessionOptions& auxSessionOptions(GenerationContext& ctx) {
+#if defined(USE_CUDA) && !defined(USE_DML)
+        return ctx.session_opts;
+#else
+        return ctx.cpu_session_opts;
+#endif
+    }
+
+    void releaseTextEncoders(GenerationContext& ctx) {
+        if (ctx.textEncodersReleased) return;
+        ctx.text_encoder   = Ort::Session(nullptr);
+        ctx.text_encoder_2 = Ort::Session(nullptr);
+        ctx.textEncodersReleased = true;
+        Logger::info("Text encoders released for this run (room for the ControlNet)");
+    }
+
+    void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
+                            const std::string& modelDir, const std::vector<LoraEntry>& loras) {
+        if (!ctx.textEncodersReleased) return;
+        namespace fs = std::filesystem;
+        const auto t0 = Clock::now();
+        Ort::SessionOptions& aux = auxSessionOptions(ctx);
+        // One encoder: with the LoRAs of this model merged in, as loadModels()
+        // does it, or from the file when there are none or none matches.
+        const auto load = [&](const char* label, const fs::path& onnx, LoraComponent component) {
+            Logger::info("Loading " + std::string(label) + " again...");
+            if (!loras.empty()) {
+                LoraInjector& injector = s_injectors[onnx.string()];
+                injector.loadModelMetadata(onnx.string());   // idempotent
+                struct Release {
+                    LoraInjector& i;
+                    ~Release() { i.releaseWeights(); }
+                } release{injector};
+                const std::string weights =
+                    (onnx.parent_path() / (onnx.stem().string() + "_weights.safetensors")).string();
+                Ort::SessionOptions cloned    = aux.Clone();
+                LoraOverrides       overrides = injector.applyLoras(cloned, weights, loras, component);
+                // The overrides stay alive until the session is constructed.
+                if (!overrides.empty()) return Ort::Session(ctx.env, onnx.c_str(), cloned);
+            }
+            return Ort::Session(ctx.env, onnx.c_str(), aux);
+        };
+        const fs::path dir(modelDir);
+        ctx.text_encoder = load("text_encoder", resolveBundle(dir / "text_encoder.onnx").onnxPath,
+                                LoraComponent::TextEncoder);
+        if (cfg.type == ModelType::SDXL)
+            ctx.text_encoder_2 = load("text_encoder_2",
+                                      resolveBundle(dir / "text_encoder_2.onnx").onnxPath,
+                                      LoraComponent::TextEncoder2);
+        ctx.textEncodersReleased = false;
+        Logger::info("Text encoders loaded again in " + fmtMs(t0));
     }
 
 }

@@ -120,8 +120,13 @@ struct GenerationContext {
     bool unetTextLengthFree   = false;
     // The UNet takes a ControlNet's corrections: this many for skip connections
     // plus one for the middle block (inputs added at load, OnnxControlInputs.hpp).
-    // 0: it does not (SDXL for now, or an export the inputs could not be added to).
+    // 12 on SD 1.5, 9 on SDXL. 0: it does not (an export the inputs could not be
+    // added to).
     int  unetControlResiduals = 0;
+    // The text encoder sessions are null: released for a run that needed their
+    // room on the card (SdLoader.hpp, releaseTextEncoders). The run that follows
+    // loads them again before it encodes its text.
+    bool textEncodersReleased = false;
     bool vaeExpectsFp32       = false;  // queried at load time
     bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
     bool vaeEncoderExpectsFp32 = false;
@@ -169,7 +174,8 @@ struct GenerationContext {
 // Bundles everything produced by one loadModels() call: the live ORT sessions
 // (via ctx) and the model schema that drove the load.
 //
-// Immutable after creation: sessions are not hot-swappable.
+// Sessions are not hot-swappable, with one exception: the text encoders can be
+// released for a run and loaded again (SdLoader.hpp, releaseTextEncoders).
 // Both the no-LoRA and LoRA paths load sessions from the .onnx file path;
 // ORT resolves .onnx.data natively.  No byte buffers are held here.
 

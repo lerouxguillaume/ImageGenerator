@@ -10,8 +10,8 @@ trials, not planned features.
 ## ControlNet (in progress)
 
 Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
-image: a pose, a depth map, edges. Edges (canny) on SD 1.5 are built from end to end;
-depth, pose and SDXL are not. What is built, what is left and what is not checked are
+image: a pose, a depth map, edges. Edges (canny) are built from end to end on SD 1.5
+and on SDXL; depth and pose are not. What is built, what is left and what is not checked are
 said below, after how it works.
 
 A ControlNet is a second network run next to the UNet at each step. It reads the control
@@ -31,16 +31,16 @@ image and gives corrections that are added inside the UNet. So:
   `scripts/export_controlnet.py`): the ControlNet in ONNX gives PyTorch's corrections
   to 2e-6, and the UNet fed with them gives PyTorch's output to 2.2e-6, where a wrong
   order of the corrections differs by 0.17 to 0.71.
-  Not proven yet: the fp16 graphs on the GPU with corrections fed; SDXL beyond its
-  structure; the old static SDXL exports (dynamo), which do not keep the block
+  Not proven yet: the old static SDXL exports (dynamo), which do not keep the block
   structure in their names; Windows.
 - One ControlNet model per kind of control and per family (SD 1.5, SDXL), each exported
   to ONNX by the Import dialog and kept in `controlnets/`.
 - The control image has to come from somewhere: edges are one OpenCV call
   (`cv::Canny`, OpenCV is already linked), depth and pose need a small detection model
   each, or the user supplies the image.
-- Memory: one more network next to the UNet. SD 1.5 should fit in 12 GB; SDXL is to
-  measure.
+- Memory: one more network next to the UNet. SD 1.5 fits in 12 GB. SDXL alone fills
+  the card, so the text encoders (3.3 GB) leave it for the steps of a run with a
+  ControlNet (measured 2026-12-04, docs/10_pipeline/controlnet.md, "SDXL").
 
 Built on 2026-12-04, in the window (the CONTROLNET card) and from the headless flags
 (docs/10_pipeline/controlnet.md): the
@@ -61,11 +61,17 @@ Left to build:
 - Depth and pose on SD 1.5, which give the real control: for each, its ControlNet and a
   small detection model that makes the control image from a photo.
 - Tile and inpaint ControlNets, later, for hires and inpainting.
-- SDXL, only after a memory measurement (our estimate for SDXL alone is already
-  11.5 GB of the 12). An SDXL ControlNet is refused at import today.
 
-Not checked yet (`qa.md`): the card and the import in the window, and anything on
-Windows, where no ControlNet code has run.
+SDXL was built on 2026-12-04, evening (docs/10_pipeline/controlnet.md, "SDXL"): the
+export of an SDXL ControlNet, the inputs added to the SDXL UNet, the run, the text
+encoders released for the steps. Run on the Linux box with the two canny ControlNets of
+the diffusers team: the mid-size one (545 MB) leaves 2 GB on a 12 GB card, the
+full-size one (2.5 GB) fills it. Guillaume's concern for what follows (2026-12-04):
+that depth and pose do not make memory use grow; one ControlNet is loaded at a time,
+and mid-size ones are the direction to look at for SDXL.
+
+Not checked yet (`qa.md`): the card and the import in the window, SDXL in the window,
+and anything on Windows, where no ControlNet code has run.
 
 The first step was edges (canny) on SD 1.5, to prove the whole chain: export of the
 ControlNet (`control_v11p_sd15_canny`, one file of 722 MB, in

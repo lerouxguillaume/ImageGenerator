@@ -248,10 +248,11 @@ Replacing a ControlNet that exists goes through the replace guard like a model: 
 be loaded with the model in use (its session is part of the cached model), so the swap
 waits for a running generation and unloads first. A new ControlNet is moved in directly.
 
-An SDXL ControlNet is refused at "Analyze file", before the Python setup ("This
-ControlNet is for SDXL. Only SD 1.5 ControlNets can be imported for now."). One of
-unknown family reaches the export script, which refuses what the app cannot run with
-its own sentence.
+SD 1.5 and SDXL ControlNets are both imported (SDXL since 2026-12-04, evening; the
+family is read again by the export script from the ControlNet's own configuration). One
+of another family (SD 2, for example) reaches the export script, which refuses it with
+its own sentence. An SDXL ControlNet is traced in fp32 like the others: the full-size
+one (2.5 GB in fp16) needs about 12 GB of memory for two minutes.
 
 The dialog shows `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)` in the Arch row once
 the file is analysed, and a list of four steps. The export is one component, so the bar

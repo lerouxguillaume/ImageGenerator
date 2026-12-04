@@ -601,8 +601,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     btnControlToggle_ = btnControlModel_ = btnControlChoose_ = btnControlUseSelected_ = {};
     btnControlClear_  = btnControlEdges_ = controlDetailSliderTrack_ = controlStrengthSliderTrack_ = {};
     if (currentModel() != nullptr) {
-        const bool sdxl      = currentModelType() == ModelType::SDXL;
-        const bool installed = !sdxl && !controlNets.empty();
+        // `controlNets` holds those of the model's family only.
+        const bool installed = !controlNets.empty();
         const bool on        = installed && controlOn;
         const bool hasImage  = !controlImagePath.empty();
         const bool preview   = on && hasImage && controlPreviewSet_;
@@ -633,7 +633,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         drawText(win, font, "Follow a control image", installed ? colors.text : colors.muted,
                  cinX + 48.f, inner + 4.f, 12);
         if (!installed)
-            drawTextR(win, font, sdxl ? "not for SDXL yet" : "none installed", colors.muted,
+            drawTextR(win, font, currentModelType() == ModelType::SDXL ? "none installed for SDXL"
+                                                                       : "none installed", colors.muted,
                       cinX + cinW, inner + 5.f, 10);
 
         if (on) {
@@ -982,7 +983,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     // this model (the hit rects are empty otherwise, except the switch row).
     if (btnControlClear_.contains(pos))       { controlImagePath.clear(); clearControlPreview(); return true; }
     if (btnControlToggle_.contains(pos)) {
-        if (currentModelType() != ModelType::SDXL && !controlNets.empty()) controlOn = !controlOn;
+        if (!controlNets.empty()) controlOn = !controlOn;
         return true;
     }
     if (btnControlModel_.contains(pos)) {

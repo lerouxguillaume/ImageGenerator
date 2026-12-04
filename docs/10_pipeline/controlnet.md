@@ -5,11 +5,12 @@ ControlNet is a second network run next to the UNet at each step; it reads the c
 image and gives corrections that are added inside the UNet.
 
 State on 2026-12-04: it runs from the window (the CONTROLNET card) and from the
-headless flags, on SD 1.5, with the canny ControlNet (`control_v11p_sd15_canny`); the
+headless flags, on SD 1.5 with the canny ControlNet (`control_v11p_sd15_canny`) and on
+SDXL with the two canny ControlNets of the diffusers team (see "SDXL" below); the
 control image is given as it is or made from a photo (its edges). Each PNG records the
 ControlNet it was made with (docs/10_pipeline/generation_data.md). A ControlNet file is
 imported from the Import dialog (docs/55_import/import_pipeline.md, "A ControlNet
-file"; built 2026-12-04, a whole import not seen yet). Not built: SDXL, depth and pose.
+file"; built 2026-12-04, a whole import not seen yet). Not built: depth and pose.
 The plan is in `roadmap.md`.
 
 ---
@@ -54,7 +55,9 @@ adds them to the graph bytes when the UNet is loaded, after the text length is f
   overridden, not with the inputs. The loader counts them there and sets
   `ctx.unetControlResiduals` (0 = the model takes no ControlNet). The log has
   `UNet ControlNet  : 12 + 1 inputs` or `no inputs`.
-- SD 1.5 only: the edit is not applied to an SDXL UNet for now.
+- SDXL: the same edit gives 9 inputs and `mid_block_residual` (three blocks of three
+  skip connections), and the log has `UNet ControlNet  : 9 + 1 inputs`. The SDXL
+  goldens, the LoRA one included, match exactly with the inputs added (2026-12-04).
 - An export that did not keep the block names (the old static SDXL exports) is loaded as
   it is and runs without ControlNet.
 
@@ -70,19 +73,22 @@ inputs, same defaults.
 image, a strength (0 to 2, 1 = as trained). An empty folder = off.
 
 1. `readSourceImages()` reads the control image before anything expensive.
-   `checkControl()` reads `controlnet.json` and refuses an SDXL model or a ControlNet of
-   the other family before the model is loaded.
-2. `prepareControl()` loads the ControlNet's session into `ctx.controlnet`, with the
+   `checkControl()` reads `controlnet.json` and refuses a ControlNet of the other family
+   before the model is loaded.
+2. The text is encoded first. On SDXL the text encoders are then released
+   (`releaseTextEncoders()`): see "SDXL" below.
+   `prepareControl()` loads the ControlNet's session into `ctx.controlnet`, with the
    UNet's session options (same device). It is kept for the next run when the folder is
    the same; a run without ControlNet releases it (`releaseControl()`), so its memory is
    held only by runs that use it. It is refused, with a message that names the cause,
-   when the model is SDXL, when the ControlNet is for another family, or when the graph
-   is not the one the export script writes.
+   when the ControlNet is for another family, when the model's UNet did not take the
+   inputs, or when the graph is not the one the export script writes.
 3. `setControlImage()` gives each pass the control image at its own size: stretched to
    the pass's pixels, RGB in [0, 1]. The hires pass gets it at the hires size, so pass 2
    keeps to it.
 4. At each UNet call (`runUNetSingle`), `runControlNet()` runs first on the same latent,
-   timestep and text, with the control image and the strength; its 13 outputs go to the
+   timestep and text (on SDXL also the same pooled text and `time_ids`), with the
+   control image and the strength; its outputs (13 on SD 1.5, 10 on SDXL) go to the
    UNet as they are (`OrtFeed::add(name, Ort::Value&&)`; converted when the two models
    do not have the same float type). It runs for the negative prompt and for the prompt,
    as diffusers does by default.
@@ -118,7 +124,7 @@ img2img, inpainting, hires and LoRAs go through the same loop.
 
 ---
 
-# What was checked (2026-12-04, Linux CUDA, SD 1.5)
+# What was checked (2026-12-04, Linux CUDA, SD 1.5; SDXL is in its own section)
 
 - The goldens, the hires reproducibility and the cancel check match exactly with the
   inputs added to the UNet and not fed.
@@ -160,7 +166,69 @@ out again. Not tried: the same options on the UNet's session, releasing memory b
 the two passes, which of the two networks is the slow one. In `backlog.md`.
 
 Not checked: Windows, the DirectML and CPU builds, the CPU fallback of the UNet with
-corrections, a ControlNet other than canny, SDXL.
+corrections, a ControlNet other than canny.
+
+---
+
+# SDXL
+
+Built on 2026-12-04 (evening). The same code as SD 1.5, with three differences.
+
+**The ControlNet takes two more inputs**, those of the SDXL UNet: `text_embeds` (the
+pooled text) and `time_ids`, fed with the values of the UNet call it goes with. It gives
+9 corrections and the middle one. `loadControlNet()` expects the inputs by name for the
+family written in `controlnet.json`.
+
+**The text encoders leave the card for the steps.** An SDXL run alone fills a 12 GB
+card (11.9 of 12.3 GB, docs/00_overview/gpu_memory.md); the two text encoders are
+3.3 GB of it and are used for under 0.1 s. So, on SDXL with a ControlNet, `runPipeline`
+encodes the text, then `releaseTextEncoders()` (`SdLoader`), then loads the ControlNet.
+The next run, whatever it is, starts with `reloadTextEncoders()` (the LoRAs of the
+loaded model merged in again), after releasing the ControlNet: the two do not fit
+together. `ctx.textEncodersReleased` says which state the cached model is in. A plain
+SDXL run, and every SD 1.5 run, never release them.
+
+**Which ControlNets.** Two were run, both from the diffusers team, both canny:
+`controlnet-canny-sdxl-1.0` (2.5 GB in fp16, "full") and `-mid` (545 MB). They were
+imported under the names `control_sdxl_canny` and `control_sdxl_canny_mid` (the
+published files are all called `diffusion_pytorch_model.fp16.safetensors`: rename the
+file before the import, its name becomes the id and what the card shows).
+
+Measured on the Linux CUDA box (12 GB, `juggernautXL_ragnarokBy`, 1024 px, 20 steps):
+
+| Run | Per step | Card during the steps | VAE decode | Text encoders again, next run |
+|---|---|---|---|---|
+| Plain | 365 ms | 11.9 GB | 8.0 s | not released |
+| Mid ControlNet | 430 ms | 8.9 to 9.9 GB | 1.2 s | 3.2 s |
+| Full ControlNet | 557 ms | 11.9 GB (full) | 7.7 s | 3.2 s |
+
+The full one fits on this box with nothing to spare; a card that Windows also uses has
+less room, and an overflow shows as slow steps, not as an error. The mid one leaves
+2 GB. (The decode is fast only when the card is not full: `backlog.md`.)
+
+Checked (same box, same model):
+
+- The SDXL goldens, the LoRA one included, match exactly with the inputs added.
+- Both ControlNets: the image follows the drawn house (walls, roof, windows at the
+  drawn places).
+- Strength 0 gives the same file as a run without ControlNet.
+- A run cancelled after 3 steps, then a second run in the same process, with a LoRA:
+  the text encoders are loaded again with the LoRA, and the second image is the same
+  file as a fresh run gives.
+- Hires at 1.125 (1152 px, latent mode) with the mid ControlNet: generates, 0.58 s per
+  step of the second pass.
+- One image against PyTorch (`scripts/golden/pytorch_reference_sdxl.py`, 10 steps,
+  guidance 7, the mid ControlNet): the same picture, 10.3 on 255 on average, 48 % of
+  the pixels within 8. Without ControlNet the same comparison gives 11.8 and 53 %. So
+  the app with a ControlNet is as close to PyTorch as the app without one, as on
+  SD 1.5; but the app's SDXL images are much further from PyTorch than its SD 1.5 ones
+  (0.6), with or without ControlNet, and that gap is not explained (`backlog.md`).
+  The latents of the steps stay close (step 10: mean 0.2167 against 0.2159).
+
+Not checked: the card in the window on an SDXL model, the import of an SDXL ControlNet
+through the dialog (the export script was run directly), `--control-canny`, img2img
+and inpainting with it, hires in pixel mode or above 1.125, the small ControlNet, a
+model whose UNet did not take the inputs (the old static exports), Windows.
 
 ---
 
@@ -180,9 +248,9 @@ name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
 
 **The card** (`SettingsPanel`, under HIRES FIX; drawn when a model is selected):
 
-- A switch, "Follow a control image". Off and greyed out with "none installed" when
-  no ControlNet of the model's family is installed, and with "not for SDXL yet" on an
-  SDXL model.
+- A switch, "Follow a control image". Off and greyed out when no ControlNet of the
+  model's family is installed, with "none installed" (SD 1.5) or "none installed for
+  SDXL". The `Type` list holds the ControlNets of the model's family only.
 - On: `Type` (the ControlNet; with several installed a click takes the next one),
   `Choose image...` (a file dialog) and `Use selected` (the image selected in the
   gallery), a switch between "Detect the edges of the image" (a photo) and "The image
@@ -199,15 +267,16 @@ name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
 - With hires on, a line says that hires with ControlNet can be slow.
 
 **The run.** `launchGeneration` sets `params.control = sp.controlConfig()`: off unless
-the switch is on, the model is SD 1.5, a ControlNet is chosen and an image is given
+the switch is on, a ControlNet of the model's family is chosen and an image is given
 (`SettingsPanel::controlActive()`). With the switch on and no image, the run is a plain
 one.
 
 **Kept across restarts.** `config.json`, block `controlCard` (`on`, `id`, `image`,
 `detectEdges`, `edgeDetail`, `strength`): written when the card changes (not while a
 slider is dragged), read once at start. An image that is no longer there is not put
-back. The ControlNet is kept by id, also while an SDXL model empties the list
-(`controlWantedId_`).
+back. The ControlNet is kept by id, one choice per family (`controlWantedId_[2]`):
+going to a model of the other family and back keeps each. `config.json` holds the one
+of the family in use when it was written.
 
 **Reuse.** On an image made with a ControlNet, Reuse turns the card on with the
 record's ControlNet, image, edge switch, edge detail and strength; Generate then gives

@@ -29,6 +29,16 @@ void dropLoraInjectors();
 // LoRA deltas are applied to matched base weights, and the merged tensors are
 // injected via SessionOptions::AddExternalInitializers before session creation.
 // ORT still loads all non-patched weights natively from .onnx.data.
+// The text encoders are used for a fraction of a second at the start of a run
+// and then only take room on the card (about 3.3 GB on SDXL). A run that needs
+// that room (SDXL with a ControlNet) releases them once the text is encoded;
+// reloadTextEncoders() brings them back, with the LoRAs of the loaded model,
+// before the next text is encoded. Both do nothing when there is nothing to do.
+// `cfg`, `modelDir` and `loras` are those the model was loaded with.
+void releaseTextEncoders(GenerationContext& ctx);
+void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
+                        const std::string& modelDir, const std::vector<LoraEntry>& loras);
+
 ModelInstance loadModels(const ModelConfig&            cfg,
                          const std::string&            modelDir,
                          const std::vector<LoraEntry>& loras = {});

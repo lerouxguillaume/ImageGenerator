@@ -15,6 +15,22 @@ Nothing at the moment.
   full during the pass, so memory is the likely cause; two settings on the ControlNet's
   session changed nothing. What was measured and what was not tried:
   docs/10_pipeline/controlnet.md, "Open".
+- The VAE decode of a plain SDXL image takes 8 s on a 12 GB card, against 1.2 s when
+  the text encoders are not on the card (2026-12-04, Linux CUDA, 1024 px: 7.96 s in a
+  plain run, 1.24 s in a run with the mid-size ControlNet, which releases them; 7.7 s
+  again with the full-size ControlNet, which fills the card as much). The card is full
+  (11.9 of 12.3 GB) when the decode starts, so it runs in overflow. Releasing the text
+  encoders after the text is encoded in every SDXL run would cost about 3 s at the
+  next run (they are loaded again) and save about 6.7 s per image; with the same
+  prompt run again, the text would not even need encoding. Not tried on a plain run.
+  docs/00_overview/gpu_memory.md.
+- The app's SDXL image is far from PyTorch's (2026-12-04): 11.8 on 255 on average,
+  53 % of the pixels within 8, for `juggernautXL_ragnarokBy` at 10 steps, where SD 1.5
+  gives 0.6 and 99 %. It is the same picture with other colours and details. The
+  latents of the steps stay close (means equal to 0.002), which points at what follows
+  them (the fp16 VAE decode) or at fp16 drift in the UNet; neither was looked at. The
+  reference is `scripts/golden/pytorch_reference_sdxl.py`, itself new and checked
+  against nothing else. docs/10_pipeline/controlnet.md, "SDXL".
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
   (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,

@@ -268,3 +268,46 @@ folder and the card have not been run.
    hand.
    Expected: to note whether the card lists it without a restart (the folder is seen
    when it appears; a folder still being copied at that moment may need a restart).
+
+## ControlNet on SDXL (2026-12-04, evening)
+
+docs/10_pipeline/controlnet.md, "SDXL". Checked so far, headless on the Linux CUDA
+build with `juggernautXL_ragnarokBy` and the two canny ControlNets of the diffusers team
+(mid-size and full-size): the export of both, the SDXL goldens (exact), an image that
+follows the drawn house with each, strength 0, a second run in the same process with a
+LoRA, hires at 1.125, one image against PyTorch. Not seen: anything in the window, the
+import through the dialog, Windows. This build is not on the share: QA pass 14 runs on
+the exe `a7e5250`, where SDXL is still refused.
+
+1. Import `control_sdxl_canny_mid_fp16.safetensors` from the Import dialog.
+   Expected: the Arch row reads `ControlNet  ·  SDXL  ·  F16`; "Done" after about half a
+   minute; `controlnets/control_sdxl_canny_mid/` with `controlnet.json` of type `sdxl`.
+   The full-size file: the same in about two minutes, with about 12 GB of memory used
+   by the import while it runs.
+2. Select an SDXL model, then an SD 1.5 model, with an SDXL and an SD 1.5 ControlNet
+   installed.
+   Expected: the `Type` of the card lists only the ControlNets of the model's family
+   (`canny_mid` on SDXL, `canny` on SD 1.5); going back and forth keeps the choice made
+   for each family. With none installed for SDXL: the switch is greyed with "none
+   installed for SDXL".
+3. On the SDXL model: a photo with "Detect the edges", Generate.
+   Expected: the preview is made at 1024 px; the image keeps the photo's outlines; the
+   log has `Text encoders released for this run`, then `Loading controlnet`. Info shows
+   the `CONTROL` row.
+4. Generate again with the card on, then with the card off, then with another prompt.
+   Expected: each run works; the log of the second has `ControlNet released`, then
+   `Text encoders loaded again in ... ms` (about 3 s) before the text is encoded. To
+   note: the time from the click to the first step, against a plain SDXL run.
+5. The same with a LoRA ticked, with Edit (img2img), with a mask (inpainting), and with
+   hires at 1.125.
+   Expected: generates; the LoRA shows in the image.
+6. The full-size ControlNet on the SDXL model, watching the GPU meter.
+   Expected: generates. To note: the time per step (0.56 s on Linux; several seconds
+   would mean the card overflows) and the highest figure of the meter.
+7. Windows: steps 1 to 6.
+   Expected: the same. The card has less room there than on Linux: the time per step
+   with each ControlNet is the figure to bring back.
+8. An SDXL model imported long ago (a static export), with the card on.
+   Expected: either it works, or the run fails with "This model cannot take a
+   ControlNet: ... Import the model again." To note which, and the log line
+   `UNet ControlNet  : ...` of that model.
