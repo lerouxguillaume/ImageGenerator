@@ -1,0 +1,31 @@
+#pragma once
+#include "../../upscale/UpscalePlan.hpp"
+
+#include <atomic>
+#include <opencv2/opencv.hpp>
+#include <stop_token>
+
+// Runs an image upscaler model (Real-ESRGAN family) over an image, tile by
+// tile. The rules (which files, tile grid, blend weights) are the headless
+// upscale::UpscalePlan; this file only adds ONNX Runtime and OpenCV.
+// docs/10_pipeline/upscaler.md
+namespace sd {
+
+struct UpscaleProgress {
+    std::atomic<int>* tilesDone  = nullptr;   // counts up to *tilesTotal
+    std::atomic<int>* tilesTotal = nullptr;   // set before the first tile
+};
+
+// `bgr` (8-bit, 3 channels) enlarged by the model's scale. The session is
+// created for this call and released before it returns, so nothing stays in
+// GPU memory. The model runs on the GPU in a CUDA build and on the CPU
+// otherwise.
+// Returns an empty Mat when `stopToken` asked to stop (checked between tiles).
+// Throws std::runtime_error on an image or a model it cannot use, and lets
+// Ort::Exception through (out of GPU memory, a file that is not a model).
+cv::Mat upscaleImage(const cv::Mat& bgr,
+                     const upscale::UpscalerInfo& upscaler,
+                     UpscaleProgress progress = {},
+                     std::stop_token stopToken = {});
+
+} // namespace sd

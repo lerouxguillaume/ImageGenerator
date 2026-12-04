@@ -1,9 +1,9 @@
 # Image upscaler
 
 A small dedicated model (Real-ESRGAN family) that enlarges a finished image 4x, run in
-tiles. Status, 2026-12-04: the files, the config entry and the headless rules exist and
-are tested; **nothing runs a model yet** (no `Upscaler` class, no button, no hires mode).
-The plan for those is in `roadmap.md`.
+tiles. Status, 2026-12-04: the files, the config entry, the tiling rules and the code
+that runs the model exist, and a headless flag runs it. **The window does not use it
+yet** (no button, no hires mode); the plan for those is in `roadmap.md`.
 
 ## Files
 
@@ -52,10 +52,50 @@ They are conversions to ONNX, by a third party (`baker76/upscale-models` on Hugg
 of the official Real-ESRGAN weights. The licence stated is BSD-3-Clause; the official
 LICENSE file has not been read by us yet.
 
-Trial run of 2026-12-04 (Python, CPU, 12 threads, six gallery images): 8 s / 35 s / 103
-to 116 s for a 1024 px image with general / anime / x4plus, 1.1 to 2.9 GB of memory.
-GPU time and VRAM are not measured. Guillaume's reading of the crops: the gain over a
+Measured on 2026-12-04 with six gallery images (512 to 1024 px), 256 px tiles:
+
+| model | 1024 px image, CPU (Python, 12 threads) | 1024 px image, CUDA (the app) | GPU memory |
+|---|---|---|---|
+| `realesrgan_x4plus` | 103 to 116 s | 8.6 to 9.0 s | 2.3 GB |
+| `realesrgan_anime_x4` | 35 s | 3.3 s | 2.2 GB |
+| `realesr_general_x4` | 8 s | 1.2 s | 0.3 GB |
+
+Loading the model adds 0.3 to 0.6 s. Guillaume's reading of the crops: the gain over a
 plain resize is not very visible.
+
+## Running the model: `src/portraits/sd/Upscaler.{hpp,cpp}`
+
+`sd::upscaleImage(bgr, upscaler, progress, stopToken)` returns the image enlarged by the
+model's scale.
+
+- The session is created for the call and released before it returns: nothing of the
+  upscaler stays in GPU memory between two uses.
+- CUDA build: on the GPU, with the heuristic cuDNN algorithm search (the default
+  exhaustive search takes whatever workspace it likes, and the SD model may still hold
+  most of the card). Other builds, DirectML included: on the CPU. DirectML has not been
+  tried.
+- The input type (fp32 or fp16) is read from the model, as is the real scale (from the
+  first tile; a description that says otherwise gets a `[WARN]` line).
+- Cancel is checked between tiles; a cancelled call returns an empty image.
+- `progress` receives the number of tiles and the count of tiles done.
+- Not known yet: whether the 2.3 GB fit next to a loaded SDXL model on the 12 GB card.
+  To measure when the window uses it.
+
+Checked on the Linux CUDA build: the 18 results (3 models x 6 images) are the Python
+trial's to within 1 level out of 255 (3 for one value of the general model). Tiled against
+the whole image in one go (general model, 512 px): mean difference 0.06 level, at most
+14, 283 values of 12.6 million above 8; no seam was looked for by eye beyond the crops.
+
+Headless run, to check an upscaler without the window:
+
+```bash
+./image_generator --headless-upscale --in FILE --out FILE \
+    [--upscaler-dir DIR] [--upscaler ID] [--scale N]
+```
+
+`--upscaler-dir` defaults to `upscalers`, `--upscaler` to the first file of it. `--scale`
+below the model's own (2 with a x4 model) shrinks the result (area resize). The output
+carries no generation data.
 
 ## Tiling rules: `src/upscale/UpscalePlan.{hpp,cpp}`
 

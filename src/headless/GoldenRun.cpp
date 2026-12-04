@@ -1,5 +1,7 @@
 #include "GoldenRun.hpp"
 #include "../portraits/PortraitGeneratorAi.hpp"
+#include "../portraits/sd/Upscaler.hpp"
+#include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptParser.hpp"
 
@@ -74,9 +76,46 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
     return ok;
 }
 
+// --headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
+// [--scale N]: one image through an upscaler, to check the upscaler without the
+// window. --scale under the model's own (2 with a x4 model) shrinks the result.
+int runUpscale(int argc, char** argv) {
+    const char* in  = argValue(argc, argv, "--in", "");
+    const char* out = argValue(argc, argv, "--out", "");
+    const char* dir = argValue(argc, argv, "--upscaler-dir", "upscalers");
+    const char* id  = argValue(argc, argv, "--upscaler", "");
+    if (!*in || !*out) throw std::invalid_argument("--headless-upscale needs --in and --out");
+
+    const auto list = upscale::scan(dir);
+    const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+    if (!chosen) throw std::invalid_argument(std::string("no upscaler (.onnx) in ") + dir);
+    if (*id && chosen->id != id) throw std::invalid_argument(std::string("no upscaler with id ") + id);
+    int scale = chosen->scale;
+    if (auto v = argValue(argc, argv, "--scale")) scale = std::atoi(v);
+    if (scale < 1 || scale > chosen->scale)
+        throw std::invalid_argument("--scale must be between 1 and the upscaler's own scale");
+
+    try {
+        const cv::Mat src = cv::imread(in, cv::IMREAD_COLOR);
+        if (src.empty()) throw std::runtime_error(std::string("could not read the image ") + in);
+        cv::Mat big = sd::upscaleImage(src, *chosen);
+        if (big.cols != src.cols * scale)
+            cv::resize(big, big, {src.cols * scale, src.rows * scale}, 0, 0, cv::INTER_AREA);
+        if (!cv::imwrite(out, big)) throw std::runtime_error(std::string("could not write ") + out);
+    } catch (const std::exception& e) {
+        Logger::error(std::string("headless-upscale failed: ") + e.what());
+        std::cerr << "headless-upscale failed: " << e.what() << "\n";
+        return 1;
+    }
+    std::cout << "headless-upscale OK: " << out << "\n";
+    return 0;
+}
+
 } // namespace
 
 std::optional<int> maybeRunHeadless(int argc, char** argv) try {
+    if (hasFlag(argc, argv, "--headless-upscale"))
+        return runUpscale(argc, argv);
     if (!hasFlag(argc, argv, "--headless-generate"))
         return std::nullopt;
 
@@ -173,8 +212,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     return 0;
 } catch (const std::invalid_argument& e) {
     // A bad command line (see argValue): nothing was loaded or generated.
-    Logger::error(std::string("headless-generate: ") + e.what());
-    std::cerr << "headless-generate: " << e.what() << "\n";
+    Logger::error(std::string("headless run, bad command line: ") + e.what());
+    std::cerr << "headless run, bad command line: " << e.what() << "\n";
     return 1;
 }
 

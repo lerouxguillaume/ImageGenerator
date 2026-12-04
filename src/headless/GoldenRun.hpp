@@ -16,7 +16,11 @@
 // so the harness can prove ScopedLatentResolution restores ctx dims on cancel.
 namespace headless {
 
-// If argv contains "--headless-generate", run the scripted generation and
+// "--headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
+// [--scale N]" runs one image through an image upscaler instead
+// (docs/10_pipeline/upscaler.md).
+//
+// If argv contains "--headless-generate" or "--headless-upscale", run it and
 // return the process exit code (0 on success, 1 on failure). Otherwise return
 // std::nullopt so main() continues into the normal GUI app.
 std::optional<int> maybeRunHeadless(int argc, char** argv);

@@ -54,17 +54,16 @@ Needs `vaeEncoderAvailable`, like img2img.
 A real 4x (and 2x) upscale of a finished image by a small dedicated model, run in tiles so
 there is no VRAM ceiling. What exists is in docs/10_pipeline/upscaler.md: three default
 models with a description and tags each, the `upscalerDir` / `upscalerId` config entry,
-and the tiling rules (tested). A trial run on six gallery images was looked at on
+the tiling rules (tested) and the code that runs a model. A trial run on six gallery images was looked at on
 2026-12-04: the gain over a plain resize is not very visible (Guillaume), and the three
 models differ by kind of image. Guillaume chose to finish the feature.
 
 Left, in order, each built and checked before the next:
 
-1. `Upscaler` next to the SD pipeline: runs the tiles, cancellable between tiles, its
-   session loaded for the job and released after. GPU on the CUDA build, CPU on the DML
-   build for now. A `--headless-upscale` flag to check it against the trial images and
-   to measure GPU time and VRAM. To measure: does it fit next to a loaded SDXL model; if
-   not, the SD model is released first.
+1. Done 2026-12-04: `Upscaler` next to the SD pipeline and the `--headless-upscale` flag.
+   On the Linux CUDA build a 1024 px image takes 9 s with x4plus, in 2.3 GB of GPU
+   memory, and the results match the trial run. Not measured: next to a loaded SDXL
+   model (if it does not fit, the SD model is released first); nothing on Windows.
 2. An Upscale button in `ResultPanel` with a x2 / x4 choice (x2 = the x4 result halved).
    Runs on the generation thread, a new `Upscaling` stage counts tiles. Saved as a new
    file through `OutputGallery`; the source image's generation data is copied in with an

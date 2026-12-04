@@ -91,7 +91,7 @@ Key facts:
 → docs/10_pipeline/cancellation.md  
 → docs/10_pipeline/gpu_fallback.md  
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
-→ docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules; no model run yet)
+→ docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, `--headless-upscale`; not in the window yet)
 
 ## Model system — `SdLoader.cpp`, `ModelManager`
 → docs/20_models/model_loading.md  
