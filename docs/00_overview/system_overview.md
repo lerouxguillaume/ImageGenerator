@@ -25,7 +25,7 @@ It supports:
     - (img2img) VAE encode input image → posterior mean latent → add noise at start sigma
     - UNet denoising loop (from `startStep` for img2img, from 0 for txt2img)
     - CFG guidance
-    - Scheduler (DPM++ 2M Karras)
+    - Sampler and noise schedule (DPM++ 2M Karras by default; docs/10_pipeline/scheduler.md)
     - VAE decode
 7. Image saved via OpenCV
 

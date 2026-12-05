@@ -246,6 +246,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         tests/domain_tests.cpp
         src/sd/ClipTokenizer.cpp
         src/sd/SdScheduler.cpp
+        src/sd/SdSampler.cpp
         src/prompt/PromptParser.cpp
         src/prompt/WeightedPrompt.cpp
         src/prompt/PromptCompiler.cpp

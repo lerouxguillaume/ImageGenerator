@@ -5,6 +5,7 @@
 #include "../../prompt/PromptCompiler.hpp"
 #include "../../prompt/PromptParser.hpp"
 #include "../../prompt/WeightLabel.hpp"
+#include "../../sd/SdSampler.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -589,8 +590,31 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // ── Sampling card ─────────────────────────────────────────────────────────
     {
         const float top   = y;
-        const float inner = drawCard(top, 32.f + 34.f * 3.f + 8.f, "SAMPLING");
-        float sy = inner + 14.f;
+        const float inner = drawCard(top, 32.f + 30.f * 2.f + 34.f * 3.f + 8.f, "SAMPLING");
+        // The sampler and how its noise levels are spread: one row each, the
+        // choice in use lit (docs/10_pipeline/scheduler.md).
+        {
+            constexpr float labelW = 70.f, gap = 6.f;
+            const float bx = cinX + labelW;
+            const float bw3 = (cinW - labelW - gap * 2.f) / 3.f;
+            drawText(win, font, "Sampler", colors.muted, cinX, inner + 5.f, 10);
+            const Sampler samplers[3] = {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA};
+            for (int i = 0; i < 3; ++i) {
+                btnSampler_[static_cast<size_t>(i)] = {bx + (bw3 + gap) * static_cast<float>(i), inner, bw3, 24.f};
+                drawButton(win, btnSampler_[static_cast<size_t>(i)], sd::samplerName(samplers[i]), colors.surfaceInset,
+                           generationParams.sampler == samplers[i] ? colors.goldLt : colors.text, false, 11, font);
+            }
+            const float ry  = inner + 30.f;
+            const float bw2 = (cinW - labelW - gap) / 2.f;
+            drawText(win, font, "Schedule", colors.muted, cinX, ry + 5.f, 10);
+            const NoiseSchedule schedules[2] = {NoiseSchedule::Karras, NoiseSchedule::Normal};
+            for (int i = 0; i < 2; ++i) {
+                btnSchedule_[static_cast<size_t>(i)] = {bx + (bw2 + gap) * static_cast<float>(i), ry, bw2, 24.f};
+                drawButton(win, btnSchedule_[static_cast<size_t>(i)], sd::scheduleName(schedules[i]), colors.surfaceInset,
+                           generationParams.schedule == schedules[i] ? colors.goldLt : colors.text, false, 11, font);
+            }
+        }
+        float sy = inner + 30.f * 2.f + 14.f;
 
         stepsSliderTrack_ = {cinX, sy, cinW, sliderH};
         drawSlider(win, font, stepsSliderTrack_,
@@ -608,7 +632,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         drawSlider(win, font, imagesSliderTrack_,
                    std::clamp((generationParams.numImages - 1.f) / 9.f, 0.f, 1.f),
                    "Images", std::to_string(generationParams.numImages));
-        y = top + 32.f + 34.f * 3.f + 8.f + cardGap;
+        y = top + 32.f + 30.f * 2.f + 34.f * 3.f + 8.f + cardGap;
     }
 
     // ── Hires fix card ────────────────────────────────────────────────────────
@@ -1238,6 +1262,18 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         seedInputActive = false;
         return true;
     }
+    // Sampler and schedule.
+    for (int i = 0; i < 3; ++i)
+        if (btnSampler_[static_cast<size_t>(i)].contains(pos)) {
+            generationParams.sampler = std::array{Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA}[static_cast<size_t>(i)];
+            return true;
+        }
+    for (int i = 0; i < 2; ++i)
+        if (btnSchedule_[static_cast<size_t>(i)].contains(pos)) {
+            generationParams.schedule = i == 0 ? NoiseSchedule::Karras : NoiseSchedule::Normal;
+            return true;
+        }
+
     // Size: a named size, or one of the two fields.
     for (int i = 0; i < imagesize::kNamedCount; ++i) {
         if (!btnSize_[static_cast<size_t>(i)].contains(pos)) continue;

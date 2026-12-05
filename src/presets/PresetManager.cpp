@@ -1,3 +1,4 @@
+#include "../sd/SdSampler.hpp"
 #include "PresetManager.hpp"
 #include "../config/JsonFileIO.hpp"
 #include "../controlnet/ControlJson.hpp"
@@ -43,6 +44,8 @@ static nlohmann::json presetToJson(const Preset& p) {
     j["dsl"]       = p.dsl;
     j["steps"]     = p.steps;
     j["cfg"]       = p.cfg;
+    j["sampler"]   = sd::samplerId(p.sampler);
+    j["schedule"]  = sd::scheduleId(p.schedule);
     j["modelId"]   = p.modelId;
     j["width"]     = p.width;
     j["height"]    = p.height;
@@ -60,6 +63,13 @@ static Preset presetFromJson(const nlohmann::json& j, int& skipped) {
     readField(j, "name",      p.name,      skipped);
     readField(j, "steps",     p.steps,     skipped);
     readField(j, "cfg",       p.cfg,       skipped);
+    // Absent in a preset saved before the choice existed: the defaults, which
+    // are what it was made with. An id that is not known keeps the default too.
+    std::string sampler, schedule;
+    readField(j, "sampler",   sampler,     skipped);
+    readField(j, "schedule",  schedule,    skipped);
+    p.sampler  = sd::samplerFromId(sampler).value_or(p.sampler);
+    p.schedule = sd::scheduleFromId(schedule).value_or(p.schedule);
     readField(j, "modelId",   p.modelId,   skipped);
     readField(j, "width",     p.width,     skipped);
     readField(j, "height",    p.height,    skipped);
@@ -134,6 +144,8 @@ Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const 
     p.dsl       = gen.dsl;
     p.steps     = gen.steps;
     p.cfg       = gen.cfg;
+    p.sampler   = gen.sampler;
+    p.schedule  = gen.schedule;
     p.modelId   = gen.modelId;
     p.width     = gen.width;
     p.height    = gen.height;
@@ -150,6 +162,8 @@ void PresetManager::updateFromGeneration(const std::string& presetId, const Gene
             p.dsl     = gen.dsl;
             p.steps   = gen.steps;
             p.cfg     = gen.cfg;
+            p.sampler  = gen.sampler;
+            p.schedule = gen.schedule;
             p.modelId = gen.modelId;
             p.width   = gen.width;
             p.height  = gen.height;

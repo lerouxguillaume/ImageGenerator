@@ -21,6 +21,19 @@ enum class ModelType : std::uint8_t { SD15, SDXL };
 //            upscaler file (docs/10_pipeline/upscaler.md).
 enum class UpscaleMode : std::uint8_t { Pixel, Latent, Upscaler };
 
+// The step formula of the denoising loop (docs/10_pipeline/scheduler.md).
+//   DpmPp2M — DPM++ 2M: uses the estimate of the step before. The default.
+//   Euler   — one plain step along the estimate. Softer, needs more steps.
+//   EulerA  — Euler "ancestral": steps a little further down and puts fresh
+//             noise back at every step. More varied, never settles: the image
+//             keeps changing with the number of steps.
+enum class Sampler : std::uint8_t { DpmPp2M, Euler, EulerA };
+
+// How the noise levels of the steps are spread between the highest and zero.
+//   Karras — more steps at the low levels, where the detail is made. The default.
+//   Normal — the levels of evenly spaced training timesteps.
+enum class NoiseSchedule : std::uint8_t { Karras, Normal };
+
 // Inpainting: what the painted area starts from (docs/10_pipeline/inpainting.md).
 //   Original     — the source image as it is. Below full strength its large
 //                  shapes come back in the new content.

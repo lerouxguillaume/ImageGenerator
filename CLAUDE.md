@@ -85,7 +85,7 @@ Key facts:
 
 ## SD Pipeline — `sd/SdPipeline.cpp → runPipeline()` (txt2img + img2img)
 → docs/10_pipeline/pipeline_orchestration.md  
-→ docs/10_pipeline/scheduler.md  
+→ docs/10_pipeline/scheduler.md (samplers and noise schedules: DPM++ 2M / Euler / Euler a, Karras / Normal, where the choice is kept)  
 → docs/10_pipeline/cfg_guidance.md  
 → docs/10_pipeline/sdxl_specifics.md  
 → docs/10_pipeline/dtype_handling.md  

@@ -34,6 +34,8 @@ The record (`gallery::GenerationRecord`):
 - `model.id` (stable id), `model.name` (display name at the time), `model.type`
   (`sd15` / `sdxl`).
 - `seed`: the seed of this image (image `i` of a batch has `seed + i`).
+- `sampler`, `schedule`: the ids of docs/10_pipeline/scheduler.md (`dpmpp_2m`,
+  `karras`). Absent in an image made before 2026-12-05, which reads as those two.
 - `steps`, `cfg`, `negativeCfg` (0 = same as `cfg`), `cfgRescale`, `width`, `height`
   (size of the base pass).
 - `loras`: file name (no directory) and strength of each.
@@ -69,7 +71,7 @@ inputs give the same bytes.
 
 The `parameters` text has the compiled prompt with each LoRA appended as
 `<lora:name:strength>`, a `Negative prompt:` line, then
-`Steps, Sampler (DPM++ 2M Karras), CFG scale, Seed, Size, Model, …`. It has no model
+`Steps, Sampler (as other tools name it: DPM++ 2M Karras, Euler a), CFG scale, Seed, Size, Model, …`. It has no model
 hash, so a tool that identifies models by hash shows the settings but not the model.
 
 ---

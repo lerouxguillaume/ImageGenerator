@@ -122,9 +122,12 @@ detected on the large sizes.
   (no model), handed to `ResultPanel` and drawn above the progress box. The check is
   in `qa.md`. Left, if wanted: a tiny VAE (TAESD) for a sharper picture, and the frames
   kept as a process animation ("Animated output").
-- Samplers: the noise levels and the step formula as two choices. First batch: DPM++ 2M
-  (today's), Euler, Euler a; schedules Karras (today's) and Normal. LCM and Lightning
-  come with "Few-step LoRAs" below.
+- Samplers: built on 2026-12-05 (docs/10_pipeline/scheduler.md). The noise levels and
+  the step formula are two choices: DPM++ 2M (the default), Euler, Euler a; Karras
+  (the default) and Normal; in the window, headless, in presets and in the generation
+  data. Euler matches diffusers' own. The check is in `qa.md`. LCM and Lightning come
+  with "Few-step LoRAs" below, which now lacks only its samplers' formulas and the run
+  without the unconditional pass.
 
 ## Hands on a pose
 
@@ -255,8 +258,9 @@ to what the tiled VAE below needs.
 
 Lightning / Hyper-SD / DMD2 / LCM LoRAs give an image in 4 to 8 steps, and at CFG 1 the
 second UNet pass can be skipped. They load through the existing LoRA merge; missing are
-the sampler / timestep spacing they expect (only DPM++ 2M Karras exists,
-docs/10_pipeline/scheduler.md) and a path without the unconditional pass.
+the sampler / timestep spacing they expect (the place for them exists since 2026-12-05:
+one more `Sampler` and one more `NoiseSchedule`, docs/10_pipeline/scheduler.md) and a
+path without the unconditional pass.
 
 ## Long prompts (chunks of 75 tokens)
 

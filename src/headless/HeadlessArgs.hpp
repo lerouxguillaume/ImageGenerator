@@ -1,6 +1,7 @@
 #pragma once
 #include "../gallery/ImageMetadata.hpp"
 #include "../sd/GenerationParams.hpp"
+#include "../sd/SdSampler.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -74,6 +75,17 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
     return *recordSeed + value;
 }
 
+// The values of --sampler and --schedule: the ids of sd/SdSampler.hpp. Throw
+// on anything else.
+inline Sampler samplerOf(std::string_view arg) {
+    if (const auto s = sd::samplerFromId(arg)) return *s;
+    throw std::invalid_argument("--sampler: dpmpp_2m, euler or euler_a, not " + std::string(arg));
+}
+inline NoiseSchedule scheduleOf(std::string_view arg) {
+    if (const auto s = sd::scheduleFromId(arg)) return *s;
+    throw std::invalid_argument("--schedule: karras or normal, not " + std::string(arg));
+}
+
 // The value of --mask-fill: "original" or "surroundings". Throws on anything else.
 inline MaskFill maskFillOf(std::string_view arg) {
     if (arg == "original")     return MaskFill::Original;
@@ -89,6 +101,8 @@ inline MaskFill maskFillOf(std::string_view arg) {
 inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p) {
     p.seed                  = r.seed;
     p.numSteps              = std::max(r.steps, 1);
+    p.sampler               = sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M);
+    p.schedule              = sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras);
     p.guidanceScale         = r.cfg;
     p.negativeGuidanceScale = r.negativeCfg;
     p.cfgRescale            = r.cfgRescale;

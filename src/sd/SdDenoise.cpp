@@ -1,4 +1,5 @@
 #include "SdDenoise.hpp"
+#include "SdSampler.hpp"
 #include "SdUNet.hpp"
 #include "SdUtils.hpp"
 #include "../inpaint/InpaintMask.hpp"
@@ -9,7 +10,7 @@
 
 namespace sd {
 
-// ── DPM++ 2M Karras denoising loop ───────────────────────────────────────────
+// ── Denoising loop ───────────────────────────────────────────
 
 Latent denoiseLatent(const DenoiseSchedule&    schedule,
                      const std::vector<float>& alphas_cumprod,
@@ -50,8 +51,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         }
     }
 
-    std::vector<float> prev_denoised;
-    float h_prev = 0.0f;
+    SamplerState sampler;
     auto tDenoise = Clock::now();
 
     for (int step = startStep; step < num_steps; ++step) {
@@ -84,26 +84,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         // Live preview: what the image would be if the run stopped here.
         hooks.showEstimate(denoised, pass.latentW, pass.latentH, ctx.model_type);
 
-        const float ratio       = sigma_next / sigma;
-        const float coeff       = 1.0f - ratio;
-        const bool  is_last     = (sigma_next == 0.0f);
-        // Avoid log(sigma/0) = +Inf on the final step; h is unused there anyway.
-        const float h           = is_last ? 0.0f : std::log(sigma / sigma_next);
-
-        if (prev_denoised.empty() || is_last) {
-            for (int j = 0; j < latent_size; ++j)
-                x[j] = ratio * x[j] + coeff * denoised[j];
-        } else {
-            const float r = h_prev / h;
-            for (int j = 0; j < latent_size; ++j) {
-                float D = (1.0f + 1.0f / (2.0f * r)) * denoised[j]
-                        - (1.0f / (2.0f * r)) * prev_denoised[j];
-                x[j] = ratio * x[j] + coeff * D;
-            }
-        }
-
-        prev_denoised = denoised;
-        h_prev        = h;
+        samplerStep(schedule.sampler, x, denoised, sigma, sigma_next, sampler, [] { return randNormal(); });
 
         // Outside the mask: the source image at the noise level this step ends
         // at (none after the last step).

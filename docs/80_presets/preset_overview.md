@@ -17,6 +17,8 @@ Plain data struct persisted to `presets.json`:
 | `dsl` | `Prompt` | Full prompt DSL — source of truth for prompts |
 | `steps` | `int` | Denoising steps |
 | `cfg` | `float` | CFG / guidance scale |
+| `sampler` | `Sampler` | Saved as its id (`dpmpp_2m`, `euler`, `euler_a`); absent = DPM++ 2M |
+| `schedule` | `NoiseSchedule` | Saved as its id (`karras`, `normal`); absent = Karras |
 | `modelId` | `std::string` | Stable model id (matches `SettingsPanel::ModelEntry::id`) |
 | `width` | `int` | Output width in pixels; 0 = model default |
 | `height` | `int` | Output height in pixels; 0 = model default |
@@ -37,6 +39,8 @@ Intentionally decoupled from `SettingsPanel` to avoid circular includes.
 | `modelId` | `std::string` | Model folder basename |
 | `steps` | `int` | |
 | `cfg` | `float` | |
+| `sampler` | `Sampler` | |
+| `schedule` | `NoiseSchedule` | |
 | `width` | `int` | |
 | `height` | `int` | |
 | `control` | `PresetControl` | The card, when on with an image |

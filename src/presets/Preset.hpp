@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include "../enum/enums.hpp"
 #include "../prompt/Prompt.hpp"
 #include "../controlnet/ControlImageSpec.hpp"
 
@@ -18,6 +19,8 @@ struct Preset {
     Prompt      dsl;       // source of truth for prompts
     int         steps     = 20;
     float       cfg       = 7.0f;
+    Sampler       sampler  = Sampler::DpmPp2M;        // kept as ids (sd/SdSampler.hpp)
+    NoiseSchedule schedule = NoiseSchedule::Karras;
     std::string modelId;   // stable model id (SettingsPanel::ModelEntry::id)
     int         width     = 0;
     int         height    = 0;
@@ -32,6 +35,8 @@ struct GenerationSettings {
     std::string modelId;
     int         steps  = 20;
     float       cfg    = 7.0f;
+    Sampler       sampler  = Sampler::DpmPp2M;
+    NoiseSchedule schedule = NoiseSchedule::Karras;
     int         width  = 0;
     int         height = 0;
     PresetControl control;

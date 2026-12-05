@@ -115,7 +115,7 @@ of its log (`golden_harness_failed_*.log` in the temp directory).
 # Headless flags
 
 The combos are expressed as flags on the binary (`--headless-generate --prompt
---neg --seed --steps --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
+--neg --seed --steps --sampler --schedule --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
 --hires-strength --cancel-after-steps --no-generation-data --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode. The
 reading of the command line (a flag's value, a flag with two names, `--seed`, the
@@ -185,6 +185,10 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
   and comparison, the two text encoders, 1024 px): about 12 GB of memory and 5 minutes
   for 10 steps, to run alone under a memory watchdog. Its first results, far from the
   app's image with and without ControlNet, are in docs/10_pipeline/controlnet.md, "SDXL".
+- `--sampler euler [--schedule normal|karras]`: the steps are then taken by diffusers'
+  own Euler scheduler in place of the app's sampler written out, a check of the app's
+  Euler and of its two schedules against another implementation
+  (docs/10_pipeline/scheduler.md, "Checked").
 - Run by hand with the import venv's Python; one to two minutes. Not part of the
   harness, and no golden is kept: the result depends on fp16 against fp32.
 - SD 1.5, txt2img, 512 x 512, a prompt of one chunk. It needs the checkpoint the app's

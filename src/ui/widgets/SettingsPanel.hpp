@@ -301,6 +301,8 @@ private:
     std::vector<sf::FloatRect> modelDropdownItems_;
     std::vector<sf::FloatRect> loraRowToggleRects_;
     std::vector<sf::FloatRect> loraScaleRects_;
+    std::array<sf::FloatRect, 3> btnSampler_{};    // SAMPLING card: DPM++ 2M | Euler | Euler a
+    std::array<sf::FloatRect, 2> btnSchedule_{};   // Karras | Normal
     sf::FloatRect stepsSliderTrack_;
     sf::FloatRect cfgSliderTrack_;
     sf::FloatRect imagesSliderTrack_;

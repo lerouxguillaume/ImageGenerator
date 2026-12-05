@@ -269,6 +269,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--sampler"))     p.sampler       = samplerOf(v);
+    if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
     if (auto v = argValue(argc, argv, "--images"))      p.numImages     = std::atoi(v);
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);

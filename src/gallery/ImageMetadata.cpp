@@ -1,3 +1,4 @@
+#include "../sd/SdSampler.hpp"
 #include "ImageMetadata.hpp"
 
 #include "../controlnet/ControlJson.hpp"
@@ -164,6 +165,8 @@ std::string recordToJson(const GenerationRecord& r) {
     j["compiled"]   = {{"positive", r.compiledPrompt}, {"negative", r.compiledNegative}};
     j["seed"]       = r.seed;
     j["steps"]      = r.steps;
+    j["sampler"]    = r.sampler;
+    j["schedule"]   = r.schedule;
     j["cfg"]        = tidy(r.cfg);
     j["negativeCfg"] = tidy(r.negativeCfg);
     j["cfgRescale"] = tidy(r.cfgRescale);
@@ -220,6 +223,8 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
     }
     readField(j, "seed", r.seed);
     readField(j, "steps", r.steps);
+    readField(j, "sampler", r.sampler);
+    readField(j, "schedule", r.schedule);
     readField(j, "cfg", r.cfg);
     readField(j, "negativeCfg", r.negativeCfg);
     readField(j, "cfgRescale", r.cfgRescale);
@@ -280,7 +285,8 @@ std::string recordToParametersText(const GenerationRecord& r) {
     text += "\nNegative prompt: " + r.compiledNegative;
 
     text += "\nSteps: " + std::to_string(r.steps)
-          + ", Sampler: DPM++ 2M Karras"
+          + ", Sampler: " + sd::samplerLabel(sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M),
+                                             sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras))
           + ", CFG scale: " + shortNumber(r.cfg)
           + ", Seed: " + std::to_string(r.seed)
           + ", Size: " + std::to_string(r.width) + "x" + std::to_string(r.height);

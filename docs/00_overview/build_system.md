@@ -60,7 +60,7 @@ cmake -B build
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
 compiles an explicit list of dependency-free sources and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
-cases, the safetensors loader on malformed input, the imported-model registry (incl.
+cases, the Normal schedule and one step of each sampler (`src/sd/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution), the import id / resume / collision rules
 (`src/import/ImportPlan.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), `Subprocess` whole-tree kill and

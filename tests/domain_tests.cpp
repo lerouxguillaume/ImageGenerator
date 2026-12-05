@@ -51,6 +51,7 @@
 #include "prompt/PromptJson.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "sd/SdNoise.hpp"
+#include "sd/SdSampler.hpp"
 #include "size/ImageSize.hpp"
 #include "preview/LatentPreview.hpp"
 #include "prompt/PromptParser.hpp"
@@ -742,6 +743,85 @@ static void testLatentPreview() {
     CHECK(!slot.take(got, seen));
     slot.clear();
     CHECK(slot.take(got, seen) && got.empty());
+}
+
+// The samplers: names, the Normal noise levels, and one step of each
+// (docs/10_pipeline/scheduler.md).
+static void testSamplers() {
+    using namespace sd;
+    // Ids go to files and come back; the label is the one other tools write.
+    for (Sampler s : {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA})
+        CHECK(samplerFromId(samplerId(s)) == s);
+    for (NoiseSchedule s : {NoiseSchedule::Karras, NoiseSchedule::Normal})
+        CHECK(scheduleFromId(scheduleId(s)) == s);
+    CHECK(!samplerFromId("") && !samplerFromId("Euler") && !scheduleFromId("exponential"));
+    CHECK(samplerLabel(Sampler::DpmPp2M, NoiseSchedule::Karras) == "DPM++ 2M Karras");
+    CHECK(samplerLabel(Sampler::EulerA, NoiseSchedule::Normal) == "Euler a");
+    CHECK(samplerLabel(Sampler::Euler, NoiseSchedule::Karras) == "Euler Karras");
+
+    // Normal: from the highest level of the model down, each lower than the
+    // one before, then 0. Its ends are those of the Karras levels; in between
+    // it stays higher (Karras spends more steps at the low levels).
+    const auto ab = buildAlphasCumprod(1000, 0.00085f, 0.012f);
+    const auto normal = buildNormalSchedule(ab, 20);
+    const auto karras = buildKarrasSchedule(ab, 20);
+    CHECK(normal.size() == 21 && normal.back() == 0.0f);
+    for (size_t i = 0; i + 1 < normal.size(); ++i) CHECK(normal[i] > normal[i + 1]);
+    CHECK(std::abs(normal[0] - karras[0]) < 1e-3f && std::abs(normal[19] - karras[19]) < 1e-4f);
+    CHECK(normal[10] > karras[10]);
+    CHECK(std::abs(normal[0] - 14.6146f) < 1e-2f);
+    CHECK(buildNormalSchedule(ab, 1).size() == 2 && buildNormalSchedule(ab, 0).size() == 2);
+    CHECK(std::isfinite(buildNormalSchedule(ab, 1)[0]));
+    CHECK(buildSchedule(NoiseSchedule::Normal, ab, 7) == buildNormalSchedule(ab, 7));
+    CHECK(buildSchedule(NoiseSchedule::Karras, ab, 7) == buildKarrasSchedule(ab, 7));
+
+    // One step. x = clean + sigma * noise; a model that knows the clean image
+    // exactly (denoised == clean) must be led to clean + sigmaNext * noise by
+    // Euler and by DPM++ 2M, and to the clean image itself by the last step.
+    const std::vector<float> clean{0.5f, -1.0f, 2.0f, 0.0f};
+    const std::vector<float> eps{1.0f, -0.5f, 0.25f, 2.0f};
+    auto noisy = [&](float sigma) {
+        std::vector<float> x(clean.size());
+        for (size_t i = 0; i < x.size(); ++i) x[i] = clean[i] + sigma * eps[i];
+        return x;
+    };
+    auto close = [](const std::vector<float>& a, const std::vector<float>& b) {
+        for (size_t i = 0; i < a.size(); ++i) if (std::abs(a[i] - b[i]) > 1e-4f) return false;
+        return a.size() == b.size();
+    };
+    int draws = 0;
+    const std::function<float()> noNoise = [&] { ++draws; return 0.0f; };
+    for (Sampler s : {Sampler::Euler, Sampler::DpmPp2M}) {
+        SamplerState state;
+        std::vector<float> x = noisy(8.0f);
+        samplerStep(s, x, clean, 8.0f, 3.0f, state, noNoise);
+        CHECK(close(x, noisy(3.0f)));
+        samplerStep(s, x, clean, 3.0f, 1.0f, state, noNoise);   // DPM++ 2M: its second-order step
+        CHECK(close(x, noisy(1.0f)));
+        samplerStep(s, x, clean, 1.0f, 0.0f, state, noNoise);
+        CHECK(close(x, clean));
+    }
+    CHECK(draws == 0);   // neither of them draws noise
+
+    // Euler a: one draw per value on a step that is not the last, none on the
+    // last, which ends on the clean image. With no noise drawn it goes lower
+    // than the next level (the noise is what brings it back up to it).
+    {
+        SamplerState state;
+        std::vector<float> x = noisy(8.0f);
+        samplerStep(Sampler::EulerA, x, clean, 8.0f, 3.0f, state, noNoise);
+        CHECK(draws == static_cast<int>(clean.size()));
+        const float up   = std::sqrt(9.0f * (64.0f - 9.0f) / 64.0f);
+        const float down = std::sqrt(9.0f - up * up);
+        CHECK(down < 3.0f && close(x, noisy(down)));
+        // The noise added has the size that brings the level back to 3.
+        std::vector<float> y = noisy(8.0f);
+        samplerStep(Sampler::EulerA, y, clean, 8.0f, 3.0f, state, [] { return 1.0f; });
+        for (size_t i = 0; i < y.size(); ++i) CHECK(std::abs(y[i] - (x[i] + up)) < 1e-4f);
+        draws = 0;
+        samplerStep(Sampler::EulerA, x, clean, down, 0.0f, state, noNoise);
+        CHECK(draws == 0 && close(x, clean));
+    }
 }
 
 static void testRunStepCount() {
@@ -2101,6 +2181,7 @@ static void testImageMetadata(const fs::path& tmp) {
               "MODEL=DreamShaper 8, pruned\n"
               "SEED=4611686018427387903\n"
               "STEPS=28\n"
+          "SAMPLER=DPM++ 2M Karras\n"
               "CFG=7.5, rescale 0.7\n"
               "SIZE=512 \xc3\x97 768\n"
               "HIRES=768 \xc3\x97 1152, pixel, strength 0.45\n"
@@ -2121,6 +2202,7 @@ static void testImageMetadata(const fs::path& tmp) {
               "MODEL=some-model\n"
               "SEED=1\n"
               "STEPS=20\n"
+          "SAMPLER=DPM++ 2M Karras\n"
               "CFG=7, negative 5\n"
               "SIZE=512 \xc3\x97 512\n"
               "SOURCE=img_1.png, strength 0.6\n");
@@ -2135,6 +2217,7 @@ static void testImageMetadata(const fs::path& tmp) {
               "MODEL=some-model\n"
               "SEED=1\n"
               "STEPS=20\n"
+          "SAMPLER=DPM++ 2M Karras\n"
               "CFG=7, negative 5\n"
               "SIZE=512 \xc3\x97 512\n"
               "UPSCALE=\xc3\x97" "2 to 1024 \xc3\x97 1024, Real-ESRGAN x4plus\n"
@@ -4662,6 +4745,7 @@ int main(int argc, char** argv) {
         testRunStepCount();
         testImageSize();
         testLatentPreview();
+        testSamplers();
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();

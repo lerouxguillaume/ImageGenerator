@@ -15,6 +15,8 @@ void applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
 
     panel.generationParams.numSteps      = preset.steps;
     panel.generationParams.guidanceScale = preset.cfg;
+    panel.generationParams.sampler       = preset.sampler;
+    panel.generationParams.schedule      = preset.schedule;
     panel.generationParams.width         = preset.width;
     panel.generationParams.height        = preset.height;
 

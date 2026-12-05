@@ -280,6 +280,33 @@ match. Seen in the window on Linux on SD 1.5 and SDXL, one plain run each
    Expected: the preview keeps the shape of the image and is not cut; the progress box
    does not cover it.
 
+## Samplers and schedules (2026-12-05)
+
+Built on Linux (`build/` and `build-cuda/`), domain tests pass, the SD 1.5 goldens
+match. Seen on Linux CUDA on SD 1.5 (docs/10_pipeline/scheduler.md, "Checked"): the six
+pairs headless, Euler against diffusers, and in the window the two rows, Reuse and one
+Euler a image. Not seen: what is below, and Windows.
+
+1. SAMPLING card: click each of `DPM++ 2M`, `Euler`, `Euler a`, then `Karras` and
+   `Normal`, and Generate with the same locked seed each time (SD 1.5, then SDXL).
+   Expected: the button clicked is lit; six clean images per model; DPM++ 2M and Euler
+   give the same composition, Euler a another one; the time per step does not change.
+   With DPM++ 2M and Karras the image is the one of the build before for that seed.
+2. Info on an image of each: the `SAMPLER` row reads `DPM++ 2M Karras`, `Euler`,
+   `Euler a Karras`... Info on an image made before this build: `DPM++ 2M Karras`.
+3. Reuse on an Euler a image, Generate.
+   Expected: Euler a and its schedule are lit, and the image is the same.
+4. Save a preset with Euler and Normal, change both, apply the preset.
+   Expected: Euler and Normal are lit again. A preset saved before this build applies
+   DPM++ 2M and Karras.
+5. Euler a with hires on; with an Edit at strength 0.5; with a mask painted; with the
+   ControlNet card on.
+   Expected: each ends with a clean image; the inpainted one keeps the part outside
+   the mask.
+6. Headless: `--sampler euler_a --schedule normal`; then `--sampler heun`.
+   Expected: the log has `Sampler: Euler a`; the second stops with `--sampler:
+   dpmpp_2m, euler or euler_a, not heun`.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

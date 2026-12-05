@@ -1,3 +1,4 @@
+#include "../sd/SdSampler.hpp"
 #include "RecordSummary.hpp"
 #include <algorithm>
 
@@ -128,6 +129,8 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
 
     rows.push_back({"SEED", std::to_string(r.seed)});
     rows.push_back({"STEPS", std::to_string(r.steps)});
+    rows.push_back({"SAMPLER", sd::samplerLabel(sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M),
+                                                sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras))});
 
     std::string cfg = number(r.cfg);
     if (r.negativeCfg > 0.0f) cfg += ", negative " + number(r.negativeCfg);

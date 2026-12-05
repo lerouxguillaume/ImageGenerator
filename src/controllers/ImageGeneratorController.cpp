@@ -15,6 +15,7 @@
 #include "../sd/ControlImage.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
 #include "../sd/SdPipeline.hpp"
+#include "../sd/SdSampler.hpp"
 #include <SFML/Window/Clipboard.hpp>
 
 #include <algorithm>
@@ -163,6 +164,8 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     gs.modelId = selected ? selected->id : std::string{};
     gs.steps   = sp.generationParams.numSteps;
     gs.cfg     = sp.generationParams.guidanceScale;
+    gs.sampler  = sp.generationParams.sampler;
+    gs.schedule = sp.generationParams.schedule;
     gs.width   = sp.generationParams.width;
     gs.height  = sp.generationParams.height;
     // The CONTROLNET card, only when it is on with an image.
@@ -815,6 +818,8 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     auto& gp = sp.generationParams;
     gp.numSteps              = std::max(record->steps, 1);
     gp.guidanceScale         = record->cfg;
+    gp.sampler               = sd::samplerFromId(record->sampler).value_or(Sampler::DpmPp2M);
+    gp.schedule              = sd::scheduleFromId(record->schedule).value_or(NoiseSchedule::Karras);
     gp.negativeGuidanceScale = record->negativeCfg;
     gp.cfgRescale            = record->cfgRescale;
     gp.width                 = record->width;

@@ -115,7 +115,7 @@ HiresPlan planHires(const GenerationParams&   params,
         hiresLatentH = hiresPxH / 8;
         hiresEff     = params.hiresEffectiveSteps();
         hiresStart   = params.hiresStartStep();
-        hiresSigmas  = buildKarrasSchedule(alphas_cumprod, hiresEff);
+        hiresSigmas  = buildSchedule(params.schedule, alphas_cumprod, hiresEff);
         if (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
             && params.hires.upscaler.path.empty())
             throw std::runtime_error("Hires mode Upscaler: no upscaler model was given.");
@@ -137,7 +137,7 @@ HiresPlan planHires(const GenerationParams&   params,
     plan.scale    = hiresScale;
     plan.latentW  = hiresLatentW;
     plan.latentH  = hiresLatentH;
-    plan.schedule = {std::move(hiresSigmas), hiresEff, hiresStart};
+    plan.schedule = {std::move(hiresSigmas), hiresEff, hiresStart, params.sampler};
     plan.config   = params.hires;
     return plan;
 }

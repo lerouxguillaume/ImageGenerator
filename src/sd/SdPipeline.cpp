@@ -10,6 +10,7 @@
 #include "SdLoader.hpp"
 #include "ModelManager.hpp"
 #include "SdScheduler.hpp"
+#include "SdSampler.hpp"
 #include "SdTextEncoder.hpp"
 #include "SdVae.hpp"
 #include "ClipTokenizer.hpp"
@@ -309,6 +310,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         record->compiledNegative = neg_prompt;
         record->seed             = imgSeed;
         record->steps            = num_steps;
+        record->sampler          = samplerId(params.sampler);
+        record->schedule         = scheduleId(params.schedule);
         record->cfg              = params.guidanceScale;
         record->negativeCfg      = params.negativeGuidanceScale;
         record->cfgRescale       = params.cfgRescale;
@@ -698,7 +701,9 @@ void runPipeline(const std::string& prompt,
     }
 
     auto alphas_cumprod = buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end);
-    DenoiseSchedule baseSchedule{buildKarrasSchedule(alphas_cumprod, num_steps), num_steps, 0};
+    DenoiseSchedule baseSchedule{buildSchedule(params.schedule, alphas_cumprod, num_steps), num_steps, 0,
+                                 params.sampler};
+    Logger::info("Sampler: " + samplerLabel(params.sampler, params.schedule));
     Logger::info("Schedule: sigma_max=" + std::to_string(baseSchedule.sigmas[0])
                  + "  sigma_min=" + std::to_string(baseSchedule.sigmas[num_steps - 1])
                  + "  steps=" + std::to_string(num_steps));

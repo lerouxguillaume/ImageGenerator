@@ -32,11 +32,13 @@ struct RunHooks {
     bool cancelled() const { return stopToken.stop_requested(); }
 };
 
-// The noise levels of one denoising pass (DPM++ 2M Karras, SdScheduler.hpp).
+// The noise levels of one denoising pass (SdScheduler.hpp) and the sampler
+// that goes down them (SdSampler.hpp).
 struct DenoiseSchedule {
     std::vector<float> sigmas;        // steps + 1 values, the last one is 0
     int                steps     = 0;
     int                startStep = 0; // img2img / hires: the pass starts partway down
+    Sampler            sampler   = Sampler::DpmPp2M;
 };
 
 } // namespace sd

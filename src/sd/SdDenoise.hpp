@@ -5,7 +5,7 @@
 
 namespace sd {
 
-// One denoising pass (DPM++ 2M Karras) at the size of `pass`, from noise or,
+// One denoising pass (the sampler and the noise levels of `schedule`) at the size of `pass`, from noise or,
 // with an `initLatent` and a schedule that starts partway down, from that latent
 // noised to the start level (img2img, hires pass 2).
 // keepMask (inpainting, with an initLatent): 1 = regenerate, per latent cell;

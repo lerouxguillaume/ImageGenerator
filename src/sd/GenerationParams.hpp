@@ -60,7 +60,9 @@ struct ControlConfig {
 
 // Parameters shared by all generation entry points.
 struct GenerationParams {
-    int     numSteps             = 20;   // DPM++ 2M Karras denoising steps (more = better quality, slower)
+    int     numSteps             = 20;   // denoising steps (more = better quality, slower)
+    Sampler       sampler        = Sampler::DpmPp2M;       // the step formula (docs/10_pipeline/scheduler.md)
+    NoiseSchedule schedule       = NoiseSchedule::Karras;  // how the noise levels are spread
     float   guidanceScale        = 8.0f; // CFG scale: how strongly the prompt steers the output (7–12 typical)
     float   negativeGuidanceScale = 0.0f; // Negative prompt CFG scale; 0 = same as guidanceScale (standard CFG)
     float   cfgRescale           = 0.0f; // CFG rescale factor (0 = off, 0.7 typical); reduces oversaturation at high guidance
