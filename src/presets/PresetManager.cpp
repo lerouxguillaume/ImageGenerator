@@ -1,5 +1,6 @@
 #include "PresetManager.hpp"
 #include "../config/JsonFileIO.hpp"
+#include "../controlnet/ControlJson.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptJson.hpp"
 #include <chrono>
@@ -46,10 +47,7 @@ static nlohmann::json presetToJson(const Preset& p) {
     j["width"]     = p.width;
     j["height"]    = p.height;
     j["createdAt"] = p.createdAt;
-    if (p.control.enabled)
-        j["controlnet"] = {{"id", p.control.id},                   {"image", p.control.image},
-                           {"detectEdges", p.control.detectEdges}, {"edgeDetail", p.control.edgeDetail},
-                           {"strength", p.control.strength}};
+    if (p.control.enabled) j["controlnet"] = controlnet::cardToJson(p.control.settings);
     return j;
 }
 
@@ -70,11 +68,7 @@ static Preset presetFromJson(const nlohmann::json& j, int& skipped) {
         if (!c->is_object()) ++skipped;
         else {
             p.control.enabled = true;
-            readField(*c, "id",          p.control.id,          skipped);
-            readField(*c, "image",       p.control.image,       skipped);
-            readField(*c, "detectEdges", p.control.detectEdges, skipped);
-            readField(*c, "edgeDetail",  p.control.edgeDetail,  skipped);
-            readField(*c, "strength",    p.control.strength,    skipped);
+            controlnet::cardFromJson(*c, p.control.settings, skipped);
         }
     }
     if (const auto d = j.find("dsl"); d != j.end())

@@ -1,5 +1,6 @@
 #pragma once
 #include "../prompt/Prompt.hpp"
+#include "../controlnet/ControlImageSpec.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -86,10 +87,10 @@ struct GenerationRecord {
         std::string model;          // ControlNet id (folder name)
         std::string modelName;      // its display name at the time
         std::string source;         // file name of the image given
-        std::string preprocess;     // "" = given as a control image, "canny" = its edges
+        // What was done to that image: nothing, or its edges (thresholds of 0
+        // = made before they were recorded).
+        controlnet::ImageSpec image;
         float       strength = 1.0f;
-        int         cannyLow  = 0;  // "canny": the two thresholds of the edge detection
-        int         cannyHigh = 0;
     } control;
 
     // Set on a file made by the Upscale button: the image is another one,

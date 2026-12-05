@@ -143,7 +143,7 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     if (r.control.enabled) {
         const std::string& name = !r.control.modelName.empty() ? r.control.modelName : r.control.model;
         rows.push_back({"CONTROL", name + ", strength " + number(r.control.strength)
-                                      + ", " + (r.control.preprocess == "canny" ? "edges of " : "")
+                                      + ", " + controlnet::sourcePhrase(r.control.image)
                                       + r.control.source});
     }
     if (r.upscale.enabled) {

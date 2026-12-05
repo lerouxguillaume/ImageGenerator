@@ -2,6 +2,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "../controlnet/ControlImageSpec.hpp"
 
 struct LoraEntry {
     std::string path;       // path to .safetensors file (relative to working dir)
@@ -47,12 +48,8 @@ struct AppConfig {
     std::string controlnetDir = "controlnets";
     // The CONTROLNET card as it was left, so a restart comes back on it.
     struct ControlCard {
-        bool        on          = false;
-        std::string id;                  // ControlNet (folder name)
-        std::string image;               // path of the image given
-        bool        detectEdges = true;
-        float       edgeDetail  = 0.4f;  // 0 to 1
-        float       strength    = 1.0f;  // 0 to 2
+        bool                     on = false;
+        controlnet::CardSettings settings;
         bool operator==(const ControlCard&) const = default;
     } controlCard;
 

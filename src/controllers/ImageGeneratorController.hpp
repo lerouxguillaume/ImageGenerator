@@ -93,6 +93,7 @@ private:
     // An id from outside the card (its family is not looked up: the slot of
     // the other family finds no such ControlNet and takes its first one).
     void wantControlNet(const std::string& id) { controlWantedId_[0] = controlWantedId_[1] = id; }
+    void putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card);
     bool                             controlCardRestored_ = false;
     void updateControlNetCard(ImageGeneratorView& view);
     // What the graphics card held the last time no image model of ours was

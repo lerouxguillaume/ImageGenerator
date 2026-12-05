@@ -1,5 +1,4 @@
 #include "SdControlNet.hpp"
-#include "ControlImage.hpp"
 #include "ControlNetInfo.hpp"
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
@@ -95,8 +94,8 @@ void checkControl(const ControlConfig& config, ModelType modelType) {
                                  + (modelType == ModelType::SDXL ? "SDXL" : "SD 1.5") + ": " + config.modelDir);
 }
 
-std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat image,
-                                                    int imageW, int imageH, GenerationContext& ctx) {
+std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat controlImage,
+                                                    GenerationContext& ctx) {
     if (ctx.unetControlResiduals == 0)
         throw std::runtime_error("This model cannot take a ControlNet: its UNet does not have the "
                                  "structure the inputs are added to. Import the model again.");
@@ -105,13 +104,7 @@ std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config,
         ctx.controlnet = loadControlNet(config.modelDir, ctx);
     }
     auto source = std::make_shared<ControlSource>();
-    if (config.preprocess == ControlPreprocess::Canny) {
-        Logger::info("ControlNet: edges of the image (canny " + std::to_string(config.cannyLow)
-                     + " / " + std::to_string(config.cannyHigh) + ") at "
-                     + std::to_string(imageW) + "x" + std::to_string(imageH));
-        image = cannyEdges(image, imageW, imageH, config.cannyLow, config.cannyHigh);
-    }
-    source->image    = std::move(image);
+    source->image    = std::move(controlImage);
     source->strength = std::clamp(config.strength, 0.0f, 2.0f);
     Logger::info("ControlNet: strength " + std::to_string(source->strength));
     return source;

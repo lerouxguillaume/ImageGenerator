@@ -245,9 +245,13 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // ControlNet: an exported ControlNet folder and its control image (for
     // canny, the edges: white on black). --control-canny: the image is a
     // photo, its edges are detected first.
-    if (hasFlag(argc, argv, "--control-canny"))              p.control.preprocess = ControlPreprocess::Canny;
-    if (auto v = argValue(argc, argv, "--control-canny-low"))  p.control.cannyLow  = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--control-canny-high")) p.control.cannyHigh = std::atoi(v);
+    if (hasFlag(argc, argv, "--control-canny") && !std::holds_alternative<controlnet::CannyEdges>(p.control.image))
+        p.control.image = controlnet::CannyEdges{};
+    // The thresholds mean something only when the edges are detected.
+    if (auto* canny = std::get_if<controlnet::CannyEdges>(&p.control.image)) {
+        if (auto v = argValue(argc, argv, "--control-canny-low"))  canny->low  = std::atoi(v);
+        if (auto v = argValue(argc, argv, "--control-canny-high")) canny->high = std::atoi(v);
+    }
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);

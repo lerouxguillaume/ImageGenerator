@@ -22,10 +22,12 @@ The plan is in `roadmap.md`.
 | `OnnxControlInputs.{hpp,cpp}` | `addControlInputs()`: the inputs added to the UNet's graph at load. Headless, in `domain_tests` |
 | `ControlNetInfo.{hpp,cpp}` | `loadControlNetInfo()`: reads `controlnet.json`. Headless, in `domain_tests` |
 | `SdControlNet.{hpp,cpp}` | Loading the ControlNet's session, the control image of a pass, the run at each step |
-| `ControlImage.{hpp,cpp}` | `cannyEdges()`: the control image made from a photo. OpenCV only, so the window can call it |
+| `ControlImage.{hpp,cpp}` | `makeControlImage()`: the control image made from the image given, and `cannyEdges()` behind it. OpenCV only, so the window can call it |
 | `OrtFeed.hpp` | The named input list of one ONNX Runtime call; takes the ControlNet's output tensors as UNet inputs |
 | `ProtoWire.hpp` | The protobuf reading and writing shared by the two graph edits |
 | `src/controlnet/ControlNetCatalog.{hpp,cpp}` | `controlnet::scan()`: the ControlNets installed. Headless, in `domain_tests` |
+| `src/controlnet/ControlImageSpec.{hpp,cpp}` | `ImageSpec`: what a run does to the image given. `CardSettings`: what the card holds. The conversions between the two. Headless, in `domain_tests` |
+| `src/controlnet/ControlJson.{hpp,cpp}` | The JSON of both: the card in `config.json` and `presets.json`, the spec in a PNG's generation data. Headless, in `domain_tests` |
 
 A ControlNet is a folder made by `scripts/export_controlnet.py`
 (docs/50_export/export_overview.md): `controlnet.onnx` (+ `.data`) and `controlnet.json`
@@ -93,11 +95,14 @@ image, a strength (0 to 2, 1 = as trained). An empty folder = off.
    do not have the same float type). It runs for the negative prompt and for the prompt,
    as diffusers does by default.
 
-`ControlConfig::preprocess` says what the image given is. `None`: a control image, used
-as it is (for canny, white lines on black). `Canny`: a photo; `prepareControl()` makes
-its edges with `cannyEdges()` (`cv::Canny` on the three colour channels, thresholds
-100 / 200 by default, lower = more lines) after stretching the photo to the size of the
-run, so the lines are one pixel wide at that size. The hires pass enlarges that edge
+`ControlConfig::image` (`controlnet::ImageSpec`, a `std::variant`) says what is done to
+the image given. `AsGiven`: nothing, it is a control image (for canny, white lines on
+black). `CannyEdges{low, high}`: a photo; its edges are detected with `cannyEdges()`
+(`cv::Canny` on the three colour channels, thresholds 100 / 200 by default, lower = more
+lines) after stretching the photo to the size of the run, so the lines are one pixel
+wide at that size. `sd::makeControlImage(image, spec, w, h)` is the one function that
+does it, for the run (`runPipeline`, just before `prepareControl()`, which receives the
+finished control image), for the card's preview and for the headless flags. The hires pass enlarges that edge
 image; it does not detect the edges again at the hires size. An image of another shape
 than the run is stretched, not cropped.
 
@@ -278,11 +283,17 @@ the switch is on, a ControlNet of the model's family is chosen and an image is g
 one.
 
 **Kept across restarts.** `config.json`, block `controlCard` (`on`, `id`, `image`,
-`detectEdges`, `edgeDetail`, `strength`): written when the card changes (not while a
+`method`, `edgeDetail`, `strength`): written when the card changes (not while a
 slider is dragged), read once at start. An image that is no longer there is not put
 back. The ControlNet is kept by id, one choice per family (`controlWantedId_[2]`):
 going to a model of the other family and back keeps each. `config.json` holds the one
 of the family in use when it was written.
+
+`method` is `canny` (the edges of the image are detected) or `none` (the image is
+already a control image). Until 2026-12-05 the block held `detectEdges` (true / false)
+instead: it is still read when `method` is absent. The block is `on` plus a
+`controlnet::CardSettings`, which a preset holds too: one writer and one reader for both
+(`cardToJson()` / `cardFromJson()`).
 
 **Reuse.** On an image made with a ControlNet, Reuse turns the card on with the
 record's ControlNet, image, edge switch, edge detail and strength; Generate then gives
@@ -307,10 +318,39 @@ that does not hold it leaves the card as it is: it does not turn it off.
 
 ---
 
+# One description of the control image
+
+Since 2026-12-05 the way a control image is made is written once
+(`src/controlnet/ControlImageSpec.hpp`), in place of a `canny` flag and two thresholds
+repeated in the run's settings, the PNG's data, `config.json`, the presets and the
+window. Nothing changed in what the app does; it is the ground for pose and depth.
+
+- **The run and the PNG** hold an `ImageSpec`: `AsGiven` or `CannyEdges{low, high}`.
+  The generation data keeps its keys (`preprocess`, `cannyLow`, `cannyHigh`,
+  docs/10_pipeline/generation_data.md); a `preprocess` this version does not know is
+  read as "given as it is".
+- **The card, `config.json` and a preset** hold a `CardSettings`: ControlNet id, image,
+  method, edge detail, strength. The card's "Edge detail" becomes thresholds in
+  `cannyFromDetail()`, and thresholds become a slider position in `detailFromCanny()`
+  (Reuse).
+- **In the window** the controller puts a `CardSettings` on the card in one place
+  (`putOnControlCard()`: at start, for a preset, for Reuse) and reads it in one place
+  (`SettingsPanel::controlCardSettings()`).
+
+A new way to make a control image is: one more alternative in `ImageSpec` (the compiler
+then names every place that has to handle it), one more `ImageMethod`, its case in
+`makeControlImage()`, and its fields in `ControlJson.cpp`.
+
+---
+
 # Rules
 
 - Do NOT call OpenCV from `SettingsPanel`: the controller makes the preview.
 - Do NOT look for the connection points by tensor name: use the `Concat` structure.
 - Do NOT load a second UNet session for ControlNet: the inputs have a default of zero.
+- Do NOT compare `"canny"` or test a method outside `src/controlnet/`: visit the
+  `ImageSpec`, or use `recordName()` / `sourcePhrase()`.
+- Do NOT write the card's fields by hand in `config.json` or a preset: `cardToJson()` /
+  `cardFromJson()`.
 - Do NOT keep the ControlNet's image or strength in `GenerationContext`: they are the
   run's (`Conditioning::control`) and the pass's (`PassGeometry::control_image`).

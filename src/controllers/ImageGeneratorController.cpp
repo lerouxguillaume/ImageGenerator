@@ -157,10 +157,7 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     gs.width   = sp.generationParams.width;
     gs.height  = sp.generationParams.height;
     // The CONTROLNET card, only when it is on with an image.
-    if (sp.controlOn && !sp.controlImagePath.empty()
-        && static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
-        gs.control = {true, sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id, sp.controlImagePath,
-                      sp.controlDetectEdges, sp.controlEdgeDetail, sp.controlStrength};
+    if (sp.controlActive()) gs.control = {true, sp.controlCardSettings()};
     gs.presetId = sp.activePresetId;
     return gs;
 }
@@ -829,14 +826,13 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     // of a record made without one). Off keeps the card's values.
     sp.controlOn = plan.controlOn;
     if (plan.controlOn) {
-        sp.controlImagePath   = controlImage;
-        sp.controlStrength    = std::clamp(record->control.strength, 0.0f, SettingsPanel::kControlStrengthMax);
-        sp.controlDetectEdges = record->control.preprocess == "canny";
-        if (sp.controlDetectEdges && record->control.cannyHigh > 0)
-            sp.controlEdgeDetail = std::clamp((300.f - static_cast<float>(record->control.cannyHigh)) / 250.f,
-                                              0.0f, 1.0f);
-        wantControlNet(record->control.model);
-        controlListKey_.clear();   // the list is filled again, on this ControlNet
+        // The card's own edge detail stays when the record does not hold one.
+        controlnet::CardSettings card = sp.controlCardSettings();
+        card.id       = record->control.model;
+        card.image    = controlImage;
+        card.strength = record->control.strength;
+        controlnet::applyImageSpec(record->control.image, card);
+        putOnControlCard(sp, card);
     }
 
     sp.loraSelected.assign(sp.availableLoras.size(), false);
@@ -863,6 +859,14 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
                  + (note.empty() ? std::string() : " (" + note + ")"));
 }
 
+// The card set to these values: restoring it at start, applying a preset,
+// Reuse. The ControlNet is selected by id when the list is next filled.
+void ImageGeneratorController::putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card) {
+    sp.setControlCardSettings(card);
+    wantControlNet(card.id);
+    controlListKey_.clear();
+}
+
 // The CONTROLNET card of the settings panel, each frame: the ControlNets the
 // selected model can run with, the two ways an image is given, and the
 // preview of what the model will follow.
@@ -876,14 +880,11 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     // is no longer there is not put back.
     if (!controlCardRestored_) {
         controlCardRestored_ = true;
-        const auto& c = config.controlCard;
-        sp.controlOn          = c.on;
-        sp.controlDetectEdges = c.detectEdges;
-        sp.controlEdgeDetail  = std::clamp(c.edgeDetail, 0.0f, 1.0f);
-        sp.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
+        controlnet::CardSettings card = config.controlCard.settings;
         std::error_code ec;
-        if (!c.image.empty() && std::filesystem::is_regular_file(c.image, ec)) sp.controlImagePath = c.image;
-        wantControlNet(c.id);
+        if (card.image.empty() || !std::filesystem::is_regular_file(card.image, ec)) card.image.clear();
+        sp.controlOn = config.controlCard.on;
+        putOnControlCard(sp, card);
     }
 
     // One choice per family: going to a model of the other family and back
@@ -905,8 +906,8 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     // Kept across restarts, written when it changes; not while a slider is
     // being dragged (one write per mouse move).
     {
-        const AppConfig::ControlCard now{sp.controlOn, wanted, sp.controlImagePath,
-                                         sp.controlDetectEdges, sp.controlEdgeDetail, sp.controlStrength};
+        AppConfig::ControlCard now{sp.controlOn, sp.controlCardSettings()};
+        now.settings.id = wanted;   // kept even when no ControlNet of this family is listed
         if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
             config.controlCard = now;
             config.save();
@@ -934,18 +935,19 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const int side = type == ModelType::SDXL ? 1024 : 512;
     const int w = sp.generationParams.width  > 0 ? sp.generationParams.width  : side;
     const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
+    const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
+    const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
     const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
-        + (sp.controlDetectEdges ? "|edges " + std::to_string(sp.controlCannyHigh()) : "|as given");
+        + (canny ? "|edges " + std::to_string(canny->high) : "|as given");
     if (key == controlPreviewKey_) return;
     controlPreviewKey_ = key;
     try {
         const cv::Mat image = cv::imread(sp.controlImagePath, cv::IMREAD_COLOR);
         if (image.empty()) throw std::runtime_error("could not read the image");
-        cv::Mat shown;
-        if (sp.controlDetectEdges)
-            shown = sd::cannyEdges(image, w, h, sp.controlCannyLow(), sp.controlCannyHigh());
-        else
-            cv::resize(image, shown, {w, h}, 0, 0, cv::INTER_AREA);
+        // The function the run uses. An image given as it is keeps its own
+        // size there (each pass stretches it): it is shown at the run's.
+        cv::Mat shown = sd::makeControlImage(image, spec, w, h);
+        if (shown.cols != w || shown.rows != h) cv::resize(shown, shown, {w, h}, 0, 0, cv::INTER_AREA);
         cv::Mat rgba;
         cv::cvtColor(shown, rgba, cv::COLOR_BGR2RGBA);
         sp.setControlPreview(rgba.data, static_cast<unsigned>(rgba.cols), static_cast<unsigned>(rgba.rows));
@@ -1106,19 +1108,14 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 // off when the ControlNet or the image is no longer there.
                 if (p->control.enabled) {
                     auto& panel = view.settingsPanel;
-                    const auto& c = p->control;
+                    const auto& c = p->control.settings;
                     std::error_code ec;
                     const bool installed = std::any_of(controlNets_.begin(), controlNets_.end(),
                         [&](const controlnet::Entry& e) { return e.id == c.id; });
                     const bool imageFound = std::filesystem::is_regular_file(c.image, ec);
                     panel.controlOn = installed && imageFound;
                     if (panel.controlOn) {
-                        panel.controlImagePath   = c.image;
-                        panel.controlDetectEdges = c.detectEdges;
-                        panel.controlEdgeDetail  = std::clamp(c.edgeDetail, 0.0f, 1.0f);
-                        panel.controlStrength    = std::clamp(c.strength, 0.0f, SettingsPanel::kControlStrengthMax);
-                        wantControlNet(c.id);
-                        controlListKey_.clear();
+                        putOnControlCard(panel, c);
                     } else {
                         view.resultPanel.reuseNote = !installed
                             ? "Preset: ControlNet not installed: " + controlnet::displayName(c.id)

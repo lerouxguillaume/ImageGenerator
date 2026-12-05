@@ -184,14 +184,19 @@ public:
     int         controlNetIdx      = 0;
     bool        controlOn          = false;
     std::string controlImagePath;            // the image given; empty = none yet
-    bool        controlDetectEdges = true;   // the image is a photo: its edges are used
+    // How the image is read: a photo whose edges are used, or a control image.
+    controlnet::ImageMethod controlMethod = controlnet::ImageMethod::Canny;
     // Edge detail, 0 to 1: more lines at 1. Mapped to the two thresholds of
-    // the edge detection by controlCannyHigh() / controlCannyLow().
+    // the edge detection by controlnet::cannyFromDetail().
     float       controlEdgeDetail  = 0.4f;
     float       controlStrength    = 1.0f;   // 0 to 2
-    static constexpr float kControlStrengthMax = 2.0f;
-    int  controlCannyHigh() const { return static_cast<int>(300.f - 250.f * controlEdgeDetail + 0.5f); }
-    int  controlCannyLow()  const { return controlCannyHigh() / 2; }
+    static constexpr float kControlStrengthMax = controlnet::kStrengthMax;
+    // The card as config.json and a preset keep it. An empty id when no
+    // ControlNet is listed.
+    controlnet::CardSettings controlCardSettings() const;
+    // Puts the image, the method, the edge detail and the strength on the card
+    // (clamped). The ControlNet itself is the controller's to select, by id.
+    void setControlCardSettings(const controlnet::CardSettings& card);
     // Set by the controller: an image is selected in the gallery ("Use selected").
     bool controlSelectedAvailable   = false;
     // Action flags, read and cleared by the controller.

@@ -28,6 +28,8 @@
 #include "sd/OnnxControlInputs.hpp"
 #include "sd/ControlNetInfo.hpp"
 #include "controlnet/ControlNetCatalog.hpp"
+#include "controlnet/ControlImageSpec.hpp"
+#include "controlnet/ControlJson.hpp"
 #include "sd/SdLoraMatch.hpp"
 #include "sd/SdModelConfig.hpp"
 #include "sd/SdOnnxPatcher.hpp"
@@ -701,8 +703,8 @@ static void testHeadlessArgs() {
     r.hires.enabled = true; r.hires.mode = "latent"; r.hires.scale = 1.125f;
     r.hires.strength = 0.4f; r.hires.steps = 12;
     r.img2img.enabled = true; r.img2img.strength = 0.6f;
-    r.control.enabled = true; r.control.strength = 0.45f; r.control.preprocess = "canny";
-    r.control.cannyLow = 50; r.control.cannyHigh = 150;
+    r.control.enabled = true; r.control.strength = 0.45f;
+    r.control.image = controlnet::CannyEdges{50, 150};
     {
         GenerationParams p;
         applyRecord(r, p);
@@ -710,17 +712,22 @@ static void testHeadlessArgs() {
         CHECK(p.hires.enabled && p.hires.mode == UpscaleMode::Latent && p.hires.scale == 1.125f);
         CHECK(p.hires.strength == 0.4f && p.hires.steps == 12);
         CHECK(p.strength == 0.6f);
-        CHECK(p.control.strength == 0.45f && p.control.preprocess == ControlPreprocess::Canny);
-        CHECK(p.control.cannyLow == 50 && p.control.cannyHigh == 150);
+        CHECK(p.control.strength == 0.45f);
+        CHECK((p.control.image == controlnet::ImageSpec{controlnet::CannyEdges{50, 150}}));
         CHECK(!p.control.enabled());             // the folder is the caller's to find
     }
-    r.hires.mode = "upscaler"; r.control.preprocess = ""; r.control.cannyLow = 0; r.control.cannyHigh = 0;
+    r.hires.mode = "upscaler"; r.control.image = controlnet::AsGiven{};
     {
         GenerationParams p;
         applyRecord(r, p);
         CHECK(p.hires.mode == UpscaleMode::Upscaler);
-        CHECK(p.control.preprocess == ControlPreprocess::None);
-        CHECK(p.control.cannyLow == 100 && p.control.cannyHigh == 200);   // the defaults stay
+        CHECK(std::holds_alternative<controlnet::AsGiven>(p.control.image));
+    }
+    r.control.image = controlnet::CannyEdges{0, 0};   // edges, made before the thresholds were recorded
+    {
+        GenerationParams p;
+        applyRecord(r, p);
+        CHECK((p.control.image == controlnet::ImageSpec{controlnet::CannyEdges{100, 200}}));   // the defaults
     }
 }
 
@@ -1798,13 +1805,15 @@ static void testImageMetadata(const fs::path& tmp) {
         // ControlNet: written only when used, and read back.
         gallery::GenerationRecord controlled;
         controlled.steps = 20;
-        controlled.control = {true, "control_v11p_sd15_canny", "canny", "photo.png", "canny", 0.8f};
+        controlled.control = {true, "control_v11p_sd15_canny", "canny", "photo.png",
+                              controlnet::CannyEdges{0, 0}, 0.8f};
         const auto back3 = gallery::recordFromJson(gallery::recordToJson(controlled));
         CHECK(back3.has_value());
         if (back3) {
             CHECK(back3->control.enabled && back3->control.model == "control_v11p_sd15_canny");
             CHECK(back3->control.modelName == "canny" && back3->control.source == "photo.png");
-            CHECK(back3->control.preprocess == "canny" && std::fabs(back3->control.strength - 0.8f) < 1e-4f);
+            CHECK(controlnet::recordName(back3->control.image) == "canny"
+                  && std::fabs(back3->control.strength - 0.8f) < 1e-4f);
         }
         CHECK(gallery::recordToParametersText(controlled).find("ControlNet: canny, ControlNet strength: 0.8")
               != std::string::npos);
@@ -1813,16 +1822,15 @@ static void testImageMetadata(const fs::path& tmp) {
         for (const auto& r : gallery::summarize(controlled, true))
             if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, edges of photo.png";
         CHECK(row);
-        controlled.control.preprocess.clear();
+        controlled.control.image = controlnet::AsGiven{};
         row = false;
         for (const auto& r : gallery::summarize(controlled, true))
             if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
         CHECK(row);
         // Reuse: on only with the ControlNet installed and the image found.
-        controlled.control.preprocess = "canny";
-        controlled.control.cannyLow = 60; controlled.control.cannyHigh = 120;
+        controlled.control.image = controlnet::CannyEdges{60, 120};
         const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
-        CHECK(back4 && back4->control.cannyLow == 60 && back4->control.cannyHigh == 120);
+        CHECK((back4 && back4->control.image == controlnet::ImageSpec{controlnet::CannyEdges{60, 120}}));
         const auto has = [](const gallery::ReusePlan& p, const std::string& text) {
             return std::find(p.notes.begin(), p.notes.end(), text) != p.notes.end();
         };
@@ -2705,7 +2713,8 @@ static void testAppConfig(const fs::path& tmp) {
         c.outputDir = "out"; c.loraBaseDir = "my loras";
         c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
         c.controlnetDir = "my controlnets";
-        c.controlCard = {true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
+        c.controlCard = {true, {"control_v11p_sd15_canny", "out/photo.png",
+                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -2984,7 +2993,8 @@ static void testPresets(const fs::path& tmp) {
         g.dsl.positive = {{"forest", 1.0f}, {"cinematic lighting", 1.3f}};
         g.dsl.negative = {{"blurry", 1.0f}};
         g.modelId = "model_a"; g.steps = 33; g.cfg = 6.5f; g.width = 768; g.height = 1024;
-        g.control = {true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
+        g.control = {true, {"control_v11p_sd15_canny", "out/photo.png",
+                            controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
         const Preset a = pm.createFromGeneration(g, "Ranger");
         idA = a.id;
         CHECK(!idA.empty() && a.createdAt > 0);
@@ -3007,7 +3017,8 @@ static void testPresets(const fs::path& tmp) {
             CHECK(a->modelId == "model_a" && a->width == 768 && a->height == 1024);
             CHECK(!a->control.enabled);
             const auto copy = pm.getPreset(idCopy);
-            const PresetControl saved{true, "control_v11p_sd15_canny", "out/photo.png", false, 0.25f, 1.5f};
+            const PresetControl saved{true, {"control_v11p_sd15_canny", "out/photo.png",
+                                              controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
             CHECK(copy && copy->control == saved);
             CHECK(a->dsl.subject && a->dsl.subject->value == "elf ranger"
                   && a->dsl.subject->weight == 1.2f);
@@ -3074,6 +3085,171 @@ static void testPresets(const fs::path& tmp) {
 
 // ── model.json ────────────────────────────────────────────────────────────────
 // controlnet.json of an exported ControlNet (ControlNetInfo.hpp).
+// How a control image is made and what the CONTROLNET card holds: one
+// description for the run, the PNG's data, config.json and the presets.
+static void testControlImageSpec(const fs::path& tmp) {
+    using namespace controlnet;
+    using nlohmann::json;
+
+    // The "Edge detail" slider and the two thresholds, both ways.
+    CHECK(cannyFromDetail(0.4f) == (CannyEdges{kCannyLow, kCannyHigh}));   // the default position
+    CHECK(cannyFromDetail(0.0f) == (CannyEdges{150, 300}));
+    CHECK(cannyFromDetail(1.0f) == (CannyEdges{25, 50}));
+    for (int step = 0; step <= 20; ++step) {                               // the slider moves by 5 %
+        const float detail = static_cast<float>(step) * 0.05f;
+        CHECK(std::fabs(detailFromCanny(cannyFromDetail(detail)) - detail) < 0.005f);
+    }
+    CHECK(detailFromCanny({0, 1000}) == 0.0f && detailFromCanny({0, 1}) == 1.0f);   // kept in 0 to 1
+
+    // The card as a run reads it.
+    CardSettings card;
+    CHECK(card.method == ImageMethod::Canny && card.edgeDetail == 0.4f && card.strength == 1.0f);
+    CHECK((imageSpec(card) == ImageSpec{CannyEdges{100, 200}}));
+    card.edgeDetail = 0.8f;
+    CHECK((imageSpec(card) == ImageSpec{CannyEdges{50, 100}}));
+    card.method = ImageMethod::AsGiven;
+    CHECK(imageSpec(card) == ImageSpec{AsGiven{}});
+
+    // A record's image put back on the card (Reuse).
+    applyImageSpec(CannyEdges{100, 200}, card);
+    CHECK(card.method == ImageMethod::Canny && std::fabs(card.edgeDetail - 0.4f) < 1e-4f);
+    card.edgeDetail = 0.65f;
+    applyImageSpec(CannyEdges{0, 0}, card);            // thresholds not recorded: the card keeps its own
+    CHECK(card.method == ImageMethod::Canny && card.edgeDetail == 0.65f);
+    applyImageSpec(AsGiven{}, card);
+    CHECK(card.method == ImageMethod::AsGiven && card.edgeDetail == 0.65f);
+
+    CHECK(recordName(AsGiven{}).empty() && recordName(CannyEdges{}) == "canny");
+    CHECK(sourcePhrase(AsGiven{}).empty() && sourcePhrase(CannyEdges{}) == "edges of ");
+    CHECK((withDefaults(CannyEdges{0, 0}) == ImageSpec{CannyEdges{100, 200}}));
+    CHECK((withDefaults(CannyEdges{60, 0}) == ImageSpec{CannyEdges{60, 200}}));
+    CHECK(withDefaults(AsGiven{}) == ImageSpec{AsGiven{}});
+
+    const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f});
+    CHECK(wild.edgeDetail == 1.0f && wild.strength == 0.0f && wild.id == "id" && wild.image == "img");
+
+    // The card's JSON: one writer and reader.
+    {
+        const CardSettings saved{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f};
+        const json j = cardToJson(saved);
+        CHECK(j.size() == 5 && j.at("method") == "none" && j.at("id") == "control_v11p_sd15_canny");
+        CHECK(!j.contains("detectEdges"));
+        CardSettings back;
+        int skipped = 0;
+        cardFromJson(j, back, skipped);
+        CHECK(back == saved && skipped == 0);
+        CHECK(cardToJson(CardSettings{}).at("method") == "canny");
+    }
+    // A file written before "method" existed: the switch "detectEdges".
+    {
+        CardSettings back;
+        int skipped = 0;
+        cardFromJson(json::parse(R"({"id": "c", "image": "p.png", "detectEdges": false,
+                                     "edgeDetail": 0.25, "strength": 1.5})"), back, skipped);
+        CHECK(back == (CardSettings{"c", "p.png", ImageMethod::AsGiven, 0.25f, 1.5f}) && skipped == 0);
+        CardSettings edges;
+        edges.method = ImageMethod::AsGiven;
+        cardFromJson(json::parse(R"({"detectEdges": true})"), edges, skipped);
+        CHECK(edges.method == ImageMethod::Canny && skipped == 0);
+        // "method" wins over an old key left in the file.
+        cardFromJson(json::parse(R"({"method": "none", "detectEdges": true})"), edges, skipped);
+        CHECK(edges.method == ImageMethod::AsGiven && skipped == 0);
+    }
+    // Nothing about the method: the card keeps what it has. A method this
+    // version does not know, or of the wrong type, costs only itself.
+    {
+        CardSettings back;
+        back.method = ImageMethod::AsGiven;
+        int skipped = 0;
+        cardFromJson(json::parse(R"({"id": "c"})"), back, skipped);
+        CHECK(back.method == ImageMethod::AsGiven && back.id == "c" && skipped == 0);
+        cardFromJson(json::parse(R"({"method": "something new", "strength": 0.5})"), back, skipped);
+        CHECK(back.method == ImageMethod::AsGiven && back.strength == 0.5f && skipped == 1);
+        cardFromJson(json::parse(R"({"method": 3, "detectEdges": "yes"})"), back, skipped);
+        CHECK(back.method == ImageMethod::AsGiven && skipped == 2);
+        cardFromJson(json::parse(R"({"detectEdges": "yes"})"), back, skipped);
+        CHECK(back.method == ImageMethod::AsGiven && skipped == 3);
+    }
+
+    // The spec in a PNG's generation data: the keys of before 2026-12-05.
+    {
+        json block = {{"model", "m"}};
+        writeRecordFields(block, AsGiven{});
+        CHECK(block.dump() == R"({"model":"m"})");
+        writeRecordFields(block, CannyEdges{60, 120});
+        CHECK(block.dump() == R"({"cannyHigh":120,"cannyLow":60,"model":"m","preprocess":"canny"})");
+        CHECK((readRecordFields(block) == ImageSpec{CannyEdges{60, 120}}));
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "canny"})")) == ImageSpec{CannyEdges{0, 0}}));
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "canny", "cannyLow": "x", "cannyHigh": 90})"))
+              == ImageSpec{CannyEdges{0, 90}}));
+        CHECK(readRecordFields(json::parse(R"({})")) == ImageSpec{AsGiven{}});
+        CHECK(readRecordFields(json::parse(R"({"preprocess": ""})")) == ImageSpec{AsGiven{}});
+        CHECK(readRecordFields(json::parse(R"({"preprocess": "something new", "cannyLow": 5})"))
+              == ImageSpec{AsGiven{}});
+        CHECK(readRecordFields(json::parse(R"({"preprocess": 7})")) == ImageSpec{AsGiven{}});
+    }
+    // A whole record, as images made before this change hold it.
+    {
+        const auto old = gallery::recordFromJson(R"({"version": 1, "steps": 20, "controlnet": {
+            "model": "control_v11p_sd15_canny", "name": "canny", "source": "photo.png",
+            "preprocess": "canny", "cannyLow": 75, "cannyHigh": 150, "strength": 0.8}})");
+        CHECK((old && old->control.enabled && old->control.image == ImageSpec{CannyEdges{75, 150}}));
+        if (old) {
+            const json again = json::parse(gallery::recordToJson(*old));
+            CHECK(again.at("controlnet") == json::parse(R"({"model": "control_v11p_sd15_canny",
+                "name": "canny", "source": "photo.png", "preprocess": "canny", "cannyLow": 75,
+                "cannyHigh": 150, "strength": 0.8})"));
+        }
+        const auto given = gallery::recordFromJson(R"({"version": 1, "controlnet": {
+            "model": "m", "name": "n", "source": "edges.png", "strength": 1.0}})");
+        CHECK(given && given->control.enabled && given->control.image == ImageSpec{AsGiven{}});
+        if (given) CHECK(!json::parse(gallery::recordToJson(*given)).at("controlnet").contains("preprocess"));
+    }
+
+    // config.json and presets.json written before this change are read the same.
+    {
+        const fs::path dir = tmp / "control_spec";
+        fs::create_directories(dir);
+        const auto write = [](const fs::path& p, const std::string& body) {
+            std::ofstream f(p, std::ios::binary);
+            f << body;
+        };
+        const CardSettings expected{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f};
+
+        const fs::path configPath = dir / "config.json";
+        write(configPath, R"({"controlCard": {"on": true, "id": "control_v11p_sd15_canny",
+            "image": "out/photo.png", "detectEdges": false, "edgeDetail": 0.25, "strength": 1.5}})");
+        AppConfig config = AppConfig::load(configPath.string());
+        CHECK(config.controlCard.on && config.controlCard.settings == expected);
+        CHECK(!fs::exists(configPath.string() + ".corrupt"));
+        config.save(configPath.string());                  // written in today's form
+        {
+            std::ifstream f(configPath);
+            const json saved = json::parse(f);
+            CHECK(saved.at("controlCard").at("method") == "none" && saved.at("controlCard").at("on") == true);
+            CHECK(!saved.at("controlCard").contains("detectEdges"));
+        }
+        CHECK(AppConfig::load(configPath.string()).controlCard == config.controlCard);
+
+        const fs::path presetPath = dir / "presets.json";
+        write(presetPath, R"([{"id": "preset_1", "name": "Old", "steps": 20, "cfg": 7.0,
+            "controlnet": {"id": "control_v11p_sd15_canny", "image": "out/photo.png",
+                           "detectEdges": false, "edgeDetail": 0.25, "strength": 1.5}},
+            {"id": "preset_2", "name": "Edges",
+             "controlnet": {"id": "c", "image": "p.png", "detectEdges": true, "edgeDetail": 0.6, "strength": 1.0}},
+            {"id": "preset_3", "name": "No card"}])");
+        PresetManager pm(presetPath.string());
+        const auto p1 = pm.getPreset("preset_1");
+        const auto p2 = pm.getPreset("preset_2");
+        const auto p3 = pm.getPreset("preset_3");
+        CHECK(p1 && p1->control.enabled && p1->control.settings == expected);
+        CHECK(p2 && p2->control.enabled
+              && p2->control.settings == (CardSettings{"c", "p.png", ImageMethod::Canny, 0.6f, 1.0f}));
+        CHECK(p3 && !p3->control.enabled);
+        CHECK(!fs::exists(presetPath.string() + ".corrupt"));
+    }
+}
+
 static void testControlNetInfo(const fs::path& tmp) {
     const fs::path dir = tmp / "controlnet_info";
     const auto load  = [&] { return sd::loadControlNetInfo(dir.string()); };
@@ -3813,6 +3989,7 @@ int main(int argc, char** argv) {
         testUpscalePlan(tmp);
         testGpuMemory();
         testPresets(tmp);
+        testControlImageSpec(tmp);
         testOnnxTextLength();
         testOnnxControlInputs();
         testModelConfig(tmp);

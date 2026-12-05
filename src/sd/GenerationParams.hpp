@@ -11,6 +11,7 @@
 #include "../config/AppConfig.hpp"   // for LoraEntry
 #include "../gallery/ImageMetadata.hpp"   // for GenerationSource
 #include "../upscale/UpscalePlan.hpp"     // for UpscalerInfo
+#include "../controlnet/ControlImageSpec.hpp"   // for ImageSpec
 
 // ── Hires-fix configuration ───────────────────────────────────────────────────
 // "Hires fix": after the base pass at native resolution, run a second
@@ -41,20 +42,14 @@ struct HiresConfig {
 inline constexpr float kSdxlMaxHiresScale = 1.5f;
 
 // ControlNet: the composition follows a control image (edges, depth, a pose).
-// SD 1.5 only for now. `modelDir` empty = off.
-// What is done to the image given before the ControlNet reads it.
-enum class ControlPreprocess {
-    None,    // nothing: the image is already a control image (edges, a depth map...)
-    Canny,   // a photo: its edges are detected (sd::cannyEdges)
-};
-
+// `modelDir` empty = off.
 struct ControlConfig {
     std::string modelDir;          // an exported ControlNet (controlnet.json + controlnet.onnx)
     std::string modelName;         // its display name, for the generation data only
     std::string imagePath;         // the control image, or the photo it is made from
-    ControlPreprocess preprocess = ControlPreprocess::None;
-    int         cannyLow  = 100;   // Canny: edge thresholds (sd::kCannyLow / kCannyHigh)
-    int         cannyHigh = 200;
+    // What is done to the image given before the ControlNet reads it
+    // (sd::makeControlImage). Nothing by default: it is a control image.
+    controlnet::ImageSpec image;
     float       strength = 1.0f;   // how strongly it steers, [0, 2]; 1 = as trained
 
     bool enabled() const { return !modelDir.empty(); }

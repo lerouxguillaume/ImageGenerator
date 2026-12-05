@@ -1,5 +1,6 @@
 #include "AppConfig.hpp"
 #include "JsonFileIO.hpp"
+#include "../controlnet/ControlJson.hpp"
 #include "../managers/Logger.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -65,12 +66,8 @@ AppConfig AppConfig::load(const std::string& configPath) {
             if (const auto cc = j.find("controlCard"); cc != j.end()) {
                 if (!cc->is_object()) ++skipped;
                 else {
-                    readField(*cc, "on",          cfg.controlCard.on,          skipped);
-                    readField(*cc, "id",          cfg.controlCard.id,          skipped);
-                    readField(*cc, "image",       cfg.controlCard.image,       skipped);
-                    readField(*cc, "detectEdges", cfg.controlCard.detectEdges, skipped);
-                    readField(*cc, "edgeDetail",  cfg.controlCard.edgeDetail,  skipped);
-                    readField(*cc, "strength",    cfg.controlCard.strength,    skipped);
+                    readField(*cc, "on", cfg.controlCard.on, skipped);
+                    controlnet::cardFromJson(*cc, cfg.controlCard.settings, skipped);
                 }
             }
             if (const auto pe = j.find("promptEnhancer"); pe != j.end()) {
@@ -105,12 +102,10 @@ void AppConfig::save(const std::string& configPath) const {
         j["upscalerDir"]           = upscalerDir;
         j["upscalerId"]            = upscalerId;
         j["controlnetDir"]         = controlnetDir;
-        if (!(controlCard == ControlCard{}))
-            j["controlCard"] = {{"on", controlCard.on},   {"id", controlCard.id},
-                                {"image", controlCard.image},
-                                {"detectEdges", controlCard.detectEdges},
-                                {"edgeDetail", controlCard.edgeDetail},
-                                {"strength", controlCard.strength}};
+        if (!(controlCard == ControlCard{})) {
+            j["controlCard"]       = controlnet::cardToJson(controlCard.settings);
+            j["controlCard"]["on"] = controlCard.on;
+        }
         if (!lastModelId.empty()) j["lastModelId"] = lastModelId;
         if (promptBlocks) j["promptBlocks"] = true;
         j["defaultNumSteps"]       = defaultNumSteps;

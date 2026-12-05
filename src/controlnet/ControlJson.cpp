@@ -1,0 +1,52 @@
+#include "ControlJson.hpp"
+#include "../config/JsonFileIO.hpp"
+
+namespace controlnet {
+
+nlohmann::json cardToJson(const CardSettings& card) {
+    return {{"id", card.id},
+            {"image", card.image},
+            {"method", methodName(card.method)},
+            {"edgeDetail", card.edgeDetail},
+            {"strength", card.strength}};
+}
+
+void cardFromJson(const nlohmann::json& j, CardSettings& card, int& skipped) {
+    using JsonFileIO::readField;
+    readField(j, "id",         card.id,         skipped);
+    readField(j, "image",      card.image,      skipped);
+    readField(j, "edgeDetail", card.edgeDetail, skipped);
+    readField(j, "strength",   card.strength,   skipped);
+
+    if (const auto m = j.find("method"); m != j.end()) {
+        if (!m->is_string() || !methodFromName(m->get<std::string>(), card.method)) ++skipped;
+    } else {
+        // Before 2026-12-05: a switch, "detect the edges of the image".
+        bool detectEdges = card.method == ImageMethod::Canny;
+        readField(j, "detectEdges", detectEdges, skipped);
+        card.method = detectEdges ? ImageMethod::Canny : ImageMethod::AsGiven;
+    }
+}
+
+void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
+    const std::string name = recordName(spec);
+    if (!name.empty()) block["preprocess"] = name;
+    if (const auto* canny = std::get_if<CannyEdges>(&spec)) {
+        block["cannyLow"]  = canny->low;
+        block["cannyHigh"] = canny->high;
+    }
+}
+
+ImageSpec readRecordFields(const nlohmann::json& block) {
+    const auto p = block.find("preprocess");
+    if (p == block.end() || !p->is_string()) return AsGiven{};
+    if (p->get<std::string>() == recordName(CannyEdges{})) {
+        CannyEdges canny{0, 0};
+        if (const auto v = block.find("cannyLow");  v != block.end() && v->is_number_integer()) canny.low  = v->get<int>();
+        if (const auto v = block.find("cannyHigh"); v != block.end() && v->is_number_integer()) canny.high = v->get<int>();
+        return canny;
+    }
+    return AsGiven{};
+}
+
+} // namespace controlnet

@@ -107,11 +107,8 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
     if (r.img2img.enabled && r.img2img.inpaint && r.img2img.fill == "surroundings")
         p.maskFill = MaskFill::Surroundings;
     if (r.control.enabled) {
-        p.control.strength   = r.control.strength;
-        p.control.preprocess = r.control.preprocess == "canny" ? ControlPreprocess::Canny
-                                                               : ControlPreprocess::None;
-        if (r.control.cannyLow  > 0) p.control.cannyLow  = r.control.cannyLow;
-        if (r.control.cannyHigh > 0) p.control.cannyHigh = r.control.cannyHigh;
+        p.control.strength = r.control.strength;
+        p.control.image    = controlnet::withDefaults(r.control.image);
     }
 }
 

@@ -627,13 +627,14 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool hasImage  = !controlImagePath.empty();
         const bool preview   = on && hasImage && controlPreviewSet_;
         const bool hiresNote = on && generationParams.hires.enabled;
+        const bool detectEdges = controlMethod == controlnet::ImageMethod::Canny;
         const float previewH = 180.f;
         const float cardH = !on ? 32.f + 24.f + 8.f
             : 32.f + 24.f + 8.f                       // switch
             + 30.f                                     // ControlNet
             + 30.f                                     // image buttons
             + 28.f                                     // detect edges
-            + (controlDetectEdges ? 34.f : 0.f)        // edge detail
+            + (detectEdges ? 34.f : 0.f)               // edge detail
             + (preview ? previewH + 8.f : 0.f)
             + 14.f + 34.f                              // strength
             + (hiresNote ? 18.f : 0.f);
@@ -685,13 +686,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
             // A photo (its edges are detected) or an image that is already edges.
             btnControlEdges_ = {cinX, cy, cinW, 22.f};
-            drawSwitch({cinX, cy, 38.f, 21.f}, controlDetectEdges, true);
-            drawText(win, font, controlDetectEdges ? "Detect the edges of the image"
-                                                   : "The image is already edges",
+            drawSwitch({cinX, cy, 38.f, 21.f}, detectEdges, true);
+            drawText(win, font, detectEdges ? "Detect the edges of the image"
+                                            : "The image is already edges",
                      colors.text, cinX + 48.f, cy + 4.f, 12);
             cy += 28.f;
 
-            if (controlDetectEdges) {
+            if (detectEdges) {
                 cy += 14.f;
                 controlDetailSliderTrack_ = {cinX, cy, cinW, sliderH};
                 char buf[16]; std::snprintf(buf, sizeof(buf), "%d%%",
@@ -1025,7 +1026,11 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         if (controlSelectedAvailable) controlUseSelectedRequested = true;
         return true;
     }
-    if (btnControlEdges_.contains(pos))       { controlDetectEdges = !controlDetectEdges; return true; }
+    if (btnControlEdges_.contains(pos)) {
+        controlMethod = controlMethod == controlnet::ImageMethod::Canny ? controlnet::ImageMethod::AsGiven
+                                                                        : controlnet::ImageMethod::Canny;
+        return true;
+    }
 
     // Hires-fix toggle (checkbox). Only interactive when the model is hires-capable.
     if (btnHiresToggle_.contains(pos)) {
@@ -1331,10 +1336,27 @@ ControlConfig SettingsPanel::controlConfig() const {
     c.modelDir   = net.dir;
     c.modelName  = net.name;
     c.imagePath  = controlImagePath;
-    c.preprocess = controlDetectEdges ? ControlPreprocess::Canny : ControlPreprocess::None;
-    c.cannyLow   = controlCannyLow();
-    c.cannyHigh  = controlCannyHigh();
+    c.image      = controlnet::imageSpec(controlCardSettings());
     c.strength   = controlStrength;
     return c;
+}
+
+controlnet::CardSettings SettingsPanel::controlCardSettings() const {
+    controlnet::CardSettings card;
+    if (static_cast<size_t>(controlNetIdx) < controlNets.size())
+        card.id = controlNets[static_cast<size_t>(controlNetIdx)].id;
+    card.image      = controlImagePath;
+    card.method     = controlMethod;
+    card.edgeDetail = controlEdgeDetail;
+    card.strength   = controlStrength;
+    return card;
+}
+
+void SettingsPanel::setControlCardSettings(const controlnet::CardSettings& given) {
+    const controlnet::CardSettings card = controlnet::clamped(given);
+    controlImagePath  = card.image;
+    controlMethod     = card.method;
+    controlEdgeDetail = card.edgeDetail;
+    controlStrength   = card.strength;
 }
 

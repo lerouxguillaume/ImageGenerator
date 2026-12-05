@@ -1,8 +1,25 @@
 #include "ControlImage.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <type_traits>
+#include <variant>
 
 namespace sd {
+
+cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h) {
+    if (given.empty() || w < 1 || h < 1)
+        throw std::runtime_error("makeControlImage: no image, or no size");
+    return std::visit([&](const auto& how) -> cv::Mat {
+        using How = std::decay_t<decltype(how)>;
+        if constexpr (std::is_same_v<How, controlnet::AsGiven>) {
+            return given;
+        } else {
+            // A new alternative of ImageSpec has to be handled here.
+            static_assert(std::is_same_v<How, controlnet::CannyEdges>);
+            return cannyEdges(given, w, h, how.low, how.high);
+        }
+    }, spec);
+}
 
 cv::Mat cannyEdges(const cv::Mat& bgr, int w, int h, int low, int high) {
     if (bgr.empty() || w < 1 || h < 1)

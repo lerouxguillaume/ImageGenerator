@@ -2,16 +2,13 @@
 #include <cstdint>
 #include <string>
 #include "../prompt/Prompt.hpp"
+#include "../controlnet/ControlImageSpec.hpp"
 
 // The CONTROLNET card saved with a preset: only when it was on with an image.
 // A preset without it leaves the card alone when applied.
 struct PresetControl {
-    bool        enabled     = false;
-    std::string id;                  // ControlNet (folder name)
-    std::string image;               // path of the image given
-    bool        detectEdges = true;
-    float       edgeDetail  = 0.4f;  // 0 to 1
-    float       strength    = 1.0f;  // 0 to 2
+    bool                     enabled = false;
+    controlnet::CardSettings settings;
     bool operator==(const PresetControl&) const = default;
 };
 

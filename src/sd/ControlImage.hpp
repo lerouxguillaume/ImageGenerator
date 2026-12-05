@@ -1,13 +1,21 @@
 #pragma once
 // Making a control image from a photo, for a ControlNet. OpenCV only, no ONNX
 // Runtime: the window can call it to show the control image before a run.
+#include "../controlnet/ControlImageSpec.hpp"
 #include <opencv2/opencv.hpp>
 
 namespace sd {
 
-// Default thresholds of the edge detection, as the usual canny preprocessors.
-inline constexpr int kCannyLow  = 100;
-inline constexpr int kCannyHigh = 200;
+// Default thresholds of the edge detection (controlnet::kCannyLow / kCannyHigh).
+inline constexpr int kCannyLow  = controlnet::kCannyLow;
+inline constexpr int kCannyHigh = controlnet::kCannyHigh;
+
+// The control image a run of w x h pixels follows, made from the image given
+// (BGR, 8 bits) as `spec` says: the one function behind the run, the card's
+// preview and the headless flags. AsGiven returns the image as it is, at its
+// own size (each pass stretches it to its own). Throws std::runtime_error on an
+// empty image or a size under 1.
+cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h);
 
 // The edges of `bgr` as a canny ControlNet reads them: white lines on black,
 // w x h pixels (BGR, 8 bits). The photo is stretched to w x h first, so the

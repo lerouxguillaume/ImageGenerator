@@ -47,7 +47,8 @@ The record (`gallery::GenerationRecord`):
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
   the two thresholds `cannyLow` / `cannyHigh` (all three absent when the image was
-  given as a control image). In the Info column: the row `CONTROL`. In the
+  given as a control image; in the code the three are one `controlnet::ImageSpec`,
+  read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`. In the
   `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the
   card on with it when the ControlNet is installed and the image is found
   (docs/10_pipeline/controlnet.md, "The window").

@@ -2,6 +2,7 @@
 #include "../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
 #include "SdControlNet.hpp"
+#include "ControlImage.hpp"
 #include "SdDenoise.hpp"
 #include "SdHires.hpp"
 #include "SdRun.hpp"
@@ -25,6 +26,7 @@
 #include <chrono>
 #include <optional>
 #include <stop_token>
+#include <variant>
 
 // runPipeline() is the order of a run; each step it names is a function of this
 // file, or its own file for the two that are passes: SdDenoise (the denoising
@@ -321,12 +323,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         record->control = {true, id,
                            params.control.modelName.empty() ? id : params.control.modelName,
                            std::filesystem::path(params.control.imagePath).filename().string(),
-                           params.control.preprocess == ControlPreprocess::Canny ? "canny" : "",
+                           params.control.image,
                            std::clamp(params.control.strength, 0.0f, 2.0f)};
-        if (params.control.preprocess == ControlPreprocess::Canny) {
-            record->control.cannyLow  = params.control.cannyLow;
-            record->control.cannyHigh = params.control.cannyHigh;
-        }
     }
     return record;
 }
@@ -642,7 +640,13 @@ void runPipeline(const std::string& prompt,
     if (params.control.enabled() && !controlRuns)
         Logger::info("ControlNet: strength 0, not run");
     if (controlRuns) {
-        cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
+        if (const auto* canny = std::get_if<controlnet::CannyEdges>(&params.control.image))
+            Logger::info("ControlNet: edges of the image (canny " + std::to_string(canny->low)
+                         + " / " + std::to_string(canny->high) + ") at "
+                         + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h));
+        cond.control = prepareControl(
+            params.control,
+            makeControlImage(sources.control, params.control.image, cfg.image_w, cfg.image_h), ctx);
         setControlImage(basePass, cond);
     } else {
         releaseControl(ctx);
