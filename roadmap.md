@@ -3,16 +3,17 @@
 Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
 built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
 
-The sections are in no order of priority, except the first one, which is the feature
-in progress. Nothing below it is designed yet. The experiments on reusable characters are
+The sections are in no order of priority, except the first one, which is the last
+feature built and waits for its check on Windows. Nothing below it is designed yet. The experiments on reusable characters are
 trials, not planned features.
 
-## ControlNet (in progress)
+## ControlNet (built; the check on Windows is left)
 
 Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
-image: a pose, a depth map, edges. Edges (canny) are built from end to end on SD 1.5
-and on SDXL; depth and pose are not. What is built, what is left and what is not checked are
-said below, after how it works.
+image: a pose, a depth map, edges. All three are built from end to end on SD 1.5 and
+on SDXL (edges on 2026-12-04, pose and depth on 2026-12-05). Nothing of it has run on
+Windows: that is the QA round of `qa.md`. What is built, what is left and what is not
+checked are said below, after how it works.
 
 A ControlNet is a second network run next to the UNet at each step. It reads the control
 image and gives corrections that are added inside the UNet. So:
@@ -56,10 +57,17 @@ The import of a ControlNet from the window was built on 2026-12-04
 a ControlNet file and exports it to `controlnets/`, and the card lists it without a
 restart. A whole import has not been seen yet (`qa.md`).
 
+Pose and depth were built on 2026-12-05 (docs/10_pipeline/detection.md,
+docs/10_pipeline/controlnet.md): a detection layer (`detectors/<id>/`, the rules in
+`src/detect/`, the models run on the CPU), DWPose for the pose and the small Depth
+Anything V2 for the depth, `--control-pose` and `--control-depth`, and on the card
+"Photo: detect the pose" / "Photo: estimate its depth" with a preview. On SD 1.5 and
+on SDXL a run on a photo gives the pixels of a run given the drawn control image as it
+is. Two limits found on the way are their own entries below: "Hands on a pose" and "A
+pose detector for drawn characters".
+
 Left to build:
 
-- Depth and pose on SD 1.5, which give the real control: for each, its ControlNet and a
-  small detection model that makes the control image from a photo.
 - Tile and inpaint ControlNets, later, for hires and inpainting.
 
 SDXL was built on 2026-12-04, evening (docs/10_pipeline/controlnet.md, "SDXL"): the
@@ -68,10 +76,13 @@ encoders released for the steps. Run on the Linux box with the two canny Control
 the diffusers team: the mid-size one (545 MB) leaves 2 GB on a 12 GB card, the
 full-size one (2.5 GB) fills it. Guillaume's concern for what follows (2026-12-04):
 that depth and pose do not make memory use grow; one ControlNet is loaded at a time,
-and mid-size ones are the direction to look at for SDXL.
+and mid-size ones are the direction to look at for SDXL. Measured on 2026-12-05 at
+1024: the full-size pose ControlNet and the mid-size depth one both peak at about
+11.9 GB on the card; the depth one runs in 28 s, the pose one in 46 to 61 s.
 
-Not checked yet (`qa.md`): the card and the import in the window, SDXL in the window,
-and anything on Windows, where no ControlNet code has run.
+Not checked yet (`qa.md`): the import in the window, SDXL in the window, and anything
+on Windows, where no ControlNet or detector code has run. Also not seen: a cancel while
+a detector runs, and the card's `Detector` row (it needs two detectors of one task).
 
 The first step was edges (canny) on SD 1.5, to prove the whole chain: export of the
 ControlNet (`control_v11p_sd15_canny`, one file of 722 MB, in
@@ -86,6 +97,33 @@ The generation code was reshaped for it the same day (docs/10_pipeline/pipeline_
 corrections are values of a step like the rest; the denoising loop and the hires pass
 are their own files; the inputs of a UNet call are one named list, so 13 more inputs
 are 13 more lines in one place and reach the GPU run and the CPU fallback alike.
+
+## Hands on a pose
+
+Found while building the pose ControlNet (2026-12-05). The detector already gives the
+21 points of each hand, and `--control-pose-hands` draws them in a headless run, but
+the card has no switch for it and the drawing is not right yet: at the thickness used
+from 1000 pixels the dots hide most of the lines, unlike the reference drawing.
+
+- To do: the drawing compared with the reference at each thickness, then a "Hands"
+  switch on the card (the card's settings and the generation data already hold it).
+- To find out: whether the pose ControlNets in use follow drawn hands at all (the SD 1.5
+  openpose one was trained with them; the SDXL one is to check), and whether it helps
+  or harms when the hands are small in the image.
+
+## A pose detector for drawn characters
+
+Found the same day. DWPose is trained on photos: on seven anime panels its person model
+found somebody in one, and the joints were then looked for in the whole image as one
+person, which is right only when one figure fills the frame. Legs under a cloak come
+out wrong.
+
+- To find: a pose model trained on drawings, in ONNX or exportable, with a licence
+  that allows the use. A download is Guillaume's decision.
+- The layer takes it as one more folder in `detectors/` when its outputs are in a
+  format already read (`yolox`, `simcc`); another format is one more decoder in
+  `src/detect/`. The card already lets the user choose among several pose detectors.
+- To decide by looking: the same panels through both detectors, side by side.
 
 ## Generation data in the PNG
 
