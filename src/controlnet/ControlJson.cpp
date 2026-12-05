@@ -35,6 +35,10 @@ void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
         block["cannyLow"]  = canny->low;
         block["cannyHigh"] = canny->high;
     }
+    if (const auto* pose = std::get_if<PoseOf>(&spec)) {
+        if (!pose->detector.empty()) block["poseDetector"] = pose->detector;
+        if (pose->hands)             block["poseHands"]    = true;
+    }
 }
 
 ImageSpec readRecordFields(const nlohmann::json& block) {
@@ -45,6 +49,12 @@ ImageSpec readRecordFields(const nlohmann::json& block) {
         if (const auto v = block.find("cannyLow");  v != block.end() && v->is_number_integer()) canny.low  = v->get<int>();
         if (const auto v = block.find("cannyHigh"); v != block.end() && v->is_number_integer()) canny.high = v->get<int>();
         return canny;
+    }
+    if (p->get<std::string>() == recordName(PoseOf{})) {
+        PoseOf pose;
+        if (const auto v = block.find("poseDetector"); v != block.end() && v->is_string()) pose.detector = v->get<std::string>();
+        if (const auto v = block.find("poseHands");    v != block.end() && v->is_boolean()) pose.hands   = v->get<bool>();
+        return pose;
     }
     return AsGiven{};
 }

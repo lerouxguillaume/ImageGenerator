@@ -36,6 +36,7 @@ enum class MaskFill : std::uint8_t { Original, Surroundings };
 // persisted), so inserting HiresDenoising mid-enum is safe.
 enum class GenerationStage : int {
     Idle = 0,
+    PreparingControl, // a detector reads the ControlNet's image (a pose), before the model is loaded
     LoadingModel,
     EncodingText,
     EncodingImage,    // img2img VAE encode only

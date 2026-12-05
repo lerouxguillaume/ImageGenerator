@@ -1834,6 +1834,15 @@ static void testImageMetadata(const fs::path& tmp) {
         for (const auto& r : gallery::summarize(controlled, true))
             if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
         CHECK(row);
+        controlled.control.image = controlnet::PoseOf{"dwpose", false};
+        row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, pose of photo.png";
+        CHECK(row);
+        {
+            const auto posed = gallery::recordFromJson(gallery::recordToJson(controlled));
+            CHECK(posed && (posed->control.image == controlnet::ImageSpec{controlnet::PoseOf{"dwpose", false}}));
+        }
         // Reuse: on only with the ControlNet installed and the image found.
         controlled.control.image = controlnet::CannyEdges{60, 120};
         const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
@@ -3131,6 +3140,35 @@ static void testControlImageSpec(const fs::path& tmp) {
     CHECK((withDefaults(CannyEdges{0, 0}) == ImageSpec{CannyEdges{100, 200}}));
     CHECK((withDefaults(CannyEdges{60, 0}) == ImageSpec{CannyEdges{60, 200}}));
     CHECK(withDefaults(AsGiven{}) == ImageSpec{AsGiven{}});
+
+    // A pose: its name, its phrase, the card and the generation data.
+    CHECK(recordName(PoseOf{}) == "pose" && sourcePhrase(PoseOf{}) == "pose of ");
+    CHECK((withDefaults(PoseOf{"dwpose", true}) == ImageSpec{PoseOf{"dwpose", true}}));
+    {
+        CardSettings poseCard;
+        poseCard.edgeDetail = 0.65f;
+        applyImageSpec(PoseOf{"dwpose", true}, poseCard);
+        CHECK(poseCard.method == ImageMethod::Pose && poseCard.edgeDetail == 0.65f);
+        CHECK(imageSpec(poseCard) == ImageSpec{PoseOf{}});     // the card names no detector
+        CHECK(std::string(methodName(ImageMethod::Pose)) == "pose");
+        ImageMethod m = ImageMethod::AsGiven;
+        CHECK(methodFromName("pose", m) && m == ImageMethod::Pose);
+        int skipped = 0;
+        CardSettings back;
+        cardFromJson(cardToJson(poseCard), back, skipped);
+        CHECK(back == poseCard && skipped == 0);
+
+        json block = json::object();
+        writeRecordFields(block, PoseOf{"dwpose", true});
+        CHECK(block.at("preprocess") == "pose" && block.at("poseDetector") == "dwpose" && block.at("poseHands") == true);
+        CHECK(!block.contains("cannyLow"));
+        CHECK((readRecordFields(block) == ImageSpec{PoseOf{"dwpose", true}}));
+        block = json::object();
+        writeRecordFields(block, PoseOf{});
+        CHECK(block.size() == 1 && (readRecordFields(block) == ImageSpec{PoseOf{}}));
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "pose", "poseDetector": 3, "poseHands": "yes"})"))
+               == ImageSpec{PoseOf{}}));                        // values of the wrong type are left out
+    }
 
     const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f});
     CHECK(wild.edgeDetail == 1.0f && wild.strength == 0.0f && wild.id == "id" && wild.image == "img");

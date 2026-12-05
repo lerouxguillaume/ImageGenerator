@@ -937,10 +937,14 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
     const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
     const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
+    const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
     const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
-        + (canny ? "|edges " + std::to_string(canny->high) : "|as given");
+        + (canny ? "|edges " + std::to_string(canny->high) : pose ? "|pose" : "|as given");
     if (key == controlPreviewKey_) return;
     controlPreviewKey_ = key;
+    // A pose is not previewed yet: the detector takes about a second and this
+    // is the UI thread.
+    if (pose) { sp.clearControlPreview(); return; }
     try {
         const cv::Mat image = cv::imread(sp.controlImagePath, cv::IMREAD_COLOR);
         if (image.empty()) throw std::runtime_error("could not read the image");

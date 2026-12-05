@@ -31,12 +31,23 @@ struct CannyEdges {
     bool operator==(const CannyEdges&) const = default;
 };
 
-using ImageSpec = std::variant<AsGiven, CannyEdges>;
+// A photo of people: their pose is detected and drawn as a skeleton
+// (sd::detectPose, sd::drawPose). `detector` is the id of a pose detector
+// (detect/DetectorCatalog.hpp); empty = the first one installed, which a run
+// replaces by its id before anything is recorded.
+struct PoseOf {
+    std::string detector;
+    bool        hands = false;   // the hands are drawn too
+    bool operator==(const PoseOf&) const = default;
+};
 
-// The name the generation data stores: "" for AsGiven, "canny".
+using ImageSpec = std::variant<AsGiven, CannyEdges, PoseOf>;
+
+// The name the generation data stores: "" for AsGiven, "canny", "pose".
 std::string recordName(const ImageSpec& spec);
 
-// What the Info column says before the file name: "" or "edges of ".
+// What the Info column says before the file name: "", "edges of " or
+// "pose of ".
 std::string sourcePhrase(const ImageSpec& spec);
 
 // The same spec with what a record did not hold replaced by the defaults (the
@@ -49,6 +60,7 @@ ImageSpec withDefaults(const ImageSpec& spec);
 enum class ImageMethod {
     AsGiven,   // "none"
     Canny,     // "canny"
+    Pose,      // "pose": with the first pose detector installed, body only
 };
 
 const char* methodName(ImageMethod method);

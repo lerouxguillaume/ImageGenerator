@@ -4,9 +4,10 @@ A detector is a small model that reads an image and finds something in it. The
 first one finds the joints of the people in an image (a pose). Depth, face and
 hand boxes and masks are meant to use the same layer later.
 
-Since 2026-12-05 a detector can be run from the command line only
-(`--headless-detect`). A pose is not used in a generation yet, and the window
-does not show detectors.
+Since 2026-12-05 a pose can be the control image of a ControlNet: the run detects
+it in a photo and draws it (docs/10_pipeline/controlnet.md, `PoseOf`). The card has
+a "Photo: detect the pose" choice; it does not let the user choose a detector or
+see the skeleton before the run yet. `--headless-detect` runs a detector alone.
 
 ## Where the code is
 
@@ -136,6 +137,7 @@ nine images: joints seen by both are within one or two steps of the model.
 - Never guess a model's input size, colour order or normalisation: they come
   from `detector.json`.
 - Never keep a detector session open after the call.
+- Never call `detectPose()` or a pose `makeControlImage()` on the UI thread.
 - Keep rules (geometry, decoding, layout, what is drawn) in `src/detect/`, with
   a check in `domain_tests`. `src/sd/` only runs models and draws.
 - Never compare a detector's output by hash.

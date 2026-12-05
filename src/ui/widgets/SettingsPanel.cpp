@@ -684,12 +684,14 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                        !controlSelectedAvailable, 11, font);
             cy += 30.f;
 
-            // A photo (its edges are detected) or an image that is already edges.
+            // What the image is: a photo whose edges or pose are detected, or
+            // an image that is already a control image. A click goes to the next.
             btnControlEdges_ = {cinX, cy, cinW, 22.f};
-            drawSwitch({cinX, cy, 38.f, 21.f}, detectEdges, true);
-            drawText(win, font, detectEdges ? "Detect the edges of the image"
-                                            : "The image is already edges",
-                     colors.text, cinX + 48.f, cy + 4.f, 12);
+            drawButton(win, btnControlEdges_,
+                       controlMethod == controlnet::ImageMethod::Canny  ? "Photo: detect its edges"
+                       : controlMethod == controlnet::ImageMethod::Pose ? "Photo: detect the pose"
+                                                                        : "Already a control image",
+                       colors.surfaceInset, colors.text, false, 11, font);
             cy += 28.f;
 
             if (detectEdges) {
@@ -1027,8 +1029,10 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
     if (btnControlEdges_.contains(pos)) {
-        controlMethod = controlMethod == controlnet::ImageMethod::Canny ? controlnet::ImageMethod::AsGiven
-                                                                        : controlnet::ImageMethod::Canny;
+        using controlnet::ImageMethod;
+        controlMethod = controlMethod == ImageMethod::Canny  ? ImageMethod::Pose
+                        : controlMethod == ImageMethod::Pose ? ImageMethod::AsGiven
+                                                             : ImageMethod::Canny;
         return true;
     }
 

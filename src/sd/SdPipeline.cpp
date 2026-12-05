@@ -277,7 +277,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                                      const HiresPlan&        hires,
                                                      bool                    vaeEncoderAvailable,
                                                      bool                    img2imgOn,
-                                                     bool                    inpaintOn) {
+                                                     bool                    inpaintOn,
+                                                     const controlnet::ImageSpec& controlSpec) {
     if (!params.source) return std::nullopt;
     std::optional<gallery::GenerationRecord> record;
     {
@@ -323,7 +324,7 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         record->control = {true, id,
                            params.control.modelName.empty() ? id : params.control.modelName,
                            std::filesystem::path(params.control.imagePath).filename().string(),
-                           params.control.image,
+                           controlSpec,
                            std::clamp(params.control.strength, 0.0f, 2.0f)};
     }
     return record;
@@ -584,6 +585,33 @@ void runPipeline(const std::string& prompt,
     Logger::info("Prompt: " + prompt);
     Logger::info("Neg:    " + neg_prompt);
 
+    // At strength 0 a ControlNet's corrections are all zero: the image is the
+    // plain one, so the ControlNet is not loaded or run at all.
+    const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
+    // The control image is made here, before the model is loaded: a detector
+    // that is not there, or a photo with no pose in it, stops the run in a
+    // second and not after a load that can take a minute. `controlSpec` is what
+    // the generation data records: the spec with its detector named.
+    controlnet::ImageSpec controlSpec = params.control.image;
+    cv::Mat controlImage;
+    if (controlRuns) {
+        const std::string detectorDir = params.control.detectorDir.empty()
+            ? (resourceDir() / "detectors").string() : params.control.detectorDir;
+        controlSpec = resolveControlSpec(params.control.image, detectorDir);
+        if (std::holds_alternative<controlnet::PoseOf>(controlSpec))
+            hooks.setStage(GenerationStage::PreparingControl);
+        if (const auto* canny = std::get_if<controlnet::CannyEdges>(&controlSpec))
+            Logger::info("ControlNet: edges of the image (canny " + std::to_string(canny->low)
+                         + " / " + std::to_string(canny->high) + ") at "
+                         + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h));
+        controlImage = makeControlImage(sources.control, controlSpec, cfg.image_w, cfg.image_h,
+                                        {detectorDir, stopToken});
+        if (hooks.cancelled()) {
+            Logger::info("=== Pipeline cancelled after " + fmtMs(tTotal) + " ===");
+            return;
+        }
+    }
+
     hooks.setStage(GenerationStage::LoadingModel);
     GenerationContext& ctx = modelManager().get(cfg, modelDir, params.loras);
     // What this run conditions the UNet with, and the size of its base pass.
@@ -595,9 +623,6 @@ void runPipeline(const std::string& prompt,
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
     PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}};
-    // At strength 0 a ControlNet's corrections are all zero: the image is the
-    // plain one, so the ControlNet is not loaded or run at all.
-    const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
     // What this run does about its text (TextReuse.hpp): the same two prompts
     // as the last run with this model are not encoded again, and on SDXL the
     // text encoders (about 3.3 GB on the card, used for a fraction of a
@@ -640,13 +665,7 @@ void runPipeline(const std::string& prompt,
     if (params.control.enabled() && !controlRuns)
         Logger::info("ControlNet: strength 0, not run");
     if (controlRuns) {
-        if (const auto* canny = std::get_if<controlnet::CannyEdges>(&params.control.image))
-            Logger::info("ControlNet: edges of the image (canny " + std::to_string(canny->low)
-                         + " / " + std::to_string(canny->high) + ") at "
-                         + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h));
-        cond.control = prepareControl(
-            params.control,
-            makeControlImage(sources.control, params.control.image, cfg.image_w, cfg.image_h), ctx);
+        cond.control = prepareControl(params.control, std::move(controlImage), ctx);
         setControlImage(basePass, cond);
     } else {
         releaseControl(ctx);
@@ -723,7 +742,8 @@ void runPipeline(const std::string& prompt,
             }
 
             const auto record = buildRecord(params, cfg, prompt, neg_prompt, imgSeed, num_steps, hires,
-                                            ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on);
+                                            ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on,
+                                            controlSpec);
             // Multi-image runs write <stem>_N<ext> for every image.
             const ImageJob job{imgSeed, gallery::batchImagePath(outputPath, i + 1, num_images),
                                record ? &*record : nullptr};

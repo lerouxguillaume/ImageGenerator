@@ -14,6 +14,7 @@ namespace {
 
 static std::string stageLabelText(GenerationStage stage, int step, int numSteps) {
     switch (stage) {
+    case GenerationStage::PreparingControl: return "Detecting pose...";
     case GenerationStage::LoadingModel:    return "Loading model...";
     case GenerationStage::EncodingText:    return "Encoding prompt...";
     case GenerationStage::EncodingImage:   return "Encoding image...";

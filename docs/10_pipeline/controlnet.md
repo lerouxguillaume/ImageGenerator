@@ -22,7 +22,7 @@ The plan is in `roadmap.md`.
 | `OnnxControlInputs.{hpp,cpp}` | `addControlInputs()`: the inputs added to the UNet's graph at load. Headless, in `domain_tests` |
 | `ControlNetInfo.{hpp,cpp}` | `loadControlNetInfo()`: reads `controlnet.json`. Headless, in `domain_tests` |
 | `SdControlNet.{hpp,cpp}` | Loading the ControlNet's session, the control image of a pass, the run at each step |
-| `ControlImage.{hpp,cpp}` | `makeControlImage()`: the control image made from the image given, and `cannyEdges()` behind it. OpenCV only, so the window can call it |
+| `ControlImage.{hpp,cpp}` | `makeControlImage()`: the control image made from the image given (`cannyEdges()`, or a detected pose drawn by `drawPose()`), and `resolveControlSpec()`. Edges are OpenCV only and immediate; a pose runs a detector, so it is not for the UI thread |
 | `OrtFeed.hpp` | The named input list of one ONNX Runtime call; takes the ControlNet's output tensors as UNet inputs |
 | `ProtoWire.hpp` | The protobuf reading and writing shared by the two graph edits |
 | `src/controlnet/ControlNetCatalog.{hpp,cpp}` | `controlnet::scan()`: the ControlNets installed. Headless, in `domain_tests` |
@@ -100,11 +100,28 @@ the image given. `AsGiven`: nothing, it is a control image (for canny, white lin
 black). `CannyEdges{low, high}`: a photo; its edges are detected with `cannyEdges()`
 (`cv::Canny` on the three colour channels, thresholds 100 / 200 by default, lower = more
 lines) after stretching the photo to the size of the run, so the lines are one pixel
-wide at that size. `sd::makeControlImage(image, spec, w, h)` is the one function that
-does it, for the run (`runPipeline`, just before `prepareControl()`, which receives the
-finished control image), for the card's preview and for the headless flags. The hires pass enlarges that edge
-image; it does not detect the edges again at the hires size. An image of another shape
-than the run is stretched, not cropped.
+wide at that size. `PoseOf{detector, hands}`: a photo of people; their pose is detected
+(`sd::detectPose()`, on the CPU) and drawn as a skeleton at the size of the run
+(docs/10_pipeline/detection.md). `sd::makeControlImage(image, spec, w, h, tools)` is
+the one function that does it, for the run, for the card's preview (not for a pose yet)
+and for the headless flags. The hires pass enlarges that control image; it does not
+make it again at the hires size. An image of another shape than the run is stretched,
+not cropped.
+
+Since 2026-12-05 the run makes the control image at its start, before the model is
+loaded (`runPipeline`, after the size of the run is known); `prepareControl()` receives
+it later, when the ControlNet is loaded. So a problem with the image stops the run in
+a second and not after a model load:
+
+- A pose names its detector by id. Without one, `resolveControlSpec()` takes the first
+  pose detector installed, and that id is what the generation data records. A detector
+  that is not there or cannot be used is an error that says why.
+- A photo in which no body joint is seen is an error ("No pose found in the control
+  image"). The control image would be black and the run an uncontrolled one.
+- No person box but joints found (usual on drawn characters): the run goes on, and the
+  log says the whole image was read as one person.
+- While the detector runs the stage is `PreparingControl`, shown as "Detecting pose...".
+  A cancel is honoured between the two models; nothing has been loaded yet.
 
 img2img, inpainting, hires and LoRAs go through the same loop.
 
@@ -121,6 +138,11 @@ img2img, inpainting, hires and LoRAs go through the same loop.
 # A photo instead of an edge image: its edges are detected first
 ./build-cuda/image_generator --headless-generate ... --controlnet <controlnet dir> \
     --control-image photo.png --control-canny [--control-canny-low 100 --control-canny-high 200]
+
+# A photo of people: their pose is detected and drawn first
+./build-cuda/image_generator --headless-generate ... --controlnet <pose controlnet dir> \
+    --control-image photo.png --control-pose [--control-pose-hands] \
+    [--detector dwpose] [--detector-dir detectors]
 
 # The edges alone, to look at them
 ./build-cuda/image_generator --headless-canny --in photo.png --out edges.png \
@@ -264,8 +286,10 @@ name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
   SDXL". The `Type` list holds the ControlNets of the model's family only.
 - On: `Type` (the ControlNet; with several installed a click takes the next one),
   `Choose image...` (a file dialog) and `Use selected` (the image selected in the
-  gallery), a switch between "Detect the edges of the image" (a photo) and "The image
-  is already edges", the `Edge detail` slider (only when detecting), the preview, and
+  gallery), a button that says what the image is and goes to the next choice at each
+  click ("Photo: detect its edges", "Photo: detect the pose", "Already a control
+  image"), the `Edge detail` slider (only for edges), the preview (not for a pose yet:
+  the detector takes about a second and the preview is made on the UI thread), and
   the `Control strength` slider (0 to 2). The file name is in the card's header with a
   `×` that removes the image.
 - `Edge detail` (0 to 100 %, 40 % at start) sets the two thresholds of `cv::Canny`:
@@ -289,8 +313,9 @@ back. The ControlNet is kept by id, one choice per family (`controlWantedId_[2]`
 going to a model of the other family and back keeps each. `config.json` holds the one
 of the family in use when it was written.
 
-`method` is `canny` (the edges of the image are detected) or `none` (the image is
-already a control image). Until 2026-12-05 the block held `detectEdges` (true / false)
+`method` is `canny` (the edges of the image are detected), `pose` (the pose of the
+people in it is detected, with the first pose detector installed, body only) or `none`
+(the image is already a control image). Until 2026-12-05 the block held `detectEdges` (true / false)
 instead: it is still read when `method` is absent. The block is `on` plus a
 `controlnet::CardSettings`, which a preset holds too: one writer and one reader for both
 (`cardToJson()` / `cardFromJson()`).
@@ -325,8 +350,10 @@ Since 2026-12-05 the way a control image is made is written once
 repeated in the run's settings, the PNG's data, `config.json`, the presets and the
 window. Nothing changed in what the app does; it is the ground for pose and depth.
 
-- **The run and the PNG** hold an `ImageSpec`: `AsGiven` or `CannyEdges{low, high}`.
-  The generation data keeps its keys (`preprocess`, `cannyLow`, `cannyHigh`,
+- **The run and the PNG** hold an `ImageSpec`: `AsGiven`, `CannyEdges{low, high}` or
+  `PoseOf{detector, hands}`.
+  The generation data keeps its keys (`preprocess`, `cannyLow`, `cannyHigh`, and for a
+  pose `poseDetector`, `poseHands`;
   docs/10_pipeline/generation_data.md); a `preprocess` this version does not know is
   read as "given as it is".
 - **The card, `config.json` and a preset** hold a `CardSettings`: ControlNet id, image,
@@ -339,7 +366,15 @@ window. Nothing changed in what the app does; it is the ground for pose and dept
 
 A new way to make a control image is: one more alternative in `ImageSpec` (the compiler
 then names every place that has to handle it), one more `ImageMethod`, its case in
-`makeControlImage()`, and its fields in `ControlJson.cpp`.
+`makeControlImage()`, and its fields in `ControlJson.cpp`. The pose was added that way
+on 2026-12-05.
+
+What was checked for the pose (2026-12-05, Linux CUDA): on SD 1.5
+(`control_v11p_sd15_openpose`) and on SDXL, a run with `--control-pose` on a photo
+gives the same pixels as a run given the skeleton of `--headless-detect` as it is;
+`--from-image` gives them again; in the window, Reuse then Generate gives them again
+and the card's choice is kept over a restart. The SD 1.5 goldens are unchanged by the
+control image being made earlier. Not tried on Windows.
 
 ---
 

@@ -51,6 +51,9 @@ struct ControlConfig {
     // (sd::makeControlImage). Nothing by default: it is a control image.
     controlnet::ImageSpec image;
     float       strength = 1.0f;   // how strongly it steers, [0, 2]; 1 = as trained
+    // Where the detectors are, for a control image made by one (a pose).
+    // Empty = the "detectors" folder next to the binary.
+    std::string detectorDir;
 
     bool enabled() const { return !modelDir.empty(); }
 };

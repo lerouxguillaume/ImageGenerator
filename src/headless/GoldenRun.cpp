@@ -309,6 +309,17 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         if (auto v = argValue(argc, argv, "--control-canny-low"))  canny->low  = std::atoi(v);
         if (auto v = argValue(argc, argv, "--control-canny-high")) canny->high = std::atoi(v);
     }
+    // --control-pose: the image is a photo of people, their pose is detected
+    // and drawn first. --control-pose-hands: with the hands. --detector ID:
+    // which pose detector (the first installed without it). --detector-dir:
+    // where the detectors are ("detectors" next to the binary without it).
+    if (hasFlag(argc, argv, "--control-pose") && !std::holds_alternative<controlnet::PoseOf>(p.control.image))
+        p.control.image = controlnet::PoseOf{};
+    if (auto* pose = std::get_if<controlnet::PoseOf>(&p.control.image)) {
+        if (hasFlag(argc, argv, "--control-pose-hands")) pose->hands = true;
+        if (auto v = argValue(argc, argv, "--detector")) pose->detector = v;
+    }
+    if (auto v = argValue(argc, argv, "--detector-dir"))     p.control.detectorDir = v;
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);

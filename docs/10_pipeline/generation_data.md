@@ -46,7 +46,9 @@ The record (`gallery::GenerationRecord`):
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
-  the two thresholds `cannyLow` / `cannyHigh` (all three absent when the image was
+  the two thresholds `cannyLow` / `cannyHigh`, or when its pose was detected
+  `preprocess: "pose"` with `poseDetector` (the detector's id) and `poseHands: true`
+  when the hands were drawn (all absent when the image was
   given as a control image; in the code the three are one `controlnet::ImageSpec`,
   read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`. In the
   `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the

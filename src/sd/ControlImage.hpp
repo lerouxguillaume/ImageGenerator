@@ -1,9 +1,12 @@
 #pragma once
-// Making a control image from a photo, for a ControlNet. OpenCV only, no ONNX
-// Runtime: the window can call it to show the control image before a run.
+// Making a control image from a photo, for a ControlNet. Edges are OpenCV
+// only and immediate; a pose runs a detector (sd/PoseDetector.hpp, about a
+// second on the CPU), so it is not for the UI thread.
 #include "../controlnet/ControlImageSpec.hpp"
 #include "../detect/PoseDrawing.hpp"
 #include <opencv2/opencv.hpp>
+#include <stop_token>
+#include <string>
 
 namespace sd {
 
@@ -14,9 +17,26 @@ inline constexpr int kCannyHigh = controlnet::kCannyHigh;
 // The control image a run of w x h pixels follows, made from the image given
 // (BGR, 8 bits) as `spec` says: the one function behind the run, the card's
 // preview and the headless flags. AsGiven returns the image as it is, at its
-// own size (each pass stretches it to its own). Throws std::runtime_error on an
-// empty image or a size under 1.
-cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h);
+// own size (each pass stretches it to its own). A pose is detected in the image
+// and drawn at w x h (positions are fractions of the image, so a photo of
+// another shape is stretched, as for edges); `spec` has to name its detector
+// (resolveControlSpec).
+// Returns an empty image when `tools.stopToken` asked to stop during a
+// detection. Throws std::runtime_error on an empty image or a size under 1, a
+// detector that cannot be used, or a photo in which no body joint is seen (the
+// control image would be black, and the run an uncontrolled one).
+struct ControlImageTools {
+    std::string     detectorDir;   // the folder of the detectors
+    std::stop_token stopToken;
+};
+cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,
+                         const ControlImageTools& tools = {});
+
+// `spec` with what a run decides filled in: a pose without a detector gets the
+// id of the first pose detector in `detectorDir`. The other specs are returned
+// as they are. Throws std::runtime_error, saying why, when the detector asked
+// for (or any, when none is named) is not there or cannot be used.
+controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, const std::string& detectorDir);
 
 // The edges of `bgr` as a canny ControlNet reads them: white lines on black,
 // w x h pixels (BGR, 8 bits). The photo is stretched to w x h first, so the
