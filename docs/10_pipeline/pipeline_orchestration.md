@@ -51,8 +51,9 @@ Three objects with three lifetimes (`src/sd/SdTypes.hpp`):
 - `GenerationContext`: the loaded model. ONNX Runtime sessions, input / output names,
   dtype flags, the VAE scaling factor. It lives in the model cache across runs
   (docs/20_models/model_cache.md) and holds nothing about a particular run, except the
-  cancel handle `run_opts` (reset by `ModelManager::get()`) and the GPU failure flag
-  (docs/10_pipeline/gpu_fallback.md).
+  cancel handle `run_opts` (reset by `ModelManager::get()`), the GPU failure flag
+  (docs/10_pipeline/gpu_fallback.md) and the encoded text of the last run (`keptText`,
+  "Text encoding: the text of the last run is kept" below).
 - `Conditioning`: what one run conditions the UNet with. The two prompts' embeddings
   and their shape, the SDXL pooled embeddings, the guidance scales. Built once in
   `runPipeline()`, the same for every image and pass.
@@ -150,6 +151,35 @@ in general. Each chunk is encoded without knowing the others, and the more text 
 UNet gets, the less each word weighs.
 
 The PROMPT card shows the count and the chunks (docs/70_ui/ui_architecture.md).
+
+# Text encoding: the text of the last run is kept
+
+Since 2026-12-05. The encoded text depends on the two prompts and on the loaded model
+only (its text encoders with their LoRAs, the number of chunks its UNet takes). The model
+cache holds one `GenerationContext` per model folder and LoRA set and a re-import clears
+it, so the context keeps the encoded text of its last run (`KeptText`,
+`src/sd/TextReuse.hpp`) with the two prompt strings as the whole key.
+
+`planTextStep()` (same file, headless, `domain_tests`) says what a run does:
+
+- **reuse**: the two prompts are those of the last run with this model. Nothing is
+  encoded and no text encoder is needed; the log says `Text: the same prompts as the
+  last run, not encoded again`. The lines about a prompt that is cut are not written
+  again either.
+- **reload**: another text, and the text encoders were released by an earlier run. The
+  ControlNet of that run is released, then the encoders are loaded again with the LoRAs
+  of the model (`reloadTextEncoders()`, about 3 s on SDXL).
+- **release**: on SDXL the text encoders leave the card once the text is there, in every
+  run where they are on the card (CUDA). They are about 3.3 GB used for under 0.1 s, and
+  a 12 GB card is full without that room (docs/00_overview/gpu_memory.md). On the
+  DirectML and CPU builds they are in RAM and only leave for a ControlNet, as before.
+  SD 1.5 never releases its encoder.
+
+The kept values are the encoders' own output, so the image is the same file: the SD 1.5
+and SDXL goldens match exactly, and `cancel-restore` on SDXL, whose second run takes the
+kept text, gives the golden image (2026-12-05).
+
+---
 
 # Text encoding: no padding mask
 

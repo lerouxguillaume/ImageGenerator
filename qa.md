@@ -68,6 +68,31 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    window's step minus the steps of the first pass. Cancelled in the first pass of a
    plain run: N is the window's step.
 
+## SDXL: the text encoders leave the card in every run (2026-12-05)
+
+Built on Linux CUDA; the SD 1.5 and SDXL goldens match, timings in
+docs/00_overview/gpu_memory.md. Not seen in the window, not run on Windows.
+
+1. Windows, an SDXL model, no ControlNet: Generate, then Generate again with the same
+   prompt and another seed, then with another prompt.
+   Expected: first run, the log has `Text encoders released (their room on the card
+   goes to the steps and the decode)`, the meter reads about 8 GB during the steps and
+   `VAE decode done` is under 2 s (it was 7 s). Second run: `Text: the same prompts as
+   the last run, not encoded again`, no `Loading text_encoder`. Third run: `Loading
+   text_encoder again...` then `Text encoders loaded again in` (2 to 4 s), and the
+   image follows the new prompt.
+2. The same model with a LoRA: two runs with two prompts.
+   Expected: the second image has the LoRA's style as much as the first (the encoders
+   are loaded again with the LoRA).
+3. SDXL with the mid ControlNet and hires at 1.1, the same prompt, Generate four times
+   in a row; then QA pass 14's sequence (ControlNet, + LoRA, Edit, inpaint, hires).
+   Expected: to note, the time per step of each hires pass. Before: 0.60, 1.10, 1.43,
+   1.74 s on Linux, 12.1 s at the end of the sequence on Windows. The text encoders
+   are no longer loaded between runs with the same prompt.
+4. SD 1.5: two runs with the same prompt.
+   Expected: the second has the `not encoded again` line and no `released` line; the
+   images are as before.
+
 ## Headless: flag names, a run from an image (2026-12-05)
 
 Built on Linux (`build/`), domain tests pass. Seen on the CPU build without a model:

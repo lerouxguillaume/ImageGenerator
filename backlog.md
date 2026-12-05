@@ -33,12 +33,21 @@ built but not checked yet are in `qa.md`.
   - memory given back after each VAE and text encoder run
     (`memory.enable_memory_arena_shrinkage`): 0.60, 0.59, 0.60, 0.86 on the repeated
     hires run and 1.20 without ControlNet, a gain inside the noise between sessions.
-  Not tried: releasing the text encoders after the text is encoded in every SDXL run
-  (the item below; it frees 3.3 GB where the rest moved megabytes), the same give-back
-  on the UNet and the ControlNet between the two passes, a limit per session, the
-  cuDNN workspace options on all sessions (they may change pixels: goldens). A test
-  has to be repeated over several sessions: one session proves nothing. Logs of the
-  day were in the scratchpad and are not kept.
+  Done on 2026-12-05 (`2f10aee`): the text encoders are released after the text is
+  encoded in every SDXL run, and a run with the same prompts as the last one loads
+  nothing. Measured headless on Linux, the build of before against the new one, three
+  fresh runs each (docs/00_overview/gpu_memory.md): the hires pass without ControlNet
+  goes from 1.82 to 0.50 s per step, the card from 11.9 to 7.9 GB during the steps of a
+  plain run; a run with a ControlNet does not change (it already released them). Still
+  open, and the reason this item stays: the slowdown of runs made one after the other
+  in the same app (QA's sequence, the repeated hires run with a ControlNet) was not
+  measured again: it needs the window, a headless process makes one run. With the same
+  prompts the encoders are no longer loaded again between those runs; whether that
+  was what pushed the card over is not known.
+  Not tried: a give-back on the UNet and the ControlNet between the two passes, a
+  limit per session, the cuDNN workspace options on all sessions (they may change
+  pixels: goldens). A test has to be repeated over several sessions: one session
+  proves nothing.
 
 ## Medium Priority
 
@@ -48,19 +57,12 @@ built but not checked yet are in `qa.md`.
   full during the pass, so memory is the likely cause; two settings on the ControlNet's
   session changed nothing. What was measured and what was not tried:
   docs/10_pipeline/controlnet.md, "Open".
-- The VAE decode of a plain SDXL image takes 8 s on a 12 GB card, against 1.2 s when
-  the text encoders are not on the card (2026-12-04, Linux CUDA, 1024 px: 7.96 s in a
-  plain run, 1.24 s in a run with the mid-size ControlNet, which releases them; 7.7 s
-  again with the full-size ControlNet, which fills the card as much). The card is full
-  (11.9 of 12.3 GB) when the decode starts, so it runs in overflow. Releasing the text
-  encoders after the text is encoded in every SDXL run would cost about 3 s at the
-  next run (they are loaded again) and save about 6.7 s per image; with the same
-  prompt run again, the text would not even need encoding. Not tried on a plain run.
-  docs/00_overview/gpu_memory.md. The same on Windows (QA pass 14, J4): 7.0 s in a
-  plain run, 1.4 s with the mid-size ControlNet. Related (J8): a run with an SDXL
-  ControlNet after another one releases the ControlNet and loads the text encoders
-  again each time (2 to 3.5 s), even when the prompt and the LoRAs have not changed;
-  keeping the encoded text of the last run would avoid both.
+- The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
+  Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
+  the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it
+  was 8 s before the text encoders were released in every run, `2f10aee`). The card is
+  at 11.9 GB when it starts: the UNet keeps what it took for the hires size. Not tried:
+  giving that memory back before the decode. docs/00_overview/gpu_memory.md.
 - `a knight BREAK a castle at night` gives a castle and no knight (QA pass 14, H3):
   three seeds on SD 1.5, one on SDXL. The count and the chunks are right (`6 tokens, 2
   chunks`, "a knight" then "a castle at night"). Looked at on Linux CUDA on 2026-12-05

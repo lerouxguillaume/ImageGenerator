@@ -180,14 +180,19 @@ pooled text) and `time_ids`, fed with the values of the UNet call it goes with. 
 9 corrections and the middle one. `loadControlNet()` expects the inputs by name for the
 family written in `controlnet.json`.
 
-**The text encoders leave the card for the steps.** An SDXL run alone fills a 12 GB
-card (11.9 of 12.3 GB, docs/00_overview/gpu_memory.md); the two text encoders are
-3.3 GB of it and are used for under 0.1 s. So, on SDXL with a ControlNet, `runPipeline`
-encodes the text, then `releaseTextEncoders()` (`SdLoader`), then loads the ControlNet.
-The next run, whatever it is, starts with `reloadTextEncoders()` (the LoRAs of the
-loaded model merged in again), after releasing the ControlNet: the two do not fit
-together. `ctx.textEncodersReleased` says which state the cached model is in. A plain
-SDXL run, and every SD 1.5 run, never release them.
+**The text encoders leave the card for the steps.** An SDXL model with its text
+encoders fills a 12 GB card (11.9 of 12.3 GB, docs/00_overview/gpu_memory.md); the two
+text encoders are 3.3 GB of it and are used for under 0.1 s. So `runPipeline` encodes
+the text, then `releaseTextEncoders()` (`SdLoader`), then loads the ControlNet. Since
+2026-12-05 this is no longer particular to a ControlNet: every SDXL run on CUDA releases
+them, and a run with the same two prompts as the last one takes the text that run
+encoded and loads nothing (docs/10_pipeline/pipeline_orchestration.md, "Text encoding:
+the text of the last run is kept"). A run with another text starts with
+`reloadTextEncoders()` (the LoRAs of the loaded model merged in again), after releasing
+the ControlNet: the two do not fit together. `ctx.textEncodersReleased` says which state
+the cached model is in. An SD 1.5 run never releases its encoder. The "Plain" row of the
+table below is from before that change: a plain run now has the card at 7.9 GB during
+the steps and decodes in 0.4 to 0.6 s.
 
 **Which ControlNets.** Two were run, both from the diffusers team, both canny:
 `controlnet-canny-sdxl-1.0` (2.5 GB in fp16, "full") and `-mid` (545 MB). They were

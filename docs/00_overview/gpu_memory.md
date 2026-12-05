@@ -74,9 +74,30 @@ Headless, covered by `domain_tests`.
   `juggernautXL_ragnarokBy`, 1024 px, read once per half second, 2026-12-04): CUDA and
   the small text encoder 1.4 GB, the UNet's weights 5.1, the two VAE halves 0.3, the
   large text encoder (OpenCLIP-G, fp32) 3.1, the UNet's working memory, taken at its
-  warm-up, 2.0. The figure is then flat until the end of the run. The text encoders are
-  about 3.3 GB that are used for under 0.1 s: a run with an SDXL ControlNet releases
-  them for the steps (docs/10_pipeline/controlnet.md, "SDXL").
+  warm-up, 2.0. That is the peak of the load. The text encoders are about 3.3 GB that
+  are used for under 0.1 s: since 2026-12-05 every SDXL run on CUDA releases them once
+  the text is encoded (docs/10_pipeline/pipeline_orchestration.md, "Text encoding: the
+  text of the last run is kept"), so the card goes back to 7.9 GB for the steps of a
+  plain run. Measured on 2026-12-05 on the same box, the build of before the change
+  against the new one, three fresh runs each, the two alternating, the same image file
+  in each pair:
+
+  | Run (`juggernautXL_ragnarokBy`) | Before | After |
+  |---|---|---|
+  | Plain, 1024 px, 20 steps: per step | 349 to 352 ms | 347 to 354 ms |
+  | Plain: VAE decode | 7.6 to 7.9 s | 0.4 to 0.6 s |
+  | Plain: card during the steps | 11.9 GB | 7.9 GB |
+  | Hires 1.1 latent (1126 px), 25 steps: per step of the hires pass | 1.82 s | 0.49 to 0.51 s |
+  | Hires 1.1 latent: VAE decode | 9.5 s | 5.8 to 5.9 s |
+  | Mid ControlNet + hires 1.1 latent, 3 images in one run: per step of the hires pass | 0.57 s | 0.57 s |
+  | Mid ControlNet + hires 1.1 latent: VAE decode | 9.4 to 9.6 s | 9.4 to 9.5 s |
+
+  A run with a ControlNet already released the encoders, so it does not change. The
+  card is at 10.9 GB during a hires pass without ControlNet and full (11.9 GB) at its
+  decode and during a hires pass with the ControlNet: those decodes still overflow.
+  `kSdxlModelMb` (11500) is still right for the load itself, which peaks before the
+  release. Not measured: runs one after the other in the window (the headless mode
+  makes one run per process), and Windows.
 - When the card overflows on Windows / WSL nothing fails: the memory spills into shared
   memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
   sign to look for.
