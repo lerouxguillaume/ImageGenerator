@@ -74,7 +74,10 @@ of the crops: the gain over a plain resize is not very visible.
 model's scale.
 
 - The session is created for the call and released before it returns: nothing of the
-  upscaler stays in GPU memory between two uses.
+  upscaler stays in GPU memory between two uses. Opening it, the choice of GPU or CPU,
+  the float type and the image-to-tensor conversion are `sd::SmallModel` and
+  `sd::imageToPlanes()` (`src/sd/SmallModel.{hpp,cpp}`), shared with the detectors
+  since 2026-12-05; the three upscalers give the same files as before the move.
 - CUDA build: on the GPU, with the heuristic cuDNN algorithm search (the default
   exhaustive search takes whatever workspace it likes, and the SD model may still hold
   most of the card). Other builds, DirectML included: on the CPU. DirectML has not been

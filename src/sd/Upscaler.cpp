@@ -1,61 +1,19 @@
 #include "Upscaler.hpp"
+#include "SmallModel.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../managers/Logger.hpp"
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <onnxruntime_cxx_api.h>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace sd {
-
-namespace {
-
-// One tile through the model. `chw` is RGB, 0 to 1, [3, h, w]. Returns the
-// output as float, and its height and width.
-std::vector<float> runTile(Ort::Session& session, const Ort::MemoryInfo& mem,
-                           const char* inName, const char* outName, bool fp16In,
-                           std::vector<float>& chw, int h, int w, int& outH, int& outW) {
-    const std::array<int64_t, 4> shape{1, 3, h, w};
-    std::vector<Ort::Float16_t> half;
-    Ort::Value input{nullptr};
-    if (fp16In) {
-        half  = toFp16(chw);
-        input = Ort::Value::CreateTensor<Ort::Float16_t>(mem, half.data(), half.size(),
-                                                         shape.data(), shape.size());
-    } else {
-        input = Ort::Value::CreateTensor<float>(mem, chw.data(), chw.size(),
-                                                shape.data(), shape.size());
-    }
-    auto outputs = session.Run(Ort::RunOptions{nullptr}, &inName, &input, 1, &outName, 1);
-
-    const auto info  = outputs.front().GetTensorTypeAndShapeInfo();
-    const auto oshape = info.GetShape();
-    if (oshape.size() != 4 || oshape[0] != 1 || oshape[1] != 3)
-        throw std::runtime_error("Upscaler: unexpected output shape (expected [1, 3, H, W])");
-    outH = static_cast<int>(oshape[2]);
-    outW = static_cast<int>(oshape[3]);
-    const std::size_t count = info.GetElementCount();
-    std::vector<float> out(count);
-    if (info.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-        const auto* raw = outputs.front().GetTensorData<Ort::Float16_t>();
-        for (std::size_t i = 0; i < count; ++i) out[i] = static_cast<float>(raw[i]);
-    } else {
-        const auto* raw = outputs.front().GetTensorData<float>();
-        std::copy(raw, raw + count, out.begin());
-    }
-    return out;
-}
-
-} // namespace
 
 cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                      UpscaleProgress progress, std::stop_token stopToken, bool onCpu) {
@@ -71,35 +29,9 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                  + std::to_string(bgr.cols) + "x" + std::to_string(bgr.rows));
 
     // ── Session, for this call only ──
-    Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "upscaler");
-    Ort::SessionOptions opts;
-    opts.SetIntraOpNumThreads(static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
-    std::string device = "CPU";
-#if defined(USE_CUDA)
-    if (!onCpu) try {
-        OrtCUDAProviderOptions cuda;
-        // The default exhaustive search tries every convolution algorithm and
-        // takes whatever workspace it likes; the SD model may still hold most of
-        // the card.
-        cuda.cudnn_conv_algo_search = OrtCudnnConvAlgoSearchHeuristic;
-        opts.AppendExecutionProvider_CUDA(cuda);
-        device = "CUDA";
-    } catch (const Ort::Exception& e) {
-        Logger::info(std::string("Upscaler: CUDA EP unavailable, using the CPU: ") + e.what());
-    }
-#else
-    (void)onCpu;
-#endif
-    // DirectML builds: CPU for now (not tried on DML).
-    Ort::Session session(env, modelPath.c_str(), opts);
-    Ort::AllocatorWithDefaultOptions alloc;
-    const auto inNameOwned  = session.GetInputNameAllocated(0, alloc);
-    const auto outNameOwned = session.GetOutputNameAllocated(0, alloc);
-    const bool fp16In = session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType()
-                        == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    const Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-    Logger::info("Upscaler loaded in " + fmtMs(t0) + " on " + device
-                 + (fp16In ? ", fp16 input" : ", fp32 input"));
+    SmallModel model(modelPath, onCpu ? SmallModelDevice::Cpu : SmallModelDevice::GpuIfBuilt, "upscaler");
+    Logger::info("Upscaler loaded in " + fmtMs(t0) + " on " + model.deviceName()
+                 + (model.fp16Input() ? ", fp16 input" : ", fp32 input"));
 
     // ── Tiles ──
     const int W = bgr.cols, H = bgr.rows;
@@ -113,7 +45,8 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
 
     int scale = 0;                 // the model's real scale, known after the first tile
     cv::Mat acc, weight;           // weighted sum (BGR, float) and sum of the weights
-    std::vector<float> chw(static_cast<std::size_t>(3) * tileH * tileW);
+    std::vector<float> chw;
+    const PixelFormat rgbZeroToOne{};
     int done = 0;
 
     for (const int y0 : ys) {
@@ -123,21 +56,14 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                              + std::to_string(total) + " tiles");
                 return {};
             }
-            // BGR 8-bit → RGB float CHW, 0 to 1.
-            const std::size_t plane = static_cast<std::size_t>(tileH) * tileW;
-            for (int y = 0; y < tileH; ++y) {
-                const auto* row = bgr.ptr<cv::Vec3b>(y0 + y) + x0;
-                for (int x = 0; x < tileW; ++x) {
-                    const std::size_t i = static_cast<std::size_t>(y) * tileW + x;
-                    chw[i]             = static_cast<float>(row[x][2]) / 255.0f;
-                    chw[plane + i]     = static_cast<float>(row[x][1]) / 255.0f;
-                    chw[2 * plane + i] = static_cast<float>(row[x][0]) / 255.0f;
-                }
-            }
-
-            int oh = 0, ow = 0;
-            const std::vector<float> out = runTile(session, mem, inNameOwned.get(), outNameOwned.get(),
-                                                   fp16In, chw, tileH, tileW, oh, ow);
+            imageToPlanes(bgr, {x0, y0, tileW, tileH}, rgbZeroToOne, chw);
+            const std::vector<SmallTensor> outputs = model.run(chw, {1, 3, tileH, tileW});
+            const SmallTensor& tile = outputs.front();
+            if (tile.shape.size() != 4 || tile.shape[0] != 1 || tile.shape[1] != 3)
+                throw std::runtime_error("Upscaler: unexpected output shape (expected [1, 3, H, W])");
+            const int oh = static_cast<int>(tile.shape[2]);
+            const int ow = static_cast<int>(tile.shape[3]);
+            const std::vector<float>& out = tile.data;
             if (scale == 0) {
                 if (ow % tileW != 0 || oh % tileH != 0 || ow / tileW != oh / tileH || ow / tileW < 1)
                     throw std::runtime_error("Upscaler: the output is not a whole multiple of the input");
