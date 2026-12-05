@@ -42,14 +42,26 @@ struct PoseOf {
     bool operator==(const PoseOf&) const = default;
 };
 
-using ImageSpec = std::variant<AsGiven, CannyEdges, PoseOf>;
+// A photo: how near each part of it is, estimated and drawn in greys, white
+// for the nearest (sd::detectDepth, sd::drawDepth). `detector` is the id of a
+// depth detector; empty as for PoseOf.
+struct DepthOf {
+    std::string detector;
+    bool operator==(const DepthOf&) const = default;
+};
 
-// The name the generation data stores: "" for AsGiven, "canny", "pose".
+using ImageSpec = std::variant<AsGiven, CannyEdges, PoseOf, DepthOf>;
+
+// The name the generation data stores: "" for AsGiven, "canny", "pose",
+// "depth".
 std::string recordName(const ImageSpec& spec);
 
-// What the Info column says before the file name: "", "edges of " or
-// "pose of ".
+// What the Info column says before the file name: "", "edges of ", "pose of "
+// or "depth of ".
 std::string sourcePhrase(const ImageSpec& spec);
+
+// The id of the detector a spec names; "" when it names none or runs none.
+std::string detectorOf(const ImageSpec& spec);
 
 // The same spec with what a record did not hold replaced by the defaults (the
 // thresholds of an image made before they were recorded).
@@ -61,7 +73,8 @@ ImageSpec withDefaults(const ImageSpec& spec);
 enum class ImageMethod {
     AsGiven,   // "none"
     Canny,     // "canny"
-    Pose,      // "pose": with the first pose detector installed, body only
+    Pose,      // "pose": body only
+    Depth,     // "depth"
 };
 
 const char* methodName(ImageMethod method);
@@ -75,7 +88,7 @@ struct CardSettings {
     ImageMethod method     = ImageMethod::Canny;
     float       edgeDetail = 0.4f;                // 0 to 1; Canny only, kept when another method is chosen
     float       strength   = 1.0f;                // 0 to 2
-    std::string detector;                         // Pose only: the pose detector's id; empty = the first installed
+    std::string detector;                         // Pose, Depth: the detector's id (of that task); empty = the first installed
     bool operator==(const CardSettings&) const = default;
 };
 
@@ -86,10 +99,12 @@ enum class Reads {
     Unknown,   // the name does not say: every method is offered
     Edges,     // white lines on black (canny)
     Pose,      // an OpenPose skeleton
+    Depth,     // a depth map, white for the nearest
 };
 
 // Read from the ControlNet's folder name, whatever the case: "canny" is Edges,
-// "pose" (so "openpose" too) is Pose. controlnet.json does not record it.
+// "pose" (so "openpose" too) is Pose, "depth" is Depth. controlnet.json does
+// not record it.
 Reads readsFromName(const std::string& id);
 
 // The choices the card's method button goes through for a ControlNet of this
@@ -98,10 +113,16 @@ Reads readsFromName(const std::string& id);
 // ControlNet was not trained on.
 std::vector<ImageMethod> methodsFor(Reads reads);
 
+// Which kinds of detector are installed.
+struct DetectorsInstalled {
+    bool pose  = false;
+    bool depth = false;
+};
+
 // The method after a click on the button: the next of methodsFor(reads) after
-// `current` (the first when `current` is not one of them). Pose is skipped when
-// no pose detector is installed.
-ImageMethod nextMethod(Reads reads, ImageMethod current, bool poseDetectorInstalled);
+// `current` (the first when `current` is not one of them). A method whose
+// detector is not installed is skipped.
+ImageMethod nextMethod(Reads reads, ImageMethod current, DetectorsInstalled installed);
 
 // The method after the user chose another ControlNet: a photo method becomes
 // the photo method of the new kind; "already a control image" and an unknown

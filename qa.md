@@ -32,7 +32,8 @@ Checked on Linux (CUDA, SD 1.5 and SDXL; the window under Xephyr on SD 1.5). Not
 Windows. Needs `detectors/dwpose/` with its two `.onnx` files next to the exe, and a
 pose ControlNet imported (`control_v11p_sd15_openpose`, or the SDXL one).
 
-1. Windows: start the app. Expected in the log: `Detectors: 1 in detectors`.
+1. Windows: start the app. Expected in the log: `Detectors: 2 in detectors` (pose and
+   depth; 1 when only this one is installed).
 2. CONTROLNET card on, `Type` on the pose ControlNet, a photo of one person.
    Expected: the button says "Photo: detect the pose"; "Detecting pose..." for about a
    second, during which the window still answers; then the skeleton on black. A click
@@ -47,6 +48,26 @@ pose ControlNet imported (`control_v11p_sd15_openpose`, or the SDXL one).
 6. SDXL with the pose ControlNet, four runs in a row. Expected: about the time per step
    of the canny one; note any run that is three times slower (the card's memory is
    near its limit with the full-size ControlNet).
+
+## Depth ControlNet (2026-12-05)
+
+Checked on Linux (CUDA, SD 1.5 and SDXL; the window under Xephyr on SD 1.5). Not seen on
+Windows. Needs `detectors/depth_anything_v2_small/` with its `.onnx` file next to the
+exe, and a depth ControlNet imported (`control_v11f1p_sd15_depth`, or
+`control_sdxl_depth_mid` for SDXL).
+
+1. Windows: start the app. Expected in the log: `Detectors: 2 in detectors`.
+2. CONTROLNET card on, `Type` on the depth ControlNet, any photo. Expected: the button
+   says "Photo: estimate its depth"; "Estimating depth..." for a moment, then a grey
+   image, white for what is near. A click gives "Already a control image", another
+   the depth again. Edges and pose are not offered.
+3. `Type` to the pose ControlNet and back. Expected: the button follows ("detect the
+   pose", then "estimate its depth") and the preview with it.
+4. Generate with the depth (SD 1.5, then SDXL). Expected: "Estimating depth..." before
+   "Loading model...", the image keeps the shapes of the photo; Info says
+   `depth of <file>`. Reuse on that image, Generate: the same image.
+5. An image made with a pose before this build: Reuse. Expected: the card comes back
+   with the pose and its detector, no note about a detector.
 
 ## Small fixes from the backlog (2026-12-05)
 

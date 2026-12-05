@@ -47,9 +47,10 @@ The record (`gallery::GenerationRecord`):
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
   the two thresholds `cannyLow` / `cannyHigh`, or when its pose was detected
-  `preprocess: "pose"` with `poseDetector` (the detector's id) and `poseHands: true`
-  when the hands were drawn (all absent when the image was
-  given as a control image; in the code the three are one `controlnet::ImageSpec`,
+  `preprocess: "pose"` with `detector` (the detector's id; `poseDetector` in images of
+  the first hours of 2026-12-05, still read) and `poseHands: true` when the hands were
+  drawn, or when its depth was estimated `preprocess: "depth"` with `detector` (all absent when the image was
+  given as a control image; in the code they are one `controlnet::ImageSpec`,
   read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`. In the
   `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the
   card on with it when the ControlNet is installed and the image is found

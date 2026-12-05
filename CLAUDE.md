@@ -94,7 +94,7 @@ Key facts:
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
 → docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`)
 → docs/10_pipeline/controlnet.md (ControlNet: the inputs added to the UNet at load, the ControlNet's session, the run at each step, the headless flags, the CONTROLNET card, SDXL and its memory rule)
-→ docs/10_pipeline/detection.md (detectors: the folder and `detector.json`, the headless `src/detect/` rules, running the two models of a pose detector on the CPU, the skeleton drawing, `--headless-detect`, the harness's `detect` mode)
+→ docs/10_pipeline/detection.md (detectors: the folder and `detector.json`, the headless `src/detect/` rules, running a pose or a depth detector on the CPU, the skeleton drawing, `--headless-detect`, the harness's `detect` mode)
 → docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)
 
 ## Model system — `SdLoader.cpp`, `ModelManager`

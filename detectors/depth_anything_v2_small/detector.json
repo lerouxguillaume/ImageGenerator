@@ -1,0 +1,18 @@
+{
+    "kind": "detector",
+    "task": "depth",
+    "name": "Depth Anything V2 (small)",
+    "description": "How near each part of an image is. Works on photos and on drawn images. The larger versions of this model are not for commercial use and are not offered here.",
+    "depth": {
+        "onnx": "depth_anything_v2_vits.onnx",
+        "format": "depth-map",
+        "side": 518,
+        "multiple": 14,
+        "maxSide": 1036,
+        "channels": "rgb",
+        "mean": [123.675, 116.28, 103.53],
+        "scale": [58.395, 57.12, 57.375]
+    },
+    "source": "https://huggingface.co/onnx-community/depth-anything-v2-small (onnx/model.onnx), the ONNX conversion of https://huggingface.co/depth-anything/Depth-Anything-V2-Small",
+    "license": "Apache-2.0 (Depth Anything V2 Small)"
+}

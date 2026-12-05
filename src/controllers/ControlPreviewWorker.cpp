@@ -55,28 +55,28 @@ ControlPreviewWorker::Result ControlPreviewWorker::make(const Request& request, 
         }
         const int w = request.width, h = request.height;
         cv::Mat shown;
-        if (std::holds_alternative<controlnet::PoseOf>(request.spec)) {
-            // The run's own steps: the detector named, the pose, the drawing.
-            const auto pose = std::get<controlnet::PoseOf>(
-                sd::resolveControlSpec(request.spec, request.detectorDir));
+        // The run's own steps: the detector named, what it finds, the drawing.
+        const controlnet::ImageSpec spec = sd::resolveControlSpec(request.spec, request.detectorDir);
+        if (sd::needsDetector(spec)) {
             std::error_code ec;
             const auto changed = std::filesystem::last_write_time(request.imagePath, ec);
-            const std::string poseKey = request.imagePath + "|"
+            const std::string detectedKey = request.imagePath + "|"
                 + std::to_string(ec ? 0 : changed.time_since_epoch().count()) + "|"
-                + std::to_string(image.cols) + "x" + std::to_string(image.rows) + "|" + pose.detector;
-            if (poseKey != poseKey_) {
-                poseKey_.clear();
-                pose_ = sd::detectControlPose(image, pose, {request.detectorDir, stop});
+                + std::to_string(image.cols) + "x" + std::to_string(image.rows) + "|"
+                + controlnet::recordName(spec) + "|" + controlnet::detectorOf(spec);
+            if (detectedKey != detectedKey_) {
+                detectedKey_.clear();
+                detected_ = sd::detectForControl(image, spec, {request.detectorDir, stop});
                 if (stop.stop_requested()) return result;
-                poseKey_ = poseKey;
+                detectedKey_ = detectedKey;
             }
-            shown = sd::drawControlPose(pose_, pose, w, h);
+            shown = sd::drawControlImage(image, spec, detected_, w, h);
         } else {
-            // An image given as it is keeps its own size in the run (each pass
-            // stretches it): it is shown at the run's.
-            shown = sd::makeControlImage(image, request.spec, w, h);
-            if (shown.cols != w || shown.rows != h) cv::resize(shown, shown, {w, h}, 0, 0, cv::INTER_AREA);
+            shown = sd::drawControlImage(image, spec, {}, w, h);
         }
+        // An image given as it is keeps its own size in the run (each pass
+        // stretches it): it is shown at the run's.
+        if (shown.cols != w || shown.rows != h) cv::resize(shown, shown, {w, h}, 0, 0, cv::INTER_AREA);
         cv::Mat rgba;
         cv::cvtColor(shown, rgba, cv::COLOR_BGR2RGBA);
         result.width  = rgba.cols;

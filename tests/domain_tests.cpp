@@ -31,6 +31,7 @@
 #include "controlnet/ControlImageSpec.hpp"
 #include "controlnet/ControlJson.hpp"
 #include "detect/DetectorCatalog.hpp"
+#include "detect/DepthFit.hpp"
 #include "detect/ImageFit.hpp"
 #include "detect/PoseDrawing.hpp"
 #include "detect/PoseJson.hpp"
@@ -1845,17 +1846,25 @@ static void testImageMetadata(const fs::path& tmp) {
         }
         // Reuse of a pose: its detector is looked for among those installed.
         {
-            const auto with = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"dwpose"}});
+            const auto with = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"dwpose"}, {}});
             const auto poseNotes = [](const gallery::ReusePlan& p) {
                 return std::count_if(p.notes.begin(), p.notes.end(), [](const std::string& n) {
                     return n.rfind("Pose detector", 0) == 0; });
             };
             CHECK(with.controlOn && !with.controlOtherDetector && poseNotes(with) == 0);
-            const auto without = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"other"}});
+            const auto without = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"other"}, {}});
             CHECK(without.controlOn && without.controlOtherDetector);
             CHECK(poseNotes(without) == 1 && without.notes.back() == "Pose detector not installed: dwpose");
+            controlled.control.image = controlnet::DepthOf{"da"};
+            const auto depthGone = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"da"}, {}});
+            CHECK(depthGone.controlOtherDetector && depthGone.notes.back() == "Depth detector not installed: da");
+            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {"da"}}).controlOtherDetector);
+            bool depthRow = false;
+            for (const auto& r : gallery::summarize(controlled, true))
+                if (r.label == "CONTROL") depthRow = r.value == "canny, strength 0.8, depth of photo.png";
+            CHECK(depthRow);
             controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
-            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}}).controlOtherDetector);
+            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {}}).controlOtherDetector);
         }
         // Reuse: on only with the ControlNet installed and the image found.
         controlled.control.image = controlnet::CannyEdges{60, 120};
@@ -1868,14 +1877,14 @@ static void testImageMetadata(const fs::path& tmp) {
         CHECK(!none.controlOn && has(none, "ControlNet not installed: canny")
               && has(none, "ControlNet image not found: photo.png"));
         const gallery::ReusePlan noImage =
-            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false, {}});
+            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false, {}, {}});
         CHECK(!noImage.controlOn && !has(noImage, "ControlNet not installed: canny")
               && has(noImage, "ControlNet image not found: photo.png"));
         const gallery::ReusePlan all =
-            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true, {}});
+            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true, {}, {}});
         CHECK(all.controlOn);
         for (const auto& n : all.notes) CHECK(n.find("ControlNet") == std::string::npos);
-        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true, {}}).controlOn);
+        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true, {}, {}}).controlOn);
     }
     // A file name that is not UTF-8 must not throw.
     {
@@ -3180,38 +3189,69 @@ static void testControlImageSpec(const fs::path& tmp) {
         CHECK(readsFromName("control_v11p_sd15_openpose") == Reads::Pose);
         CHECK(readsFromName("control_sdxl_OpenPose") == Reads::Pose && readsFromName("dw_pose_xl") == Reads::Pose);
         CHECK(readsFromName("control_v11p_sd15_canny") == Reads::Edges && readsFromName("control_sdxl_canny_mid") == Reads::Edges);
-        CHECK(readsFromName("control_v11f1p_sd15_depth") == Reads::Unknown && readsFromName("") == Reads::Unknown);
+        CHECK(readsFromName("control_v11f1p_sd15_depth") == Reads::Depth && readsFromName("control_sdxl_depth_mid") == Reads::Depth);
+        CHECK(readsFromName("control_v11p_sd15_lineart") == Reads::Unknown && readsFromName("") == Reads::Unknown);
 
         // The button's choices for each kind, and the click.
         using M = ImageMethod;
         CHECK((methodsFor(Reads::Edges) == std::vector<M>{M::Canny, M::AsGiven}));
         CHECK((methodsFor(Reads::Pose) == std::vector<M>{M::Pose, M::AsGiven}));
-        CHECK((methodsFor(Reads::Unknown) == std::vector<M>{M::Canny, M::Pose, M::AsGiven}));
-        CHECK(nextMethod(Reads::Edges, M::Canny, true) == M::AsGiven && nextMethod(Reads::Edges, M::AsGiven, true) == M::Canny);
-        CHECK(nextMethod(Reads::Pose, M::Pose, true) == M::AsGiven && nextMethod(Reads::Pose, M::AsGiven, true) == M::Pose);
-        CHECK(nextMethod(Reads::Unknown, M::Canny, true) == M::Pose && nextMethod(Reads::Unknown, M::Pose, true) == M::AsGiven);
-        CHECK(nextMethod(Reads::Pose, M::Canny, true) == M::Pose);        // a method the kind does not offer: its first
-        CHECK(nextMethod(Reads::Edges, M::Pose, true) == M::Canny);
-        // No pose detector: the pose is passed over.
-        CHECK(nextMethod(Reads::Unknown, M::Canny, false) == M::AsGiven);
-        CHECK(nextMethod(Reads::Pose, M::AsGiven, false) == M::AsGiven);
-        CHECK(nextMethod(Reads::Pose, M::Pose, false) == M::AsGiven);
+        CHECK((methodsFor(Reads::Depth) == std::vector<M>{M::Depth, M::AsGiven}));
+        CHECK((methodsFor(Reads::Unknown) == std::vector<M>{M::Canny, M::Pose, M::Depth, M::AsGiven}));
+        const DetectorsInstalled all{true, true}, none{false, false}, poseOnly{true, false};
+        CHECK(nextMethod(Reads::Edges, M::Canny, all) == M::AsGiven && nextMethod(Reads::Edges, M::AsGiven, all) == M::Canny);
+        CHECK(nextMethod(Reads::Pose, M::Pose, all) == M::AsGiven && nextMethod(Reads::Pose, M::AsGiven, all) == M::Pose);
+        CHECK(nextMethod(Reads::Depth, M::Depth, all) == M::AsGiven && nextMethod(Reads::Depth, M::AsGiven, all) == M::Depth);
+        CHECK(nextMethod(Reads::Unknown, M::Canny, all) == M::Pose && nextMethod(Reads::Unknown, M::Pose, all) == M::Depth);
+        CHECK(nextMethod(Reads::Unknown, M::Depth, all) == M::AsGiven && nextMethod(Reads::Unknown, M::AsGiven, all) == M::Canny);
+        CHECK(nextMethod(Reads::Pose, M::Canny, all) == M::Pose);        // a method the kind does not offer: its first
+        CHECK(nextMethod(Reads::Edges, M::Pose, all) == M::Canny);
+        // A method whose detector is not installed is passed over.
+        CHECK(nextMethod(Reads::Unknown, M::Canny, none) == M::AsGiven);
+        CHECK(nextMethod(Reads::Unknown, M::Canny, poseOnly) == M::Pose && nextMethod(Reads::Unknown, M::Pose, poseOnly) == M::AsGiven);
+        CHECK(nextMethod(Reads::Pose, M::AsGiven, none) == M::AsGiven && nextMethod(Reads::Pose, M::Pose, none) == M::AsGiven);
+        CHECK(nextMethod(Reads::Depth, M::AsGiven, poseOnly) == M::AsGiven);
 
         // Another ControlNet chosen: a photo method follows its kind.
         CHECK(methodForNet(Reads::Pose, M::Canny) == M::Pose && methodForNet(Reads::Edges, M::Pose) == M::Canny);
         CHECK(methodForNet(Reads::Pose, M::AsGiven) == M::AsGiven && methodForNet(Reads::Edges, M::AsGiven) == M::AsGiven);
         CHECK(methodForNet(Reads::Unknown, M::Canny) == M::Canny && methodForNet(Reads::Unknown, M::Pose) == M::Pose);
+        CHECK(methodForNet(Reads::Depth, M::Canny) == M::Depth && methodForNet(Reads::Pose, M::Depth) == M::Pose);
+        CHECK(methodForNet(Reads::Depth, M::AsGiven) == M::AsGiven && methodForNet(Reads::Unknown, M::Depth) == M::Depth);
 
         json block = json::object();
         writeRecordFields(block, PoseOf{"dwpose", true});
-        CHECK(block.at("preprocess") == "pose" && block.at("poseDetector") == "dwpose" && block.at("poseHands") == true);
+        CHECK(block.at("preprocess") == "pose" && block.at("detector") == "dwpose" && block.at("poseHands") == true);
+        CHECK(!block.contains("poseDetector"));
         CHECK(!block.contains("cannyLow"));
         CHECK((readRecordFields(block) == ImageSpec{PoseOf{"dwpose", true}}));
         block = json::object();
         writeRecordFields(block, PoseOf{});
         CHECK(block.size() == 1 && (readRecordFields(block) == ImageSpec{PoseOf{}}));
-        CHECK((readRecordFields(json::parse(R"({"preprocess": "pose", "poseDetector": 3, "poseHands": "yes"})"))
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "pose", "detector": 3, "poseHands": "yes"})"))
                == ImageSpec{PoseOf{}}));                        // values of the wrong type are left out
+        // The key of the first hours of 2026-12-05 is still read.
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "pose", "poseDetector": "dwpose"})"))
+               == ImageSpec{PoseOf{"dwpose", false}}));
+
+        // Depth: the same things.
+        CHECK(recordName(DepthOf{}) == "depth" && sourcePhrase(DepthOf{}) == "depth of ");
+        CHECK(detectorOf(DepthOf{"da"}) == "da" && detectorOf(PoseOf{"dw", true}) == "dw" && detectorOf(CannyEdges{}).empty());
+        CHECK((withDefaults(DepthOf{"da"}) == ImageSpec{DepthOf{"da"}}));
+        CardSettings depthCard;
+        applyImageSpec(DepthOf{"da"}, depthCard);
+        CHECK(depthCard.method == ImageMethod::Depth && depthCard.detector == "da");
+        CHECK((imageSpec(depthCard) == ImageSpec{DepthOf{"da"}}));
+        ImageMethod dm = ImageMethod::AsGiven;
+        CHECK(methodFromName("depth", dm) && dm == ImageMethod::Depth);
+        CardSettings depthBack;
+        cardFromJson(cardToJson(depthCard), depthBack, skipped);
+        CHECK(depthBack == depthCard && skipped == 0);
+        block = json::object();
+        writeRecordFields(block, DepthOf{"da"});
+        CHECK(block.size() == 2 && block.at("preprocess") == "depth" && block.at("detector") == "da");
+        CHECK((readRecordFields(block) == ImageSpec{DepthOf{"da"}}));
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "depth"})")) == ImageSpec{DepthOf{}}));
     }
 
     const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f, {}});
@@ -3554,6 +3594,35 @@ static void testDetection(const fs::path& tmp) {
         CHECK(!poseFromJson(broken));
     }
 
+    // ── Depth: the size the model is given, and its output as 0 to 1 ──
+    {
+        CHECK((depthInputSize(512, 512, 518, 14, 1036) == InputSize{518, 518}));
+        CHECK((depthInputSize(1024, 1024, 518, 14, 1036) == InputSize{518, 518}));
+        CHECK((depthInputSize(1024, 768, 518, 14, 1036) == InputSize{686, 518}));     // 690.7 -> 49 x 14
+        CHECK((depthInputSize(768, 1024, 518, 14, 1036) == InputSize{518, 686}));
+        CHECK((depthInputSize(4000, 1000, 518, 14, 1036) == InputSize{1036, 266}));   // long side held at maxSide: 259 -> 19 x 14
+        CHECK((depthInputSize(100, 5000, 518, 14, 1036) == InputSize{14, 1036}));     // 20.7 -> 1 x 14
+        CHECK((depthInputSize(5000, 20, 518, 14, 1036) == InputSize{1036, 14}));      // never under one multiple
+        CHECK((depthInputSize(640, 480, 384, 32, 768) == InputSize{512, 384}));
+        CHECK((depthInputSize(300, 200, 100, 1, 1000) == InputSize{150, 100}));
+        CHECK(throws([] { depthInputSize(0, 10, 518, 14, 1036); }));
+        CHECK(throws([] { depthInputSize(10, 10, 518, 0, 1036); }));
+        CHECK(throws([] { depthInputSize(10, 10, 518, 14, 500); }));
+
+        std::vector<float> values{2.0f, 4.0f, 3.0f, 6.0f};
+        normalizeNearness(values);
+        CHECK(values[0] == 0.0f && near(values[1], 0.5f) && near(values[2], 0.25f) && values[3] == 1.0f);
+        std::vector<float> flat{5.0f, 5.0f, 5.0f};
+        normalizeNearness(flat);
+        CHECK(flat[0] == 0.0f && flat[1] == 0.0f && flat[2] == 0.0f);
+        std::vector<float> broken{1.0f, std::nanf(""), 3.0f, std::numeric_limits<float>::infinity()};
+        normalizeNearness(broken);
+        CHECK(broken[0] == 0.0f && broken[1] == 0.0f && broken[2] == 1.0f && broken[3] == 0.0f);
+        std::vector<float> none;
+        normalizeNearness(none);
+        CHECK(none.empty());
+    }
+
     // ── The detectors installed ──
     {
         const fs::path root = tmp / "detectors";
@@ -3587,15 +3656,17 @@ static void testDetection(const fs::path& tmp) {
         };
 
         const DetectorInfo info = describe(make("b_good", good));
+        const StageInfo& person    = poseModels(info).person;
+        const StageInfo& keypoints = poseModels(info).keypoints;
         CHECK(info.id == "b_good" && info.name == "Test pose" && info.task == Task::Pose);
         CHECK(info.license == "Apache-2.0" && info.description.empty());
-        CHECK(info.person.format == "yolox" && info.person.inputW == 640 && info.person.inputH == 320);
-        CHECK(!info.person.rgb && info.person.scoreMin == 0.5f && info.person.nms == 0.45f && info.person.pad == 114);
-        CHECK(fs::path(info.person.onnxFile) == root / "b_good" / "p.onnx");
-        CHECK(info.keypoints.format == "simcc" && info.keypoints.inputW == 192 && info.keypoints.inputH == 256);
-        CHECK(info.keypoints.rgb && info.keypoints.split == 2.0f && info.keypoints.boxPadding == 1.25f);
-        CHECK((info.keypoints.mean == std::array<float, 3>{1.0f, 2.0f, 3.0f}));
-        CHECK((info.keypoints.scale == std::array<float, 3>{4.0f, 5.0f, 6.0f}));
+        CHECK(person.format == "yolox" && person.inputW == 640 && person.inputH == 320);
+        CHECK(!person.rgb && person.scoreMin == 0.5f && person.nms == 0.45f && person.pad == 114);
+        CHECK(fs::path(person.onnxFile) == root / "b_good" / "p.onnx");
+        CHECK(keypoints.format == "simcc" && keypoints.inputW == 192 && keypoints.inputH == 256);
+        CHECK(keypoints.rgb && keypoints.split == 2.0f && keypoints.boxPadding == 1.25f);
+        CHECK((keypoints.mean == std::array<float, 3>{1.0f, 2.0f, 3.0f}));
+        CHECK((keypoints.scale == std::array<float, 3>{4.0f, 5.0f, 6.0f}));
         CHECK(describe(root / "b_good" / "").id == "b_good");          // a separator at the end
 
         // Each of these says what is wrong, and names the folder.
@@ -3605,8 +3676,8 @@ static void testDetection(const fs::path& tmp) {
               .find("format \"yolov8\" is not one this version reads") != std::string::npos);
         CHECK(reason(make("other_layout", edited("coco-wholebody-133", "coco-17")))
               .find("layout \"coco-17\"") != std::string::npos);
-        CHECK(reason(make("other_task", edited(R"("task": "pose")", R"("task": "depth")")))
-              .find("task \"depth\"") != std::string::npos);
+        CHECK(reason(make("other_task", edited(R"("task": "pose")", R"("task": "faces")")))
+              .find("task \"faces\" is not one this version knows") != std::string::npos);
         CHECK(reason(make("not_detector", edited(R"("kind": "detector")", R"("kind": "controlnet")")))
               .find("\"kind\" is not \"detector\"") != std::string::npos);
         CHECK(reason(make("bad_size", edited("[640, 320]", "[640, 330]"))).find("not a multiple of 32") != std::string::npos);
@@ -3624,16 +3695,51 @@ static void testDetection(const fs::path& tmp) {
         CHECK(reason(make("not_json", "{ not json")).find("not a JSON object") != std::string::npos);
         CHECK(reason(root / "nowhere").find("no detector.json") != std::string::npos);
 
+        // A depth detector: one model, no fixed size.
+        const std::string depthGood = R"({"kind": "detector", "task": "depth", "name": "Test depth",
+            "depth": {"onnx": "k.onnx", "format": "depth-map", "side": 518, "multiple": 14, "maxSide": 1036,
+                      "channels": "rgb", "mean": [1, 2, 3], "scale": [4, 5, 6]}})";
+        const auto depthEdited = [&](const std::string& from, const std::string& to) {
+            std::string s = depthGood;
+            const auto at = s.find(from);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) s.replace(at, from.size(), to);
+            return s;
+        };
+        {
+            const DetectorInfo d = describe(make("c_depth", depthGood));
+            CHECK(d.task == Task::Depth && d.name == "Test depth");
+            const StageInfo& stage = depthModel(d).depth;
+            CHECK(stage.format == "depth-map" && stage.side == 518 && stage.multiple == 14 && stage.maxSide == 1036);
+            CHECK(stage.rgb && (stage.mean == std::array<float, 3>{1.0f, 2.0f, 3.0f}));
+            CHECK(fs::path(stage.onnxFile) == root / "c_depth" / "k.onnx");
+            CHECK(throws([&] { poseModels(d); }) && !throws([&] { poseModels(info); }) && throws([&] { depthModel(info); }));
+            // maxSide left out: twice the side.
+            CHECK(depthModel(describe(make("c_depth_defaults", depthEdited(R"("maxSide": 1036,)", "")))).depth.maxSide == 1036);
+        }
+        CHECK(reason(make("depth_no_side", depthEdited(R"("side": 518, )", ""))).find("depth: \"side\" is missing")
+              != std::string::npos);
+        CHECK(reason(make("depth_bad_side", depthEdited(R"("side": 518)", R"("side": 520)")))
+              .find("\"side\" is not a multiple of \"multiple\"") != std::string::npos);
+        CHECK(reason(make("depth_as_pose", depthEdited(R"("task": "depth")", R"("task": "pose")")))
+              .find("\"person\" is missing") != std::string::npos);
+        CHECK(std::string(taskName(Task::Pose)) == "pose" && std::string(taskName(Task::Depth)) == "depth");
+
         make("a_good", edited("Test pose", "First"));
         fs::create_directories(root / "not_a_detector");               // no detector.json: left out silently
         write(root / "a_file.txt", "x");
         const Catalog catalog = scan(root);
-        CHECK(catalog.detectors.size() == 2 && catalog.rejected.size() == 13);
-        if (catalog.detectors.size() == 2) {
+        CHECK(catalog.detectors.size() == 4 && catalog.rejected.size() == 16);
+        if (catalog.detectors.size() == 4) {
             CHECK(catalog.detectors[0].id == "a_good" && catalog.detectors[1].id == "b_good");
+            CHECK(catalog.detectors[2].id == "c_depth" && catalog.detectors[3].id == "c_depth_defaults");
             CHECK(select(catalog.detectors, Task::Pose, "b_good") == &catalog.detectors[1]);
             CHECK(select(catalog.detectors, Task::Pose, "") == &catalog.detectors[0]);
             CHECK(select(catalog.detectors, Task::Pose, "gone") == &catalog.detectors[0]);
+            // By task: a depth detector is never the answer for a pose, and the other way.
+            CHECK(select(catalog.detectors, Task::Depth, "") == &catalog.detectors[2]);
+            CHECK(select(catalog.detectors, Task::Depth, "b_good") == &catalog.detectors[2]);
+            CHECK(select(catalog.detectors, Task::Pose, "c_depth") == &catalog.detectors[0]);
         }
         if (!catalog.rejected.empty()) CHECK(catalog.rejected[0].id == "bad_channels");
         CHECK(select({}, Task::Pose, "x") == nullptr);
@@ -3651,10 +3757,24 @@ static void testDetection(const fs::path& tmp) {
         CHECK(reason(root / "dwpose") == "no error");
         if (reason(root / "dwpose") == "no error") {
             const DetectorInfo dw = describe(root / "dwpose");
-            CHECK(dw.person.inputW == 640 && dw.person.inputH == 640 && !dw.person.rgb && dw.person.classIndex == 0);
-            CHECK(dw.keypoints.inputW == 288 && dw.keypoints.inputH == 384 && dw.keypoints.rgb);
-            CHECK(near(dw.keypoints.mean[0], 123.675f) && near(dw.keypoints.scale[2], 57.375f));
+            const PoseModels& m = poseModels(dw);
+            CHECK(m.person.inputW == 640 && m.person.inputH == 640 && !m.person.rgb && m.person.classIndex == 0);
+            CHECK(m.keypoints.inputW == 288 && m.keypoints.inputH == 384 && m.keypoints.rgb);
+            CHECK(near(m.keypoints.mean[0], 123.675f) && near(m.keypoints.scale[2], 57.375f));
+            CHECK(throws([&] { depthModel(dw); }));
             CHECK(!dw.license.empty() && !dw.source.empty());
+        }
+        const fs::path shippedDepth = fs::path(DETECTORS_SOURCE_DIR) / "depth_anything_v2_small" / "detector.json";
+        std::ifstream fd(shippedDepth, std::ios::binary);
+        const std::string depthBody((std::istreambuf_iterator<char>(fd)), std::istreambuf_iterator<char>());
+        CHECK(!depthBody.empty());
+        write(root / "depth_anything_v2_small" / "detector.json", depthBody);
+        write(root / "depth_anything_v2_small" / "depth_anything_v2_vits.onnx", "x");
+        CHECK(reason(root / "depth_anything_v2_small") == "no error");
+        if (reason(root / "depth_anything_v2_small") == "no error") {
+            const DetectorInfo da = describe(root / "depth_anything_v2_small");
+            CHECK(da.task == Task::Depth && depthModel(da).depth.side == 518 && depthModel(da).depth.multiple == 14);
+            CHECK(depthModel(da).depth.rgb && near(depthModel(da).depth.mean[0], 123.675f) && !da.license.empty());
         }
     }
 }

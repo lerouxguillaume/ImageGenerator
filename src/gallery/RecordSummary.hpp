@@ -44,8 +44,8 @@ struct ReusePlan {
     // is installed and its image was found). The card is then turned on with
     // the record's ControlNet, image and settings; otherwise it is turned off.
     bool        controlOn = false;
-    // The record's pose detector is not installed: the card takes the first
-    // one installed in its place (an empty id).
+    // The record's pose or depth detector is not installed: the card takes
+    // the first one installed in its place (an empty id).
     bool        controlOtherDetector = false;
     // One sentence per thing that could not be restored; empty when all was.
     std::vector<std::string> notes;
@@ -56,6 +56,7 @@ struct ReuseControl {
     std::vector<std::string> installedIds;   // folder names of the ControlNets installed
     bool                     imageFound = false;   // the record's image file was found
     std::vector<std::string> poseDetectorIds;      // ids of the pose detectors installed
+    std::vector<std::string> depthDetectorIds;     // ids of the depth detectors installed
 };
 
 // `models`: the model list, in display order. `currentModel`: the selected

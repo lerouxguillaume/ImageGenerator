@@ -91,15 +91,19 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         if (!control.imageFound)
             plan.notes.push_back("ControlNet image not found: " + r.control.source);
         plan.controlOn = installed && control.imageFound;
-        // A pose made with a detector that is no longer there: another one
-        // reads the photo, and the pose may differ a little.
-        if (const auto* pose = std::get_if<controlnet::PoseOf>(&r.control.image);
-            pose != nullptr && !pose->detector.empty()
-            && std::find(control.poseDetectorIds.begin(), control.poseDetectorIds.end(), pose->detector)
-                   == control.poseDetectorIds.end()) {
+        // A pose or a depth map made with a detector that is no longer there:
+        // another one reads the photo, and the result may differ a little.
+        const auto missing = [&](const std::string& id, const std::vector<std::string>& installedIds,
+                                 const char* what) {
+            if (id.empty() || std::find(installedIds.begin(), installedIds.end(), id) != installedIds.end())
+                return;
             plan.controlOtherDetector = true;
-            plan.notes.push_back("Pose detector not installed: " + pose->detector);
-        }
+            plan.notes.push_back(std::string(what) + " detector not installed: " + id);
+        };
+        if (const auto* pose = std::get_if<controlnet::PoseOf>(&r.control.image))
+            missing(pose->detector, control.poseDetectorIds, "Pose");
+        if (const auto* depth = std::get_if<controlnet::DepthOf>(&r.control.image))
+            missing(depth->detector, control.depthDetectorIds, "Depth");
     }
 
     return plan;

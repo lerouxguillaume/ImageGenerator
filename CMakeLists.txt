@@ -283,6 +283,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/upscale/UpscalePlan.cpp
         src/detect/DetectorCatalog.cpp
         src/detect/ImageFit.cpp
+        src/detect/DepthFit.cpp
         src/detect/YoloxDecode.cpp
         src/detect/SimccDecode.cpp
         src/detect/PoseLayout.cpp

@@ -6,6 +6,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../sd/ControlImage.hpp"
 #include "../sd/PoseDetector.hpp"
+#include "../sd/DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "../detect/PoseDrawing.hpp"
 #include "../detect/PoseJson.hpp"
@@ -127,33 +128,51 @@ int runCanny(int argc, char** argv) {
     return 0;
 }
 
-// --headless-detect --in FILE --out FILE [--json FILE] [--detector ID]
-// [--detector-dir DIR] [--hands] [--face] [--width W --height H]: the pose of
-// the people in an image, drawn as a pose ControlNet reads it, to look at it
-// without a generation. --json also writes the joints. Without a size: the
-// image's own.
+// --headless-detect --in FILE --out FILE [--task pose|depth] [--detector ID]
+// [--detector-dir DIR] [--width W --height H] [--json FILE] [--hands] [--face]:
+// what a detector finds in an image, drawn as a ControlNet reads it, to look at
+// it without a generation: the pose of the people (the default task), or the
+// depth. --json (pose) also writes the joints. Without a size: the image's own.
 int runDetect(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
         throw std::invalid_argument("--headless-detect needs --in (or --input) and --out (or --output)");
-    const char* dir = argValue(argc, argv, "--detector-dir");
-    const char* id  = argValue(argc, argv, "--detector");
-    const detect::Catalog catalog = detect::scan(dir ? dir : "detectors");
+    const std::string dir = argValue(argc, argv, "--detector-dir") ? argValue(argc, argv, "--detector-dir") : "detectors";
+    const char* id       = argValue(argc, argv, "--detector");
+    const char* taskArg  = argValue(argc, argv, "--task");
+    detect::Task task = detect::Task::Pose;
+    if (taskArg) {
+        if (std::string(taskArg) == detect::taskName(detect::Task::Depth)) task = detect::Task::Depth;
+        else if (std::string(taskArg) != detect::taskName(detect::Task::Pose))
+            throw std::invalid_argument(std::string("--task is pose or depth, not ") + taskArg);
+    }
+    const detect::Catalog catalog = detect::scan(dir);
     for (const detect::Rejected& r : catalog.rejected)
         std::cerr << "detector not usable: " << r.reason << "\n";
-    const detect::DetectorInfo* detector =
-        detect::select(catalog.detectors, detect::Task::Pose, id ? id : "");
-    if (!detector)
-        throw std::invalid_argument(std::string("no pose detector in ") + (dir ? dir : "detectors"));
-    if (id && detector->id != id)
-        throw std::invalid_argument(std::string("no pose detector named ") + id);
+    // A detector named without a task: the task is the detector's.
+    if (id && !taskArg)
+        for (const detect::DetectorInfo& d : catalog.detectors)
+            if (d.id == id) task = d.task;
+    const std::string what = detect::taskName(task);
+    const detect::DetectorInfo* detector = detect::select(catalog.detectors, task, id ? id : "");
+    if (!detector) throw std::invalid_argument("no " + what + " detector in " + dir);
+    if (id && detector->id != id) throw std::invalid_argument("no " + what + " detector named " + id);
 
     const cv::Mat image = cv::imread(in, cv::IMREAD_COLOR);
     if (image.empty()) throw std::invalid_argument(std::string("could not read ") + in);
     int w = image.cols, h = image.rows;
     if (auto v = argValue(argc, argv, "--width"))  w = std::atoi(v);
     if (auto v = argValue(argc, argv, "--height")) h = std::atoi(v);
+
+    if (task == detect::Task::Depth) {
+        const detect::DepthMap depth = sd::detectDepth(image, *detector);
+        if (!cv::imwrite(out, sd::drawDepth(depth, w, h)))
+            throw std::invalid_argument(std::string("could not write ") + out);
+        std::cout << "headless-detect OK: " << out << "  (" << detector->id << ", depth estimated at "
+                  << depth.width << "x" << depth.height << ")\n";
+        return 0;
+    }
 
     const detect::Pose pose = sd::detectPose(image, *detector);
     detect::DrawOptions options;
@@ -318,6 +337,13 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto* pose = std::get_if<controlnet::PoseOf>(&p.control.image)) {
         if (hasFlag(argc, argv, "--control-pose-hands")) pose->hands = true;
         if (auto v = argValue(argc, argv, "--detector")) pose->detector = v;
+    }
+    // --control-depth: the image is a photo, its depth is estimated first.
+    // --detector ID and --detector-dir as for a pose.
+    if (hasFlag(argc, argv, "--control-depth") && !std::holds_alternative<controlnet::DepthOf>(p.control.image))
+        p.control.image = controlnet::DepthOf{};
+    if (auto* depth = std::get_if<controlnet::DepthOf>(&p.control.image)) {
+        if (auto v = argValue(argc, argv, "--detector")) depth->detector = v;
     }
     if (auto v = argValue(argc, argv, "--detector-dir"))     p.control.detectorDir = v;
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;

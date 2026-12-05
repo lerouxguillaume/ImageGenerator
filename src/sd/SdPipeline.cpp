@@ -599,7 +599,9 @@ void runPipeline(const std::string& prompt,
             ? (resourceDir() / "detectors").string() : params.control.detectorDir;
         controlSpec = resolveControlSpec(params.control.image, detectorDir);
         if (std::holds_alternative<controlnet::PoseOf>(controlSpec))
-            hooks.setStage(GenerationStage::PreparingControl);
+            hooks.setStage(GenerationStage::DetectingPose);
+        if (std::holds_alternative<controlnet::DepthOf>(controlSpec))
+            hooks.setStage(GenerationStage::EstimatingDepth);
         if (const auto* canny = std::get_if<controlnet::CannyEdges>(&controlSpec))
             Logger::info("ControlNet: edges of the image (canny " + std::to_string(canny->low)
                          + " / " + std::to_string(canny->high) + ") at "

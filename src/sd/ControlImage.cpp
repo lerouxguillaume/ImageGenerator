@@ -1,5 +1,6 @@
 #include "ControlImage.hpp"
 #include "PoseDetector.hpp"
+#include "DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "../managers/Logger.hpp"
 #include <algorithm>
@@ -11,69 +12,117 @@
 
 namespace sd {
 
+namespace {
+
+// std::visit with one lambda per alternative: a new alternative of ImageSpec
+// that is not handled does not compile.
+template <class... Fs> struct Overloaded : Fs... { using Fs::operator()...; };
+template <class... Fs> Overloaded(Fs...) -> Overloaded<Fs...>;
+
+detect::DetectorInfo detectorOf(const std::string& id, const ControlImageTools& tools) {
+    if (id.empty())
+        throw std::runtime_error("makeControlImage: the spec names no detector (resolveControlSpec)");
+    return detect::describe(std::filesystem::path(tools.detectorDir) / id);
+}
+
+} // namespace
+
+bool needsDetector(const controlnet::ImageSpec& spec) {
+    return std::visit(Overloaded{
+        [](const controlnet::AsGiven&)    { return false; },
+        [](const controlnet::CannyEdges&) { return false; },
+        [](const controlnet::PoseOf&)     { return true; },
+        [](const controlnet::DepthOf&)    { return true; },
+    }, spec);
+}
+
+Detected detectForControl(const cv::Mat& given, const controlnet::ImageSpec& spec,
+                          const ControlImageTools& tools) {
+    if (given.empty()) throw std::runtime_error("makeControlImage: no image");
+    return std::visit(Overloaded{
+        [](const controlnet::AsGiven&)    -> Detected { return std::monostate{}; },
+        [](const controlnet::CannyEdges&) -> Detected { return std::monostate{}; },
+        [&](const controlnet::PoseOf& how) -> Detected {
+            const detect::DetectorInfo detector = detectorOf(how.detector, tools);
+            detect::Pose pose = detectPose(given, detector, tools.stopToken);
+            if (tools.stopToken.stop_requested()) return std::monostate{};
+            std::size_t seen = 0;
+            for (const detect::Person& person : pose.people)
+                for (const detect::Keypoint& joint : person.body) seen += detect::visible(joint) ? 1 : 0;
+            if (seen == 0) throw std::runtime_error(kNoPoseFound);
+            Logger::info("ControlNet: pose of the image (" + detector.id + ", "
+                         + std::to_string(pose.people.size()) + " person(s), " + std::to_string(seen)
+                         + " body joints)");
+            return pose;
+        },
+        [&](const controlnet::DepthOf& how) -> Detected {
+            const detect::DetectorInfo detector = detectorOf(how.detector, tools);
+            detect::DepthMap depth = detectDepth(given, detector, tools.stopToken);
+            if (tools.stopToken.stop_requested() || depth.nearness.empty()) return std::monostate{};
+            Logger::info("ControlNet: depth of the image (" + detector.id + ", "
+                         + std::to_string(depth.width) + "x" + std::to_string(depth.height) + ")");
+            return depth;
+        },
+    }, spec);
+}
+
+cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec,
+                         const Detected& detected, int w, int h) {
+    if (given.empty() || w < 1 || h < 1)
+        throw std::runtime_error("makeControlImage: no image, or no size");
+    return std::visit(Overloaded{
+        [&](const controlnet::AsGiven&)        -> cv::Mat { return given; },
+        [&](const controlnet::CannyEdges& how) -> cv::Mat { return cannyEdges(given, w, h, how.low, how.high); },
+        [&](const controlnet::PoseOf& how) -> cv::Mat {
+            const auto* pose = std::get_if<detect::Pose>(&detected);
+            if (pose == nullptr) throw std::runtime_error("makeControlImage: no pose was detected for this image");
+            detect::DrawOptions options;
+            options.hands = how.hands;
+            return drawPose(detect::layoutPose(*pose, w, h, options), w, h);
+        },
+        [&](const controlnet::DepthOf&) -> cv::Mat {
+            const auto* depth = std::get_if<detect::DepthMap>(&detected);
+            if (depth == nullptr) throw std::runtime_error("makeControlImage: no depth was estimated for this image");
+            return drawDepth(*depth, w, h);
+        },
+    }, spec);
+}
+
 cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,
                          const ControlImageTools& tools) {
     if (given.empty() || w < 1 || h < 1)
         throw std::runtime_error("makeControlImage: no image, or no size");
-    return std::visit([&](const auto& how) -> cv::Mat {
-        using How = std::decay_t<decltype(how)>;
-        if constexpr (std::is_same_v<How, controlnet::AsGiven>) {
-            return given;
-        } else if constexpr (std::is_same_v<How, controlnet::CannyEdges>) {
-            return cannyEdges(given, w, h, how.low, how.high);
-        } else {
-            // A new alternative of ImageSpec has to be handled here.
-            static_assert(std::is_same_v<How, controlnet::PoseOf>);
-            const detect::Pose pose = detectControlPose(given, how, tools);
-            if (tools.stopToken.stop_requested()) return {};
-            return drawControlPose(pose, how, w, h);
-        }
-    }, spec);
-}
-
-detect::Pose detectControlPose(const cv::Mat& given, const controlnet::PoseOf& how,
-                               const ControlImageTools& tools) {
-    if (given.empty()) throw std::runtime_error("detectControlPose: no image");
-    if (how.detector.empty())
-        throw std::runtime_error("detectControlPose: the pose has no detector (resolveControlSpec)");
-    const detect::DetectorInfo detector =
-        detect::describe(std::filesystem::path(tools.detectorDir) / how.detector);
-    detect::Pose pose = detectPose(given, detector, tools.stopToken);
+    const Detected detected = detectForControl(given, spec, tools);
     if (tools.stopToken.stop_requested()) return {};
-    std::size_t seen = 0;
-    for (const detect::Person& person : pose.people)
-        for (const detect::Keypoint& joint : person.body) seen += detect::visible(joint) ? 1 : 0;
-    if (seen == 0) throw std::runtime_error(kNoPoseFound);
-    Logger::info("ControlNet: pose of the image (" + detector.id + ", "
-                 + std::to_string(pose.people.size()) + " person(s), " + std::to_string(seen)
-                 + " body joints)");
-    return pose;
-}
-
-cv::Mat drawControlPose(const detect::Pose& pose, const controlnet::PoseOf& how, int w, int h) {
-    detect::DrawOptions options;
-    options.hands = how.hands;
-    return drawPose(detect::layoutPose(pose, w, h, options), w, h);
+    return drawControlImage(given, spec, detected, w, h);
 }
 
 controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, const std::string& detectorDir) {
-    const auto* pose = std::get_if<controlnet::PoseOf>(&spec);
-    if (pose == nullptr) return spec;
+    // The task and the id asked for, when the spec runs a detector.
+    const auto* pose  = std::get_if<controlnet::PoseOf>(&spec);
+    const auto* depth = std::get_if<controlnet::DepthOf>(&spec);
+    if (pose == nullptr && depth == nullptr) return spec;
+    const detect::Task task  = pose ? detect::Task::Pose : detect::Task::Depth;
+    const std::string& asked = pose ? pose->detector : depth->detector;
+    const std::string  what  = pose ? "pose" : "depth";
+
     const detect::Catalog catalog = detect::scan(detectorDir);
     for (const detect::Rejected& r : catalog.rejected)
         Logger::info("[WARN] Detector not usable: " + r.reason);
-    const detect::DetectorInfo* found = detect::select(catalog.detectors, detect::Task::Pose, pose->detector);
-    if (found == nullptr || (!pose->detector.empty() && found->id != pose->detector)) {
+    const detect::DetectorInfo* found = detect::select(catalog.detectors, task, asked);
+    if (found == nullptr || (!asked.empty() && found->id != asked)) {
         for (const detect::Rejected& r : catalog.rejected)
-            if (pose->detector.empty() || r.id == pose->detector)
-                throw std::runtime_error("Pose detector not usable: " + r.reason);
-        throw std::runtime_error(pose->detector.empty()
-            ? "No pose detector in " + detectorDir
-            : "Pose detector " + pose->detector + " not found in " + detectorDir);
+            if (r.id == asked) throw std::runtime_error("Detector not usable: " + r.reason);
+        throw std::runtime_error(asked.empty()
+            ? "No " + what + " detector in " + detectorDir
+            : "No " + what + " detector named " + asked + " in " + detectorDir);
     }
-    controlnet::PoseOf resolved = *pose;
-    resolved.detector = found->id;
-    return resolved;
+    if (pose) {
+        controlnet::PoseOf resolved = *pose;
+        resolved.detector = found->id;
+        return resolved;
+    }
+    return controlnet::DepthOf{found->id};
 }
 
 cv::Mat drawPose(const detect::PoseDrawing& drawing, int w, int h) {

@@ -1,6 +1,6 @@
 #pragma once
 #include "../controlnet/ControlImageSpec.hpp"
-#include "../detect/DetectTypes.hpp"
+#include "../sd/ControlImage.hpp"
 
 #include <condition_variable>
 #include <cstdint>
@@ -11,8 +11,8 @@
 #include <vector>
 
 // The preview of the CONTROLNET card, made off the UI thread: reading the
-// image, detecting its edges or its pose (a pose takes about a second) and
-// drawing the control image. One thread, one preview at a time; a request made
+// image, detecting its edges, its pose or its depth (a detector takes about a
+// second) and drawing the control image. One thread, one preview at a time; a request made
 // while another is being worked on replaces any that was waiting, so only the
 // newest is made. docs/10_pipeline/controlnet.md, "The preview"
 class ControlPreviewWorker {
@@ -53,10 +53,11 @@ private:
     std::optional<Request>      waiting_;
     std::optional<Result>       finished_;
 
-    // The last pose detected, kept so that another size draws it again without
-    // running the detector. Only the worker thread touches it.
-    std::string  poseKey_;   // image path, its time of change and size, detector
-    detect::Pose pose_;
+    // What a detector last found (a pose, a depth map), kept so that another
+    // size draws it again without running the detector. Only the worker thread
+    // touches it.
+    std::string  detectedKey_;   // image path, its time of change and size, what was looked for, detector
+    sd::Detected detected_;
 
     std::jthread thread_;    // last: it starts in the constructor and uses the members above
 };

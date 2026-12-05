@@ -629,10 +629,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool hiresNote = on && generationParams.hires.enabled;
         const bool detectEdges = controlMethod == controlnet::ImageMethod::Canny;
         const bool detectPose  = controlMethod == controlnet::ImageMethod::Pose;
-        const bool detectorRow = detectPose && poseDetectors.size() > 1;
+        const bool detectDepth = controlMethod == controlnet::ImageMethod::Depth;
+        const auto& detectorChoices = controlDetectorChoices();
+        const bool detectorRow = detectorChoices.size() > 1;
         // Where the preview would be: why there is none, or that it is coming.
         const std::string previewNote = !on ? std::string()
-            : detectPose && poseDetectors.empty() ? std::string("No pose detector installed")
+            : detectPose && poseDetectors.empty()   ? std::string("No pose detector installed")
+            : detectDepth && depthDetectors.empty() ? std::string("No depth detector installed")
             : hasImage && !preview ? controlPreviewNote : std::string();
         const float previewH = 180.f;
         const float cardH = !on ? 32.f + 24.f + 8.f
@@ -641,7 +644,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             + 30.f                                     // image buttons
             + 28.f                                     // detect edges
             + (detectEdges ? 34.f : 0.f)               // edge detail
-            + (detectorRow ? 30.f : 0.f)               // pose detector
+            + (detectorRow ? 30.f : 0.f)               // pose or depth detector
             + (previewNote.empty() ? 0.f : 20.f)
             + (preview ? previewH + 8.f : 0.f)
             + 14.f + 34.f                              // strength
@@ -692,13 +695,14 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                        !controlSelectedAvailable, 11, font);
             cy += 30.f;
 
-            // What the image is: a photo whose edges or pose are detected, or
+            // What the image is: a photo whose edges, pose or depth are found, or
             // an image that is already a control image. A click goes to the next.
             btnControlEdges_ = {cinX, cy, cinW, 22.f};
             drawButton(win, btnControlEdges_,
                        controlMethod == controlnet::ImageMethod::Canny  ? "Photo: detect its edges"
-                       : controlMethod == controlnet::ImageMethod::Pose ? "Photo: detect the pose"
-                                                                        : "Already a control image",
+                       : detectPose  ? "Photo: detect the pose"
+                       : detectDepth ? "Photo: estimate its depth"
+                                     : "Already a control image",
                        colors.surfaceInset, colors.text, false, 11, font);
             cy += 28.f;
 
@@ -712,15 +716,15 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 cy += 20.f;
             }
 
-            // The pose detector, when there is a choice.
+            // The detector, when there is a choice.
             if (detectorRow) {
                 std::size_t at = 0;
-                for (std::size_t i = 0; i < poseDetectors.size(); ++i)
-                    if (poseDetectors[i].id == controlDetector) at = i;
+                for (std::size_t i = 0; i < detectorChoices.size(); ++i)
+                    if (detectorChoices[i].id == controlDetector) at = i;
                 drawText(win, font, "Detector", colors.muted, cinX, cy + 5.f, 10);
                 btnControlDetector_ = {cinX + 62.f, cy, cinW - 62.f, 22.f};
-                const std::string label = poseDetectors[at].name + "   (" + std::to_string(at + 1) + " of "
-                                        + std::to_string(poseDetectors.size()) + ")";
+                const std::string label = detectorChoices[at].name + "   (" + std::to_string(at + 1) + " of "
+                                        + std::to_string(detectorChoices.size()) + ")";
                 drawButton(win, btnControlDetector_, fitText(font, label, btnControlDetector_.width - 12.f, 11),
                            colors.surfaceInset, colors.text, false, 11, font);
                 cy += 30.f;
@@ -1048,17 +1052,21 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (btnControlModel_.contains(pos)) {
         if (controlNets.size() > 1) {
             controlNetIdx = (controlNetIdx + 1) % static_cast<int>(controlNets.size());
-            // A photo is read the way the new ControlNet was trained on.
+            // A photo is read the way the new ControlNet was trained on. The
+            // detector chosen was one of the method left.
+            const controlnet::ImageMethod before = controlMethod;
             controlMethod = controlnet::methodForNet(controlReads(), controlMethod);
+            if (controlMethod != before) controlDetector.clear();
         }
         return true;
     }
     if (btnControlDetector_.contains(pos)) {
-        if (poseDetectors.size() > 1) {
+        const auto& choices = controlDetectorChoices();
+        if (choices.size() > 1) {
             std::size_t at = 0;
-            for (std::size_t i = 0; i < poseDetectors.size(); ++i)
-                if (poseDetectors[i].id == controlDetector) at = i;
-            controlDetector = poseDetectors[(at + 1) % poseDetectors.size()].id;
+            for (std::size_t i = 0; i < choices.size(); ++i)
+                if (choices[i].id == controlDetector) at = i;
+            controlDetector = choices[(at + 1) % choices.size()].id;
         }
         return true;
     }
@@ -1068,7 +1076,9 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
     if (btnControlEdges_.contains(pos)) {
-        controlMethod = controlnet::nextMethod(controlReads(), controlMethod, !poseDetectors.empty());
+        controlMethod = controlnet::nextMethod(controlReads(), controlMethod,
+                                               {!poseDetectors.empty(), !depthDetectors.empty()});
+        controlDetector.clear();   // the one chosen was a detector of the method left
         return true;
     }
 

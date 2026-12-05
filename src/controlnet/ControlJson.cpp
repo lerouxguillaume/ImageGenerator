@@ -40,14 +40,21 @@ void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
         block["cannyHigh"] = canny->high;
     }
     if (const auto* pose = std::get_if<PoseOf>(&spec)) {
-        if (!pose->detector.empty()) block["poseDetector"] = pose->detector;
-        if (pose->hands)             block["poseHands"]    = true;
+        if (!pose->detector.empty()) block["detector"]  = pose->detector;
+        if (pose->hands)             block["poseHands"] = true;
+    }
+    if (const auto* depth = std::get_if<DepthOf>(&spec)) {
+        if (!depth->detector.empty()) block["detector"] = depth->detector;
     }
 }
 
 ImageSpec readRecordFields(const nlohmann::json& block) {
     const auto p = block.find("preprocess");
     if (p == block.end() || !p->is_string()) return AsGiven{};
+    const auto detector = [&] {
+        const auto v = block.find("detector");
+        return v != block.end() && v->is_string() ? v->get<std::string>() : std::string();
+    };
     if (p->get<std::string>() == recordName(CannyEdges{})) {
         CannyEdges canny{0, 0};
         if (const auto v = block.find("cannyLow");  v != block.end() && v->is_number_integer()) canny.low  = v->get<int>();
@@ -56,10 +63,14 @@ ImageSpec readRecordFields(const nlohmann::json& block) {
     }
     if (p->get<std::string>() == recordName(PoseOf{})) {
         PoseOf pose;
-        if (const auto v = block.find("poseDetector"); v != block.end() && v->is_string()) pose.detector = v->get<std::string>();
-        if (const auto v = block.find("poseHands");    v != block.end() && v->is_boolean()) pose.hands   = v->get<bool>();
+        pose.detector = detector();
+        // On 2026-12-05, for some hours, the key was "poseDetector".
+        if (const auto v = block.find("poseDetector"); pose.detector.empty() && v != block.end() && v->is_string())
+            pose.detector = v->get<std::string>();
+        if (const auto v = block.find("poseHands"); v != block.end() && v->is_boolean()) pose.hands = v->get<bool>();
         return pose;
     }
+    if (p->get<std::string>() == recordName(DepthOf{})) return DepthOf{detector()};
     return AsGiven{};
 }
 

@@ -72,4 +72,14 @@ struct Pose {
     bool operator==(const Pose&) const = default;
 };
 
+// How near each part of an image is, as a grid of its own size (the model's,
+// not the image's): 1 = the nearest part of this image, 0 = the farthest. Row by
+// row from the top left. Relative to the image: two maps cannot be compared.
+struct DepthMap {
+    int                width  = 0;
+    int                height = 0;
+    std::vector<float> nearness;   // width x height values, 0 to 1
+    bool operator==(const DepthMap&) const = default;
+};
+
 } // namespace detect

@@ -113,15 +113,17 @@ loaded (`runPipeline`, after the size of the run is known); `prepareControl()` r
 it later, when the ControlNet is loaded. So a problem with the image stops the run in
 a second and not after a model load:
 
-- A pose names its detector by id. Without one, `resolveControlSpec()` takes the first
-  pose detector installed, and that id is what the generation data records. A detector
+- A pose or depth names its detector by id. Without one, `resolveControlSpec()` takes
+  the first detector of that task installed, and that id is what the generation data records. A detector
   that is not there or cannot be used is an error that says why.
 - A photo in which no body joint is seen is an error ("No pose found in the control
   image"). The control image would be black and the run an uncontrolled one.
 - No person box but joints found (usual on drawn characters): the run goes on, and the
   log says the whole image was read as one person.
-- While the detector runs the stage is `PreparingControl`, shown as "Detecting pose...".
-  A cancel is honoured between the two models; nothing has been loaded yet.
+- While the detector runs the stage is `DetectingPose` or `EstimatingDepth`, shown as
+  "Detecting pose..." and "Estimating depth...". A cancel is honoured between the two
+  models of a pose and after the load of a depth model; nothing else has been loaded
+  yet.
 
 img2img, inpainting, hires and LoRAs go through the same loop.
 
@@ -143,6 +145,10 @@ img2img, inpainting, hires and LoRAs go through the same loop.
 ./build-cuda/image_generator --headless-generate ... --controlnet <pose controlnet dir> \
     --control-image photo.png --control-pose [--control-pose-hands] \
     [--detector dwpose] [--detector-dir detectors]
+
+# Any photo: its depth is estimated and drawn in greys first
+./build-cuda/image_generator --headless-generate ... --controlnet <depth controlnet dir> \
+    --control-image photo.png --control-depth [--detector ID] [--detector-dir detectors]
 
 # The edges alone, to look at them
 ./build-cuda/image_generator --headless-canny --in photo.png --out edges.png \
@@ -313,47 +319,54 @@ going to a model of the other family and back keeps each. `config.json` holds th
 of the family in use when it was written.
 
 `method` is `canny` (the edges of the image are detected), `pose` (the pose of the
-people in it is detected, body only) or `none` (the image is already a control image).
-`detector` is the pose detector's id; absent = the first one installed.
+people in it is detected, body only), `depth` (its depth is estimated) or `none` (the
+image is already a control image). `detector` is the id of the pose or depth detector;
+absent = the first one installed. It is cleared when the method changes.
 
 ## What the card offers for a ControlNet
 
 A ControlNet reads one kind of control image (`controlnet::Reads`: `Edges`, `Pose`,
-`Unknown`). It is read from the folder name (`readsFromName()`: "canny", "pose"),
+`Depth`, `Unknown`). It is read from the folder name (`readsFromName()`: "canny",
+"pose", "depth"),
 because `controlnet.json` does not record it. The rules are in
 `src/controlnet/ControlImageSpec`, with checks in `domain_tests`:
 
 - `methodsFor()`: a canny ControlNet offers "Photo: detect its edges" and "Already a
-  control image"; a pose one "Photo: detect the pose" and "Already a control image"; an
-  unknown one all three. Edges for a pose ControlNet would be a control image it was
+  control image"; a pose one "Photo: detect the pose" and "Already a control image"; a
+  depth one "Photo: estimate its depth" and "Already a control image"; an unknown one
+  all four. Edges for a pose ControlNet would be a control image it was
   not trained on.
-- `nextMethod()`: the click on the button. The pose is passed over when no pose
-  detector is installed.
+- `nextMethod()`: the click on the button. A method whose detector is not installed
+  (`DetectorsInstalled`) is passed over.
 - `methodForNet()`: when the user chooses another ControlNet in `Type`, a photo method
   becomes the one of the new kind. Restoring the card, a preset and Reuse put back what
   they hold and do not go through it.
 
-With `method: pose` and no pose detector installed the card says "No pose detector
-installed" and a run fails with the reason. `config.detectorDir` (`detectors` by
+With `method: pose` (or `depth`) and no detector of that task installed the card says
+"No pose detector installed" ("No depth detector installed") and a run fails with the
+reason. `config.detectorDir` (`detectors` by
 default) is scanned with the ControlNets.
 
 ## The preview
 
 `ControlPreviewWorker` (`src/controllers/`) makes every preview on its own thread:
-reading the image, the edges or the pose, the drawing. The controller asks when what
+reading the image, the edges, the pose or the depth, the drawing. The controller asks when what
 the preview depends on changes (image, size of the run, method, thresholds, detector)
 and takes the result at a later frame; a request replaces one that was waiting, so
 only the newest is made. Nothing of it runs on the UI thread.
 
 - A pose: the card says "Detecting pose..." until the skeleton is there (about a
-  second). The worker keeps the last pose detected (per image file, its time of change
-  and detector), so another size draws it again without running the detector.
+  second). The worker keeps what a detector last found, a pose or a depth map (per
+  image file, its time of change, task and detector), so another size draws it again
+  without running the detector.
 - A photo with no pose: "No pose found in this image" where the preview would be. The
   image stays on the card.
-- A pose preview is not asked for while a generation runs (the detector would take the
+- Depth: "Estimating depth..." until the grey image is there (about half a second).
+- A pose or depth preview is not asked for while a generation runs (the detector would take the
   CPU from it); it comes at the first frame after the run.
-- The run does not use the preview's pose: it detects again (the one path of
-  `makeControlImage()`). Until 2026-12-05 the block held `detectEdges` (true / false)
+- The run does not use what the preview found: it detects again (the one path of
+  `makeControlImage()`, whose two halves `detectForControl()` and `drawControlImage()`
+  the worker calls). Until 2026-12-05 the block held `detectEdges` (true / false)
 instead: it is still read when `method` is absent. The block is `on` plus a
 `controlnet::CardSettings`, which a preset holds too: one writer and one reader for both
 (`cardToJson()` / `cardFromJson()`).
@@ -388,10 +401,10 @@ Since 2026-12-05 the way a control image is made is written once
 repeated in the run's settings, the PNG's data, `config.json`, the presets and the
 window. Nothing changed in what the app does; it is the ground for pose and depth.
 
-- **The run and the PNG** hold an `ImageSpec`: `AsGiven`, `CannyEdges{low, high}` or
-  `PoseOf{detector, hands}`.
+- **The run and the PNG** hold an `ImageSpec`: `AsGiven`, `CannyEdges{low, high}`,
+  `PoseOf{detector, hands}` or `DepthOf{detector}`.
   The generation data keeps its keys (`preprocess`, `cannyLow`, `cannyHigh`, and for a
-  pose `poseDetector`, `poseHands`;
+  pose or depth `detector`, for a pose `poseHands`;
   docs/10_pipeline/generation_data.md); a `preprocess` this version does not know is
   read as "given as it is".
 - **The card, `config.json` and a preset** hold a `CardSettings`: ControlNet id, image,
@@ -404,8 +417,8 @@ window. Nothing changed in what the app does; it is the ground for pose and dept
 
 A new way to make a control image is: one more alternative in `ImageSpec` (the compiler
 then names every place that has to handle it), one more `ImageMethod`, its case in
-`makeControlImage()`, and its fields in `ControlJson.cpp`. The pose was added that way
-on 2026-12-05.
+`makeControlImage()`, and its fields in `ControlJson.cpp`. The pose and the depth were
+added that way on 2026-12-05.
 
 What was checked for the pose (2026-12-05, Linux CUDA): on SD 1.5
 (`control_v11p_sd15_openpose`) and on SDXL, a run with `--control-pose` on a photo
@@ -422,6 +435,17 @@ no detector folder gives "No pose detector installed"; Reuse then Generate gives
 pixels of the headless run and the card saves `detector: dwpose`. Not seen: the
 `Detector` row (one detector installed), a preset saved and applied in the window (its
 JSON is the card's, checked in `domain_tests`), a preview asked for during a run.
+
+What was checked for depth (2026-12-05, Linux CUDA): on SD 1.5
+(`control_v11f1p_sd15_depth`) and on SDXL (`control_sdxl_depth_mid`, the mid-size
+ControlNet), a run with `--control-depth` on a photo gives the same pixels as a run
+given the depth image of `--headless-detect --task depth` as it is; on SD 1.5
+`--from-image` gives them again, and in the window Reuse then Generate too. SDXL at
+1024: 0.44 s per step, 28 s for the run, card peak 11.9 GB. The pose run of the same
+day gives the same pixels after the change, and the SD 1.5 goldens match. Under Xephyr:
+`Type` on the depth ControlNet gives "Photo: estimate its depth", "Estimating depth..."
+then the grey image. Not seen: the `Detector` row, "No depth detector installed" in the
+window. Not tried on Windows.
 
 ---
 

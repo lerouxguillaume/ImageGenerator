@@ -782,7 +782,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
             controlImage = sp.controlImagePath;
         control.imageFound = !controlImage.empty();
         for (const auto& d : detectors_.detectors)
-            if (d.task == detect::Task::Pose) control.poseDetectorIds.push_back(d.id);
+            (d.task == detect::Task::Pose ? control.poseDetectorIds : control.depthDetectorIds).push_back(d.id);
     }
     const gallery::ReusePlan plan =
         gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras, control);
@@ -962,18 +962,21 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
     const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
     const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
-    const auto* pose  = std::get_if<controlnet::PoseOf>(&spec);
+    const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
+    const bool  depth = std::holds_alternative<controlnet::DepthOf>(spec);
     const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
-        + (canny ? "|edges " + std::to_string(canny->high) : pose ? "|pose " + pose->detector : "|as given");
+        + (canny ? "|edges " + std::to_string(canny->high)
+           : pose || depth ? "|" + controlnet::recordName(spec) + " " + controlnet::detectorOf(spec)
+                           : "|as given");
     if (key == controlPreviewKey_) return;
-    // A pose needs a detector, and waits for the end of a generation: the
-    // detector would take the CPU from it. The key is left as it was, so the
-    // preview is asked for at the first frame after the run.
-    if (pose && sp.poseDetectors.empty()) { sp.clearControlPreview(); return; }
-    if (pose && sp.generateBusy) return;
+    // A pose or depth needs a detector, and waits for the end of a generation:
+    // the detector would take the CPU from it. The key is left as it was, so
+    // the preview is asked for at the first frame after the run.
+    if ((pose || depth) && sp.controlDetectorChoices().empty()) { sp.clearControlPreview(); return; }
+    if ((pose || depth) && sp.generateBusy) return;
     controlPreviewKey_ = key;
     sp.clearControlPreview();
-    sp.controlPreviewNote = pose ? "Detecting pose..." : "";
+    sp.controlPreviewNote = pose ? "Detecting pose..." : depth ? "Estimating depth..." : "";
     controlPreview_.request({key, sp.controlImagePath, spec, w, h, config.detectorDir});
 }
 
@@ -1507,8 +1510,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // The detectors, on the same occasions.
         detectors_ = detect::scan(config.detectorDir);
         view.settingsPanel.poseDetectors.clear();
+        view.settingsPanel.depthDetectors.clear();
         for (const auto& d : detectors_.detectors)
-            if (d.task == detect::Task::Pose) view.settingsPanel.poseDetectors.push_back({d.id, d.name});
+            (d.task == detect::Task::Pose ? view.settingsPanel.poseDetectors
+                                          : view.settingsPanel.depthDetectors).push_back({d.id, d.name});
         for (const auto& r : detectors_.rejected) Logger::info("[WARN] Detector not usable: " + r.reason);
         Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
         controlPreviewKey_.clear();

@@ -93,8 +93,7 @@ void toFractions(std::array<detect::Keypoint, N>& points, float w, float h) {
 detect::Pose detectPose(const cv::Mat& bgr, const detect::DetectorInfo& detector, std::stop_token stopToken) {
     if (bgr.empty() || bgr.type() != CV_8UC3)
         throw std::runtime_error("Detector: the image is empty or not 8-bit colour");
-    if (detector.task != detect::Task::Pose)
-        throw std::runtime_error("Detector " + detector.id + " does not find poses");
+    const detect::PoseModels& models = detect::poseModels(detector);
     const detect::Pose stopped{{}, false};
     const float w = static_cast<float>(bgr.cols), h = static_cast<float>(bgr.rows);
 
@@ -104,9 +103,9 @@ detect::Pose detectPose(const cv::Mat& bgr, const detect::DetectorInfo& detector
 
     std::vector<detect::PixelBox> boxes;
     {
-        SmallModel people(detector.person.onnxFile, SmallModelDevice::Cpu, "detector-person");
+        SmallModel people(models.person.onnxFile, SmallModelDevice::Cpu, "detector-person");
         if (stopToken.stop_requested()) return stopped;
-        boxes = findPeople(bgr, detector.person, people);
+        boxes = findPeople(bgr, models.person, people);
     }   // released before the next model is loaded
     detect::Pose pose;
     pose.personFound = !boxes.empty();
@@ -117,11 +116,11 @@ detect::Pose detectPose(const cv::Mat& bgr, const detect::DetectorInfo& detector
                      : "Detector: no person found in " + fmtMs(t0) + ", the whole image is read as one");
 
     if (stopToken.stop_requested()) return stopped;
-    SmallModel joints(detector.keypoints.onnxFile, SmallModelDevice::Cpu, "detector-keypoints");
+    SmallModel joints(models.keypoints.onnxFile, SmallModelDevice::Cpu, "detector-keypoints");
     for (const detect::PixelBox& box : boxes) {
         if (stopToken.stop_requested()) return stopped;
         detect::Person person =
-            detect::personFromCocoWholeBody(findJoints(bgr, box, detector.keypoints, joints));
+            detect::personFromCocoWholeBody(findJoints(bgr, box, models.keypoints, joints));
         toFractions(person.body, w, h);
         toFractions(person.leftHand, w, h);
         toFractions(person.rightHand, w, h);

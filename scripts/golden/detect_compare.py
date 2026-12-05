@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Compare two poses written by --headless-detect --json.
+"""Compare what --headless-detect gave with what is expected.
 
     detect_compare.py EXPECTED.json GOT.json [--tol 0.015] [--score-margin 0.1]
+    detect_compare.py --image EXPECTED.png GOT.png [--grey-tol 8] [--max-frac 0.01]
+
+Two images (a depth map) agree when they have the same size and no more than
+--max-frac of their pixels differ by more than --grey-tol grey levels. Needs
+Pillow, nothing else.
+
+Two poses (the first form):
 
 The two agree when they have the same number of people and, person by person:
   - every joint that is clearly seen in the expected pose (score at least the
@@ -37,13 +44,38 @@ def load(path):
         sys.exit(2)
 
 
+def compare_images(args):
+    from PIL import Image, ImageChops
+    try:
+        a = Image.open(args.expected).convert("L")
+        b = Image.open(args.got).convert("L")
+    except OSError as e:
+        print(f"not an image ({e})", file=sys.stderr)
+        sys.exit(2)
+    if a.size != b.size:
+        print(f"sizes differ: {a.size} expected, {b.size} got -> DIFFERENT")
+        sys.exit(1)
+    histogram = ImageChops.difference(a, b).histogram()
+    over = sum(histogram[args.grey_tol + 1:]) / (a.size[0] * a.size[1])
+    worst = max(i for i, n in enumerate(histogram) if n)
+    same = over <= args.max_frac
+    print(f"{over:.4%} of the pixels over {args.grey_tol} grey levels, furthest {worst}"
+          f" -> {'same' if same else 'DIFFERENT'}")
+    sys.exit(0 if same else 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("expected")
     ap.add_argument("got")
     ap.add_argument("--tol", type=float, default=0.015)
     ap.add_argument("--score-margin", type=float, default=0.1)
+    ap.add_argument("--image", action="store_true")
+    ap.add_argument("--grey-tol", type=int, default=8)
+    ap.add_argument("--max-frac", type=float, default=0.01)
     args = ap.parse_args()
+    if args.image:
+        compare_images(args)
     expected, got = load(args.expected), load(args.got)
 
     problems = []

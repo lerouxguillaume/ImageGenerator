@@ -56,11 +56,13 @@ done
 
 [ -x "$BIN" ] || { echo "ERROR: binary not found/executable: $BIN" >&2; exit 2; }
 
-# ── detect: the pose detector on the committed test image ────────────────────
+# ── detect: the detectors on the committed test image ────────────────────────
 # Needs no SD model and no graphics card: it is answered here, before a model is
-# looked for. The joints are compared within a tolerance (detect_compare.py),
-# never by hash: the detector runs on the CPU and its output moves a little
-# between machines. docs/10_pipeline/detection.md, "Checking a detector"
+# looked for. The joints of the pose are compared within a tolerance
+# (detect_compare.py) and the depth image too (the same script: most pixels
+# within 8 grey levels), never by hash: the detectors run on the CPU and their output
+# moves a little between machines. docs/10_pipeline/detection.md, "Checking a
+# detector"
 if [ "$MODE_CMD" = "detect" ]; then
     WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
     status=0
@@ -72,6 +74,15 @@ if [ "$MODE_CMD" = "detect" ]; then
         fi
         echo "$name: $(python3 "$HERE/detect_compare.py" "$HERE/detect/$name.pose.json" "$WORK/$name.json" | tail -1)"
         python3 "$HERE/detect_compare.py" "$HERE/detect/$name.pose.json" "$WORK/$name.json" > /dev/null || status=1
+    done
+    for expected in "$HERE"/detect/expected/*.depth.png; do
+        name="$(basename "$expected" .depth.png)"
+        if ! "$BIN" --headless-detect --task depth --in "$HERE/detect/$name.png" --out "$WORK/$name.depth.png" \
+                > "$WORK/$name.depth.log" 2>&1; then
+            echo "FAIL $name depth: the run failed"; tail -3 "$WORK/$name.depth.log"; status=1; continue
+        fi
+        python3 "$HERE/detect_compare.py" --image "$expected" "$WORK/$name.depth.png" > "$WORK/$name.depth.cmp" 2>&1 || status=1
+        echo "$name depth: $(tail -1 "$WORK/$name.depth.cmp")"
     done
     [ "$status" = 0 ] && echo "DETECT OK" || echo "DETECT FAILED"
     exit "$status"

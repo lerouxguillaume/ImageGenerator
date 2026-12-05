@@ -199,7 +199,15 @@ public:
         std::string name;
     };
     std::vector<DetectorChoice> poseDetectors;
+    std::vector<DetectorChoice> depthDetectors;   // the same for depth
     std::string controlDetector;
+    // The detectors the card's method chooses among; none for a method that
+    // runs no detector.
+    const std::vector<DetectorChoice>& controlDetectorChoices() const {
+        static const std::vector<DetectorChoice> none;
+        return controlMethod == controlnet::ImageMethod::Pose    ? poseDetectors
+               : controlMethod == controlnet::ImageMethod::Depth ? depthDetectors : none;
+    }
     // Set by the controller: what the card says where the preview would be
     // ("Detecting pose...", "No pose found in this image"). Empty = nothing.
     std::string controlPreviewNote;

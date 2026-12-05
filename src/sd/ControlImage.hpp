@@ -20,8 +20,8 @@ inline constexpr int kCannyHigh = controlnet::kCannyHigh;
 // preview and the headless flags. AsGiven returns the image as it is, at its
 // own size (each pass stretches it to its own). A pose is detected in the image
 // and drawn at w x h (positions are fractions of the image, so a photo of
-// another shape is stretched, as for edges); `spec` has to name its detector
-// (resolveControlSpec).
+// another shape is stretched, as for edges). Depth is estimated and drawn in
+// greys at w x h. For both, `spec` has to name its detector (resolveControlSpec).
 // Returns an empty image when `tools.stopToken` asked to stop during a
 // detection. Throws std::runtime_error on an empty image or a size under 1, a
 // detector that cannot be used, or a photo in which no body joint is seen (the
@@ -33,20 +33,28 @@ struct ControlImageTools {
 cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,
                          const ControlImageTools& tools = {});
 
-// The two halves of a pose control image, for a caller that keeps the pose to
-// draw it again at another size (the card's preview). makeControlImage() is the
-// two in a row.
+// The two halves of a control image, for a caller that keeps what was detected
+// to draw it again at another size (the card's preview). makeControlImage() is
+// the two in a row.
+// What a detector found in the image given: nothing to find (a control image,
+// edges), a pose, or a depth map.
+using Detected = std::variant<std::monostate, detect::Pose, detect::DepthMap>;
 // What the error says when no body joint is seen in the photo.
 inline constexpr const char* kNoPoseFound = "No pose found in the control image: no body joint is seen in it";
-// The pose of the people in `given`. An empty pose when `tools.stopToken` asked
-// to stop. Throws std::runtime_error as makeControlImage() does.
-detect::Pose detectControlPose(const cv::Mat& given, const controlnet::PoseOf& how,
-                               const ControlImageTools& tools);
-// That pose drawn at w x h.
-cv::Mat drawControlPose(const detect::Pose& pose, const controlnet::PoseOf& how, int w, int h);
+// True when `spec` runs a detector (a pose, depth): about a second on the CPU.
+bool needsDetector(const controlnet::ImageSpec& spec);
+// The first half: what `spec` asks to find in `given`; std::monostate when it
+// asks for nothing, and when `tools.stopToken` asked to stop. Throws
+// std::runtime_error as makeControlImage() does.
+Detected detectForControl(const cv::Mat& given, const controlnet::ImageSpec& spec,
+                          const ControlImageTools& tools);
+// The second half: the control image at w x h, from the image given and what
+// was detected in it for this spec.
+cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec,
+                         const Detected& detected, int w, int h);
 
 // `spec` with what a run decides filled in: a pose without a detector gets the
-// id of the first pose detector in `detectorDir`. The other specs are returned
+// id of the first pose detector in `detectorDir`, and depth the same. The other specs are returned
 // as they are. Throws std::runtime_error, saying why, when the detector asked
 // for (or any, when none is named) is not there or cannot be used.
 controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, const std::string& detectorDir);

@@ -93,14 +93,15 @@ StageInfo readStage(const json& description, const char* key, const char* expect
     if (!fs::is_regular_file(stage.onnxFile, ec))
         r.fail("the model file " + file + " is not there (scripts/fetch_detectors.sh downloads the default ones)");
 
-    const json& size = r.need("size");
-    if (!size.is_array() || size.size() != 2 || !size[0].is_number_integer() || !size[1].is_number_integer())
-        r.fail("\"size\" is not [width, height]");
-    stage.inputW = size[0].get<int>();
-    stage.inputH = size[1].get<int>();
-    if (stage.inputW < 32 || stage.inputH < 32 || stage.inputW > kMaxInputSide || stage.inputH > kMaxInputSide)
-        r.fail("\"size\" is out of range");
-
+    if (stage.format != kFormatDepthMap) {
+        const json& size = r.need("size");
+        if (!size.is_array() || size.size() != 2 || !size[0].is_number_integer() || !size[1].is_number_integer())
+            r.fail("\"size\" is not [width, height]");
+        stage.inputW = size[0].get<int>();
+        stage.inputH = size[1].get<int>();
+        if (stage.inputW < 32 || stage.inputH < 32 || stage.inputW > kMaxInputSide || stage.inputH > kMaxInputSide)
+            r.fail("\"size\" is out of range");
+    }
     const std::string channels = r.text("channels");
     if (channels != "rgb" && channels != "bgr") r.fail("\"channels\" is neither \"rgb\" nor \"bgr\"");
     stage.rgb   = channels == "rgb";
@@ -113,6 +114,14 @@ StageInfo readStage(const json& description, const char* key, const char* expect
         stage.classIndex = r.wholeOr("class", stage.classIndex, 0, 10000);
         stage.scoreMin   = r.numberOr("scoreMin", stage.scoreMin, 0.0f, 1.0f);
         stage.nms        = r.numberOr("nms", stage.nms, 0.0f, 1.0f);
+    } else if (stage.format == kFormatDepthMap) {
+        // No default: a wrong size gives a depth map that is only worse, with no error.
+        r.need("side");
+        r.need("multiple");
+        stage.side     = r.wholeOr("side", 0, 32, kMaxInputSide);
+        stage.multiple = r.wholeOr("multiple", 1, 1, 64);
+        stage.maxSide  = r.wholeOr("maxSide", stage.side * 2, stage.side, kMaxInputSide);
+        if (stage.side % stage.multiple != 0) r.fail("\"side\" is not a multiple of \"multiple\"");
     } else {
         stage.split      = r.numberOr("split", stage.split, 0.1f, 64.0f);
         stage.boxPadding = r.numberOr("boxPadding", stage.boxPadding, 1.0f, 4.0f);
@@ -143,15 +152,39 @@ DetectorInfo describe(const fs::path& dir) {
     info.id  = folder;
     info.dir = dir.string();
     const std::string task = r.text("task");
-    if (task != "pose") r.fail("task \"" + task + "\" is not one this version knows");
-    info.task        = Task::Pose;
     info.name        = r.textOr("name", info.id);
     info.description = r.textOr("description", "");
     info.source      = r.textOr("source", "");
     info.license     = r.textOr("license", "");
-    info.person      = readStage(description, "person", kFormatYolox, dir, folder);
-    info.keypoints   = readStage(description, "keypoints", kFormatSimcc, dir, folder);
+    if (task == taskName(Task::Pose)) {
+        info.task   = Task::Pose;
+        info.models = PoseModels{readStage(description, "person", kFormatYolox, dir, folder),
+                                 readStage(description, "keypoints", kFormatSimcc, dir, folder)};
+    } else if (task == taskName(Task::Depth)) {
+        info.task   = Task::Depth;
+        info.models = DepthModel{readStage(description, "depth", kFormatDepthMap, dir, folder)};
+    } else {
+        r.fail("task \"" + task + "\" is not one this version knows");
+    }
     return info;
+}
+
+const char* taskName(Task task) {
+    switch (task) {
+        case Task::Pose:  return "pose";
+        case Task::Depth: return "depth";
+    }
+    return "";
+}
+
+const PoseModels& poseModels(const DetectorInfo& detector) {
+    if (const auto* models = std::get_if<PoseModels>(&detector.models)) return *models;
+    throw std::runtime_error("Detector " + detector.id + " does not find poses");
+}
+
+const DepthModel& depthModel(const DetectorInfo& detector) {
+    if (const auto* model = std::get_if<DepthModel>(&detector.models)) return *model;
+    throw std::runtime_error("Detector " + detector.id + " does not estimate depth");
 }
 
 Catalog scan(const fs::path& dir) {
