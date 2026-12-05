@@ -48,6 +48,25 @@ built but not checked yet are in `qa.md`.
   limit per session, the cuDNN workspace options on all sessions (they may change
   pixels: goldens). A test has to be repeated over several sessions: one session
   proves nothing.
+  Measured again in the window on Linux on 2026-12-05 (evening, `3eae7ab`, after the
+  text encoder release), `juggernautXL_ragnarokBy`, 25 steps, the same prompt each time:
+  - the full-size pose ControlNet (`control_sdxl_openpose`), 1024 × 1024, four runs in
+    a row: 1.8 s per step on the first (70 s), then 7.9 s per step on the three others
+    (199 s each). One headless run: 1.7 s per step. This is the worst case seen;
+  - the session stays slow afterwards: the mid canny ControlNet with hires 1.1, run
+    right after, took 5.6 s per step in the first pass and 7.8 s in the second (256 s);
+  - the same mid ControlNet with hires 1.1 in a fresh app, four runs: first pass 0.44 to
+    0.46 s per step, hires pass 2.06, 1.96, 1.96, 1.95 s per step, 42 s per run. So the
+    drift from run to run is gone (the encoders are not loaded again), but the hires
+    pass is at 2 s per step from the first run;
+  - SDXL Detail in the window: 11 s per face against 6 s headless, the decode of each
+    face taking 5.3 s (0.4 s headless);
+  - SD 1.5 is hit too in a long session (several sizes, Edits, one hires run): the card
+    stays at 10 to 12 GB, the hires pass at 768 px took 2.3 s per step (0.22 s fresh)
+    and every 512 × 512 run with a ControlNet 0.95 s per step (29 s per image, 9 s
+    fresh);
+  - the meter read 11.9 GB during the steps of a plain SDXL run at full speed (0.37 s
+    per step, decode 0.4 s), where the headless measurement gave 7.9 GB.
 
 ## Medium Priority
 
@@ -155,6 +174,19 @@ built but not checked yet are in `qa.md`.
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
 
+- CONTROLNET card: the photo button is matched to the ControlNet only when `Type` is
+  clicked (2026-12-05, window on Linux; `SettingsPanel.cpp`, the `methodForNet` call).
+  Card turned on with a depth ControlNet first in the list: the button reads "Photo:
+  detect its edges" and the preview shows edges. After a switch from an SD 1.5 model
+  with a pose ControlNet to an SDXL model: `Type` reads `canny` and the button "Photo:
+  detect the pose", with a skeleton. A Generate at that moment gives the ControlNet an
+  image it was not trained on. Cycling `Type` puts it right.
+- The Lightning LoRA with a painted mask fills the area with flat grey (2026-12-05,
+  headless, `juggernautXL_ragnarokBy` + `sdxl_lightning_4step_lora`, Euler, SGM
+  uniform, 4 steps, CFG 1, strength 0.9, default fill). The same LoRA with an Edit, with
+  hires or alone gives a clean image; the LCM LoRA on SD 1.5 with a mask too. Not
+  looked at: more steps, another strength, "surroundings".
+
 ## Low Priority
 
 From QA pass 15 (2026-12-05, exe `bbf74e8`, `qa-report-15/report.md`). The pass ran
@@ -190,3 +222,26 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
   its edge, but this one is short. The capture has to be looked at.
+- Cancel: `Denoising cancelled: N of M steps of this pass done` is written only when the
+  cancel is seen between two steps (`SdDenoise.cpp`). A cancel that lands during a UNet
+  run, three of four on 2026-12-05, writes only `Generation cancelled mid-step (ORT
+  terminated)`, so the count is not in the log.
+- Info: the SOURCE row of an inpainting run over its surroundings is cut (`strength 0.8,
+  inpainted over its surr…`) in a 1400 px window.
+- Sliders: with the handle at an end of the track, a press on the half of the handle
+  that is past the track does nothing (the press is tested on the track's rectangle,
+  `SettingsPanel.cpp`).
+- A preset saved without a ControlNet leaves the CONTROLNET card on with its image when
+  it is applied; the card also comes back on at the next start. A Generate then failed
+  on "No pose found" from a card that was scrolled out of view. To decide: whether
+  such a preset turns the card off.
+- CONTROLNET card: a control photo that has not the shape of the image is stretched
+  to it (a square photo of people with the Wide size gives wide people).
+- Detailer: on an image of three knights one helmet was taken for a face (score 0.51)
+  and redrawn.
+- Live preview on SDXL: the colours are greyer than the final image (the composition
+  is right).
+- The gallery is not read again when coming back from the menu: a file added to the
+  output folder shows after the next generation.
+- Linux: an empty box (missing glyph) starts the compiled-prompt line under the
+  Positive field.
