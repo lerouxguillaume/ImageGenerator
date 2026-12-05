@@ -70,27 +70,25 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
 
 ## Inpainting: the painted area can start from its surroundings (2026-12-05)
 
-Built on Linux (`build/` and `build-cuda/`), domain tests pass. No image made with it,
-on Linux or Windows; the default has not been run again either.
+Built on Linux (`build/` and `build-cuda/`), domain tests pass. Seen on one SD 1.5
+image on Linux CUDA (docs/10_pipeline/inpainting.md, "Headless"): the default gives the
+same file as before, and at 0.75 the fill keeps the old window and door from coming
+back. Not seen: the window, SDXL, Windows, other images.
 
-1. Headless, an image with a clear object: `--init src.png --mask mask.png --strength
-   0.75` with the mask over the object, as before the change if an old output is at
-   hand.
-   Expected: the same file as the build of before (the default is the source as it
-   is; only the order of the preparation changed).
-2. The same with `--mask-fill surroundings`, at strength 0.75 and 0.95, and a prompt
-   that does not name the object.
+1. Headless, an image with a clear object and a prompt that does not name it: `--init
+   src.png --mask mask.png --strength 0.75`, then the same with `--mask-fill
+   surroundings`, at strength 0.75 and 0.95. Several images: one is all that was seen.
    Expected: the log has `Inpainting: the painted area starts from the colours around
    it`; the object does not come back, where it does (its shape, its colour) with the
    default; the new content sits in the light and colours of the place. To note: seams
    at the edge of the area, a flat or blurred look inside it.
-3. Window: Edit an image, Paint mask.
+2. Window: Edit an image, Paint mask.
    Expected: under the mask buttons, "The painted area starts from" with **The image**
    (lit) and **Its surroundings**; a click moves the light; the card grows by that
    row and nothing overlaps, with the brush on and off, with and without the hires
    note. Inpaint with **Its surroundings**: Info shows `inpainted over its
    surroundings`. Clear mask with the brush off: the row goes away.
-4. `--mask-fill noise`.
+3. `--mask-fill noise`.
    Expected: stops with `--mask-fill: original or surroundings, not noise`.
 
 ## SDXL: the text encoders leave the card in every run (2026-12-05)

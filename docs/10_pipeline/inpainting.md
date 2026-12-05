@@ -106,7 +106,20 @@ mask are not restored. The mask is not saved.
 
 Seen on the Linux CUDA build with `perfectdeliberate_v5SD15`, 512 px, 20 steps
 (2026-12-04): a stone monument replaced by a barrel (21 % of the image, strength 0.9), a
-helmet replaced by a bare head (1 %, strength 0.75). Not run: SDXL, Windows. The fill
-from the surroundings (2026-12-05) is covered by the domain tests and builds; no image
-has been made with it, and the default has not been run again since the mask is
-prepared before the source is encoded (the order changed, not the values).
+helmet replaced by a bare head (1 %, strength 0.75). Not run: SDXL, Windows.
+
+The fill from the surroundings, seen on one image (2026-12-05, same build and model): a
+red barn, the mask over its window and its double door (10 % of the image), the prompt
+`red wooden barn wall, planks, photo`.
+
+- The default gives the same file as the build of before the fill (the mask is now
+  prepared before the source is encoded: the order changed, not the values).
+- Strength 0.75: with the default the window and the door come back at their places,
+  redrawn; with the fill they do not: the model draws other openings elsewhere in the
+  area (two small windows, an open door). So the fill does remove what was there, and
+  the prompt alone did not keep the model from drawing a barn's doors.
+- Strength 0.95: the two images are nearly the same. That close to full strength the
+  source counts for little, with or without the fill.
+- No seam at the edge of the area on any of the four.
+
+One image, one model: not enough to say when the fill should be the default.
