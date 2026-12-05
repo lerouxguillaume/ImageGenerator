@@ -25,7 +25,8 @@ void GenerationService::run(const GenerationJob& job,
             progress.step,
             progress.currentImage,
             std::move(stopToken),
-            progress.stage);
+            progress.stage,
+            progress.preview);
 
         GenerationResult result;
         for (int i = 1; i <= effectiveParams.numImages; ++i)
@@ -41,6 +42,8 @@ void GenerationService::run(const GenerationJob& job,
         Logger::error("Generation failed: unknown error");
         if (callbacks.onError) callbacks.onError("Unknown error during generation. See log for details.");
     }
+    // Done, failed or cancelled: the last frame is not the next run's.
+    if (progress.preview) progress.preview->clear();
 }
 
 void GenerationService::runUpscale(const UpscaleJob& job,

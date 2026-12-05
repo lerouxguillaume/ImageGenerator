@@ -115,11 +115,13 @@ area" is still open).
 Left, if wanted: outpainting now has the sizes it needs; a warning from the memory
 detected on the large sizes.
 
-## Live preview and samplers (next, designed 2026-12-05, not built)
+## Live preview and samplers (designed 2026-12-05)
 
-- Live preview: at each step the clean-image estimate of the loop, projected to RGB by
-  a fixed matrix per family (no model), handed to `ResultPanel` and drawn behind the
-  progress overlay.
+- Live preview: built on 2026-12-05 (docs/10_pipeline/live_preview.md). At each step
+  the clean-image estimate of the loop, projected to RGB by a fixed matrix per family
+  (no model), handed to `ResultPanel` and drawn above the progress box. The check is
+  in `qa.md`. Left, if wanted: a tiny VAE (TAESD) for a sharper picture, and the frames
+  kept as a process animation ("Animated output").
 - Samplers: the noise levels and the step formula as two choices. First batch: DPM++ 2M
   (today's), Euler, Euler a; schedules Karras (today's) and Normal. LCM and Lightning
   come with "Few-step LoRAs" below.
@@ -248,13 +250,6 @@ Left, in order, each built and checked before the next:
 Later, if wanted: a choice of upscaler in the window (the description and tags are there
 for it), and a recommendation from the image's SD model. The tile-and-blend code is close
 to what the tiled VAE below needs.
-
-## Live preview while denoising
-
-Show the image forming during the steps. Cheapest route: a fixed linear projection of
-the latents to RGB (4 channels to 3, per model family), no extra model; a tiny VAE
-(TAESD) gives a better picture but is one more model to ship. The frames are also the
-"process animation" mentioned under animated output.
 
 ## Few-step LoRAs
 

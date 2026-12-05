@@ -579,6 +579,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     progress.step         = &rp.generationStep;
     progress.currentImage = &rp.generationImageNum;
     progress.stage        = &rp.generationStage;
+    progress.preview      = &rp.generationPreview;
     GenerationJob job;
     job.prompt = prompt;
     job.negativePrompt = negPrompt;

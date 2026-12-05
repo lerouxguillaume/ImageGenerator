@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, output-path / gallery rules, generation data in the PNG, the detectors' catalog / decoders / skeleton layout, the image size rules — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, output-path / gallery rules, generation data in the PNG, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -74,7 +74,7 @@ Key facts:
 - `GenerationJob` carries prompt, negative prompt, output path, params, model dir, and the `loraCompatible` capability flag (VAE-encoder availability is derived inside the pipeline from `model.json`, not passed on the job)
 - `GenerationService::run()` handles single/multi-image generation; it returns `void`
 - `GenerationService` uses `job.loraCompatible` to clear any LoRA entries defensively — it does not silently fall back
-- `GenerationProgress` holds three nullable atomic pointers: `step` (denoising step counter), `currentImage` (1-based image index), and `stage` (`atomic<GenerationStage>*`) — all owned by `ResultPanel`
+- `GenerationProgress` holds three nullable atomic pointers: `step` (denoising step counter), `currentImage` (1-based image index), and `stage` (`atomic<GenerationStage>*`), plus `preview` (`preview::Slot*`, the image forming at each step) — all owned by `ResultPanel`
 - `GenerationCallbacks` carry typed `onResult` / `onError` functors; the service catches all exceptions internally and routes them through `onError` — exceptions never reach the caller thread
 - `ImageGeneratorController::startGenerationTask` is a minimal thread spawner — it owns the `jthread` lifecycle and sets `generationDone`; it has no exception handling or business logic
 - `cachedModelType_` is updated in `update()` on model change; `launchGeneration` and `launchEnhancement` use it — `inferModelType()` is only called from `update()`
@@ -92,6 +92,7 @@ Key facts:
 → docs/10_pipeline/cancellation.md  
 → docs/10_pipeline/gpu_fallback.md  
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
+→ docs/10_pipeline/live_preview.md (live preview: the image forming at each step, made from the latent without the VAE; the slot between the generation thread and `ResultPanel`)
 → docs/10_pipeline/image_size.md (image size: what a model can run, the rule and the limits, the named sizes, the size of an Edit, the SIZE card, what was measured on 12 GB)
 → docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`)
 → docs/10_pipeline/controlnet.md (ControlNet: the inputs added to the UNet at load, the ControlNet's session, the run at each step, the headless flags, the CONTROLNET card, SDXL and its memory rule)

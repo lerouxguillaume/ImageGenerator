@@ -293,6 +293,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/inpaint/MaskCanvas.cpp
         src/gpu/GpuMemory.cpp
         src/size/ImageSize.cpp
+        src/preview/LatentPreview.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE

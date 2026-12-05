@@ -81,6 +81,9 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         for (int j = 0; j < latent_size; ++j)
             denoised[j] = x[j] - sigma * eps[j];
 
+        // Live preview: what the image would be if the run stopped here.
+        hooks.showEstimate(denoised, pass.latentW, pass.latentH, ctx.model_type);
+
         const float ratio       = sigma_next / sigma;
         const float coeff       = 1.0f - ratio;
         const bool  is_last     = (sigma_next == 0.0f);

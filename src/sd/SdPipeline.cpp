@@ -566,9 +566,10 @@ void runPipeline(const std::string& prompt,
                  std::atomic<int>*             progressStep,
                  std::atomic<int>*             currentImage,
                  std::stop_token               stopToken,
-                 std::atomic<GenerationStage>* stage) {
+                 std::atomic<GenerationStage>* stage,
+                 preview::Slot*                preview) {
     std::lock_guard pipelineLock(pipelineMutex());
-    const RunHooks hooks{progressStep, currentImage, stage, stopToken};
+    const RunHooks hooks{progressStep, currentImage, stage, stopToken, preview};
     auto tTotal = Clock::now();
 
     Logger::info("=== runPipeline ===");

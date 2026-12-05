@@ -255,6 +255,31 @@ Windows, a model exported at a fixed size.
    Expected: the log has `Size 600x500 asked: run at 576x512 ...` and the file is
    576 × 512.
 
+## Live preview (2026-12-05)
+
+Built on Linux (`build/` and `build-cuda/`), domain tests pass, the SD 1.5 goldens
+match. Seen in the window on Linux on SD 1.5 and SDXL, one plain run each
+(docs/10_pipeline/live_preview.md). Not seen: what is below, and Windows.
+
+1. Generate (SD 1.5, then SDXL).
+   Expected: nothing but the progress box in the middle while the model loads; from
+   the first step a blurred picture above the box, which is then at the bottom of the
+   panel; the picture sharpens step by step and has the composition and about the
+   colours of the final image. The time per step is that of before.
+2. Hires on.
+   Expected: the preview goes on during the second pass, larger in cells (sharper);
+   the last frame of the first pass stays while the image is enlarged.
+3. Images at 3.
+   Expected: each image starts without the last frame of the one before.
+4. Cancel during the steps, then Generate again.
+   Expected: the old frame is not shown at the start of the new run.
+5. Edit an image at strength 0.5; then with a mask painted.
+   Expected: the preview starts close to the source and moves away from it; with a
+   mask the whole image is shown, the part outside the mask looking like the source.
+6. A portrait and a wide size, and a narrow window.
+   Expected: the preview keeps the shape of the image and is not cut; the progress box
+   does not cover it.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

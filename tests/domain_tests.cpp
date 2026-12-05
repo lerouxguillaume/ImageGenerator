@@ -52,6 +52,7 @@
 #include "prompt/PromptMerge.hpp"
 #include "sd/SdNoise.hpp"
 #include "size/ImageSize.hpp"
+#include "preview/LatentPreview.hpp"
 #include "prompt/PromptParser.hpp"
 #include "prompt/PromptTokenCount.hpp"
 #include "prompt/WeightedPrompt.hpp"
@@ -691,6 +692,56 @@ static void testImageSize() {
     CHECK(large > 1.22f && large < 1.23f);
     CHECK(hiresScaleAllowed({1024, 1024}, 2.0f, sd) == 2.0f);
     CHECK(hiresScaleAllowed({1536, 1536}, 0.5f, xl) == 1.0f);
+}
+
+// Live preview: the latent of a step as a small picture, and the slot the
+// window picks it up from (docs/10_pipeline/live_preview.md).
+static void testLatentPreview() {
+    using namespace preview;
+    // One pixel per cell, opaque; a latent of zeros is mid grey on SD 1.5.
+    const int w = 3, h = 2;
+    std::vector<float> latent(static_cast<size_t>(4 * w * h), 0.f);
+    Frame f = toFrame(latent, w, h, ModelType::SD15);
+    CHECK(f.w == w && f.h == h && f.rgba.size() == static_cast<size_t>(w * h * 4));
+    CHECK(f.rgba[0] == 128 && f.rgba[1] == 128 && f.rgba[2] == 128 && f.rgba[3] == 255);
+
+    // The first channel carries the lightness in both families: more of it in
+    // one cell makes that pixel lighter, and no other pixel changes.
+    for (ModelType type : {ModelType::SD15, ModelType::SDXL}) {
+        const Frame flat = toFrame(latent, w, h, type);
+        std::vector<float> lit = latent;
+        lit[4] = 2.f;                                  // channel 0, cell (1, 1)
+        const Frame one = toFrame(lit, w, h, type);
+        for (int i = 0; i < w * h; ++i)
+            for (int c = 0; c < 3; ++c) {
+                const size_t k = static_cast<size_t>(i * 4 + c);
+                if (i == 4) CHECK(one.rgba[k] > flat.rgba[k]);
+                else        CHECK(one.rgba[k] == flat.rgba[k]);
+            }
+    }
+    // Values out of range are kept in range; one that is not a number is black.
+    std::vector<float> wild = latent;
+    wild[0] = 1000.f;
+    wild[1] = -1000.f;
+    wild[2] = std::nanf("");
+    f = toFrame(wild, w, h, ModelType::SD15);
+    CHECK(f.rgba[0] == 255 && f.rgba[4] == 0 && f.rgba[8] == 0 && f.rgba[11] == 255);
+    // A latent that is not 4 planes of w x h gives no frame.
+    CHECK(toFrame(latent, w + 1, h, ModelType::SD15).empty());
+    CHECK(toFrame({}, 0, 0, ModelType::SDXL).empty());
+
+    // The slot: a frame is given once; a newer one replaces one not picked up;
+    // clear() is itself something to pick up (there is nothing to show now).
+    Slot slot;
+    unsigned seen = 0;
+    Frame got;
+    CHECK(!slot.take(got, seen));
+    slot.put(toFrame(latent, w, h, ModelType::SD15));
+    slot.put(toFrame(wild, w, h, ModelType::SD15));
+    CHECK(slot.take(got, seen) && got.rgba[0] == 255);
+    CHECK(!slot.take(got, seen));
+    slot.clear();
+    CHECK(slot.take(got, seen) && got.empty());
 }
 
 static void testRunStepCount() {
@@ -4610,6 +4661,7 @@ int main(int argc, char** argv) {
         testMaskCanvas();
         testRunStepCount();
         testImageSize();
+        testLatentPreview();
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();

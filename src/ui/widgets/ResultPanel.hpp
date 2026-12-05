@@ -8,6 +8,7 @@
 #include "../../enum/enums.hpp"
 #include "../../gallery/RecordSummary.hpp"
 #include "../../inpaint/MaskCanvas.hpp"
+#include "../../preview/LatentPreview.hpp"
 
 // Right panel: displays the generated image, Generate/Cancel buttons,
 // progress bar during generation, and error banner on failure.
@@ -47,6 +48,9 @@ public:
     std::atomic<bool>            generationFailed{false};
     std::atomic<int>             generationId{0};
     std::atomic<GenerationStage> generationStage{GenerationStage::Idle};
+    // The image forming during the steps (docs/10_pipeline/live_preview.md):
+    // written by the generation thread, drawn behind the progress box.
+    preview::Slot                generationPreview;
     std::string       generationErrorMsg;
     std::string       lastImagePath;
     std::string       displayedImagePath;
@@ -120,6 +124,9 @@ private:
     sf::FloatRect imageRect_;
     sf::FloatRect imagePaintRect_;
     sf::Texture   maskTexture_;
+    sf::Texture   previewTexture_;          // the last frame of generationPreview
+    bool          previewShown_ = false;
+    unsigned      previewSeen_  = 0;
     unsigned      maskTextureRevision_ = 0;
     bool          maskTextureValid_    = false;
     bool          painting_ = false;

@@ -166,6 +166,7 @@ Shows the full compiled positive including any quality boosters injected from `M
 
 State: `resultTexture`, `generating`, progress atomics (`generationStep`, `generationStage`, `generationImageNum`, `generationTotalImages`, `cancelToken`, …)  
 The generating overlay reads `generationStage` (a `atomic<GenerationStage>`) to show a typed label — e.g. "Loading model...", "Encoding prompt...", "Encoding image..." (img2img), "Step N / M" during denoising, "Decoding image...". The step counter drives the progress bar fill only during `Denoising`; all other stages leave the bar at its current fill. The bar's total is the steps the run does (`GenerationParams::totalDenoiseSteps()`): an Edit or an inpainting run does only the steps its strength leaves (`baseSteps()`), hires adds its own.  
+Live preview (docs/10_pipeline/live_preview.md): during the steps the generating view draws the last frame of `generationPreview` (a `preview::Slot` written by the generation thread) fitted in the panel, and the progress box moves from the centre to the bottom of the panel so that it does not cover it. No frame (model loading, an upscale): the box stays in the centre.  
 Action flags: `generateRequested`, `improveRequested`, `deleteRequested`, `cancelToken`  
 Path fields: `lastImagePath` (base output path, set at generation start), `displayedImagePath` (path of the image currently shown).
 

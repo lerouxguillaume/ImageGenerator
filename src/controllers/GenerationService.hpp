@@ -3,6 +3,7 @@
 #include "../enum/enums.hpp"
 #include "../sd/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
+#include "../preview/LatentPreview.hpp"
 
 #include <atomic>
 #include <functional>
@@ -34,6 +35,9 @@ struct GenerationProgress {
     std::atomic<int>*              stepTotal    = nullptr;
     std::atomic<int>*              currentImage = nullptr;
     std::atomic<GenerationStage>*  stage        = nullptr;
+    // The image forming, a frame per denoising step; emptied when the run
+    // ends. Unused by an upscale.
+    preview::Slot*                 preview      = nullptr;
 };
 
 struct GenerationResult {

@@ -109,8 +109,35 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
         constexpr float modalW = 340.f;
         constexpr float modalH = 148.f;
+
+        // Live preview: the last frame of the run, enlarged and smoothed. With
+        // one, the progress box goes to the bottom so that it does not cover it.
+        if (preview::Frame frame; generationPreview.take(frame, previewSeen_)) {
+            previewShown_ = false;
+            if (!frame.empty()) {
+                sf::Image img;
+                img.create(static_cast<unsigned>(frame.w), static_cast<unsigned>(frame.h), frame.rgba.data());
+                previewShown_ = previewTexture_.loadFromImage(img);
+                previewTexture_.setSmooth(true);
+            }
+        }
+        if (previewShown_) {
+            const sf::Vector2u size = previewTexture_.getSize();
+            const float areaX = x + 16.f, areaY = y + 16.f;
+            const float areaW = w - 32.f;
+            const float areaH = h - 32.f - modalH - 16.f;
+            if (size.x > 0 && size.y > 0 && areaW > 40.f && areaH > 40.f) {
+                const float scale = std::min(areaW / static_cast<float>(size.x), areaH / static_cast<float>(size.y));
+                sf::Sprite sprite(previewTexture_);
+                sprite.setScale(scale, scale);
+                sprite.setPosition(std::round(areaX + (areaW - static_cast<float>(size.x) * scale) / 2.f),
+                                   std::round(areaY + (areaH - static_cast<float>(size.y) * scale) / 2.f));
+                win.draw(sprite);
+            }
+        }
+
         const float modalX = cx - modalW / 2.f;
-        const float modalY = y + h / 2.f - modalH / 2.f;
+        const float modalY = previewShown_ ? y + h - 16.f - modalH : y + h / 2.f - modalH / 2.f;
         const sf::FloatRect modalBox{modalX, modalY, modalW, modalH};
         drawRect(win, modalBox, colors.panel, colors.borderHi, metrics.borderWidth);
 
