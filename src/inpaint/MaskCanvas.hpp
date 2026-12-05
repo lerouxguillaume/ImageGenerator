@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -22,8 +23,10 @@ public:
 
     // A brush stroke from one point to another (the same point twice: a dot),
     // in canvas pixels; `paint` false erases. Points outside the canvas are
-    // fine: the part of the stroke that is inside is drawn.
-    void stroke(float x0, float y0, float x1, float y1, float radius, bool paint);
+    // fine: the part of the stroke that is inside is drawn. The columns from
+    // `endX` on are left as they are (the part of the image the window hides).
+    void stroke(float x0, float y0, float x1, float y1, float radius, bool paint,
+                int endX = std::numeric_limits<int>::max());
 
     int  width() const { return w_; }
     int  height() const { return h_; }

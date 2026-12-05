@@ -615,6 +615,14 @@ float ResultPanel::brushRadiusOnCanvas() const {
     return std::max(1.f, maskBrush * static_cast<float>(std::min(maskCanvas.width(), maskCanvas.height())));
 }
 
+// The first canvas column the Info column hides, when it covers the right part
+// of the image: a stroke, however it got there, paints nothing from it on.
+int ResultPanel::paintEndX() const {
+    if (imageRect_.width <= 0.f || imagePaintRect_.width >= imageRect_.width) return maskCanvas.width();
+    return static_cast<int>(std::floor(imagePaintRect_.width / imageRect_.width
+                                       * static_cast<float>(maskCanvas.width())));
+}
+
 bool ResultPanel::handleEvent(const sf::Event& e) {
     // ── Mask painting: left drag paints, right drag erases ───────────────────
     if (e.type == sf::Event::MouseMoved) {
@@ -622,7 +630,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         if (painting_) {
             if (maskMode && !generating && maskCanvas.hasCanvas()) {
                 const sf::Vector2f a = toCanvas(paintLast_), b = toCanvas(cursor_);
-                maskCanvas.stroke(a.x, a.y, b.x, b.y, brushRadiusOnCanvas(), !paintErases_);
+                maskCanvas.stroke(a.x, a.y, b.x, b.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
                 paintLast_ = cursor_;
             } else {
                 painting_ = false;
@@ -644,7 +652,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             paintErases_ = e.mouseButton.button == sf::Mouse::Right;
             paintLast_   = cursor_ = pos;
             const sf::Vector2f c = toCanvas(pos);
-            maskCanvas.stroke(c.x, c.y, c.x, c.y, brushRadiusOnCanvas(), !paintErases_);
+            maskCanvas.stroke(c.x, c.y, c.x, c.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
             return true;
         }
     }

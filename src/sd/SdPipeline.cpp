@@ -693,6 +693,7 @@ void runPipeline(const std::string& prompt,
     } catch (const Ort::Exception& e) {
         if (stopToken.stop_requested()) {
             Logger::info("Generation cancelled mid-step (ORT terminated).");
+            Logger::info("=== Pipeline cancelled after " + fmtMs(tTotal) + " ===");
         } else {
             // The cached model holds no state of the run or of a pass (see
             // Conditioning / PassGeometry), so the NEXT generation is clean.

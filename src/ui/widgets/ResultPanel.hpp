@@ -129,6 +129,7 @@ private:
     // Screen position → canvas pixels, and the brush radius in canvas pixels.
     sf::Vector2f toCanvas(sf::Vector2f screen) const;
     float        brushRadiusOnCanvas() const;
+    int          paintEndX() const;
 
     // Single interaction model: click a thumbnail to select; wheel to scroll.
     std::vector<sf::FloatRect> thumbnailRects_;   // on-screen rects of visible thumbs

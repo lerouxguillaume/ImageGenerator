@@ -29,10 +29,11 @@ void MaskCanvas::clear() {
     ++revision_;
 }
 
-void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bool paint) {
+void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bool paint, int endX) {
     if (!hasCanvas() || radius <= 0.0f) return;
     const int left   = std::max(0, static_cast<int>(std::floor(std::min(x0, x1) - radius)));
-    const int right  = std::min(w_ - 1, static_cast<int>(std::ceil(std::max(x0, x1) + radius)));
+    const int right  = std::min(std::min(w_, endX) - 1,
+                                static_cast<int>(std::ceil(std::max(x0, x1) + radius)));
     const int top    = std::max(0, static_cast<int>(std::floor(std::min(y0, y1) - radius)));
     const int bottom = std::min(h_ - 1, static_cast<int>(std::ceil(std::max(y0, y1) + radius)));
     const float dx = x1 - x0, dy = y1 - y0;

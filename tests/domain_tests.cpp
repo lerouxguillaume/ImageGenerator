@@ -554,6 +554,15 @@ static void testMaskCanvas() {
 
     c.clear();
     CHECK(c.empty() && at(0, 0) == 0 && c.hasCanvas());
+
+    // A stroke that goes past the column limit paints nothing from it on, and
+    // erases nothing there either.
+    c.stroke(50, 10, 50, 10, 3, true);
+    c.stroke(10, 10, 60, 10, 3, true, 40);
+    CHECK(at(39, 10) == 255 && at(40, 10) == 0 && at(45, 10) == 0 && at(50, 10) == 255);
+    c.stroke(10, 10, 60, 10, 3, false, 40);
+    CHECK(at(39, 10) == 0 && at(50, 10) == 255);
+    c.clear();
     rev = c.revision();
     c.clear();                                   // already clear: no change
     CHECK(c.revision() == rev);
