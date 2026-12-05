@@ -53,6 +53,21 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    Expected: the card reads, in red, `N tokens: the end of the prompt is not read`
    (no count of the lost tokens; the log still gives it).
 
+## Low items of QA pass 14 (2026-12-05, second batch)
+
+Built on Linux (`build/`), domain tests pass. Not seen in the window.
+
+1. Classic field: type `(castle:1.25), (tower:1.05), (moat:1.3), (wall:0.85)`.
+   Expected: the chips read `castle 1.25×`, `tower 1.05×`, `moat 1.3×`, `wall 0.85×`
+   (they read `1.2×` and `1×` for the two first).
+2. Import a ControlNet file that is already imported; the same with a model.
+   Expected: the dialog ends on `Import complete: <id> (replaced the existing one)`.
+   A first import ends on `Import complete: <id>`.
+3. Cancel during the hires pass, note the step the window shows, read the log.
+   Expected: `Denoising cancelled: N of M steps of this pass done`, where N is the
+   window's step minus the steps of the first pass. Cancelled in the first pass of a
+   plain run: N is the window's step.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Guillaume's choices on the items of pass 14 that needed one. Not seen in the window.

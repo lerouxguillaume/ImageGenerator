@@ -531,6 +531,9 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
     // waits for the run and unloads it, so no file of the old directory is open.
     // A new ControlNet is staged too: its folder appears only when complete,
     // and nothing can have it open, so it is moved in without the guard.
+    // Said in the final status: the lines about it in the log are each followed
+    // at once by another, and the dialog shows the last line only (QA pass 14).
+    bool replaced = false;
     if (plan.staged()) {
         const bool  replaces = plan.mode == import_plan::Mode::Reimport;
         const char* what     = isControlNet ? "ControlNet" : "model";
@@ -557,11 +560,12 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
             endRun(State::Failed);
             return;
         }
+        replaced = replaces;
         std::lock_guard lk(dataMutex_);
         exportLogPath_ = outDir / "export.log";
     }
 
     state_ = State::Done;
-    setStatus("Import complete: " + id);
+    setStatus("Import complete: " + id + (replaced ? " (replaced the existing one)" : ""));
     appendLog(std::string(isControlNet ? "ControlNet" : "Model") + " ready at: " + outDir.string());
 }

@@ -4,6 +4,7 @@
 #include "../../ui/Theme.h"
 #include "../../prompt/PromptCompiler.hpp"
 #include "../../prompt/PromptParser.hpp"
+#include "../../prompt/WeightLabel.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -272,17 +273,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         std::vector<Chip> chips;
         if (currentDsl.subject) {
             const auto& subj = *currentDsl.subject;
-            std::string lbl  = subj.value;
-            if (std::abs(subj.weight - 1.0f) > 0.01f) {
-                char buf[16]; std::snprintf(buf, sizeof(buf), " %.2g\xc3\x97", subj.weight); lbl += buf;
-            }
+            const std::string lbl = subj.value + prompt_chips::weightLabel(subj.weight);
             chips.push_back({lbl, colors.gold, colors.goldLt});
         }
         for (const auto& tok : currentDsl.positive) {
-            std::string lbl = tok.value;
-            if (std::abs(tok.weight - 1.0f) > 0.01f) {
-                char buf[16]; std::snprintf(buf, sizeof(buf), " %.2g\xc3\x97", tok.weight); lbl += buf;
-            }
+            const std::string lbl = tok.value + prompt_chips::weightLabel(tok.weight);
             const sf::Color border = (tok.weight > 1.f) ? colors.blueLt
                                    : (tok.weight < 1.f) ? colors.muted : colors.border;
             chips.push_back({lbl, border, colors.text});

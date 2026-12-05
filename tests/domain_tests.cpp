@@ -43,6 +43,7 @@
 #include "prompt/PromptParser.hpp"
 #include "prompt/PromptTokenCount.hpp"
 #include "prompt/WeightedPrompt.hpp"
+#include "prompt/WeightLabel.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -526,6 +527,21 @@ static void testRunStepCount() {
     p.hires.enabled  = true;
     p.hires.strength = 0.5f;
     CHECK(p.baseSteps() == 13 && p.totalDenoiseSteps() == 13 + p.hiresExtraSteps());
+}
+
+// The weight a chip shows after its text.
+static void testWeightLabel() {
+    using prompt_chips::weightLabel;
+    const std::string x = "\xc3\x97";             // ×
+    CHECK(weightLabel(1.0f).empty());
+    CHECK(weightLabel(1.005f).empty());           // within 0.01 of 1: no label
+    CHECK(weightLabel(1.25f) == " 1.25" + x);     // was "1.2" (QA pass 14)
+    CHECK(weightLabel(1.05f) == " 1.05" + x);     // was "1"
+    CHECK(weightLabel(1.3f)  == " 1.3" + x);
+    CHECK(weightLabel(1.5f)  == " 1.5" + x);
+    CHECK(weightLabel(0.85f) == " 0.85" + x);
+    CHECK(weightLabel(2.0f)  == " 2" + x);
+    CHECK(weightLabel(0.5f)  == " 0.5" + x);
 }
 
 // What a run does about its text: the prompts of the last run are not encoded
@@ -3614,6 +3630,7 @@ int main(int argc, char** argv) {
         testMaskCanvas();
         testRunStepCount();
         testTextReuse();
+        testWeightLabel();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

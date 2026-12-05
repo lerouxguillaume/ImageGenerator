@@ -117,9 +117,6 @@ built but not checked yet are in `qa.md`.
 
 ## Low Priority
 
-- On a re-import of a ControlNet the "exists / replaced" message was never seen in the
-  import dialog (QA pass 14, C6, captures every 2 s). Not looked at.
-
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
 
@@ -131,8 +128,6 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.
 - ControlNet card: the edge preview is very noisy on fur or carpet (E1).
-- The chip under the Classic field shows "castle 1.2×" for a weight of 1.25, and long
-  prompts show their first two parts only (B3).
-- A headless run started while the window app is open writes no log of its own to the
-  usual file (A2). During a cancel in the hires pass the step shown in the window and
-  the one in the log differ (A3).
+- The "a knight" chip under the Classic field was clipped (B3). Not explained: the
+  chips are kept to two rows on purpose and a chip wider than the card is drawn past
+  its edge, but this one is short. The capture has to be looked at.

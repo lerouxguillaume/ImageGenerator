@@ -56,7 +56,10 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
 
     for (int step = startStep; step < num_steps; ++step) {
         if (hooks.cancelled()) {
-            Logger::info("Denoising cancelled at step " + std::to_string(step));
+            // Steps done in this pass, as the window counts them (the schedule
+            // of an Edit or of the hires pass starts partway down).
+            Logger::info("Denoising cancelled: " + std::to_string(step - startStep) + " of "
+                         + std::to_string(num_steps - startStep) + " steps of this pass done");
             return {};
         }
         float sigma      = sigmas[step];
