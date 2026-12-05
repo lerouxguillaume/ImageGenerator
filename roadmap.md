@@ -136,6 +136,13 @@ check is in `qa.md`.
   is the "only the masked area" point below.
 - To settle: mask blur / feathering at the edge, "only the masked area" at full
   resolution (crop, generate, paste back), what fills the area at high denoise.
+- Edit and inpainting at the size of the source (asked 2026-12-05, from QA pass 14, H7):
+  today the source is resized to the model's size, so an Edit or an inpaint on a hires
+  image (768 px on SD 1.5) comes back at 512 px and is no longer the source with only
+  the masked part changed. To design: the run at the source's size (the hires path
+  already denoises at other sizes; a model whose VAE encoder has a fixed size cannot),
+  what the 12 GB card allows (SDXL above 1152 px does not fit), and for inpainting
+  whether it is this or "only the masked area" above that comes first.
 - Outpainting is the same mechanism on an enlarged canvas, once inpainting works.
 - Known limit of the method: seams and weaker coherence than a real inpainting model at
   high denoise. To judge on real images before polishing.

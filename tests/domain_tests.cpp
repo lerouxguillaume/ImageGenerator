@@ -752,6 +752,28 @@ static void testSafetensorsInspect(const fs::path& tmp) {
         }
         CHECK(inspect(unetLora).modelType == Info::ModelType::LoRA);
     }
+    // The family of a LoRA (the LoRA list of the window shows one family): the
+    // text width its cross-attention reads, else the text encoders it names.
+    {
+        const auto down = [](const std::string& key, int width) {
+            return "\"" + key + R"(":{"dtype":"F16","shape":[16,)" + std::to_string(width)
+                 + R"(],"data_offsets":[0,2]})";
+        };
+        const std::string k = "lora_unet_down_blocks_1_attentions_0_transformer_blocks_0_attn2_to_k.lora_down.weight";
+        const Info a = inspect(loraKeys.substr(1) + "," + down(k, 768));
+        CHECK(a.modelType == Info::ModelType::LoRA && a.architecture == Info::Architecture::SD15);
+        const Info b = inspect(loraKeys.substr(1) + "," + down(k, 2048));
+        CHECK(b.modelType == Info::ModelType::LoRA && b.architecture == Info::Architecture::SDXL);
+        CHECK(inspect(loraKeys.substr(1) + "," + down(k, 1024)).architecture == Info::Architecture::Unknown);
+        // No cross-attention layer in the file: the second text encoder says SDXL.
+        std::string te2;
+        for (int i = 0; i < 3; ++i) {
+            const std::string n = "\"lora_te2_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+            te2 += (i ? "," : "") + n + "lora_down.weight\"" + t + "," + n + "lora_up.weight\"" + t;
+        }
+        CHECK(inspect(te2).modelType == Info::ModelType::LoRA
+              && inspect(te2).architecture == Info::Architecture::SDXL);
+    }
     CHECK(inspect(R"("encoder.conv_in.weight")" + t + R"(,"decoder.conv_in.weight")" + t).modelType
           == Info::ModelType::VAE);
     CHECK(!SafetensorsInspector::inspect(tmp / "no_such_file.safetensors").valid);

@@ -41,6 +41,7 @@ constexpr float kHeaderH  = 30.f;   // gallery header row
 constexpr float kStripH   = 150.f;  // gallery strip height (header + one row)
 constexpr float kInfoW    = 280.f;  // Info column
 constexpr float kInfoMinImageW = 280.f;  // narrower than this, the column goes over the image
+constexpr std::size_t kInfoMaxLines = 400;  // a prompt in the Info column: whole, in practice
 
 }
 
@@ -141,6 +142,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
     const bool haveGallery = !gallery.empty();
     btnDeselect_ = {};   // only shown over the preview (set below when resultLoaded)
+    infoRect_ = {};      // set by renderInfo when the column is drawn
     imageRect_ = {};     // same for the image itself (mask painting)
     imagePaintRect_ = {};
 
@@ -273,7 +275,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             if (showInfo)
                 renderInfo(win, font, {frameX + frameW - infoW, frameY, infoW, frameH});
 
-            // Deselect (×) — unselect this image and drop out of edit mode.
+            // Deselect (×) — unselect this image (an editing source stays).
             btnDeselect_ = {frameX + frameW - infoW - 30.f, frameY + 8.f, 22.f, 22.f};
             drawButton(win, btnDeselect_, "\xc3\x97", colors.panel2, colors.muted, false, 14, font);
 
@@ -283,10 +285,17 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
                 fname = gallery[static_cast<size_t>(selectedIndex)].filename;
             char dims[48];
             std::snprintf(dims, sizeof(dims), "%u \xc3\x97 %u", texSize.x, texSize.y);
-            std::string caption = fname.empty() ? std::string(dims) : fname + "   \xc2\xb7   " + dims;
-            if (haveGallery && selectedIndex >= 0)
-                caption += "   \xc2\xb7   " + std::to_string(selectedIndex + 1) + " of "
-                         + std::to_string(static_cast<int>(gallery.size()));
+            const std::string sep = "   \xc2\xb7   ";
+            const std::string position = haveGallery && selectedIndex >= 0
+                ? std::to_string(selectedIndex + 1) + " of " + std::to_string(static_cast<int>(gallery.size()))
+                : std::string{};
+            // The longest form that fits the frame: in a narrow panel the file
+            // name goes first, then the position; the size is never cut.
+            std::string caption = dims;
+            for (const std::string& longer :
+                 {std::string(dims) + (position.empty() ? "" : sep + position),
+                  (fname.empty() ? "" : fname + sep) + dims + (position.empty() ? "" : sep + position)})
+                if (fitText(font, longer, frameW, type.compact) == longer) caption = longer;
             const float captionY = frameY + frameH + 5.f;
             drawText(win, font, caption, colors.muted, frameX, captionY, type.compact);
 
@@ -429,7 +438,6 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
     const float textW  = area.width - 2.f * pad;
     const float lineH  = static_cast<float>(type.compact) + 5.f;
     const float labelH = static_cast<float>(type.helper) + 6.f;
-    const float bottom = area.top + area.height - pad;
     float ty = area.top + pad;
 
     if (infoRows.empty()) {
@@ -440,44 +448,63 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
         return;
     }
 
-    // The one-line rows always get their place; the prompts share what is left,
-    // six lines each at most.
-    // A one-line row whose value is too long (hires with an upscaler, an edit's
-    // source file) goes onto a second line under the value, not under the label.
-    std::size_t blocks = 0, singles = 0;
-    std::vector<std::vector<std::string>> valueLines(infoRows.size());
-    for (std::size_t i = 0; i < infoRows.size(); ++i) {
-        if (infoRows[i].block) { ++blocks; continue; }
-        valueLines[i] = wrapLines(font, infoRows[i].value, textW - labelW, type.compact, 2);
-        singles += std::max<std::size_t>(1, valueLines[i].size());
-    }
-    const float forBlocks = area.height - 2.f * pad - static_cast<float>(singles) * lineH
-                          - static_cast<float>(blocks) * (labelH + 6.f);
-    const std::size_t blockLines = blocks == 0 ? 0
-        : static_cast<std::size_t>(std::clamp(forBlocks / (lineH * static_cast<float>(blocks)), 1.f, 6.f));
-
-    for (std::size_t i = 0; i < infoRows.size(); ++i) {
-        const auto& row = infoRows[i];
+    // Every row is laid out whole (a long prompt on as many lines as it takes);
+    // when that is taller than the column, the wheel scrolls it.
+    struct Line { std::string text; float x, y; sf::Color color; unsigned size; };
+    std::vector<Line> lines;
+    float cy = 0.f;   // from the top of the content
+    for (const auto& row : infoRows) {
         if (row.block) {
-            if (ty + labelH + lineH > bottom) break;
-            drawText(win, font, row.label, colors.muted, textX, ty, type.helper);
-            ty += labelH;
-            for (const auto& line : wrapLines(font, row.value, textW, type.compact, blockLines)) {
-                if (ty + lineH > bottom) break;
-                drawText(win, font, line, colors.text, textX, ty, type.compact);
-                ty += lineH;
+            lines.push_back({row.label, textX, cy, colors.muted, type.helper});
+            cy += labelH;
+            for (const auto& line : wrapLines(font, row.value, textW, type.compact, kInfoMaxLines)) {
+                lines.push_back({line, textX, cy, colors.text, type.compact});
+                cy += lineH;
             }
-            ty += 6.f;
+            cy += 6.f;
         } else {
-            if (ty + lineH > bottom) break;
-            drawText(win, font, row.label, colors.muted, textX, ty + 1.f, type.helper);
-            if (valueLines[i].empty()) ty += lineH;   // no value: the label alone
-            for (const auto& line : valueLines[i]) {
-                if (ty + lineH > bottom) break;
-                drawText(win, font, line, colors.text, textX + labelW, ty, type.compact);
-                ty += lineH;
+            // A one-line row whose value is too long (hires with an upscaler, an
+            // edit's source file) goes onto a second line under the value.
+            lines.push_back({row.label, textX, cy + 1.f, colors.muted, type.helper});
+            const auto value = wrapLines(font, row.value, textW - labelW, type.compact, 2);
+            if (value.empty()) cy += lineH;   // no value: the label alone
+            for (const auto& line : value) {
+                lines.push_back({line, textX + labelW, cy, colors.text, type.compact});
+                cy += lineH;
             }
         }
+    }
+
+    // The visible part, on whole pixels so the text stays sharp in the view.
+    const sf::FloatRect clip{std::round(area.left) + 1.f, std::round(area.top + pad),
+                             std::round(area.width) - 2.f, std::round(area.height - 2.f * pad)};
+    infoRect_      = area;
+    if (infoScrollFor_ != displayedImagePath) {   // another image: back to the top
+        infoScrollFor_ = displayedImagePath;
+        infoScroll_    = 0.f;
+    }
+    infoScrollMax_ = std::max(0.f, std::ceil(cy - clip.height));
+    infoScroll_    = std::clamp(infoScroll_, 0.f, infoScrollMax_);
+
+    const sf::View     prevView = win.getView();
+    const sf::Vector2u wsz      = win.getSize();
+    sf::View view(clip);
+    view.setViewport(sf::FloatRect(clip.left / static_cast<float>(wsz.x), clip.top / static_cast<float>(wsz.y),
+                                   clip.width / static_cast<float>(wsz.x), clip.height / static_cast<float>(wsz.y)));
+    win.setView(view);
+    for (const auto& l : lines) {
+        const float ly = clip.top + l.y - infoScroll_;
+        if (ly + lineH < clip.top || ly > clip.top + clip.height) continue;
+        drawText(win, font, l.text, l.color, l.x, ly, l.size);
+    }
+    win.setView(prevView);
+
+    if (infoScrollMax_ > 0.f) {
+        const float trackH = clip.height;
+        const float thumbH = std::max(24.f, trackH * (clip.height / (clip.height + infoScrollMax_)));
+        const float t      = infoScroll_ / infoScrollMax_;
+        drawRect(win, {area.left + area.width - 5.f, clip.top + t * (trackH - thumbH), 3.f, thumbH},
+                 colors.border, sf::Color::Transparent, 0.f);
     }
 }
 
@@ -661,6 +688,11 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
     if (e.type == sf::Event::MouseWheelScrolled) {
         const sf::Vector2f pos{static_cast<float>(e.mouseWheelScroll.x),
                                static_cast<float>(e.mouseWheelScroll.y)};
+        // Over the Info column: its own scroll, when its content is taller.
+        if (!generating && infoRect_.contains(pos)) {
+            infoScroll_ = std::clamp(infoScroll_ - e.mouseWheelScroll.delta * 48.f, 0.f, infoScrollMax_);
+            return true;
+        }
         if (!generating && !gallery.empty() && galleryRegion_.contains(pos) && galleryScrollMax_ > 0.f) {
             galleryScroll_ = std::clamp(galleryScroll_ - e.mouseWheelScroll.delta * 48.f,
                                         0.f, galleryScrollMax_);

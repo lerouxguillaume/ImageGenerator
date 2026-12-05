@@ -124,6 +124,20 @@ public:
     // ── LoRA selection ────────────────────────────────────────────────────────
     std::vector<std::string> availableLoras;
     std::vector<bool>        loraSelected;
+    // The family each file is for, read from its header by the controller:
+    // 0 = not known, 1 = SD 1.5, 2 = SDXL. The list shows the LoRAs of the
+    // selected model's family and those whose family is not known.
+    enum : unsigned char { kLoraFamilyUnknown = 0, kLoraFamilySd15 = 1, kLoraFamilySdxl = 2 };
+    std::vector<unsigned char> loraFamilies;
+    bool loraShown(size_t i) const {
+        if (i >= loraFamilies.size() || loraFamilies[i] == kLoraFamilyUnknown || !currentModel()) return true;
+        return (loraFamilies[i] == kLoraFamilySdxl) == (currentModelType() == ModelType::SDXL);
+    }
+    // Unticks the LoRAs the list does not show (the model's family changed).
+    void untickHiddenLoras() {
+        for (size_t i = 0; i < loraSelected.size(); ++i)
+            if (loraSelected[i] && !loraShown(i)) loraSelected[i] = false;
+    }
     // loraScales[i] is the value of loraScaleFields[i], kept in step on every
     // edit (an empty or lone "." field counts as 0). Build the fields with
     // newLoraScaleField().

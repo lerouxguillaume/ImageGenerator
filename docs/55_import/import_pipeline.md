@@ -340,7 +340,7 @@ Overlay modal following the `SettingsModal` action-flag pattern.
 | Arch row | Read-only: the architecture is detected from the file |
 | Import button | Sets `importRequested` when a file is selected and no import is running, also after a finished, failed or cancelled one |
 | Cancel button | Sets `cancelRequested` while import is running |
-| Close button | Sets `closeRequested`; ignored while import is running |
+| Close button | Sets `closeRequested`; ignored while import is running. During an import it is drawn disabled, with "The dialog stays open during an import. Cancel to stop it." left of the buttons |
 
 End of a run: `Done` in green, `Failed` in red with the reason and, under it, the path of
 `export.log` (both word-wrapped, the reason on up to 4 lines and the path on up to 3,

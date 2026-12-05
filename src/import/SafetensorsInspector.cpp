@@ -52,9 +52,10 @@ static bool contains(const std::string& hay, const char* needle) {
 
 // The width of the text a network reads: the second dimension of the first
 // cross-attention weight (`...attn2.to_k.weight`, shape [channels, text width]).
-// 0 when the header has no such tensor or its shape cannot be read.
-static long textWidth(const std::string& header) {
-    const size_t key = header.find("attn2.to_k.weight\"");
+// 0 when the header has no such tensor or its shape cannot be read. `needle`
+// is the end of that tensor's name, closing quote included.
+static long textWidth(const std::string& header, const char* needle = "attn2.to_k.weight\"") {
+    const size_t key = header.find(needle);
     if (key == std::string::npos) return 0;
     const size_t end   = header.find('}', key);
     const size_t shape = header.find("\"shape\"", key);
@@ -136,6 +137,21 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;
     } else if (loraUp + loraDown >= 5) {
         info.modelType = SafetensorsInfo::ModelType::LoRA;
+        // Its family, for the LoRA list of the window: the width of the text
+        // its cross-attention layers read (the `down` weight is [rank, text
+        // width]), else the names of the text encoders it changes.
+        long width = textWidth(header, "attn2_to_k.lora_down.weight\"");
+        if (width == 0) width = textWidth(header, "attn2.to_k.lora_down.weight\"");
+        if (width == 768)
+            info.architecture = SafetensorsInfo::Architecture::SD15;
+        else if (width == 2048)
+            info.architecture = SafetensorsInfo::Architecture::SDXL;
+        else if (width == 0 && (contains(header, "\"lora_te2_") || contains(header, "\"lora_te1_")))
+            info.architecture = SafetensorsInfo::Architecture::SDXL;
+        else if (width == 0 && contains(header, "\"lora_te_"))
+            info.architecture = SafetensorsInfo::Architecture::SD15;
+        else
+            info.architecture = SafetensorsInfo::Architecture::Unknown;
     } else if (info.architecture != SafetensorsInfo::Architecture::Unknown) {
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;
     } else if (contains(header, "\"encoder.") && contains(header, "\"decoder.")) {

@@ -398,7 +398,12 @@ void ImportModelModal::render(sf::RenderWindow& win) {
                !running && !canImport,
                13, font);
 
-    drawButton(win, btnClose_, "Close", colors.panel2, colors.text, false, 13, font);
+    // During an import the dialog stays open (the import needs the memory the
+    // generator would use): Close is drawn disabled, with the reason next to it.
+    drawButton(win, btnClose_, "Close", colors.panel2, colors.text, running, 13, font);
+    if (running)
+        Helpers::drawText(win, font, "The dialog stays open during an import. Cancel to stop it.",
+                          colors.muted, mX + pad, btnY + 9.f, type.helper, false);
 }
 
 // ── Event handling ────────────────────────────────────────────────────────────

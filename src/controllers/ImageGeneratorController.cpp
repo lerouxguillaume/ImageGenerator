@@ -1,3 +1,4 @@
+#include "../import/SafetensorsInspector.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
@@ -1172,11 +1173,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
     }
 
     if (view.resultPanel.handleEvent(e)) {
-        // Deselect: unselect the image and drop out of img2img edit mode.
+        // Deselect: unselect the image, nothing else. An editing source and its
+        // mask stay (the × of the EDITING SOURCE card is what leaves Edit).
         if (view.resultPanel.deselectRequested) {
             view.resultPanel.deselectRequested = false;
             selectGalleryImage(view, -1);
-            view.settingsPanel.generationParams.initImagePath.clear();
         }
         const std::string selectedPath = view.resultPanel.getSelectedImagePath();
         if (!selectedPath.empty() && selectedPath != view.resultPanel.displayedImagePath) {
@@ -1445,6 +1446,17 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
         sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
         sp.activeLoraScaleIdx = -1;
+        // The family of each file, from its header alone: the list shows those
+        // of the selected model's family.
+        sp.loraFamilies.clear();
+        for (const auto& file : sp.availableLoras) {
+            const SafetensorsInfo info = SafetensorsInspector::inspect(file);
+            sp.loraFamilies.push_back(
+                !info.valid || info.modelType != SafetensorsInfo::ModelType::LoRA ? SettingsPanel::kLoraFamilyUnknown
+                : info.architecture == SafetensorsInfo::Architecture::SDXL        ? SettingsPanel::kLoraFamilySdxl
+                : info.architecture == SafetensorsInfo::Architecture::SD15        ? SettingsPanel::kLoraFamilySd15
+                :                                                                   SettingsPanel::kLoraFamilyUnknown);
+        }
 
         // The upscalers, on the same occasions.
         upscalers_ = upscale::scan(config.upscalerDir);
@@ -1461,6 +1473,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         controlNetsDirty_ = true;
         lorasDirty = false;
     }
+    // A LoRA of the other family is not in the list: its tick goes with it, on
+    // whatever changed the model (the list, a preset, Reuse).
+    sp.untickHiddenLoras();
 
     // The ControlNets: also when the folder itself changes, which is what an
     // import from the window does when it moves the finished ControlNet in

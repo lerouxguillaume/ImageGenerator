@@ -139,6 +139,11 @@ private:
     float galleryScroll_   = 0.f;                 // px; horizontal in strip, vertical in grid
     float galleryScrollMax_ = 0.f;                // clamp bound computed during render
     int   lastSelectedIndex_ = -1;                // to auto-scroll selection into view once
+    // Info column: where it is (empty when not drawn), and its scroll in px.
+    sf::FloatRect infoRect_;
+    float infoScroll_    = 0.f;
+    float infoScrollMax_ = 0.f;
+    std::string infoScrollFor_;                   // the image the scroll belongs to
 
     void renderGallery(sf::RenderWindow& win, sf::Font& font, const sf::FloatRect& area);
     void renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::FloatRect& area);

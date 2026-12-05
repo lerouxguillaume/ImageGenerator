@@ -53,6 +53,37 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    Expected: the card reads, in red, `N tokens: the end of the prompt is not read`
    (no count of the lost tokens; the log still gives it).
 
+## Decisions after QA pass 14 (2026-12-05)
+
+Guillaume's choices on the items of pass 14 that needed one. Not seen in the window.
+
+1. Edit an image, paint a mask, click the `×` on the image; then select the source
+   again. The same by clicking the selected thumbnail a second time.
+   Expected: the image is unselected and nothing else: the EDITING SOURCE card stays,
+   the primary button still reads "Inpaint", and the mask is back on the source when
+   it is selected again. The `×` of the EDITING SOURCE card still leaves Edit.
+2. LoRA folder with SD 1.5 and SDXL files. Open the LoRA list on an SD 1.5 model, tick
+   one, switch to an SDXL model, open the list, switch back.
+   Expected: each list shows only the LoRAs of the model's family (a file whose family
+   cannot be read shows in both); after the switch the button reads `LoRA (0)` and the
+   tick is gone for good. With no LoRA of the family: "No LoRA for SDXL in LoRA dir".
+   Reuse and presets still tick their LoRAs. To note: the time the app takes to start
+   or to come back from Settings with the LoRA folder on the share (each file's header
+   is read once).
+3. Open Info on an image with a long prompt (over six lines in the column), then on one
+   with a short prompt.
+   Expected: the long prompt is shown whole; the wheel over the column scrolls it and a
+   thin bar on its right shows the position; the text is sharp while scrolled. With a
+   short prompt nothing scrolls and there is no bar. Another image selected: the column
+   is back at its top. The wheel over the gallery strip still scrolls the strip.
+4. Make the window as narrow as it goes with an image selected.
+   Expected: the caption under the image is not cut: it drops the file name first
+   (`512 × 512 · 1 of 47`), then the position (`512 × 512`).
+5. Start an import (a ControlNet file is the short one).
+   Expected: while it runs, Close is greyed and a line left of the buttons says "The
+   dialog stays open during an import. Cancel to stop it."; Cancel works. Once it is
+   done, failed or cancelled, Close is back and the line is gone.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).
@@ -63,17 +94,11 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    settings panel either, so this says nothing about the app.)
 3. Windows: a model in a folder whose path has an accent.
    Expected: the log has `UNet text length : free`; a long prompt generates.
-4. Import a ControlNet file again while a generation runs with that ControlNet.
-   Expected: the log says the ControlNet exists and is replaced when the export is
-   complete; the replacement waits for the generation; afterwards the card still has
-   it selected and a generation works. (Not run: the import dialog cannot be left
-   while an import runs, see `backlog.md`. The re-import alone ends "Done", but the
-   "exists / replaced" message was never seen.)
-5. With the app open on the generator, copy a ControlNet folder into `controlnets/` by
+4. With the app open on the generator, copy a ControlNet folder into `controlnets/` by
    hand.
    Expected: to note whether the card lists it without a restart (the folder is seen
    when it appears; a folder still being copied at that moment may need a restart).
-6. A DirectML build, if one is still made: generate on SD 1.5, then with
+5. A DirectML build, if one is still made: generate on SD 1.5, then with
    `--controlnet <folder> --control-image <edges.png>`.
    Expected: generates. (The CPU fallback of the UNet takes the same input list as the
    GPU run, and the ControlNet's session uses the UNet's options; both paths were

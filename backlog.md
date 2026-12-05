@@ -68,14 +68,6 @@ built but not checked yet are in `qa.md`.
 - Inpainting a plain area (QA pass 14, J10 and H7): painting over sky leaves a hazy
   patch with visible bands or a soft rectangle where the strokes were, and what the
   prompt asks for may not appear. Replacing an object (F4, F10) blends well.
-- Edit or inpainting on an image larger than the model's size gives an image at the
-  model's size (QA pass 14, H7: a 768 px hires image comes back at 512 px). It is what
-  docs/10_pipeline/inpainting.md says, but the result is then no longer the source
-  with only the masked part changed.
-- The import dialog cannot be left while an import runs: Close does nothing (QA pass
-  14, C6), so nothing can be generated during an import. To decide whether that is
-  wanted. On a re-import of a ControlNet the "exists / replaced" message was never
-  seen in the dialog (captures every 2 s).
 - The app's SDXL image is far from PyTorch's (2026-12-04): 11.8 on 255 on average,
   53 % of the pixels within 8, for `juggernautXL_ragnarokBy` at 10 steps, where SD 1.5
   gives 0.6 and 99 %. It is the same picture with other colours and details. The
@@ -104,6 +96,9 @@ built but not checked yet are in `qa.md`.
 
 ## Low Priority
 
+- On a re-import of a ControlNet the "exists / replaced" message was never seen in the
+  import dialog (QA pass 14, C6, captures every 2 s). Not looked at.
+
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
 
@@ -111,13 +106,6 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
   positions, seen with a NEGATIVE block above it in a 1920 x 1009 window (B2); the
   LORA row of the same column is right. Texts are already drawn on whole pixels (the
   fix after pass 13), so that was not the cause. Cause not found.
-- At the narrowest width the action bar has three rows of two buttons, not two of
-  three, and the caption under the image is cut ("512 x 5") (B1). All buttons work.
-- The `×` on the image also drops the editing source and its mask (F3).
-- Info cuts a long prompt after six lines with "..." (H4); the whole prompt can only be
-  read in the field after Reuse.
-- An SD 1.5 LoRA stays ticked after switching to an SDXL model: the list is not
-  filtered by family (H6).
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.

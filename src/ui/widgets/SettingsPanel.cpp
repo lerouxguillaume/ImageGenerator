@@ -832,7 +832,12 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         constexpr float listPad = 4.f;
         const float panelX = btnLoraPanel_.left;
         const float panelY = btnLoraPanel_.top + btnLoraPanel_.height + 2.f;
-        const int   count  = static_cast<int>(availableLoras.size());
+        // The rows: the LoRAs of the model's family (loraShown), by their index
+        // in availableLoras. The hit rects keep that index.
+        std::vector<int> shown;
+        for (size_t i = 0; i < availableLoras.size(); ++i)
+            if (loraShown(i)) shown.push_back(static_cast<int>(i));
+        const int   count  = static_cast<int>(shown.size());
 
         if (count == 0) {
             // No rows: drop any hit rects left over from a previous, non-empty list
@@ -842,7 +847,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             activeLoraScaleIdx = -1;
             loraPanelRect_ = {panelX, panelY, panelW, 30.f};
             drawRect(win, {panelX, panelY, panelW, 30.f}, colors.panel2, colors.borderHi, 1.f);
-            drawText(win, font, "No .safetensors found in LoRA dir",
+            drawText(win, font, availableLoras.empty()
+                         ? "No .safetensors found in LoRA dir"
+                         : currentModelType() == ModelType::SDXL ? "No LoRA for SDXL in LoRA dir"
+                                                                 : "No LoRA for SD 1.5 in LoRA dir",
                      colors.muted, panelX + 8.f, panelY + 8.f, 11);
         } else {
             // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
@@ -853,8 +861,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             loraPanelRect_ = {panelX, panelY, panelW, panelH};
             drawRect(win, {panelX, panelY, panelW, panelH}, colors.panel2, colors.borderHi, 1.f);
 
-            loraRowToggleRects_.assign(static_cast<size_t>(count), sf::FloatRect{});
-            loraScaleRects_.assign(static_cast<size_t>(count), sf::FloatRect{});
+            loraRowToggleRects_.assign(availableLoras.size(), sf::FloatRect{});
+            loraScaleRects_.assign(availableLoras.size(), sf::FloatRect{});
             if (count > visible) {
                 const float trackH = panelH - 4.f;
                 const float thumbH = std::max(12.f, trackH * static_cast<float>(visible) / static_cast<float>(count));
@@ -863,8 +871,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                          colors.border, sf::Color::Transparent, 0.f);
             }
 
-            for (int i = loraListScroll_; i < loraListScroll_ + visible; ++i) {
-                const float rowY2 = panelY + listPad + static_cast<float>(i - loraListScroll_) * rowH;
+            for (int row = loraListScroll_; row < loraListScroll_ + visible; ++row) {
+                const int   i     = shown[static_cast<size_t>(row)];
+                const float rowY2 = panelY + listPad + static_cast<float>(row - loraListScroll_) * rowH;
                 const bool  sel   = (i < static_cast<int>(loraSelected.size())) && loraSelected[static_cast<size_t>(i)];
 
                 if (sel)
