@@ -180,6 +180,13 @@ add_custom_command(TARGET image_generator POST_BUILD
     "${CMAKE_SOURCE_DIR}/upscalers"
     "$<TARGET_FILE_DIR:image_generator>/upscalers")
 
+# Copy the detectors (description files, and the .onnx files when they have been
+# fetched: scripts/fetch_detectors.sh) next to the binary
+add_custom_command(TARGET image_generator POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/detectors"
+    "$<TARGET_FILE_DIR:image_generator>/detectors")
+
 # Copy export scripts so the import pipeline can find them at runtime
 add_custom_command(TARGET image_generator POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -274,13 +281,21 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/gallery/ImageMetadata.cpp
         src/gallery/RecordSummary.cpp
         src/upscale/UpscalePlan.cpp
+        src/detect/DetectorCatalog.cpp
+        src/detect/ImageFit.cpp
+        src/detect/YoloxDecode.cpp
+        src/detect/SimccDecode.cpp
+        src/detect/PoseLayout.cpp
+        src/detect/PoseDrawing.cpp
+        src/detect/PoseJson.cpp
         src/inpaint/InpaintMask.cpp
         src/inpaint/MaskCanvas.cpp
         src/gpu/GpuMemory.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE
-        UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers")
+        UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers"
+        DETECTORS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/detectors")
     target_link_libraries(domain_tests nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)

@@ -5,6 +5,10 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../sd/ControlImage.hpp"
+#include "../sd/PoseDetector.hpp"
+#include "../detect/DetectorCatalog.hpp"
+#include "../detect/PoseDrawing.hpp"
+#include "../detect/PoseJson.hpp"
 #include "../sd/SdLoader.hpp"
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
@@ -17,6 +21,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -122,6 +127,56 @@ int runCanny(int argc, char** argv) {
     return 0;
 }
 
+// --headless-detect --in FILE --out FILE [--json FILE] [--detector ID]
+// [--detector-dir DIR] [--hands] [--face] [--width W --height H]: the pose of
+// the people in an image, drawn as a pose ControlNet reads it, to look at it
+// without a generation. --json also writes the joints. Without a size: the
+// image's own.
+int runDetect(int argc, char** argv) {
+    const char* in  = inputArg(argc, argv, "");
+    const char* out = outputArg(argc, argv, "");
+    if (!*in || !*out)
+        throw std::invalid_argument("--headless-detect needs --in (or --input) and --out (or --output)");
+    const char* dir = argValue(argc, argv, "--detector-dir");
+    const char* id  = argValue(argc, argv, "--detector");
+    const detect::Catalog catalog = detect::scan(dir ? dir : "detectors");
+    for (const detect::Rejected& r : catalog.rejected)
+        std::cerr << "detector not usable: " << r.reason << "\n";
+    const detect::DetectorInfo* detector =
+        detect::select(catalog.detectors, detect::Task::Pose, id ? id : "");
+    if (!detector)
+        throw std::invalid_argument(std::string("no pose detector in ") + (dir ? dir : "detectors"));
+    if (id && detector->id != id)
+        throw std::invalid_argument(std::string("no pose detector named ") + id);
+
+    const cv::Mat image = cv::imread(in, cv::IMREAD_COLOR);
+    if (image.empty()) throw std::invalid_argument(std::string("could not read ") + in);
+    int w = image.cols, h = image.rows;
+    if (auto v = argValue(argc, argv, "--width"))  w = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--height")) h = std::atoi(v);
+
+    const detect::Pose pose = sd::detectPose(image, *detector);
+    detect::DrawOptions options;
+    options.hands = hasFlag(argc, argv, "--hands");
+    options.face  = hasFlag(argc, argv, "--face");
+    if (!cv::imwrite(out, sd::drawPose(detect::layoutPose(pose, w, h, options), w, h)))
+        throw std::invalid_argument(std::string("could not write ") + out);
+    if (const char* jsonPath = argValue(argc, argv, "--json")) {
+        std::ofstream file(jsonPath, std::ios::binary);
+        file << detect::poseToJson(pose).dump(1) << "\n";
+        if (!file) throw std::invalid_argument(std::string("could not write ") + jsonPath);
+    }
+
+    std::size_t seen = 0;
+    for (const detect::Person& p : pose.people)
+        for (const detect::Keypoint& k : p.body) seen += detect::visible(k) ? 1 : 0;
+    std::cout << "headless-detect OK: " << out << "  (" << detector->id << ", "
+              << (pose.personFound ? std::to_string(pose.people.size()) + " person(s)"
+                                   : std::string("no person found, whole image read as one"))
+              << ", " << seen << " of " << pose.people.size() * detect::kBodyPoints << " body joints seen)\n";
+    return 0;
+}
+
 // --from-image FILE: the generation data of an image made by the app.
 gallery::GenerationRecord readRecord(const char* file) {
     std::optional<gallery::GenerationRecord> record;
@@ -159,6 +214,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runUpscale(argc, argv);
     if (hasFlag(argc, argv, "--headless-canny"))
         return runCanny(argc, argv);
+    if (hasFlag(argc, argv, "--headless-detect"))
+        return runDetect(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.
     if (hasFlag(argc, argv, "--headless-gpu-info")) {
         const gpu::GpuMemory m = gpu::readGpuMemory();

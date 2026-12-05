@@ -30,6 +30,13 @@
 #include "controlnet/ControlNetCatalog.hpp"
 #include "controlnet/ControlImageSpec.hpp"
 #include "controlnet/ControlJson.hpp"
+#include "detect/DetectorCatalog.hpp"
+#include "detect/ImageFit.hpp"
+#include "detect/PoseDrawing.hpp"
+#include "detect/PoseJson.hpp"
+#include "detect/PoseLayout.hpp"
+#include "detect/SimccDecode.hpp"
+#include "detect/YoloxDecode.hpp"
 #include "sd/SdLoraMatch.hpp"
 #include "sd/SdModelConfig.hpp"
 #include "sd/SdOnnxPatcher.hpp"
@@ -3250,6 +3257,326 @@ static void testControlImageSpec(const fs::path& tmp) {
     }
 }
 
+// Detectors: the catalog, the geometry between an image and a model's input,
+// the two decoders, the skeleton's layout and what is drawn of it.
+static void testDetection(const fs::path& tmp) {
+    using namespace detect;
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+    const auto throws = [](const auto& call) {
+        try { call(); } catch (const std::exception&) { return true; }
+        return false;
+    };
+
+    // ── An image fitted in a detector's input, and back ──
+    {
+        const Letterbox fit = letterbox(1024, 512, 640, 640);
+        CHECK(near(fit.ratio, 0.625f) && fit.contentW == 640 && fit.contentH == 320);
+        const Letterbox tall = letterbox(300, 900, 640, 640);
+        CHECK(tall.contentH == 640 && tall.contentW == 213);
+        const PixelBox back = toImage(PixelBox{64.0f, 32.0f, 320.0f, 160.0f, 0.9f}, fit, 1024, 512);
+        CHECK(near(back.x0, 102.4f) && near(back.y0, 51.2f) && near(back.x1, 512.0f) && near(back.y1, 256.0f));
+        CHECK(back.score == 0.9f);
+        const PixelBox outside = toImage(PixelBox{-20.0f, -5.0f, 700.0f, 400.0f, 0.5f}, fit, 1024, 512);
+        CHECK(outside.x0 == 0.0f && outside.y0 == 0.0f && outside.x1 == 1024.0f && outside.y1 == 512.0f);
+        CHECK(throws([] { letterbox(0, 10, 640, 640); }));
+    }
+    {
+        // A box of 100 x 200 around (150, 200), shown with a quarter more, in a 288 x 384 input.
+        const Crop crop = personCrop(PixelBox{100.0f, 100.0f, 200.0f, 300.0f, 1.0f}, 288, 384, 1.25f);
+        CHECK(near(crop.width, 187.5f) && near(crop.height, 250.0f));
+        CHECK(near(crop.left, 56.25f) && near(crop.top, 75.0f));
+        const PixelPoint centre = toImage(PixelPoint{144.0f, 192.0f, 0.7f}, crop, 288, 384);
+        CHECK(near(centre.x, 150.0f) && near(centre.y, 200.0f) && centre.score == 0.7f);
+        const PixelPoint corner = toImage(PixelPoint{0.0f, 0.0f, 1.0f}, crop, 288, 384);
+        CHECK(near(corner.x, 56.25f) && near(corner.y, 75.0f));
+        // A wide box takes the input's shape by growing in height.
+        const Crop wide = personCrop(PixelBox{0.0f, 0.0f, 300.0f, 100.0f, 1.0f}, 288, 384, 1.0f);
+        CHECK(near(wide.width, 300.0f) && near(wide.height, 400.0f) && near(wide.top, -150.0f));
+        CHECK(throws([] { personCrop(PixelBox{5.0f, 5.0f, 5.0f, 9.0f, 1.0f}, 288, 384, 1.25f); }));
+    }
+
+    // ── Person boxes from a YOLOX output ──
+    {
+        // An input of 64 x 64: grids of 8x8, 4x4 and 2x2 cells = 84 rows; two classes.
+        constexpr std::size_t rows = 84, cols = 7;
+        std::vector<float> out(rows * cols, 0.0f);
+        const auto set = [&](std::size_t row, std::array<float, cols> v) {
+            std::copy(v.begin(), v.end(), out.begin() + static_cast<std::ptrdiff_t>(row * cols));
+        };
+        // Cell (2, 3) of the first grid: centre (20, 28), 16 x 32, score 0.9 x 0.8.
+        set(3 * 8 + 2, {0.5f, 0.5f, std::log(2.0f), std::log(4.0f), 0.9f, 0.8f, 0.1f});
+        // The same object seen by the second grid, with a lower score.
+        set(64 + 1 * 4 + 1, {0.25f, 0.75f, 0.0f, std::log(2.0f), 0.5f, 1.0f, 0.0f});
+        // Another object, of the other class only.
+        set(7 * 8 + 7, {0.5f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f});
+        // A weak one elsewhere: a candidate, but under the final threshold.
+        set(0, {0.5f, 0.5f, 0.0f, 0.0f, 0.5f, 0.4f, 0.0f});
+        // A second person, in the last grid: centre (48, 48), 32 x 32, score 0.6.
+        set(64 + 16 + 1 * 2 + 1, {0.5f, 0.5f, 0.0f, 0.0f, 1.0f, 0.6f, 0.0f});
+
+        const std::vector<PixelBox> boxes = decodeYolox(out.data(), rows, cols, 64, 64, YoloxParams{});
+        CHECK(boxes.size() == 2);
+        if (boxes.size() == 2) {
+            CHECK(near(boxes[0].score, 0.72f) && near(boxes[0].x0, 12.0f) && near(boxes[0].y0, 12.0f)
+                  && near(boxes[0].x1, 28.0f) && near(boxes[0].y1, 44.0f));
+            CHECK(near(boxes[1].score, 0.6f) && near(boxes[1].x0, 32.0f) && near(boxes[1].x1, 64.0f));
+        }
+        YoloxParams other;
+        other.classIndex = 1;
+        const auto others = decodeYolox(out.data(), rows, cols, 64, 64, other);
+        CHECK(others.size() == 1 && near(others[0].x0, 56.0f) && near(others[0].x1, 64.0f));
+        YoloxParams all;
+        all.scoreMin = 0.15f;
+        CHECK(decodeYolox(out.data(), rows, cols, 64, 64, all).size() == 3);   // the weak one too
+        CHECK(throws([&] { decodeYolox(out.data(), rows - 1, cols, 64, 64, YoloxParams{}); }));
+        CHECK(throws([&] { decodeYolox(out.data(), rows, 5, 64, 64, YoloxParams{}); }));   // no class
+        other.classIndex = 2;
+        CHECK(throws([&] { decodeYolox(out.data(), rows, cols, 64, 64, other); }));
+        CHECK(throws([&] { decodeYolox(nullptr, rows, cols, 64, 64, YoloxParams{}); }));
+
+        // Overlap removal keeps the best of a group and what does not overlap.
+        const auto kept = nonMaxSuppression({{0, 0, 10, 10, 0.5f}, {1, 1, 11, 11, 0.9f},
+                                             {50, 50, 60, 60, 0.2f}, {0, 0, 10, 10, 0.4f}}, 0.45f);
+        CHECK(kept.size() == 2 && kept[0].score == 0.9f && kept[1].score == 0.2f);
+        CHECK(nonMaxSuppression({}, 0.45f).empty());
+    }
+
+    // ── Joints from a SimCC output ──
+    {
+        // Two points, 8 bins along the width, 6 along the height, 2 bins per pixel.
+        std::vector<float> xs(2 * 8, 0.0f), ys(2 * 6, 0.0f);
+        xs[5] = 0.8f; ys[2] = 0.6f;            // point 0: bins 5 and 2
+        xs[8 + 7] = 0.2f; ys[6 + 0] = 0.9f;    // point 1: bins 7 and 0
+        const auto points = decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f);
+        CHECK(points.size() == 2);
+        if (points.size() == 2) {
+            CHECK(near(points[0].x, 2.5f) && near(points[0].y, 1.0f) && near(points[0].score, 0.6f));
+            CHECK(near(points[1].x, 3.5f) && near(points[1].y, 0.0f) && near(points[1].score, 0.2f));
+        }
+        xs[5] = 7.0f; ys[2] = 3.0f;            // scores above 1 are kept in 0 to 1
+        CHECK(decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f)[0].score == 1.0f);
+        CHECK(throws([&] { decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 0.0f); }));
+        CHECK(throws([&] { decodeSimcc(nullptr, 8, ys.data(), 6, 2, 2.0f); }));
+    }
+
+    // ── The model's 133 points as a person ──
+    Person everyone;
+    {
+        std::vector<Keypoint> points(kCocoWholeBodyPoints);
+        for (std::size_t i = 0; i < points.size(); ++i)
+            points[i] = {static_cast<float>(i) / 200.0f, static_cast<float>(i) / 400.0f, 0.9f};
+        const auto at = [](std::size_t i) { return static_cast<float>(i) / 200.0f; };
+        const Person p = personFromCocoWholeBody(points);
+        everyone = p;
+        CHECK(near(p.body[Nose].x, at(0)) && near(p.body[RightShoulder].x, at(6)) && near(p.body[LeftShoulder].x, at(5)));
+        CHECK(near(p.body[RightElbow].x, at(8)) && near(p.body[RightWrist].x, at(10)));
+        CHECK(near(p.body[LeftElbow].x, at(7)) && near(p.body[LeftWrist].x, at(9)));
+        CHECK(near(p.body[RightHip].x, at(12)) && near(p.body[RightKnee].x, at(14)) && near(p.body[RightAnkle].x, at(16)));
+        CHECK(near(p.body[LeftHip].x, at(11)) && near(p.body[LeftKnee].x, at(13)) && near(p.body[LeftAnkle].x, at(15)));
+        CHECK(near(p.body[RightEye].x, at(2)) && near(p.body[LeftEye].x, at(1)));
+        CHECK(near(p.body[RightEar].x, at(4)) && near(p.body[LeftEar].x, at(3)));
+        // The neck: the middle of the two shoulders.
+        CHECK(near(p.body[Neck].x, 5.5f / 200.0f) && near(p.body[Neck].y, 5.5f / 400.0f) && near(p.body[Neck].score, 0.9f));
+        CHECK(near(p.feet[0].x, at(17)) && near(p.feet[5].x, at(22)));
+        CHECK(near(p.face[0].x, at(23)) && near(p.face[67].x, at(90)));
+        CHECK(near(p.leftHand[0].x, at(91)) && near(p.leftHand[20].x, at(111)));
+        CHECK(near(p.rightHand[0].x, at(112)) && near(p.rightHand[20].x, at(132)));
+
+        points[5].score = 0.5f;                          // the neck is as sure as the less sure shoulder
+        CHECK(near(personFromCocoWholeBody(points).body[Neck].score, 0.5f));
+        points[6].score = 0.1f;                          // one shoulder not seen: no neck
+        CHECK(personFromCocoWholeBody(points).body[Neck].score == 0.0f);
+        points.pop_back();
+        CHECK(throws([&] { personFromCocoWholeBody(points); }));
+        CHECK(knownLayout("coco-wholebody-133") && !knownLayout("coco-17") && !knownLayout(""));
+    }
+
+    // ── What is drawn of a pose ──
+    {
+        CHECK(thicknessFor(499, 300) == 1.0f && thicknessFor(512, 512) == 2.0f);
+        CHECK(thicknessFor(1024, 768) == 3.0f && thicknessFor(600, 2000) == 4.0f);
+
+        Pose pose;
+        pose.people.push_back(everyone);
+        const PoseDrawing body = layoutPose(pose, 1024, 1024);
+        CHECK(body.limbs.size() == 17 && body.joints.size() == 18);
+        CHECK(body.handLines.empty() && body.handDots.empty() && body.faceDots.empty());
+        if (body.limbs.size() == 17 && body.joints.size() == 18) {
+            // Neck to right shoulder, in the darkened first colour, 12 pixels of half width at 1024.
+            const Limb& first = body.limbs[0];
+            CHECK(near(first.x0, everyone.body[Neck].x * 1024.0f) && near(first.x1, everyone.body[RightShoulder].x * 1024.0f));
+            CHECK((first.color == Rgb{153, 0, 0}) && first.halfWidth == 12.0f);
+            CHECK((body.limbs[16].color == Rgb{153, 0, 102}));
+            CHECK((body.joints[0].color == Rgb{255, 0, 0}) && body.joints[0].radius == 12.0f);
+            CHECK((body.joints[17].color == Rgb{255, 0, 85}));
+            CHECK(near(body.joints[Nose].y, everyone.body[Nose].y * 1024.0f));
+        }
+        CHECK(layoutPose(pose, 400, 400).limbs[0].halfWidth == 4.0f);          // the original thickness
+        DrawOptions thin;
+        thin.thickness = 1.5f;
+        CHECK(layoutPose(pose, 1024, 1024, thin).limbs[0].halfWidth == 6.0f);  // set by the caller
+
+        // A wrist that is not seen takes its limb with it, and nothing else.
+        pose.people[0].body[RightWrist].score = 0.1f;
+        const PoseDrawing noWrist = layoutPose(pose, 512, 512);
+        CHECK(noWrist.limbs.size() == 16 && noWrist.joints.size() == 17);
+        // No neck: the five limbs that start from it go.
+        pose.people[0].body[Neck].score = 0.0f;
+        CHECK(layoutPose(pose, 512, 512).limbs.size() == 11);
+
+        DrawOptions withHands;
+        withHands.hands = true;
+        const PoseDrawing hands = layoutPose(pose, 512, 512, withHands);
+        CHECK(hands.handLines.size() == 40 && hands.handDots.size() == 42 && hands.faceDots.empty());
+        if (hands.handLines.size() == 40) {
+            CHECK((hands.handLines[0].color == Rgb{255, 0, 0}) && hands.handLines[0].width == 4.0f);
+            CHECK((hands.handLines[10].color == Rgb{0, 255, 255}));       // half way round the colours
+        }
+        DrawOptions withFace;
+        withFace.face = true;
+        CHECK(layoutPose(pose, 512, 512, withFace).faceDots.size() == 68);
+
+        pose.people.push_back(everyone);                                   // two people
+        CHECK(layoutPose(pose, 512, 512).limbs.size() == 11 + 17);
+        CHECK(layoutPose(Pose{}, 512, 512).limbs.empty());
+        CHECK(throws([&] { layoutPose(pose, 0, 512); }));
+    }
+
+    // ── A pose as JSON ──
+    {
+        Pose pose;
+        pose.personFound = false;
+        everyone.box = {0.1f, 0.2f, 0.9f, 0.95f, 0.76f};
+        pose.people.push_back(everyone);
+        const nlohmann::json j = poseToJson(pose);
+        CHECK(j.at("personFound") == false && j.at("people").size() == 1);
+        CHECK(j.at("people")[0].at("body").size() == 18 && j.at("people")[0].at("leftHand").size() == 21);
+        CHECK(j.at("people")[0].at("face").size() == 68 && j.at("people")[0].at("feet").size() == 6);
+        const auto back = poseFromJson(j);
+        CHECK(back.has_value());
+        if (back) {
+            CHECK(!back->personFound && back->people.size() == 1);
+            CHECK(near(back->people[0].box.x1, 0.9f) && near(back->people[0].box.score, 0.76f));
+            CHECK(near(back->people[0].body[Neck].x, everyone.body[Neck].x));
+            CHECK(near(back->people[0].rightHand[20].y, everyone.rightHand[20].y));
+            CHECK(poseToJson(*back) == j);                 // written the same again
+        }
+        CHECK(poseToJson(Pose{}).dump() == R"({"people":[],"personFound":true})");
+        CHECK(!poseFromJson(nlohmann::json::parse("[]")));
+        CHECK(!poseFromJson(nlohmann::json::parse(R"({"people": 3})")));
+        nlohmann::json broken = j;
+        broken["people"][0]["body"].erase(0);              // 17 points
+        CHECK(!poseFromJson(broken));
+        broken = j;
+        broken["people"][0]["box"] = {0.1, 0.2};
+        CHECK(!poseFromJson(broken));
+    }
+
+    // ── The detectors installed ──
+    {
+        const fs::path root = tmp / "detectors";
+        fs::remove_all(root);
+        const auto write = [](const fs::path& p, const std::string& body) {
+            fs::create_directories(p.parent_path());
+            std::ofstream f(p, std::ios::binary);
+            f << body;
+        };
+        const auto reason = [&](const fs::path& dir) {
+            try { describe(dir); } catch (const std::exception& e) { return std::string(e.what()); }
+            return std::string("no error");
+        };
+        const std::string good = R"({"kind": "detector", "task": "pose", "name": "Test pose",
+            "person": {"onnx": "p.onnx", "format": "yolox", "size": [640, 320], "channels": "bgr",
+                       "mean": [0, 0, 0], "scale": [1, 1, 1], "scoreMin": 0.5},
+            "keypoints": {"onnx": "k.onnx", "format": "simcc", "size": [192, 256], "channels": "rgb",
+                          "mean": [1, 2, 3], "scale": [4, 5, 6], "layout": "coco-wholebody-133"},
+            "license": "Apache-2.0"})";
+        const auto make = [&](const std::string& id, const std::string& description, bool withModels = true) {
+            write(root / id / "detector.json", description);
+            if (withModels) { write(root / id / "p.onnx", "x"); write(root / id / "k.onnx", "x"); }
+            return root / id;
+        };
+        const auto edited = [&](const std::string& from, const std::string& to) {
+            std::string s = good;
+            const auto at = s.find(from);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) s.replace(at, from.size(), to);
+            return s;
+        };
+
+        const DetectorInfo info = describe(make("b_good", good));
+        CHECK(info.id == "b_good" && info.name == "Test pose" && info.task == Task::Pose);
+        CHECK(info.license == "Apache-2.0" && info.description.empty());
+        CHECK(info.person.format == "yolox" && info.person.inputW == 640 && info.person.inputH == 320);
+        CHECK(!info.person.rgb && info.person.scoreMin == 0.5f && info.person.nms == 0.45f && info.person.pad == 114);
+        CHECK(fs::path(info.person.onnxFile) == root / "b_good" / "p.onnx");
+        CHECK(info.keypoints.format == "simcc" && info.keypoints.inputW == 192 && info.keypoints.inputH == 256);
+        CHECK(info.keypoints.rgb && info.keypoints.split == 2.0f && info.keypoints.boxPadding == 1.25f);
+        CHECK((info.keypoints.mean == std::array<float, 3>{1.0f, 2.0f, 3.0f}));
+        CHECK((info.keypoints.scale == std::array<float, 3>{4.0f, 5.0f, 6.0f}));
+        CHECK(describe(root / "b_good" / "").id == "b_good");          // a separator at the end
+
+        // Each of these says what is wrong, and names the folder.
+        CHECK(reason(make("no_models", good, false)).find("no_models: person: the model file p.onnx is not there")
+              != std::string::npos);
+        CHECK(reason(make("other_format", edited(R"("format": "yolox")", R"("format": "yolov8")")))
+              .find("format \"yolov8\" is not one this version reads") != std::string::npos);
+        CHECK(reason(make("other_layout", edited("coco-wholebody-133", "coco-17")))
+              .find("layout \"coco-17\"") != std::string::npos);
+        CHECK(reason(make("other_task", edited(R"("task": "pose")", R"("task": "depth")")))
+              .find("task \"depth\"") != std::string::npos);
+        CHECK(reason(make("not_detector", edited(R"("kind": "detector")", R"("kind": "controlnet")")))
+              .find("\"kind\" is not \"detector\"") != std::string::npos);
+        CHECK(reason(make("bad_size", edited("[640, 320]", "[640, 330]"))).find("not a multiple of 32") != std::string::npos);
+        CHECK(reason(make("no_size", edited(R"("size": [192, 256], )", ""))).find("keypoints: \"size\" is missing")
+              != std::string::npos);
+        CHECK(reason(make("bad_channels", edited(R"("channels": "bgr")", R"("channels": "grb")")))
+              .find("neither \"rgb\" nor \"bgr\"") != std::string::npos);
+        CHECK(reason(make("zero_scale", edited("[4, 5, 6]", "[4, 0, 6]"))).find("not positive") != std::string::npos);
+        CHECK(reason(make("bad_threshold", edited(R"("scoreMin": 0.5)", R"("scoreMin": 1.5)")))
+              .find("\"scoreMin\" is out of range") != std::string::npos);
+        CHECK(reason(make("path_out", edited(R"("onnx": "p.onnx")", R"("onnx": "../b_good/p.onnx")")))
+              .find("file name inside the folder") != std::string::npos);
+        CHECK(reason(make("no_keypoints", edited(R"("keypoints")", R"("joints")"))).find("\"keypoints\" is missing")
+              != std::string::npos);
+        CHECK(reason(make("not_json", "{ not json")).find("not a JSON object") != std::string::npos);
+        CHECK(reason(root / "nowhere").find("no detector.json") != std::string::npos);
+
+        make("a_good", edited("Test pose", "First"));
+        fs::create_directories(root / "not_a_detector");               // no detector.json: left out silently
+        write(root / "a_file.txt", "x");
+        const Catalog catalog = scan(root);
+        CHECK(catalog.detectors.size() == 2 && catalog.rejected.size() == 13);
+        if (catalog.detectors.size() == 2) {
+            CHECK(catalog.detectors[0].id == "a_good" && catalog.detectors[1].id == "b_good");
+            CHECK(select(catalog.detectors, Task::Pose, "b_good") == &catalog.detectors[1]);
+            CHECK(select(catalog.detectors, Task::Pose, "") == &catalog.detectors[0]);
+            CHECK(select(catalog.detectors, Task::Pose, "gone") == &catalog.detectors[0]);
+        }
+        if (!catalog.rejected.empty()) CHECK(catalog.rejected[0].id == "bad_channels");
+        CHECK(select({}, Task::Pose, "x") == nullptr);
+        const Catalog none = scan(root / "nowhere");
+        CHECK(none.detectors.empty() && none.rejected.empty());
+
+        // The description file the repository ships is a usable one.
+        const fs::path shipped = fs::path(DETECTORS_SOURCE_DIR) / "dwpose" / "detector.json";
+        std::ifstream f(shipped, std::ios::binary);
+        const std::string body((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(!body.empty());
+        write(root / "dwpose" / "detector.json", body);
+        write(root / "dwpose" / "yolox_l.onnx", "x");
+        write(root / "dwpose" / "dw-ll_ucoco_384.onnx", "x");
+        CHECK(reason(root / "dwpose") == "no error");
+        if (reason(root / "dwpose") == "no error") {
+            const DetectorInfo dw = describe(root / "dwpose");
+            CHECK(dw.person.inputW == 640 && dw.person.inputH == 640 && !dw.person.rgb && dw.person.classIndex == 0);
+            CHECK(dw.keypoints.inputW == 288 && dw.keypoints.inputH == 384 && dw.keypoints.rgb);
+            CHECK(near(dw.keypoints.mean[0], 123.675f) && near(dw.keypoints.scale[2], 57.375f));
+            CHECK(!dw.license.empty() && !dw.source.empty());
+        }
+    }
+}
+
 static void testControlNetInfo(const fs::path& tmp) {
     const fs::path dir = tmp / "controlnet_info";
     const auto load  = [&] { return sd::loadControlNetInfo(dir.string()); };
@@ -3990,6 +4317,7 @@ int main(int argc, char** argv) {
         testGpuMemory();
         testPresets(tmp);
         testControlImageSpec(tmp);
+        testDetection(tmp);
         testOnnxTextLength();
         testOnnxControlInputs();
         testModelConfig(tmp);

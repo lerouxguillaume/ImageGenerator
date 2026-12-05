@@ -2,6 +2,7 @@
 // Making a control image from a photo, for a ControlNet. OpenCV only, no ONNX
 // Runtime: the window can call it to show the control image before a run.
 #include "../controlnet/ControlImageSpec.hpp"
+#include "../detect/PoseDrawing.hpp"
 #include <opencv2/opencv.hpp>
 
 namespace sd {
@@ -24,5 +25,10 @@ cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
 // edge: lower values give more lines. Throws std::runtime_error on an empty
 // image or a size under 1.
 cv::Mat cannyEdges(const cv::Mat& bgr, int w, int h, int low = kCannyLow, int high = kCannyHigh);
+
+// A pose as a pose ControlNet reads it: the limbs, joints and (when asked for)
+// hands and face of detect::layoutPose() on black, w x h pixels (BGR, 8 bits).
+// Throws std::runtime_error on a size under 1.
+cv::Mat drawPose(const detect::PoseDrawing& drawing, int w, int h);
 
 } // namespace sd

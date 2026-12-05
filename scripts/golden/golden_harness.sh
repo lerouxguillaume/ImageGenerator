@@ -56,6 +56,27 @@ done
 
 [ -x "$BIN" ] || { echo "ERROR: binary not found/executable: $BIN" >&2; exit 2; }
 
+# ── detect: the pose detector on the committed test image ────────────────────
+# Needs no SD model and no graphics card: it is answered here, before a model is
+# looked for. The joints are compared within a tolerance (detect_compare.py),
+# never by hash: the detector runs on the CPU and its output moves a little
+# between machines. docs/10_pipeline/detection.md, "Checking a detector"
+if [ "$MODE_CMD" = "detect" ]; then
+    WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+    status=0
+    for image in "$HERE"/detect/*.png; do
+        name="$(basename "$image" .png)"
+        if ! "$BIN" --headless-detect --in "$image" --out "$WORK/$name.png" --json "$WORK/$name.json" \
+                > "$WORK/$name.log" 2>&1; then
+            echo "FAIL $name: the run failed"; tail -3 "$WORK/$name.log"; status=1; continue
+        fi
+        echo "$name: $(python3 "$HERE/detect_compare.py" "$HERE/detect/$name.pose.json" "$WORK/$name.json" | tail -1)"
+        python3 "$HERE/detect_compare.py" "$HERE/detect/$name.pose.json" "$WORK/$name.json" > /dev/null || status=1
+    done
+    [ "$status" = 0 ] && echo "DETECT OK" || echo "DETECT FAILED"
+    exit "$status"
+fi
+
 # Auto-detect the first imported model from the registry when --model is absent.
 if [ -z "$MODEL" ]; then
     REG="$REPO/models/imported/registry.json"
@@ -229,7 +250,7 @@ case "$MODE_CMD" in
             || { echo "cancel-restore FAILED ❌ — ctx dims not restored on cancel" >&2; exit 1; }
         ;;
     *)
-        echo "usage: $0 {capture|verify|determinism|hires-repro|cancel-restore}" >&2
+        echo "usage: $0 {capture|verify|determinism|hires-repro|cancel-restore|detect}" >&2
         echo "       [--model DIR] [--bin PATH] [--lora FILE] [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S]" >&2
         exit 2 ;;
 esac

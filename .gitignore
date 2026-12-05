@@ -18,11 +18,14 @@
 # the committed hashes.txt manifest is what makes goldens verifiable cross-machine.
 !/scripts/golden/golden_harness.sh
 !/scripts/golden/compare.py
+!/scripts/golden/detect_compare.py
+!/scripts/golden/detect/
 !/scripts/golden/goldens/
 /models/*/*.onnx
 /models/*/*.data
 /models/*/*.safetensors
 /upscalers/*.onnx
+/detectors/*/*.onnx
 /image-generation-windows.zip
 /image-generation-windows-cuda.zip
 /image-generation-windows-cuda-genai.zip

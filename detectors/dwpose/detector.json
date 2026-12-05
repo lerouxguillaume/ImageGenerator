@@ -1,0 +1,31 @@
+{
+    "kind": "detector",
+    "task": "pose",
+    "name": "DWPose (whole body)",
+    "description": "Body, hands and face of the people in an image. Good on photos and photo-like images; on drawn characters it often finds no person and reads the whole image as one, with the legs unreliable.",
+    "person": {
+        "onnx": "yolox_l.onnx",
+        "format": "yolox",
+        "size": [640, 640],
+        "channels": "bgr",
+        "mean": [0, 0, 0],
+        "scale": [1, 1, 1],
+        "pad": 114,
+        "class": 0,
+        "scoreMin": 0.3,
+        "nms": 0.45
+    },
+    "keypoints": {
+        "onnx": "dw-ll_ucoco_384.onnx",
+        "format": "simcc",
+        "size": [288, 384],
+        "channels": "rgb",
+        "mean": [123.675, 116.28, 103.53],
+        "scale": [58.395, 57.12, 57.375],
+        "split": 2.0,
+        "boxPadding": 1.25,
+        "layout": "coco-wholebody-133"
+    },
+    "source": "https://huggingface.co/yzd-v/DWPose (yolox_l.onnx, dw-ll_ucoco_384.onnx), the ONNX files of https://github.com/IDEA-Research/DWPose",
+    "license": "Apache-2.0 (DWPose; the person model is YOLOX, Apache-2.0)"
+}
