@@ -545,8 +545,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             float hy = inner + 24.f + 8.f + 14.f;
             const float shownScale = std::min(hires.scale, scaleMax);
             hiresScaleSliderTrack_ = {cinX, hy, cinW, sliderH};
-            // One decimal, or the three of a value between two steps (1.125, the
-            // SDXL maximum, or a scale put back by Reuse).
+            // One decimal, or the three of a value between two steps (a scale put
+            // back by Reuse from an image made headless, such as 1.125).
             const bool wholeStep = std::abs(shownScale * 10.f - std::round(shownScale * 10.f)) < 1e-3f;
             char scBuf[16]; std::snprintf(scBuf, sizeof(scBuf), wholeStep ? "%.1f\xc3\x97" : "%.3f\xc3\x97", shownScale);
             drawSlider(win, font, hiresScaleSliderTrack_,
@@ -1132,8 +1132,8 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
         // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
         const float scaleMax = currentModelType() == ModelType::SDXL ? kSdxlMaxHiresScale : 2.0f;
         const float raw = 1.0f + t * (scaleMax - 1.0f);
-        // Steps of 0.1; the end of the track gives the maximum itself (1.125 on
-        // SDXL, which no step of 0.1 reaches).
+        // Steps of 0.1; the end of the track gives the maximum itself, also if
+        // it is ever a value between two steps.
         generationParams.hires.scale = raw >= scaleMax - 1e-4f ? scaleMax : std::round(raw / 0.1f) * 0.1f;
     } else if (draggingSlider_ == DraggingSlider::HiresStrength) {
         const float t = std::clamp((mouseX - hiresStrengthSliderTrack_.left) / hiresStrengthSliderTrack_.width, 0.f, 1.f);

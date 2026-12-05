@@ -37,11 +37,11 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
 2. Apply a preset whose ControlNet photo is missing (the bar says `Preset: ControlNet
    image not found: ...`), put the photo back, apply the preset again.
    Expected: the note is gone. Applying any other preset also removes it.
-3. An SDXL model, hires on: drag `Hires scale` to its right end; then Reuse on an image
-   made at 1.125.
-   Expected: the label reads `1.125×` in both cases and the log of a run says
-   `scale=1.125000`. The other positions read `1.0×`, `1.1×`. On SD 1.5 the slider goes
-   from `1.0×` to `2.0×` in steps of 0.1 as before.
+3. Hires on: drag `Hires scale` over its whole range (SDXL, then SD 1.5); then Reuse on
+   an image made at a scale between two steps (headless `--hires-scale 1.125`).
+   Expected: the label goes by steps of 0.1 from `1.0×` to the maximum (`1.5×` on SDXL,
+   `2.0×` on SD 1.5), and the right end gives the maximum. After the Reuse the label
+   reads `1.125×`, not `1.1×`.
 4. Click once on the track of each slider of the settings panel, away from the handle.
    Expected: the slider goes to the click at once; dragging from there still works.
 5. ControlNet card on with `Control strength` at 0, Generate (SD 1.5, then SDXL).

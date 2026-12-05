@@ -5,19 +5,40 @@ built but not checked yet are in `qa.md`.
 
 ## High Priority
 
-- SDXL steps at 10 to 12 s in a long session on Windows (QA pass 14, J10, 2026-12-04):
+- SDXL overflows the 12 GB card, and a run after the first can be many times slower
+  (QA pass 14, J10, 2026-12-04; looked at on Linux CUDA on 2026-12-05). On Windows:
   `juggernautXL_ragnarokBy` with the mid-size ControlNet and hires at 1152 px, run after
   a LoRA run, an Edit and an inpainting run in the same app, took 9.8 s per step in the
-  first pass and 12.1 s in the hires pass (6.9 minutes for one image, no error). The
-  same settings and seed in a freshly started app: 0.43 and 0.61 s per step, the same
-  image. From the log (`qa-report-14/logs/session7_J10.log`): the first pass is slow
-  from its first step (about 5 s per UNet call); the inpainting run one minute earlier,
-  same model and ControlNet, ran at 0.43 s per step; nothing is loaded between the two
-  except the usual text encoders and ControlNet; the card reads 11.8 of 12.0 GB at the
-  start of every run of that session. The 6.7 GB of shared GPU memory the report gives
-  was read the same after the fast run, so it does not tell the two apart. Cause not
-  found; not reproduced. A headless run is one process per run, so it has to be
-  reproduced in the window.
+  first pass and 12.1 s in the hires pass (6.9 minutes for one image, no error); the
+  same settings in a freshly started app: 0.43 and 0.61 s per step, the same image.
+  On Linux, in the window (nested display), same model and ControlNet, 25 steps, hires
+  1.1 in latent mode:
+  - QA's sequence (ControlNet, + LoRA, Edit, inpaint, then hires): the four first runs
+    at 0.43 to 0.45 s per step, then the hires pass at 3.59 s per step, against 0.60 as
+    the first run of a fresh app. The base pass stayed normal here.
+  - No LoRA, Edit or inpaint is needed: the same hires run repeated in a fresh app gave
+    0.60, 1.10, 1.43, 1.74 s per step in one session and 0.61, 0.71, 0.75, 0.83 in
+    another with nothing changed (Windows held about 200 MiB of the card the first
+    time, about 90 the second). Two plain runs in between brought it back to 1.08.
+  - Without ControlNet the hires pass is slow every time, 1.6 to 1.9 s per step: the
+    text encoders (about 3.3 GB) stay on the card.
+  - The card reads 11.8 of 12 GB before every run after the first, whatever is loaded,
+    so that reading tells nothing. RAM is not involved.
+  So it is not a leak nor one feature: the sessions keep what they took (ONNX Runtime's
+  default CUDA options, `SdLoader.cpp`), the card is at its limit from the first run,
+  and about a hundred MiB decide whether a pass spills into shared memory. Tried on
+  2026-12-05 and not kept:
+  - pools that grow by what is asked for (`arena_extend_strategy` 1) on all sessions:
+    much worse, base pass 6.7 s per step on a fresh first run;
+  - memory given back after each VAE and text encoder run
+    (`memory.enable_memory_arena_shrinkage`): 0.60, 0.59, 0.60, 0.86 on the repeated
+    hires run and 1.20 without ControlNet, a gain inside the noise between sessions.
+  Not tried: releasing the text encoders after the text is encoded in every SDXL run
+  (the item below; it frees 3.3 GB where the rest moved megabytes), the same give-back
+  on the UNet and the ControlNet between the two passes, a limit per session, the
+  cuDNN workspace options on all sessions (they may change pixels: goldens). A test
+  has to be repeated over several sessions: one session proves nothing. Logs of the
+  day were in the scratchpad and are not kept.
 
 ## Medium Priority
 
