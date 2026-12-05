@@ -109,6 +109,18 @@ struct GenerationRecord {
         int         width   = 0;    // size of the saved image
         int         height  = 0;
     } upscale;
+
+    // Set on a file made by the detailer: faces (and hands) of another image
+    // redrawn one by one and laid back. Everything above is the data of that
+    // source image, copied as it was (docs/10_pipeline/detailer.md).
+    struct Detail {
+        bool        enabled  = false;
+        std::string source;         // file name of the source image
+        std::string detector;       // detector id (folder name)
+        float       strength = 0.0f;   // of each redraw
+        int         faces    = 0;      // how many were redrawn
+        int         hands    = 0;
+    } detail;
 };
 
 // JSON text of a record. Never throws: bytes that are not UTF-8 (a file name in

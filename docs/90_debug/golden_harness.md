@@ -123,8 +123,9 @@ settings taken from an image) is in `src/headless/HeadlessArgs.hpp`, covered by
 `domain_tests`.
 
 The file a mode reads is `--in` or `--input`, the one it writes `--out` or `--output`,
-in every mode (`--headless-generate` writes, `--headless-upscale` and `--headless-canny`
-read and write). Giving both names of one flag stops the run.
+in every mode (`--headless-generate` writes; `--headless-upscale`, `--headless-canny`,
+`--headless-detect` and `--headless-detail` read and write). Giving both names of one flag
+stops the run. `--headless-detail` is described in docs/10_pipeline/detailer.md.
 
 `--from-image FILE` starts a `--headless-generate` from the settings saved in that image
 (docs/10_pipeline/generation_data.md), as the Reuse button does in the window. Alone it

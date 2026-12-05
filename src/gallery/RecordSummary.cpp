@@ -169,6 +169,16 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
                                    + (name.empty() ? "" : ", " + name)});
         if (!r.upscale.source.empty()) rows.push_back({"FROM", r.upscale.source});
     }
+    if (r.detail.enabled) {
+        const auto count = [](int n, const char* one) {
+            return std::to_string(n) + " " + one + (n == 1 ? "" : "s");
+        };
+        std::string what;
+        if (r.detail.faces > 0) what = count(r.detail.faces, "face");
+        if (r.detail.hands > 0) what += (what.empty() ? "" : ", ") + count(r.detail.hands, "hand");
+        rows.push_back({"DETAIL", what + " redrawn, strength " + number(r.detail.strength)});
+        if (!r.detail.source.empty()) rows.push_back({"FROM", r.detail.source});
+    }
 
     return rows;
 }

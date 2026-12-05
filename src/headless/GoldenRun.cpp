@@ -5,6 +5,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../sd/ControlImage.hpp"
+#include "../sd/Detailer.hpp"
 #include "../sd/PoseDetector.hpp"
 #include "../sd/DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
@@ -222,8 +223,131 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
     std::error_code ec;
     if (!record.modelId.empty() && fs::is_directory(imported / record.modelId, ec))
         return (imported / record.modelId).string();
-    throw std::invalid_argument("--from-image: the model of the image (" + record.modelId
+    throw std::invalid_argument("the model of the image (" + record.modelId
                                 + ") is not installed: give --model");
+}
+
+// --lora FILE [--lora-scale S]: one LoRA, applied as given (the headless path
+// does not consult the model's lora_compatible capability the way the GUI
+// does). Without it, the LoRAs of `record`: it has the file names, looked for
+// in --lora-dir (default: the app's LoRA folder). One that is missing stops the
+// run: without it the image would be another one.
+void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
+              GenerationParams& p) {
+    if (auto v = argValue(argc, argv, "--lora")) {
+        LoraEntry lora;
+        lora.path = v;
+        if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
+        p.loras.push_back(std::move(lora));
+    } else if (record && !record->loras.empty()) {
+        const std::filesystem::path dir = argValue(argc, argv, "--lora-dir", AppConfig{}.loraBaseDir.c_str());
+        for (const auto& l : record->loras) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(dir / l.file, ec))
+                throw std::invalid_argument("LoRA " + l.file + " of the image not found in "
+                                            + dir.string() + " (give --lora-dir, or --lora)");
+            p.loras.push_back({(dir / l.file).string(), l.scale});
+        }
+    }
+}
+
+// --headless-detail --in FILE --out FILE: the faces of an image redrawn one by
+// one at the model's size and laid back (docs/10_pipeline/detailer.md).
+// The model, the prompts, the steps, the sampler, the guidance, the seed and
+// the LoRAs are those recorded in the image when it has generation data; each
+// can be given and then wins: --model, --prompt, --neg, --steps, --sampler,
+// --schedule, --guidance, --seed, --lora (--lora-scale, --lora-dir). An image
+// without data needs --model and --prompt.
+// --strength S (0.5): of each redraw. --hands: the hands too. --no-faces.
+// --max N: no more than N regions. --detector ID, --detector-dir DIR: the pose
+// detector that finds them. --boxes FILE: also writes the image with what was
+// found drawn on it; with --boxes-only nothing else is done (no model loaded).
+// Exit code 2, and no file, when nothing was redrawn (no face found, or all
+// large enough already).
+int runDetail(int argc, char** argv) {
+    const char* in  = inputArg(argc, argv, "");
+    const char* out = outputArg(argc, argv, "");
+    if (!*in || !*out)
+        throw std::invalid_argument("--headless-detail needs --in (or --input) and --out (or --output)");
+
+    std::optional<gallery::GenerationRecord> record;
+    if (const auto text = gallery::readPngText(std::filesystem::path(in), gallery::kRecordKeyword))
+        record = gallery::recordFromJson(*text);
+
+    const char* modelArg  = argValue(argc, argv, "--model");
+    const char* promptArg = argValue(argc, argv, "--prompt");
+    const char* negArg    = argValue(argc, argv, "--neg");
+    if (!record && (!modelArg || !promptArg))
+        throw std::invalid_argument(std::string("--headless-detail: no generation data in ") + in
+                                    + ": give --model and --prompt");
+
+    sd::DetailRequest request;
+    request.sourcePath     = in;
+    request.outputPath     = out;
+    request.modelDir       = modelArg  ? modelArg  : modelFolderOf(*record);
+    request.prompt         = promptArg ? promptArg : record->compiledPrompt;
+    request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
+
+    GenerationParams& p = request.params;
+    if (record) applyRecord(*record, p);
+    else        p.seed = 0;   // a run that can be made again
+    if (auto v = argValue(argc, argv, "--seed"))
+        p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
+    if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--sampler"))     p.sampler       = samplerOf(v);
+    if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
+    if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
+    addLoras(argc, argv, record, p);
+
+    if (auto v = argValue(argc, argv, "--strength")) request.strength   = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--max"))      request.maxRegions = std::atoi(v);
+    request.what.faces = !hasFlag(argc, argv, "--no-faces");
+    request.what.hands = hasFlag(argc, argv, "--hands");
+    if (!request.what.faces && !request.what.hands)
+        throw std::invalid_argument("--headless-detail: --no-faces without --hands leaves nothing to redraw");
+    if (auto v = argValue(argc, argv, "--boxes")) request.boxesPath = v;
+    request.boxesOnly = hasFlag(argc, argv, "--boxes-only");
+    if (request.boxesOnly && request.boxesPath.empty())
+        throw std::invalid_argument("--boxes-only needs --boxes FILE");
+
+    const std::string dir = argValue(argc, argv, "--detector-dir", "detectors");
+    const char*       id  = argValue(argc, argv, "--detector", "");
+    const detect::Catalog catalog = detect::scan(dir);
+    for (const detect::Rejected& r : catalog.rejected)
+        std::cerr << "detector not usable: " << r.reason << "\n";
+    const detect::DetectorInfo* detector = detect::select(catalog.detectors, detect::Task::Pose, id);
+    if (!detector) throw std::invalid_argument("no pose detector in " + dir);
+    if (*id && detector->id != id) throw std::invalid_argument(std::string("no pose detector named ") + id);
+    request.detector = *detector;
+
+    Logger::info("=== headless-detail ===");
+    Logger::info(std::string("in=") + in + "  out=" + out + "  model=" + request.modelDir
+                 + "  strength=" + std::to_string(request.strength)
+                 + "  steps=" + std::to_string(p.numSteps) + "  seed=" + std::to_string(p.seed)
+                 + (record ? "  (settings of the image)" : ""));
+
+    sd::DetailOutcome outcome;
+    try {
+        outcome = sd::detailFile(request);
+    } catch (const std::exception& e) {
+        Logger::error(std::string("headless-detail failed: ") + e.what());
+        std::cerr << "headless-detail failed: " << e.what() << "\n";
+        return 1;
+    }
+    const std::string found = std::to_string(outcome.faces) + " face(s), " + std::to_string(outcome.hands)
+                            + " hand(s) found";
+    if (request.boxesOnly) {
+        std::cout << "headless-detail: boxes written to " << request.boxesPath << " (" << found << ")\n";
+        return 0;
+    }
+    if (!outcome.written()) {
+        std::cout << "headless-detail: nothing redrawn, no file written (" << found << ")\n";
+        return 2;
+    }
+    std::cout << "headless-detail OK: " << out << "  (" << found << "; " << outcome.facesRedrawn
+              << " face(s), " << outcome.handsRedrawn << " hand(s) redrawn)\n";
+    return 0;
 }
 
 } // namespace
@@ -231,6 +355,8 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
 std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (hasFlag(argc, argv, "--headless-upscale"))
         return runUpscale(argc, argv);
+    if (hasFlag(argc, argv, "--headless-detail"))
+        return runDetail(argc, argv);
     if (hasFlag(argc, argv, "--headless-canny"))
         return runCanny(argc, argv);
     if (hasFlag(argc, argv, "--headless-detect"))
@@ -284,26 +410,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // around it (docs/10_pipeline/inpainting.md).
     if (auto v = argValue(argc, argv, "--mask-fill")) p.maskFill = maskFillOf(v);
 
-    // One LoRA, applied as given: the headless path does not consult the model's
-    // lora_compatible capability the way the GUI does.
-    if (auto v = argValue(argc, argv, "--lora")) {
-        LoraEntry lora;
-        lora.path = v;
-        if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
-        p.loras.push_back(std::move(lora));
-    } else if (record && !record->loras.empty()) {
-        // The record has the file names: looked for in --lora-dir (default: the
-        // app's LoRA folder). One that is missing stops the run: without it the
-        // image would be another one.
-        const std::filesystem::path dir = argValue(argc, argv, "--lora-dir", AppConfig{}.loraBaseDir.c_str());
-        for (const auto& l : record->loras) {
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(dir / l.file, ec))
-                throw std::invalid_argument("--from-image: LoRA " + l.file + " not found in "
-                                            + dir.string() + " (give --lora-dir, or --lora)");
-            p.loras.push_back({(dir / l.file).string(), l.scale});
-        }
-    }
+    addLoras(argc, argv, record, p);
 
     // An image made from another one: that file is recorded by name only, and
     // the mask of an inpainting run not at all.

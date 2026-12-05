@@ -199,6 +199,10 @@ std::string recordToJson(const GenerationRecord& r) {
         j["upscale"] = {{"model", r.upscale.model},   {"name", r.upscale.modelName},
                         {"scale", r.upscale.scale},   {"source", r.upscale.source},
                         {"width", r.upscale.width},   {"height", r.upscale.height}};
+    if (r.detail.enabled)
+        j["detail"] = {{"source", r.detail.source},  {"detector", r.detail.detector},
+                       {"strength", tidy(r.detail.strength)},
+                       {"faces", r.detail.faces},    {"hands", r.detail.hands}};
 
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
@@ -274,6 +278,14 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*u, "source", r.upscale.source);
         readField(*u, "width", r.upscale.width);
         readField(*u, "height", r.upscale.height);
+    }
+    if (const auto d = j.find("detail"); d != j.end() && d->is_object()) {
+        r.detail.enabled = true;
+        readField(*d, "source", r.detail.source);
+        readField(*d, "detector", r.detail.detector);
+        readField(*d, "strength", r.detail.strength);
+        readField(*d, "faces", r.detail.faces);
+        readField(*d, "hands", r.detail.hands);
     }
     return r;
 }

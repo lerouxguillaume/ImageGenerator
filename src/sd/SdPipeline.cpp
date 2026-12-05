@@ -1,6 +1,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
+#include "SdPipelineImage.hpp"
 #include "SdControlNet.hpp"
 #include "ControlImage.hpp"
 #include "SdDenoise.hpp"
@@ -63,7 +64,18 @@ struct SourceImages {
     cv::Mat control;   // ControlNet's control image (BGR); empty = no ControlNet
 };
 
-SourceImages readSourceImages(const GenerationParams& params) {
+// `memory`: the source and its mask are these, already read (runPipelineOnImage);
+// the files the settings name are then not opened.
+SourceImages readSourceImages(const GenerationParams& params, const MemoryImages* memory) {
+    if (memory) {
+        if (memory->source.empty())
+            throw std::runtime_error("No source image given for the run on an image in memory");
+        SourceImages src;
+        src.init = memory->source;
+        src.mask = memory->mask;
+        if (params.control.enabled()) src.control = readControlImage(params.control.imagePath);
+        return src;
+    }
     // img2img: read the source image before anything expensive. A missing or
     // unreadable file must fail here, not after a model load that can take a
     // minute. Never fall back to txt2img: the caller asked to edit a specific
@@ -503,6 +515,7 @@ struct ImageJob {
     int64_t                          seed = 0;
     std::string                      outPath;
     const gallery::GenerationRecord* record = nullptr;   // null = no generation data
+    cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
 };
 
 static bool generateOneImage(GenerationContext&         ctx,
@@ -555,32 +568,38 @@ static bool generateOneImage(GenerationContext&         ctx,
     for (const auto& pp : postProcessors) img = pp(std::move(img));
 
     // ── save ──
-    saveImage(img, job.outPath, job.record);
+    if (job.into) *job.into = std::move(img);
+    else          saveImage(img, job.outPath, job.record);
     return true;
 }
 
 // ── Main pipeline ─────────────────────────────────────────────────────────────
 
-void runPipeline(const std::string& prompt,
-                 const std::string& neg_prompt,
-                 const std::string& outputPath,
-                 const GenerationParams& params,
-                 const std::string& modelDir,
-                 std::atomic<int>*             progressStep,
-                 std::atomic<int>*             currentImage,
-                 std::stop_token               stopToken,
-                 std::atomic<GenerationStage>* stage,
-                 preview::Slot*                preview) {
+// The run itself. `memory` null: the run of runPipeline(), its images saved
+// from `outputPath`. Set: the run of runPipelineOnImage(), one image, handed
+// back in memory->result and not saved.
+static void runPipelineImpl(const std::string& prompt,
+                            const std::string& neg_prompt,
+                            const std::string& outputPath,
+                            const GenerationParams& params,
+                            const std::string& modelDir,
+                            const RunHooks&     hooks,
+                            MemoryImages*       memory) {
     std::lock_guard pipelineLock(pipelineMutex());
-    const RunHooks hooks{progressStep, currentImage, stage, stopToken, preview};
+    const std::stop_token& stopToken = hooks.stopToken;
     auto tTotal = Clock::now();
 
     Logger::info("=== runPipeline ===");
     Logger::info("Working directory: " + std::filesystem::current_path().string());
-    Logger::info("Output base: " + outputPath);
-    std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
+    if (memory) {
+        Logger::info("Source and result in memory (" + std::to_string(memory->source.cols) + "x"
+                     + std::to_string(memory->source.rows) + ")");
+    } else {
+        Logger::info("Output base: " + outputPath);
+        std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
+    }
 
-    const SourceImages sources = readSourceImages(params);
+    const SourceImages sources = readSourceImages(params, memory);
 
     // A folder that is not there must be named as such: loadModelConfig() would
     // log "No model.json found - assuming SD 1.5" and the run would then fail on
@@ -602,7 +621,7 @@ void runPipeline(const std::string& prompt,
     // Clamp: presets / headless flags can carry 0 or negative values that the UI
     // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
     const int num_steps  = std::max(params.numSteps, 1);
-    const int num_images = std::max(params.numImages, 1);
+    const int num_images = memory ? 1 : std::max(params.numImages, 1);
 
     Logger::info("Steps: " + std::to_string(num_steps)
                  + "  guidance: " + std::to_string(params.guidanceScale)
@@ -721,7 +740,12 @@ void runPipeline(const std::string& prompt,
     // across all N images — no need to re-encode per iteration.
     Latent initLatent;
     if (!params.initImagePath.empty()) {
-        if (!ctx.vaeEncoderAvailable) {
+        if (!ctx.vaeEncoderAvailable && memory) {
+            // The caller redraws a part of an image: an unrelated image made
+            // from the prompt alone would be pasted into it.
+            throw std::runtime_error("This model cannot redraw an image: it has no VAE encoder "
+                                     "(vae_encoder.onnx). Re-import the model.");
+        } else if (!ctx.vaeEncoderAvailable) {
             Logger::error("img2img requested but vae_encoder.onnx is not loaded — falling back to txt2img.");
         } else {
             hooks.setStage(GenerationStage::EncodingImage);
@@ -776,8 +800,10 @@ void runPipeline(const std::string& prompt,
                                             ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on,
                                             controlSpec);
             // Multi-image runs write <stem>_N<ext> for every image.
-            const ImageJob job{imgSeed, gallery::batchImagePath(outputPath, i + 1, num_images),
-                               record ? &*record : nullptr};
+            const ImageJob job{imgSeed,
+                               memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),
+                               record ? &*record : nullptr,
+                               memory ? &memory->result : nullptr};
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
             bool produced = false;
@@ -818,6 +844,34 @@ void runPipeline(const std::string& prompt,
 
     if (!skipped.empty() && !stopToken.stop_requested())
         throwForSkipped(skipped, num_images, cfg.unetChecked);
+}
+
+void runPipeline(const std::string& prompt,
+                 const std::string& neg_prompt,
+                 const std::string& outputPath,
+                 const GenerationParams& params,
+                 const std::string& modelDir,
+                 std::atomic<int>*             progressStep,
+                 std::atomic<int>*             currentImage,
+                 std::stop_token               stopToken,
+                 std::atomic<GenerationStage>* stage,
+                 preview::Slot*                preview) {
+    runPipelineImpl(prompt, neg_prompt, outputPath, params, modelDir,
+                    RunHooks{progressStep, currentImage, stage, std::move(stopToken), preview}, nullptr);
+}
+
+cv::Mat runPipelineOnImage(const std::string& prompt,
+                           const std::string& neg_prompt,
+                           const GenerationParams& params,
+                           const std::string& modelDir,
+                           const cv::Mat& source,
+                           const cv::Mat& mask,
+                           const RunHooks& hooks) {
+    if (params.initImagePath.empty())
+        throw std::runtime_error("runPipelineOnImage: the settings must name the file the image comes from");
+    MemoryImages memory{source, mask, {}};
+    runPipelineImpl(prompt, neg_prompt, {}, params, modelDir, hooks, &memory);
+    return std::move(memory.result);
 }
 
 } // namespace sd

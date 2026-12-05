@@ -290,6 +290,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/detect/PoseLayout.cpp
         src/detect/PoseDrawing.cpp
         src/detect/PoseJson.cpp
+        src/detail/DetailPlan.cpp
         src/inpaint/InpaintMask.cpp
         src/inpaint/MaskCanvas.cpp
         src/gpu/GpuMemory.cpp

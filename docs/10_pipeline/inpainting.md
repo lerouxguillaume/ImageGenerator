@@ -54,8 +54,9 @@ No image library and no model in this file: masks are arrays of floats.
 - The source is resized to the size of the run. An image larger than the model's size
   comes back at the model's size.
 - The area is generated at the resolution of the whole image. A small area (a face of
-  60 px) gets few latent cells and comes out soft; generating the area alone at full
-  resolution and pasting it back is not built.
+  60 px) gets few latent cells and comes out soft. For the faces of a finished image
+  the detailer does it: the area alone at the model's size, then laid back
+  (docs/10_pipeline/detailer.md). For an area painted by hand it is not built.
 - At high strength the new content does not always continue what is next to it (a wall
   that stops at the edge of the mask).
 - Other fills (a plain colour, noise) are not built.

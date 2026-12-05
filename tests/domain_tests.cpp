@@ -30,6 +30,7 @@
 #include "controlnet/ControlNetCatalog.hpp"
 #include "controlnet/ControlImageSpec.hpp"
 #include "controlnet/ControlJson.hpp"
+#include "detail/DetailPlan.hpp"
 #include "detect/DetectorCatalog.hpp"
 #include "detect/DepthFit.hpp"
 #include "detect/ImageFit.hpp"
@@ -2263,6 +2264,21 @@ static void testImageMetadata(const fs::path& tmp) {
         const auto plain = gallery::recordFromJson(gallery::recordToJson(edit));
         CHECK(plain && !plain->upscale.enabled);
         CHECK(gallery::recordToJson(edit).find("upscale") == std::string::npos);
+
+        // A detailed copy: the source's data, plus what the detailer did.
+        gallery::GenerationRecord det = edit;
+        det.img2img = {};
+        det.detail  = {true, "img_7.png", "dwpose", 0.4f, 2, 1};
+        CHECK(text(gallery::summarize(det, true)).ends_with(
+              "SIZE=512 \xc3\x97 512\n"
+              "DETAIL=2 faces, 1 hand redrawn, strength 0.4\n"
+              "FROM=img_7.png\n"));
+        const auto detBack = gallery::recordFromJson(gallery::recordToJson(det));
+        CHECK(detBack && detBack->detail.enabled && detBack->detail.source == "img_7.png"
+              && detBack->detail.detector == "dwpose" && std::fabs(detBack->detail.strength - 0.4f) < 1e-4f
+              && detBack->detail.faces == 2 && detBack->detail.hands == 1);
+        CHECK(plain && !plain->detail.enabled);
+        CHECK(gallery::recordToJson(edit).find("detail") == std::string::npos);
     }
 
     // Reuse: what goes back in the settings panel.
@@ -3622,6 +3638,119 @@ static void testControlImageSpec(const fs::path& tmp) {
 
 // Detectors: the catalog, the geometry between an image and a model's input,
 // the two decoders, the skeleton's layout and what is drawn of it.
+// The detailer's rules: what is redrawn, in which part of the image, through
+// which mask (detail/DetailPlan.hpp).
+static void testDetailPlan() {
+    using namespace detail;
+    const auto throws = [](const auto& call) {
+        try { call(); } catch (const std::exception&) { return true; }
+        return false;
+    };
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+
+    // ── Regions from a pose ──
+    {
+        // A face whose points fill 0.40 to 0.60 across and 0.20 to 0.40 down, in
+        // an image of 1000 x 500: 200 x 100 pixels from (400, 100).
+        detect::Person person;
+        for (std::size_t i = 0; i < detect::kFacePoints; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(detect::kFacePoints - 1);
+            person.face[i] = {0.40f + 0.20f * t, i % 2 ? 0.20f : 0.40f, 0.8f};
+        }
+        detect::Pose pose;
+        pose.people.push_back(person);
+        const auto regions = regionsOf(pose, 1000, 500, {});
+        CHECK(regions.size() == 1 && regions[0].kind == Kind::Face);
+        // A fifth more on each side, 45 % more above (the forehead), 15 % below.
+        const detect::PixelBox& b = regions[0].box;
+        CHECK(near(b.x0, 360.0f) && near(b.x1, 640.0f) && near(b.y0, 55.0f) && near(b.y1, 215.0f));
+        CHECK(near(b.score, 0.8f));
+
+        // Too few points seen: no face. Points under the visible score do not count.
+        detect::Pose faint = pose;
+        for (std::size_t i = kMinFacePoints - 1; i < detect::kFacePoints; ++i) faint.people[0].face[i].score = 0.1f;
+        CHECK(regionsOf(faint, 1000, 500, {}).empty());
+        faint.people[0].face[kMinFacePoints - 1].score = 0.5f;
+        CHECK(regionsOf(faint, 1000, 500, {}).size() == 1);
+
+        // Hands only when asked; faces first, then left and right hands.
+        for (std::size_t i = 0; i < detect::kHandPoints; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(detect::kHandPoints - 1);
+            pose.people[0].rightHand[i] = {0.10f + 0.05f * t, 0.80f + 0.10f * t, 0.9f};
+        }
+        CHECK(regionsOf(pose, 1000, 500, {}).size() == 1);
+        const auto both = regionsOf(pose, 1000, 500, {true, true});
+        CHECK(both.size() == 2 && both[0].kind == Kind::Face && both[1].kind == Kind::Hand);
+        // 50 x 50 pixels from (100, 400), 30 % more on each side, kept inside the image.
+        CHECK(near(both[1].box.x0, 85.0f) && near(both[1].box.x1, 165.0f)
+              && near(both[1].box.y0, 385.0f) && near(both[1].box.y1, 465.0f));
+        CHECK(regionsOf(pose, 1000, 500, {false, true}).size() == 1);
+        CHECK(regionsOf(pose, 1000, 500, {false, false}).empty());
+
+        // A box that would leave the image stops at its edge; a tiny one is no region.
+        detect::Pose corner = pose;
+        for (auto& k : corner.people[0].face) { k.x -= 0.40f; k.y -= 0.20f; }
+        const auto atCorner = regionsOf(corner, 1000, 500, {});
+        CHECK(atCorner.size() == 1 && atCorner[0].box.x0 == 0.0f && atCorner[0].box.y0 == 0.0f);
+        CHECK(regionsOf(pose, 20, 10, {}).empty());
+        CHECK(regionsOf(detect::Pose{}, 1000, 500, {true, true}).empty());
+        CHECK(std::string(kindName(Kind::Face)) == "face" && std::string(kindName(Kind::Hand)) == "hand");
+    }
+
+    // ── The area around a box ──
+    {
+        // 100 x 80 around (500, 300): twice the larger side, square for a square run.
+        const detect::PixelBox box{450.0f, 260.0f, 550.0f, 340.0f, 1.0f};
+        CHECK(areaAround(box, 1024, 1024, 512, 512) == (Area{400, 200, 200, 200}));
+        // A run that is not square gives its shape to the area.
+        CHECK(areaAround(box, 1024, 1024, 768, 512) == (Area{380, 220, 240, 160}));
+        CHECK(areaAround(box, 1024, 1024, 512, 768) == (Area{400, 150, 200, 300}));
+        // Near an edge the area moves inside rather than shrinking.
+        const detect::PixelBox edge{0.0f, 0.0f, 100.0f, 100.0f, 1.0f};
+        CHECK(areaAround(edge, 1024, 1024, 512, 512) == (Area{0, 0, 200, 200}));
+        const detect::PixelBox far{950.0f, 950.0f, 1024.0f, 1024.0f, 1.0f};
+        CHECK(areaAround(far, 1024, 1024, 512, 512) == (Area{876, 876, 148, 148}));
+        // An image too small for it: the largest area of the run's shape.
+        const detect::PixelBox big{100.0f, 50.0f, 500.0f, 350.0f, 1.0f};
+        CHECK(areaAround(big, 600, 400, 512, 512) == (Area{100, 0, 400, 400}));
+        CHECK(areaAround(box, 1024, 1024, 512, 512, 3.0f) == (Area{350, 150, 300, 300}));
+        CHECK(throws([&] { areaAround(detect::PixelBox{5.0f, 5.0f, 5.0f, 9.0f, 1.0f}, 100, 100, 512, 512); }));
+        CHECK(throws([&] { areaAround(box, 0, 100, 512, 512); }));
+        CHECK(throws([&] { areaAround(box, 1024, 1024, 512, 0); }));
+    }
+
+    // ── Worth redrawing ──
+    {
+        CHECK(gains(Area{0, 0, 200, 200}, 512, 512));
+        CHECK(gains(Area{0, 0, 409, 409}, 512, 512));
+        CHECK(!gains(Area{0, 0, 410, 410}, 512, 512));   // under a quarter more
+        CHECK(!gains(Area{0, 0, 600, 600}, 512, 512));
+        CHECK(gains(Area{0, 0, 600, 600}, 1024, 1024));
+        CHECK(!gains(Area{}, 512, 512));
+    }
+
+    // ── The mask of a box in its area ──
+    {
+        // The box is the middle half of its area: an ellipse of radius 4 in a mask of 16.
+        const Area area{400, 200, 200, 200};
+        const detect::PixelBox box{450.0f, 250.0f, 550.0f, 350.0f, 1.0f};
+        const auto mask = areaMask(box, area, 16, 16);
+        CHECK(mask.size() == 256);
+        const auto at = [&](int x, int y) { return mask[static_cast<std::size_t>(y) * 16 + x]; };
+        CHECK(at(8, 8) == 255 && at(7, 7) == 255 && at(4, 8) == 255 && at(11, 7) == 255);
+        CHECK(at(3, 8) == 0 && at(12, 8) == 0 && at(8, 3) == 0 && at(8, 12) == 0);
+        CHECK(at(4, 4) == 0 && at(11, 11) == 0);   // the corners of the box are outside the ellipse
+        CHECK(at(0, 0) == 0 && at(15, 15) == 0);
+        // Stretched with the area: a mask that is not square.
+        const auto wide = areaMask(box, area, 32, 16);
+        CHECK(wide.size() == 512 && wide[8 * 32 + 9] == 255 && wide[8 * 32 + 7] == 0);
+        // A box that leaves its area is cut at the edge, not an error.
+        const auto cut = areaMask(detect::PixelBox{300.0f, 250.0f, 500.0f, 350.0f, 1.0f}, area, 16, 16);
+        CHECK(cut[8 * 16 + 0] == 255 && cut[8 * 16 + 9] == 0);
+        CHECK(areaMask(box, area, 0, 16).empty());
+    }
+}
+
 static void testDetection(const fs::path& tmp) {
     using namespace detect;
     const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
@@ -4761,6 +4890,7 @@ int main(int argc, char** argv) {
         testPresets(tmp);
         testControlImageSpec(tmp);
         testDetection(tmp);
+        testDetailPlan();
         testOnnxTextLength();
         testOnnxControlInputs();
         testModelConfig(tmp);
