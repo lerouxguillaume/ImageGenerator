@@ -586,7 +586,12 @@ void runPipeline(const std::string& prompt,
     // on SDXL the text encoders (about 3.3 GB on the card, used for a fraction
     // of a second) are released first, which is the room the ControlNet takes
     // (docs/10_pipeline/controlnet.md, "SDXL").
-    if (params.control.enabled()) {
+    // At strength 0 its corrections are all zero: the image is the plain one,
+    // so the ControlNet is not loaded or run at all.
+    const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
+    if (params.control.enabled() && !controlRuns)
+        Logger::info("ControlNet: strength 0, not run");
+    if (controlRuns) {
         if (cfg.type == ModelType::SDXL) releaseTextEncoders(ctx);
         cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
         setControlImage(basePass, cond);
@@ -610,8 +615,7 @@ void runPipeline(const std::string& prompt,
         } else {
             hooks.setStage(GenerationStage::EncodingImage);
             const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
-            int startStep = static_cast<int>((1.0f - clampedStrength) * static_cast<float>(num_steps));
-            startStep  = std::max(0, std::min(startStep, num_steps - 1));
+            const int startStep = params.baseStartStep();   // the bar counts with the same rule
             baseSchedule.startStep = startStep;
             initLatent = encodeImage(sources.init, cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
             Logger::info("img2img: strength=" + std::to_string(clampedStrength)

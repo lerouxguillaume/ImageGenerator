@@ -10,6 +10,7 @@
 #include "gpu/GpuMemory.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
+#include "sd/GenerationParams.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
@@ -504,6 +505,26 @@ static void testInpaintMask() {
         inpaint::pasteBack(gen.data(), src.data(), {0.0f, 0.5f, 1.0f}, 3, 1, 3);
         CHECK((gen == std::vector<std::uint8_t>{10, 20, 30, 150, 150, 51, 9, 8, 7}));
     }
+}
+
+// The steps a run does, as the progress bar counts them: an Edit or an
+// inpainting run starts partway down, hires adds its own.
+static void testRunStepCount() {
+    GenerationParams p;
+    p.numSteps = 25;
+    CHECK(p.baseStartStep() == 0 && p.baseSteps() == 25 && p.totalDenoiseSteps() == 25);
+    p.strength = 0.75f;                          // no source image: strength is not used
+    CHECK(p.baseSteps() == 25);
+    p.initImagePath = "source.png";
+    CHECK(p.baseStartStep() == 6 && p.baseSteps() == 19 && p.totalDenoiseSteps() == 19);
+    p.strength = 0.0f;                           // one step is always done
+    CHECK(p.baseStartStep() == 24 && p.baseSteps() == 1);
+    p.strength = 1.0f;
+    CHECK(p.baseSteps() == 25);
+    p.strength = 0.5f;
+    p.hires.enabled  = true;
+    p.hires.strength = 0.5f;
+    CHECK(p.baseSteps() == 13 && p.totalDenoiseSteps() == 13 + p.hiresExtraSteps());
 }
 
 // The mask painted in the window: size, strokes, erase, the "nothing painted"
@@ -3504,6 +3525,7 @@ int main(int argc, char** argv) {
         testLoraMatching();
         testInpaintMask();
         testMaskCanvas();
+        testRunStepCount();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

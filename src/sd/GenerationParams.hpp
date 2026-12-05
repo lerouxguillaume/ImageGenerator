@@ -103,6 +103,16 @@ struct GenerationParams {
     int hiresExtraSteps() const {
         return hires.enabled ? (hiresEffectiveSteps() - hiresStartStep()) : 0;
     }
+    // img2img (Edit, inpainting): the base pass starts partway down the
+    // schedule, the lower the strength the later. 0 for txt2img.
+    int baseStartStep() const {
+        if (initImagePath.empty()) return 0;
+        const int   steps = std::max(numSteps, 1);
+        const float s     = std::max(0.0f, std::min(strength, 1.0f));
+        return std::max(0, std::min(static_cast<int>((1.0f - s) * static_cast<float>(steps)), steps - 1));
+    }
+    // Steps actually executed in the base pass.
+    int baseSteps() const { return std::max(numSteps, 1) - baseStartStep(); }
     // Cumulative denoise-step count across the base pass and the hires pass.
-    int totalDenoiseSteps() const { return numSteps + hiresExtraSteps(); }
+    int totalDenoiseSteps() const { return baseSteps() + hiresExtraSteps(); }
 };

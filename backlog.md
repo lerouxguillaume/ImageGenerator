@@ -114,8 +114,6 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - At the narrowest width the action bar has three rows of two buttons, not two of
   three, and the caption under the image is cut ("512 x 5") (B1). All buttons work.
 - The `×` on the image also drops the editing source and its mask (F3).
-- The progress bar of an Edit or an inpainting run stops where the steps stop (about
-  75 % at strength 0.75) before "Decoding image..." (F7).
 - Info cuts a long prompt after six lines with "..." (H4); the whole prompt can only be
   read in the field after Reuse.
 - The token count of the card and the log's differ by one at times (85 / 86, 82 / 83)
@@ -126,13 +124,9 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.
-- ControlNet card: at strength 0 the ControlNet still runs (same time per step) (E3);
-  the "image not found" note of a preset stays in the bar after the preset is applied
-  again successfully (E9); the edge preview is very noisy on fur or carpet (E1).
+- ControlNet card: the edge preview is very noisy on fur or carpet (E1).
 - The chip under the Classic field shows "castle 1.2×" for a weight of 1.25, and long
   prompts show their first two parts only (B3).
-- The hires scale slider shows one decimal (1.125 reads 1.1), and a click on a slider's
-  track does nothing, only a drag (J10).
 - A headless run started while the window app is open writes no log of its own to the
   usual file (A2). During a cancel in the hires pass the step shown in the window and
   the one in the log differ (A3).

@@ -26,6 +26,29 @@ window.
    Expected: `Generation cancelled mid-step (ORT terminated).` followed by
    `=== Pipeline cancelled after ... ===`.
 
+## Small fixes from the backlog (2026-12-05)
+
+Built on Linux (`build/`), domain tests pass. Not seen in the window.
+
+1. Edit an image at strength 0.75, 25 steps; then the same with a mask painted.
+   Expected: the overlay counts `Step 0 ... 19 / 19` and the bar is full when
+   "Decoding image..." shows. A plain generation still counts to 25; hires still
+   counts both passes.
+2. Apply a preset whose ControlNet photo is missing (the bar says `Preset: ControlNet
+   image not found: ...`), put the photo back, apply the preset again.
+   Expected: the note is gone. Applying any other preset also removes it.
+3. An SDXL model, hires on: drag `Hires scale` to its right end; then Reuse on an image
+   made at 1.125.
+   Expected: the label reads `1.125×` in both cases and the log of a run says
+   `scale=1.125000`. The other positions read `1.0×`, `1.1×`. On SD 1.5 the slider goes
+   from `1.0×` to `2.0×` in steps of 0.1 as before.
+4. Click once on the track of each slider of the settings panel, away from the handle.
+   Expected: the slider goes to the click at once; dragging from there still works.
+5. ControlNet card on with `Control strength` at 0, Generate (SD 1.5, then SDXL).
+   Expected: the plain image; the log has `ControlNet: strength 0, not run` and no
+   `Loading controlnet`; the time per step is that of a plain run. Info still shows the
+   `CONTROL` row with strength 0. Back at strength 1 the image follows the photo again.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

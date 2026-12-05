@@ -543,7 +543,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             float hy = inner + 24.f + 8.f + 14.f;
             const float shownScale = std::min(hires.scale, scaleMax);
             hiresScaleSliderTrack_ = {cinX, hy, cinW, sliderH};
-            char scBuf[16]; std::snprintf(scBuf, sizeof(scBuf), "%.1f\xc3\x97", shownScale);
+            // One decimal, or the three of a value between two steps (1.125, the
+            // SDXL maximum, or a scale put back by Reuse).
+            const bool wholeStep = std::abs(shownScale * 10.f - std::round(shownScale * 10.f)) < 1e-3f;
+            char scBuf[16]; std::snprintf(scBuf, sizeof(scBuf), wholeStep ? "%.1f\xc3\x97" : "%.3f\xc3\x97", shownScale);
             drawSlider(win, font, hiresScaleSliderTrack_,
                        std::clamp((shownScale - 1.0f) / (scaleMax - 1.0f), 0.f, 1.f), "Hires scale", scBuf);
             hy += 34.f;
@@ -969,15 +972,15 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     activeLoraScaleIdx = -1;
 
     // Slider tracks — initiate drag
-    if (stepsSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::Steps;    return true; }
-    if (cfgSliderTrack_.contains(pos))      { draggingSlider_ = DraggingSlider::Cfg;      return true; }
-    if (imagesSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::Images;   return true; }
-    if (strengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::Strength; return true; }
-    if (maskBrushSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::MaskBrush; return true; }
-    if (hiresScaleSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::HiresScale;    return true; }
-    if (hiresStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::HiresStrength; return true; }
-    if (controlDetailSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   return true; }
-    if (controlStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::ControlStrength; return true; }
+    if (stepsSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::Steps;    applyDraggedSlider(pos.x); return true; }
+    if (cfgSliderTrack_.contains(pos))      { draggingSlider_ = DraggingSlider::Cfg;      applyDraggedSlider(pos.x); return true; }
+    if (imagesSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::Images;   applyDraggedSlider(pos.x); return true; }
+    if (strengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::Strength; applyDraggedSlider(pos.x); return true; }
+    if (maskBrushSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::MaskBrush; applyDraggedSlider(pos.x); return true; }
+    if (hiresScaleSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::HiresScale;    applyDraggedSlider(pos.x); return true; }
+    if (hiresStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::HiresStrength; applyDraggedSlider(pos.x); return true; }
+    if (controlDetailSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   applyDraggedSlider(pos.x); return true; }
+    if (controlStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::ControlStrength; applyDraggedSlider(pos.x); return true; }
 
     // ControlNet card. The switch is live only with a ControlNet installed for
     // this model (the hit rects are empty otherwise, except the switch row).
@@ -1093,6 +1096,47 @@ void SettingsPanel::dragScrollbarTo(float mouseY) {
     activeLoraScaleIdx = -1;
 }
 
+// The slider being dragged takes the value under the pointer. Called on the
+// press too, so a click on a track moves the slider there.
+void SettingsPanel::applyDraggedSlider(float mouseX) {
+    if (draggingSlider_ == DraggingSlider::Steps) {
+        const float t = std::clamp((mouseX - stepsSliderTrack_.left) / stepsSliderTrack_.width, 0.f, 1.f);
+        generationParams.numSteps = static_cast<int>(std::round(5.f + t * 45.f));
+    } else if (draggingSlider_ == DraggingSlider::Cfg) {
+        const float t   = std::clamp((mouseX - cfgSliderTrack_.left) / cfgSliderTrack_.width, 0.f, 1.f);
+        const float raw = 1.0f + t * 19.0f;
+        generationParams.guidanceScale = std::round(raw * 2.f) / 2.f;
+    } else if (draggingSlider_ == DraggingSlider::Images) {
+        const float t = std::clamp((mouseX - imagesSliderTrack_.left) / imagesSliderTrack_.width, 0.f, 1.f);
+        generationParams.numImages = static_cast<int>(std::round(1.f + t * 9.f));
+    } else if (draggingSlider_ == DraggingSlider::Strength) {
+        const float t = std::clamp((mouseX - strengthSliderTrack_.left) / strengthSliderTrack_.width, 0.f, 1.f);
+        const float raw = 0.05f + t * 0.95f;
+        generationParams.strength = std::round(raw / 0.05f) * 0.05f;
+    } else if (draggingSlider_ == DraggingSlider::MaskBrush) {
+        const float t = std::clamp((mouseX - maskBrushSliderTrack_.left) / maskBrushSliderTrack_.width, 0.f, 1.f);
+        maskBrush = kMaskBrushMin + t * (kMaskBrushMax - kMaskBrushMin);
+    } else if (draggingSlider_ == DraggingSlider::HiresScale) {
+        const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
+        // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
+        const float scaleMax = currentModelType() == ModelType::SDXL ? kSdxlMaxHiresScale : 2.0f;
+        const float raw = 1.0f + t * (scaleMax - 1.0f);
+        // Steps of 0.1; the end of the track gives the maximum itself (1.125 on
+        // SDXL, which no step of 0.1 reaches).
+        generationParams.hires.scale = raw >= scaleMax - 1e-4f ? scaleMax : std::round(raw / 0.1f) * 0.1f;
+    } else if (draggingSlider_ == DraggingSlider::HiresStrength) {
+        const float t = std::clamp((mouseX - hiresStrengthSliderTrack_.left) / hiresStrengthSliderTrack_.width, 0.f, 1.f);
+        const float raw = 0.3f + t * 0.4f;                 // 0.3–0.7
+        generationParams.hires.strength = std::round(raw / 0.05f) * 0.05f;
+    } else if (draggingSlider_ == DraggingSlider::ControlDetail) {
+        const float t = std::clamp((mouseX - controlDetailSliderTrack_.left) / controlDetailSliderTrack_.width, 0.f, 1.f);
+        controlEdgeDetail = std::round(t / 0.05f) * 0.05f;
+    } else if (draggingSlider_ == DraggingSlider::ControlStrength) {
+        const float t = std::clamp((mouseX - controlStrengthSliderTrack_.left) / controlStrengthSliderTrack_.width, 0.f, 1.f);
+        controlStrength = std::round(t * kControlStrengthMax / 0.05f) * 0.05f;
+    }
+}
+
 bool SettingsPanel::handleEvent(const sf::Event& e) {
     // Mouse button released — stop slider / scrollbar drag
     if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left) {
@@ -1109,42 +1153,7 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
 
     // Mouse moved — update dragged slider
     if (e.type == sf::Event::MouseMoved && draggingSlider_ != DraggingSlider::None) {
-        const sf::Vector2f mousePos{static_cast<float>(e.mouseMove.x),
-                                    static_cast<float>(e.mouseMove.y)};
-        if (draggingSlider_ == DraggingSlider::Steps) {
-            const float t = std::clamp((mousePos.x - stepsSliderTrack_.left) / stepsSliderTrack_.width, 0.f, 1.f);
-            generationParams.numSteps = static_cast<int>(std::round(5.f + t * 45.f));
-        } else if (draggingSlider_ == DraggingSlider::Cfg) {
-            const float t   = std::clamp((mousePos.x - cfgSliderTrack_.left) / cfgSliderTrack_.width, 0.f, 1.f);
-            const float raw = 1.0f + t * 19.0f;
-            generationParams.guidanceScale = std::round(raw * 2.f) / 2.f;
-        } else if (draggingSlider_ == DraggingSlider::Images) {
-            const float t = std::clamp((mousePos.x - imagesSliderTrack_.left) / imagesSliderTrack_.width, 0.f, 1.f);
-            generationParams.numImages = static_cast<int>(std::round(1.f + t * 9.f));
-        } else if (draggingSlider_ == DraggingSlider::Strength) {
-            const float t = std::clamp((mousePos.x - strengthSliderTrack_.left) / strengthSliderTrack_.width, 0.f, 1.f);
-            const float raw = 0.05f + t * 0.95f;
-            generationParams.strength = std::round(raw / 0.05f) * 0.05f;
-        } else if (draggingSlider_ == DraggingSlider::MaskBrush) {
-            const float t = std::clamp((mousePos.x - maskBrushSliderTrack_.left) / maskBrushSliderTrack_.width, 0.f, 1.f);
-            maskBrush = kMaskBrushMin + t * (kMaskBrushMax - kMaskBrushMin);
-        } else if (draggingSlider_ == DraggingSlider::HiresScale) {
-            const float t = std::clamp((mousePos.x - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
-            // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
-            const float scaleMax = currentModelType() == ModelType::SDXL ? kSdxlMaxHiresScale : 2.0f;
-            const float raw = 1.0f + t * (scaleMax - 1.0f);
-            generationParams.hires.scale = std::round(raw / 0.1f) * 0.1f;
-        } else if (draggingSlider_ == DraggingSlider::HiresStrength) {
-            const float t = std::clamp((mousePos.x - hiresStrengthSliderTrack_.left) / hiresStrengthSliderTrack_.width, 0.f, 1.f);
-            const float raw = 0.3f + t * 0.4f;                 // 0.3–0.7
-            generationParams.hires.strength = std::round(raw / 0.05f) * 0.05f;
-        } else if (draggingSlider_ == DraggingSlider::ControlDetail) {
-            const float t = std::clamp((mousePos.x - controlDetailSliderTrack_.left) / controlDetailSliderTrack_.width, 0.f, 1.f);
-            controlEdgeDetail = std::round(t / 0.05f) * 0.05f;
-        } else if (draggingSlider_ == DraggingSlider::ControlStrength) {
-            const float t = std::clamp((mousePos.x - controlStrengthSliderTrack_.left) / controlStrengthSliderTrack_.width, 0.f, 1.f);
-            controlStrength = std::round(t * kControlStrengthMax / 0.05f) * 0.05f;
-        }
+        applyDraggedSlider(static_cast<float>(e.mouseMove.x));
         return true;
     }
 

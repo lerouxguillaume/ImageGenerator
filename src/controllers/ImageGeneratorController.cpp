@@ -1098,6 +1098,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             const auto p = presetManager.getPreset(view.menuBar.selectedPresetId);
             if (p) {
                 applyPresetToSettings(*p, view.settingsPanel);
+                // A note left by an earlier preset or Reuse no longer applies.
+                view.resultPanel.reuseNote.clear();
                 // The CONTROLNET card: a preset saved with it puts it back, any
                 // other leaves the card alone. As for Reuse, the card is turned
                 // off when the ControlNet or the image is no longer there.

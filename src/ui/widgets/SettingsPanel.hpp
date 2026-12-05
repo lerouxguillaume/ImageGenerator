@@ -278,6 +278,7 @@ private:
     bool          draggingScrollbar_ = false;
     float         scrollGrabDy_      = 0.f;
     void          dragScrollbarTo(float mouseY);
+    void applyDraggedSlider(float mouseX);
     sf::FloatRect loraPanelRect_;    // open LoRA overlay bounds (empty when closed)
     sf::FloatRect modelListRect_;    // open model dropdown list bounds (empty when closed)
     // Overlay lists show at most the rows that fit above the window bottom and

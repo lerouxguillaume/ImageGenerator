@@ -128,7 +128,8 @@ img2img, inpainting, hires and LoRAs go through the same loop.
 
 - The goldens, the hires reproducibility and the cancel check match exactly with the
   inputs added to the UNet and not fed.
-- Strength 0 gives the same file as a run without ControlNet.
+- Strength 0 gives the same file as a run without ControlNet. Since 2026-12-05 the
+  ControlNet is not loaded or run at strength 0 (`ControlNet: strength 0, not run`).
 - At strength 1 the image follows the control image (a drawn house: walls, roof, door,
   windows at the drawn places).
 - A photo with `--control-canny` gives the same file as its edge image (made by
