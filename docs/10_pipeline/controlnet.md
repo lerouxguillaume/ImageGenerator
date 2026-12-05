@@ -287,9 +287,8 @@ name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
 - On: `Type` (the ControlNet; with several installed a click takes the next one),
   `Choose image...` (a file dialog) and `Use selected` (the image selected in the
   gallery), a button that says what the image is and goes to the next choice at each
-  click ("Photo: detect its edges", "Photo: detect the pose", "Already a control
-  image"), the `Edge detail` slider (only for edges), the preview (not for a pose yet:
-  the detector takes about a second and the preview is made on the UI thread), and
+  click, the `Edge detail` slider (only for edges), the `Detector` row (only for a pose
+  with several pose detectors installed), the preview, and
   the `Control strength` slider (0 to 2). The file name is in the card's header with a
   `×` that removes the image.
 - `Edge detail` (0 to 100 %, 40 % at start) sets the two thresholds of `cv::Canny`:
@@ -314,8 +313,47 @@ going to a model of the other family and back keeps each. `config.json` holds th
 of the family in use when it was written.
 
 `method` is `canny` (the edges of the image are detected), `pose` (the pose of the
-people in it is detected, with the first pose detector installed, body only) or `none`
-(the image is already a control image). Until 2026-12-05 the block held `detectEdges` (true / false)
+people in it is detected, body only) or `none` (the image is already a control image).
+`detector` is the pose detector's id; absent = the first one installed.
+
+## What the card offers for a ControlNet
+
+A ControlNet reads one kind of control image (`controlnet::Reads`: `Edges`, `Pose`,
+`Unknown`). It is read from the folder name (`readsFromName()`: "canny", "pose"),
+because `controlnet.json` does not record it. The rules are in
+`src/controlnet/ControlImageSpec`, with checks in `domain_tests`:
+
+- `methodsFor()`: a canny ControlNet offers "Photo: detect its edges" and "Already a
+  control image"; a pose one "Photo: detect the pose" and "Already a control image"; an
+  unknown one all three. Edges for a pose ControlNet would be a control image it was
+  not trained on.
+- `nextMethod()`: the click on the button. The pose is passed over when no pose
+  detector is installed.
+- `methodForNet()`: when the user chooses another ControlNet in `Type`, a photo method
+  becomes the one of the new kind. Restoring the card, a preset and Reuse put back what
+  they hold and do not go through it.
+
+With `method: pose` and no pose detector installed the card says "No pose detector
+installed" and a run fails with the reason. `config.detectorDir` (`detectors` by
+default) is scanned with the ControlNets.
+
+## The preview
+
+`ControlPreviewWorker` (`src/controllers/`) makes every preview on its own thread:
+reading the image, the edges or the pose, the drawing. The controller asks when what
+the preview depends on changes (image, size of the run, method, thresholds, detector)
+and takes the result at a later frame; a request replaces one that was waiting, so
+only the newest is made. Nothing of it runs on the UI thread.
+
+- A pose: the card says "Detecting pose..." until the skeleton is there (about a
+  second). The worker keeps the last pose detected (per image file, its time of change
+  and detector), so another size draws it again without running the detector.
+- A photo with no pose: "No pose found in this image" where the preview would be. The
+  image stays on the card.
+- A pose preview is not asked for while a generation runs (the detector would take the
+  CPU from it); it comes at the first frame after the run.
+- The run does not use the preview's pose: it detects again (the one path of
+  `makeControlImage()`). Until 2026-12-05 the block held `detectEdges` (true / false)
 instead: it is still read when `method` is absent. The block is `on` plus a
 `controlnet::CardSettings`, which a preset holds too: one writer and one reader for both
 (`cardToJson()` / `cardFromJson()`).
@@ -375,6 +413,15 @@ gives the same pixels as a run given the skeleton of `--headless-detect` as it i
 `--from-image` gives them again; in the window, Reuse then Generate gives them again
 and the card's choice is kept over a restart. The SD 1.5 goldens are unchanged by the
 control image being made earlier. Not tried on Windows.
+
+The card and the preview were seen under Xephyr the same day: the edges preview from
+the worker; choosing the pose ControlNet moves "detect its edges" to "detect the pose",
+"Detecting pose..." is drawn while the detector runs and the skeleton follows; the
+button goes between its two choices; a flat image gives "No pose found in this image";
+no detector folder gives "No pose detector installed"; Reuse then Generate gives the
+pixels of the headless run and the card saves `detector: dwpose`. Not seen: the
+`Detector` row (one detector installed), a preset saved and applied in the window (its
+JSON is the card's, checked in `domain_tests`), a preview asked for during a run.
 
 ---
 

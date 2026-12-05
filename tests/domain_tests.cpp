@@ -1843,6 +1843,20 @@ static void testImageMetadata(const fs::path& tmp) {
             const auto posed = gallery::recordFromJson(gallery::recordToJson(controlled));
             CHECK(posed && (posed->control.image == controlnet::ImageSpec{controlnet::PoseOf{"dwpose", false}}));
         }
+        // Reuse of a pose: its detector is looked for among those installed.
+        {
+            const auto with = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"dwpose"}});
+            const auto poseNotes = [](const gallery::ReusePlan& p) {
+                return std::count_if(p.notes.begin(), p.notes.end(), [](const std::string& n) {
+                    return n.rfind("Pose detector", 0) == 0; });
+            };
+            CHECK(with.controlOn && !with.controlOtherDetector && poseNotes(with) == 0);
+            const auto without = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"other"}});
+            CHECK(without.controlOn && without.controlOtherDetector);
+            CHECK(poseNotes(without) == 1 && without.notes.back() == "Pose detector not installed: dwpose");
+            controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
+            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}}).controlOtherDetector);
+        }
         // Reuse: on only with the ControlNet installed and the image found.
         controlled.control.image = controlnet::CannyEdges{60, 120};
         const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
@@ -1854,14 +1868,14 @@ static void testImageMetadata(const fs::path& tmp) {
         CHECK(!none.controlOn && has(none, "ControlNet not installed: canny")
               && has(none, "ControlNet image not found: photo.png"));
         const gallery::ReusePlan noImage =
-            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false});
+            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false, {}});
         CHECK(!noImage.controlOn && !has(noImage, "ControlNet not installed: canny")
               && has(noImage, "ControlNet image not found: photo.png"));
         const gallery::ReusePlan all =
-            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true});
+            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true, {}});
         CHECK(all.controlOn);
         for (const auto& n : all.notes) CHECK(n.find("ControlNet") == std::string::npos);
-        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true}).controlOn);
+        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true, {}}).controlOn);
     }
     // A file name that is not UTF-8 must not throw.
     {
@@ -2730,7 +2744,7 @@ static void testAppConfig(const fs::path& tmp) {
         c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
         c.controlnetDir = "my controlnets";
         c.controlCard = {true, {"control_v11p_sd15_canny", "out/photo.png",
-                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
+                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -3010,7 +3024,7 @@ static void testPresets(const fs::path& tmp) {
         g.dsl.negative = {{"blurry", 1.0f}};
         g.modelId = "model_a"; g.steps = 33; g.cfg = 6.5f; g.width = 768; g.height = 1024;
         g.control = {true, {"control_v11p_sd15_canny", "out/photo.png",
-                            controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
+                            controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
         const Preset a = pm.createFromGeneration(g, "Ranger");
         idA = a.id;
         CHECK(!idA.empty() && a.createdAt > 0);
@@ -3034,7 +3048,7 @@ static void testPresets(const fs::path& tmp) {
             CHECK(!a->control.enabled);
             const auto copy = pm.getPreset(idCopy);
             const PresetControl saved{true, {"control_v11p_sd15_canny", "out/photo.png",
-                                              controlnet::ImageMethod::AsGiven, 0.25f, 1.5f}};
+                                              controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
             CHECK(copy && copy->control == saved);
             CHECK(a->dsl.subject && a->dsl.subject->value == "elf ranger"
                   && a->dsl.subject->weight == 1.2f);
@@ -3149,14 +3163,44 @@ static void testControlImageSpec(const fs::path& tmp) {
         poseCard.edgeDetail = 0.65f;
         applyImageSpec(PoseOf{"dwpose", true}, poseCard);
         CHECK(poseCard.method == ImageMethod::Pose && poseCard.edgeDetail == 0.65f);
-        CHECK(imageSpec(poseCard) == ImageSpec{PoseOf{}});     // the card names no detector
+        CHECK((imageSpec(poseCard) == ImageSpec{PoseOf{"dwpose", false}}));   // the detector, never the hands
         CHECK(std::string(methodName(ImageMethod::Pose)) == "pose");
         ImageMethod m = ImageMethod::AsGiven;
         CHECK(methodFromName("pose", m) && m == ImageMethod::Pose);
         int skipped = 0;
         CardSettings back;
         cardFromJson(cardToJson(poseCard), back, skipped);
-        CHECK(back == poseCard && skipped == 0);
+        CHECK(back == poseCard && skipped == 0 && back.detector == "dwpose");
+        CHECK(cardToJson(poseCard).at("detector") == "dwpose");
+        CHECK(!cardToJson(CardSettings{}).contains("detector"));   // none chosen: not written
+        applyImageSpec(PoseOf{}, poseCard);                         // a record without a detector
+        CHECK(poseCard.detector.empty() && (imageSpec(poseCard) == ImageSpec{PoseOf{}}));
+
+        // What a ControlNet reads, from its name.
+        CHECK(readsFromName("control_v11p_sd15_openpose") == Reads::Pose);
+        CHECK(readsFromName("control_sdxl_OpenPose") == Reads::Pose && readsFromName("dw_pose_xl") == Reads::Pose);
+        CHECK(readsFromName("control_v11p_sd15_canny") == Reads::Edges && readsFromName("control_sdxl_canny_mid") == Reads::Edges);
+        CHECK(readsFromName("control_v11f1p_sd15_depth") == Reads::Unknown && readsFromName("") == Reads::Unknown);
+
+        // The button's choices for each kind, and the click.
+        using M = ImageMethod;
+        CHECK((methodsFor(Reads::Edges) == std::vector<M>{M::Canny, M::AsGiven}));
+        CHECK((methodsFor(Reads::Pose) == std::vector<M>{M::Pose, M::AsGiven}));
+        CHECK((methodsFor(Reads::Unknown) == std::vector<M>{M::Canny, M::Pose, M::AsGiven}));
+        CHECK(nextMethod(Reads::Edges, M::Canny, true) == M::AsGiven && nextMethod(Reads::Edges, M::AsGiven, true) == M::Canny);
+        CHECK(nextMethod(Reads::Pose, M::Pose, true) == M::AsGiven && nextMethod(Reads::Pose, M::AsGiven, true) == M::Pose);
+        CHECK(nextMethod(Reads::Unknown, M::Canny, true) == M::Pose && nextMethod(Reads::Unknown, M::Pose, true) == M::AsGiven);
+        CHECK(nextMethod(Reads::Pose, M::Canny, true) == M::Pose);        // a method the kind does not offer: its first
+        CHECK(nextMethod(Reads::Edges, M::Pose, true) == M::Canny);
+        // No pose detector: the pose is passed over.
+        CHECK(nextMethod(Reads::Unknown, M::Canny, false) == M::AsGiven);
+        CHECK(nextMethod(Reads::Pose, M::AsGiven, false) == M::AsGiven);
+        CHECK(nextMethod(Reads::Pose, M::Pose, false) == M::AsGiven);
+
+        // Another ControlNet chosen: a photo method follows its kind.
+        CHECK(methodForNet(Reads::Pose, M::Canny) == M::Pose && methodForNet(Reads::Edges, M::Pose) == M::Canny);
+        CHECK(methodForNet(Reads::Pose, M::AsGiven) == M::AsGiven && methodForNet(Reads::Edges, M::AsGiven) == M::AsGiven);
+        CHECK(methodForNet(Reads::Unknown, M::Canny) == M::Canny && methodForNet(Reads::Unknown, M::Pose) == M::Pose);
 
         json block = json::object();
         writeRecordFields(block, PoseOf{"dwpose", true});
@@ -3170,12 +3214,12 @@ static void testControlImageSpec(const fs::path& tmp) {
                == ImageSpec{PoseOf{}}));                        // values of the wrong type are left out
     }
 
-    const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f});
+    const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f, {}});
     CHECK(wild.edgeDetail == 1.0f && wild.strength == 0.0f && wild.id == "id" && wild.image == "img");
 
     // The card's JSON: one writer and reader.
     {
-        const CardSettings saved{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f};
+        const CardSettings saved{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f, {}};
         const json j = cardToJson(saved);
         CHECK(j.size() == 5 && j.at("method") == "none" && j.at("id") == "control_v11p_sd15_canny");
         CHECK(!j.contains("detectEdges"));
@@ -3191,7 +3235,7 @@ static void testControlImageSpec(const fs::path& tmp) {
         int skipped = 0;
         cardFromJson(json::parse(R"({"id": "c", "image": "p.png", "detectEdges": false,
                                      "edgeDetail": 0.25, "strength": 1.5})"), back, skipped);
-        CHECK(back == (CardSettings{"c", "p.png", ImageMethod::AsGiven, 0.25f, 1.5f}) && skipped == 0);
+        CHECK(back == (CardSettings{"c", "p.png", ImageMethod::AsGiven, 0.25f, 1.5f, {}}) && skipped == 0);
         CardSettings edges;
         edges.method = ImageMethod::AsGiven;
         cardFromJson(json::parse(R"({"detectEdges": true})"), edges, skipped);
@@ -3259,7 +3303,7 @@ static void testControlImageSpec(const fs::path& tmp) {
             std::ofstream f(p, std::ios::binary);
             f << body;
         };
-        const CardSettings expected{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f};
+        const CardSettings expected{"control_v11p_sd15_canny", "out/photo.png", ImageMethod::AsGiven, 0.25f, 1.5f, {}};
 
         const fs::path configPath = dir / "config.json";
         write(configPath, R"({"controlCard": {"on": true, "id": "control_v11p_sd15_canny",
@@ -3289,7 +3333,7 @@ static void testControlImageSpec(const fs::path& tmp) {
         const auto p3 = pm.getPreset("preset_3");
         CHECK(p1 && p1->control.enabled && p1->control.settings == expected);
         CHECK(p2 && p2->control.enabled
-              && p2->control.settings == (CardSettings{"c", "p.png", ImageMethod::Canny, 0.6f, 1.0f}));
+              && p2->control.settings == (CardSettings{"c", "p.png", ImageMethod::Canny, 0.6f, 1.0f, {}}));
         CHECK(p3 && !p3->control.enabled);
         CHECK(!fs::exists(presetPath.string() + ".corrupt"));
     }

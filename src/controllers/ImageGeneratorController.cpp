@@ -498,6 +498,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     GenerationParams params = sp.generationParams;
     // ControlNet: off unless the card is on with a ControlNet and an image.
     params.control = sp.controlConfig();
+    params.control.detectorDir = config.detectorDir;
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (!params.initImagePath.empty() && !rp.maskCanvas.empty()) {
         params.maskGrey = rp.maskCanvas.grey();
@@ -780,6 +781,8 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
                  && std::filesystem::is_regular_file(sp.controlImagePath, ec))
             controlImage = sp.controlImagePath;
         control.imageFound = !controlImage.empty();
+        for (const auto& d : detectors_.detectors)
+            if (d.task == detect::Task::Pose) control.poseDetectorIds.push_back(d.id);
     }
     const gallery::ReusePlan plan =
         gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras, control);
@@ -832,6 +835,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         card.image    = controlImage;
         card.strength = record->control.strength;
         controlnet::applyImageSpec(record->control.image, card);
+        if (plan.controlOtherDetector) card.detector.clear();   // the first one installed
         putOnControlCard(sp, card);
     }
 
@@ -897,7 +901,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         sp.controlNetIdx = 0;
         for (const auto& e : controlnet::forModel(controlNets_, type)) {
             if (e.id == wanted) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
-            sp.controlNets.push_back({e.id, e.name, e.dir});
+            sp.controlNets.push_back({e.id, e.name, e.dir, e.reads});
         }
     }
     if (static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
@@ -927,9 +931,30 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     }
 
     // The preview: the image as the model will read it, at the size of the
-    // run. Made again only when what it depends on changes.
+    // run. Made by controlPreview_ on its own thread, again only when what it
+    // depends on changes; the result is taken here when it is ready.
+    if (auto done = controlPreview_.poll(); done && done->key == controlPreviewKey_) {
+        if (done->unreadable) {
+            // An image that cannot be read is not kept: a run would fail on it.
+            Logger::error("ControlNet: " + sp.controlImagePath + ": " + done->error);
+            rp.reuseNote = "Control image not readable: "
+                         + std::filesystem::path(sp.controlImagePath).filename().string();
+            sp.controlImagePath.clear();
+            sp.clearControlPreview();
+            sp.controlPreviewNote.clear();
+            controlPreviewKey_.clear();
+        } else if (done->rgba.empty()) {
+            sp.clearControlPreview();
+            sp.controlPreviewNote = done->error == sd::kNoPoseFound ? "No pose found in this image" : done->error;
+        } else {
+            sp.setControlPreview(done->rgba.data(), static_cast<unsigned>(done->width),
+                                 static_cast<unsigned>(done->height));
+            sp.controlPreviewNote.clear();
+        }
+    }
     if (!sp.controlOn || sp.controlImagePath.empty()) {
         if (!controlPreviewKey_.empty()) { controlPreviewKey_.clear(); sp.clearControlPreview(); }
+        sp.controlPreviewNote.clear();
         return;
     }
     const int side = type == ModelType::SDXL ? 1024 : 512;
@@ -937,33 +962,19 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
     const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
     const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
-    const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
+    const auto* pose  = std::get_if<controlnet::PoseOf>(&spec);
     const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
-        + (canny ? "|edges " + std::to_string(canny->high) : pose ? "|pose" : "|as given");
+        + (canny ? "|edges " + std::to_string(canny->high) : pose ? "|pose " + pose->detector : "|as given");
     if (key == controlPreviewKey_) return;
+    // A pose needs a detector, and waits for the end of a generation: the
+    // detector would take the CPU from it. The key is left as it was, so the
+    // preview is asked for at the first frame after the run.
+    if (pose && sp.poseDetectors.empty()) { sp.clearControlPreview(); return; }
+    if (pose && sp.generateBusy) return;
     controlPreviewKey_ = key;
-    // A pose is not previewed yet: the detector takes about a second and this
-    // is the UI thread.
-    if (pose) { sp.clearControlPreview(); return; }
-    try {
-        const cv::Mat image = cv::imread(sp.controlImagePath, cv::IMREAD_COLOR);
-        if (image.empty()) throw std::runtime_error("could not read the image");
-        // The function the run uses. An image given as it is keeps its own
-        // size there (each pass stretches it): it is shown at the run's.
-        cv::Mat shown = sd::makeControlImage(image, spec, w, h);
-        if (shown.cols != w || shown.rows != h) cv::resize(shown, shown, {w, h}, 0, 0, cv::INTER_AREA);
-        cv::Mat rgba;
-        cv::cvtColor(shown, rgba, cv::COLOR_BGR2RGBA);
-        sp.setControlPreview(rgba.data, static_cast<unsigned>(rgba.cols), static_cast<unsigned>(rgba.rows));
-    } catch (const std::exception& e) {
-        // An image that cannot be read is not kept: a run would fail on it.
-        Logger::error("ControlNet: " + sp.controlImagePath + ": " + e.what());
-        rp.reuseNote = "Control image not readable: "
-                     + std::filesystem::path(sp.controlImagePath).filename().string();
-        sp.controlImagePath.clear();
-        sp.clearControlPreview();
-        controlPreviewKey_.clear();
-    }
+    sp.clearControlPreview();
+    sp.controlPreviewNote = pose ? "Detecting pose..." : "";
+    controlPreview_.request({key, sp.controlImagePath, spec, w, h, config.detectorDir});
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
@@ -1493,6 +1504,14 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         controlNets_ = controlnet::scan(config.controlnetDir);
         controlListKey_.clear();
         Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
+        // The detectors, on the same occasions.
+        detectors_ = detect::scan(config.detectorDir);
+        view.settingsPanel.poseDetectors.clear();
+        for (const auto& d : detectors_.detectors)
+            if (d.task == detect::Task::Pose) view.settingsPanel.poseDetectors.push_back({d.id, d.name});
+        for (const auto& r : detectors_.rejected) Logger::info("[WARN] Detector not usable: " + r.reason);
+        Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
+        controlPreviewKey_.clear();
         controlNetsDirty_ = false;
     }
 

@@ -26,6 +26,28 @@ window.
    Expected: `Generation cancelled mid-step (ORT terminated).` followed by
    `=== Pipeline cancelled after ... ===`.
 
+## Pose ControlNet (2026-12-05)
+
+Checked on Linux (CUDA, SD 1.5 and SDXL; the window under Xephyr on SD 1.5). Not seen on
+Windows. Needs `detectors/dwpose/` with its two `.onnx` files next to the exe, and a
+pose ControlNet imported (`control_v11p_sd15_openpose`, or the SDXL one).
+
+1. Windows: start the app. Expected in the log: `Detectors: 1 in detectors`.
+2. CONTROLNET card on, `Type` on the pose ControlNet, a photo of one person.
+   Expected: the button says "Photo: detect the pose"; "Detecting pose..." for about a
+   second, during which the window still answers; then the skeleton on black. A click
+   on the button gives "Already a control image" and the photo, another click the
+   pose again. Edges are not offered.
+3. `Type` back to a canny ControlNet. Expected: "Photo: detect its edges" and the edges.
+4. Generate with the pose (SD 1.5, then SDXL). Expected: "Detecting pose..." before
+   "Loading model...", the image follows the pose; Info says `pose of <file>`. Reuse on
+   that image, Generate: the same image.
+5. A photo with nobody in it (a landscape). Expected: "No pose found in this image" on
+   the card; Generate fails at once with "No pose found in the control image".
+6. SDXL with the pose ControlNet, four runs in a row. Expected: about the time per step
+   of the canny one; note any run that is three times slower (the card's memory is
+   near its limit with the full-size ControlNet).
+
 ## Small fixes from the backlog (2026-12-05)
 
 Built on Linux (`build/`), domain tests pass. Not seen in the window.

@@ -91,6 +91,15 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         if (!control.imageFound)
             plan.notes.push_back("ControlNet image not found: " + r.control.source);
         plan.controlOn = installed && control.imageFound;
+        // A pose made with a detector that is no longer there: another one
+        // reads the photo, and the pose may differ a little.
+        if (const auto* pose = std::get_if<controlnet::PoseOf>(&r.control.image);
+            pose != nullptr && !pose->detector.empty()
+            && std::find(control.poseDetectorIds.begin(), control.poseDetectorIds.end(), pose->detector)
+                   == control.poseDetectorIds.end()) {
+            plan.controlOtherDetector = true;
+            plan.notes.push_back("Pose detector not installed: " + pose->detector);
+        }
     }
 
     return plan;

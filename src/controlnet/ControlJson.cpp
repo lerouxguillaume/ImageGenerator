@@ -4,11 +4,14 @@
 namespace controlnet {
 
 nlohmann::json cardToJson(const CardSettings& card) {
-    return {{"id", card.id},
-            {"image", card.image},
-            {"method", methodName(card.method)},
-            {"edgeDetail", card.edgeDetail},
-            {"strength", card.strength}};
+    nlohmann::json j = {{"id", card.id},
+                        {"image", card.image},
+                        {"method", methodName(card.method)},
+                        {"edgeDetail", card.edgeDetail},
+                        {"strength", card.strength}};
+    // Only when one was chosen: a file without it means "the first installed".
+    if (!card.detector.empty()) j["detector"] = card.detector;
+    return j;
 }
 
 void cardFromJson(const nlohmann::json& j, CardSettings& card, int& skipped) {
@@ -17,6 +20,7 @@ void cardFromJson(const nlohmann::json& j, CardSettings& card, int& skipped) {
     readField(j, "image",      card.image,      skipped);
     readField(j, "edgeDetail", card.edgeDetail, skipped);
     readField(j, "strength",   card.strength,   skipped);
+    readField(j, "detector",   card.detector,   skipped);
 
     if (const auto m = j.find("method"); m != j.end()) {
         if (!m->is_string() || !methodFromName(m->get<std::string>(), card.method)) ++skipped;

@@ -46,6 +46,9 @@ struct AppConfig {
     // ControlNets: the directory scanned for folders made by
     // scripts/export_controlnet.py. docs/10_pipeline/controlnet.md
     std::string controlnetDir = "controlnets";
+    // Detectors (a pose, for a pose ControlNet): one folder per detector
+    // (docs/10_pipeline/detection.md).
+    std::string detectorDir = "detectors";
     // The CONTROLNET card as it was left, so a restart comes back on it.
     struct ControlCard {
         bool                     on = false;

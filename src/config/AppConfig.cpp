@@ -25,6 +25,7 @@ AppConfig AppConfig::load(const std::string& configPath) {
             readField(j, "upscalerDir",          cfg.upscalerDir,          skipped);
             readField(j, "upscalerId",           cfg.upscalerId,           skipped);
             readField(j, "controlnetDir",        cfg.controlnetDir,        skipped);
+            readField(j, "detectorDir",          cfg.detectorDir,          skipped);
             readField(j, "lastModelId",          cfg.lastModelId,          skipped);
             readField(j, "promptBlocks",         cfg.promptBlocks,         skipped);
             readField(j, "defaultNumSteps",      cfg.defaultNumSteps,      skipped);
@@ -102,6 +103,7 @@ void AppConfig::save(const std::string& configPath) const {
         j["upscalerDir"]           = upscalerDir;
         j["upscalerId"]            = upscalerId;
         j["controlnetDir"]         = controlnetDir;
+        j["detectorDir"]           = detectorDir;
         if (!(controlCard == ControlCard{})) {
             j["controlCard"]       = controlnet::cardToJson(controlCard.settings);
             j["controlCard"]["on"] = controlCard.on;

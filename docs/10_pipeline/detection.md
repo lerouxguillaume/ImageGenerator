@@ -6,8 +6,9 @@ hand boxes and masks are meant to use the same layer later.
 
 Since 2026-12-05 a pose can be the control image of a ControlNet: the run detects
 it in a photo and draws it (docs/10_pipeline/controlnet.md, `PoseOf`). The card has
-a "Photo: detect the pose" choice; it does not let the user choose a detector or
-see the skeleton before the run yet. `--headless-detect` runs a detector alone.
+a "Photo: detect the pose" choice, shows the skeleton before the run, and lets the
+user choose the detector when several are installed (docs/10_pipeline/controlnet.md,
+"The preview"). `--headless-detect` runs a detector alone.
 
 ## Where the code is
 

@@ -8,6 +8,8 @@
 #include <SFML/Graphics.hpp>
 #include "../config/AppConfig.hpp"
 #include "../controlnet/ControlNetCatalog.hpp"
+#include "../detect/DetectorCatalog.hpp"
+#include "ControlPreviewWorker.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -87,6 +89,10 @@ private:
     std::vector<controlnet::Entry>   controlNets_;
     std::string                      controlListKey_;
     std::string                      controlPreviewKey_;
+    // The detectors of config.detectorDir, rescanned with the ControlNets, and
+    // the thread that makes the card's preview.
+    detect::Catalog                  detectors_;
+    ControlPreviewWorker             controlPreview_;
     // The ControlNet to select when the list is filled, per family ([0] SD 1.5,
     // [1] SDXL): the one of the card, of config.json, of Reuse, of a preset.
     std::string                      controlWantedId_[2];

@@ -24,26 +24,36 @@ cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
         } else {
             // A new alternative of ImageSpec has to be handled here.
             static_assert(std::is_same_v<How, controlnet::PoseOf>);
-            if (how.detector.empty())
-                throw std::runtime_error("makeControlImage: the pose has no detector (resolveControlSpec)");
-            const detect::DetectorInfo detector =
-                detect::describe(std::filesystem::path(tools.detectorDir) / how.detector);
-            const detect::Pose pose = detectPose(given, detector, tools.stopToken);
+            const detect::Pose pose = detectControlPose(given, how, tools);
             if (tools.stopToken.stop_requested()) return {};
-            std::size_t seen = 0;
-            for (const detect::Person& person : pose.people)
-                for (const detect::Keypoint& joint : person.body) seen += detect::visible(joint) ? 1 : 0;
-            if (seen == 0)
-                throw std::runtime_error("No pose found in the control image: no body joint is seen in it");
-            Logger::info("ControlNet: pose of the image (" + detector.id + ", "
-                         + std::to_string(pose.people.size()) + " person(s), " + std::to_string(seen)
-                         + " body joints" + (how.hands ? ", with hands" : "") + ") drawn at "
-                         + std::to_string(w) + "x" + std::to_string(h));
-            detect::DrawOptions options;
-            options.hands = how.hands;
-            return drawPose(detect::layoutPose(pose, w, h, options), w, h);
+            return drawControlPose(pose, how, w, h);
         }
     }, spec);
+}
+
+detect::Pose detectControlPose(const cv::Mat& given, const controlnet::PoseOf& how,
+                               const ControlImageTools& tools) {
+    if (given.empty()) throw std::runtime_error("detectControlPose: no image");
+    if (how.detector.empty())
+        throw std::runtime_error("detectControlPose: the pose has no detector (resolveControlSpec)");
+    const detect::DetectorInfo detector =
+        detect::describe(std::filesystem::path(tools.detectorDir) / how.detector);
+    detect::Pose pose = detectPose(given, detector, tools.stopToken);
+    if (tools.stopToken.stop_requested()) return {};
+    std::size_t seen = 0;
+    for (const detect::Person& person : pose.people)
+        for (const detect::Keypoint& joint : person.body) seen += detect::visible(joint) ? 1 : 0;
+    if (seen == 0) throw std::runtime_error(kNoPoseFound);
+    Logger::info("ControlNet: pose of the image (" + detector.id + ", "
+                 + std::to_string(pose.people.size()) + " person(s), " + std::to_string(seen)
+                 + " body joints)");
+    return pose;
+}
+
+cv::Mat drawControlPose(const detect::Pose& pose, const controlnet::PoseOf& how, int w, int h) {
+    detect::DrawOptions options;
+    options.hands = how.hands;
+    return drawPose(detect::layoutPose(pose, w, h, options), w, h);
 }
 
 controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, const std::string& detectorDir) {

@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <variant>
+#include <vector>
 
 // How the control image of a ControlNet is made from the image the user gives,
 // and what the CONTROLNET card holds. One description for the run, the PNG's
@@ -74,8 +75,38 @@ struct CardSettings {
     ImageMethod method     = ImageMethod::Canny;
     float       edgeDetail = 0.4f;                // 0 to 1; Canny only, kept when another method is chosen
     float       strength   = 1.0f;                // 0 to 2
+    std::string detector;                         // Pose only: the pose detector's id; empty = the first installed
     bool operator==(const CardSettings&) const = default;
 };
+
+// ── What a ControlNet reads, and what the card offers for it ─────────────────
+
+// The kind of control image a ControlNet was trained on.
+enum class Reads {
+    Unknown,   // the name does not say: every method is offered
+    Edges,     // white lines on black (canny)
+    Pose,      // an OpenPose skeleton
+};
+
+// Read from the ControlNet's folder name, whatever the case: "canny" is Edges,
+// "pose" (so "openpose" too) is Pose. controlnet.json does not record it.
+Reads readsFromName(const std::string& id);
+
+// The choices the card's method button goes through for a ControlNet of this
+// kind, in order. "Already a control image" is always the last. The photo
+// method of another kind is not offered: its control image would be one the
+// ControlNet was not trained on.
+std::vector<ImageMethod> methodsFor(Reads reads);
+
+// The method after a click on the button: the next of methodsFor(reads) after
+// `current` (the first when `current` is not one of them). Pose is skipped when
+// no pose detector is installed.
+ImageMethod nextMethod(Reads reads, ImageMethod current, bool poseDetectorInstalled);
+
+// The method after the user chose another ControlNet: a photo method becomes
+// the photo method of the new kind; "already a control image" and an unknown
+// kind keep `current`.
+ImageMethod methodForNet(Reads reads, ImageMethod current);
 
 inline constexpr float kStrengthMax = 2.0f;
 

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "../enum/enums.hpp"
+#include "ControlImageSpec.hpp"
 
 // Which ControlNets are installed. No SFML, no OpenCV and no ONNX Runtime, so
 // domain_tests covers it. docs/10_pipeline/controlnet.md
@@ -14,6 +15,7 @@ struct Entry {
     std::string dir;    // the folder
     std::string name;   // shown to the user
     ModelType   type = ModelType::SD15;   // the family of model it runs with
+    Reads       reads = Reads::Unknown;   // the control image it was trained on, from its name
 };
 
 // The name shown for a folder name: the common prefix and suffix of the

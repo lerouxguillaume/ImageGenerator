@@ -3,6 +3,7 @@
 // only and immediate; a pose runs a detector (sd/PoseDetector.hpp, about a
 // second on the CPU), so it is not for the UI thread.
 #include "../controlnet/ControlImageSpec.hpp"
+#include "../detect/DetectTypes.hpp"
 #include "../detect/PoseDrawing.hpp"
 #include <opencv2/opencv.hpp>
 #include <stop_token>
@@ -31,6 +32,18 @@ struct ControlImageTools {
 };
 cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,
                          const ControlImageTools& tools = {});
+
+// The two halves of a pose control image, for a caller that keeps the pose to
+// draw it again at another size (the card's preview). makeControlImage() is the
+// two in a row.
+// What the error says when no body joint is seen in the photo.
+inline constexpr const char* kNoPoseFound = "No pose found in the control image: no body joint is seen in it";
+// The pose of the people in `given`. An empty pose when `tools.stopToken` asked
+// to stop. Throws std::runtime_error as makeControlImage() does.
+detect::Pose detectControlPose(const cv::Mat& given, const controlnet::PoseOf& how,
+                               const ControlImageTools& tools);
+// That pose drawn at w x h.
+cv::Mat drawControlPose(const detect::Pose& pose, const controlnet::PoseOf& how, int w, int h);
 
 // `spec` with what a run decides filled in: a pose without a detector gets the
 // id of the first pose detector in `detectorDir`. The other specs are returned

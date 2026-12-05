@@ -1,6 +1,7 @@
 #include "ControlImageSpec.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <type_traits>
 
 namespace controlnet {
@@ -69,7 +70,7 @@ ImageSpec imageSpec(const CardSettings& card) {
     switch (card.method) {
         case ImageMethod::AsGiven: return AsGiven{};
         case ImageMethod::Canny:   return cannyFromDetail(card.edgeDetail);
-        case ImageMethod::Pose:    return PoseOf{};
+        case ImageMethod::Pose:    return PoseOf{card.detector, false};
     }
     return AsGiven{};
 }
@@ -81,10 +82,48 @@ void applyImageSpec(const ImageSpec& spec, CardSettings& card) {
             card.method = ImageMethod::Canny;
             if (canny.high > 0) card.edgeDetail = detailFromCanny(canny);
         },
-        // The card has no choice of detector or of hands yet: a run from it
-        // uses the first detector installed, body only.
-        [&](const PoseOf&) { card.method = ImageMethod::Pose; },
+        // The card has no choice of hands: a run from it draws the body only.
+        [&](const PoseOf& pose) {
+            card.method   = ImageMethod::Pose;
+            card.detector = pose.detector;
+        },
     }, spec);
+}
+
+Reads readsFromName(const std::string& id) {
+    std::string lower = id;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.find("pose") != std::string::npos)  return Reads::Pose;
+    if (lower.find("canny") != std::string::npos) return Reads::Edges;
+    return Reads::Unknown;
+}
+
+std::vector<ImageMethod> methodsFor(Reads reads) {
+    switch (reads) {
+        case Reads::Edges:   return {ImageMethod::Canny, ImageMethod::AsGiven};
+        case Reads::Pose:    return {ImageMethod::Pose, ImageMethod::AsGiven};
+        case Reads::Unknown: break;
+    }
+    return {ImageMethod::Canny, ImageMethod::Pose, ImageMethod::AsGiven};
+}
+
+ImageMethod nextMethod(Reads reads, ImageMethod current, bool poseDetectorInstalled) {
+    const std::vector<ImageMethod> offered = methodsFor(reads);
+    const auto at = std::find(offered.begin(), offered.end(), current);
+    std::size_t i = at == offered.end() ? 0 : (static_cast<std::size_t>(at - offered.begin()) + 1) % offered.size();
+    if (offered[i] == ImageMethod::Pose && !poseDetectorInstalled) i = (i + 1) % offered.size();
+    return offered[i];
+}
+
+ImageMethod methodForNet(Reads reads, ImageMethod current) {
+    if (current == ImageMethod::AsGiven) return current;
+    switch (reads) {
+        case Reads::Edges:   return ImageMethod::Canny;
+        case Reads::Pose:    return ImageMethod::Pose;
+        case Reads::Unknown: break;
+    }
+    return current;
 }
 
 CardSettings clamped(CardSettings card) {

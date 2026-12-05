@@ -179,6 +179,7 @@ public:
         std::string id;     // folder name
         std::string name;   // shown
         std::string dir;
+        controlnet::Reads reads = controlnet::Reads::Unknown;   // what it was trained on
     };
     std::vector<ControlNetChoice> controlNets;
     int         controlNetIdx      = 0;
@@ -190,6 +191,23 @@ public:
     // the edge detection by controlnet::cannyFromDetail().
     float       controlEdgeDetail  = 0.4f;
     float       controlStrength    = 1.0f;   // 0 to 2
+    // The pose detectors installed (set by the controller) and the one the
+    // card uses, by id; empty or not in the list = the first. The `Detector`
+    // row is shown only with several installed.
+    struct DetectorChoice {
+        std::string id;
+        std::string name;
+    };
+    std::vector<DetectorChoice> poseDetectors;
+    std::string controlDetector;
+    // Set by the controller: what the card says where the preview would be
+    // ("Detecting pose...", "No pose found in this image"). Empty = nothing.
+    std::string controlPreviewNote;
+    // What the selected ControlNet reads; Unknown when none is listed.
+    controlnet::Reads controlReads() const {
+        return static_cast<size_t>(controlNetIdx) < controlNets.size()
+            ? controlNets[static_cast<size_t>(controlNetIdx)].reads : controlnet::Reads::Unknown;
+    }
     static constexpr float kControlStrengthMax = controlnet::kStrengthMax;
     // The card as config.json and a preset keep it. An empty id when no
     // ControlNet is listed.
@@ -276,6 +294,7 @@ private:
     sf::FloatRect btnControlUseSelected_;
     sf::FloatRect btnControlClear_;
     sf::FloatRect btnControlEdges_;
+    sf::FloatRect btnControlDetector_;
     sf::FloatRect controlDetailSliderTrack_;
     sf::FloatRect controlStrengthSliderTrack_;
     sf::Texture   controlPreviewTex_;
