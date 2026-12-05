@@ -196,8 +196,52 @@ hires pass with and without ControlNet, so the likely cause is memory: the UNet,
 ControlNet and the VAE each keep what they took for the base size and take more for the
 hires size. Giving the ControlNet's session its own CUDA options (memory taken as asked
 for instead of rounded up, no maximum cuDNN workspace) changed nothing, and was taken
-out again. Not tried: the same options on the UNet's session, releasing memory between
-the two passes, which of the two networks is the slow one. In `backlog.md`.
+out again.
+
+## A plain run at Portrait or Landscape is hit too (2026-12-05)
+
+Found by QA pass 15 on Windows and reproduced on Linux CUDA with the same figures:
+SD 1.5 (`perfectdeliberate_v5SD15`), pose ControlNet, 20 steps, no hires.
+
+| Run | Per step | Decode | Card at peak |
+|---|---|---|---|
+| 512 × 768, no ControlNet | 0.13 s | 0.6 s | 8.0 GB |
+| 512 × 512, with ControlNet | 0.12 s | 0.16 s | 7.0 GB |
+| 512 × 768, with ControlNet | 0.90 s | 6.2 s | 11.7 GB (full) |
+
+So the cause is the card overflowing: the model's weights are about 2 GB, the rest is
+what the sessions take at the first step (the plain run goes from 4.9 to 8.0 GB there).
+SDXL with the full-size pose ControlNet at 832 × 1216 fills the card as well: 1.75 s per
+step and a 7.4 s decode on Linux, 0.52 s and 7.2 s on Windows.
+
+## CUDA options on every session, tried and taken out (2026-12-05)
+
+All the CUDA sessions share one set of options (`ctx.session_opts`). Three options were
+set there for a measurement, one at a time and together; the code was not kept.
+
+| Run | Default | Memory taken as asked for |
+|---|---|---|
+| SD 1.5, pose ControlNet, 512 × 768: per step | 0.90 s | 0.20 s |
+| same: decode | 6.2 s | 0.25 s |
+| same: card at peak | 11.7 GB | 9.5 GB |
+| SD 1.5 plain, 512 × 512: per step | about 0.085 s | 0.09 s |
+| SDXL plain, 1024 × 1024: per step | 0.35 s | 0.35 s |
+| SDXL, pose ControlNet, 832 × 1216: per step | 1.75 s | 10.7 s |
+| SD 1.5 hires 1.5 with the canny ControlNet: per step of the hires pass | 2.8 s (2026-12-04) | 2.1 s |
+| SD 1.5 Portrait, hires 1.5: per step of the hires pass | 9 s | 9.0 s |
+
+- Memory taken as asked for instead of rounded up (`arena_extend_strategy =
+  kSameAsRequested`): the SD 1.5 ControlNet run at 512 × 768 is fast again and its image
+  is the same pixel for pixel, but the SDXL run with a ControlNet is six times slower,
+  and the hires passes do not change. It only helps a run that is just over the limit.
+- No maximum cuDNN workspace (`cudnn_conv_use_max_workspace = 0`): nothing changes.
+- Heuristic cuDNN search (`cudnn_conv_algo_search = HEURISTIC`): 0.67 s per step, the
+  card still full.
+- The three together: as the first one alone, SDXL included (10.7 s).
+
+Not tried: the first option for SD 1.5 only, releasing memory between the two passes
+(sessions giving back what they took), which of the two networks is the slow one. In
+`backlog.md`.
 
 Not checked: Windows, the DirectML and CPU builds, the CPU fallback of the UNet with
 corrections, a ControlNet other than canny.

@@ -57,6 +57,27 @@ built but not checked yet are in `qa.md`.
   full during the pass, so memory is the likely cause; two settings on the ControlNet's
   session changed nothing. What was measured and what was not tried:
   docs/10_pipeline/controlnet.md, "Open".
+  A plain run is hit too (QA pass 15; reproduced on Linux CUDA, 2026-12-05): SD 1.5 with
+  a ControlNet at 512 × 768 or 768 × 512, two of the five named sizes, runs at 0.9 s per
+  step with a 6 s decode and the card full (11.7 GB), against 0.12 s at 512 × 512; SDXL
+  with the full-size pose ControlNet at 832 × 1216 fills the card as well. Taking memory
+  as asked for instead of rounded up, on every session, brings the SD 1.5 run back to
+  0.2 s with the same image, but makes the SDXL run six times slower (10.7 s per step)
+  and does not help the hires passes: not kept. To decide: that option for SD 1.5 only
+  (a patch for the two sizes), or sessions giving back what they took (the fix for the
+  hires and SDXL cases too, a larger piece of work).
+- A ControlNet at full strength flattens a few-step image (QA pass 15, E5; reproduced on
+  Linux CUDA, 2026-12-05): `juggernautXL_ragnarokBy` with the Lightning 4-step LoRA,
+  Euler / SGM uniform, 4 steps, `control_sdxl_canny_mid`, `a house`, seed 42. At CFG 1
+  and strength 1.0 the image is an even textured surface with the lines barely embossed
+  (final latent within ±1.7, against ±2.6 without ControlNet); at 0.75 a house in grey
+  sepia; at 0.5 a normal house in colour. CFG 2 at strength 1.0 gives a grey house, and
+  the full-size `control_sdxl_canny` a flat beige with the lines only. So the one UNet
+  run per step feeds the ControlNet correctly (0.5 is right) and the strength is what
+  flattens. Not checked: what a reference implementation gives at strength 1.0 with
+  this LoRA, the pose and depth ControlNets, the Lightning model without the LoRA, the
+  LCM LoRA on SD 1.5 (QA's canny run there gave a house "like flat paper"). To decide
+  after seeing it in the window: a note on the CONTROLNET card when the run is few-step.
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
@@ -135,6 +156,25 @@ built but not checked yet are in `qa.md`.
   it loading the UNet with the LoRA.
 
 ## Low Priority
+
+From QA pass 15 (2026-12-05, exe `bbf74e8`, `qa-report-15/report.md`). The pass ran
+the headless part only: the QA session could not get control of the window, so no
+check in the window was run and those checks are still in `qa.md`. The prompt did not
+list `--control-pose` / `--control-depth`, so the pose and depth checks (F4, F5, F8)
+were not run headless either. The two larger findings are under Medium.
+
+- Headless: a second `--lora` on the command line is dropped without a message (one
+  LoRA is taken, by design). To do: stop the run with a line that says so.
+- Headless: a photo given with `--control-image` to a pose or depth ControlNet, without
+  `--control-pose` / `--control-depth`, is used as the control image as is, with no
+  warning. A warning would mean guessing the ControlNet's kind; not decided.
+- SDXL decode: 1.0 s at 1024 × 1024 against 0.33 s at the other 1-megapixel sizes
+  (832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768), on Windows, in every square run of
+  the pass. Not looked at.
+- No `Detectors: ...` line in the log 10 s after the window starts (A3). It is written
+  with the `ControlNet: ...` line when the generator screen is first shown
+  (`ImageGeneratorController::update()`), and the log was copied from the menu, so this
+  is probably not a fault. To confirm in the window.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
