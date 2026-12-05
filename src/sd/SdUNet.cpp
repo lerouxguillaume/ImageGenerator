@@ -101,6 +101,17 @@ std::vector<float> runUNetCFG(const std::vector<float>& x_t,
                               GenerationContext& ctx) {
     const int latent_size = pass.latentSize();
     int t = sigmaToTimestep(sigma, alphas_cumprod);
+    // Guidance 1 on both sides: the blend below is the conditional result
+    // itself (0 x uncond + 1 x cond, and a rescale by 1), so the unconditional
+    // run is not made. Half the time per step; the negative prompt is then
+    // not used. What the few-step models and LoRAs are run at.
+    if (cond.guidance_scale == 1.0f && cond.neg_guidance_scale == 1.0f) {
+        Logger::info("  UNet t=" + std::to_string(t) + "  (cond only: guidance 1)");
+        auto tOnly = Clock::now();
+        auto eps   = runUNetSingle(x_t, t, cond.text_embed, cond.embed_shape, cond.text_embeds_pool, cond, pass, ctx);
+        Logger::info("  cond:   " + fmtMs(tOnly));
+        return eps;
+    }
     Logger::info("  UNet t=" + std::to_string(t) + "  (uncond)");
     auto tUncond = Clock::now();
     auto u_eps   = runUNetSingle(x_t, t, cond.uncond_embed, cond.embed_shape, cond.uncond_embeds_pool, cond, pass, ctx);

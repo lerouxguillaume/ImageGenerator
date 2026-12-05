@@ -8,6 +8,7 @@ const char* samplerId(Sampler s) {
     switch (s) {
         case Sampler::Euler:  return "euler";
         case Sampler::EulerA: return "euler_a";
+        case Sampler::Lcm:    return "lcm";
         default:              return "dpmpp_2m";
     }
 }
@@ -16,28 +17,43 @@ const char* samplerName(Sampler s) {
     switch (s) {
         case Sampler::Euler:  return "Euler";
         case Sampler::EulerA: return "Euler a";
+        case Sampler::Lcm:    return "LCM";
         default:              return "DPM++ 2M";
     }
 }
 
-const char* scheduleId(NoiseSchedule s)   { return s == NoiseSchedule::Normal ? "normal" : "karras"; }
-const char* scheduleName(NoiseSchedule s) { return s == NoiseSchedule::Normal ? "Normal" : "Karras"; }
+const char* scheduleId(NoiseSchedule s) {
+    switch (s) {
+        case NoiseSchedule::Normal:     return "normal";
+        case NoiseSchedule::SgmUniform: return "sgm_uniform";
+        default:                        return "karras";
+    }
+}
+
+const char* scheduleName(NoiseSchedule s) {
+    switch (s) {
+        case NoiseSchedule::Normal:     return "Normal";
+        case NoiseSchedule::SgmUniform: return "SGM uniform";
+        default:                        return "Karras";
+    }
+}
 
 std::optional<Sampler> samplerFromId(std::string_view id) {
-    for (Sampler s : {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA})
+    for (Sampler s : kSamplers)
         if (id == samplerId(s)) return s;
     return std::nullopt;
 }
 
 std::optional<NoiseSchedule> scheduleFromId(std::string_view id) {
-    for (NoiseSchedule s : {NoiseSchedule::Karras, NoiseSchedule::Normal})
+    for (NoiseSchedule s : kSchedules)
         if (id == scheduleId(s)) return s;
     return std::nullopt;
 }
 
 std::string samplerLabel(Sampler sampler, NoiseSchedule schedule) {
     std::string label = samplerName(sampler);
-    if (schedule == NoiseSchedule::Karras) label += " Karras";
+    if (schedule == NoiseSchedule::Karras)     label += " Karras";
+    if (schedule == NoiseSchedule::SgmUniform) label += " SGM Uniform";
     return label;
 }
 
@@ -96,6 +112,11 @@ void samplerStep(Sampler sampler, std::vector<float>& x, const std::vector<float
                 for (float& v : x) v += noise() * sigmaUp;
             return;
         }
+        case Sampler::Lcm:
+            // The clean estimate itself, with fresh noise up to the next level.
+            for (size_t j = 0; j < x.size(); ++j)
+                x[j] = sigmaNext > 0.0f ? denoised[j] + noise() * sigmaNext : denoised[j];
+            return;
         default:
             stepDpmPp2M(x, denoised, sigma, sigmaNext, state);
             return;

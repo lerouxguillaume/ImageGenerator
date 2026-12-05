@@ -41,11 +41,25 @@ std::vector<float> buildKarrasSchedule(const std::vector<float>& alphas_cumprod,
     return sigmas;
 }
 
-std::vector<float> buildNormalSchedule(const std::vector<float>& alphas_cumprod, int num_steps) {
-    auto logSigma = [&](int t) {
-        const float ab = alphas_cumprod[static_cast<size_t>(t)];
+namespace {
+
+// The noise level of a training timestep that may fall between two of them:
+// interpolated on the logarithm.
+float sigmaAtTimestep(const std::vector<float>& alphas_cumprod, float t) {
+    auto logSigma = [&](int i) {
+        const float ab = alphas_cumprod[static_cast<size_t>(i)];
         return 0.5f * std::log((1.0f - ab) / ab);
     };
+    const int   T  = static_cast<int>(alphas_cumprod.size());
+    const int   lo = std::clamp(static_cast<int>(std::floor(t)), 0, T - 1);
+    const int   hi = std::min(lo + 1, T - 1);
+    const float w  = std::clamp(t - static_cast<float>(lo), 0.0f, 1.0f);
+    return std::exp((1.0f - w) * logSigma(lo) + w * logSigma(hi));
+}
+
+} // namespace
+
+std::vector<float> buildNormalSchedule(const std::vector<float>& alphas_cumprod, int num_steps) {
     const int T = static_cast<int>(alphas_cumprod.size());
     num_steps = std::max(num_steps, 1);
     std::vector<float> sigmas(static_cast<size_t>(num_steps) + 1);
@@ -53,19 +67,32 @@ std::vector<float> buildNormalSchedule(const std::vector<float>& alphas_cumprod,
         // From the last timestep down to the first; one step = the last timestep.
         const float ramp = num_steps > 1
             ? static_cast<float>(s) / static_cast<float>(num_steps - 1) : 0.0f;
-        const float t    = static_cast<float>(T - 1) * (1.0f - ramp);
-        const int   lo   = std::clamp(static_cast<int>(std::floor(t)), 0, T - 1);
-        const int   hi   = std::min(lo + 1, T - 1);
-        const float w    = t - static_cast<float>(lo);
-        sigmas[static_cast<size_t>(s)] = std::exp((1.0f - w) * logSigma(lo) + w * logSigma(hi));
+        sigmas[static_cast<size_t>(s)] = sigmaAtTimestep(alphas_cumprod, static_cast<float>(T - 1) * (1.0f - ramp));
     }
     sigmas[static_cast<size_t>(num_steps)] = 0.0f;
     return sigmas;
 }
 
+std::vector<float> buildSgmUniformSchedule(const std::vector<float>& alphas_cumprod, int num_steps) {
+    const int T = static_cast<int>(alphas_cumprod.size());
+    num_steps = std::max(num_steps, 1);
+    std::vector<float> sigmas(static_cast<size_t>(num_steps) + 1);
+    // The timesteps of num_steps + 1 even marks from the last to the first,
+    // the first timestep itself left out: 4 steps are 999, 749, 500, 250.
+    for (int s = 0; s < num_steps; ++s)
+        sigmas[static_cast<size_t>(s)] = sigmaAtTimestep(
+            alphas_cumprod,
+            static_cast<float>(T - 1) * (1.0f - static_cast<float>(s) / static_cast<float>(num_steps)));
+    sigmas[static_cast<size_t>(num_steps)] = 0.0f;
+    return sigmas;
+}
+
 std::vector<float> buildSchedule(NoiseSchedule kind, const std::vector<float>& alphas_cumprod, int num_steps) {
-    return kind == NoiseSchedule::Normal ? buildNormalSchedule(alphas_cumprod, num_steps)
-                                         : buildKarrasSchedule(alphas_cumprod, num_steps);
+    switch (kind) {
+        case NoiseSchedule::Normal:     return buildNormalSchedule(alphas_cumprod, num_steps);
+        case NoiseSchedule::SgmUniform: return buildSgmUniformSchedule(alphas_cumprod, num_steps);
+        default:                        return buildKarrasSchedule(alphas_cumprod, num_steps);
+    }
 }
 
 int sigmaToTimestep(float sigma, const std::vector<float>& alphas_cumprod) {

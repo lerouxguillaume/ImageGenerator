@@ -594,24 +594,22 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // The sampler and how its noise levels are spread: one row each, the
         // choice in use lit (docs/10_pipeline/scheduler.md).
         {
-            constexpr float labelW = 70.f, gap = 6.f;
+            constexpr float labelW = 62.f, gap = 5.f;
             const float bx = cinX + labelW;
-            const float bw3 = (cinW - labelW - gap * 2.f) / 3.f;
+            const float bwS = (cinW - labelW - gap * (sd::kSamplerCount - 1)) / sd::kSamplerCount;
             drawText(win, font, "Sampler", colors.muted, cinX, inner + 5.f, 10);
-            const Sampler samplers[3] = {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA};
-            for (int i = 0; i < 3; ++i) {
-                btnSampler_[static_cast<size_t>(i)] = {bx + (bw3 + gap) * static_cast<float>(i), inner, bw3, 24.f};
-                drawButton(win, btnSampler_[static_cast<size_t>(i)], sd::samplerName(samplers[i]), colors.surfaceInset,
-                           generationParams.sampler == samplers[i] ? colors.goldLt : colors.text, false, 11, font);
+            for (int i = 0; i < sd::kSamplerCount; ++i) {
+                btnSampler_[static_cast<size_t>(i)] = {bx + (bwS + gap) * static_cast<float>(i), inner, bwS, 24.f};
+                drawButton(win, btnSampler_[static_cast<size_t>(i)], sd::samplerName(sd::kSamplers[i]), colors.surfaceInset,
+                           generationParams.sampler == sd::kSamplers[i] ? colors.goldLt : colors.text, false, 10, font);
             }
             const float ry  = inner + 30.f;
-            const float bw2 = (cinW - labelW - gap) / 2.f;
+            const float bwN = (cinW - labelW - gap * (sd::kScheduleCount - 1)) / sd::kScheduleCount;
             drawText(win, font, "Schedule", colors.muted, cinX, ry + 5.f, 10);
-            const NoiseSchedule schedules[2] = {NoiseSchedule::Karras, NoiseSchedule::Normal};
-            for (int i = 0; i < 2; ++i) {
-                btnSchedule_[static_cast<size_t>(i)] = {bx + (bw2 + gap) * static_cast<float>(i), ry, bw2, 24.f};
-                drawButton(win, btnSchedule_[static_cast<size_t>(i)], sd::scheduleName(schedules[i]), colors.surfaceInset,
-                           generationParams.schedule == schedules[i] ? colors.goldLt : colors.text, false, 11, font);
+            for (int i = 0; i < sd::kScheduleCount; ++i) {
+                btnSchedule_[static_cast<size_t>(i)] = {bx + (bwN + gap) * static_cast<float>(i), ry, bwN, 24.f};
+                drawButton(win, btnSchedule_[static_cast<size_t>(i)], sd::scheduleName(sd::kSchedules[i]), colors.surfaceInset,
+                           generationParams.schedule == sd::kSchedules[i] ? colors.goldLt : colors.text, false, 10, font);
             }
         }
         float sy = inner + 30.f * 2.f + 14.f;
@@ -623,7 +621,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         sy += 34.f;
 
         cfgSliderTrack_ = {cinX, sy, cinW, sliderH};
-        char cfgBuf[16]; std::snprintf(cfgBuf, sizeof(cfgBuf), "%.1f", generationParams.guidanceScale);
+        // At 1 the run makes one UNet call per step instead of two, and the
+        // negative prompt is not read (docs/10_pipeline/cfg_guidance.md).
+        char cfgBuf[40];
+        std::snprintf(cfgBuf, sizeof(cfgBuf),
+                      generationParams.guidanceScale == 1.0f && generationParams.negativeGuidanceScale <= 0.0f
+                          ? "%.1f, no negative prompt" : "%.1f",
+                      generationParams.guidanceScale);
         drawSlider(win, font, cfgSliderTrack_,
                    std::clamp((generationParams.guidanceScale - 1.0f) / 19.0f, 0.f, 1.f), "CFG scale", cfgBuf);
         sy += 34.f;
@@ -1263,14 +1267,14 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
     // Sampler and schedule.
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < sd::kSamplerCount; ++i)
         if (btnSampler_[static_cast<size_t>(i)].contains(pos)) {
-            generationParams.sampler = std::array{Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA}[static_cast<size_t>(i)];
+            generationParams.sampler = sd::kSamplers[i];
             return true;
         }
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < sd::kScheduleCount; ++i)
         if (btnSchedule_[static_cast<size_t>(i)].contains(pos)) {
-            generationParams.schedule = i == 0 ? NoiseSchedule::Karras : NoiseSchedule::Normal;
+            generationParams.schedule = sd::kSchedules[i];
             return true;
         }
 
@@ -1326,7 +1330,10 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
     } else if (draggingSlider_ == DraggingSlider::Cfg) {
         const float t   = std::clamp((mouseX - cfgSliderTrack_.left) / cfgSliderTrack_.width, 0.f, 1.f);
         const float raw = 1.0f + t * 19.0f;
-        generationParams.guidanceScale = std::round(raw * 2.f) / 2.f;
+        // By 0.5, and by 0.1 below 3: the few-step models and LoRAs are run
+        // between 1 and 2.
+        generationParams.guidanceScale = raw < 3.f ? std::round(raw * 10.f) / 10.f
+                                                   : std::round(raw * 2.f) / 2.f;
     } else if (draggingSlider_ == DraggingSlider::Images) {
         const float t = std::clamp((mouseX - imagesSliderTrack_.left) / imagesSliderTrack_.width, 0.f, 1.f);
         generationParams.numImages = static_cast<int>(std::round(1.f + t * 9.f));

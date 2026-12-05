@@ -307,6 +307,34 @@ Euler a image. Not seen: what is below, and Windows.
    Expected: the log has `Sampler: Euler a`; the second stops with `--sampler:
    dpmpp_2m, euler or euler_a, not heun`.
 
+## Few-step models and LoRAs (2026-12-05)
+
+Built on Linux, domain tests pass, both goldens match. Seen on Linux CUDA
+(docs/10_pipeline/scheduler.md, "Few-step models and LoRAs"): the LCM LoRA on SD 1.5,
+the Lightning 4-step LoRA on `juggernautXL_ragnarokBy`, the Lightning checkpoint; in
+the window, the buttons, Reuse and the slider. Not seen: what is below, and Windows.
+The two LoRA files are in `~/sd_models/lora/` on the Linux box (`lcm_lora_sd15`,
+`sdxl_lightning_4step_lora`); they have to be copied to the app's LoRA folder.
+
+1. `dreamshaperXL_lightningDPMSDE`: Euler, SGM uniform, 6 steps, CFG slider at 1.
+   Expected: the slider reads `1.0, no negative prompt`; a clean image; the steps take
+   about half the time per step of the same run at CFG 2; the log has
+   `(cond only: guidance 1)`. A word in the negative prompt changes nothing.
+2. An SDXL model with the Lightning 4-step LoRA ticked at 1.0: Euler, SGM uniform,
+   4 steps, CFG 1. Then an SD 1.5 model with the LCM LoRA: LCM, SGM uniform, 6 steps,
+   CFG 1.
+   Expected: a clean image each, in a fraction of the usual time.
+3. CFG slider: drag slowly from the left.
+   Expected: 1.0, 1.1, 1.2 ... up to 3.0, then 3.5, 4.0 ...
+4. The few-step LoRA beside a style LoRA; with hires on; with an Edit; with a mask;
+   with the ControlNet card on.
+   Expected: each ends with an image; say how each looks (none was tried).
+5. LCM picked on a model with no few-step LoRA.
+   Expected: a blurred image and no error (known; nothing warns).
+6. Info and Reuse on a few-step image.
+   Expected: `SAMPLER` reads `LCM SGM Uniform` or `Euler SGM Uniform`; Reuse lights
+   both buttons, sets CFG 1 and ticks the LoRA.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

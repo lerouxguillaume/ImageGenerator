@@ -79,11 +79,11 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
 // on anything else.
 inline Sampler samplerOf(std::string_view arg) {
     if (const auto s = sd::samplerFromId(arg)) return *s;
-    throw std::invalid_argument("--sampler: dpmpp_2m, euler or euler_a, not " + std::string(arg));
+    throw std::invalid_argument("--sampler: dpmpp_2m, euler, euler_a or lcm, not " + std::string(arg));
 }
 inline NoiseSchedule scheduleOf(std::string_view arg) {
     if (const auto s = sd::scheduleFromId(arg)) return *s;
-    throw std::invalid_argument("--schedule: karras or normal, not " + std::string(arg));
+    throw std::invalid_argument("--schedule: karras, normal or sgm_uniform, not " + std::string(arg));
 }
 
 // The value of --mask-fill: "original" or "surroundings". Throws on anything else.

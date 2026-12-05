@@ -750,10 +750,15 @@ static void testLatentPreview() {
 static void testSamplers() {
     using namespace sd;
     // Ids go to files and come back; the label is the one other tools write.
-    for (Sampler s : {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA})
+    for (Sampler s : kSamplers)
         CHECK(samplerFromId(samplerId(s)) == s);
-    for (NoiseSchedule s : {NoiseSchedule::Karras, NoiseSchedule::Normal})
+    for (NoiseSchedule s : kSchedules)
         CHECK(scheduleFromId(scheduleId(s)) == s);
+    CHECK(std::size(kSamplers) == static_cast<size_t>(kSamplerCount)
+          && std::size(kSchedules) == static_cast<size_t>(kScheduleCount));
+    CHECK(samplerFromId("lcm") == Sampler::Lcm && scheduleFromId("sgm_uniform") == NoiseSchedule::SgmUniform);
+    CHECK(samplerLabel(Sampler::Euler, NoiseSchedule::SgmUniform) == "Euler SGM Uniform");
+    CHECK(samplerLabel(Sampler::Lcm, NoiseSchedule::Normal) == "LCM");
     CHECK(!samplerFromId("") && !samplerFromId("Euler") && !scheduleFromId("exponential"));
     CHECK(samplerLabel(Sampler::DpmPp2M, NoiseSchedule::Karras) == "DPM++ 2M Karras");
     CHECK(samplerLabel(Sampler::EulerA, NoiseSchedule::Normal) == "Euler a");
@@ -774,6 +779,18 @@ static void testSamplers() {
     CHECK(std::isfinite(buildNormalSchedule(ab, 1)[0]));
     CHECK(buildSchedule(NoiseSchedule::Normal, ab, 7) == buildNormalSchedule(ab, 7));
     CHECK(buildSchedule(NoiseSchedule::Karras, ab, 7) == buildKarrasSchedule(ab, 7));
+
+    // SGM uniform: the same highest level, each lower than the one before,
+    // then 0; its last level before 0 is well above Normal's (the lowest mark
+    // is left out). Four steps are the timesteps 999, 749.25, 499.5, 249.75.
+    const auto sgm = buildSgmUniformSchedule(ab, 4);
+    CHECK(sgm.size() == 5 && sgm.back() == 0.0f && std::abs(sgm[0] - normal[0]) < 1e-3f);
+    for (size_t i = 0; i + 1 < sgm.size(); ++i) CHECK(sgm[i] > sgm[i + 1]);
+    CHECK(sgm[3] > 10.0f * buildNormalSchedule(ab, 4)[3]);
+    CHECK(sigmaToTimestep(sgm[1], ab) == 749 && sigmaToTimestep(sgm[2], ab) == 500
+          && sigmaToTimestep(sgm[3], ab) == 250);
+    CHECK(buildSgmUniformSchedule(ab, 1).size() == 2 && buildSgmUniformSchedule(ab, 0).size() == 2);
+    CHECK(buildSchedule(NoiseSchedule::SgmUniform, ab, 7) == buildSgmUniformSchedule(ab, 7));
 
     // One step. x = clean + sigma * noise; a model that knows the clean image
     // exactly (denoised == clean) must be led to clean + sigmaNext * noise by
@@ -821,6 +838,19 @@ static void testSamplers() {
         draws = 0;
         samplerStep(Sampler::EulerA, x, clean, down, 0.0f, state, noNoise);
         CHECK(draws == 0 && close(x, clean));
+    }
+
+    // LCM: the clean estimate plus fresh noise at the next level, whatever x
+    // was; one draw per value, none on the last step, which gives the estimate.
+    {
+        SamplerState state;
+        std::vector<float> x = noisy(8.0f);
+        draws = 0;
+        samplerStep(Sampler::Lcm, x, clean, 8.0f, 3.0f, state, [&] { ++draws; return 0.5f; });
+        CHECK(draws == static_cast<int>(clean.size()));
+        for (size_t i = 0; i < x.size(); ++i) CHECK(std::abs(x[i] - (clean[i] + 1.5f)) < 1e-5f);
+        samplerStep(Sampler::Lcm, x, clean, 3.0f, 0.0f, state, noNoise);
+        CHECK(draws == static_cast<int>(clean.size()) && x == clean);
     }
 }
 

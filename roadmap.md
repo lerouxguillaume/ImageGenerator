@@ -126,8 +126,7 @@ detected on the large sizes.
   the step formula are two choices: DPM++ 2M (the default), Euler, Euler a; Karras
   (the default) and Normal; in the window, headless, in presets and in the generation
   data. Euler matches diffusers' own. The check is in `qa.md`. LCM and Lightning come
-  with "Few-step LoRAs" below, which now lacks only its samplers' formulas and the run
-  without the unconditional pass.
+  with "Few-step LoRAs" below, built the same day.
 
 ## Hands on a pose
 
@@ -256,11 +255,17 @@ to what the tiled VAE below needs.
 
 ## Few-step LoRAs
 
-Lightning / Hyper-SD / DMD2 / LCM LoRAs give an image in 4 to 8 steps, and at CFG 1 the
-second UNet pass can be skipped. They load through the existing LoRA merge; missing are
-the sampler / timestep spacing they expect (the place for them exists since 2026-12-05:
-one more `Sampler` and one more `NoiseSchedule`, docs/10_pipeline/scheduler.md) and a
-path without the unconditional pass.
+Built on 2026-12-05 (docs/10_pipeline/scheduler.md, "Few-step models and LoRAs"): the
+LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1, a CFG slider
+that moves by 0.1 below 3. Seen on the LCM LoRA (SD 1.5), the Lightning 4-step LoRA
+(SDXL) and the Lightning checkpoint: 4 to 6 steps, the denoising about ten times
+shorter. The check is in `qa.md`.
+
+- To find out: Hyper-SD and DMD2 LoRAs (not tried); how a few-step LoRA behaves beside
+  a style LoRA, with hires, Edit, inpainting and ControlNet.
+- Undecided: the settings proposed when a few-step LoRA is ticked (today the user sets
+  sampler, schedule, steps and CFG; LCM on another model gives a blur with no warning);
+  DPM++ SDE, the sampler some Lightning checkpoints name.
 
 ## Long prompts (chunks of 75 tokens)
 

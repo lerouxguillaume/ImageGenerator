@@ -11,11 +11,16 @@
 
 namespace sd {
 
-inline constexpr int kSamplerCount  = 3;
-inline constexpr int kScheduleCount = 2;
+// Every sampler and every schedule, in the order the window shows them.
+inline constexpr Sampler       kSamplers[]  = {Sampler::DpmPp2M, Sampler::Euler, Sampler::EulerA, Sampler::Lcm};
+inline constexpr NoiseSchedule kSchedules[] = {NoiseSchedule::Karras, NoiseSchedule::Normal,
+                                               NoiseSchedule::SgmUniform};
+inline constexpr int kSamplerCount  = 4;
+inline constexpr int kScheduleCount = 3;
 
-// What the files keep ("dpmpp_2m", "euler", "euler_a"; "karras", "normal")
-// and what the window shows ("DPM++ 2M", "Euler", "Euler a"; "Karras", "Normal").
+// What the files keep ("dpmpp_2m", "euler", "euler_a", "lcm"; "karras",
+// "normal", "sgm_uniform") and what the window shows ("DPM++ 2M", "Euler",
+// "Euler a", "LCM"; "Karras", "Normal", "SGM uniform").
 const char* samplerId(Sampler s);
 const char* samplerName(Sampler s);
 const char* scheduleId(NoiseSchedule s);
@@ -24,7 +29,7 @@ const char* scheduleName(NoiseSchedule s);
 std::optional<Sampler>       samplerFromId(std::string_view id);
 std::optional<NoiseSchedule> scheduleFromId(std::string_view id);
 // The pair as the other Stable Diffusion tools write it in an image's
-// "parameters" text: "DPM++ 2M Karras", "Euler a", "Euler Karras".
+// "parameters" text: "DPM++ 2M Karras", "Euler a", "Euler SGM Uniform".
 std::string samplerLabel(Sampler sampler, NoiseSchedule schedule);
 
 // What a sampler keeps from one step to the next. A new one for each pass.
@@ -35,8 +40,8 @@ struct SamplerState {
 
 // One step: `x` (the noisy latent at level `sigma`) is moved to level
 // `sigmaNext` (0 after the last step), given `denoised`, the clean image the
-// model estimates from x. `noise` gives N(0,1) values; only Euler a draws
-// from it, one per value of x, and none on the last step.
+// model estimates from x. `noise` gives N(0,1) values; only Euler a and LCM
+// draw from it, one per value of x, and none on the last step.
 void samplerStep(Sampler                      sampler,
                  std::vector<float>&          x,
                  const std::vector<float>&    denoised,

@@ -22,6 +22,19 @@ eps = u_eps + guidance_scale * (c_eps - u_eps)
 
 ---
 
+# Guidance 1: one UNet run per step
+
+When both scales are exactly 1 the blend is the conditional result itself
+(`0 x u_eps + 1 x c_eps`, and the rescale is by 1), so `runUNetCFG()` does not make the
+unconditional run: half the time per step. The negative prompt is still encoded but
+nothing reads it. The log line of the step says `(cond only: guidance 1)`.
+
+This is what the few-step models and LoRAs are run at (docs/10_pipeline/scheduler.md,
+"Few-step models and LoRAs"). The CFG slider says `1.0, no negative prompt` there; it
+moves by 0.1 below 3 and by 0.5 above. A ControlNet then runs once per step too.
+
+---
+
 # Split CFG (`neg_guidance_scale`)
 
 `GenerationParams.negativeGuidanceScale` (default `0.0f`):
@@ -52,7 +65,7 @@ eps = (r * phi + (1 - r)) * eps
 ```
 where `r = cfg_rescale`.
 
-Implemented in `SdUNet.cpp:159-175`.
+Implemented in `runUNetCFG()` (`src/sd/SdUNet.cpp`).
 
 ---
 

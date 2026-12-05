@@ -27,12 +27,19 @@ enum class UpscaleMode : std::uint8_t { Pixel, Latent, Upscaler };
 //   EulerA  — Euler "ancestral": steps a little further down and puts fresh
 //             noise back at every step. More varied, never settles: the image
 //             keeps changing with the number of steps.
-enum class Sampler : std::uint8_t { DpmPp2M, Euler, EulerA };
+//   Lcm     — for the few-step models and LoRAs (LCM, DMD2, also Lightning):
+//             jumps to the clean estimate, then adds fresh noise to come back
+//             up to the next level. 4 to 8 steps; poor on a model that is not
+//             made for it.
+enum class Sampler : std::uint8_t { DpmPp2M, Euler, EulerA, Lcm };
 
 // How the noise levels of the steps are spread between the highest and zero.
 //   Karras — more steps at the low levels, where the detail is made. The default.
 //   Normal — the levels of evenly spaced training timesteps.
-enum class NoiseSchedule : std::uint8_t { Karras, Normal };
+//   SgmUniform — evenly spaced timesteps too, counted so that the last step
+//            starts higher (no step is spent at the lowest level). What the
+//            few-step models (Lightning, Hyper-SD) were trained with.
+enum class NoiseSchedule : std::uint8_t { Karras, Normal, SgmUniform };
 
 // Inpainting: what the painted area starts from (docs/10_pipeline/inpainting.md).
 //   Original     — the source image as it is. Below full strength its large
