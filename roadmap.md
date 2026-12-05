@@ -371,6 +371,87 @@ Smaller points to settle in the same rework:
   ignored as intended.)
 - The prompt dump of Enhance goes to the log as lines without a timestamp.
 
+## A built-in agent (to try; discussed 2026-12-05, nothing designed, nothing built)
+
+Asked by Guillaume on 2026-12-05: talk to the app instead of setting it up. His scenario:
+"give me a picture of a cat", then "anime style", then "the cat chasing a mouse". And
+what he saw a Claude agent do with the headless CLI for the comic strips: generate a
+few images, choose the best, fix what is wrong. Wanted both ways: connected to Claude or
+another existing service, and ideally fully local. Decided: it will be tried, not now;
+the blockers come first. Everything below is from the discussion, nothing was run.
+
+An agent is three parts. The first two are the same whatever model decides.
+
+- **Tools**: the app's actions as a list a model can call (prompt and settings, model
+  and LoRA, generate, generate from an image, inpaint with a mask, ControlNet, upscale,
+  read an image's generation data). The headless flags already cover most of them.
+- **A chat panel** in the window: the conversation, thumbnails of the results, a way to
+  accept or refuse an action.
+- **A brain**: the model that chooses the tool. Behind one interface, as
+  `IPromptEnhancer` is today, so that it can be an online service, a server on the same
+  machine or a model loaded by the app.
+
+Blockers, in the order they would be done:
+
+1. **The tool layer.** One description of each action and one way to run it inside the
+   app, through the same queue as the buttons (one job at a time, cancel always works),
+   with limits (a number of generations per request, no deletion). Useful before any
+   agent exists: given to an outside agent (an MCP server, about 1 to 2 days on top), it
+   tells whether an agent driving the app is worth the rest.
+2. **A test set**: about 200 requests with the calls expected for each. Without it no
+   model can be chosen and no training can be judged.
+3. **What a follow-up changes.** "Anime style" keeps everything and changes the style:
+   an edit of one block of the prompt in blocks (Character, Outfit, Pose, Scene,
+   Lighting, Style). To settle: whether the agent always works on blocks, and what it
+   does with a classic prompt (Classic → Blocks cannot sort a flat text today).
+4. **The chat panel.**
+5. **The online brain.** No HTTP library is linked today (SFML, OpenCV, nlohmann json,
+   ONNX Runtime only): one with TLS is needed on Linux and Windows. No official Claude
+   SDK for C++: plain HTTP with JSON. Two request formats (Claude's and the OpenAI-style
+   one) cover most services and the local servers (Ollama, llama.cpp), which makes "a
+   server on the same machine" the cheap local route. To decide: where the key is kept,
+   an opt-in that says prompts and images leave the machine, small versions of the
+   images to limit the cost.
+6. **The local brain.** The current 3B model failed 4 Enhances of 25 on one JSON answer
+   (QA pass 12), and an agent needs many right calls in a row. In order: answers forced
+   to valid JSON at the token level (also wanted by the enhancer rework above), a recent
+   small model that knows tool calls, measured on the test set; then, if it is close, a
+   LoRA trained on a few thousand examples of "request → calls of this app", written by
+   a large model and checked by running them. Training on the dev box only (Python is
+   still not needed to run the app). Not verified: bringing the trained model to the
+   format the app loads (ONNX Runtime GenAI), and the terms of the service whose answers
+   would be the examples. The model leaves the card for each generation, as the
+   enhancer does.
+7. **Eyes for the local brain.** A text model cannot look at a result, and looking is
+   what made the Claude agent good. Locally: small models that each answer one question,
+   given to the brain as words. A tagger (what is in the image: "no mouse"), an
+   image-text scorer (which of four matches the request), the pose detector already
+   installed (faces and hands, for the repair), a scorer of the user's taste (below).
+   Each is useful without an agent. It catches what an eye was made to see and nothing
+   else; a small model that sees was judged not worth starting with on a 12 GB card.
+
+Not blockers of the agent, but they decide how good the scenario feels, and no agent
+fixes them: "the same cat" in a new action is the reusable character (a reference image
+or a character LoRA, above), "a cat and a mouse" is the prompt per region (last
+section). An instruction model (the FLUX.2 klein spike below) would do "make it anime"
+directly and make the agent thinner.
+
+**The user's preferences.** Asked at the same time: can it learn what the user likes.
+It does not come by itself. Three levels, from cheap to heavy:
+
+- Notes the agent keeps and reads at each conversation ("prefers anime, portrait
+  framing, soft light"), editable by the user. No training.
+- The settings and the words of the images kept, per model (`ideas.md`, "Mining the
+  gallery"), and the scorer of the user's taste (`ideas.md`) to rank a batch.
+- A style LoRA for the image model trained on the images kept (the training of
+  experiment 3 above).
+
+Training the language model per user is not planned: too little data per user for the
+weight of it. What all three need and the app does not record: which images were
+deleted. A kept image carries its generation data, a deleted one leaves nothing. A
+small history file written at each generation and each deletion would be the first
+step, and the earlier it starts the more there is to learn from.
+
 ## GPU memory: deciding on what is detected
 
 The app reads the memory of the graphics card (NVIDIA only) and shows it: a meter in the
