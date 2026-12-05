@@ -146,6 +146,15 @@ static ModelType modelTypeFromArch(const std::string& arch) {
     return arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
 }
 
+// A size that came with another model (a change of model by hand, a preset,
+// Reuse): one of the other family's named sizes becomes this family's.
+static void fitSizeToModel(SettingsPanel& sp) {
+    auto& gp = sp.generationParams;
+    const imagesize::Size s = imagesize::fitFamily({gp.width, gp.height}, sp.currentModelType());
+    gp.width  = s.w;
+    gp.height = s.h;
+}
+
 static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view) {
     const auto& sp = view.settingsPanel;
     GenerationSettings gs;
@@ -495,7 +504,17 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     const std::string prompt    = compilePositive(typedPrompt, modelDefaults);
     const std::string negPrompt = PromptCompiler::compileNegative(dsl);
     const std::string outPath   = rawOutPath.string();
+    // The size: a field still being typed in is read now. An Edit asks for
+    // none (the pipeline takes the source's), a model with one size neither.
+    sp.commitSizeFields();
     GenerationParams params = sp.generationParams;
+    if (!params.initImagePath.empty() || !sp.sizeChoiceAvailable()) {
+        params.width = params.height = 0;
+    } else {
+        const imagesize::Size size = sp.runSize();
+        params.width  = size.w;
+        params.height = size.h;
+    }
     // ControlNet: off unless the card is on with a ControlNet and an image.
     params.control = sp.controlConfig();
     params.control.detectorDir = config.detectorDir;
@@ -824,6 +843,9 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         if (viewInitialized) lastModelIdx = plan.modelIndex;
         cachedModelType_ = sp.currentModelType();
     }
+    // The image's model may not be installed: its size on the model selected.
+    sp.cancelSizeFields();
+    fitSizeToModel(sp);
 
     // ControlNet: on with the record's, or off (Generate then gives the image
     // of a record made without one). Off keeps the card's values.
@@ -957,9 +979,9 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         sp.controlPreviewNote.clear();
         return;
     }
-    const int side = type == ModelType::SDXL ? 1024 : 512;
-    const int w = sp.generationParams.width  > 0 ? sp.generationParams.width  : side;
-    const int h = sp.generationParams.height > 0 ? sp.generationParams.height : side;
+    // The control image as the run will read it: at the size of the run.
+    const int w = sp.runSize().w;
+    const int h = sp.runSize().h;
     const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
     const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
     const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
@@ -1058,6 +1080,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.settingsPanel.activeLoraScaleIdx = -1;
             return;
         }
+        if (view.settingsPanel.sizeInputActive()) { view.settingsPanel.cancelSizeFields(); return; }
         if (view.settingsPanel.seedInputActive) { view.settingsPanel.seedInputActive = false; return; }
         // A focused text field: Escape only leaves the field.
         auto& sp = view.settingsPanel;
@@ -1150,6 +1173,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                     cachedModelType_ = view.settingsPanel.currentModelType();
                     dslDirty_        = true;
                 }
+                view.settingsPanel.cancelSizeFields();
+                fitSizeToModel(view.settingsPanel);
             }
             view.menuBar.selectedPresetId.clear();
         }
@@ -1176,7 +1201,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
     // Panels handle their own events
     if (view.settingsPanel.handleEvent(e)) {
         if (view.settingsPanel.promptFieldActive() ||
-            view.settingsPanel.seedInputActive) {
+            view.settingsPanel.seedInputActive || view.settingsPanel.sizeInputActive()) {
             view.llmBar.instructionArea.setActive(false);
         }
         // Generate / Edit Image is the rail's primary action.
@@ -1208,6 +1233,9 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             const std::string src = view.resultPanel.displayedImagePath;
             if (!src.empty()) {
                 view.settingsPanel.generationParams.initImagePath = src;
+                // The Edit runs at the source's size: the SIZE card says which.
+                const auto shown = view.resultPanel.resultTexture.getSize();
+                view.settingsPanel.editSourceSize = {static_cast<int>(shown.x), static_cast<int>(shown.y)};
                 if (view.settingsPanel.generationParams.strength <= 0.f
                     || view.settingsPanel.generationParams.strength >= 1.f)
                     view.settingsPanel.generationParams.strength = 0.5f;
@@ -1259,6 +1287,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.llmBar.instructionArea.isActive()) {
             view.settingsPanel.clearPromptFocus();
             view.settingsPanel.seedInputActive = false;
+            view.settingsPanel.commitSizeFields();
         }
         if (view.llmBar.enhanceRequested && !view.llmBar.enhancing) {
             view.llmBar.enhanceRequested = false;
@@ -1382,6 +1411,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         viewInitialized  = true;
         cachedModelType_ = sp.currentModelType();
         dslDirty_        = true;
+        // Portrait on SD 1.5 stays Portrait on SDXL.
+        sp.cancelSizeFields();
+        fitSizeToModel(sp);
         refreshGallery(view);
     }
 

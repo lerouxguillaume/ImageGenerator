@@ -9,6 +9,7 @@
 #include "../../prompt/PromptBlocks.hpp"
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
+#include "../../size/ImageSize.hpp"
 #include "MultiLineTextArea.hpp"
 #include "SingleLineTextField.hpp"
 #include "../SliderTypes.hpp"
@@ -120,6 +121,29 @@ public:
         const auto* m = currentModel();
         return m ? m->type : ModelType::SD15;
     }
+
+    // ── Image size (docs/10_pipeline/image_size.md) ───────────────────────────
+    // The SIZE card: five sizes by their ratio, and two fields for any other.
+    // generationParams.width / height hold the choice (0 = the model's own);
+    // the fields show it and are read back when they lose the focus.
+    SingleLineTextField sizeWField{4, text_input::signedInteger};
+    SingleLineTextField sizeHField{4, text_input::signedInteger};
+    int  sizeFieldActive = 0;   // 0 = none, 1 = width, 2 = height
+    bool sizeInputActive() const { return sizeFieldActive != 0; }
+    // Takes what the fields hold as the size (as the family can run it) and
+    // gives up their focus. A field that holds no number keeps its old value.
+    void commitSizeFields();
+    // Gives up the focus and forgets what was typed.
+    void cancelSizeFields() { sizeFieldActive = 0; }
+    // Set by the controller: the size of the Edit source (0 = not known).
+    imagesize::Size editSourceSize;
+    // The size a run started now would have: the choice above, the source's
+    // in Edit, and the model's own on a model exported at a fixed size.
+    imagesize::Size runSize() const;
+    // Whether the selected model takes another size than its own.
+    bool sizeChoiceAvailable() const { return currentModelHiresCapable(); }
+    // The end of the hires scale slider: lower on SDXL when the base is large.
+    float hiresScaleMax() const;
 
     // ── LoRA selection ────────────────────────────────────────────────────────
     std::vector<std::string> availableLoras;
@@ -281,6 +305,9 @@ private:
     sf::FloatRect cfgSliderTrack_;
     sf::FloatRect imagesSliderTrack_;
     sf::FloatRect strengthSliderTrack_;
+    std::array<sf::FloatRect, imagesize::kNamedCount> btnSize_{};   // SIZE card: the named sizes
+    sf::FloatRect sizeWRect_;
+    sf::FloatRect sizeHRect_;
     sf::FloatRect btnHiresToggle_;          // hires-fix enable checkbox
     sf::FloatRect hiresScaleSliderTrack_;
     sf::FloatRect hiresStrengthSliderTrack_;

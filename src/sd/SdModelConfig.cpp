@@ -49,6 +49,7 @@ ModelConfig loadModelConfig(const std::string& modelDir) {
             cfg.vaeEncoderAvailable = caps.value("vae_encoder_available", cfg.vaeEncoderAvailable);
             cfg.loraCompatible      = caps.value("lora_compatible",        cfg.loraCompatible);
             cfg.hiresCapable        = caps.value("hires_capable",          cfg.hiresCapable);
+            cfg.pixelHiresCapable   = caps.value("pixel_hires_capable",    cfg.pixelHiresCapable);
         }
         // Informational block: a malformed one reads as "not checked" rather than
         // making an otherwise usable model fail to load.

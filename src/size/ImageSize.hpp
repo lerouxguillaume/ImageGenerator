@@ -1,0 +1,67 @@
+#pragma once
+#include <array>
+#include "../enum/enums.hpp"
+
+// Headless rules of the size of a generated image: which sizes a model family
+// can be asked for, the sizes offered by name, the size of an Edit, and the
+// ceiling of the hires pass. No SFML, no OpenCV and no ONNX Runtime, so
+// domain_tests covers it; the pipeline and the settings panel only call into
+// here. docs/10_pipeline/image_size.md
+namespace imagesize {
+
+// Both sides of a run are multiples of this: the SD 1.5 UNet halves the latent
+// three times (pixels / 64), SDXL twice (pixels / 32); 64 serves both.
+inline constexpr int kStep = 64;
+
+struct Size {
+    int w = 0;
+    int h = 0;
+    bool operator==(const Size&) const = default;
+    long long pixels() const { return static_cast<long long>(w) * h; }
+};
+
+// What a family can be asked for. `maxPixels` is a count of pixels, not a
+// side: a wide image may be longer than a square one.
+struct Limits {
+    int       native    = 512;   // the side the family was trained at
+    int       minSide   = 256;
+    int       maxSide   = 1024;
+    long long maxPixels = 1024LL * 1024;
+};
+Limits limits(ModelType type);
+Size   native(ModelType type);
+
+// A size as it can be run: each side rounded to a multiple of kStep and kept
+// within the family's sides, then both reduced together, the ratio kept, while
+// the image has more pixels than the family allows.
+Size snap(Size asked, ModelType type);
+
+// The size a run uses for what was asked: 0 on a side = the family's own.
+Size effective(Size asked, ModelType type);
+
+// The sizes offered by name. The same names in every family, at about the
+// number of pixels the family was trained at.
+struct NamedSize {
+    const char* name;
+    Size        size;
+};
+inline constexpr int kNamedCount = 5;
+const std::array<NamedSize, kNamedCount>& named(ModelType type);
+// Which named size this is (0 on a side = the family's own); -1 = none.
+int namedIndex(Size size, ModelType type);
+
+// A size kept across a change of model: one that is a named size of the other
+// family becomes the size of that name in this one (512 x 768 on SDXL would be
+// a quarter of the image the model was trained for). Any other size is kept.
+Size fitFamily(Size size, ModelType type);
+
+// The size of an Edit: the source's own when it can be run as it is, else the
+// nearest size that can, with the source's ratio.
+Size forSource(int sourceW, int sourceH, ModelType type);
+
+// Hires: the scale as it can be run on a base of this size. SDXL's second pass
+// has a ceiling in pixels (that of 1536 x 1536, the validated maximum); SD 1.5
+// has none. Never below 1.
+float hiresScaleAllowed(Size base, float scale, ModelType type);
+
+} // namespace imagesize

@@ -147,6 +147,36 @@ SingleLineTextField SettingsPanel::newLoraScaleField() {
     return f;
 }
 
+imagesize::Size SettingsPanel::runSize() const {
+    const ModelType type = currentModelType();
+    if (!sizeChoiceAvailable()) return imagesize::native(type);
+    if (!generationParams.initImagePath.empty())
+        return currentModelPixelHiresCapable() && editSourceSize.w > 0
+            ? imagesize::forSource(editSourceSize.w, editSourceSize.h, type) : imagesize::native(type);
+    return imagesize::effective({generationParams.width, generationParams.height}, type);
+}
+
+float SettingsPanel::hiresScaleMax() const {
+    if (currentModelType() != ModelType::SDXL) return 2.0f;
+    // Whole steps of the slider only: 1.22 allowed gives 1.2.
+    const float allowed = imagesize::hiresScaleAllowed(runSize(), kSdxlMaxHiresScale, ModelType::SDXL);
+    return std::max(1.1f, std::floor(allowed * 10.f + 1e-3f) / 10.f);
+}
+
+void SettingsPanel::commitSizeFields() {
+    if (sizeFieldActive == 0) return;
+    sizeFieldActive = 0;
+    const ModelType type = currentModelType();
+    const imagesize::Size now = imagesize::effective({generationParams.width, generationParams.height}, type);
+    auto typed = [](const SingleLineTextField& f, int fallback) {
+        try { const int v = std::stoi(f.text()); return v > 0 ? v : fallback; }
+        catch (const std::exception&) { return fallback; }
+    };
+    const imagesize::Size s = imagesize::snap({typed(sizeWField, now.w), typed(sizeHField, now.h)}, type);
+    generationParams.width  = s.w;
+    generationParams.height = s.h;
+}
+
 namespace {
 
 SingleLineTextField::Style numericFieldStyle() {
@@ -507,6 +537,55 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
     }
 
+    // ── Size card ─────────────────────────────────────────────────────────────
+    // Five sizes by their ratio and two fields for any other. One line of text
+    // in its place in Edit (the source decides) and on a model that has one size.
+    btnSize_.fill({});
+    sizeWRect_ = sizeHRect_ = {};
+    if (currentModel() != nullptr) {
+        const ModelType       type    = currentModelType();
+        const imagesize::Size size    = runSize();
+        const bool            editing = !generationParams.initImagePath.empty();
+        const bool            choice  = sizeChoiceAvailable() && !editing;
+        const std::string     sizeStr = std::to_string(size.w) + " \xc3\x97 " + std::to_string(size.h);
+        const float cardH = choice ? 32.f + 24.f + 8.f + 26.f + 10.f : 32.f + 16.f + 8.f;
+        const float top   = y;
+        const float inner = drawCard(top, cardH, "SIZE");
+        if (!choice) {
+            if (sizeFieldActive != 0) cancelSizeFields();
+            drawText(win, font, fitText(font, editing ? sizeStr + ", from the source image"
+                                                      : sizeStr + " only (re-import for other sizes)",
+                                        cinW, 11),
+                     colors.muted, cinX, inner + 1.f, 11);
+        } else {
+            static const char* const kRatio[imagesize::kNamedCount] = {"1:1", "2:3", "3:2", "9:16", "16:9"};
+            const auto& sizes  = imagesize::named(type);
+            const int   picked = imagesize::namedIndex(size, type);
+            const float gap    = 6.f;
+            const float bw     = (cinW - gap * (imagesize::kNamedCount - 1)) / imagesize::kNamedCount;
+            for (int i = 0; i < imagesize::kNamedCount; ++i) {
+                btnSize_[static_cast<size_t>(i)] = {cinX + (bw + gap) * static_cast<float>(i), inner, bw, 24.f};
+                drawButton(win, btnSize_[static_cast<size_t>(i)], kRatio[i], colors.surfaceInset,
+                           i == picked ? colors.goldLt : colors.text, false, 11, font);
+            }
+            // Width x height. The fields follow the choice unless one is being typed in.
+            if (sizeFieldActive == 0) {
+                if (sizeWField.text() != std::to_string(size.w)) sizeWField.setText(std::to_string(size.w));
+                if (sizeHField.text() != std::to_string(size.h)) sizeHField.setText(std::to_string(size.h));
+            }
+            const float fy = inner + 24.f + 8.f;
+            const float fw = 58.f;
+            sizeWRect_ = {cinX, fy, fw, 26.f};
+            sizeHRect_ = {cinX + fw + 22.f, fy, fw, 26.f};
+            sizeWField.render(win, font, sizeWRect_, sizeFieldActive == 1, numericFieldStyle());
+            drawText(win, font, "\xc3\x97", colors.muted, cinX + fw + 7.f, fy + 5.f, 12);
+            sizeHField.render(win, font, sizeHRect_, sizeFieldActive == 2, numericFieldStyle());
+            drawTextR(win, font, picked >= 0 ? sizes[static_cast<size_t>(picked)].name : "Custom",
+                      colors.muted, cinX + cinW, fy + 7.f, 10);
+        }
+        y = top + cardH + cardGap;
+    }
+
     // ── Sampling card ─────────────────────────────────────────────────────────
     {
         const float top   = y;
@@ -535,11 +614,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // ── Hires fix card ────────────────────────────────────────────────────────
     // Gate mirrors the LoRA pattern: hiresCapable (derived from the model's graphs
     // at import) → live controls; a model lacking the flag → disabled + re-import
-    // hint. Scale max is per-arch — SDXL capped at kSdxlMaxHiresScale (VRAM ceiling).
+    // hint. The end of the scale slider depends on the family and, on SDXL, on
+    // the size of the base (hiresScaleMax()).
     if (currentModel() != nullptr) {
         const bool  capable  = currentModelHiresCapable();
-        const bool  isXL     = currentModelType() == ModelType::SDXL;
-        const float scaleMax = isXL ? kSdxlMaxHiresScale : 2.0f;
+        const float scaleMax = hiresScaleMax();
         auto&       hires    = generationParams.hires;
         const bool  on       = capable && hires.enabled;
 
@@ -1159,6 +1238,23 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         seedInputActive = false;
         return true;
     }
+    // Size: a named size, or one of the two fields.
+    for (int i = 0; i < imagesize::kNamedCount; ++i) {
+        if (!btnSize_[static_cast<size_t>(i)].contains(pos)) continue;
+        const imagesize::Size s = imagesize::named(currentModelType())[static_cast<size_t>(i)].size;
+        generationParams.width  = s.w;
+        generationParams.height = s.h;
+        clearPromptFocus();
+        return true;
+    }
+    if (sizeWRect_.contains(pos) || sizeHRect_.contains(pos)) {
+        const bool width = sizeWRect_.contains(pos);
+        sizeFieldActive = width ? 1 : 2;
+        (width ? sizeWField : sizeHField).handleClick(pos);
+        seedInputActive = false;
+        clearPromptFocus();
+        return true;
+    }
     if (btnSeedLock_.contains(pos)) {
         seedLocked = !seedLocked;
         clearPromptFocus();
@@ -1208,7 +1304,7 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
     } else if (draggingSlider_ == DraggingSlider::HiresScale) {
         const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
         // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
-        const float scaleMax = currentModelType() == ModelType::SDXL ? kSdxlMaxHiresScale : 2.0f;
+        const float scaleMax = hiresScaleMax();
         const float raw = 1.0f + t * (scaleMax - 1.0f);
         // Steps of 0.1; the end of the track gives the maximum itself, also if
         // it is ever a value between two steps.
@@ -1292,6 +1388,10 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         // A click anywhere but on the seed field takes its focus away, so an
         // emptied field shows its "auto" hint at once.
         if (!seedField_.contains(pos) || onOverlay) seedInputActive = false;
+        // The same for a size field, which is read at that moment. A click on
+        // the other size field keeps what was typed in this one.
+        if (sizeFieldActive != 0 && (onOverlay || !(sizeWRect_.contains(pos) || sizeHRect_.contains(pos))))
+            commitSizeFields();
         if (!rect_.contains(pos) && !onOverlay) {
             // A click elsewhere in the window (image viewer, gallery) dismisses the
             // open overlays like a click on the rail does; it is not consumed.
@@ -1325,6 +1425,24 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             catch (const std::exception&) { loraScales[idx] = 0.f; }
         }
         // Keys never fall through to the prompt fields while a strength is edited.
+        return used || key || e.type == sf::Event::TextEntered;
+    }
+
+    if (sizeFieldActive != 0) {
+        const bool key = e.type == sf::Event::KeyPressed;
+        // Escape forgets what was typed; Enter takes it; Tab goes from the
+        // width to the height and takes both after the height.
+        if (key && e.key.code == sf::Keyboard::Escape) { cancelSizeFields(); return true; }
+        if (key && e.key.code == sf::Keyboard::Enter && !e.key.control) { commitSizeFields(); return true; }
+        if (key && e.key.code == sf::Keyboard::Tab) {
+            if (sizeFieldActive == 1 && !e.key.shift)      sizeFieldActive = 2;
+            else if (sizeFieldActive == 2 && e.key.shift)  sizeFieldActive = 1;
+            else                                           commitSizeFields();
+            return true;
+        }
+        // Ctrl+Enter starts a run: it is the controller's, which reads the fields first.
+        if (key && e.key.code == sf::Keyboard::Enter) return false;
+        const bool used = (sizeFieldActive == 1 ? sizeWField : sizeHField).handleEvent(e);
         return used || key || e.type == sf::Event::TextEntered;
     }
 

@@ -98,6 +98,32 @@ corrections are values of a step like the rest; the denoising loop and the hires
 are their own files; the inputs of a UNet call are one named list, so 13 more inputs
 are 13 more lines in one place and reach the GPU run and the CPU fallback alike.
 
+## Image sizes (built 2026-12-05; the check on Windows is left)
+
+The first of three classical features chosen on 2026-12-05 (Guillaume): sizes that are
+not square, then a live preview during the steps, then a choice of sampler. Built:
+five named sizes per family and any typed size (multiples of 64, within the family's
+limits), in the window (SIZE card) and headless; an Edit runs at the size of its source
+(docs/10_pipeline/image_size.md). No re-import: the models that take hires take other
+sizes. The check is in `qa.md`; hires on a base that is not square is in `backlog.md`.
+
+This closes two entries below: "Sizes that are not square" of the comic-strip
+wishlist (the panel templates are still to do), and the first half of "Edit and
+inpainting at the size of the source" (the run at the source's size; "only the masked
+area" is still open).
+
+Left, if wanted: outpainting now has the sizes it needs; a warning from the memory
+detected on the large sizes.
+
+## Live preview and samplers (next, designed 2026-12-05, not built)
+
+- Live preview: at each step the clean-image estimate of the loop, projected to RGB by
+  a fixed matrix per family (no model), handed to `ResultPanel` and drawn behind the
+  progress overlay.
+- Samplers: the noise levels and the step formula as two choices. First batch: DPM++ 2M
+  (today's), Euler, Euler a; schedules Karras (today's) and Normal. LCM and Lightning
+  come with "Few-step LoRAs" below.
+
 ## Hands on a pose
 
 Found while building the pose ControlNet (2026-12-05). The detector already gives the

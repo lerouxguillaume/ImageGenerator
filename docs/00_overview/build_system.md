@@ -65,7 +65,7 @@ relative / legacy path resolution), the import id / resume / collision rules
 (`src/import/ImportPlan.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), `Subprocess` whole-tree kill and
 the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` and `PresetManager` load-save round trips
-and wrong-typed input, `model.json` parsing, `parseExternalIndex` on truncated / corrupt
+and wrong-typed input, `model.json` parsing, the image size rules (`src/size/ImageSize.cpp`), `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, applying an LLM
 enhancement result (`llm::applyEnhancement`), text-field editing (`TextEditBuffer`: selection,
 UTF-8, undo), the gallery

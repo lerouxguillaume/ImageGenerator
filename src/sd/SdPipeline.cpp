@@ -15,6 +15,7 @@
 #include "ClipTokenizer.hpp"
 #include "../managers/Logger.hpp"
 #include "../inpaint/InpaintMask.hpp"
+#include "../size/ImageSize.hpp"
 #include <mutex>
 #include <filesystem>
 #include <fstream>
@@ -94,23 +95,40 @@ SourceImages readSourceImages(const GenerationParams& params) {
     return src;
 }
 
-// The size of the run: the model's own, or the one asked for when the model
-// can run it.
-void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params) {
-    const int native_w = cfg.image_w;
-    const int native_h = cfg.image_h;
-    if (params.width  > 0) cfg.image_w = params.width;
-    if (params.height > 0) cfg.image_h = params.height;
-    // UNet spatial dimensions are static (batch-only dynamic axes). If the
-    // requested resolution produces a different latent size than the model was
-    // exported at, revert and warn — the UNet will reject the wrong shape.
-    if (cfg.image_w / 8 != native_w / 8 || cfg.image_h / 8 != native_h / 8) {
-        Logger::info("[WARN] Requested resolution " + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h)
-                     + " incompatible with model native " + std::to_string(native_w) + "x" + std::to_string(native_h)
-                     + " (UNet has static spatial dims) — using native resolution.");
-        cfg.image_w = native_w;
-        cfg.image_h = native_h;
+// The size of the run (docs/10_pipeline/image_size.md): the one asked for, or
+// for an Edit with none asked the source's own, as the family can run it
+// (imagesize::snap); the model's own when nothing is asked, and when the model
+// cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a
+// fixed size).
+void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const cv::Mat& init) {
+    const imagesize::Size own{cfg.image_w, cfg.image_h};
+    const bool asked = params.width > 0 || params.height > 0;
+    imagesize::Size want = own;
+    if (asked)              want = imagesize::effective({params.width, params.height}, cfg.type);
+    else if (!init.empty()) want = imagesize::forSource(init.cols, init.rows, cfg.type);
+    if (want == own) return;
+
+    const bool edit    = !init.empty();
+    const bool canRun  = cfg.hiresCapable && (!edit || !cfg.vaeEncoderAvailable || cfg.pixelHiresCapable);
+    const std::string wanted = std::to_string(want.w) + "x" + std::to_string(want.h);
+    const std::string mine   = std::to_string(own.w) + "x" + std::to_string(own.h);
+    if (!canRun) {
+        // An Edit that asked for nothing is not a mistake of the user's: said
+        // without the warning mark.
+        Logger::info(std::string(asked ? "[WARN] " : "") + "Size " + wanted + " not run: this model's "
+                     + (cfg.hiresCapable ? "VAE encoder" : "UNet") + " has a fixed size, using "
+                     + mine + ". Re-import the model to use other sizes.");
+        return;
     }
+    if (asked && (want.w != params.width || want.h != params.height)
+        && params.width > 0 && params.height > 0)
+        Logger::info("Size " + std::to_string(params.width) + "x" + std::to_string(params.height)
+                     + " asked: run at " + wanted + " (multiples of "
+                     + std::to_string(imagesize::kStep) + ", within what the model family takes)");
+    else
+        Logger::info(std::string("Size: ") + wanted + (asked ? "" : " (that of the source image)"));
+    cfg.image_w = want.w;
+    cfg.image_h = want.h;
 }
 
 // ── Text ─────────────────────────────────────────────────────────────────────
@@ -571,7 +589,12 @@ void runPipeline(const std::string& prompt,
 
     ModelConfig cfg = loadModelConfig(modelDir);
     if (params.control.enabled()) checkControl(params.control, cfg.type);
-    applyRequestedSize(cfg, params);
+    // The model is loaded, and its sessions warmed up, at its own size
+    // whatever the size of the run: a warm-up at a large size leaves the VAE
+    // encoder holding memory the steps then lack (SD 1.5 at 1024 x 1024 on a
+    // 12 GB card: 12 s per step and a decode that does not fit).
+    const ModelConfig modelCfg = cfg;
+    applyRequestedSize(cfg, params, sources.init);
     // Clamp: presets / headless flags can carry 0 or negative values that the UI
     // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
     const int num_steps  = std::max(params.numSteps, 1);
@@ -615,7 +638,7 @@ void runPipeline(const std::string& prompt,
     }
 
     hooks.setStage(GenerationStage::LoadingModel);
-    GenerationContext& ctx = modelManager().get(cfg, modelDir, params.loras);
+    GenerationContext& ctx = modelManager().get(modelCfg, modelDir, params.loras);
     // What this run conditions the UNet with, and the size of its base pass.
     // Both are local to the run: `ctx` is the cached model and keeps none of it.
     Conditioning cond;

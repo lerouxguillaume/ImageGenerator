@@ -6,6 +6,7 @@
 #include "SdVae.hpp"
 #include "Upscaler.hpp"
 #include "../managers/Logger.hpp"
+#include "../size/ImageSize.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -93,6 +94,17 @@ HiresPlan planHires(const GenerationParams&   params,
                      + " exceeds the " + std::to_string(kSdxlMaxHiresScale)
                      + " ceiling (measured ~12.2 GB VRAM peak at 1536px on a 12 GB card) — clamping.");
         hiresScale = kSdxlMaxHiresScale;
+    }
+    // The same ceiling counted in pixels: a base that is larger than the
+    // model's own size reaches it at a smaller scale.
+    if (hiresOn) {
+        const float allowed = imagesize::hiresScaleAllowed({cfg.image_w, cfg.image_h}, hiresScale, cfg.type);
+        if (allowed < hiresScale) {
+            Logger::info("Hires scale " + std::to_string(hiresScale) + " on a base of "
+                         + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h)
+                         + " is over the size validated for SDXL: run at " + std::to_string(allowed));
+            hiresScale = allowed;
+        }
     }
     int hiresLatentW = 0, hiresLatentH = 0, hiresEff = 0, hiresStart = 0;
     std::vector<float> hiresSigmas;

@@ -51,6 +51,7 @@
 #include "prompt/PromptJson.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "sd/SdNoise.hpp"
+#include "size/ImageSize.hpp"
 #include "prompt/PromptParser.hpp"
 #include "prompt/PromptTokenCount.hpp"
 #include "prompt/WeightedPrompt.hpp"
@@ -616,6 +617,82 @@ static void testMaskFill() {
 
 // The steps a run does, as the progress bar counts them: an Edit or an
 // inpainting run starts partway down, hires adds its own.
+// The size of an image: what a family takes, the named sizes, the size of an
+// Edit, the ceiling of the SDXL hires pass (docs/10_pipeline/image_size.md).
+static void testImageSize() {
+    using namespace imagesize;
+    const ModelType sd = ModelType::SD15, xl = ModelType::SDXL;
+
+    // Nothing asked: the family's own. One side asked: the other is the family's.
+    CHECK((effective({0, 0}, sd) == Size{512, 512}));
+    CHECK((effective({0, 0}, xl) == Size{1024, 1024}));
+    CHECK((effective({768, 0}, sd) == Size{768, 512}));
+
+    // Multiples of 64, to the nearest; sides kept within the family's.
+    CHECK((snap({600, 500}, sd) == Size{576, 512}));
+    CHECK((snap({608, 500}, sd) == Size{640, 512}));
+    CHECK((snap({100, 512}, sd) == Size{256, 512}));
+    CHECK((snap({300, 300}, xl) == Size{512, 512}));
+    CHECK((snap({4000, 512}, xl) == Size{2048, 512}));
+    // A size that can be run is not changed.
+    for (ModelType t : {sd, xl})
+        for (const NamedSize& n : named(t)) {
+            CHECK(snap(n.size, t) == n.size);
+            CHECK(n.size.w % kStep == 0 && n.size.h % kStep == 0);
+        }
+    // Too many pixels: both sides go down, the ratio is kept as far as the
+    // rounding allows, and the result is within the count.
+    CHECK((snap({1024, 1024}, sd) == Size{1024, 1024}));
+    CHECK((snap({2048, 2048}, xl) == Size{1216, 1216}));
+    CHECK((snap({1536, 1024}, xl) == Size{1536, 1024}));
+    for (int w = 64; w <= 4096; w += 192)
+        for (int h = 64; h <= 4096; h += 320)
+            for (ModelType t : {sd, xl}) {
+                const Size   s = snap({w, h}, t);
+                const Limits l = limits(t);
+                CHECK(s.w % kStep == 0 && s.h % kStep == 0);
+                CHECK(s.w >= l.minSide && s.h >= l.minSide && s.w <= l.maxSide && s.h <= l.maxSide);
+                CHECK(s.pixels() <= l.maxPixels);
+                CHECK(snap(s, t) == s);
+            }
+
+    // The named sizes: the same names in both families, Square first and the
+    // family's own; 0 is Square too.
+    CHECK(namedIndex({0, 0}, sd) == 0 && namedIndex({512, 512}, sd) == 0);
+    CHECK(namedIndex({1024, 1024}, xl) == 0);
+    CHECK(namedIndex({512, 768}, sd) == 1 && namedIndex({832, 1216}, xl) == 1);
+    CHECK(namedIndex({640, 640}, sd) == -1);
+    for (int i = 0; i < kNamedCount; ++i)
+        CHECK(std::string(named(sd)[static_cast<size_t>(i)].name) == named(xl)[static_cast<size_t>(i)].name);
+
+    // A change of model: a named size follows its name, any other size stays.
+    CHECK((fitFamily({512, 768}, xl) == Size{832, 1216}));
+    CHECK((fitFamily({1344, 768}, sd) == Size{768, 448}));
+    CHECK((fitFamily({512, 512}, xl) == Size{1024, 1024}));
+    CHECK((fitFamily({832, 1216}, xl) == Size{832, 1216}));
+    CHECK((fitFamily({640, 640}, xl) == Size{640, 640}));
+    CHECK((fitFamily({0, 0}, xl) == Size{0, 0}));
+
+    // An Edit: the source's size when it can be run, else its ratio.
+    CHECK((forSource(512, 768, sd) == Size{512, 768}));
+    CHECK((forSource(768, 768, sd) == Size{768, 768}));
+    CHECK((forSource(2048, 2048, sd) == Size{1024, 1024}));
+    CHECK((forSource(4096, 2048, sd) == Size{1024, 512}));
+    CHECK((forSource(1536, 1536, xl) == Size{1216, 1216}));
+    CHECK((forSource(1000, 1500, sd) == Size{704, 1024}));
+    CHECK((forSource(200, 100, sd) == Size{512, 256}));
+    CHECK((forSource(0, 0, xl) == Size{1024, 1024}));
+
+    // Hires: SDXL stops at the pixels of 1536 x 1536; SD 1.5 has no ceiling.
+    CHECK(hiresScaleAllowed({1024, 1024}, 1.5f, xl) == 1.5f);
+    CHECK(hiresScaleAllowed({1024, 1024}, 1.2f, xl) == 1.2f);
+    CHECK(hiresScaleAllowed({1216, 832}, 1.5f, xl) == 1.5f);
+    const float large = hiresScaleAllowed({1536, 1024}, 1.5f, xl);
+    CHECK(large > 1.22f && large < 1.23f);
+    CHECK(hiresScaleAllowed({1024, 1024}, 2.0f, sd) == 2.0f);
+    CHECK(hiresScaleAllowed({1536, 1536}, 0.5f, xl) == 1.0f);
+}
+
 static void testRunStepCount() {
     GenerationParams p;
     p.numSteps = 25;
@@ -4532,6 +4609,7 @@ int main(int argc, char** argv) {
         testMaskFill();
         testMaskCanvas();
         testRunStepCount();
+        testImageSize();
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();

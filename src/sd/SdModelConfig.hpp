@@ -30,6 +30,9 @@ struct ModelConfig {
     // unless this is true. A mis-set flag fails safe: the pass-2 Run throws an
     // Ort::Exception surfaced as an error.
     bool      hiresCapable        = false;
+    // Default false. True when the VAE encoder takes any size: an Edit at a
+    // size that is not the model's own needs it (as the Pixel hires mode does).
+    bool      pixelHiresCapable   = false;
     // True only when model.json records that the import ran a UNet forward pass
     // and it passed ("verification": {"unet": "ok"}). The import skips that check
     // without a GPU ONNX Runtime, and models imported before the block existed do

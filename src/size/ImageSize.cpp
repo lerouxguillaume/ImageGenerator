@@ -1,0 +1,105 @@
+#include "ImageSize.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace imagesize {
+
+namespace {
+
+constexpr long long kSdxlMaxHiresPixels = 1536LL * 1536;
+
+int roundToStep(int v)  { return ((v + kStep / 2) / kStep) * kStep; }
+int floorToStep(int v)  { return (v / kStep) * kStep; }
+
+ModelType otherFamily(ModelType type) {
+    return type == ModelType::SDXL ? ModelType::SD15 : ModelType::SDXL;
+}
+
+} // namespace
+
+Limits limits(ModelType type) {
+    if (type == ModelType::SDXL) return {1024, 512, 2048, 1536LL * 1024};
+    return {512, 256, 1024, 1024LL * 1024};
+}
+
+Size native(ModelType type) {
+    const int side = limits(type).native;
+    return {side, side};
+}
+
+Size snap(Size asked, ModelType type) {
+    const Limits lim = limits(type);
+    Size s{std::clamp(roundToStep(asked.w), lim.minSide, lim.maxSide),
+           std::clamp(roundToStep(asked.h), lim.minSide, lim.maxSide)};
+    // Too many pixels: both sides go down together. Rounding down can leave
+    // the longer side one step too long on a very narrow image, hence the loop.
+    while (s.pixels() > lim.maxPixels) {
+        const double k = std::sqrt(static_cast<double>(lim.maxPixels) / static_cast<double>(s.pixels()));
+        Size next{std::max(floorToStep(static_cast<int>(s.w * k)), lim.minSide),
+                  std::max(floorToStep(static_cast<int>(s.h * k)), lim.minSide)};
+        if (next == s) {
+            // Both at a floor of the rounding: take one step off the longer side.
+            (s.w >= s.h ? next.w : next.h) -= kStep;
+        }
+        s = next;
+    }
+    return s;
+}
+
+Size effective(Size asked, ModelType type) {
+    const Size own = native(type);
+    return snap({asked.w > 0 ? asked.w : own.w, asked.h > 0 ? asked.h : own.h}, type);
+}
+
+const std::array<NamedSize, kNamedCount>& named(ModelType type) {
+    static const std::array<NamedSize, kNamedCount> sd15{{
+        {"Square", {512, 512}}, {"Portrait", {512, 768}}, {"Landscape", {768, 512}},
+        {"Tall", {448, 768}},   {"Wide", {768, 448}},
+    }};
+    static const std::array<NamedSize, kNamedCount> sdxl{{
+        {"Square", {1024, 1024}}, {"Portrait", {832, 1216}}, {"Landscape", {1216, 832}},
+        {"Tall", {768, 1344}},    {"Wide", {1344, 768}},
+    }};
+    return type == ModelType::SDXL ? sdxl : sd15;
+}
+
+int namedIndex(Size size, ModelType type) {
+    const Size s = effective(size, type);
+    const auto& list = named(type);
+    for (int i = 0; i < kNamedCount; ++i)
+        if (list[static_cast<size_t>(i)].size == s) return i;
+    return -1;
+}
+
+Size fitFamily(Size size, ModelType type) {
+    if (size.w <= 0 || size.h <= 0) return size;
+    if (namedIndex(size, type) >= 0) return size;
+    const auto& theirs = named(otherFamily(type));
+    for (int i = 0; i < kNamedCount; ++i)
+        if (theirs[static_cast<size_t>(i)].size == size) return named(type)[static_cast<size_t>(i)].size;
+    return size;
+}
+
+Size forSource(int sourceW, int sourceH, ModelType type) {
+    if (sourceW <= 0 || sourceH <= 0) return native(type);
+    const Limits lim = limits(type);
+    // Brought inside the limits before the rounding, so that the ratio is that
+    // of the source and not that of a size already cut at a side.
+    double w = sourceW, h = sourceH;
+    const double shrink = std::min({1.0,
+                                    std::sqrt(static_cast<double>(lim.maxPixels) / (w * h)),
+                                    lim.maxSide / w, lim.maxSide / h});
+    w *= shrink; h *= shrink;
+    const double grow = std::max({1.0, lim.minSide / w, lim.minSide / h});
+    w *= grow; h *= grow;
+    return snap({static_cast<int>(std::lround(w)), static_cast<int>(std::lround(h))}, type);
+}
+
+float hiresScaleAllowed(Size base, float scale, ModelType type) {
+    if (type != ModelType::SDXL || base.pixels() <= 0) return std::max(scale, 1.0f);
+    const float ceiling = static_cast<float>(
+        std::sqrt(static_cast<double>(kSdxlMaxHiresPixels) / static_cast<double>(base.pixels())));
+    return std::max(std::min(scale, ceiling), 1.0f);
+}
+
+} // namespace imagesize

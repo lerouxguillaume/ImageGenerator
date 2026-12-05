@@ -57,6 +57,23 @@ built but not checked yet are in `qa.md`.
   full during the pass, so memory is the likely cause; two settings on the ControlNet's
   session changed nothing. What was measured and what was not tried:
   docs/10_pipeline/controlnet.md, "Open".
+- Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
+  Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
+  gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
+  decode, in Pixel and in Latent mode; the user waits about 100 s for the error. At 1.25
+  (640 × 960) it ends, at 4.5 s per step. The square base at scale 2 (1024 × 1024, more
+  pixels) ends at 7 s per step, and a plain run at 1024 × 1024 is at 1.6 s per step. So
+  the second pass is several times slower than a run at its size from the start: what
+  the UNet took for the base size is not used again for the hires size, and a larger
+  base leaves less. The same family as the High item (sessions keep what they took).
+  Not tried: giving the UNet's memory back between the two passes. Until then nothing
+  stops the user: no ceiling on the SD 1.5 hires scale by base size. SDXL not run.
+  docs/10_pipeline/image_size.md, "Open".
+- Large sizes are slow on 12 GB (2026-12-05, same runs): SD 1.5 at 1024 × 1024 is at
+  1.6 s per step with a 16 s decode, 1024 × 576 has a 9 s decode, SDXL at 1536 × 1024 a
+  10 s decode. They are allowed (the limits are the family's, not the card's). To
+  decide: a warning on the SIZE card from the memory detected, as planned for the SDXL
+  hires scale (`roadmap.md`, "GPU memory").
 - The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
   Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
   the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it

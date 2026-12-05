@@ -213,6 +213,48 @@ Guillaume's choices on the items of pass 14 that needed one. Not seen in the win
    dialog stays open during an import. Cancel to stop it."; Cancel works. Once it is
    done, failed or cancelled, Close is back and the line is gone.
 
+## Image sizes (2026-12-05)
+
+Built on Linux (`build/` and `build-cuda/`), domain tests pass, the SD 1.5 and SDXL
+goldens match. Seen on Linux CUDA: the sizes of docs/10_pipeline/image_size.md,
+"Measured", headless; in the window on SD 1.5 the buttons, a typed size, the change of
+model, the Edit line, one portrait image and Reuse. Not seen: SDXL in the window,
+Windows, a model exported at a fixed size.
+
+1. SIZE card, an SD 1.5 model: click each of the five buttons.
+   Expected: the fields read 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448, the
+   name on the right follows (Square, Portrait, Landscape, Tall, Wide) and the button
+   is lit. Generate at each: the image has that size (the caption under it), and the
+   time per step is close to the square's.
+2. Type 600 in the width, Tab, 500 in the height, Enter.
+   Expected: the fields read 576 × 512 and the name is `Custom`. Typed 5000 × 5000:
+   1024 × 1024. A width emptied then Enter: the old width is back. Escape while typing:
+   the old values are back. A size typed, then a click on Generate without Enter: the
+   run has the typed size.
+3. Portrait chosen on SD 1.5, switch to an SDXL model, and back.
+   Expected: 832 × 1216, Portrait; then 512 × 768. A custom size is kept as it is.
+4. SDXL: Generate at each of the five sizes.
+   Expected: images of 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768, at
+   about the time per step of the square. To note: the time per step and the decode
+   time at a typed 1536 × 1024 (0.66 s and 10 s on Linux).
+5. Edit on a portrait image; then on a hires image (768 × 768 on SD 1.5).
+   Expected: the SIZE card is one line, `512 × 768, from the source image`; the result
+   is a 512 × 768 image, not a squashed square. The hires image comes back at
+   768 × 768. Paint a mask on the portrait and inpaint: the same size, the part outside
+   the mask unchanged.
+6. Reuse on a portrait image; apply a preset saved with a wide size.
+   Expected: the SIZE card shows the image's size, the preset's size.
+7. ControlNet card on with a photo, then the size changed to Wide.
+   Expected: the preview of the card takes the new shape; the image follows the
+   control image.
+8. Hires on with Portrait (SD 1.5, then SDXL), scale 1.25 then 1.5.
+   Expected: to note for each whether it ends, the time per step of the second pass and
+   the decode time. On Linux, SD 1.5 at 1.5 runs out of GPU memory after about 100 s
+   (`backlog.md`); at 1.25 it ends in 60 s.
+9. Headless: `--width 600 --height 500`.
+   Expected: the log has `Size 600x500 asked: run at 576x512 ...` and the file is
+   576 × 512.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).
