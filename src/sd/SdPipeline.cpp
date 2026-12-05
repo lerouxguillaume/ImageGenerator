@@ -204,16 +204,21 @@ struct InpaintSetup {
     bool               on = false;
     std::vector<float> latentMask;   // 1 = regenerate, per latent cell
     ImagePostProcessor pasteBack;    // lays the result over the source through the mask
+    // MaskFill::Surroundings: the source at the size of the run with the painted
+    // area filled from around it, to encode in place of the source. Else empty.
+    cv::Mat            filledSource;
 };
 
 // The mask at the size of the image, with its soft edge, and at the size of
 // the latents. The source at the size of the image is kept for the end: the
 // generated image is laid over it through the mask, so what is outside the
 // mask is the source's own pixels, not a trip through the VAE.
+// `canEdit`: the run has a source image and a VAE encoder for it. Called before
+// the source is encoded: with a fill, what is encoded is the filled copy.
 InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
-                               bool hasInitLatent, int imageW, int imageH) {
+                               bool canEdit, int imageW, int imageH, MaskFill fill) {
     InpaintSetup setup;
-    if (!maskImg.empty() && hasInitLatent) {
+    if (!maskImg.empty() && canEdit) {
         cv::Mat maskResized;
         cv::resize(maskImg, maskResized, {imageW, imageH}, 0, 0, cv::INTER_LINEAR);
         if (!maskResized.isContinuous()) maskResized = maskResized.clone();
@@ -230,6 +235,12 @@ InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
             auto sourcePx = std::make_shared<cv::Mat>();
             cv::resize(initImg, *sourcePx, {imageW, imageH}, 0, 0, cv::INTER_LINEAR);
             if (!sourcePx->isContinuous()) *sourcePx = sourcePx->clone();
+            if (fill == MaskFill::Surroundings) {
+                setup.filledSource = sourcePx->clone();
+                inpaint::fillFromSurroundings(setup.filledSource.data, painted, imageW, imageH,
+                                              setup.filledSource.channels());
+                Logger::info("Inpainting: the painted area starts from the colours around it");
+            }
             const int imgW = imageW, imgH = imageH;
             setup.pasteBack = [feathered, sourcePx, imgW, imgH](cv::Mat img) {
                 // Only the image of the base pass has the size of the mask.
@@ -298,7 +309,9 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
             record->img2img = {true,
                                std::filesystem::path(params.initImagePath).filename().string(),
                                std::max(0.0f, std::min(params.strength, 1.0f)),
-                               inpaintOn};
+                               inpaintOn,
+                               inpaintOn && params.maskFill == MaskFill::Surroundings
+                                   ? std::string("surroundings") : std::string()};
     }
     if (params.control.enabled()) {
         const std::filesystem::path dir(params.control.modelDir);
@@ -641,6 +654,14 @@ void runPipeline(const std::string& prompt,
                  + "  sigma_min=" + std::to_string(baseSchedule.sigmas[num_steps - 1])
                  + "  steps=" + std::to_string(num_steps));
 
+    // Inpainting: the mask, and with a fill the source to encode in its place.
+    // Post-processors of the decoded image (inpainting adds one).
+    std::vector<ImagePostProcessor> postProcessors;
+    const InpaintSetup inpainting = prepareInpainting(
+        sources.mask, sources.init, !params.initImagePath.empty() && ctx.vaeEncoderAvailable,
+        cfg.image_w, cfg.image_h, params.maskFill);
+    if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
+
     // img2img: encode the input image once before the per-image loop.
     // sample=false (posterior mean) is deterministic, so the latent is identical
     // across all N images — no need to re-encode per iteration.
@@ -653,7 +674,8 @@ void runPipeline(const std::string& prompt,
             const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
             const int startStep = params.baseStartStep();   // the bar counts with the same rule
             baseSchedule.startStep = startStep;
-            initLatent = encodeImage(sources.init, cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
+            initLatent = encodeImage(inpainting.filledSource.empty() ? sources.init : inpainting.filledSource,
+                                     cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
             Logger::info("img2img: strength=" + std::to_string(clampedStrength)
                          + "  startStep=" + std::to_string(startStep)
                          + "/" + std::to_string(num_steps));
@@ -665,12 +687,6 @@ void runPipeline(const std::string& prompt,
     std::stop_callback stopCallback(stopToken, [&ctx]() {
         ctx.run_opts.SetTerminate();
     });
-
-    // Post-processors of the decoded image (inpainting adds one).
-    std::vector<ImagePostProcessor> postProcessors;
-    const InpaintSetup inpainting = prepareInpainting(sources.mask, sources.init, !initLatent.empty(),
-                                                      cfg.image_w, cfg.image_h);
-    if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
 
     // Constant across the batch: whether the hires pass runs, its size and schedule.
     const HiresPlan hires = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);

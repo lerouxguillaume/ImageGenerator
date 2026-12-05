@@ -68,6 +68,31 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    window's step minus the steps of the first pass. Cancelled in the first pass of a
    plain run: N is the window's step.
 
+## Inpainting: the painted area can start from its surroundings (2026-12-05)
+
+Built on Linux (`build/` and `build-cuda/`), domain tests pass. No image made with it,
+on Linux or Windows; the default has not been run again either.
+
+1. Headless, an image with a clear object: `--init src.png --mask mask.png --strength
+   0.75` with the mask over the object, as before the change if an old output is at
+   hand.
+   Expected: the same file as the build of before (the default is the source as it
+   is; only the order of the preparation changed).
+2. The same with `--mask-fill surroundings`, at strength 0.75 and 0.95, and a prompt
+   that does not name the object.
+   Expected: the log has `Inpainting: the painted area starts from the colours around
+   it`; the object does not come back, where it does (its shape, its colour) with the
+   default; the new content sits in the light and colours of the place. To note: seams
+   at the edge of the area, a flat or blurred look inside it.
+3. Window: Edit an image, Paint mask.
+   Expected: under the mask buttons, "The painted area starts from" with **The image**
+   (lit) and **Its surroundings**; a click moves the light; the card grows by that
+   row and nothing overlaps, with the brush on and off, with and without the hires
+   note. Inpaint with **Its surroundings**: Info shows `inpainted over its
+   surroundings`. Clear mask with the brush off: the row goes away.
+4. `--mask-fill noise`.
+   Expected: stops with `--mask-fill: original or surroundings, not noise`.
+
 ## SDXL: the text encoders leave the card in every run (2026-12-05)
 
 Built on Linux CUDA; the SD 1.5 and SDXL goldens match, timings in
@@ -96,7 +121,9 @@ docs/00_overview/gpu_memory.md. Not seen in the window, not run on Windows.
 ## Headless: flag names, a run from an image (2026-12-05)
 
 Built on Linux (`build/`), domain tests pass. Seen on the CPU build without a model:
-the settings are read from an image and the messages below. No image made yet.
+the settings are read from an image and the messages below. On Linux CUDA, an image
+made headless on SD 1.5 (LoRA, hires) comes back as the same file with `--from-image`,
+and `--seed +1` gives the next seed. Left: an image made in the window, and Windows.
 
 1. `--headless-upscale --input a.png --output b.png`, then the same with `--in` /
    `--out`; `--headless-generate ... --output c.png`.

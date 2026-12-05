@@ -26,6 +26,18 @@ No image library and no model in this file: masks are arrays of floats.
 - **Latent mask** (`toLatent`): one cell per 8 x 8 pixels, 1 as soon as the soft edge
   touches the cell. Hard on purpose: a half-kept cell would be the average of two noisy
   latents.
+- **What the area starts from** (`fillFromSurroundings`, `GenerationParams::maskFill`,
+  since 2026-12-05): by default the source as it is (`MaskFill::Original`). The run
+  starts from the encoded source plus noise scaled by the strength, so below strength 1
+  the large shapes under the mask come back in the new content, and at strength 1 the
+  source is not read at all (the run starts from noise alone, also outside what
+  continues into the area). With `MaskFill::Surroundings` the pixels of the painted area
+  (not its soft edge) are first replaced by the colours around it spread inward: the
+  image at halved sizes, each made from the known pixels of the finer one, then each
+  unknown pixel read back from the coarser level. What was there is gone, the light and
+  the colours of the place stay. The filled copy is what is encoded; the source kept
+  for the end is the real one, so nothing of the fill is in the saved image except
+  through the generation. An image painted all over starts from mid-grey.
 - **During the steps** (`keepOutside`, called from `denoiseLatent`, `src/sd/SdDenoise.cpp`): after each
   step the cells outside the mask are set to the source latent plus the start noise times
   the sigma the step ends at. The start noise is the one the run began with, so a mask
@@ -46,6 +58,7 @@ No image library and no model in this file: masks are arrays of floats.
   resolution and pasting it back is not built.
 - At high strength the new content does not always continue what is next to it (a wall
   that stops at the edge of the mask).
+- Other fills (a plain colour, noise) are not built.
 
 ## In the window
 
@@ -57,7 +70,10 @@ No image library and no model in this file: masks are arrays of floats.
   **Paint mask** button (the brush on / off; turning it on raises the strength to 0.75
   when it is lower and nothing is painted yet), **Clear mask**, and with the brush on a
   **Brush** slider (radius 1 to 15 % of the image's shorter side, shown as the diameter)
-  and a line of help. The primary button reads **Inpaint** when something is painted.
+  and a line of help. With the brush on or something painted, a line "The painted area
+  starts from" and two buttons, **The image** and **Its surroundings** (`maskFill`; it
+  stays as set for the session and is not saved in presets). The primary button reads
+  **Inpaint** when something is painted.
 - **Result panel**: while the shown image is the Edit source, the mask is drawn over it
   in translucent red. With the brush on, a left drag on the image paints, a right drag
   erases, and a ring shows the brush under the pointer. The part of the image under the
@@ -75,15 +91,22 @@ No image library and no model in this file: masks are arrays of floats.
 
 ## Generation data
 
-The record's `img2img` entry gets `"inpaint": true`; Info shows `SOURCE  <file>,
-strength S, inpainted`, and Reuse notes that the source and the mask are not restored.
-The mask is not saved.
+The record's `img2img` entry gets `"inpaint": true`, and `"fill": "surroundings"` when
+the area started from its surroundings; Info shows `SOURCE  <file>, strength S,
+inpainted` (`inpainted over its surroundings`), and Reuse notes that the source and the
+mask are not restored. The mask is not saved.
 
 ## Headless
 
     ./image_generator --headless-generate --model DIR --prompt "..." --seed N \
         --init source.png --mask mask.png --strength 0.75 --out out.png
 
+`--mask-fill surroundings` starts the painted area from the colours around it
+(`original`, the default, is the source as it is).
+
 Seen on the Linux CUDA build with `perfectdeliberate_v5SD15`, 512 px, 20 steps
 (2026-12-04): a stone monument replaced by a barrel (21 % of the image, strength 0.9), a
-helmet replaced by a bare head (1 %, strength 0.75). Not run: SDXL, Windows.
+helmet replaced by a bare head (1 %, strength 0.75). Not run: SDXL, Windows. The fill
+from the surroundings (2026-12-05) is covered by the domain tests and builds; no image
+has been made with it, and the default has not been run again since the mask is
+prepared before the source is encoded (the order changed, not the values).

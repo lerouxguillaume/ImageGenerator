@@ -146,7 +146,12 @@ so they are looked for, and a missing one stops the run before anything is loade
 For an image made by the Upscale button the settings are those of its source image: the
 run makes that source again. Checked on 2026-12-05 on the CPU build, without a model:
 the settings are read from an image of the share (seed 1234, `--seed +1` runs 1235) and
-the messages above. Not checked: that the image made is the same file.
+the messages above; then on the Linux CUDA build with `perfectdeliberate_v5SD15`, an
+image made headless with a LoRA at 0.6, hires 1.25 in latent mode and a CFG rescale:
+`--from-image` alone gives the same file, byte for byte, and `--seed +1 --no-hires`
+gives the next seed at 512 px with the LoRA, its data holding the prompt as typed. Not
+checked: an image made in the window (its model is found through the registry), SDXL,
+an Edit, a ControlNet.
 
 A headless run writes the generation data into the PNG, as the app does
 (docs/10_pipeline/generation_data.md), with the model's folder name as its id and name

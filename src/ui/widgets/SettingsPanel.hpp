@@ -259,6 +259,8 @@ private:
     sf::FloatRect btnClearInit_;
     sf::FloatRect btnMaskTool_;
     sf::FloatRect btnMaskClear_;
+    sf::FloatRect btnMaskFillOriginal_;     // what the painted area starts from
+    sf::FloatRect btnMaskFillSurroundings_;
     sf::FloatRect maskBrushSliderTrack_;
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;

@@ -74,6 +74,13 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
     return *recordSeed + value;
 }
 
+// The value of --mask-fill: "original" or "surroundings". Throws on anything else.
+inline MaskFill maskFillOf(std::string_view arg) {
+    if (arg == "original")     return MaskFill::Original;
+    if (arg == "surroundings") return MaskFill::Surroundings;
+    throw std::invalid_argument("--mask-fill: original or surroundings, not " + std::string(arg));
+}
+
 // The settings of a run, from the generation data of an image: what the Reuse
 // button of the window puts back, as far as it is in the record itself. The
 // files (model, LoRAs, source image, ControlNet and its image) are recorded by
@@ -97,6 +104,8 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
         p.hires.steps    = r.hires.steps;
     }
     if (r.img2img.enabled) p.strength = r.img2img.strength;
+    if (r.img2img.enabled && r.img2img.inpaint && r.img2img.fill == "surroundings")
+        p.maskFill = MaskFill::Surroundings;
     if (r.control.enabled) {
         p.control.strength   = r.control.strength;
         p.control.preprocess = r.control.preprocess == "canny" ? ControlPreprocess::Canny

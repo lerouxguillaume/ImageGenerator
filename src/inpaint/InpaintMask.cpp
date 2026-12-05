@@ -86,6 +86,100 @@ std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h) {
     return out;
 }
 
+void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
+                          int w, int h, int channels) {
+    // The image at halved sizes, each level made of the known pixels of the
+    // finer one only, until a level has no unknown pixel left; then back down,
+    // each unknown pixel read from the level above (smoothly, between its
+    // pixels). Far inside a large area the colour is an average of the whole
+    // border, near the border it is the colour next to it.
+    struct Level {
+        int w = 0, h = 0;
+        std::vector<float>        colour;   // w * h * channels
+        std::vector<std::uint8_t> known;    // w * h
+    };
+    const auto ch = static_cast<std::size_t>(channels);
+    std::vector<Level> levels(1);
+    {
+        Level& l = levels[0];
+        l.w = w; l.h = h;
+        l.colour.assign(static_cast<std::size_t>(w) * h * ch, 0.0f);
+        l.known.assign(static_cast<std::size_t>(w) * h, 0);
+        bool anyUnknown = false;
+        for (std::size_t i = 0; i < l.known.size(); ++i) {
+            if (mask[i] > 0.0f) { anyUnknown = true; continue; }
+            l.known[i] = 1;
+            for (std::size_t c = 0; c < ch; ++c) l.colour[i * ch + c] = static_cast<float>(image[i * ch + c]);
+        }
+        if (!anyUnknown) return;
+    }
+    const auto complete = [](const Level& l) {
+        return std::all_of(l.known.begin(), l.known.end(), [](std::uint8_t k) { return k != 0; });
+    };
+    while (!complete(levels.back()) && (levels.back().w > 1 || levels.back().h > 1)) {
+        const Level& fine = levels.back();
+        Level coarse;
+        coarse.w = (fine.w + 1) / 2;
+        coarse.h = (fine.h + 1) / 2;
+        coarse.colour.assign(static_cast<std::size_t>(coarse.w) * coarse.h * ch, 0.0f);
+        coarse.known.assign(static_cast<std::size_t>(coarse.w) * coarse.h, 0);
+        for (int y = 0; y < coarse.h; ++y)
+            for (int x = 0; x < coarse.w; ++x) {
+                const std::size_t o = static_cast<std::size_t>(y) * coarse.w + x;
+                int n = 0;
+                for (int fy = 2 * y; fy < std::min(2 * y + 2, fine.h); ++fy)
+                    for (int fx = 2 * x; fx < std::min(2 * x + 2, fine.w); ++fx) {
+                        const std::size_t i = static_cast<std::size_t>(fy) * fine.w + fx;
+                        if (!fine.known[i]) continue;
+                        ++n;
+                        for (std::size_t c = 0; c < ch; ++c) coarse.colour[o * ch + c] += fine.colour[i * ch + c];
+                    }
+                if (n == 0) continue;
+                coarse.known[o] = 1;
+                for (std::size_t c = 0; c < ch; ++c) coarse.colour[o * ch + c] /= static_cast<float>(n);
+            }
+        levels.push_back(std::move(coarse));
+    }
+    {
+        // Nothing known anywhere: mid-grey.
+        Level& top = levels.back();
+        for (std::size_t i = 0; i < top.known.size(); ++i)
+            if (!top.known[i])
+                for (std::size_t c = 0; c < ch; ++c) top.colour[i * ch + c] = 127.5f;
+    }
+    for (std::size_t li = levels.size() - 1; li-- > 0;) {
+        Level&       fine   = levels[li];
+        const Level& coarse = levels[li + 1];   // has a colour everywhere by now
+        for (int y = 0; y < fine.h; ++y)
+            for (int x = 0; x < fine.w; ++x) {
+                const std::size_t i = static_cast<std::size_t>(y) * fine.w + x;
+                if (fine.known[i]) continue;
+                // The centre of this pixel in the coarse level's coordinates.
+                const float cx = std::clamp((static_cast<float>(x) + 0.5f) / 2.0f - 0.5f,
+                                            0.0f, static_cast<float>(coarse.w - 1));
+                const float cy = std::clamp((static_cast<float>(y) + 0.5f) / 2.0f - 0.5f,
+                                            0.0f, static_cast<float>(coarse.h - 1));
+                const int   x0 = static_cast<int>(cx), y0 = static_cast<int>(cy);
+                const int   x1 = std::min(x0 + 1, coarse.w - 1), y1 = std::min(y0 + 1, coarse.h - 1);
+                const float tx = cx - static_cast<float>(x0), ty = cy - static_cast<float>(y0);
+                const auto at = [&](int px, int py, std::size_t c) {
+                    return coarse.colour[(static_cast<std::size_t>(py) * coarse.w + px) * ch + c];
+                };
+                for (std::size_t c = 0; c < ch; ++c)
+                    fine.colour[i * ch + c] =
+                          (1.0f - ty) * ((1.0f - tx) * at(x0, y0, c) + tx * at(x1, y0, c))
+                        +         ty  * ((1.0f - tx) * at(x0, y1, c) + tx * at(x1, y1, c));
+            }
+    }
+    const Level& full = levels[0];
+    for (std::size_t i = 0; i < full.known.size(); ++i) {
+        if (full.known[i]) continue;
+        for (std::size_t c = 0; c < ch; ++c)
+            image[i * ch + c] = static_cast<std::uint8_t>(
+                std::lround(std::clamp(full.colour[i * ch + c], 0.0f, 255.0f)));
+    }
+}
+
 void keepOutside(std::vector<float>& x,
                  const std::vector<float>& source,
                  const std::vector<float>& noise,

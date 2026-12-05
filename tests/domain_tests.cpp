@@ -510,6 +510,100 @@ static void testInpaintMask() {
     }
 }
 
+// Inpainting: the painted area filled from the colours around it.
+static void testMaskFill() {
+    const int w = 32, h = 24;
+    const auto at = [&](int x, int y) { return static_cast<size_t>(y) * w + x; };
+    std::vector<float> mask(static_cast<size_t>(w) * h, 0.0f);
+    for (int y = 6; y < 18; ++y)
+        for (int x = 10; x < 22; ++x) mask[at(x, y)] = 1.0f;
+
+    // Nothing painted: nothing changes.
+    {
+        std::vector<std::uint8_t> img(mask.size());
+        for (size_t i = 0; i < img.size(); ++i) img[i] = static_cast<std::uint8_t>(i * 7);
+        const auto before = img;
+        inpaint::fillFromSurroundings(img.data(), std::vector<float>(mask.size(), 0.0f), w, h, 1);
+        CHECK(img == before);
+    }
+    // A plain image with something else under the mask: the area becomes plain.
+    {
+        std::vector<std::uint8_t> img(mask.size(), 80);
+        for (size_t i = 0; i < img.size(); ++i)
+            if (mask[i] > 0.0f) img[i] = 255;
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 1);
+        CHECK(std::all_of(img.begin(), img.end(), [](std::uint8_t v) { return v == 80; }));
+    }
+    // Dark on the left, light on the right: the area goes from one to the
+    // other, stays between the two, and the pixels outside are not touched.
+    {
+        std::vector<std::uint8_t> img(mask.size());
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) img[at(x, y)] = x < w / 2 ? 20 : 220;
+        const auto before = img;
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 1);
+        bool outsideSame = true, between = true;
+        for (size_t i = 0; i < img.size(); ++i) {
+            if (mask[i] <= 0.0f) outsideSame = outsideSame && img[i] == before[i];
+            else                 between     = between && img[i] >= 20 && img[i] <= 220;
+        }
+        CHECK(outsideSame);
+        CHECK(between);
+        CHECK(img[at(10, 12)] < img[at(21, 12)]);      // left edge of the area darker than its right edge
+        CHECK(img[at(10, 12)] < 120 && img[at(21, 12)] > 120);
+        CHECK(img[at(15, 12)] != before[at(15, 12)]);  // the middle is no longer one of the two
+    }
+    // Three channels, each filled from its own.
+    {
+        std::vector<std::uint8_t> img(mask.size() * 3);
+        for (size_t i = 0; i < mask.size(); ++i) {
+            const bool in = mask[i] > 0.0f;
+            img[i * 3] = in ? 0 : 10; img[i * 3 + 1] = in ? 0 : 100; img[i * 3 + 2] = in ? 0 : 200;
+        }
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 3);
+        bool ok = true;
+        for (size_t i = 0; i < mask.size(); ++i)
+            ok = ok && img[i * 3] == 10 && img[i * 3 + 1] == 100 && img[i * 3 + 2] == 200;
+        CHECK(ok);
+    }
+    // Painted all over: mid-grey. An odd size goes through the same halving.
+    {
+        std::vector<std::uint8_t> img(7 * 5, 3);
+        inpaint::fillFromSurroundings(img.data(), std::vector<float>(7 * 5, 1.0f), 7, 5, 1);
+        CHECK(std::all_of(img.begin(), img.end(), [](std::uint8_t v) { return v == 128; }));
+        std::vector<std::uint8_t> one(7 * 5, 60);
+        std::vector<float> hole(7 * 5, 0.0f);
+        hole[17] = 1.0f; one[17] = 255;
+        inpaint::fillFromSurroundings(one.data(), hole, 7, 5, 1);
+        CHECK(one[17] == 60);
+    }
+
+    // The setting on the command line and in the generation data.
+    CHECK(headless::maskFillOf("original") == MaskFill::Original);
+    CHECK(headless::maskFillOf("surroundings") == MaskFill::Surroundings);
+    CHECK(throws([] { headless::maskFillOf("noise"); }));
+    gallery::GenerationRecord r;
+    r.img2img.enabled = true; r.img2img.inpaint = true; r.img2img.source = "a.png"; r.img2img.fill = "surroundings";
+    const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+    CHECK(back && back->img2img.inpaint && back->img2img.fill == "surroundings");
+    {
+        GenerationParams p;
+        headless::applyRecord(r, p);
+        CHECK(p.maskFill == MaskFill::Surroundings);
+    }
+    bool rowSaysIt = false;
+    for (const auto& row : gallery::summarize(r, true))
+        if (row.label == "SOURCE") rowSaysIt = row.value.find("inpainted over its surroundings") != std::string::npos;
+    CHECK(rowSaysIt);
+    r.img2img.fill.clear();                      // the source as it was: nothing more is said or written
+    CHECK(gallery::recordToJson(r).find("fill") == std::string::npos);
+    {
+        GenerationParams p;
+        headless::applyRecord(r, p);
+        CHECK(p.maskFill == MaskFill::Original);
+    }
+}
+
 // The steps a run does, as the progress bar counts them: an Edit or an
 // inpainting run starts partway down, hires adds its own.
 static void testRunStepCount() {
@@ -1695,7 +1789,7 @@ static void testImageMetadata(const fs::path& tmp) {
         }
         // An inpainted image says so, and the flag survives the round trip.
         gallery::GenerationRecord painted;
-        painted.img2img = {true, "img_1.png", 0.75f, true};
+        painted.img2img = {true, "img_1.png", 0.75f, true, {}};
         const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
         CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
         CHECK(back2 && !back2->control.enabled);
@@ -1782,7 +1876,7 @@ static void testImageMetadata(const fs::path& tmp) {
         gallery::GenerationRecord edit;
         edit.compiledPrompt = "a cat";
         edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
         CHECK(gallery::recordToParametersText(edit)
               == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
                  "Seed: 1, Size: 512x512, Denoising strength: 0.6");
@@ -1846,7 +1940,7 @@ static void testImageMetadata(const fs::path& tmp) {
         edit.modelId = "some-model";
         edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
         edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
         CHECK(text(gallery::summarize(edit, true)) ==
               "PROMPT*=a cat\n"
               "MODEL=some-model\n"
@@ -1937,7 +2031,7 @@ static void testImageMetadata(const fs::path& tmp) {
         edit.compiledPrompt = "a cat, masterpiece";
         edit.compiledNegative = "blurry";
         edit.modelId = "other-model";
-        edit.img2img = {true, "img_1.png", 0.6f};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
         plan = gallery::planReuse(edit, models, 2, loraFiles);
         CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
         CHECK(plan.modelIndex == 0 && plan.loras.empty());
@@ -3728,6 +3822,7 @@ int main(int argc, char** argv) {
         testLoraMath();
         testLoraMatching();
         testInpaintMask();
+        testMaskFill();
         testMaskCanvas();
         testRunStepCount();
         testTextReuse();

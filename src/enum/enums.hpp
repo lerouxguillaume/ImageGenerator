@@ -21,6 +21,13 @@ enum class ModelType : std::uint8_t { SD15, SDXL };
 //            upscaler file (docs/10_pipeline/upscaler.md).
 enum class UpscaleMode : std::uint8_t { Pixel, Latent, Upscaler };
 
+// Inpainting: what the painted area starts from (docs/10_pipeline/inpainting.md).
+//   Original     — the source image as it is. Below full strength its large
+//                  shapes come back in the new content.
+//   Surroundings — the colours around the area, spread over it before the run:
+//                  what was there is gone, its light and colours stay.
+enum class MaskFill : std::uint8_t { Original, Surroundings };
+
 // Stage reported by the generation thread to the UI thread via atomic<GenerationStage>.
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising
 //   → (HiresUpscaling) → (HiresDenoising) → DecodingImage → Done.

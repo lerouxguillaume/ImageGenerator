@@ -184,6 +184,8 @@ std::string recordToJson(const GenerationRecord& r) {
     if (r.img2img.enabled)
         j["img2img"] = {{"source", r.img2img.source}, {"strength", tidy(r.img2img.strength)}};
     if (r.img2img.enabled && r.img2img.inpaint) j["img2img"]["inpaint"] = true;
+    if (r.img2img.enabled && r.img2img.inpaint && !r.img2img.fill.empty())
+        j["img2img"]["fill"] = r.img2img.fill;
     if (r.control.enabled) {
         j["controlnet"] = {{"model", r.control.model},   {"name", r.control.modelName},
                            {"source", r.control.source}, {"strength", tidy(r.control.strength)}};
@@ -252,6 +254,7 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*i, "source", r.img2img.source);
         readField(*i, "strength", r.img2img.strength);
         readField(*i, "inpaint", r.img2img.inpaint);
+        readField(*i, "fill", r.img2img.fill);
     }
     if (const auto c = j.find("controlnet"); c != j.end() && c->is_object()) {
         r.control.enabled = true;

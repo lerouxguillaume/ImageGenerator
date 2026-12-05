@@ -33,6 +33,13 @@ std::vector<float> feather(const std::vector<float>& mask, int w, int h, int rad
 // (pasteBack).
 std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h);
 
+// The pixels of the painted area (mask above 0) replaced, in place, by the
+// colours around it spread inward: a smooth fill with nothing left of what was
+// there. `image` is w * h * channels bytes, interleaved; the pixels outside the
+// area are not touched. An image painted all over becomes mid-grey.
+void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
+                          int w, int h, int channels);
+
 // After a denoising step: the cells outside the mask are put back to the source
 // image noised to the level the step ends at (source + noise * sigma). x, source
 // and noise are channels * lw * lh floats (channel planes one after the other),

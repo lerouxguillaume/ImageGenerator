@@ -414,7 +414,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // and with the brush on its size slider and a line of help), then a note
         // when hires is on with a mask.
         const bool  maskHiresNote = hasVae && maskPainted && generationParams.hires.enabled;
-        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f) + (maskHiresNote ? 18.f : 0.f);
+        // With the brush on or something painted: what the painted area starts from.
+        const bool  maskFillRow = hasVae && (maskToolOn || maskPainted);
+        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f) + (maskFillRow ? 16.f + 32.f : 0.f)
+                              + (maskHiresNote ? 18.f : 0.f);
         const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
         const float top   = y;
         const float inner = drawCard(top, cardH, "EDITING SOURCE");
@@ -471,6 +474,21 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             } else {
                 maskBrushSliderTrack_ = {};
             }
+            if (maskFillRow) {
+                drawText(win, font, fitText(font, "The painted area starts from", cinW, 10),
+                         colors.muted, cinX, my, 10);
+                my += 16.f;
+                const bool around = generationParams.maskFill == MaskFill::Surroundings;
+                btnMaskFillOriginal_     = {cinX, my, half, 24.f};
+                btnMaskFillSurroundings_ = {cinX + half + 8.f, my, half, 24.f};
+                drawButton(win, btnMaskFillOriginal_, "The image", colors.surfaceInset,
+                           around ? colors.text : colors.goldLt, false, 11, font);
+                drawButton(win, btnMaskFillSurroundings_, "Its surroundings", colors.surfaceInset,
+                           around ? colors.goldLt : colors.text, false, 11, font);
+                my += 32.f;
+            } else {
+                btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
+            }
             if (maskHiresNote)
                 drawText(win, font, fitText(font, "Hires fix is not applied with a mask", cinW, 10),
                          colors.muted, cinX, my, 10);
@@ -478,6 +496,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             btnStrengthSubtle_ = {}; btnStrengthMedium_ = {}; btnStrengthStrong_ = {};
             strengthSliderTrack_ = {};
             btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
+            btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
             drawText(win, font, "img2img not supported by this model", colors.muted, cinX, inner + 4.f, 11);
         }
         y = top + cardH + cardGap;
@@ -485,6 +504,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnClearInit_        = {};
         strengthSliderTrack_ = {};
         btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
+        btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
     }
 
     // ── Sampling card ─────────────────────────────────────────────────────────
@@ -1046,6 +1066,14 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     }
     if (btnMaskClear_.contains(pos)) {
         if (maskPainted) maskClearRequested = true;
+        return true;
+    }
+    if (btnMaskFillOriginal_.contains(pos)) {
+        generationParams.maskFill = MaskFill::Original;
+        return true;
+    }
+    if (btnMaskFillSurroundings_.contains(pos)) {
+        generationParams.maskFill = MaskFill::Surroundings;
         return true;
     }
     if (btnStrengthSubtle_.contains(pos)) {
