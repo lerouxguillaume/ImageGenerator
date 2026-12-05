@@ -329,6 +329,9 @@ namespace sd {
         //      VAE and text encoders always use CPU under DML.
         // CUDA: all models on GPU.
         // CPU: UNet uses session_opts (no EP), aux models use cpu_session_opts.
+        // The text encoders are on the card only where they are loaded with the
+        // CUDA options below and CUDA was there (gpuWarmup is only set then).
+        ctx.textEncodersOnGpu = gpuWarmup;
 #ifdef USE_DML
         auto& unetOpts = (cfg.type == ModelType::SDXL) ? ctx.cpu_session_opts : ctx.session_opts;
         auto& auxOpts  = ctx.cpu_session_opts;
@@ -621,7 +624,7 @@ namespace sd {
         ctx.text_encoder   = Ort::Session(nullptr);
         ctx.text_encoder_2 = Ort::Session(nullptr);
         ctx.textEncodersReleased = true;
-        Logger::info("Text encoders released for this run (room for the ControlNet)");
+        Logger::info("Text encoders released (their room on the card goes to the steps and the decode)");
     }
 
     void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,

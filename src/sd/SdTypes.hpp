@@ -6,6 +6,7 @@
 #include <vector>
 #include "../enum/enums.hpp"
 #include "SdModelConfig.hpp"
+#include "TextReuse.hpp"
 
 namespace sd {
 
@@ -84,7 +85,9 @@ inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cro
 // nothing about a particular run: the prompt's embeddings and the guidance are
 // in Conditioning, the size being denoised in PassGeometry. The exceptions are
 // `run_opts` (the cancel handle, reset by ModelManager::get()) and `dmlFailed`
-// (a GPU failure that stays true for this model).
+// (a GPU failure that stays true for this model), and `keptText`: the encoded
+// text of the last run, a pure function of the two prompts and of this model,
+// kept so that the same prompts are not encoded twice (TextReuse.hpp).
 // SDXL-only fields (te2_*) are left at default for SD 1.5 and simply unused.
 
 // A loaded ControlNet (SdControlNet.hpp). It is its own model, kept with the
@@ -123,10 +126,15 @@ struct GenerationContext {
     // 12 on SD 1.5, 9 on SDXL. 0: it does not (an export the inputs could not be
     // added to).
     int  unetControlResiduals = 0;
-    // The text encoder sessions are null: released for a run that needed their
-    // room on the card (SdLoader.hpp, releaseTextEncoders). The run that follows
-    // loads them again before it encodes its text.
+    // The text encoder sessions are null: released once a text was encoded, for
+    // their room on the card (SdLoader.hpp, releaseTextEncoders). A later run
+    // with another text loads them again before it encodes it.
     bool textEncodersReleased = false;
+    // The text encoders run on the card (CUDA sessions), so they take its
+    // memory. False on the DirectML and CPU builds and when CUDA is not there.
+    bool textEncodersOnGpu    = false;
+    // The encoded text of the last run with this model (TextReuse.hpp).
+    KeptText keptText;
     bool vaeExpectsFp32       = false;  // queried at load time
     bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
     bool vaeEncoderExpectsFp32 = false;
@@ -175,7 +183,8 @@ struct GenerationContext {
 // (via ctx) and the model schema that drove the load.
 //
 // Sessions are not hot-swappable, with one exception: the text encoders can be
-// released for a run and loaded again (SdLoader.hpp, releaseTextEncoders).
+// released after a text is encoded and loaded again (SdLoader.hpp,
+// releaseTextEncoders).
 // Both the no-LoRA and LoRA paths load sessions from the .onnx file path;
 // ORT resolves .onnx.data natively.  No byte buffers are held here.
 

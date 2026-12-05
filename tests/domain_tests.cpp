@@ -32,6 +32,7 @@
 #include "sd/SdOnnxPatcher.hpp"
 #include "sd/SdSafetensors.hpp"
 #include "sd/SdScheduler.hpp"
+#include "sd/TextReuse.hpp"
 #include "presets/PresetManager.hpp"
 #include "prompt/PromptBlocks.hpp"
 #include "prompt/PromptChunks.hpp"
@@ -525,6 +526,70 @@ static void testRunStepCount() {
     p.hires.enabled  = true;
     p.hires.strength = 0.5f;
     CHECK(p.baseSteps() == 13 && p.totalDenoiseSteps() == 13 + p.hiresExtraSteps());
+}
+
+// What a run does about its text: the prompts of the last run are not encoded
+// again, and on SDXL the text encoders leave the card once the text is there.
+static void testTextReuse() {
+    using sd::KeptText;
+    using sd::TextStepState;
+    using sd::planTextStep;
+
+    KeptText kept;                               // nothing kept yet
+    CHECK(!kept.matches("", ""));
+    CHECK(!kept.matches("a cat", "blurry"));
+    kept.valid    = true;
+    kept.prompt   = "a cat";
+    kept.negative = "blurry";
+    CHECK(kept.matches("a cat", "blurry"));
+    CHECK(!kept.matches("a cat ", "blurry"));    // the text as typed, no trimming
+    CHECK(!kept.matches("a cat", ""));
+    CHECK(!kept.matches("blurry", "a cat"));
+
+    // First SDXL run after a load (CUDA): encode, then release.
+    {
+        const auto s = planTextStep(KeptText{}, "a cat", "blurry", TextStepState{false, true, true, false});
+        CHECK(!s.reuse && !s.reload && s.release);
+    }
+    // The same prompts again, encoders released: nothing is loaded or encoded.
+    {
+        const auto s = planTextStep(kept, "a cat", "blurry", TextStepState{true, true, true, false});
+        CHECK(s.reuse && !s.reload && s.release);
+    }
+    // The same with a ControlNet: the encoders are not brought back for it.
+    {
+        const auto s = planTextStep(kept, "a cat", "blurry", TextStepState{true, true, true, true});
+        CHECK(s.reuse && !s.reload && s.release);
+    }
+    // Another prompt, or another negative prompt: loaded again, then released.
+    {
+        const auto s = planTextStep(kept, "a dog", "blurry", TextStepState{true, true, true, false});
+        CHECK(!s.reuse && s.reload && s.release);
+        const auto n = planTextStep(kept, "a cat", "", TextStepState{true, true, true, false});
+        CHECK(!n.reuse && n.reload && n.release);
+    }
+    // Another prompt with the encoders still there: no load.
+    {
+        const auto s = planTextStep(kept, "a dog", "blurry", TextStepState{false, true, true, false});
+        CHECK(!s.reuse && !s.reload && s.release);
+    }
+    // SD 1.5: the encoder never leaves, the kept text is still used.
+    {
+        const auto s = planTextStep(kept, "a cat", "blurry", TextStepState{false, false, true, true});
+        CHECK(s.reuse && !s.reload && !s.release);
+        const auto o = planTextStep(kept, "a dog", "blurry", TextStepState{false, false, true, false});
+        CHECK(!o.reuse && !o.reload && !o.release);
+    }
+    // SDXL with the encoders not on the card (DirectML, CPU): they stay,
+    // except for a ControlNet, as before.
+    {
+        const auto plain = planTextStep(kept, "a dog", "blurry", TextStepState{false, true, false, false});
+        CHECK(!plain.reuse && !plain.reload && !plain.release);
+        const auto control = planTextStep(kept, "a dog", "blurry", TextStepState{false, true, false, true});
+        CHECK(!control.reload && control.release);
+        const auto after = planTextStep(kept, "a bird", "blurry", TextStepState{true, true, false, false});
+        CHECK(after.reload && !after.release);
+    }
 }
 
 // The mask painted in the window: size, strokes, erase, the "nothing painted"
@@ -3548,6 +3613,7 @@ int main(int argc, char** argv) {
         testInpaintMask();
         testMaskCanvas();
         testRunStepCount();
+        testTextReuse();
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

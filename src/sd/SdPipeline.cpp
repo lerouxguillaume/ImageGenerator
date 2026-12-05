@@ -113,10 +113,9 @@ void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params) {
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
-// Both prompts encoded into `cond`; on SDXL the base pass gets its time_ids.
+// Both prompts encoded into `cond`.
 void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
-                   const ModelConfig& cfg, const GenerationParams& params,
-                   GenerationContext& ctx, Conditioning& cond, PassGeometry& basePass) {
+                   const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond) {
     // vocab/merges live under models/ next to the executable. Resolve against the
     // executable dir (not cwd) — cwd is not reliably the executable dir on every
     // platform (e.g. a VirtualBox shared folder, where chdir into the share fails).
@@ -129,11 +128,33 @@ void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
     if (cfg.type == ModelType::SDXL) {
         cond.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, cond.embed_shape, cond.text_embeds_pool);
         cond.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, cond.embed_shape, cond.uncond_embeds_pool);
-        basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
     } else {
         cond.text_embed   = encodeText(plans.positive, prompt,     ctx, cond.embed_shape);
         cond.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, cond.embed_shape);
     }
+}
+
+// The encoded text of a run, kept with the loaded model and taken back by a
+// run with the same two prompts (TextReuse.hpp). Copies: a few MB at most.
+void keepText(KeptText& kept, const std::string& prompt, const std::string& neg_prompt,
+              const Conditioning& cond) {
+    kept.valid              = false;   // stays so if a copy throws
+    kept.prompt             = prompt;
+    kept.negative           = neg_prompt;
+    kept.text_embed         = cond.text_embed;
+    kept.uncond_embed       = cond.uncond_embed;
+    kept.embed_shape        = cond.embed_shape;
+    kept.text_embeds_pool   = cond.text_embeds_pool;
+    kept.uncond_embeds_pool = cond.uncond_embeds_pool;
+    kept.valid              = true;
+}
+
+void takeKeptText(const KeptText& kept, Conditioning& cond) {
+    cond.text_embed         = kept.text_embed;
+    cond.uncond_embed       = kept.uncond_embed;
+    cond.embed_shape        = kept.embed_shape;
+    cond.text_embeds_pool   = kept.text_embeds_pool;
+    cond.uncond_embeds_pool = kept.uncond_embeds_pool;
 }
 
 void logEmbeddingStats(const Conditioning& cond) {
@@ -563,10 +584,21 @@ void runPipeline(const std::string& prompt,
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
     PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}};
-    // The text encoders of this model, when the last run released them (SDXL
-    // with a ControlNet, below). The ControlNet of that run goes first: the
-    // two do not fit on a 12 GB card together with the SDXL UNet.
-    if (ctx.textEncodersReleased) {
+    // At strength 0 a ControlNet's corrections are all zero: the image is the
+    // plain one, so the ControlNet is not loaded or run at all.
+    const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
+    // What this run does about its text (TextReuse.hpp): the same two prompts
+    // as the last run with this model are not encoded again, and on SDXL the
+    // text encoders (about 3.3 GB on the card, used for a fraction of a
+    // second) leave the card once the text is there.
+    const bool     isSdxl   = cfg.type == ModelType::SDXL;
+    const TextStep textStep = planTextStep(
+        ctx.keptText, prompt, neg_prompt,
+        {ctx.textEncodersReleased, isSdxl, ctx.textEncodersOnGpu, controlRuns});
+    // A new text and the encoders released by an earlier run: they are loaded
+    // again. The ControlNet of that run goes first: the two do not fit on a
+    // 12 GB card together with the SDXL UNet.
+    if (textStep.reload) {
         releaseControl(ctx);
         reloadTextEncoders(ctx, cfg, modelDir, params.loras);
     }
@@ -577,22 +609,26 @@ void runPipeline(const std::string& prompt,
 
     hooks.setStage(GenerationStage::EncodingText);
     auto tEncode = Clock::now();
-    encodePrompts(prompt, neg_prompt, cfg, params, ctx, cond, basePass);
-    Logger::info("Text encoding total: " + fmtMs(tEncode));
+    if (textStep.reuse) {
+        takeKeptText(ctx.keptText, cond);
+        Logger::info("Text: the same prompts as the last run, not encoded again");
+    } else {
+        encodePrompts(prompt, neg_prompt, cfg, ctx, cond);
+        keepText(ctx.keptText, prompt, neg_prompt, cond);
+        Logger::info("Text encoding total: " + fmtMs(tEncode));
+    }
+    if (isSdxl)
+        basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
     logEmbeddingStats(cond);
+    if (textStep.release) releaseTextEncoders(ctx);
 
     // ControlNet: its session is loaded next to the model's, or the one of an
-    // earlier run released when this run has none. After the text is encoded:
-    // on SDXL the text encoders (about 3.3 GB on the card, used for a fraction
-    // of a second) are released first, which is the room the ControlNet takes
+    // earlier run released when this run has none. After the text encoders
+    // have left: on SDXL theirs is the room the ControlNet takes
     // (docs/10_pipeline/controlnet.md, "SDXL").
-    // At strength 0 its corrections are all zero: the image is the plain one,
-    // so the ControlNet is not loaded or run at all.
-    const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
     if (params.control.enabled() && !controlRuns)
         Logger::info("ControlNet: strength 0, not run");
     if (controlRuns) {
-        if (cfg.type == ModelType::SDXL) releaseTextEncoders(ctx);
         cond.control = prepareControl(params.control, sources.control, cfg.image_w, cfg.image_h, ctx);
         setControlImage(basePass, cond);
     } else {
