@@ -284,7 +284,7 @@ SD 1.5 and SDXL. If yes, CFG stops being a setting to worry about.
 Related, not experiments of this group:
 
 - Two characters in one scene: traits bleed from one to the other. The usual answer is a
-  prompt per region of the image (`ideas.md` does not have it yet).
+  prompt per region of the image (asked for by the comic-strip tests, last section).
 - A reference image instead of a LoRA (IP-Adapter family): one image, no training, but a
   re-export of every model. The expensive route here.
 - The new models may do this natively: FLUX.2 klein is said to take reference images and
@@ -488,3 +488,55 @@ Experiments, in order, each looked at before the next:
 
 Further out, same pieces: the LLM writes a short story as a series of captions and each
 caption becomes the prompt of its image.
+
+## From the comic-strip tests (wishlist of 2026-12-05)
+
+Four comic strips were made on Windows with the headless CLI (robot gardener and elf
+storybook on juggernautXL, an anime elf in 5 panels on animagineXL, the last one
+re-rolled, fixed by inpainting, upscaled and lettered). The list of what was missing is
+`scripts/FEATURE_WISHLIST.md` in the app's folder on the share
+(`shared_vm/image-generation-windows-cuda-genai/`); it is not in the repo. Its ranking
+is by the time each feature would have saved. Below is what this file did not have
+yet; nothing is designed, nothing is decided.
+
+- **A prompt per region of the image** (its no. 3). Two subjects in one frame, the elf
+  on the left and the wolf on the right: the wolf is missing from one panel, and "like
+  an umbrella" gave real umbrellas in another. Until now one line under the reusable
+  character experiments.
+- **Sizes that are not square, and comic layouts** (no. 9). Every panel was a 1024 px
+  square: no wide establishing shot, no tall action panel. `--width` / `--height`
+  exist, but a size whose latent differs from the model's goes back to the model's
+  size with a warning (`applyRequestedSize`, the exported UNet has fixed sizes). So
+  this starts at the export. Panel templates come after.
+- **A mask from a click or a word** (no. 10), e.g. "armor": a segmentation model. Five
+  masks were made by hand with colour thresholds; the first one also took the hair and
+  the face.
+- **A contact sheet per batch** (no. 11): one image with all the versions side by side.
+  About ten were built by hand to compare versions. No model, CPU only.
+- **A run from the settings saved in an image** (no. 13), e.g. `--from-image x.png
+  --seed +1`. The data is in the PNG and the Reuse button reads it
+  (docs/10_pipeline/generation_data.md); the headless mode has no such flag.
+- **The same flag names in every headless mode** (no. 12): `--headless-upscale` takes
+  `--in` / `--out`, and `--input` / `--output` fail.
+- **Lettering** (no. 15): speech bubbles, sound effects, panel borders. Done with
+  Pillow for the strip, three rounds to place (a bubble cut off, a sound effect cut
+  off, a bubble over an eye). Goes further than the single line of the Caption section.
+
+What it adds to sections that exist:
+
+- Inpainting, "what fills the area at high denoise" (its no. 4, in its first tier): a
+  fill of the masked area before the run (noise, a plain colour, or the blurred
+  surroundings). Without it one panel kept redrawing a white slash at strength 0.95
+  and a sock fix erased the leg; a fill made by hand solved both. Feathering and "only
+  the masked area" (no. 5): soft halos around the inpainted areas.
+- ControlNet: pose (OpenPose) is its no. 2. A bow being drawn was readable only after
+  8 re-rolls; canny at strength 0.2 kept the old pose.
+- Reusable character: IP-Adapter is its no. 1 (face and outfit drift in every strip,
+  two inpainting passes for one outfit), a character LoRA trained from about 10 good
+  panels its no. 7, the face and hand repair its no. 6 (a third arm in one version).
+- Its no. 14, a ControlNet run of 208 s against 103 s with only the strength changed,
+  is very likely the SDXL card overflowing (`backlog.md`, High), not the strength.
+- Its no. 8, prompts over 77 tokens, is built (chunks and `BREAK`).
+
+Its suggested order: IP-Adapter, OpenPose and the mask fill first (about 70 % of the
+retries of the anime strip by its estimate), then the prompt per region, then the rest.
