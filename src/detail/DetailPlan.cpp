@@ -49,6 +49,25 @@ std::optional<detect::PixelBox> boxOf(const std::array<detect::Keypoint, N>& poi
     return box;
 }
 
+float areaOf(const detect::PixelBox& b) { return (b.x1 - b.x0) * (b.y1 - b.y0); }
+
+// How much two boxes overlap: intersection over union.
+float overlap(const detect::PixelBox& a, const detect::PixelBox& b) {
+    const float w = std::min(a.x1, b.x1) - std::max(a.x0, b.x0);
+    const float h = std::min(a.y1, b.y1) - std::max(a.y0, b.y0);
+    if (w <= 0.0f || h <= 0.0f) return 0.0f;
+    const float inter = w * h;
+    return inter / (areaOf(a) + areaOf(b) - inter);
+}
+
+// The largest first; among those of one kind only. Stable: equal sizes keep
+// the order of the people.
+void largestFirst(std::vector<Region>& regions) {
+    std::stable_sort(regions.begin(), regions.end(), [](const Region& a, const Region& b) {
+        return areaOf(a.box) > areaOf(b.box);
+    });
+}
+
 } // namespace
 
 const char* kindName(Kind kind) {
@@ -58,17 +77,35 @@ const char* kindName(Kind kind) {
 std::vector<Region> regionsOf(const detect::Pose& pose, int imageW, int imageH, const Options& options) {
     std::vector<Region> regions;
     if (imageW < 1 || imageH < 1) return regions;
-    if (options.faces)
+    if (options.faces) {
         for (const detect::Person& person : pose.people)
             if (const auto box = boxOf(person.face, kMinFacePoints, kFaceMargins, imageW, imageH))
                 regions.push_back({Kind::Face, *box});
-    if (options.hands)
+        largestFirst(regions);
+    }
+    if (options.hands) {
+        std::vector<Region> hands;
         for (const detect::Person& person : pose.people) {
             if (const auto box = boxOf(person.leftHand, kMinHandPoints, kHandMargins, imageW, imageH))
-                regions.push_back({Kind::Hand, *box});
+                hands.push_back({Kind::Hand, *box});
             if (const auto box = boxOf(person.rightHand, kMinHandPoints, kHandMargins, imageW, imageH))
-                regions.push_back({Kind::Hand, *box});
+                hands.push_back({Kind::Hand, *box});
         }
+        // The detector can put both hands of a person on the same one: of two
+        // boxes that overlap that much, the better seen is the hand.
+        std::stable_sort(hands.begin(), hands.end(), [](const Region& a, const Region& b) {
+            return a.box.score > b.box.score;
+        });
+        std::vector<Region> kept;
+        for (const Region& hand : hands) {
+            const bool again = std::any_of(kept.begin(), kept.end(), [&](const Region& k) {
+                return overlap(k.box, hand.box) > kSameHandOverlap;
+            });
+            if (!again) kept.push_back(hand);
+        }
+        largestFirst(kept);
+        regions.insert(regions.end(), kept.begin(), kept.end());
+    }
     return regions;
 }
 

@@ -34,9 +34,14 @@ inline constexpr int kMinHandPoints = 8;
 // A box under this many pixels on a side is not a region.
 inline constexpr float kMinSide = 8.0f;
 
-// The regions of a pose in an image of that size: the faces first, in the
-// order of the people, then the hands (left, then right, per person). Boxes
-// are kept inside the image.
+// Two hand boxes that overlap more than this (intersection over union) are one
+// hand: the detector can put both hands of a person on the same one.
+inline constexpr float kSameHandOverlap = 0.4f;
+
+// The regions of a pose in an image of that size: the faces first, then the
+// hands, each kind from the largest to the smallest (a limit on how many are
+// redrawn then keeps the main figures). Of two hands at the same place only the
+// better seen is kept. Boxes are kept inside the image.
 std::vector<Region> regionsOf(const detect::Pose& pose, int imageW, int imageH, const Options& options);
 
 // The part of the image a region is redrawn in: the region with what is around

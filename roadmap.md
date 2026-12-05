@@ -345,6 +345,21 @@ what keeps the identity when the face is small in a wide scene. Also a quality g
 its own, for any image. To find out: detection quality on stylised images, visible seams,
 time added per image.
 
+Built on 2026-12-05 for faces (docs/10_pipeline/detailer.md): a **Detail** button on a
+finished image and `--headless-detail`, with the pose detector already installed (no new
+model), the image's own model, prompt and LoRAs, strength 0.5. Seen: smeared faces of 20
+to 60 px come out readable on SD 1.5 and SDXL, no seam, 1 s per face on SD 1.5 and 5.5 s
+on SDXL once the model is loaded; the face is found on six of seven comic panels. The
+check on Windows is in `qa.md`. Left:
+
+- Hands: headless only (`--hands`). The boxes are not dependable on drawn characters and
+  the gain on a photo is small. To think over rather than tune.
+- The face redrawn with the character's block and LoRA only: waits for the block library.
+- A setting for the strength in the window; a "detail every image" switch on a
+  generation.
+- A face detector of its own, if the pose detector misses too many faces on drawn
+  images (one of seven panels here).
+
 **5. Guidance variants.** At each step the model predicts with and without the prompt,
 and CFG is how hard the image is pushed from the second to the first; a hard push follows
 the prompt but burns contrast and colours. Variants that change only that combination, so
@@ -687,6 +702,7 @@ What it adds to sections that exist:
 - Reusable character: IP-Adapter is its no. 1 (face and outfit drift in every strip,
   two inpainting passes for one outfit), a character LoRA trained from about 10 good
   panels its no. 7, the face and hand repair its no. 6 (a third arm in one version).
+  The face repair is built (the detailer, experiment 4 of the reusable character).
 - Its no. 14, a ControlNet run of 208 s against 103 s with only the strength changed,
   is very likely the SDXL card overflowing (`backlog.md`, High), not the strength.
 - Its no. 8, prompts over 77 tokens, is built (chunks and `BREAK`).

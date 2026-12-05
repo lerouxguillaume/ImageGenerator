@@ -16,6 +16,7 @@ static std::string stageLabelText(GenerationStage stage, int step, int numSteps)
     switch (stage) {
     case GenerationStage::DetectingPose:   return "Detecting pose...";
     case GenerationStage::EstimatingDepth: return "Estimating depth...";
+    case GenerationStage::DetectingFaces:  return "Looking for faces...";
     case GenerationStage::LoadingModel:    return "Loading model...";
     case GenerationStage::EncodingText:    return "Encoding prompt...";
     case GenerationStage::EncodingImage:   return "Encoding image...";
@@ -54,7 +55,8 @@ void ResultPanel::setRect(const sf::FloatRect& rect) {
 void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     // An upscale counts tiles, not the denoising steps of the settings.
     const bool upscaling = generationStage.load() == GenerationStage::Upscaling;
-    if (upscaling) numSteps = generationStepTotal.load();
+    // So does a detail: the steps of one redraw, known once the faces are found.
+    if (upscaling || detailing) numSteps = generationStepTotal.load();
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
     const auto& metrics = theme.metrics();
@@ -73,7 +75,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     constexpr float actionScaleW = 38.f;
     constexpr float actionRowGap = 6.f;
     const float actionInnerW = actionBarW - 16.f;
-    const int   actionButtons = showImproveButton ? 5 : 4;
+    const int   actionButtons = showImproveButton ? 6 : 5;
     const float actionLastW = 4.f + actionScaleW;   // what the scale button adds to Upscale
     float actionAuxW = 76.f;
     float actionGap  = 10.f;
@@ -144,6 +146,10 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const int imgNum   = generationImageNum.load();
         const int imgTotal = generationTotalImages.load();
         const std::string imgLabel = upscaling ? "Upscaling image..."
+            : detailing
+            ? (imgNum > 0 && imgTotal > 0
+                   ? "Redrawing face " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."
+                   : "Detailing image...")
             : imgTotal > 1
             ? "Generating image " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."
             : "Generating image...";
@@ -200,7 +206,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         auto drawErrorBanner = [&](float top, bool centred) {
             const float bannerY = centred ? top - bannerH / 2.f : top;
             drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
-            drawTextC(win, font, "Generation failed", colors.redLt, cx, bannerY + 8.f, type.body, true);
+            drawTextC(win, font, generationErrorTitle, colors.redLt, cx, bannerY + 8.f, type.body, true);
             float ly = bannerY + 28.f;
             for (const auto& line : bannerLines) {
                 drawTextC(win, font, line, colors.muted, cx, ly, type.helper);
@@ -412,6 +418,12 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         btnReuse_ = {at.x, at.y, actionAuxW, actionButtonH};
         drawButton(win, btnReuse_, "Reuse", canReuse ? colors.panel2 : colors.surfaceInset,
                    canReuse ? colors.goldLt : colors.muted, false, type.body, font);
+        // Detail: the faces of the shown image redrawn into a new file. Needs
+        // the image's generation data and its model (the controller says).
+        at = placeAction(actionAuxW);
+        btnDetail_ = {at.x, at.y, actionAuxW, actionButtonH};
+        drawButton(win, btnDetail_, "Detail", detailAvailable ? colors.panel2 : colors.surfaceInset,
+                   detailAvailable ? colors.goldLt : colors.muted, false, type.body, font);
         // Upscale: the shown image enlarged into a new file, with the scale
         // chosen on the small button next to it. Disabled without an upscaler.
         upscaleScale = std::clamp(upscaleScale, 1, std::max(1, upscaleMaxScale));
@@ -441,12 +453,16 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         } else if (!upscaleAvailable) {
             drawText(win, font, fitText(font, "No upscaler installed", noteW, type.helper),
                      colors.muted, noteX, noteY, type.helper);
+        } else if (!detailAvailable && !detailNote.empty()) {
+            drawText(win, font, fitText(font, detailNote, noteW, type.helper),
+                     colors.muted, noteX, noteY, type.helper);
         }
     } else {
         btnImprove_ = {};
         btnDelete_  = {};
         btnInfo_    = {};
         btnReuse_   = {};
+        btnDetail_  = {};
         btnUpscale_ = {};
         btnUpscaleScale_ = {};
     }
@@ -758,6 +774,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
         if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
         if (btnReuse_.contains(pos))   { if (!infoRows.empty()) reuseRequested = true; return true; }
+        if (btnDetail_.contains(pos))  { if (detailAvailable) detailRequested = true; return true; }
         if (btnUpscale_.contains(pos)) { if (upscaleAvailable) upscaleRequested = true; return true; }
         if (btnUpscaleScale_.contains(pos)) {
             // x2 and the upscaler's own scale, in turn (a x2 upscaler has one choice).

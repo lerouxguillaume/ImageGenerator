@@ -3,6 +3,7 @@
 #include "../enum/enums.hpp"
 #include "../sd/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
+#include "../sd/Detailer.hpp"
 #include "../preview/LatentPreview.hpp"
 
 #include <atomic>
@@ -28,12 +29,22 @@ struct UpscaleJob {
     int                   scale = 4;   // 1 to the upscaler's own
 };
 
+// The Detail action: the faces of one file of the gallery redrawn into a new
+// file (docs/10_pipeline/detailer.md).
+struct DetailJob {
+    sd::DetailRequest request;
+    bool loraCompatible = true;   // false: the LoRAs of the request are left out
+};
+
 struct GenerationProgress {
     std::atomic<int>*              step         = nullptr;
     // Denominator of `step` when the settings do not give it: the number of
     // tiles of an upscale. 0 = not known yet. Unused by a generation.
     std::atomic<int>*              stepTotal    = nullptr;
     std::atomic<int>*              currentImage = nullptr;
+    // A detail: how many faces will be redrawn (currentImage says which is
+    // on). 0 until they are found.
+    std::atomic<int>*              imageTotal   = nullptr;
     std::atomic<GenerationStage>*  stage        = nullptr;
     // The image forming, a frame per denoising step; emptied when the run
     // ends. Unused by an upscale.
@@ -47,6 +58,9 @@ struct GenerationResult {
 struct GenerationCallbacks {
     std::function<void(GenerationResult)> onResult;
     std::function<void(std::string)>      onError;
+    // The job ended with nothing to show and no error (a detail that found no
+    // face): a title and a sentence for the user.
+    std::function<void(std::string, std::string)> onNothing;
 };
 
 class GenerationService {
@@ -62,4 +76,11 @@ public:
                     GenerationProgress progress,
                     GenerationCallbacks callbacks,
                     std::stop_token stopToken) const;
+
+    // Same contract. A detail that redraws nothing writes no file and ends
+    // through onNothing.
+    void runDetail(const DetailJob& job,
+                   GenerationProgress progress,
+                   GenerationCallbacks callbacks,
+                   std::stop_token stopToken) const;
 };

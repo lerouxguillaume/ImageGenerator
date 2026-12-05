@@ -26,6 +26,35 @@ window.
    Expected: `Generation cancelled mid-step (ORT terminated).` followed by
    `=== Pipeline cancelled after ... ===`.
 
+## Detailer (2026-12-05)
+
+Checked on Linux (CUDA; headless on SD 1.5 and SDXL, the window under Xephyr on SD 1.5).
+Not seen on Windows. Needs `detectors/dwpose/` with its two `.onnx` files next to the
+exe. docs/10_pipeline/detailer.md
+
+1. Generate a wide shot with two or three people (faces of 20 to 60 px), SD 1.5. Click
+   **Detail**. Expected: "Looking for faces...", then "Redrawing face 1 / N..." with
+   the steps of each; a new image is selected; the faces are readable and nothing else
+   in the image has changed (compare with the source, next in the gallery). Info on
+   the new image: `DETAIL  N faces redrawn, strength 0.5` and `FROM  <source>`.
+2. The same with an SDXL model. Expected: the same; note the time per face and whether
+   the live preview shows the face forming (not seen on Linux: SD 1.5 is too fast).
+3. The same on an image made with a LoRA, and on an image that is not square.
+   Expected: the redrawn faces keep the style of the image; no seam.
+4. Select a model, then an image made with another installed model, Detail.
+   Expected: it runs with the image's model, not the selected one.
+5. Detail on a landscape. Expected: no new file; the landscape is shown again under
+   "Nothing to detail / No face was found in this image."
+6. Detail on a close portrait. Expected: "Nothing to detail", "large enough already".
+7. An image not made in the app (or a `.jpg`). Expected: Detail is greyed, with the note
+   "Detail needs an image made in the app".
+8. Cancel during a detail. Expected: no new file, the source is shown again, no banner.
+9. Headless: `--headless-detail --in <image made in the app> --out d.png --boxes b.png`.
+   Expected: exit code 0, `d.png` written, `b.png` shows a green box on each face.
+   On a landscape: exit code 2 and no file.
+10. Detail on a drawn (anime) image with a small face. Expected: note whether the face
+    is found; at 0.5 the face should be a drawn face, not a smear.
+
 ## Pose ControlNet (2026-12-05)
 
 Checked on Linux (CUDA, SD 1.5 and SDXL; the window under Xephyr on SD 1.5). Not seen on

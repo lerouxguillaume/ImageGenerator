@@ -52,6 +52,10 @@ public:
     // written by the generation thread, drawn behind the progress box.
     preview::Slot                generationPreview;
     std::string       generationErrorMsg;
+    // The title of the banner that shows generationErrorMsg. Set with it: a job
+    // that ended with nothing to show is not a failure (kFailedTitle otherwise).
+    static constexpr const char* kFailedTitle = "Generation failed";
+    std::string       generationErrorTitle = kFailedTitle;
     std::string       lastImagePath;
     std::string       displayedImagePath;
 
@@ -81,6 +85,14 @@ public:
     int         upscaleMaxScale  = 4;
     int         upscaleScale     = 4;
 
+    // ── Detail: the faces of the shown image redrawn into a new file ──────────
+    // (docs/10_pipeline/detailer.md). Set by the controller when an image is
+    // selected: whether it can be detailed, and when not, why (shown as a note).
+    // `detailing` is on while the job runs: the progress box then counts faces.
+    bool        detailAvailable = false;
+    std::string detailNote;
+    bool        detailing       = false;
+
     // ── Inpainting mask (docs/10_pipeline/inpainting.md) ──────────────────────
     // The mask of the Edit source. The controller owns the rules: it resets the
     // canvas when the source changes and sets the three values below each
@@ -95,6 +107,7 @@ public:
     bool deleteRequested   = false;
     bool reuseRequested    = false;  // put the shown image's settings back in the settings panel
     bool upscaleRequested  = false;  // enlarge the shown image `upscaleScale` times
+    bool detailRequested   = false;  // redraw the faces of the shown image
     bool deselectRequested = false;  // unselect the current image → exit edit mode
 
     // ── Interface ─────────────────────────────────────────────────────────────
@@ -114,6 +127,7 @@ private:
     sf::FloatRect btnDelete_;
     sf::FloatRect btnInfo_;
     sf::FloatRect btnReuse_;
+    sf::FloatRect btnDetail_;
     sf::FloatRect btnUpscale_;
     sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect

@@ -52,12 +52,14 @@ enum class MaskFill : std::uint8_t { Original, Surroundings };
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising
 //   → (HiresUpscaling) → (HiresDenoising) → DecodingImage → Done.
 // The Upscale action on a finished image: Upscaling → Done.
+// The Detail action: DetectingFaces, then for each face the stages of an Edit.
 // Values are runtime-only (shared between threads within one process, never
 // persisted), so inserting HiresDenoising mid-enum is safe.
 enum class GenerationStage : int {
     Idle = 0,
     DetectingPose,    // a detector reads the ControlNet's image, before the model is loaded: a pose
     EstimatingDepth,  // the same: depth
+    DetectingFaces,   // the Detail action: the detector looks for the faces of the image
     LoadingModel,
     EncodingText,
     EncodingImage,    // img2img VAE encode only

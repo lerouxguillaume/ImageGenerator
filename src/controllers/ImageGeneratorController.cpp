@@ -3,6 +3,7 @@
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../llm/EnhancementApply.hpp"
+#include "../headless/HeadlessArgs.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
@@ -408,6 +409,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // would free the sessions the first is still using. The Generate button is
     // drawn disabled in this state (see sp.generateBusy), this is the hard gate.
     if (generationThread_.joinable()) return;
+    rp.detailing = false;
+    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     const std::string modelDir = sp.getSelectedModelDir();
     if (modelDir.empty()) {
@@ -612,6 +615,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
+    rp.detailing = false;
+    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     const std::string source = rp.displayedImagePath;
     const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
@@ -675,6 +680,118 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
             generationService->runUpscale(job, progress, std::move(callbacks), std::move(st));
+        });
+}
+
+// "Detail" on the shown image: its faces redrawn one by one with the model, the
+// prompt and the settings the image was made with (read from its generation
+// data), saved as a new file. Runs on the generation thread, like Upscale.
+void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
+    auto& sp = view.settingsPanel;
+    auto& rp = view.resultPanel;
+    if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
+    rp.detailing = false;
+    rp.generationErrorTitle = ResultPanel::kFailedTitle;
+
+    // The button is disabled in each of these cases (selectGalleryImage).
+    const std::string source = rp.displayedImagePath;
+    if (source.empty()) return;
+    const auto record = gallery::readRecord(std::filesystem::path(source));
+    const detect::DetectorInfo* detector = detect::select(detectors_.detectors, detect::Task::Pose, "");
+    if (!record || !detector) return;
+    const auto model = std::find_if(sp.models.begin(), sp.models.end(),
+        [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
+    if (model == sp.models.end() || !model->capabilities.vaeEncoderAvailable) return;
+
+    const auto fail = [&](const std::string& message) {
+        rp.generationFailed.store(true);
+        rp.generationErrorMsg = message;
+        Logger::error("Detail aborted: " + message);
+    };
+    std::error_code ec;
+    std::filesystem::create_directories(config.outputDir, ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+        fail("Output directory is not usable: '" + config.outputDir + "' \xe2\x80\x94 fix it in Settings.");
+        return;
+    }
+
+    DetailJob job;
+    sd::DetailRequest& request = job.request;
+    request.sourcePath     = source;
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    request.outputPath     = (std::filesystem::path(config.outputDir)
+                              / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
+    request.modelDir       = model->path;
+    request.prompt         = record->compiledPrompt;
+    request.negativePrompt = record->compiledNegative;
+    request.detector       = *detector;
+    headless::applyRecord(*record, request.params);
+    job.loraCompatible     = model->capabilities.loraCompatible;
+    // The image's LoRAs: the record has the file names. Without one of them the
+    // faces would be redrawn in another style than the rest of the image.
+    for (const auto& lora : record->loras) {
+        const auto file = std::find_if(sp.availableLoras.begin(), sp.availableLoras.end(),
+            [&](const std::string& path) { return std::filesystem::path(path).filename().string() == lora.file; });
+        if (file == sp.availableLoras.end()) {
+            fail("This image was made with the LoRA " + lora.file + ", which is not in the LoRA folder: "
+                 "its faces cannot be redrawn in the same style.");
+            return;
+        }
+        request.params.loras.push_back({*file, lora.scale});
+    }
+
+    rp.lastImagePath   = request.outputPath;
+    reselectOnFailure_ = source;
+
+    parkLlm();   // leave the LLM's VRAM to the image model
+    Logger::info("GPU memory at the start of the detail: " + gpu::describe(gpuMemory_.latest()));
+
+    rp.generating = true;
+    rp.detailing  = true;
+    rp.generationDone.store(false);
+    rp.cancelToken.store(false);
+    rp.generationStep.store(0);
+    rp.generationStepTotal.store(0);
+    rp.generationImageNum.store(0);
+    rp.generationTotalImages.store(0);
+    rp.generationStage.store(GenerationStage::DetectingFaces);
+    rp.resultLoaded = false;
+    rp.displayedImagePath.clear();
+    rp.generationFailed.store(false);
+    rp.generationErrorMsg.clear();
+
+    Logger::info("Detail requested: " + source + " with " + model->id + ", strength "
+                 + std::to_string(request.strength) + ", detector " + detector->id);
+
+    GenerationProgress progress;
+    progress.step         = &rp.generationStep;
+    progress.stepTotal    = &rp.generationStepTotal;
+    progress.currentImage = &rp.generationImageNum;
+    progress.imageTotal   = &rp.generationTotalImages;
+    progress.stage        = &rp.generationStage;
+    progress.preview      = &rp.generationPreview;
+
+    GenerationCallbacks callbacks;
+    callbacks.onError = [failed = &rp.generationFailed,
+                         errorMsg = &rp.generationErrorMsg](std::string err) {
+        *errorMsg = err;
+        failed->store(true);
+    };
+    // Nothing redrawn: said in the same banner, under its own title. The source
+    // image is shown again (reselectOnFailure_).
+    callbacks.onNothing = [failed = &rp.generationFailed, errorMsg = &rp.generationErrorMsg,
+                           title = &rp.generationErrorTitle](std::string heading, std::string text) {
+        *title    = std::move(heading);
+        *errorMsg = std::move(text);
+        failed->store(true);
+    };
+
+    GenerationService* generationService = &generationService_;
+    startGenerationTask(
+        view,
+        [job = std::move(job), generationService, progress,
+         callbacks = std::move(callbacks)](std::stop_token st) mutable {
+            generationService->runDetail(job, progress, std::move(callbacks), std::move(st));
         });
 }
 
@@ -777,6 +894,31 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
             [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
         rp.infoRows = gallery::summarize(*record, installed);
     }
+    refreshDetailAvailability(view);
+}
+
+// Whether the shown image can be detailed, and when not, why: the faces are
+// redrawn with the model the image was made with, so its data and that model
+// are needed (docs/10_pipeline/detailer.md).
+void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    rp.detailAvailable = false;
+    rp.detailNote.clear();
+    if (rp.displayedImagePath.empty()) return;
+    const auto record = gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+    const auto& models = view.settingsPanel.models;
+    const auto model = !record ? models.end() : std::find_if(models.begin(), models.end(),
+        [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
+    if (!record)
+        rp.detailNote = "Detail needs an image made in the app";
+    else if (model == models.end())
+        rp.detailNote = "Detail: the image's model is not installed";
+    else if (!model->capabilities.vaeEncoderAvailable)
+        rp.detailNote = "Detail: the image's model has no VAE encoder";
+    else if (!detect::select(detectors_.detectors, detect::Task::Pose, ""))
+        rp.detailNote = "Detail: no pose detector installed";
+    else
+        rp.detailAvailable = true;
 }
 
 // "Reuse" on the shown image: its generation data goes back in the settings
@@ -1255,6 +1397,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.resultPanel.upscaleRequested = false;
             launchUpscale(view);
         }
+        if (view.resultPanel.detailRequested) {
+            view.resultPanel.detailRequested = false;
+            launchDetail(view);
+        }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
             const std::filesystem::path selected = view.resultPanel.getSelectedImagePath();
@@ -1554,6 +1700,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                                           : view.settingsPanel.depthDetectors).push_back({d.id, d.name});
         for (const auto& r : detectors_.rejected) Logger::info("[WARN] Detector not usable: " + r.reason);
         Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
+        refreshDetailAvailability(view);   // it depends on the pose detector
         controlPreviewKey_.clear();
         controlNetsDirty_ = false;
     }
@@ -1598,6 +1745,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
 
         const bool succeeded = rp.generating && !rp.generationFailed.load(); // generating is false when user cancelled
         rp.generating = false;
+        rp.detailing  = false;
         // A failed or cancelled batch may still have saved its earlier images:
         // rescan either way, but only jump to the new image on success.
         // (A failed or cancelled upscale goes back to its source image.)

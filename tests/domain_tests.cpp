@@ -3687,6 +3687,27 @@ static void testDetailPlan() {
         CHECK(regionsOf(pose, 1000, 500, {false, true}).size() == 1);
         CHECK(regionsOf(pose, 1000, 500, {false, false}).empty());
 
+        // Both hands found at nearly the same place are one hand: the better seen.
+        detect::Pose twice = pose;
+        for (std::size_t i = 0; i < detect::kHandPoints; ++i) {
+            twice.people[0].leftHand[i] = twice.people[0].rightHand[i];
+            twice.people[0].leftHand[i].x += 0.004f;
+            twice.people[0].leftHand[i].score = 0.5f;
+        }
+        const auto once = regionsOf(twice, 1000, 500, {false, true});
+        CHECK(once.size() == 1 && near(once[0].box.score, 0.9f) && near(once[0].box.x0, 85.0f));
+        // Apart, they are two.
+        for (auto& k : twice.people[0].leftHand) k.x += 0.3f;
+        CHECK(regionsOf(twice, 1000, 500, {false, true}).size() == 2);
+
+        // The largest face first, whatever the order of the people.
+        detect::Pose crowd;
+        detect::Person smallOne = person;
+        for (auto& k : smallOne.face) { k.x = 0.1f + (k.x - 0.4f) * 0.25f; k.y = 0.6f + (k.y - 0.2f) * 0.25f; }
+        crowd.people = {smallOne, person};
+        const auto faces = regionsOf(crowd, 1000, 500, {});
+        CHECK(faces.size() == 2 && near(faces[0].box.x0, 360.0f) && faces[1].box.x1 < 200.0f);
+
         // A box that would leave the image stops at its edge; a tiny one is no region.
         detect::Pose corner = pose;
         for (auto& k : corner.people[0].face) { k.x -= 0.40f; k.y -= 0.20f; }

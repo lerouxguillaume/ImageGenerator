@@ -4,9 +4,9 @@ The faces of a finished image redrawn one by one and laid back. A face of 30
 pixels in a wide shot has a handful of latent cells and comes out smeared; cut
 out, enlarged to the model's own size and redrawn, it gets the whole model.
 
-State on 2026-12-05: the rules, the code that runs them and a headless flag.
-Nothing in the window yet. Seen on three images on the Linux CUDA build (below);
-not run on Windows.
+State on 2026-12-05: the rules, the code that runs them, a headless flag and a
+**Detail** button in the window. Seen on the Linux CUDA build (below), the
+window under a nested display with SD 1.5; not run on Windows (`qa.md`).
 
 ## What happens
 
@@ -37,8 +37,11 @@ No image library and no model in this file.
   (`detect::kVisibleScore`), a hand 8 of its 21. Its box is the box of the points
   seen, enlarged: for a face a fifth on each side, 45 % above (the points stop at
   the eyebrows) and 15 % below; for a hand 30 % on every side. Kept inside the
-  image; under 8 pixels on a side it is no region. Faces come first, in the
-  order of the people, then the hands.
+  image; under 8 pixels on a side it is no region. Faces come first, then the
+  hands, each kind from the largest to the smallest, so the limit on regions
+  keeps the main figures. Two hand boxes that overlap by more than 0.4 are one
+  hand (the detector can put both hands of a person on the same one): the
+  better seen is kept.
 - **The area** (`areaAround`): twice the box (`kContext`), widened or heightened
   to the shape of the run, centred on the box, moved to stay inside the image,
   and shrunk to the largest that fits when the image is too small.
@@ -59,6 +62,32 @@ the mask given as images and the result handed back, no file read or written.
 `GenerationParams::initImagePath` must still be set: it is what makes the run an
 Edit (the step count); the file is not opened. A model without a VAE encoder is
 an error there, never a fall back to an image made from the prompt alone.
+
+## In the window
+
+- **Button** (`ResultPanel`, `btnDetail_`, between Reuse and Upscale): redraws
+  the faces of the shown image into a new file, at the default strength. Hands
+  are not offered.
+- **What it uses**: the image's own generation data, never the settings panel:
+  the model the image was made with (found by its id among the installed ones),
+  its compiled prompts, steps, sampler, guidance, seed and LoRAs (found by file
+  name among the LoRAs of the LoRA folder). A LoRA that is missing stops the
+  job with a message.
+- **When it is off** (`ImageGeneratorController::refreshDetailAvailability`,
+  when an image is selected and when the detectors are rescanned): drawn
+  disabled, with a note: "Detail needs an image made in the app" (no
+  generation data), "the image's model is not installed", "the image's model
+  has no VAE encoder", "no pose detector installed".
+- **The job** (`launchDetail` → `GenerationService::runDetail`, a `DetailJob`):
+  on the generation thread, like Upscale, with the generation overlay:
+  "Detailing image..." / "Looking for faces...", then "Redrawing face n / N..."
+  with the stages and steps of each redraw (`GenerationStage::DetectingFaces`,
+  `ResultPanel::detailing`). Cancel stops it with nothing written.
+- **At the end**: the new image is selected. When nothing was redrawn there is
+  no new file: the source is shown again under a banner "Nothing to detail"
+  ("No face was found in this image." or "The faces of this image are large
+  enough already...") (`GenerationCallbacks::onNothing`,
+  `ResultPanel::generationErrorTitle`).
 
 ## Generation data
 
@@ -101,14 +130,36 @@ or all large enough already; no file), 1 on an error.
   people and both faces found. At 0.4 the faces stay broken; at 0.6 they are
   drawn faces.
 
-So on faces this small 0.4 is low: the default was raised to 0.5 that day (Guillaume). Not run: hands, an image with LoRAs, an
-image that is not square, a face near the edge, Windows.
+Detection alone (`--boxes-only --hands`) on seven panels of the comic strips
+(five drawn in an anime style, two painted): the face is found and well placed
+on six. On the seventh (a figure seen from the side, jumping) no person and no
+face is found. The hand boxes are not dependable there: both hands put on the
+same one (hence the overlap rule), a box on a bow tip, a box on a leg.
+
+Hands on an SDXL photo-like image (two guitar players in a square, a crowd
+behind): 7 faces and 9 hands found. The two main faces and the background
+faces of about 26 pixels come out better; the faces of 11 to 16 pixels a
+little. The hands are a little more defined, no finger count corrected: a small
+gain. That image is why the largest regions go first.
+
+In the window (SD 1.5, nested display): the button, "Redrawing face 1 / 2...",
+the new image selected, the `DETAIL` and `FROM` rows of Info, the disabled
+button and its note on a file without data, "Nothing to detail" on a
+landscape, an image made with another model than the selected one, Cancel
+(no file, the source shown again). The steps of an SD 1.5 redraw last a third
+of a second: the live preview was not seen during them.
+
+So on faces this small 0.4 is low: the default was raised to 0.5 that day (Guillaume). Not run: an image with LoRAs, an image that is not
+square, a face near the edge, SDXL in the window, Windows.
 
 ## Known limits
 
 - The detector is DWPose: on drawn characters it often finds no person
   (docs/10_pipeline/detection.md). A face it does not find is not redrawn.
 - A head seen from behind can be taken for a face.
+- Hands: the boxes are not dependable on drawn characters and the gain is
+  small on photos. Headless only (`--hands`).
+- The window has no setting for the strength.
 - The prompt of a redraw is the whole image's. At a high strength the model may
   draw more than a face in the area.
 - The enlarged area is a plain resize: the redraw starts from a blurred face.

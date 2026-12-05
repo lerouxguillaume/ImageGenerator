@@ -70,3 +70,43 @@ void GenerationService::runUpscale(const UpscaleJob& job,
         if (callbacks.onError) callbacks.onError("Unknown error during the upscale. See log for details.");
     }
 }
+
+void GenerationService::runDetail(const DetailJob& job,
+                                  GenerationProgress progress,
+                                  GenerationCallbacks callbacks,
+                                  std::stop_token stopToken) const {
+    try {
+        sd::DetailRequest request = job.request;
+        if (!job.loraCompatible && !request.params.loras.empty()) {
+            Logger::info("LoRA entries cleared: model does not support LoRA injection");
+            request.params.loras.clear();
+        }
+        if (progress.stepTotal)    progress.stepTotal->store(0);
+        if (progress.step)         progress.step->store(0);
+        if (progress.imageTotal)   progress.imageTotal->store(0);
+        if (progress.currentImage) progress.currentImage->store(0);
+
+        const sd::RunHooks hooks{progress.step, nullptr, progress.stage, std::move(stopToken), progress.preview};
+        const sd::DetailOutcome outcome = sd::detailFile(
+            request, hooks, {progress.currentImage, progress.imageTotal, progress.stepTotal});
+
+        if (outcome.stopped) {
+            // nothing written, nothing to say
+        } else if (outcome.written()) {
+            if (progress.stage) progress.stage->store(GenerationStage::Done);
+            if (callbacks.onResult) callbacks.onResult(GenerationResult{{request.outputPath}});
+        } else if (callbacks.onNothing) {
+            const int found = outcome.faces + outcome.hands;
+            callbacks.onNothing("Nothing to detail",
+                found == 0 ? "No face was found in this image."
+                           : "The faces of this image are large enough already: redrawing them would add nothing.");
+        }
+    } catch (const std::exception& e) {
+        Logger::error("Detail failed: " + std::string(e.what()));
+        if (callbacks.onError) callbacks.onError(e.what());
+    } catch (...) {
+        Logger::error("Detail failed: unknown error");
+        if (callbacks.onError) callbacks.onError("Unknown error during the detail. See log for details.");
+    }
+    if (progress.preview) progress.preview->clear();
+}

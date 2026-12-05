@@ -62,10 +62,13 @@ private:
                              std::function<void(std::stop_token)> task);
     // "Upscale" on the shown image: a new, larger file (docs/10_pipeline/upscaler.md).
     void launchUpscale(ImageGeneratorView& view);
+    // "Detail" on the shown image: its faces redrawn, a new file (docs/10_pipeline/detailer.md).
+    void launchDetail(ImageGeneratorView& view);
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});
     void selectGalleryImage(ImageGeneratorView& view, int index);
     void reuseImageSettings(ImageGeneratorView& view);
+    void refreshDetailAvailability(ImageGeneratorView& view);
     const ClipTokenizer* promptTokenizer();
     std::string compilePositive(const Prompt& typed, const ModelDefaults* defaults);
 

@@ -48,7 +48,11 @@ void writeBoxes(const cv::Mat& image, const std::vector<detail::Region>& regions
 
 } // namespace
 
-DetailOutcome detailFile(const DetailRequest& request, const RunHooks& hooks) {
+DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHooks, DetailProgress progress) {
+    // A redraw is the first and only image of its run: the pipeline must not
+    // write that "1" over the number of the region.
+    RunHooks hooks = callerHooks;
+    hooks.currentImage = nullptr;
     // Read through a stream + imdecode, as the pipeline writes through imencode
     // + a stream: the same path handling on both sides.
     std::vector<uchar> bytes;
@@ -69,7 +73,7 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& hooks) {
     const int runW = cfg.image_w, runH = cfg.image_h;
 
     DetailOutcome outcome;
-    hooks.setStage(GenerationStage::DetectingPose);
+    hooks.setStage(GenerationStage::DetectingFaces);
     const detect::Pose pose = detectPose(src, request.detector, hooks.stopToken);
     if (hooks.cancelled()) { outcome.stopped = true; return outcome; }
 
@@ -103,6 +107,15 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& hooks) {
     params.control       = {};
     params.source.reset();                       // the redraws write no file and no data
 
+    // How many will be redrawn, for the progress shown.
+    int planned = 0;
+    for (const detail::Region& r : regions)
+        if (planned < request.maxRegions
+            && detail::gains(detail::areaAround(r.box, src.cols, src.rows, runW, runH), runW, runH))
+            ++planned;
+    if (progress.stepTotal)   progress.stepTotal->store(params.baseSteps());
+    if (progress.regionTotal) progress.regionTotal->store(planned);
+
     cv::Mat result = src.clone();
     int done = 0;
     for (std::size_t i = 0; i < regions.size(); ++i) {
@@ -123,6 +136,7 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& hooks) {
                      + ": area " + std::to_string(area.width) + "x" + std::to_string(area.height)
                      + " redrawn at " + std::to_string(runW) + "x" + std::to_string(runH));
 
+        if (progress.region) progress.region->store(done + 1);
         // The area as the image stands now: a region redrawn earlier is seen as
         // redrawn by the next one that overlaps it.
         const cv::Mat before = result(rectOf(area)).clone();
