@@ -328,11 +328,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // Header: the token count next to the title, the form switch on the right.
         if (promptTokens >= 0) {
             // One chunk: the count against the 75 it holds. More: the chunks.
-            // Red only when the end of the prompt is not read at all.
+            // Red only when the end of the prompt is not read at all. How many
+            // tokens are lost is not shown: chunks end at commas, so it is not
+            // the count minus 225, and the figure read as a mistake (QA pass 14).
             const bool over = promptDropped > 0;
             const std::string n = std::to_string(promptTokens);
             const std::string label =
-                  over             ? n + " tokens: the last " + std::to_string(promptDropped) + " are not read"
+                  over             ? n + " tokens: the end of the prompt is not read"
                 : promptChunks > 1 ? n + " tokens, " + std::to_string(promptChunks) + " chunks"
                                    : n + " / " + std::to_string(kPromptTokenLimit) + " tokens";
             drawText(win, font, label, over ? colors.red : colors.muted, cinX + 58.f, top + 11.f, 10);

@@ -116,9 +116,6 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - The `×` on the image also drops the editing source and its mask (F3).
 - Info cuts a long prompt after six lines with "..." (H4); the whole prompt can only be
   read in the field after Reuse.
-- The token count of the card and the log's differ by one at times (85 / 86, 82 / 83)
-  (H1, H6). "The last 16 are not read" for 237 tokens where 237 - 225 = 12: the chunks
-  end at commas, so the figure is right but reads oddly.
 - An SD 1.5 LoRA stays ticked after switching to an SDXL model: the list is not
   filtered by family (H6).
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where

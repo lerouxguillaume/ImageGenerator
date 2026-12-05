@@ -49,6 +49,10 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    `Loading controlnet`; the time per step is that of a plain run. Info still shows the
    `CONTROL` row with strength 0. Back at strength 1 the image follows the photo again.
 
+6. Type a prompt of more than 225 tokens.
+   Expected: the card reads, in red, `N tokens: the end of the prompt is not read`
+   (no count of the lost tokens; the log still gives it).
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).
