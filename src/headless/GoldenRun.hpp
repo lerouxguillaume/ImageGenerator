@@ -24,6 +24,15 @@ namespace headless {
 // (docs/10_pipeline/upscaler.md). "--then-upscale ID" after a --headless-generate
 // upscales the image just made, in the same process.
 //
+// The file a mode reads is --in or --input, the one it writes --out or
+// --output, in every mode.
+//
+// "--from-image FILE" with --headless-generate starts from the settings saved
+// in that image (docs/10_pipeline/generation_data.md), as Reuse does in the
+// window: alone it makes the same image again, and any flag given with it
+// wins. "--seed +N" then counts from the image's seed. The command line
+// itself is in HeadlessArgs.hpp.
+//
 // "--headless-gpu-info" prints what the app detects of the graphics card's
 // memory (docs/00_overview/gpu_memory.md); exit code 1 when nothing is detected.
 //

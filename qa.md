@@ -68,6 +68,27 @@ Built on Linux (`build/`), domain tests pass. Not seen in the window.
    window's step minus the steps of the first pass. Cancelled in the first pass of a
    plain run: N is the window's step.
 
+## Headless: flag names, a run from an image (2026-12-05)
+
+Built on Linux (`build/`), domain tests pass. Seen on the CPU build without a model:
+the settings are read from an image and the messages below. No image made yet.
+
+1. `--headless-upscale --input a.png --output b.png`, then the same with `--in` /
+   `--out`; `--headless-generate ... --output c.png`.
+   Expected: all three work. `--out x --output y` together stops with `--out and
+   --output are the same flag: give one of them`.
+2. `--headless-generate --from-image <an image made in the window, no LoRA>
+   --output again.png`, model installed.
+   Expected: the log has `from-image: settings of ... (seed N)`, and `again.png` is
+   the same picture as the image (same pixels; the files differ by their data only if
+   the model's name does). With a LoRA in `loras/`: the same.
+3. The same with `--seed +1`, then with `--steps 10`.
+   Expected: the image of the next seed; then the same seed at 10 steps. Info on the
+   new images shows the prompt as it was typed, not the compiled one.
+4. `--from-image` of an Edit without `--init`; of an image with a ControlNet without
+   `--control-image`; of an image whose model is not installed, without `--model`.
+   Expected: each stops at once with a line that names the file or the flag to give.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Guillaume's choices on the items of pass 14 that needed one. Not seen in the window.

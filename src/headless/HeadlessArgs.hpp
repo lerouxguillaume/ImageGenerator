@@ -1,0 +1,109 @@
+#pragma once
+#include "../gallery/ImageMetadata.hpp"
+#include "../sd/GenerationParams.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+// The command line of the headless modes, and the settings of a run taken from
+// the generation data of an image (--from-image). No ONNX Runtime, no files:
+// covered by domain_tests. The modes themselves are in GoldenRun.cpp.
+namespace headless {
+
+// Return the value following `key` in argv, or `def` if the flag is absent.
+//
+// Throws when the flag is there without a value: last argument, or followed by
+// another "--flag". A shell that drops an empty argument turns `--neg "" --seed 5`
+// into `--neg --seed 5`; that used to run with "--seed" as the negative prompt
+// and a random seed.
+inline const char* argValue(int argc, char** argv, std::string_view key, const char* def = nullptr) {
+    for (int i = 1; i < argc; ++i) {
+        if (key != argv[i]) continue;
+        if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--"))
+            throw std::invalid_argument("missing value for " + std::string(key)
+                                        + " (leave the flag out for an empty value)");
+        return argv[i + 1];
+    }
+    return def;
+}
+
+// The same for a flag that has several names (--out / --output): every mode
+// takes the same ones. Throws when two of them are given.
+inline const char* argValueAny(int argc, char** argv, std::initializer_list<std::string_view> keys,
+                               const char* def = nullptr) {
+    const char*      found = nullptr;
+    std::string_view foundKey;
+    for (std::string_view key : keys) {
+        const char* v = argValue(argc, argv, key);
+        if (!v) continue;
+        if (found)
+            throw std::invalid_argument(std::string(foundKey) + " and " + std::string(key)
+                                        + " are the same flag: give one of them");
+        found    = v;
+        foundKey = key;
+    }
+    return found ? found : def;
+}
+
+inline bool hasFlag(int argc, char** argv, std::string_view key) {
+    for (int i = 1; i < argc; ++i)
+        if (key == argv[i]) return true;
+    return false;
+}
+
+// The value of --seed. "N": that seed (negative = a random one, as before).
+// "+N": the seed of the image given with --from-image, plus N; `recordSeed` is
+// that seed, absent without --from-image. Throws on anything else.
+inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::int64_t>& recordSeed) {
+    const bool relative = arg.starts_with('+');
+    const std::string_view digits = relative ? arg.substr(1) : arg;
+    std::int64_t value = 0;
+    const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+    if (ec != std::errc{} || end != digits.data() + digits.size() || (relative && value < 0))
+        throw std::invalid_argument("--seed: not a number: " + std::string(arg));
+    if (!relative) return value;
+    if (!recordSeed)
+        throw std::invalid_argument("--seed " + std::string(arg)
+                                    + " is counted from the seed of an image: give --from-image");
+    return *recordSeed + value;
+}
+
+// The settings of a run, from the generation data of an image: what the Reuse
+// button of the window puts back, as far as it is in the record itself. The
+// files (model, LoRAs, source image, ControlNet and its image) are recorded by
+// name only: the caller finds them (GoldenRun.cpp). Flags given on the command
+// line are applied after this and win.
+inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p) {
+    p.seed                  = r.seed;
+    p.numSteps              = std::max(r.steps, 1);
+    p.guidanceScale         = r.cfg;
+    p.negativeGuidanceScale = r.negativeCfg;
+    p.cfgRescale            = r.cfgRescale;
+    p.width                 = r.width;
+    p.height                = r.height;
+    p.hires.enabled         = r.hires.enabled;
+    if (r.hires.enabled) {
+        p.hires.mode     = r.hires.mode == "latent"   ? UpscaleMode::Latent
+                         : r.hires.mode == "upscaler" ? UpscaleMode::Upscaler
+                                                      : UpscaleMode::Pixel;
+        p.hires.scale    = r.hires.scale;
+        p.hires.strength = r.hires.strength;
+        p.hires.steps    = r.hires.steps;
+    }
+    if (r.img2img.enabled) p.strength = r.img2img.strength;
+    if (r.control.enabled) {
+        p.control.strength   = r.control.strength;
+        p.control.preprocess = r.control.preprocess == "canny" ? ControlPreprocess::Canny
+                                                               : ControlPreprocess::None;
+        if (r.control.cannyLow  > 0) p.control.cannyLow  = r.control.cannyLow;
+        if (r.control.cannyHigh > 0) p.control.cannyHigh = r.control.cannyHigh;
+    }
+}
+
+} // namespace headless

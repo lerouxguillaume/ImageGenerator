@@ -514,10 +514,11 @@ yet; nothing is designed, nothing is decided.
 - **A contact sheet per batch** (no. 11): one image with all the versions side by side.
   About ten were built by hand to compare versions. No model, CPU only.
 - **A run from the settings saved in an image** (no. 13), e.g. `--from-image x.png
-  --seed +1`. The data is in the PNG and the Reuse button reads it
-  (docs/10_pipeline/generation_data.md); the headless mode has no such flag.
-- **The same flag names in every headless mode** (no. 12): `--headless-upscale` takes
-  `--in` / `--out`, and `--input` / `--output` fail.
+  --seed +1`. Built on 2026-12-05 (docs/90_debug/golden_harness.md, "Headless flags");
+  no image made with it yet, the check is in `qa.md`.
+- **The same flag names in every headless mode** (no. 12): `--headless-upscale` took
+  `--in` / `--out` only. Built on 2026-12-05: `--in` / `--input` and `--out` /
+  `--output` everywhere.
 - **Lettering** (no. 15): speech bubbles, sound effects, panel borders. Done with
   Pillow for the strip, three rounds to place (a bubble cut off, a sound effect cut
   off, a bubble over an eye). Goes further than the single line of the Caption section.

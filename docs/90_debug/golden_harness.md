@@ -117,7 +117,36 @@ of its log (`golden_harness_failed_*.log` in the temp directory).
 The combos are expressed as flags on the binary (`--headless-generate --prompt
 --neg --seed --steps --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
 --hires-strength --cancel-after-steps --no-generation-data --out`), parsed in `src/main.cpp` /
-`src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode.
+`src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode. The
+reading of the command line (a flag's value, a flag with two names, `--seed`, the
+settings taken from an image) is in `src/headless/HeadlessArgs.hpp`, covered by
+`domain_tests`.
+
+The file a mode reads is `--in` or `--input`, the one it writes `--out` or `--output`,
+in every mode (`--headless-generate` writes, `--headless-upscale` and `--headless-canny`
+read and write). Giving both names of one flag stops the run.
+
+`--from-image FILE` starts a `--headless-generate` from the settings saved in that image
+(docs/10_pipeline/generation_data.md), as the Reuse button does in the window. Alone it
+is meant to make the same image again; every other flag still applies and wins, and
+`--seed +N` counts from the image's seed (`--seed N` is a plain seed, as before).
+`--no-hires` turns off a hires pass the image had. Taken from the image: the two
+compiled prompts, seed, steps, the guidance values, the size, the hires settings, the
+strength of an Edit, the settings of a ControlNet. The files are recorded by name only,
+so they are looked for, and a missing one stops the run before anything is loaded:
+
+- the model: by its id in `models/imported/registry.json`, then as a folder of
+  `models/imported/`; otherwise `--model` has to be given;
+- the LoRAs: in `--lora-dir` (default `loras`); `--lora` replaces them;
+- the source image of an Edit: `--init` has to be given. The mask of an inpainting run
+  is not recorded: without `--mask` the whole image is regenerated, and a line says so;
+- a ControlNet: by its id in `controlnets/`, or `--controlnet`; its image has to be
+  given with `--control-image`.
+
+For an image made by the Upscale button the settings are those of its source image: the
+run makes that source again. Checked on 2026-12-05 on the CPU build, without a model:
+the settings are read from an image of the share (seed 1234, `--seed +1` runs 1235) and
+the messages above. Not checked: that the image made is the same file.
 
 A headless run writes the generation data into the PNG, as the app does
 (docs/10_pipeline/generation_data.md), with the model's folder name as its id and name

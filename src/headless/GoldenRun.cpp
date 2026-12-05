@@ -1,7 +1,11 @@
 #include "GoldenRun.hpp"
+#include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
+#include "../gallery/ImageMetadata.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
+#include "../import/ImportedModelRegistry.hpp"
 #include "../sd/ControlImage.hpp"
+#include "../sd/SdLoader.hpp"
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -23,29 +27,6 @@
 
 namespace headless {
 namespace {
-
-// Return the value following `key` in argv, or `def` if the flag is absent.
-//
-// Throws when the flag is there without a value: last argument, or followed by
-// another "--flag". A shell that drops an empty argument turns `--neg "" --seed 5`
-// into `--neg --seed 5`; that used to run with "--seed" as the negative prompt
-// and a random seed.
-const char* argValue(int argc, char** argv, std::string_view key, const char* def = nullptr) {
-    for (int i = 1; i < argc; ++i) {
-        if (key != argv[i]) continue;
-        if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--"))
-            throw std::invalid_argument("missing value for " + std::string(key)
-                                        + " (leave the flag out for an empty value)");
-        return argv[i + 1];
-    }
-    return def;
-}
-
-bool hasFlag(int argc, char** argv, std::string_view key) {
-    for (int i = 1; i < argc; ++i)
-        if (key == argv[i]) return true;
-    return false;
-}
 
 // Run one synchronous generation. When `cancelAt` is set, a watcher thread
 // requests cancellation once the pipeline's cumulative step counter reaches it —
@@ -79,15 +60,25 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
     return ok;
 }
 
+// The file a mode reads and the one it writes have the same names in every
+// mode: --in / --input and --out / --output.
+const char* inputArg(int argc, char** argv, const char* def = nullptr) {
+    return argValueAny(argc, argv, {"--in", "--input"}, def);
+}
+const char* outputArg(int argc, char** argv, const char* def = nullptr) {
+    return argValueAny(argc, argv, {"--out", "--output"}, def);
+}
+
 // --headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
 // [--scale N]: one image through an upscaler, to check the upscaler without the
 // window. --scale under the model's own (2 with a x4 model) shrinks the result.
 int runUpscale(int argc, char** argv) {
-    const char* in  = argValue(argc, argv, "--in", "");
-    const char* out = argValue(argc, argv, "--out", "");
+    const char* in  = inputArg(argc, argv, "");
+    const char* out = outputArg(argc, argv, "");
     const char* dir = argValue(argc, argv, "--upscaler-dir", "upscalers");
     const char* id  = argValue(argc, argv, "--upscaler", "");
-    if (!*in || !*out) throw std::invalid_argument("--headless-upscale needs --in and --out");
+    if (!*in || !*out)
+        throw std::invalid_argument("--headless-upscale needs --in (or --input) and --out (or --output)");
 
     // Without --upscaler: the app's default one, as a click on Upscale uses.
     const auto list = upscale::scan(dir);
@@ -114,9 +105,10 @@ int runUpscale(int argc, char** argv) {
 // the edges of a photo as a canny ControlNet reads them, to look at them
 // without a generation. Without a size: the photo's own.
 int runCanny(int argc, char** argv) {
-    const char* in  = argValue(argc, argv, "--in", "");
-    const char* out = argValue(argc, argv, "--out", "");
-    if (!*in || !*out) throw std::invalid_argument("--headless-canny needs --in and --out");
+    const char* in  = inputArg(argc, argv, "");
+    const char* out = outputArg(argc, argv, "");
+    if (!*in || !*out)
+        throw std::invalid_argument("--headless-canny needs --in (or --input) and --out (or --output)");
     const cv::Mat photo = cv::imread(in, cv::IMREAD_COLOR);
     if (photo.empty()) throw std::invalid_argument(std::string("could not read ") + in);
     int w = photo.cols, h = photo.rows, low = sd::kCannyLow, high = sd::kCannyHigh;
@@ -128,6 +120,36 @@ int runCanny(int argc, char** argv) {
         throw std::invalid_argument(std::string("could not write ") + out);
     std::cout << "headless-canny OK: " << out << "\n";
     return 0;
+}
+
+// --from-image FILE: the generation data of an image made by the app.
+gallery::GenerationRecord readRecord(const char* file) {
+    std::optional<gallery::GenerationRecord> record;
+    if (const auto text = gallery::readPngText(std::filesystem::path(file), gallery::kRecordKeyword))
+        record = gallery::recordFromJson(*text);
+    if (!record)
+        throw std::invalid_argument(std::string("--from-image: no generation data in ") + file);
+    return *record;
+}
+
+// The folder of the model an image was made with: the record has its id only.
+// An imported model is found in the registry; an image of a headless run has
+// the name of its --model folder as id, looked for next to the imported ones.
+std::string modelFolderOf(const gallery::GenerationRecord& record) {
+    namespace fs = std::filesystem;
+    const fs::path imported = sd::resourceDir() / "models" / "imported";
+    try {
+        const ImportedModelRegistry registry(imported / "registry.json");
+        for (const auto& m : registry.list())
+            if (m.id == record.modelId) return m.onnxPath.string();
+    } catch (const std::exception&) {
+        // no registry, or not readable: the folder is looked for below
+    }
+    std::error_code ec;
+    if (!record.modelId.empty() && fs::is_directory(imported / record.modelId, ec))
+        return (imported / record.modelId).string();
+    throw std::invalid_argument("--from-image: the model of the image (" + record.modelId
+                                + ") is not installed: give --model");
 }
 
 } // namespace
@@ -149,14 +171,27 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (!hasFlag(argc, argv, "--headless-generate"))
         return std::nullopt;
 
-    const char* model  = argValue(argc, argv, "--model", "models");
-    const char* prompt = argValue(argc, argv, "--prompt", "");
-    const char* neg    = argValue(argc, argv, "--neg", "");
-    const char* out    = argValue(argc, argv, "--out", "assets/generated/golden.png");
+    // --from-image FILE: the settings of that image are the starting point of
+    // the run, as Reuse does in the window; every flag below still applies and
+    // wins. Without any other flag the run makes the same image again.
+    std::optional<gallery::GenerationRecord> record;
+    if (auto v = argValue(argc, argv, "--from-image")) record = readRecord(v);
+
+    const char* modelArg  = argValue(argc, argv, "--model");
+    const char* promptArg = argValue(argc, argv, "--prompt");
+    const char* negArg    = argValue(argc, argv, "--neg");
+    // The record's compiled strings are the ones the text encoders were given.
+    const std::string model  = modelArg  ? modelArg  : record ? modelFolderOf(*record)   : "models";
+    const std::string prompt = promptArg ? promptArg : record ? record->compiledPrompt   : "";
+    const std::string neg    = negArg    ? negArg    : record ? record->compiledNegative : "";
+    const char* out = outputArg(argc, argv, "assets/generated/golden.png");
 
     // seed must be explicit for a golden run — the default -1 would be random.
+    // With --from-image, "+N" counts from the image's seed.
     GenerationParams p;
-    if (auto v = argValue(argc, argv, "--seed"))        p.seed          = std::strtoll(v, nullptr, 10);
+    if (record) applyRecord(*record, p);
+    if (auto v = argValue(argc, argv, "--seed"))
+        p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
     if (auto v = argValue(argc, argv, "--images"))      p.numImages     = std::atoi(v);
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
@@ -175,7 +210,33 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         lora.path = v;
         if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
         p.loras.push_back(std::move(lora));
+    } else if (record && !record->loras.empty()) {
+        // The record has the file names: looked for in --lora-dir (default: the
+        // app's LoRA folder). One that is missing stops the run: without it the
+        // image would be another one.
+        const std::filesystem::path dir = argValue(argc, argv, "--lora-dir", AppConfig{}.loraBaseDir.c_str());
+        for (const auto& l : record->loras) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(dir / l.file, ec))
+                throw std::invalid_argument("--from-image: LoRA " + l.file + " not found in "
+                                            + dir.string() + " (give --lora-dir, or --lora)");
+            p.loras.push_back({(dir / l.file).string(), l.scale});
+        }
     }
+
+    // An image made from another one: that file is recorded by name only, and
+    // the mask of an inpainting run not at all.
+    if (record && record->img2img.enabled) {
+        if (p.initImagePath.empty())
+            throw std::invalid_argument("--from-image: the image was made from " + record->img2img.source
+                                        + ": give it with --init");
+        if (record->img2img.inpaint && p.maskPath.empty())
+            std::cerr << "from-image: the image was an inpainting run and its mask is not recorded: "
+                         "without --mask the whole image is regenerated\n";
+    }
+    if (record && record->upscale.enabled)
+        std::cerr << "from-image: the image is an upscale of " << record->upscale.source
+                  << ": the run makes that source image again, not the upscale\n";
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
     // ControlNet: an exported ControlNet folder and its control image (for
@@ -187,7 +248,24 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
+    // --from-image of an image made with a ControlNet: the ControlNet is looked
+    // for by its id in the app's ControlNet folder; its image has to be given.
+    if (record && record->control.enabled) {
+        if (p.control.modelDir.empty()) {
+            const auto dir = std::filesystem::path(AppConfig{}.controlnetDir) / record->control.model;
+            std::error_code ec;
+            if (!std::filesystem::is_directory(dir, ec))
+                throw std::invalid_argument("--from-image: ControlNet " + record->control.model
+                                            + " not found in " + dir.parent_path().string()
+                                            + ": give --controlnet");
+            p.control.modelDir = dir.string();
+        }
+        if (p.control.imagePath.empty())
+            throw std::invalid_argument("--from-image: the image followed " + record->control.source
+                                        + ": give it with --control-image");
+    }
     if (hasFlag(argc, argv, "--hires"))                    p.hires.enabled  = true;
+    if (hasFlag(argc, argv, "--no-hires"))                 p.hires.enabled  = false;
     if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--hires-strength")) p.hires.strength = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--hires-steps"))    p.hires.steps    = std::atoi(v);
@@ -198,7 +276,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // Upscaler mode: --hires-upscaler ID (default: the app's default upscaler),
     // --hires-upscaler-cpu to run it on the CPU.
     if (p.hires.mode == UpscaleMode::Upscaler) {
-        const char* id = argValue(argc, argv, "--hires-upscaler", "");
+        // With --from-image: the upscaler of the image, unless another is given.
+        const std::string recorded = record && record->hires.enabled ? record->hires.upscaler : std::string();
+        const char* id = argValue(argc, argv, "--hires-upscaler", recorded.c_str());
         const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
         const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : AppConfig{}.upscalerId);
         if (!chosen || (*id && chosen->id != id))
@@ -214,7 +294,11 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // none. (--generation-data, the former opt-in, is still accepted.)
     if (!hasFlag(argc, argv, "--no-generation-data")) {
         const std::string folder = std::filesystem::path(model).filename().string();
-        p.source = gallery::GenerationSource{PromptParser::parse(prompt, neg), folder, folder};
+        // The prompt as typed is the image's own when neither prompt is given
+        // again: the compiled strings are not what was typed.
+        const bool samePrompt = record && !promptArg && !negArg;
+        p.source = gallery::GenerationSource{samePrompt ? record->prompt : PromptParser::parse(prompt, neg),
+                                             folder, folder};
     }
 
     // Cancel-restore harness hook: cancel after N cumulative denoise steps.
@@ -222,6 +306,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--cancel-after-steps")) cancelAfter = std::atoi(v);
 
     Logger::info("=== headless-generate ===");
+    if (record)
+        Logger::info(std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
+                     + " (seed " + std::to_string(record->seed) + ")");
     Logger::info(std::string("model=") + model + "  out=" + out
                  + "  seed=" + std::to_string(p.seed)
                  + "  steps=" + std::to_string(p.numSteps)
