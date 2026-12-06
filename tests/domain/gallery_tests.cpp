@@ -96,6 +96,15 @@ void testGallery(const fs::path& tmp) {
     CHECK(!gallery::isDirectChild(tmp / "elsewhere.png", out));
     CHECK(!gallery::isDirectChild(out, out));
     CHECK(!gallery::isDirectChild({}, out) && !gallery::isDirectChild(out / "img_new.png", {}));
+
+    // The output directory never depends on the working directory: a relative
+    // one is taken from the folder given, an absolute one is kept as typed.
+    CHECK(gallery::absoluteOutputDir("assets/generated", out)
+          == (out / "assets" / "generated").generic_string());
+    CHECK(gallery::absoluteOutputDir("./assets/../shots", out) == (out / "shots").generic_string());
+    CHECK(std::filesystem::path(gallery::absoluteOutputDir("assets/generated", out)).is_absolute());
+    CHECK(gallery::absoluteOutputDir(out.string(), tmp) == out.string());
+    CHECK(gallery::absoluteOutputDir("", out).empty());
 }
 
 // ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────

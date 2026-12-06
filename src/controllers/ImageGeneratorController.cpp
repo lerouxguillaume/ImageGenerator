@@ -46,6 +46,12 @@ static const std::filesystem::path& importedRegistryPath() {
     return path;
 }
 
+// The output folder, absolute (gallery::absoluteOutputDir says why). What the
+// user typed stays in config.outputDir, for the settings window and messages.
+static std::string outputDirOf(const AppConfig& config) {
+    return gallery::absoluteOutputDir(config.outputDir, platform::executableDir());
+}
+
 static ModelType modelTypeFromArch(const std::string& arch) {
     return arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
 }
@@ -376,8 +382,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
     std::error_code ec;
-    std::filesystem::create_directories(config.outputDir, ec);
-    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+    std::filesystem::create_directories(outputDirOf(config), ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         rp.generating = false;
         rp.generationFailed.store(true);
         rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
@@ -387,7 +393,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     }
 
     const std::string filename = gallery::outputFileName(static_cast<std::int64_t>(now));
-    const std::filesystem::path rawOutPath = std::filesystem::path(config.outputDir) / filename;
+    const std::filesystem::path rawOutPath = std::filesystem::path(outputDirOf(config)) / filename;
     // The image to show when the run succeeds: the last one of a batch (a batch
     // writes <name>_1.png … <name>_N.png, never <name>.png itself).
     rp.lastImagePath = gallery::batchImagePath(rawOutPath.string(),
@@ -499,8 +505,8 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
     rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     std::error_code ec;
-    std::filesystem::create_directories(config.outputDir, ec);
-    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+    std::filesystem::create_directories(outputDirOf(config), ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         rp.generationFailed.store(true);
         rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
                               + "' \xe2\x80\x94 fix it in Settings.";
@@ -511,7 +517,7 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
     SheetJob job;
     job.sourcePaths = rp.markedPaths;
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
-    job.outputPath = (std::filesystem::path(config.outputDir)
+    job.outputPath = (std::filesystem::path(outputDirOf(config))
                       / sheet::sheetFileName(static_cast<std::int64_t>(now))).string();
 
     rp.lastImagePath   = job.outputPath;
@@ -567,8 +573,8 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     std::error_code ec;
-    std::filesystem::create_directories(config.outputDir, ec);
-    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+    std::filesystem::create_directories(outputDirOf(config), ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         rp.generationFailed.store(true);
         rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
                               + "' \xe2\x80\x94 fix it in Settings.";
@@ -579,7 +585,7 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     recolour::Request job;
     job.sourcePath = source;
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
-    job.outputPath = (std::filesystem::path(config.outputDir)
+    job.outputPath = (std::filesystem::path(outputDirOf(config))
                       / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
     job.maskGrey = rp.maskCanvas.grey();
     job.maskW    = rp.maskCanvas.width();
@@ -636,8 +642,8 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     if (source.empty() || !upscaler) return;    // the button is disabled in both cases
 
     std::error_code ec;
-    std::filesystem::create_directories(config.outputDir, ec);
-    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+    std::filesystem::create_directories(outputDirOf(config), ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         rp.generationFailed.store(true);
         rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
                               + "' \xe2\x80\x94 fix it in Settings.";
@@ -648,7 +654,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     UpscaleJob job;
     job.sourcePath = source;
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
-    job.outputPath = (std::filesystem::path(config.outputDir)
+    job.outputPath = (std::filesystem::path(outputDirOf(config))
                       / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
     job.upscaler   = *upscaler;
     job.scale      = std::clamp(rp.upscaleScale, 1, upscaler->scale);
@@ -723,8 +729,8 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
         Logger::error("Detail aborted: " + message);
     };
     std::error_code ec;
-    std::filesystem::create_directories(config.outputDir, ec);
-    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+    std::filesystem::create_directories(outputDirOf(config), ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         fail("Output directory is not usable: '" + config.outputDir + "' \xe2\x80\x94 fix it in Settings.");
         return;
     }
@@ -733,7 +739,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     sd::DetailRequest& request = job.request;
     request.sourcePath     = source;
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
-    request.outputPath     = (std::filesystem::path(config.outputDir)
+    request.outputPath     = (std::filesystem::path(outputDirOf(config))
                               / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
     request.modelDir       = model->path;
     request.prompt         = record->compiledPrompt;
@@ -999,7 +1005,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     if (record->control.enabled) {
         for (const auto& e : controlNets_) control.installedIds.push_back(e.id);
         std::error_code ec;
-        const auto inOutput = std::filesystem::path(config.outputDir) / record->control.source;
+        const auto inOutput = std::filesystem::path(outputDirOf(config)) / record->control.source;
         if (std::filesystem::is_regular_file(inOutput, ec))
             controlImage = inOutput.string();
         else if (std::filesystem::path(sp.controlImagePath).filename().string() == record->control.source
@@ -1222,7 +1228,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
     auto& rp = view.resultPanel;
 
-    const std::vector<gallery::ImageEntry> entries = gallery::scan(config.outputDir);
+    const std::vector<gallery::ImageEntry> entries = gallery::scan(outputDirOf(config));
 
     // Drop what is queued (instant; never waits for a decode), keep the
     // thumbnails of unchanged files, and queue only the new / changed ones.
@@ -1459,6 +1465,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.settingsPanel.generateRequested = false;
             launchGeneration(view);
         }
+        // Recolour is a button of the rail too (the Edit card): read here, where
+        // its click is handled, not after an event of the result panel.
+        if (view.settingsPanel.recolourRequested) {
+            view.settingsPanel.recolourRequested = false;
+            launchRecolour(view);
+        }
         return;
     }
 
@@ -1507,10 +1519,6 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.resultPanel.sheetRequested = false;
             launchSheet(view);
         }
-        if (view.settingsPanel.recolourRequested) {
-            view.settingsPanel.recolourRequested = false;
-            launchRecolour(view);
-        }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
             const std::filesystem::path selected = view.resultPanel.getSelectedImagePath();
@@ -1519,7 +1527,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             std::error_code ec2;
             const std::filesystem::path canonicalSelected = std::filesystem::weakly_canonical(selected, ec2);
             // The gallery is a flat scan of outputDir; only delete a direct child of it.
-            if (gallery::isDirectChild(selected, config.outputDir)) {
+            if (gallery::isDirectChild(selected, outputDirOf(config))) {
                 const bool removed = std::filesystem::remove(canonicalSelected, ec2);
                 if (ec2)
                     Logger::error("Could not delete '" + canonicalSelected.string() + "': " + ec2.message());

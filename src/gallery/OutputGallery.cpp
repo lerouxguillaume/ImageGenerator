@@ -47,6 +47,13 @@ std::string batchImagePath(const std::string& basePath, int index, int total) {
     return basePath.substr(0, dot) + "_" + idx + basePath.substr(dot);
 }
 
+std::string absoluteOutputDir(const std::string& configured, const std::filesystem::path& base) {
+    if (configured.empty()) return {};
+    const std::filesystem::path dir(configured);
+    if (dir.is_absolute()) return configured;
+    return (base / dir).lexically_normal().generic_string();
+}
+
 bool isDirectChild(const std::filesystem::path& file, const std::filesystem::path& dir) {
     if (file.empty() || dir.empty()) return false;
     std::error_code ec;

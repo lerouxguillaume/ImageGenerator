@@ -23,6 +23,13 @@ struct ImageEntry {
 // recursive. A missing or unreadable directory gives an empty list.
 std::vector<ImageEntry> scan(const std::filesystem::path& dir);
 
+// The output directory as an absolute path: `configured` as it is when it is
+// absolute, else taken from `base` (the executable's folder), never from the
+// working directory. On Windows an open file dialog moves the working directory
+// of the whole process until it closes; an image that ended meanwhile was not
+// written (QA pass 16, L1). An empty `configured` stays empty.
+std::string absoluteOutputDir(const std::string& configured, const std::filesystem::path& base);
+
 // File name of a generation started at `ticks` (system_clock ticks since epoch):
 // "img_<ticks>.png".
 std::string outputFileName(std::int64_t ticks);
