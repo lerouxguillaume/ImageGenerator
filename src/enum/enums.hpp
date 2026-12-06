@@ -70,5 +70,6 @@ enum class GenerationStage : int {
     DecodingImage,
     Upscaling,        // the Upscale action: the step counter counts tiles
     ComposingSheet,   // a contact sheet is made from marked images: no steps
+    Recolouring,      // the painted area of the Edit source is recoloured: no steps
     Done
 };

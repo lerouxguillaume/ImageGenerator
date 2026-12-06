@@ -209,6 +209,8 @@ std::string recordToJson(const GenerationRecord& r) {
         j["detail"] = {{"source", r.detail.source},  {"detector", r.detail.detector},
                        {"strength", tidy(r.detail.strength)},
                        {"faces", r.detail.faces},    {"hands", r.detail.hands}};
+    if (r.recolour.enabled)
+        j["recolour"] = {{"source", r.recolour.source}, {"colour", r.recolour.colour}};
 
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
@@ -287,6 +289,11 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*u, "source", r.upscale.source);
         readField(*u, "width", r.upscale.width);
         readField(*u, "height", r.upscale.height);
+    }
+    if (const auto c = j.find("recolour"); c != j.end() && c->is_object()) {
+        r.recolour.enabled = true;
+        readField(*c, "source", r.recolour.source);
+        readField(*c, "colour", r.recolour.colour);
     }
     if (const auto d = j.find("detail"); d != j.end() && d->is_object()) {
         r.detail.enabled = true;

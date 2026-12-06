@@ -169,6 +169,9 @@ there. No golden uses it.
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
 from any images (docs/10_pipeline/contact_sheet.md).
 
+`--headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE` gives the white
+area of the mask a new colour (docs/10_pipeline/recolour.md).
+
 `--headless-info FILE [--chain]` prints the generation data of an image, and with
 `--chain` the images it was made from (docs/10_pipeline/generation_data.md).
 

@@ -47,6 +47,8 @@ The record (`gallery::GenerationRecord`):
   (inpainting.md; the mask is not saved), then with `fill` when the area did not start
   from the source (`fillColour` beside it for a plain colour), `feather` (pixels)
   when the soft edge was set and `mask` (file name) when the mask came from a file.
+- `recolour`, only on a file made by Recolour (recolour.md): `source` (file name) and
+  `colour` (six hex digits); the rest is the source's data, copied.
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
@@ -125,9 +127,9 @@ image made from the prompt alone. One step per file: its name and how it was mad
 - The sources are recorded by file name only, so they are looked for in the image's own
   folder. A source that was renamed, moved or deleted ends the history with `not in
   this folder`; a file without data with `no generation data`.
-- An upscale and a detail copy the data of their source and add their own entry, so one
-  record can hold an Edit, an upscale and a detail. The last one done is the step: with
-  both an upscale and a detail, the one whose source already carries the other.
+- An upscale, a detail and a recolour copy the data of their source and add their own
+  entry, so one record can hold an Edit and several of them. The last one done is the
+  step: the one whose source already carries the others as they are in the image.
 - Two files that name each other, and a chain of more than 32 steps, stop.
 - The mask of an inpainting run is recorded by its file name (`img2img.mask`) when it
   came from a file (`--mask`); a mask painted in the window has no file and no name.

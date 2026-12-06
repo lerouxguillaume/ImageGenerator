@@ -771,6 +771,19 @@ void testRecordHistory() {
     CHECK(whats("f.png") == std::vector<std::string>({
         "f.png: upscaled \xc3\x97" "4", "e.png: 1 face redrawn, strength 0.4", "a.png: from the prompt, seed 41"}));
 
+    // A recolour of the detailed upscale: the last thing done.
+    GenerationRecord rec = det;
+    rec.recolour = {true, "d.png", "2040c0"};
+    files["h.png"] = rec;
+    CHECK(whats("h.png").size() == 5 && whats("h.png")[0] == "h.png: an area recoloured in #2040c0"
+          && whats("h.png")[1] == "d.png: 2 faces redrawn, strength 0.5");
+    // And an upscale of that recolour.
+    GenerationRecord up3 = rec;
+    up3.upscale.source = "h.png";
+    files["i.png"] = up3;
+    CHECK(whats("i.png").size() == 6 && whats("i.png")[0] == "i.png: upscaled \xc3\x97" "2"
+          && whats("i.png")[1] == "h.png: an area recoloured in #2040c0");
+
     // A plain Edit; a source that is gone; a source without data; two files
     // that name each other.
     GenerationRecord edit;

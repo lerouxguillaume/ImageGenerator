@@ -17,6 +17,7 @@
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
 #include "../sheet/ContactSheet.hpp"
+#include "../recolour/RecolourFile.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -134,6 +135,33 @@ int runSheet(int argc, char** argv) {
         return 1;
     }
     std::cout << "headless-sheet OK: " << out << "  (" << in.size() << " images)\n";
+    return 0;
+}
+
+// --headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE
+// [--mask-feather N]: the white area of the mask takes that colour and keeps
+// its lighting (docs/10_pipeline/recolour.md). No model.
+int runRecolour(int argc, char** argv) {
+    recolour::Request request;
+    request.sourcePath = inputArg(argc, argv, "");
+    request.outputPath = outputArg(argc, argv, "");
+    request.maskPath   = argValue(argc, argv, "--mask", "");
+    const char* colour = argValue(argc, argv, "--colour", "");
+    if (request.sourcePath.empty() || request.outputPath.empty() || request.maskPath.empty() || !*colour)
+        throw std::invalid_argument("--headless-recolour needs --in (or --input), --mask, --colour RRGGBB "
+                                    "and --out (or --output)");
+    const auto parsed = inpaint::colourFromHex(colour);
+    if (!parsed) throw std::invalid_argument(std::string("--colour: six hex digits (RRGGBB), not ") + colour);
+    request.colour = *parsed;
+    if (auto v = argValue(argc, argv, "--mask-feather")) request.feather = maskFeatherOf(v);
+    try {
+        recolour::recolourFile(request);
+    } catch (const std::exception& e) {
+        Logger::error(std::string("headless-recolour failed: ") + e.what());
+        std::cerr << "headless-recolour failed: " << e.what() << "\n";
+        return 1;
+    }
+    std::cout << "headless-recolour OK: " << request.outputPath << "\n";
     return 0;
 }
 
@@ -428,6 +456,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runSheet(argc, argv);
     if (hasFlag(argc, argv, "--headless-info"))
         return runInfo(argc, argv);
+    if (hasFlag(argc, argv, "--headless-recolour"))
+        return runRecolour(argc, argv);
     if (hasFlag(argc, argv, "--headless-detect"))
         return runDetect(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.

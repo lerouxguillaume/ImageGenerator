@@ -124,6 +124,15 @@ struct GenerationRecord {
         int         faces    = 0;      // how many were redrawn
         int         hands    = 0;
     } detail;
+
+    // Set on a file made by Recolour: a painted area of another image given a
+    // new colour. Everything above is the data of that source image, copied as
+    // it was (docs/10_pipeline/recolour.md).
+    struct Recolour {
+        bool        enabled = false;
+        std::string source;         // file name of the source image
+        std::string colour;         // six hex digits
+    } recolour;
 };
 
 // JSON text of a record. Never throws: bytes that are not UTF-8 (a file name in

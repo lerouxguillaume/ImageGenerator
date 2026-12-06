@@ -5,9 +5,12 @@
 #include "sd/RecordParams.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
+#include "recolour/Recolour.hpp"
 #include "ui/TextEditBuffer.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -340,4 +343,80 @@ void testMaskCanvas() {
     CHECK(c.revision() == rev);
     c.reset(0, 0);
     CHECK(!c.hasCanvas());
+}
+
+// Recolour: an area takes a colour and keeps its lighting
+// (docs/10_pipeline/recolour.md).
+void testRecolour() {
+    using recolour::Lab;
+    // Lab and back: the known corners, and every colour of a coarse grid within one step.
+    const Lab white = recolour::labOf(255, 255, 255), black = recolour::labOf(0, 0, 0);
+    CHECK(std::abs(white.l - 100.0f) < 0.1f && std::abs(white.a) < 0.1f && std::abs(white.b) < 0.1f);
+    CHECK(std::abs(black.l) < 0.1f);
+    const Lab red = recolour::labOf(255, 0, 0);
+    CHECK(std::abs(red.l - 53.2f) < 0.5f && std::abs(red.a - 80.1f) < 0.5f && std::abs(red.b - 67.2f) < 0.5f);
+    bool roundTrip = true;
+    for (int r = 0; r <= 255; r += 51)
+        for (int g = 0; g <= 255; g += 51)
+            for (int b = 0; b <= 255; b += 51) {
+                const std::uint32_t back = recolour::rgbOf(recolour::labOf(static_cast<std::uint8_t>(r),
+                                                                           static_cast<std::uint8_t>(g),
+                                                                           static_cast<std::uint8_t>(b)));
+                roundTrip = roundTrip && std::abs(static_cast<int>((back >> 16) & 0xFF) - r) <= 1
+                         && std::abs(static_cast<int>((back >> 8) & 0xFF) - g) <= 1
+                         && std::abs(static_cast<int>(back & 0xFF) - b) <= 1;
+            }
+    CHECK(roundTrip);
+    // Out of range: brought back into 0..255, never wrapped.
+    CHECK(recolour::rgbOf({150.0f, 0.0f, 0.0f}) == 0xFFFFFFu && recolour::rgbOf({-20.0f, 0.0f, 0.0f}) == 0u);
+
+    // A 4x1 image (blue, green, red order): two reds, a dark and a light one,
+    // then two pixels outside the area.
+    std::vector<std::uint8_t> img = {20, 20, 120,   60, 60, 220,   10, 200, 10,   90, 90, 90};
+    const std::vector<std::uint8_t> before = img;
+    recolour::apply(img.data(), {1.0f, 1.0f, 0.0f, 0.0f}, 4, 1, 3, 0x2040C0);   // to a blue
+    // Outside: untouched.
+    CHECK(std::equal(img.begin() + 6, img.end(), before.begin() + 6));
+    // Inside: both are blue now (blue above red), and the light one is still the lighter.
+    CHECK(img[0] > img[2] && img[3] > img[5]);
+    const Lab dark = recolour::labOf(img[2], img[1], img[0]), light = recolour::labOf(img[5], img[4], img[3]);
+    const Lab darkBefore  = recolour::labOf(before[2], before[1], before[0]);
+    const Lab lightBefore = recolour::labOf(before[5], before[4], before[3]);
+    CHECK(light.l > dark.l + 10.0f);
+    CHECK(std::abs((light.l - dark.l) - (lightBefore.l - darkBefore.l)) < 4.0f);
+    // The mean lightness of the area is the target's, and both are on the blue
+    // side (the dark one less vivid: a dark blue that vivid cannot be shown).
+    const Lab target = recolour::labOf(0x20, 0x40, 0xC0);
+    CHECK(std::abs((dark.l + light.l) / 2.0f - target.l) < 3.0f);
+    CHECK(dark.b < -30.0f && light.b < -30.0f);
+
+    // A flat area becomes the colour itself; half a mask gives half the way.
+    std::vector<std::uint8_t> flat(3 * 3, 100);
+    recolour::apply(flat.data(), {1.0f, 1.0f, 0.5f}, 3, 1, 3, 0xFF8000);
+    CHECK(flat[0] == 0x00 && std::abs(flat[1] - 0x80) <= 1 && flat[2] == 0xFF);
+    CHECK(flat[6] == 50 && std::abs(flat[7] - 114) <= 1 && std::abs(flat[8] - 178) <= 1);
+    // Nothing painted, or an image that is not in colour: nothing changes.
+    std::vector<std::uint8_t> same(3 * 2, 77);
+    recolour::apply(same.data(), {0.0f, 0.0f}, 2, 1, 3, 0xFF0000);
+    CHECK(std::all_of(same.begin(), same.end(), [](std::uint8_t v) { return v == 77; }));
+    std::vector<std::uint8_t> grey(2, 77);
+    recolour::apply(grey.data(), {1.0f, 1.0f}, 2, 1, 1, 0xFF0000);
+    CHECK(grey[0] == 77 && grey[1] == 77);
+    // A fourth channel is left as it is.
+    std::vector<std::uint8_t> rgba = {100, 100, 100, 9};
+    recolour::apply(rgba.data(), {1.0f}, 1, 1, 4, 0x00FF00);
+    CHECK(rgba[1] == 255 && rgba[3] == 9);
+
+    // In the generation data and the Info column.
+    gallery::GenerationRecord r;
+    r.recolour = {true, "a.png", "2040c0"};
+    const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+    CHECK(back && back->recolour.enabled && back->recolour.source == "a.png" && back->recolour.colour == "2040c0");
+    CHECK(gallery::recordToJson(gallery::GenerationRecord{}).find("recolour") == std::string::npos);
+    bool said = false, from = false;
+    for (const auto& row : gallery::summarize(r, true)) {
+        said = said || (row.label == "COLOUR" && row.value == "an area recoloured in #2040c0");
+        from = from || (row.label == "FROM" && row.value == "a.png");
+    }
+    CHECK(said && from);
 }

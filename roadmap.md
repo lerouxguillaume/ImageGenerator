@@ -693,6 +693,10 @@ yet; nothing is designed, nothing is decided.
   gave a pick, and what it was built on. Built on 2026-12-06 from what each PNG already
   records: a `HISTORY` in the Info column and `--headless-info --chain`
   (docs/10_pipeline/generation_data.md); the check is in `qa.md`.
+- **A colour change that keeps the lighting** (no. 18 of the update of 2026-12-06): three
+  inpainting tries for a dark blue coat under lava light came out brown or red. Built on
+  2026-12-06 as a pixel operation on a painted area (docs/10_pipeline/recolour.md), not
+  yet tried on such a scene (`qa.md`). It is only as good as its mask (no. 10).
 - **Lettering** (no. 15): speech bubbles, sound effects, panel borders. Done with
   Pillow for the strip, three rounds to place (a bubble cut off, a sound effect cut
   off, a bubble over an eye). Goes further than the single line of the Caption section.

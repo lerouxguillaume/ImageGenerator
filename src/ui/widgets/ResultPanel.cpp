@@ -34,6 +34,7 @@ static std::string stageLabelText(GenerationStage stage, int step, int numSteps)
         return "Hi-res refine — step " + std::to_string(step) + " / " + std::to_string(numSteps);
     case GenerationStage::DecodingImage:   return "Decoding image...";
     case GenerationStage::ComposingSheet:  return "Reading the images...";
+    case GenerationStage::Recolouring:     return "Changing the colour...";
     case GenerationStage::Upscaling:
         return numSteps > 0 ? "Tile " + std::to_string(step) + " / " + std::to_string(numSteps)
                             : "Loading upscaler...";
@@ -154,6 +155,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const int imgTotal = generationTotalImages.load();
         const std::string imgLabel = upscaling ? "Upscaling image..."
             : composingSheet ? "Making the contact sheet..."
+            : generationStage.load() == GenerationStage::Recolouring ? "Recolouring the painted area..."
             : detailing
             ? (imgNum > 0 && imgTotal > 0
                    ? "Redrawing face " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."

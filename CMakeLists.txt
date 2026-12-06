@@ -112,6 +112,7 @@ set(DOMAIN_SOURCES
     src/detail/DetailPlan.cpp
     src/inpaint/InpaintMask.cpp
     src/sheet/SheetLayout.cpp
+    src/recolour/Recolour.cpp
     src/inpaint/MaskCanvas.cpp
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp

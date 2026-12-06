@@ -198,7 +198,13 @@ public:
     // shows generationParams.maskFillColour and is read back when it loses the
     // focus; anything but six digits keeps the colour as it was.
     SingleLineTextField fillColourField{6, text_input::hexDigits};
-    int  colourFieldActive = 0;   // 0 = none, 1 = the fill's colour
+    int  colourFieldActive = 0;   // 0 = none, 1 = the fill's colour, 2 = the recolour's
+    // Recolour (docs/10_pipeline/recolour.md): the painted area of the source
+    // given this colour, in a new image, without a generation. The field works
+    // as the fill's does.
+    std::uint32_t       recolourColour = 0x808080;
+    SingleLineTextField recolourField{6, text_input::hexDigits};
+    bool                recolourRequested = false;   // Recolour was clicked
     bool colourInputActive() const { return colourFieldActive != 0; }
     void commitColourFields();
     void cancelColourFields() { colourFieldActive = 0; }
@@ -337,6 +343,8 @@ private:
     sf::FloatRect btnMaskFillColour_;
     sf::FloatRect btnMaskFillNoise_;
     sf::FloatRect fillColourRect_;          // the hex field of the fill's colour
+    sf::FloatRect recolourRect_;            // the hex field of the recolour
+    sf::FloatRect btnRecolour_;
     sf::FloatRect maskBrushSliderTrack_;
     sf::FloatRect maskFeatherSliderTrack_;  // the soft edge around the painted area
     sf::FloatRect btnStrengthSubtle_;

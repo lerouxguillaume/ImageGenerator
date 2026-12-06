@@ -553,6 +553,78 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
         });
 }
 
+// The painted area of the Edit source in a new colour, into a new file
+// (docs/10_pipeline/recolour.md). No model: it runs as a job so that the window
+// does not wait for the image to be read and written.
+void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    auto& sp = view.settingsPanel;
+    if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
+    const std::string source = sp.generationParams.initImagePath;
+    if (source.empty() || rp.maskCanvas.empty()) return;   // the row is not shown
+    sp.commitColourFields();
+    rp.detailing = false;
+    rp.generationErrorTitle = ResultPanel::kFailedTitle;
+
+    std::error_code ec;
+    std::filesystem::create_directories(config.outputDir, ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+        rp.generationFailed.store(true);
+        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
+                              + "' \xe2\x80\x94 fix it in Settings.";
+        Logger::error("Recolour aborted: output directory not usable: " + config.outputDir);
+        return;
+    }
+
+    recolour::Request job;
+    job.sourcePath = source;
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    job.outputPath = (std::filesystem::path(config.outputDir)
+                      / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
+    job.maskGrey = rp.maskCanvas.grey();
+    job.maskW    = rp.maskCanvas.width();
+    job.maskH    = rp.maskCanvas.height();
+    job.colour   = sp.recolourColour;
+    job.feather  = sp.generationParams.maskFeather;
+
+    rp.lastImagePath   = job.outputPath;
+    reselectOnFailure_ = rp.displayedImagePath;
+
+    rp.generating = true;
+    rp.generationDone.store(false);
+    rp.cancelToken.store(false);
+    rp.generationStep.store(0);
+    rp.generationStepTotal.store(0);
+    rp.generationImageNum.store(1);
+    rp.generationTotalImages.store(1);
+    rp.generationStage.store(GenerationStage::Recolouring);
+    rp.resultLoaded = false;
+    rp.resultPending = false;   // a picture still being decoded is no longer wanted
+    rp.displayedImagePath.clear();
+    rp.generationFailed.store(false);
+    rp.generationErrorMsg.clear();
+
+    Logger::info("Recolour requested: " + source + " in #" + inpaint::hexOfColour(job.colour));
+
+    GenerationProgress progress;
+    progress.stage = &rp.generationStage;
+
+    GenerationCallbacks callbacks;
+    callbacks.onError = [failed = &rp.generationFailed,
+                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
+        *errorMsg = err;
+        failed->store(true);
+    };
+
+    GenerationService* generationService = &generationService_;
+    startGenerationTask(
+        view,
+        [job = std::move(job), generationService, progress,
+         callbacks = std::move(callbacks)](std::stop_token) mutable {
+            generationService->runRecolour(job, progress, callbacks);
+        });
+}
+
 void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
@@ -1434,6 +1506,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.resultPanel.sheetRequested) {
             view.resultPanel.sheetRequested = false;
             launchSheet(view);
+        }
+        if (view.settingsPanel.recolourRequested) {
+            view.settingsPanel.recolourRequested = false;
+            launchRecolour(view);
         }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;

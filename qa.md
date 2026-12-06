@@ -188,6 +188,24 @@ docs/10_pipeline/generation_data.md
    --chain`. Expected: the step says `mask m.png`.
 4. A long history (6 steps or more) in the Info column. Expected: the wheel scrolls it.
 
+### Recolour
+
+Seen on Linux: headless on one image, and in the window a painted band recoloured, the
+new image selected, its Info and history. docs/10_pipeline/recolour.md
+
+1. An image with an outfit in a strongly lit scene (firelight, a sunset). Edit, Paint
+   mask over the outfit only, a dark blue, **Recolour**. Expected: the outfit is blue,
+   its folds and the warm light on it are still there; the rest is untouched; no line
+   at the edge of the area. To judge: whether this replaces the three inpainting tries
+   of the wishlist (no. 18).
+2. The same with the mask spilling onto the background. Expected: the background under
+   the mask is recoloured too (the rule takes the whole area).
+3. Recolour twice with two colours, without touching the mask. Expected: two new
+   images, both made from the source.
+4. Recolour, then Upscale the result, Info. Expected: `COLOUR`, `UPSCALE`, and a history
+   of three steps.
+5. Windows: the Recolour row, a typed colour, the run.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Seen on Linux in the window: the `×` on the image, the LoRA list by family, the caption

@@ -17,34 +17,50 @@ std::string number(float v) {
     return s;
 }
 
-enum class Made { FromPrompt, Edit, Upscale, Detail };
+enum class Made { FromPrompt, Edit, Upscale, Detail, Recolour };
 
 // The last thing done to make the image of `record`, and the file it was done
-// to. An upscale and a detail copy the data of their source and add their own
-// entry, so a record can hold an Edit, an upscale and a detail at once. With
-// both an upscale and a detail, the last of the two is the one whose source
-// already carries the other; when neither file can tell, the detail.
+// to. An upscale, a detail and a recolour copy the data of their source and
+// add their own entry, so one record can hold an Edit and several of them.
+// The last one done is the one whose source already carries the others as
+// they are here (the same source names: an image upscaled twice keeps one
+// upscale entry, the second); when no file can tell: the recolour, then the
+// detail, then the upscale.
 struct Parent { Made made = Made::FromPrompt; std::string file; };
 Parent parentOf(const GenerationRecord& record, const HistoryReader& read) {
-    const bool upscaled = record.upscale.enabled && !record.upscale.source.empty();
-    const bool detailed = record.detail.enabled && !record.detail.source.empty();
-    if (upscaled && detailed) {
-        const HistoryFile detailSource = read(record.detail.source);
-        if (detailSource.record && detailSource.record->upscale.enabled)
-            return {Made::Detail, record.detail.source};
-        const HistoryFile upscaleSource = read(record.upscale.source);
-        if (upscaleSource.record && upscaleSource.record->detail.enabled)
-            return {Made::Upscale, record.upscale.source};
-        return {Made::Detail, record.detail.source};
+    std::vector<Parent> after;   // what was done after the generation
+    if (record.recolour.enabled && !record.recolour.source.empty())
+        after.push_back({Made::Recolour, record.recolour.source});
+    if (record.detail.enabled && !record.detail.source.empty())
+        after.push_back({Made::Detail, record.detail.source});
+    if (record.upscale.enabled && !record.upscale.source.empty())
+        after.push_back({Made::Upscale, record.upscale.source});
+    if (after.empty()) {
+        if (record.img2img.enabled && !record.img2img.source.empty()) return {Made::Edit, record.img2img.source};
+        return {};
     }
-    if (detailed) return {Made::Detail, record.detail.source};
-    if (upscaled) return {Made::Upscale, record.upscale.source};
-    if (record.img2img.enabled && !record.img2img.source.empty()) return {Made::Edit, record.img2img.source};
-    return {};
+    if (after.size() == 1) return after.front();
+    // The source named by the entry of that kind; empty when there is none.
+    const auto sourceOf = [](const GenerationRecord& r, Made made) {
+        return made == Made::Recolour ? (r.recolour.enabled ? r.recolour.source : std::string())
+             : made == Made::Detail   ? (r.detail.enabled ? r.detail.source : std::string())
+                                      : (r.upscale.enabled ? r.upscale.source : std::string());
+    };
+    for (const Parent& candidate : after) {
+        const HistoryFile source = read(candidate.file);
+        if (!source.record) continue;
+        const bool last = std::all_of(after.begin(), after.end(), [&](const Parent& other) {
+            return other.made == candidate.made || sourceOf(*source.record, other.made) == other.file;
+        });
+        if (last) return candidate;
+    }
+    return after.front();
 }
 
 std::string describe(const GenerationRecord& r, Made made) {
     switch (made) {
+        case Made::Recolour:
+            return "an area recoloured in #" + r.recolour.colour;
         case Made::Upscale:
             return "upscaled \xc3\x97" + std::to_string(r.upscale.scale);
         case Made::Detail: {

@@ -129,3 +129,20 @@ void GenerationService::runSheet(const SheetJob& job,
         if (callbacks.onError) callbacks.onError("Unknown error while making the contact sheet. See log for details.");
     }
 }
+
+void GenerationService::runRecolour(const recolour::Request& job,
+                                    GenerationProgress progress,
+                                    const GenerationCallbacks& callbacks) const {
+    try {
+        if (progress.stage) progress.stage->store(GenerationStage::Recolouring);
+        recolour::recolourFile(job);
+        if (progress.stage) progress.stage->store(GenerationStage::Done);
+        if (callbacks.onResult) callbacks.onResult(GenerationResult{{job.outputPath}});
+    } catch (const std::exception& e) {
+        Logger::error("Recolour failed: " + std::string(e.what()));
+        if (callbacks.onError) callbacks.onError(e.what());
+    } catch (...) {
+        Logger::error("Recolour failed: unknown error");
+        if (callbacks.onError) callbacks.onError("Unknown error during the recolour. See log for details.");
+    }
+}

@@ -64,6 +64,7 @@ void testInpaintMask();
 void testMaskFill();
 void testSheetLayout();
 void testRecordHistory();
+void testRecolour();
 void testImageSize();
 void testLatentPreview();
 void testSamplers();

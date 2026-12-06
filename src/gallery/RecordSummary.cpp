@@ -189,6 +189,10 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         rows.push_back({"DETAIL", what + " redrawn, strength " + number(r.detail.strength)});
         if (!r.detail.source.empty()) rows.push_back({"FROM", r.detail.source});
     }
+    if (r.recolour.enabled) {
+        rows.push_back({"COLOUR", "an area recoloured in #" + r.recolour.colour});
+        if (!r.recolour.source.empty()) rows.push_back({"FROM", r.recolour.source});
+    }
 
     return rows;
 }

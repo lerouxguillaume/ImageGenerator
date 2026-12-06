@@ -67,6 +67,7 @@ private:
     // "Upscale" on the shown image: a new, larger file (docs/10_pipeline/upscaler.md).
     void launchUpscale(ImageGeneratorView& view);
     void launchSheet(ImageGeneratorView& view);
+    void launchRecolour(ImageGeneratorView& view);
     // "Detail" on the shown image: its faces redrawn, a new file (docs/10_pipeline/detailer.md).
     void launchDetail(ImageGeneratorView& view);
     void launchEnhancement(ImageGeneratorView& view);

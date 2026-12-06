@@ -187,9 +187,14 @@ void SettingsPanel::commitSizeFields() {
 
 void SettingsPanel::commitColourFields() {
     if (colourFieldActive == 0) return;
+    const int field = colourFieldActive;
     colourFieldActive = 0;
-    if (const auto colour = inpaint::colourFromHex(fillColourField.text()))
-        generationParams.maskFillColour = *colour;
+    if (field == 1) {
+        if (const auto colour = inpaint::colourFromHex(fillColourField.text()))
+            generationParams.maskFillColour = *colour;
+    } else {
+        if (const auto colour = inpaint::colourFromHex(recolourField.text())) recolourColour = *colour;
+    }
 }
 
 namespace {
@@ -464,6 +469,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool  fillColourRow = maskFillRow && generationParams.maskFill == MaskFill::Colour;
         const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f)
                               + (maskFillRow ? 16.f + 32.f + 32.f + 34.f : 0.f) + (fillColourRow ? 34.f : 0.f)
+                              + (maskPainted ? 16.f + 34.f : 0.f)
                               + (maskHiresNote ? 18.f : 0.f);
         const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
         const float top   = y;
@@ -580,6 +586,32 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 if (colourFieldActive == 1) cancelColourFields();
                 maskFeatherSliderTrack_ = {};
             }
+            if (maskPainted) {
+                // Recolour: the painted area in a new colour, without a generation.
+                drawText(win, font, fitText(font, "Recolour the painted area (no generation)", cinW, 10),
+                         colors.muted, cinX, my, 10);
+                my += 16.f;
+                if (colourFieldActive != 2 && recolourField.text() != inpaint::hexOfColour(recolourColour))
+                    recolourField.setText(inpaint::hexOfColour(recolourColour));
+                sf::RectangleShape swatch({24.f, 24.f});
+                swatch.setPosition(cinX, my + 1.f);
+                swatch.setFillColor(sf::Color(static_cast<sf::Uint8>((recolourColour >> 16) & 0xFF),
+                                              static_cast<sf::Uint8>((recolourColour >> 8) & 0xFF),
+                                              static_cast<sf::Uint8>(recolourColour & 0xFF)));
+                swatch.setOutlineThickness(1.f);
+                swatch.setOutlineColor(colors.border);
+                win.draw(swatch);
+                drawText(win, font, "#", colors.muted, cinX + 34.f, my + 5.f, 12);
+                recolourRect_ = {cinX + 46.f, my, 76.f, 26.f};
+                recolourField.render(win, font, recolourRect_, colourFieldActive == 2, numericFieldStyle());
+                btnRecolour_ = {cinX + 134.f, my + 1.f, cinW - 134.f, 24.f};
+                drawButton(win, btnRecolour_, "Recolour", colors.surfaceInset,
+                           generateBusy ? colors.muted : colors.text, false, 11, font);
+                my += 34.f;
+            } else {
+                if (colourFieldActive == 2) cancelColourFields();
+                recolourRect_ = {}; btnRecolour_ = {};
+            }
             if (maskHiresNote)
                 drawText(win, font, fitText(font, "Hires fix is not applied with a mask", cinW, 10),
                          colors.muted, cinX, my, 10);
@@ -589,7 +621,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
             btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
             btnMaskFillColour_ = {}; btnMaskFillNoise_ = {}; fillColourRect_ = {};
-            if (colourFieldActive == 1) cancelColourFields();
+            recolourRect_ = {}; btnRecolour_ = {};
+            if (colourFieldActive != 0) cancelColourFields();
             maskFeatherSliderTrack_ = {};
             drawText(win, font, "img2img not supported by this model", colors.muted, cinX, inner + 4.f, 11);
         }
@@ -600,7 +633,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
         btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
         btnMaskFillColour_ = {}; btnMaskFillNoise_ = {}; fillColourRect_ = {};
-        if (colourFieldActive == 1) cancelColourFields();
+        recolourRect_ = {}; btnRecolour_ = {};
+        if (colourFieldActive != 0) cancelColourFields();
         maskFeatherSliderTrack_ = {};
     }
 
@@ -1334,6 +1368,19 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         clearPromptFocus();
         return true;
     }
+    if (recolourRect_.contains(pos)) {
+        colourFieldActive = 2;
+        recolourField.handleClick(pos);
+        seedInputActive = false;
+        clearPromptFocus();
+        return true;
+    }
+    if (btnRecolour_.contains(pos)) {
+        // A colour still being typed was taken when the click left its field.
+        if (!generateBusy) recolourRequested = true;
+        clearPromptFocus();
+        return true;
+    }
     if (btnStrengthSubtle_.contains(pos)) {
         generationParams.strength = 0.25f;
         return true;
@@ -1541,7 +1588,8 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         // the other size field keeps what was typed in this one.
         if (sizeFieldActive != 0 && (onOverlay || !(sizeWRect_.contains(pos) || sizeHRect_.contains(pos))))
             commitSizeFields();
-        if (colourFieldActive != 0 && (onOverlay || !fillColourRect_.contains(pos)))
+        if (colourFieldActive != 0
+            && (onOverlay || !(colourFieldActive == 1 ? fillColourRect_ : recolourRect_).contains(pos)))
             commitColourFields();
         if (!rect_.contains(pos) && !onOverlay) {
             // A click elsewhere in the window (image viewer, gallery) dismisses the
@@ -1587,7 +1635,7 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         if (key && e.key.code == sf::Keyboard::Tab) { commitColourFields(); return true; }
         // Ctrl+Enter starts a run: it is the controller's, which reads the field first.
         if (key && e.key.code == sf::Keyboard::Enter) return false;
-        const bool used = fillColourField.handleEvent(e);
+        const bool used = (colourFieldActive == 1 ? fillColourField : recolourField).handleEvent(e);
         return used || key || e.type == sf::Event::TextEntered;
     }
 

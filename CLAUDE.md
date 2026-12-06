@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the contact sheet's layout, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -100,6 +100,7 @@ Key facts:
 → docs/10_pipeline/detection.md (detectors: the folder and `detector.json`, the headless `src/detect/` rules, running a pose or a depth detector on the CPU, the skeleton drawing, `--headless-detect`, the harness's `detect` mode)
 → docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)
 → docs/10_pipeline/contact_sheet.md (contact sheet: several images side by side in one; the headless `src/sheet/` layout rules, the batch switch, marking images in the gallery, `--headless-sheet`)
+→ docs/10_pipeline/recolour.md (recolour: a painted area given a new colour with its lighting kept; the headless `src/recolour/` rule, the Recolour row of the Edit card, `--headless-recolour`)
 → docs/10_pipeline/detailer.md (detailer: the faces of a finished image redrawn at the model's size and laid back; the headless `src/detail/` rules, a pipeline run on an image in memory, `--headless-detail`)
 
 ## Model system — `SdLoader.cpp`, `ModelManager`

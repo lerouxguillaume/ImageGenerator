@@ -6,6 +6,7 @@
 #include "../upscale/UpscalePlan.hpp"
 #include "../sd/Detailer.hpp"
 #include "../preview/LatentPreview.hpp"
+#include "../recolour/RecolourFile.hpp"
 
 #include <atomic>
 #include <functional>
@@ -80,6 +81,11 @@ public:
     void runSheet(const SheetJob& job,
                   GenerationProgress progress,
                   const GenerationCallbacks& callbacks) const;
+
+    // Same contract. No model, no steps (docs/10_pipeline/recolour.md).
+    void runRecolour(const recolour::Request& job,
+                     GenerationProgress progress,
+                     const GenerationCallbacks& callbacks) const;
 
     // Same contract. A detail that redraws nothing writes no file and ends
     // through onNothing.
