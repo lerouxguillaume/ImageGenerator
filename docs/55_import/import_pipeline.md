@@ -210,7 +210,10 @@ to rename a directory that holds an open file.
 
 A staging directory left by a cancelled or failed re-import is kept until the app is
 closed, so the same file imported again in that session resumes. At the next start
-`import_plan::removeStagingDirs()` deletes every `<id>.staging/` (one log line each);
+`import_plan::removeStagingDirs()` deletes every `<id>.staging/` that holds
+`import_source.json` (one log line each). That file is written before the export starts,
+so a `.staging` folder without it was not made by an import and is left alone: the
+ControlNet folder is a setting and may be shared with another tool.
 `<id>.old` is never deleted there. A second instance started while another one is
 re-importing would delete the directory being written.
 

@@ -165,7 +165,10 @@ std::vector<std::string> removeStagingDirs(const fs::path& managedDir) {
     std::error_code ec;
     for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code dirEc;
-        if (it->is_directory(dirEc) && it->path().extension() == kStagingSuffix)
+        // The fingerprint is written before the export starts: a folder without
+        // it was not made by an import, whatever its name.
+        if (it->is_directory(dirEc) && it->path().extension() == kStagingSuffix
+            && fs::exists(it->path() / kFingerprintFile, dirEc))
             found.push_back(it->path());
     }
     std::vector<std::string> removed;

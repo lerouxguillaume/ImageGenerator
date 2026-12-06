@@ -127,9 +127,12 @@ void swapStaged(const std::filesystem::path& outDir, const std::filesystem::path
 
 // App start: delete every `<id>.staging` directory of `managedDir`, left by a
 // re-import that was cancelled or failed. A resume from one is therefore only
-// possible within the session that made it. `<id>.old` is left alone: after an
-// interrupted swap it can hold the only copy of a model. Returns the names of
-// the directories removed; one that cannot be removed is skipped. Never throws.
+// possible within the session that made it. Only a directory that holds the
+// fingerprint file (written before an export starts) is deleted: the ControlNet
+// folder is a setting, and a `something.staging` put there by another tool is
+// not ours. `<id>.old` is left alone: after an interrupted swap it can hold the
+// only copy of a model. Returns the names of the directories removed; one that
+// cannot be removed is skipped. Never throws.
 std::vector<std::string> removeStagingDirs(const std::filesystem::path& managedDir);
 
 // First line a run writes to `export.log`. The file is appended across runs (a

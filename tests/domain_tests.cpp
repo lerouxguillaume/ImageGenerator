@@ -2596,19 +2596,27 @@ static void testImportPlan(const fs::path& tmp) {
         CHECK(threw);
 
         // App start: staging directories go, models and `.old` directories stay.
+        // A `.staging` directory without the fingerprint was not made by an
+        // import (the ControlNet folder is a setting): it stays too.
         fs::create_directories(staging);
+        writeFingerprint(staging, fa);
         writeFile(staging / "unet.onnx", "HALF");
         fs::create_directories(managed / "other.staging" / "sub");
+        writeFile(managed / "other.staging" / kFingerprintFile, "{ cut");   // present is enough
+        fs::create_directories(managed / "foreign.staging" / "sub");
+        writeFile(managed / "foreign.staging" / "sub" / "data", "x");
         fs::create_directories(managed / "my_model.old");
         writeFile(managed / "file.staging", "not a directory");
         const std::vector<std::string> removed = removeStagingDirs(managed);
         CHECK(removed == std::vector<std::string>({"my_model.staging", "other.staging"}));
         CHECK(!fs::exists(staging) && !fs::exists(managed / "other.staging"));
         CHECK(fs::exists(dirA / "unet.onnx") && fs::exists(managed / "my_model.old")
-              && fs::exists(managed / "file.staging"));
+              && fs::exists(managed / "file.staging")
+              && fs::exists(managed / "foreign.staging" / "sub" / "data"));
         fs::remove_all(managed / "my_model.old");
         fs::remove(managed / "file.staging");
         CHECK(removeStagingDirs(managed).empty());
+        fs::remove_all(managed / "foreign.staging");
         CHECK(removeStagingDirs(managed / "no_such_dir").empty());
     }
 
