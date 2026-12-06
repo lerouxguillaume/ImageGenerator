@@ -4,8 +4,27 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
 
 ## Path variables
 
-- `ONNXRUNTIME_ROOT` — ONNX Runtime root (defaults are OS/backend-specific; override for a custom install).
-- `ORT_GENAI_ROOT` — ONNX Runtime GenAI root; only consulted when `USE_GENAI=ON`.
+- `ONNXRUNTIME_ROOT` — ONNX Runtime root. On Linux the default is
+  `$HOME/libs/onnxruntime/onnxruntime-linux-x64-1.24.4` (`...-x64-gpu-1.24.4` with
+  `USE_CUDA=ON`); give `-DONNXRUNTIME_ROOT=` for another place. A folder without
+  `include/` stops the configure with a message that says so.
+- `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
+  consulted when `USE_GENAI=ON`, and checked the same way.
+
+## Presets
+
+`CMakePresets.json` holds the Linux configurations, so that the folder and the flags
+are not typed each time:
+
+```bash
+cmake --preset cpu   && cmake --build --preset cpu  && ctest --preset cpu    # build/
+cmake --preset cuda  && cmake --build --preset cuda                          # build-cuda/
+cmake --preset asan  && cmake --build --preset asan && ctest --preset asan   # build-asan/, domain_tests only
+```
+
+They are the same builds as the command lines of `CLAUDE.md`; a folder configured by
+hand keeps working. The Windows cross-build has no preset: `scripts/build-windows.sh`
+fetches its libraries and gives their paths.
 
 ---
 

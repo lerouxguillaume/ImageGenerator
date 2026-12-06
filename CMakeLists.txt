@@ -22,10 +22,16 @@ if(NOT DEFINED ONNXRUNTIME_ROOT)
     elseif(APPLE)
         set(ONNXRUNTIME_ROOT "/opt/onnxruntime" CACHE PATH "ONNX Runtime root directory")
     elseif(USE_CUDA)
-        set(ONNXRUNTIME_ROOT "/home/guillaume/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4" CACHE PATH "ONNX Runtime root directory")
+        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4" CACHE PATH "ONNX Runtime root directory")
     else()
-        set(ONNXRUNTIME_ROOT "/home/guillaume/libs/onnxruntime/onnxruntime-linux-x64-1.24.4" CACHE PATH "ONNX Runtime root directory")
+        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-1.24.4" CACHE PATH "ONNX Runtime root directory")
     endif()
+endif()
+if(NOT EXISTS "${ONNXRUNTIME_ROOT}/include")
+    message(FATAL_ERROR
+        "ONNX Runtime not found in ${ONNXRUNTIME_ROOT} (no include/ folder there).\n"
+        "Unpack a release of ONNX Runtime 1.24.4 and give its folder: -DONNXRUNTIME_ROOT=/path/to/onnxruntime-...\n"
+        "(docs/00_overview/build_system.md)")
 endif()
 # On Windows the import library is onnxruntime.lib; set it directly to avoid
 # find_library suffix mismatches during Linux→Windows cross-compilation.
@@ -86,8 +92,13 @@ if(USE_GENAI)
         if(WIN32)
             set(ORT_GENAI_ROOT "C:/ort-genai" CACHE PATH "ORT GenAI root directory")
         else()
-            set(ORT_GENAI_ROOT "/home/guillaume/libs/ort-genai" CACHE PATH "ORT GenAI root directory")
+            set(ORT_GENAI_ROOT "$ENV{HOME}/libs/ort-genai" CACHE PATH "ORT GenAI root directory")
         endif()
+    endif()
+    if(NOT EXISTS "${ORT_GENAI_ROOT}/include")
+        message(FATAL_ERROR
+            "ONNX Runtime GenAI not found in ${ORT_GENAI_ROOT} (no include/ folder there).\n"
+            "Give its folder with -DORT_GENAI_ROOT=/path/to/ort-genai, or configure without -DUSE_GENAI=ON.")
     endif()
     # On Windows use the import library directly (same pattern as ONNXRUNTIME_LIB).
     if(WIN32)
