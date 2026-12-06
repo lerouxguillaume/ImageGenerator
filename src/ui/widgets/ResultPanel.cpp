@@ -596,7 +596,8 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
     // Bring the selection into view once, when it changes (don't fight user scroll).
     if (selectedIndex >= 0 && selectedIndex != lastSelectedIndex_) {
         if (galleryExpanded_) {
-            const float selY = static_cast<float>(selectedIndex / cols) * step;
+            const int   selRow = selectedIndex / cols;
+            const float selY   = static_cast<float>(selRow) * step;
             if (selY < galleryScroll_) galleryScroll_ = selY;
             else if (selY + kThumb > galleryScroll_ + content.height)
                 galleryScroll_ = selY + kThumb - content.height;
@@ -623,7 +624,8 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
         float tx, ty;
         if (galleryExpanded_) {
             tx = content.left + static_cast<float>(i % cols) * step;
-            ty = rowY0 + static_cast<float>(i / cols) * step - galleryScroll_;
+            const int row = i / cols;
+            ty = rowY0 + static_cast<float>(row) * step - galleryScroll_;
             if (ty + kThumb < content.top || ty > content.top + content.height) continue;
         } else {
             tx = content.left + static_cast<float>(i) * step - galleryScroll_;

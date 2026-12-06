@@ -11,7 +11,7 @@
 // into this single translation unit.
 #define XXH_STATIC_LINKING_ONLY
 #define XXH_IMPLEMENTATION
-#include "../../third_party/xxhash/xxhash.h"
+#include "xxhash/xxhash.h"
 
 namespace sd {
 

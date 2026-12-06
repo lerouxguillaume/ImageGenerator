@@ -792,8 +792,8 @@ static void runPipelineImpl(const std::string& prompt,
             std::vector<RefinementPass> refinements;
             if (hires.on) {
                 refinements.push_back(
-                    [&hires, &alphas_cumprod, &cond, &hooks, imgSeed](Latent base, GenerationContext& c) -> Latent {
-                        return runHiresPass(std::move(base), hires, imgSeed, alphas_cumprod, cond, c, hooks);
+                    [&hires, &alphas_cumprod, &cond, &hooks, imgSeed](const Latent& base, GenerationContext& c) -> Latent {
+                        return runHiresPass(base, hires, imgSeed, alphas_cumprod, cond, c, hooks);
                     });
             }
 

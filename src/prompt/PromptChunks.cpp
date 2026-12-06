@@ -142,7 +142,7 @@ std::string compileBlocks(const ClipTokenizer& tok, const Prompt& p,
     Prompt whole = p;
     whole.blocks.clear();
     whole.positive.insert(whole.positive.end(), extra.begin(), extra.end());
-    const std::string flat = PromptCompiler::compile(whole, model);
+    std::string flat = PromptCompiler::compile(whole, model);
     if (!prompt_blocks::valid(p) || tokenCount(tok, flat) <= kChunkTokens) return flat;
 
     // The groups to pack: the non-empty blocks in order, then the extra tokens.

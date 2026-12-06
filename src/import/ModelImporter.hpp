@@ -105,7 +105,7 @@ public:
     static constexpr size_t kMaxLogLines = 200;
 
 private:
-    void runThread(std::filesystem::path path, std::string archOverride,
+    void runThread(const std::filesystem::path& path, std::string archOverride,
                    const std::vector<std::string>& registeredIds);
     ReplaceGuard replaceGuard_;
     void appendLog(const std::string& line);

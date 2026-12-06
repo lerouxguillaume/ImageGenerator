@@ -225,6 +225,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(image_generator PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Code that is not ours (xxhash): a SYSTEM include, so that the compiler and
+# clang-tidy keep their warnings for our own files.
+target_include_directories(image_generator SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
+
 target_include_directories(image_generator PRIVATE
     ${ONNXRUNTIME_ROOT}/include
     ${OpenCV_INCLUDE_DIRS}

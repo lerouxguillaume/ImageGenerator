@@ -66,7 +66,9 @@ std::optional<std::pair<int, int>> upBlockConcat(const std::string& name) {
     if (name.compare(pos, middle.size(), middle) != 0) return std::nullopt;
     pos += middle.size();
     if (pos == name.size()) return std::make_pair(block, 0);
-    if (name[pos++] != '_' || !number(k) || pos != name.size()) return std::nullopt;
+    if (name[pos] != '_') return std::nullopt;
+    ++pos;
+    if (!number(k) || pos != name.size()) return std::nullopt;
     return std::make_pair(block, k);
 }
 

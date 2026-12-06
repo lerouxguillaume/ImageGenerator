@@ -96,7 +96,7 @@ private:
             try {
                 result = entry.job();
                 ok = true;
-            } catch (...) {}
+            } catch (...) {}   // NOLINT(bugprone-empty-catch): a job that throws is a job that failed (ok stays false)
             std::lock_guard lk(mutex_);
             --running_;
             if (ok && !stopping_) results_.emplace_back(std::move(entry.key), std::move(result));

@@ -268,6 +268,32 @@ docs/55_import/import_pipeline.md
    detected") and ends normally. (The export now waits for the Python process before it
    says Cancelled; on Linux this is tested with a stand-in process only.)
 
+## Lint fixes in the pipeline (2026-12-06)
+
+Built without a GPU: about forty small edits asked by `clang-tidy`, checked by the
+build, the domain tests and the lint run only. No value is meant to change. Linux with
+the GPU (`build-cuda/`), then Windows.
+docs/00_overview/build_system.md, "Static analysis and formatting"
+
+1. The golden harness, SD 1.5 and SDXL (docs/90_debug/golden_harness.md).
+   Expected: every case matches. (Touched: the SDXL joining of the two text embeddings
+   in `SdTextEncoder.cpp`, the size of the buffer of an encoded image in `SdVae.cpp`.)
+2. A generation with a ControlNet, SD 1.5.
+   Expected: the image follows the control image as before. (The shape of the control
+   image's tensor is computed in 64 bits in `SdControlNet.cpp`.)
+3. A generation with hires on, mode Latent, then mode Upscaler if the model has it.
+   Expected: generates as before. (`runHiresPass` takes the base latent by reference.)
+4. The Upscale button on a finished image.
+   Expected: a clean image, no seam between tiles. (The tile offsets and the final
+   rounding to 8 bits in `Upscaler.cpp`; the rounding is now `lround`, so a pixel can
+   differ by one level from an upscale made before.)
+5. An error on purpose (a model folder renamed, then Generate).
+   Expected: the error message shows in the result panel as before. (The error
+   callbacks take their text by reference.)
+6. Windows: start the cross-built exe, generate once.
+   Expected: starts and generates. (`third_party/` is now a SYSTEM include; the
+   Windows build was compiled, not run.)
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

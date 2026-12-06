@@ -116,7 +116,7 @@ static std::string leafName(const std::string& s) {
 std::filesystem::path ImportedModelRegistry::resolveStoredPath(const std::string& stored) const {
     if (stored.empty()) return {};
     const std::filesystem::path p(stored);
-    const std::filesystem::path direct =
+    std::filesystem::path direct =
         p.is_absolute() ? p : (registryDir() / p).lexically_normal();
     std::error_code ec;
     if (std::filesystem::exists(direct, ec)) return direct;
@@ -167,7 +167,7 @@ static ModelCapabilities loadCapabilities(const std::filesystem::path& onnxPath)
                 // upscaled image, so pixel-mode hires is unavailable.
                 caps.pixelHiresCapable   = c.value("pixel_hires_capable",   false);
             }
-        } catch (...) {}
+        } catch (...) {}   // NOLINT(bugprone-empty-catch): a model.json that cannot be read leaves the defaults
     }
     caps.vaeEncoderAvailable =
         caps.vaeEncoderAvailable && std::filesystem::exists(onnxPath / "vae_encoder.onnx");

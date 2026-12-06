@@ -116,7 +116,7 @@ Latent encodeImage(const cv::Mat& img,
 
     // HWC uint8 → CHW float32 normalised to [-1, 1]
     const int plane = cfg_w * cfg_h;
-    std::vector<float> chw(3 * plane);
+    std::vector<float> chw(3 * static_cast<std::size_t>(plane));
     for (int y = 0; y < cfg_h; ++y)
         for (int x = 0; x < cfg_w; ++x)
             for (int c = 0; c < 3; ++c)

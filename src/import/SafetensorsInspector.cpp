@@ -163,7 +163,7 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
         // has no text encoder.
         info.modelType    = SafetensorsInfo::ModelType::ControlNet;
         info.architecture = family(modelWidth);
-    } else if (hasFullUnet) {
+    } else if (hasFullUnet) {   // NOLINT(bugprone-branch-clone): a checkpoint again further down, the order is the rule
         // Before the LoRA rule: a full model can carry LoRA keys next to its
         // own weights (a merge tool left 216 `lora_te_*` keys in one), and was
         // refused as a LoRA.

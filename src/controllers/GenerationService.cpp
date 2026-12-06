@@ -7,7 +7,7 @@
 
 void GenerationService::run(const GenerationJob& job,
                             GenerationProgress progress,
-                            GenerationCallbacks callbacks,
+                            const GenerationCallbacks& callbacks,
                             std::stop_token stopToken) const {
     try {
         GenerationParams effectiveParams = job.params;
@@ -48,7 +48,7 @@ void GenerationService::run(const GenerationJob& job,
 
 void GenerationService::runUpscale(const UpscaleJob& job,
                                    GenerationProgress progress,
-                                   GenerationCallbacks callbacks,
+                                   const GenerationCallbacks& callbacks,
                                    std::stop_token stopToken) const {
     try {
         if (progress.stepTotal) progress.stepTotal->store(0);
@@ -73,7 +73,7 @@ void GenerationService::runUpscale(const UpscaleJob& job,
 
 void GenerationService::runDetail(const DetailJob& job,
                                   GenerationProgress progress,
-                                  GenerationCallbacks callbacks,
+                                  const GenerationCallbacks& callbacks,
                                   std::stop_token stopToken) const {
     try {
         sd::DetailRequest request = job.request;

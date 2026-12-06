@@ -33,7 +33,7 @@ std::vector<Entry> scan(const std::filesystem::path& dir) {
             e.type = info.type;
             e.reads = readsFromName(e.id);
             out.push_back(std::move(e));
-        } catch (const std::exception&) {
+        } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
             // Not a ControlNet's folder, or one that cannot be used.
         }
     }

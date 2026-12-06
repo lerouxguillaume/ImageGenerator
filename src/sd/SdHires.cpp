@@ -142,7 +142,7 @@ HiresPlan planHires(const GenerationParams&   params,
     return plan;
 }
 
-Latent runHiresPass(Latent                    base,
+Latent runHiresPass(const Latent&             base,
                     const HiresPlan&          plan,
                     int64_t                   imageSeed,
                     const std::vector<float>& alphas_cumprod,

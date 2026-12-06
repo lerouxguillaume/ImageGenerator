@@ -407,7 +407,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // The prompt as typed, for the generation data saved in the image: the
     // model's quality boosters are added below and belong to the model's
     // settings, not to the prompt.
-    const Prompt typedPrompt = dsl;
+    const Prompt& typedPrompt = dsl;
 
     // modelDir is non-empty (guarded above), so currentModel() is non-null.
     const SettingsPanel::ModelEntry* selected = sp.currentModel();
@@ -505,7 +505,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     GenerationCallbacks callbacks;
     callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](std::string err) {
+                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
         *errorMsg = err;
         failed->store(true);
     };
@@ -514,7 +514,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
         view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->run(job, progress, std::move(callbacks), std::move(st));
+            generationService->run(job, progress, callbacks, std::move(st));
         });
 }
 
@@ -578,7 +578,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
 
     GenerationCallbacks callbacks;
     callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](std::string err) {
+                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
         *errorMsg = err;
         failed->store(true);
     };
@@ -588,7 +588,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
         view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->runUpscale(job, progress, std::move(callbacks), std::move(st));
+            generationService->runUpscale(job, progress, callbacks, std::move(st));
         });
 }
 
@@ -683,7 +683,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
 
     GenerationCallbacks callbacks;
     callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](std::string err) {
+                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
         *errorMsg = err;
         failed->store(true);
     };
@@ -701,7 +701,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
         view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->runDetail(job, progress, std::move(callbacks), std::move(st));
+            generationService->runDetail(job, progress, callbacks, std::move(st));
         });
 }
 
@@ -882,6 +882,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     if (!record) return;
 
     std::vector<gallery::ReuseModel> models;
+    models.reserve(sp.models.size());
     for (const auto& m : sp.models) models.push_back({m.id, m.capabilities.loraCompatible});
     // ControlNet: the record holds the file name of its image. It is looked
     // for among the generated images, then as the image the card holds now.

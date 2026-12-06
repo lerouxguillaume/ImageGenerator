@@ -246,11 +246,13 @@ static std::vector<float> encodeChunkSDXL(const Chunk& chunk, GenerationContext&
     // ── Concatenate along embedding dim → (77, dim1+dim2) ────────────────────
     dim_total = dim1 + dim2;
     std::vector<float> combined(static_cast<std::size_t>(kChunkLength) * dim_total);
-    for (int s = 0; s < kChunkLength; ++s) {
-        std::copy(emb1.begin() + s * dim1, emb1.begin() + (s + 1) * dim1,
-                  combined.begin() + s * dim_total);
-        std::copy(emb2.begin() + s * dim2, emb2.begin() + (s + 1) * dim2,
-                  combined.begin() + s * dim_total + dim1);
+    // Offsets counted in the iterators' own type, not in int.
+    const std::ptrdiff_t d1 = dim1, d2 = dim2, dAll = dim_total;
+    for (std::ptrdiff_t s = 0; s < kChunkLength; ++s) {
+        std::copy(emb1.begin() + s * d1, emb1.begin() + (s + 1) * d1,
+                  combined.begin() + s * dAll);
+        std::copy(emb2.begin() + s * d2, emb2.begin() + (s + 1) * d2,
+                  combined.begin() + s * dAll + d1);
     }
     return combined;
 }

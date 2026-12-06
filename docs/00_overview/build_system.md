@@ -189,18 +189,37 @@ The build copies runtime assets next to the binary via POST_BUILD commands:
 
 # Static analysis and formatting
 
-CMake exports `build/compile_commands.json` for editor tooling and targeted
-`clang-tidy` runs.
+CMake exports `build/compile_commands.json` for editor tooling and `clang-tidy`.
 
-Targeted lint command:
+The lint profile is the repo-root `.clang-tidy`: `bugprone-*`, `performance-*`,
+`modernize-use-override` and `misc-unused-*`, less three checks that the file names
+with the reason. The code passes it (2026-12-06), so a finding is a new one.
 
 ```bash
-clang-tidy -p build src/import/ImportedModelRegistry.cpp
+scripts/lint.sh                          # everything under src/, about ten minutes at 4 jobs
+scripts/lint.sh src/sd/Upscaler.cpp      # these files only
 ```
 
-Run lint on focused files while cleaning up a subsystem. Do not enable clang-tidy
-globally in every build yet; the current `.clang-tidy` profile is intentionally
-strict and the whole codebase is not at a zero-warning baseline.
+The script lists the findings, counts them per check and exits 1 when there are some.
+It is not part of the build: the full run is heavy (every file is parsed with the
+ONNX Runtime and OpenCV headers), so it is run alone, after a change of some size.
+`LINT_BUILD_DIR` picks another build folder's compile commands, `LINT_JOBS` the
+number of jobs.
+
+Rules of the profile:
+
+- A finding is fixed, not silenced. Where the code is right and the tool cannot see
+  it, the line carries `// NOLINT(<check>): <the reason>`: a deliberate empty `catch`
+  (`bugprone-empty-catch`), an optional checked a few lines above.
+- An integer turned into a `float` is not reported (the layout and the image code are
+  written that way); a `float` cut to an integer, or 64 bits cut to 32, is.
+- Two `int` multiplied and used as a buffer size or an offset are computed in
+  `size_t` / `ptrdiff_t` / `int64_t`
+  (`bugprone-implicit-widening-of-multiplication-result`).
+- `third_party/` is a SYSTEM include directory (`#include "xxhash/xxhash.h"`): its
+  headers are not linted and give no compiler warning.
+- A check is added to the profile once the code passes it; a check is turned off in
+  `.clang-tidy` with its reason, not left failing.
 
 Formatting is defined by the repo-root `.clang-format`. Format touched C++ files
 with:

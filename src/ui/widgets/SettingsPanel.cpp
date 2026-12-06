@@ -823,7 +823,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 cy += 14.f;
                 controlDetailSliderTrack_ = {cinX, cy, cinW, sliderH};
                 char buf[16]; std::snprintf(buf, sizeof(buf), "%d%%",
-                                            static_cast<int>(controlEdgeDetail * 100.f + 0.5f));
+                                            static_cast<int>(std::lround(controlEdgeDetail * 100.f)));
                 drawSlider(win, font, controlDetailSliderTrack_,
                            std::clamp(controlEdgeDetail, 0.f, 1.f), "Edge detail", buf);
                 cy += 20.f;

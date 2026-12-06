@@ -217,7 +217,7 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
         const ImportedModelRegistry registry(imported / "registry.json");
         for (const auto& m : registry.list())
             if (m.id == record.modelId) return m.onnxPath.string();
-    } catch (const std::exception&) {
+    } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
         // no registry, or not readable: the folder is looked for below
     }
     std::error_code ec;
@@ -286,8 +286,11 @@ int runDetail(int argc, char** argv) {
     sd::DetailRequest request;
     request.sourcePath     = in;
     request.outputPath     = out;
+    // Checked above: without a record, both --model and --prompt are given.
+    // NOLINTBEGIN(bugprone-unchecked-optional-access)
     request.modelDir       = modelArg  ? modelArg  : modelFolderOf(*record);
     request.prompt         = promptArg ? promptArg : record->compiledPrompt;
+    // NOLINTEND(bugprone-unchecked-optional-access)
     request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
 
     GenerationParams& p = request.params;

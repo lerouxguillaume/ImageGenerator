@@ -180,9 +180,14 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
                         } else { skipField(data, p, eend, ew); }
                     }
                     p = eend;
-                    if      (key == "location") location = std::move(val);
-                    if (key == "length") { try { length = std::stoll(val); } catch (...) {} }
-                    if (key == "offset") { try { offset = std::stoll(val); } catch (...) { offset = -1; } }
+                    if (key == "location") {
+                        location = std::move(val);
+                    } else if (key == "length") {
+                        try { length = std::stoll(val); }
+                        catch (...) {}   // NOLINT(bugprone-empty-catch): not a number, the length stays unknown
+                    } else if (key == "offset") {
+                        try { offset = std::stoll(val); } catch (...) { offset = -1; }
+                    }
                 } else if (tf == 14 && tw == 0) {
                     // data_location: EXTERNAL = 1
                     if (readVarint(data, p, bodyEnd) == 1u) isExt = true;

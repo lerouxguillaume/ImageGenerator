@@ -1,5 +1,6 @@
 #include "ControlImageSpec.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <type_traits>
@@ -71,7 +72,7 @@ bool methodFromName(const std::string& name, ImageMethod& out) {
 }
 
 CannyEdges cannyFromDetail(float detail) {
-    const int high = static_cast<int>(300.f - 250.f * detail + 0.5f);
+    const int high = static_cast<int>(std::lround(300.f - 250.f * detail));
     return {high / 2, high};
 }
 

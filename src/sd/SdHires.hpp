@@ -36,7 +36,7 @@ const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable);
 // Its noise comes from its own stream, seeded from imageSeed, so turning hires
 // on never changes the base pass or the other images of a batch.
 // Returns an empty Latent when the run was cancelled.
-Latent runHiresPass(Latent                    base,
+Latent runHiresPass(const Latent&             base,
                     const HiresPlan&          plan,
                     int64_t                   imageSeed,
                     const std::vector<float>& alphas_cumprod,

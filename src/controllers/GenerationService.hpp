@@ -67,20 +67,20 @@ class GenerationService {
 public:
     void run(const GenerationJob& job,
              GenerationProgress progress,
-             GenerationCallbacks callbacks,
+             const GenerationCallbacks& callbacks,
              std::stop_token stopToken) const;
 
     // Same contract as run(): never throws, errors go through onError. A stop
     // request ends it without a result and without an error.
     void runUpscale(const UpscaleJob& job,
                     GenerationProgress progress,
-                    GenerationCallbacks callbacks,
+                    const GenerationCallbacks& callbacks,
                     std::stop_token stopToken) const;
 
     // Same contract. A detail that redraws nothing writes no file and ends
     // through onNothing.
     void runDetail(const DetailJob& job,
                    GenerationProgress progress,
-                   GenerationCallbacks callbacks,
+                   const GenerationCallbacks& callbacks,
                    std::stop_token stopToken) const;
 };

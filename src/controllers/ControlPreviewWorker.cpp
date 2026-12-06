@@ -33,7 +33,8 @@ void ControlPreviewWorker::run(std::stop_token stop) {
         {
             std::unique_lock lock(mutex_);
             if (!wake_.wait(lock, stop, [this] { return waiting_.has_value(); })) return;
-            request = std::move(*waiting_);
+            // The wait above returns true only when waiting_ holds a request.
+            request = std::move(*waiting_);   // NOLINT(bugprone-unchecked-optional-access)
             waiting_.reset();
         }
         Result result = make(request, stop);

@@ -52,7 +52,7 @@ template <class Items>
 std::string neighbourPath(const Items& items, int index) {
     const int n = static_cast<int>(items.size());
     if (index > 0 && index - 1 < n) return items[static_cast<std::size_t>(index - 1)].path;
-    if (index >= 0 && index + 1 < n) return items[static_cast<std::size_t>(index + 1)].path;
+    if (index >= 0 && index + 1 < n) return items[static_cast<std::size_t>(index) + 1].path;
     return {};
 }
 

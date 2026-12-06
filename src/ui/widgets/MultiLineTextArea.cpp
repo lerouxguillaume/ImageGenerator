@@ -224,7 +224,7 @@ bool MultiLineTextArea::handleEvent(const sf::Event& e) {
         const int cursor = buf_.caret();
         int l = static_cast<int>(lines_.size()) - 1;
         for (int i = 0; i + 1 < static_cast<int>(lines_.size()); ++i) {
-            if (cursor < lines_[static_cast<size_t>(i + 1)].start) { l = i; break; }
+            if (cursor < lines_[static_cast<size_t>(i) + 1].start) { l = i; break; }
         }
         const int target = l + dir;
         if (target < 0 || target >= static_cast<int>(lines_.size())) return;

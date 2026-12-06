@@ -7,7 +7,7 @@
 #include <fstream>
 #include <sstream>
 
-PythonEnvManager::PythonEnvManager(std::filesystem::path baseDir,
+PythonEnvManager::PythonEnvManager(const std::filesystem::path& baseDir,
                                    std::filesystem::path requirementsFile)
     : venvDir_(baseDir / "python_env")
     , requirementsFile_(std::move(requirementsFile))

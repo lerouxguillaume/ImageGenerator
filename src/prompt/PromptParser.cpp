@@ -62,7 +62,7 @@ GroupWeight splitGroupWeight(const std::string& inner) {
             // "(text:1e999)"-style overflow: a weight was meant — drop it rather
             // than feeding the literal suffix to the tokenizer.
             return {inner.substr(0, colon), 1.0f};
-        } catch (...) {}
+        } catch (...) {}   // NOLINT(bugprone-empty-catch): not a number after the colon, so not a weight
     }
     return {inner, 1.1f}; // bare (text) → A1111 convention weight
 }

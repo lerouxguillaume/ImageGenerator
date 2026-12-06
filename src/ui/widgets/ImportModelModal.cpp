@@ -13,7 +13,7 @@
 // m:ss formatter for the elapsed caption.
 static std::string fmtClock(double seconds) {
     if (seconds < 0.0) seconds = 0.0;
-    const int total = static_cast<int>(seconds + 0.5);
+    const int total = static_cast<int>(std::lround(seconds));
     const int m = total / 60;
     const int s = total % 60;
     return std::to_string(m) + ":" + (s < 10 ? "0" : "") + std::to_string(s);

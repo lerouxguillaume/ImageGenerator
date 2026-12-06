@@ -89,6 +89,7 @@ std::optional<PromptTexts> applyEnhancement(const std::string& launchPositive,
     // What this answer adds: its negatives that are not in the field already
     // (one the user typed too stays the user's).
     std::vector<std::string> inField;
+    inField.reserve(current.negative.size());
     for (const auto& t : current.negative) inField.push_back(PromptMerge::tokenKey(t.value));
     for (const auto& t : rewrite.negative) {
         const std::string key = PromptMerge::tokenKey(t.value);

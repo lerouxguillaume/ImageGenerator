@@ -5,6 +5,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../managers/Logger.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -81,8 +82,8 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
             const auto wy = upscale::blendWeights(oh, upscaler.overlap * scale, y0 > 0, y0 + tileH < H);
             const std::size_t oplane = static_cast<std::size_t>(oh) * ow;
             for (int y = 0; y < oh; ++y) {
-                auto* arow = acc.ptr<cv::Vec3f>(y0 * scale + y) + x0 * scale;
-                auto* wrow = weight.ptr<float>(y0 * scale + y) + x0 * scale;
+                auto* arow = acc.ptr<cv::Vec3f>(y0 * scale + y) + static_cast<std::ptrdiff_t>(x0) * scale;
+                auto* wrow = weight.ptr<float>(y0 * scale + y) + static_cast<std::ptrdiff_t>(x0) * scale;
                 for (int x = 0; x < ow; ++x) {
                     const float w = wy[static_cast<std::size_t>(y)] * wx[static_cast<std::size_t>(x)];
                     const std::size_t i = static_cast<std::size_t>(y) * ow + x;
@@ -106,7 +107,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
         for (int x = 0; x < acc.cols; ++x)
             for (int c = 0; c < 3; ++c) {
                 const float v = std::clamp(arow[x][c] / wrow[x], 0.0f, 1.0f);
-                rrow[x][c] = static_cast<uchar>(v * 255.0f + 0.5f);
+                rrow[x][c] = static_cast<uchar>(std::lround(v * 255.0f));
             }
     }
     Logger::info("Upscale done: " + std::to_string(total) + " tiles, x" + std::to_string(scale)

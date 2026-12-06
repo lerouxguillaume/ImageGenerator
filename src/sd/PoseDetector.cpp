@@ -94,7 +94,7 @@ detect::Pose detectPose(const cv::Mat& bgr, const detect::DetectorInfo& detector
     if (bgr.empty() || bgr.type() != CV_8UC3)
         throw std::runtime_error("Detector: the image is empty or not 8-bit colour");
     const detect::PoseModels& models = detect::poseModels(detector);
-    const detect::Pose stopped{{}, false};
+    detect::Pose stopped{{}, false};
     const float w = static_cast<float>(bgr.cols), h = static_cast<float>(bgr.rows);
 
     const auto t0 = Clock::now();

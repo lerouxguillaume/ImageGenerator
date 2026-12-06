@@ -1,32 +1,34 @@
+# The lint profile: checks the code passes today, so that a new finding stands
+# out. Run with scripts/lint.sh (docs/00_overview/build_system.md).
+#
+# Two groups, bugprone-* and performance-*, plus two single checks. Turned off,
+# and why:
+#   bugprone-easily-swappable-parameters   any two ints in a row; asks for other signatures
+#   performance-enum-size                  wants every enum stored in one byte
+#   performance-inefficient-string-concatenation
+#                                          the messages of errors and logs, built with +
 Checks: >
-  # Modern C++ improvements
-  modernize-*, 
-  readability-*, 
-  performance-*, 
-  cppcoreguidelines-*, 
-  bugprone-*, 
-  misc-*, 
-  hicpp-*,
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-use-override,
+  misc-unused-*,
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation
 
-# Treat warnings as errors for stricter enforcement
-WarningsAsErrors: '*'
+# Findings are warnings: the script's exit status says whether there are any.
+WarningsAsErrors: ''
 
-# Some checks can be adjusted if too strict
+# Our headers only (not ONNX Runtime, OpenCV, SFML; third_party/ is a SYSTEM
+# include). scripts/lint.sh gives the full path of src/.
+HeaderFilterRegex: '/src/'
+
 CheckOptions:
-  # Enforce use of override on virtual functions
-  - key: modernize-use-override.IgnoreDestructors
-    value: '0'
-  # Suggest [[nodiscard]] when return value is important
-  - key: modernize-use-nodiscard.IgnoreCasts
-    value: '0'
-  # Prefer smart pointers over raw
-  - key: cppcoreguidelines-owning-memory.CheckSpelling
-    value: '1'
-
-  # Extra options for bugprone checks
-  - key: bugprone-use-after-move.WarnOnPtr
-    value: '1'
-
-# Keep clang-tidy quiet about headers you include
-HeaderFilterRegex: '.*'
-FormatStyle: file  # optional, uses clang-format config if present
+  # An integer turned into a float (a pixel / 255.f, a size halved) is how the
+  # layout and the image code are written. The other way stays reported.
+  - key: bugprone-narrowing-conversions.WarnOnIntegerToFloatingPointNarrowingConversion
+    value: 'false'
+  # A stop token is taken by value: that is how std::jthread hands it over.
+  - key: performance-unnecessary-value-param.AllowedTypes
+    value: 'stop_token'

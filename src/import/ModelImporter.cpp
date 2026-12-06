@@ -248,7 +248,7 @@ void ModelImporter::recordVerify(const std::string& payload) {
 
 // ── Import thread ─────────────────────────────────────────────────────────────
 
-void ModelImporter::runThread(std::filesystem::path path, std::string archOverride,
+void ModelImporter::runThread(const std::filesystem::path& path, std::string archOverride,
                               const std::vector<std::string>& registeredIds) {
     // 1. Inspect safetensors header ───────────────────────────────────────────
     state_ = State::Analyzing;

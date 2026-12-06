@@ -164,10 +164,11 @@ std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
         feed.add(kPooled,  pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});
         feed.add(kTimeIds, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});
     }
-    feed.add(kImage,    pass.control_image, {1, 3, pass.latentH * 8, pass.latentW * 8});
+    feed.add(kImage,    pass.control_image, {1, 3, static_cast<int64_t>(pass.latentH) * 8, static_cast<int64_t>(pass.latentW) * 8});
     feed.add(kScale,    scale,              {1});
 
     std::vector<const char*> outputs;
+    outputs.reserve(net.outputNames.size());
     for (const std::string& name : net.outputNames) outputs.push_back(name.c_str());
     // ctx.run_opts: a cancel stops this run like a UNet step.
     return feed.run(net.session, ctx.run_opts, outputs);

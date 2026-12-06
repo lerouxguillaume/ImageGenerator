@@ -17,7 +17,7 @@ class PythonEnvManager {
 public:
     using LogFn = std::function<void(const std::string&)>;
 
-    explicit PythonEnvManager(std::filesystem::path baseDir,
+    explicit PythonEnvManager(const std::filesystem::path& baseDir,
                                std::filesystem::path requirementsFile);
 
     // The system Pythons a venv may be built from: 3.10, 3.11, 3.12.

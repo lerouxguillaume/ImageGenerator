@@ -28,7 +28,7 @@ public:
         state_ = state;
         std::thread([state, ask = std::move(ask)]() mutable {
             Result answer{};
-            try { answer = ask(); } catch (...) {}   // a dialog that fails is a dialog closed
+            try { answer = ask(); } catch (...) {}   // NOLINT(bugprone-empty-catch): a dialog that fails is a dialog closed
             std::lock_guard lock(state->mutex);
             state->answer = std::move(answer);
         }).detach();
