@@ -1,3 +1,4 @@
+#include "../gallery/ImageFile.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
@@ -20,7 +21,6 @@
 #include "../size/ImageSize.hpp"
 #include <mutex>
 #include <filesystem>
-#include <fstream>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -55,6 +55,11 @@ constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
 using RefinementPass     = std::function<Latent(Latent, GenerationContext&)>;
 using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
 
+
+// An edit (img2img, inpainting, a redrawn part) asked of a model with no VAE
+// encoder is an error, never a run from the prompt alone.
+const char* const kNoVaeEncoderMessage =
+    "This model cannot redraw an image: it has no VAE encoder (vae_encoder.onnx). Re-import the model.";
 
 // ── Inputs read before anything expensive ─────────────────────────────────────
 
@@ -386,15 +391,7 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
             Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + normPath);
         }
     }
-    {
-        std::ofstream ofs(normPath, std::ios::binary);
-        ofs.write(reinterpret_cast<const char*>(encBuf.data()),
-                  static_cast<std::streamsize>(encBuf.size()));
-        ofs.flush();
-        if (!ofs)
-            throw std::runtime_error("Could not write the image file (check the output "
-                                     "directory and free disk space): " + normPath);
-    }
+    gallery::writeImageFile(normPath, encBuf.data(), encBuf.size());
     Logger::info("Image saved: " + normPath);
 }
 
@@ -612,6 +609,12 @@ static void runPipelineImpl(const std::string& prompt,
     }
 
     ModelConfig cfg = loadModelConfig(modelDir);
+    // An edit on a model that cannot encode an image: said before the load,
+    // which can take a minute (the same test as the loader's).
+    if (!sources.init.empty()
+        && (!cfg.vaeEncoderAvailable
+            || !std::filesystem::exists(std::filesystem::path(modelDir) / "vae_encoder.onnx")))
+        throw std::runtime_error(kNoVaeEncoderMessage);
     if (params.control.enabled()) checkControl(params.control, cfg.type);
     // The model is loaded, and its sessions warmed up, at its own size
     // whatever the size of the run: a warm-up at a large size leaves the VAE
@@ -741,13 +744,10 @@ static void runPipelineImpl(const std::string& prompt,
     // across all N images — no need to re-encode per iteration.
     Latent initLatent;
     if (!params.initImagePath.empty()) {
-        if (!ctx.vaeEncoderAvailable && memory) {
-            // The caller redraws a part of an image: an unrelated image made
-            // from the prompt alone would be pasted into it.
-            throw std::runtime_error("This model cannot redraw an image: it has no VAE encoder "
-                                     "(vae_encoder.onnx). Re-import the model.");
-        } else if (!ctx.vaeEncoderAvailable) {
-            Logger::error("img2img requested but vae_encoder.onnx is not loaded — falling back to txt2img.");
+        if (!ctx.vaeEncoderAvailable) {
+            // Never an image made from the prompt alone in the place of the
+            // edit that was asked for (and, for a redrawn part, pasted into it).
+            throw std::runtime_error(kNoVaeEncoderMessage);
         } else {
             hooks.setStage(GenerationStage::EncodingImage);
             const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));

@@ -1,5 +1,6 @@
 #include "TestSupport.hpp"
 
+#include "gallery/ImageFile.hpp"
 #include "gallery/OutputGallery.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
@@ -666,4 +667,48 @@ void testThumbnailQueue() {
     CHECK((missing == std::vector<std::size_t>{0, 2, 3}));
     std::vector<Item> none;
     CHECK(gallery::carryOverThumbnails(none, none).empty());
+}
+
+// A finished image is written under a temporary name, then renamed.
+void testImageFile(const fs::path& tmp) {
+    const fs::path out = tmp / "image_file";
+    fs::create_directories(out);
+    const std::string first = "first image", second = "the second one";
+    const auto bytes = [](const std::string& s) { return reinterpret_cast<const unsigned char*>(s.data()); };
+    const auto binary = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    };
+
+    const fs::path file = out / "img_1.png";
+    CHECK(gallery::temporaryImagePath(file) == out / "img_1.png.tmp");
+    gallery::writeImageFile(file, bytes(first), first.size());
+    CHECK(binary(file) == first);
+    CHECK(!fs::exists(gallery::temporaryImagePath(file)));
+
+    // A file of that name is replaced, and bytes that look like text stay as they are.
+    const std::string raw("\x89PNG\r\n\x1a\n\0\0", 10);
+    gallery::writeImageFile(file, bytes(raw), raw.size());
+    CHECK(binary(file) == raw);
+    gallery::writeImageFile(file, bytes(second), second.size());
+    CHECK(binary(file) == second);
+
+    // A leftover of an interrupted write is not an image for the gallery, and
+    // the next write of that name goes over it.
+    { std::ofstream f(gallery::temporaryImagePath(file)); f << "half"; }
+    CHECK(gallery::scan(out).size() == 1);
+    gallery::writeImageFile(file, bytes(first), first.size());
+    CHECK(binary(file) == first && !fs::exists(gallery::temporaryImagePath(file)));
+
+    // The file cannot be written: an error, nothing left behind.
+    const fs::path missing = out / "no_such_folder" / "img_2.png";
+    CHECK(throws([&] { gallery::writeImageFile(missing, bytes(first), first.size()); }));
+    CHECK(!fs::exists(missing) && !fs::exists(gallery::temporaryImagePath(missing)));
+
+    // The final name cannot be taken (a folder is there): an error, the
+    // temporary file is removed and the folder is untouched.
+    const fs::path taken = out / "img_3.png";
+    fs::create_directories(taken / "kept");
+    CHECK(throws([&] { gallery::writeImageFile(taken, bytes(first), first.size()); }));
+    CHECK(fs::is_directory(taken / "kept") && !fs::exists(gallery::temporaryImagePath(taken)));
 }

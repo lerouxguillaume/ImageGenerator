@@ -3,6 +3,7 @@
 #include "PoseDetector.hpp"
 #include "SdModelConfig.hpp"
 #include "SdPipelineImage.hpp"
+#include "../gallery/ImageFile.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../managers/Logger.hpp"
@@ -194,12 +195,7 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHoo
 
     const std::filesystem::path outPath(request.outputPath);
     if (outPath.has_parent_path()) std::filesystem::create_directories(outPath.parent_path());
-    std::ofstream out(request.outputPath, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
-    out.flush();
-    if (!out)
-        throw std::runtime_error("Could not write the image file (check the output "
-                                 "directory and free disk space): " + request.outputPath);
+    gallery::writeImageFile(outPath, png.data(), png.size());
     Logger::info("Detailed image saved: " + request.outputPath + " (" + std::to_string(outcome.facesRedrawn)
                  + " face(s), " + std::to_string(outcome.handsRedrawn) + " hand(s) redrawn)");
     return outcome;

@@ -87,7 +87,7 @@ Controlled by two fields in `GenerationParams`:
 
 **Noise seed**: the img2img base pass draws its noise from `seed + kImg2ImgSeedOffset` (`SdPipeline.cpp`), not from `seed` itself. The source image is usually this app's own txt2img output; with the seed lock on, reusing its seed added back the exact noise that image was denoised from, and the result came out blocky / mosaic with crushed contrast (QA pass 4, SD 1.5 and SDXL). txt2img still draws from `seed`, and the hires pass from `seed + kHiresSeedOffset`, so the three streams are disjoint. The logged and displayed seed is unchanged.
 
-**Requires**: `vae_encoder.onnx` in the model directory. New full exports include it by default. If absent, `runPipeline()` logs a warning and falls back to txt2img; use `scripts/export_vae_encoder.py` only for older model directories.
+**Requires**: `vae_encoder.onnx` in the model directory. New full exports include it by default. If absent (or `model.json` says the model has none), `runPipeline()` throws before the model is loaded: an edit is never run as txt2img. The window does not offer Edit for such a model, so this is met through the headless flags only. Use `scripts/export_vae_encoder.py` only for older model directories.
 
 ---
 

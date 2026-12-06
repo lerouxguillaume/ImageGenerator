@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
         testSafetensorsInspect(tmp);
         testLoraCatalog(tmp);
         testGallery(tmp);
+        testImageFile(tmp);
         testImageMetadata(tmp);
         testThumbnailQueue();
         testDialogTask();

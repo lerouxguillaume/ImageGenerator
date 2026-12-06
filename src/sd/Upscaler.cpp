@@ -2,6 +2,7 @@
 #include "SmallModel.hpp"
 #include "SdPipeline.hpp"
 #include "SdUtils.hpp"
+#include "../gallery/ImageFile.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../managers/Logger.hpp"
 
@@ -171,12 +172,7 @@ bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
         Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + outputPath);
     }
 
-    std::ofstream out(outputPath, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
-    out.flush();
-    if (!out)
-        throw std::runtime_error("Could not write the image file (check the output "
-                                 "directory and free disk space): " + outputPath);
+    gallery::writeImageFile(outputPath, png.data(), png.size());
     Logger::info("Upscaled image saved: " + outputPath + " (x" + std::to_string(scale) + ")");
     return true;
 }

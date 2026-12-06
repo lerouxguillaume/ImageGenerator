@@ -76,6 +76,7 @@ void testSafetensors(const fs::path& tmp);
 void testLoraCatalog(const fs::path& tmp);
 void testSafetensorsInspect(const fs::path& tmp);
 void testGallery(const fs::path& tmp);
+void testImageFile(const fs::path& tmp);
 void testRegistryOrder(const fs::path& tmp);
 void testTextEditBuffer();
 void testEnhancementApply();
