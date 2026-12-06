@@ -5,7 +5,7 @@
 #include "../controlnet/ControlImageSpec.hpp"
 #include "../detect/DetectTypes.hpp"
 #include "../detect/PoseDrawing.hpp"
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 #include <stop_token>
 #include <string>
 

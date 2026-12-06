@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
+#include <opencv2/core.hpp>
 
 namespace sd {
 

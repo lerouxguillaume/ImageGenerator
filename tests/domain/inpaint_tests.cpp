@@ -2,6 +2,7 @@
 
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
+#include "sd/RecordParams.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
 
@@ -160,7 +161,7 @@ void testMaskFill() {
     CHECK(back && back->img2img.inpaint && back->img2img.fill == "surroundings");
     {
         GenerationParams p;
-        headless::applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK(p.maskFill == MaskFill::Surroundings);
     }
     bool rowSaysIt = false;
@@ -171,7 +172,7 @@ void testMaskFill() {
     CHECK(gallery::recordToJson(r).find("fill") == std::string::npos);
     {
         GenerationParams p;
-        headless::applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK(p.maskFill == MaskFill::Original);
     }
 }

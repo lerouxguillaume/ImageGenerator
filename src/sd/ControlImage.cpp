@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <type_traits>
 #include <variant>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

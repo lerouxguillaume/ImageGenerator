@@ -4,13 +4,6 @@
 #include <vector>
 #include "../controlnet/ControlImageSpec.hpp"
 
-struct LoraEntry {
-    std::string path;       // path to .safetensors file (relative to working dir)
-    float       scale = 1.0f;
-
-    bool operator==(const LoraEntry& o) const { return path == o.path && scale == o.scale; }
-};
-
 struct PromptEnhancerConfig {
     bool        enabled  = false;
     std::string modelDir;           // path to the ort-genai model directory
@@ -31,6 +24,9 @@ struct ModelDefaults {
 // Persisted application settings. Saved to / loaded from config.json in the
 // working directory. All paths are relative to the working directory unless
 // the user enters an absolute path.
+// The "version" written in config.json. To raise when a field changes meaning.
+inline constexpr int kConfigVersion = 1;
+
 struct AppConfig {
     std::string outputDir    = "assets/generated"; // Directory where generated images are written
     std::string loraBaseDir  = "loras";            // Directory scanned for .safetensors LoRA files

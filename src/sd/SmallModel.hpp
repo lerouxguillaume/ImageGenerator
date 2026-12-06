@@ -6,7 +6,7 @@
 #include <vector>
 
 #include <onnxruntime_cxx_api.h>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 
 // One small model that reads an image and gives numbers back: an upscaler, a
 // detector. Opening the session, where it runs, the float type of its inputs

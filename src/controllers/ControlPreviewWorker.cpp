@@ -3,7 +3,9 @@
 #include "../sd/ControlImage.hpp"
 
 #include <filesystem>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 ControlPreviewWorker::ControlPreviewWorker() : thread_([this](std::stop_token stop) { run(stop); }) {}
 

@@ -1,5 +1,6 @@
 #include "TestSupport.hpp"
 
+#include "config/AppConfig.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "sd/GenerationParams.hpp"
 #include "sd/SdModelConfig.hpp"
@@ -79,6 +80,20 @@ void testAppConfig(const fs::path& tmp) {
             old.save(path);
             CHECK(slurp(path).find("\"loras\"") == std::string::npos);
             CHECK(slurp(path).find("\"qualityBoosters\"") != std::string::npos);
+        }
+
+        // The file says which version of the format it is; a file with another
+        // number, or with none, is read the same way.
+        {
+            auto j = nlohmann::json::parse(slurp(path));
+            CHECK(j.value("version", 0) == kConfigVersion);
+            j["version"] = 99;
+            { std::ofstream(path) << j.dump(2); }
+            const AppConfig other = AppConfig::load(path);
+            CHECK(!fs::exists(corrupt) && other.outputDir == r.outputDir);
+            j.erase("version");
+            { std::ofstream(path) << j.dump(2); }
+            CHECK(AppConfig::load(path).outputDir == r.outputDir && !fs::exists(corrupt));
         }
     }
 

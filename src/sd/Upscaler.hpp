@@ -2,7 +2,7 @@
 #include "../upscale/UpscalePlan.hpp"
 
 #include <atomic>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 #include <stop_token>
 
 // Runs an image upscaler model (Real-ESRGAN family) over an image, tile by

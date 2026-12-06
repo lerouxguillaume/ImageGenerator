@@ -1,6 +1,6 @@
 #pragma once
 #include "SdTypes.hpp"
-#include "../config/AppConfig.hpp"
+#include "LoraEntry.hpp"
 #include <memory>
 #include <string>
 #include <unordered_map>

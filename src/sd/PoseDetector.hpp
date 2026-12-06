@@ -2,7 +2,7 @@
 #include "../detect/DetectTypes.hpp"
 #include "../detect/DetectorCatalog.hpp"
 
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 #include <stop_token>
 
 // Finding the people of an image and their joints with a pose detector

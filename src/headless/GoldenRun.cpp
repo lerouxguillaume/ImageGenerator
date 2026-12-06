@@ -7,6 +7,7 @@
 #include "../sd/ControlImage.hpp"
 #include "../sd/Detailer.hpp"
 #include "../sd/PoseDetector.hpp"
+#include "../sd/RecordParams.hpp"
 #include "../sd/DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "../detect/PoseDrawing.hpp"
@@ -31,6 +32,8 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 
 namespace headless {
 namespace {
@@ -294,7 +297,7 @@ int runDetail(int argc, char** argv) {
     request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
 
     GenerationParams& p = request.params;
-    if (record) applyRecord(*record, p);
+    if (record) sd::applyRecord(*record, p);
     else        p.seed = 0;   // a run that can be made again
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
@@ -396,7 +399,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // seed must be explicit for a golden run — the default -1 would be random.
     // With --from-image, "+N" counts from the image's seed.
     GenerationParams p;
-    if (record) applyRecord(*record, p);
+    if (record) sd::applyRecord(*record, p);
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);

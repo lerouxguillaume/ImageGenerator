@@ -1,5 +1,10 @@
 # scripts/ audit — 2026-07-07
 
+> **Not current.** This is the state of `scripts/` on 2026-07-07, kept as a record. It
+> was written before the ControlNet import, the detectors and the scripts' tests
+> (`tests/scripts/`), and the line numbers it gives have moved. Check the code before
+> acting on anything below.
+
 Audit only. No deletions, no refactors, no behaviour changes were made in this
 session. Every deadness claim below names the searches run and the callers
 checked. Confidence is stated per item.

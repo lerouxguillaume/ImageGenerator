@@ -1,12 +1,14 @@
 #include "DepthDetector.hpp"
 #include "SmallModel.hpp"
-#include "SdUtils.hpp"
+#include "SdTiming.hpp"
 #include "../detect/DepthFit.hpp"
 #include "../managers/Logger.hpp"
 
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

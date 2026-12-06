@@ -2,11 +2,14 @@
 #include "ControlNetInfo.hpp"
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
-#include "SdUtils.hpp"
+#include "SdTiming.hpp"
 #include "../managers/Logger.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

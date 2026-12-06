@@ -84,6 +84,9 @@ them out.
 - A new headless `.cpp` that a test uses goes in `DOMAIN_SOURCES`. Forgotten, it is
   still compiled into the app by the glob, and `domain_tests` fails to link: the
   mistake cannot pass unseen.
+- OpenCV is included by module (`opencv2/core.hpp`, `imgproc.hpp`, `imgcodecs.hpp`), never
+  through the umbrella `opencv2/opencv.hpp`, and a file that only times something includes
+  `sd/SdTiming.hpp` (`Clock`, `fmtMs`), not `SdUtils.hpp`: both keep a rebuild short.
 - A file of the list must not include SFML, OpenCV or ONNX Runtime headers: the library
   has no include path for them, so it does not compile.
 - `ENABLE_SANITIZERS` builds the library with the sanitizers too.

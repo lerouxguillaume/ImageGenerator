@@ -2,7 +2,7 @@
 #include "../detect/DetectTypes.hpp"
 #include "../detect/DetectorCatalog.hpp"
 
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
 #include <stop_token>
 
 // Estimating how near each part of an image is with a depth detector

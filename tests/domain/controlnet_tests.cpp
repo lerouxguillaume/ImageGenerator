@@ -2,6 +2,7 @@
 
 #include "sd/GenerationParams.hpp"
 #include "sd/ControlNetInfo.hpp"
+#include "config/AppConfig.hpp"
 #include "controlnet/ControlNetCatalog.hpp"
 #include "controlnet/ControlJson.hpp"
 #include "presets/PresetManager.hpp"

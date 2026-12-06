@@ -12,7 +12,8 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

@@ -1,7 +1,7 @@
 #include "Upscaler.hpp"
 #include "SmallModel.hpp"
 #include "SdPipeline.hpp"
-#include "SdUtils.hpp"
+#include "SdTiming.hpp"
 #include "../gallery/ImageFile.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../managers/Logger.hpp"
@@ -14,6 +14,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

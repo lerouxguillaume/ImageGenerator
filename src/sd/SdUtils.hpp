@@ -1,26 +1,17 @@
 #pragma once
-#include <chrono>
 #include <vector>
 #include <string>
 #include <cmath>
 #include <random>
 #include <algorithm>
 #include <onnxruntime_cxx_api.h>
-#include <opencv2/opencv.hpp>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 #include "../managers/Logger.hpp"
 #include "SdNoise.hpp"
+#include "SdTiming.hpp"
 
 namespace sd {
-
-// ── Timing ────────────────────────────────────────────────────────────────────
-
-using Clock = std::chrono::steady_clock;
-
-inline std::string fmtMs(Clock::time_point start) {
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-        Clock::now() - start).count();
-    return std::to_string(ms) + " ms";
-}
 
 // ── Type conversion ───────────────────────────────────────────────────────────
 

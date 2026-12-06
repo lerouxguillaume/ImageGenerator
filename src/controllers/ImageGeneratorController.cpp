@@ -4,7 +4,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
-#include "../headless/HeadlessArgs.hpp"   // applyRecord(): the settings of a run from an image's data
+#include "../sd/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
@@ -261,6 +261,10 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
 // ── Prompt helpers ────────────────────────────────────────────────────────────
 
+// The answers to the question "the hires upscaler may not fit on the card"
+// (asked in launchGeneration, read in handleEvent).
+enum HiresUpscalerAnswer : int { kHiresOnCpu, kHiresAsPixel, kHiresCancel };
+
 static void injectBoosters(Prompt& dsl, const ModelDefaults& md) {
     for (const auto& booster : md.qualityBoosters) {
         const bool inSubject  = dsl.subject && dsl.subject->value == booster;
@@ -319,8 +323,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     rp.detailing = false;
     rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
-    const std::string modelDir = sp.getSelectedModelDir();
-    if (modelDir.empty()) {
+    // The model's entry, taken once: its folder, id, name and capabilities.
+    const SettingsPanel::ModelEntry* selected = sp.currentModel();
+    if (!selected || selected->path.empty()) {
         rp.generating = false;
         rp.generationFailed.store(true);
         rp.generationErrorMsg = "No model selected — import a model before generating.";
@@ -359,7 +364,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
                         + "\nWhen it does not fit the run does not fail, it becomes very slow."
                         + "\nOn the processor the upscale step takes one to three minutes instead of a few seconds; "
                           "the result is the same. Pixel is the plain resize, for this image only.",
-                    {{"Upscaler on the processor", true}, {"Use Pixel this time", false}, {"Cancel", false}});
+                    {{"Upscaler on the processor", true, kHiresOnCpu},
+                     {"Use Pixel this time", false, kHiresAsPixel},
+                     {"Cancel", false, kHiresCancel}});
                 return;
             }
         }
@@ -409,8 +416,6 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // settings, not to the prompt.
     const Prompt& typedPrompt = dsl;
 
-    // modelDir is non-empty (guarded above), so currentModel() is non-null.
-    const SettingsPanel::ModelEntry* selected = sp.currentModel();
     const ModelDefaults* modelDefaults = nullptr;
     if (const auto it = config.modelConfigs.find(selected->id); it != config.modelConfigs.end())
         modelDefaults = &it->second;
@@ -499,7 +504,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     job.negativePrompt = negPrompt;
     job.outputPath = outPath;
     job.params = params;
-    job.modelDir = modelDir;
+    job.modelDir = selected->path;
     job.loraCompatible = selected->capabilities.loraCompatible;
     GenerationService* generationService = &generationService_;
 
@@ -634,7 +639,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     request.prompt         = record->compiledPrompt;
     request.negativePrompt = record->compiledNegative;
     request.detector       = *detector;
-    headless::applyRecord(*record, request.params);
+    sd::applyRecord(*record, request.params);
     job.loraCompatible     = model->capabilities.loraCompatible;
     // The image's LoRAs: the record has the file names. Without one of them the
     // faces would be redrawn in another style than the rest of the image.
@@ -1187,13 +1192,13 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             return;
         }
         view.choiceModal.handleEvent(e);
-        const int chosen = view.choiceModal.chosen;
-        if (chosen >= 0) {
+        const int answer = view.choiceModal.answer();
+        if (answer >= 0) {
             // The only question so far: where the hires upscaler runs
-            // (launchGeneration). 0 = on the CPU, 1 = Pixel this time, 2 = cancel.
+            // (launchGeneration, which names the answers).
             view.choiceModal.close();
-            if (chosen == 0)      launchGeneration(view, HiresUpscalerRoute::Cpu);
-            else if (chosen == 1) launchGeneration(view, HiresUpscalerRoute::Pixel);
+            if (answer == kHiresOnCpu)        launchGeneration(view, HiresUpscalerRoute::Cpu);
+            else if (answer == kHiresAsPixel) launchGeneration(view, HiresUpscalerRoute::Pixel);
         }
         return;
     }

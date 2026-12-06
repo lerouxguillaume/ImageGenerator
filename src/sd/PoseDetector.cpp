@@ -1,6 +1,6 @@
 #include "PoseDetector.hpp"
 #include "SmallModel.hpp"
-#include "SdUtils.hpp"
+#include "SdTiming.hpp"
 #include "../detect/ImageFit.hpp"
 #include "../detect/PoseLayout.hpp"
 #include "../detect/SimccDecode.hpp"
@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace sd {
 

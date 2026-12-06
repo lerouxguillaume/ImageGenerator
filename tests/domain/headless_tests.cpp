@@ -1,6 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "headless/HeadlessArgs.hpp"
+#include "sd/RecordParams.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -90,7 +91,7 @@ void testHeadlessArgs() {
         GenerationParams p;
         p.hires.enabled = true;                  // what the record does not have is turned off
         const float scaleBefore = p.hires.scale;
-        applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK(p.seed == 77 && p.numSteps == 30 && p.width == 1024 && p.height == 1024);
         CHECK(p.guidanceScale == 6.5f && p.negativeGuidanceScale == 4.0f && p.cfgRescale == 0.7f);
         CHECK(!p.hires.enabled && p.hires.scale == scaleBefore);
@@ -105,7 +106,7 @@ void testHeadlessArgs() {
     r.control.image = controlnet::CannyEdges{50, 150};
     {
         GenerationParams p;
-        applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK(p.numSteps == 1);
         CHECK(p.hires.enabled && p.hires.mode == UpscaleMode::Latent && p.hires.scale == 1.125f);
         CHECK(p.hires.strength == 0.4f && p.hires.steps == 12);
@@ -117,14 +118,14 @@ void testHeadlessArgs() {
     r.hires.mode = "upscaler"; r.control.image = controlnet::AsGiven{};
     {
         GenerationParams p;
-        applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK(p.hires.mode == UpscaleMode::Upscaler);
         CHECK(std::holds_alternative<controlnet::AsGiven>(p.control.image));
     }
     r.control.image = controlnet::CannyEdges{0, 0};   // edges, made before the thresholds were recorded
     {
         GenerationParams p;
-        applyRecord(r, p);
+        sd::applyRecord(r, p);
         CHECK((p.control.image == controlnet::ImageSpec{controlnet::CannyEdges{100, 200}}));   // the defaults
     }
 }

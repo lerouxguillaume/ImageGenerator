@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "../enum/enums.hpp"
-#include "../config/AppConfig.hpp"   // for LoraEntry
+#include "LoraEntry.hpp"
 #include "../gallery/ImageMetadata.hpp"   // for GenerationSource
 #include "../upscale/UpscalePlan.hpp"     // for UpscalerInfo
 #include "../controlnet/ControlImageSpec.hpp"   // for ImageSpec

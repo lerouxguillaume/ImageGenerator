@@ -87,6 +87,10 @@ AppConfig AppConfig::load(const std::string& configPath) {
 void AppConfig::save(const std::string& configPath) const {
     try {
         nlohmann::json j;
+        // Not read today (the reader takes each value as it finds it). It is
+        // written so that, the day a field changes meaning, the files of before
+        // can be told from the files of after.
+        j["version"]               = kConfigVersion;
         j["outputDir"]             = outputDir;
         j["loraBaseDir"]           = loraBaseDir;
         j["upscalerDir"]           = upscalerDir;

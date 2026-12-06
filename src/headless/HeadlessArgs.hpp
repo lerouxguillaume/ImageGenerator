@@ -12,9 +12,9 @@
 #include <string>
 #include <string_view>
 
-// The command line of the headless modes, and the settings of a run taken from
-// the generation data of an image (--from-image). No ONNX Runtime, no files:
-// covered by domain_tests. The modes themselves are in GoldenRun.cpp.
+// The command line of the headless modes. No ONNX Runtime, no files: covered by
+// domain_tests. The modes themselves are in GoldenRun.cpp; the settings of a run
+// taken from an image's data (--from-image) are sd::applyRecord (sd/RecordParams.hpp).
 namespace headless {
 
 // Return the value following `key` in argv, or `def` if the flag is absent.
@@ -110,39 +110,6 @@ inline MaskFill maskFillOf(std::string_view arg) {
     if (arg == "original")     return MaskFill::Original;
     if (arg == "surroundings") return MaskFill::Surroundings;
     throw std::invalid_argument("--mask-fill: original or surroundings, not " + std::string(arg));
-}
-
-// The settings of a run, from the generation data of an image: what the Reuse
-// button of the window puts back, as far as it is in the record itself. The
-// files (model, LoRAs, source image, ControlNet and its image) are recorded by
-// name only: the caller finds them (GoldenRun.cpp). Flags given on the command
-// line are applied after this and win.
-inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p) {
-    p.seed                  = r.seed;
-    p.numSteps              = std::max(r.steps, 1);
-    p.sampler               = sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M);
-    p.schedule              = sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras);
-    p.guidanceScale         = r.cfg;
-    p.negativeGuidanceScale = r.negativeCfg;
-    p.cfgRescale            = r.cfgRescale;
-    p.width                 = r.width;
-    p.height                = r.height;
-    p.hires.enabled         = r.hires.enabled;
-    if (r.hires.enabled) {
-        p.hires.mode     = r.hires.mode == "latent"   ? UpscaleMode::Latent
-                         : r.hires.mode == "upscaler" ? UpscaleMode::Upscaler
-                                                      : UpscaleMode::Pixel;
-        p.hires.scale    = r.hires.scale;
-        p.hires.strength = r.hires.strength;
-        p.hires.steps    = r.hires.steps;
-    }
-    if (r.img2img.enabled) p.strength = r.img2img.strength;
-    if (r.img2img.enabled && r.img2img.inpaint && r.img2img.fill == "surroundings")
-        p.maskFill = MaskFill::Surroundings;
-    if (r.control.enabled) {
-        p.control.strength = r.control.strength;
-        p.control.image    = controlnet::withDefaults(r.control.image);
-    }
 }
 
 } // namespace headless
