@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <nlohmann/json.hpp>
@@ -15,8 +16,15 @@
 static std::string utcNow() {
     const auto now  = std::chrono::system_clock::now();
     const auto time = std::chrono::system_clock::to_time_t(now);
+    // Not std::gmtime: it returns a buffer shared by every thread.
+    std::tm tm{};
+#if defined(_WIN32)
+    gmtime_s(&tm, &time);
+#else
+    gmtime_r(&time, &tm);
+#endif
     std::ostringstream ss;
-    ss << std::put_time(std::gmtime(&time), "%Y-%m-%dT%H:%M:%SZ");
+    ss << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
     return ss.str();
 }
 

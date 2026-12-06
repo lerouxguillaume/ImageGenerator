@@ -893,6 +893,21 @@ static void testHeadlessArgs() {
     };
     const std::initializer_list<std::string_view> outNames = {"--out", "--output"};
     {
+        // A flag that makes no sense twice: the second one used to be dropped.
+        auto w = args({"app", "--headless", "--lora", "a.safetensors", "--seed", "1", "--lora", "b.safetensors"});
+        auto v = argvOf(w);
+        const int n = static_cast<int>(v.size());
+        CHECK(argCount(n, v.data(), "--lora") == 2 && argCount(n, v.data(), "--seed") == 1);
+        CHECK(argCount(n, v.data(), "--mask") == 0);
+        CHECK(throws([&] { requireAtMostOnce(n, v.data(), "--lora", "one LoRA"); }));
+        CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--seed", "one seed"); }));
+        CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--mask", "one mask"); }));
+        try { requireAtMostOnce(n, v.data(), "--lora", "the headless run takes one LoRA"); }
+        catch (const std::invalid_argument& e) {
+            CHECK(std::string(e.what()) == "--lora is given 2 times: the headless run takes one LoRA");
+        }
+    }
+    {
         auto w = args({"app", "--headless-upscale", "--input", "a.png", "--output", "b.png"});
         auto v = argvOf(w);
         const int n = static_cast<int>(v.size());
@@ -2567,6 +2582,16 @@ static void testImportPlan(const fs::path& tmp) {
 
     CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
     CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
+    // Names Windows refuses as a folder, and a name long enough to pass its
+    // path limit once the files of the model are under it.
+    CHECK(sanitizeId("con") == "model_con" && sanitizeId("AUX") == "model_AUX");
+    CHECK(sanitizeId("Nul") == "model_Nul" && sanitizeId("com1") == "model_com1");
+    CHECK(sanitizeId("LPT9") == "model_LPT9");
+    CHECK(sanitizeId("com0") == "com0" && sanitizeId("com10") == "com10");
+    CHECK(sanitizeId("console") == "console" && sanitizeId("con_v2") == "con_v2");
+    CHECK(sanitizeId(std::string(200, 'a')) == std::string(kMaxIdLength, 'a'));
+    CHECK(sanitizeId(std::string(kMaxIdLength, 'b')).size() == kMaxIdLength);
+    CHECK(controlNetId("aux") == "model_aux");
 
     // export.log is appended across runs; each run starts with this line.
     CHECK(runHeader("2026-12-03 21:04:05", "my model.safetensors", true)
@@ -2999,6 +3024,11 @@ static void testPythonEnvReady(const fs::path& tmp) {
     { std::ofstream(req) << "torch>=2.0.0\n"; }
     const PythonEnvManager env(base, req);
     CHECK(env.pythonPath() == py);
+
+    // The system Pythons a venv is built from: the same on every platform.
+    CHECK(PythonEnvManager::supportedVersion(3, 10) && PythonEnvManager::supportedVersion(3, 12));
+    CHECK(!PythonEnvManager::supportedVersion(3, 9) && !PythonEnvManager::supportedVersion(3, 13));
+    CHECK(!PythonEnvManager::supportedVersion(2, 7) && !PythonEnvManager::supportedVersion(4, 11));
 
     const auto fakePython = [&](const char* body) {
         std::error_code ec;

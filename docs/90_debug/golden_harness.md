@@ -118,8 +118,8 @@ The combos are expressed as flags on the binary (`--headless-generate --prompt
 --neg --seed --steps --sampler --schedule --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
 --hires-strength --cancel-after-steps --no-generation-data --out`), parsed in `src/main.cpp` /
 `src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode. The
-reading of the command line (a flag's value, a flag with two names, `--seed`, the
-settings taken from an image) is in `src/headless/HeadlessArgs.hpp`, covered by
+reading of the command line (a flag's value, a flag with two names, a flag given twice,
+`--seed`, the settings taken from an image) is in `src/headless/HeadlessArgs.hpp`, covered by
 `domain_tests`.
 
 The file a mode reads is `--in` or `--input`, the one it writes `--out` or `--output`,

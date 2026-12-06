@@ -195,8 +195,6 @@ check in the window was run and those checks are still in `qa.md`. The prompt di
 list `--control-pose` / `--control-depth`, so the pose and depth checks (F4, F5, F8)
 were not run headless either. The two larger findings are under Medium.
 
-- Headless: a second `--lora` on the command line is dropped without a message (one
-  LoRA is taken, by design). To do: stop the run with a line that says so.
 - Headless: a photo given with `--control-image` to a pose or depth ControlNet, without
   `--control-pose` / `--control-depth`, is used as the control image as is, with no
   warning. A warning would mean guessing the ControlNet's kind; not decided.

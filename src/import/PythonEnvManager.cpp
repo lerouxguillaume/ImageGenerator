@@ -130,15 +130,16 @@ static bool isSupportedPython(const std::vector<std::string>& command) {
     int minor = 0;
     if (!parsePythonVersion(versionLine, major, minor)) return false;
 
-    // Python 3.13+ on Windows pulls transformers behavior that leaves CLIP
-    // weights on the meta device with single-file loading.  The pip-pinned
-    // transformers<4.47 constraint mitigates this, but cap at 3.12 on Windows
-    // as an extra guard.  On Linux/macOS 3.13+ works with the pinned deps.
-#ifdef _WIN32
+    return PythonEnvManager::supportedVersion(major, minor);
+}
+
+bool PythonEnvManager::supportedVersion(int major, int minor) {
+    // 3.10 to 3.12 on every platform. The pinned packages were checked with
+    // 3.12; from 3.13 the matching tokenizers range has no wheels on Windows and
+    // the dependency resolution can leave the CLIP weights on the meta device.
+    // Linux accepted 3.13+ for a while: nothing was ever exported with it, and
+    // the message shown when no Python is found already said 3.10 to 3.12.
     return major == 3 && minor >= 10 && minor <= 12;
-#else
-    return major == 3 && minor >= 10;
-#endif
 }
 
 #ifdef _WIN32

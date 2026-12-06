@@ -227,13 +227,15 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
                                 + ") is not installed: give --model");
 }
 
-// --lora FILE [--lora-scale S]: one LoRA, applied as given (the headless path
+// --lora FILE [--lora-scale S]: one LoRA (a second --lora stops the run), applied as given (the headless path
 // does not consult the model's lora_compatible capability the way the GUI
 // does). Without it, the LoRAs of `record`: it has the file names, looked for
 // in --lora-dir (default: the app's LoRA folder). One that is missing stops the
 // run: without it the image would be another one.
 void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
               GenerationParams& p) {
+    requireAtMostOnce(argc, argv, "--lora", "the headless run takes one LoRA");
+    requireAtMostOnce(argc, argv, "--lora-scale", "the headless run takes one LoRA");
     if (auto v = argValue(argc, argv, "--lora")) {
         LoraEntry lora;
         lora.path = v;

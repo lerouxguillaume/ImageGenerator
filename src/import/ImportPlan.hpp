@@ -1,6 +1,7 @@
 #pragma once
 // Where an import goes and whether it may reuse what is already on disk.
 // Headless (filesystem + JSON only) so the rules are covered by the domain tests.
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -34,9 +35,17 @@ std::optional<SourceFingerprint> readFingerprint(const std::filesystem::path& mo
 // Throws std::runtime_error if the file cannot be written.
 void writeFingerprint(const std::filesystem::path& modelDir, const SourceFingerprint& fp);
 
-// File stem → directory-safe id: every byte that is not [A-Za-z0-9-] becomes '_'.
-// Not injective ("my model" and "my_model", any non-ASCII name), which is why
-// planImport() checks the fingerprint before reusing a directory.
+// The longest id. The id is a folder name, and Windows refuses a path over 260
+// characters: a long file name could push `<id>.staging\text_encoder_2.onnx.data`
+// past it. Every id met so far is under 40.
+inline constexpr std::size_t kMaxIdLength = 80;
+
+// File stem → directory-safe id: every byte that is not [A-Za-z0-9-] becomes '_',
+// the result is cut at kMaxIdLength, and a name Windows keeps for a device
+// (`con`, `aux`, `nul`, `com1`…, in any case) gets the prefix `model_`.
+// Not injective ("my model" and "my_model", any non-ASCII name, two long names
+// with the same start), which is why planImport() checks the fingerprint before
+// reusing a directory.
 std::string sanitizeId(const std::string& stem);
 
 enum class Mode {

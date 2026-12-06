@@ -80,11 +80,23 @@ std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {
     return out;
 }
 
+// Names Windows keeps for devices, whatever the case and the extension: a
+// folder called `con` or `aux` cannot be made there.
+static bool windowsDeviceName(const std::string& id) {
+    std::string up;
+    for (char c : id) up += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (up == "CON" || up == "PRN" || up == "AUX" || up == "NUL") return true;
+    return up.size() == 4 && (up.compare(0, 3, "COM") == 0 || up.compare(0, 3, "LPT") == 0)
+        && up[3] >= '1' && up[3] <= '9';
+}
+
 std::string sanitizeId(const std::string& stem) {
     std::string id;
     id.reserve(stem.size());
     for (char c : stem)
         id += (std::isalnum(static_cast<unsigned char>(c)) || c == '-') ? c : '_';
+    if (id.size() > kMaxIdLength) id.resize(kMaxIdLength);
+    if (windowsDeviceName(id)) id = "model_" + id;
     return id;
 }
 

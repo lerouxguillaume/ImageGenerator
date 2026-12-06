@@ -153,9 +153,12 @@ and rendered as a colour-coded list in the modal.
 
 ### Model id, resume and collisions (`src/import/ImportPlan.{hpp,cpp}`)
 
-The id starts as the sanitized file stem (every byte outside `[A-Za-z0-9-]` → `_`),
-which is **not unique**: `my model` and `my_model` collide, as do non-ASCII names
-and same-named files from different folders. So an existing directory is reused
+The id starts as the sanitized file stem (`import_plan::sanitizeId()`): every byte outside
+`[A-Za-z0-9-]` → `_`, cut at 80 characters (`kMaxIdLength`: the id is a folder name and
+Windows refuses a path over 260 characters), and a name Windows keeps for a device (`con`,
+`prn`, `aux`, `nul`, `com1`-`com9`, `lpt1`-`lpt9`, in any case) gets the prefix `model_`.
+It is **not unique**: `my model` and `my_model` collide, as do non-ASCII names, two long
+names with the same first 80 characters, and same-named files from different folders. So an existing directory is reused
 only when it is known to belong to the same checkpoint.
 
 Before any component is written, the importer records the source in
@@ -605,7 +608,7 @@ models/
 Python is **not** required at runtime. It is only required when running the import pipeline.
 
 - **Supported version**: Python 3.10, 3.11, or 3.12
-- **Unsupported**: Python 3.13+; newer dependency resolution can leave CLIP weights on the PyTorch `meta` device during export.
+- **Unsupported**: Python 3.13+; newer dependency resolution can leave CLIP weights on the PyTorch `meta` device during export. The bound is the same on every platform (`PythonEnvManager::supportedVersion()`); until 2026-12-06 the Linux build accepted 3.13 and later.
 - **Must be on system PATH** (`python` / `python3` / `py`)
 - The venv and all packages are managed automatically after Python is installed
 

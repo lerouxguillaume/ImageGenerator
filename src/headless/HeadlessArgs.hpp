@@ -52,6 +52,25 @@ inline const char* argValueAny(int argc, char** argv, std::initializer_list<std:
     return found ? found : def;
 }
 
+// How many times `key` is on the command line. argValue() reads the first one
+// only: a flag that makes no sense twice is checked with this.
+inline int argCount(int argc, char** argv, std::string_view key) {
+    int n = 0;
+    for (int i = 1; i < argc; ++i)
+        if (key == argv[i]) ++n;
+    return n;
+}
+
+// Throws when `key` is given more than once, `why` saying what one is for
+// ("the headless run takes one LoRA"). Before, the others were dropped
+// without a word.
+inline void requireAtMostOnce(int argc, char** argv, std::string_view key, std::string_view why) {
+    const int n = argCount(argc, argv, key);
+    if (n > 1)
+        throw std::invalid_argument(std::string(key) + " is given " + std::to_string(n)
+                                    + " times: " + std::string(why));
+}
+
 inline bool hasFlag(int argc, char** argv, std::string_view key) {
     for (int i = 1; i < argc; ++i)
         if (key == argv[i]) return true;

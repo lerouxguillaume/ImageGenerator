@@ -20,6 +20,9 @@ public:
     explicit PythonEnvManager(std::filesystem::path baseDir,
                                std::filesystem::path requirementsFile);
 
+    // The system Pythons a venv may be built from: 3.10, 3.11, 3.12.
+    static bool supportedVersion(int major, int minor);
+
     // True iff the venv sentinel matches the current requirements file and the
     // venv's own Python starts and can locate its packages (one short subprocess).
     bool isReady() const;
