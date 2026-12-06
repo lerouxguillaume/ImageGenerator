@@ -263,11 +263,9 @@ not saved while a file dialog is open and the other paths of the app, hires in a
 the dialog lost behind the window, the step marks of the import dialog, the Steps
 slider, and the blended band of an extension (the soft edge is now graded).
 
-- The model list rebuilt from the folders does not take an older import (M7):
-  `animagineXLV31_v31`, a whole SDXL export from 2026-07-07 with no `import_source.json`.
-  Left as it is by choice (2026-12-06: a rare repair, one model, a re-import puts it
-  back); the log now names such a folder. Also seen: every `importedAt` is set to the
-  day of the rebuild and the list comes back in alphabetical order.
+- The model list rebuilt from the folders after a broken `registry.json` loses its dates
+  and its order (M7): every `importedAt` is set to the day of the rebuild and the list
+  comes back in alphabetical order. A rare repair.
 - The fills of a painted area (B6, headless, an apple asked in a square mask): at 0.75
   a colour gives the subject in that tone; noise gives new content with a visible
   hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
@@ -299,42 +297,23 @@ slider, and the blended band of an extension (the soft edge is now graded).
 ## Low Priority
 
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected"). What was fixed
-the same evening waits in `qa.md`; what was read in the code and found to be as meant
-is said here once.
+the same evening waits in `qa.md`.
 
 - The CONTROLNET card keeps one ControlNet over a restart, not one per family (C7): the
   pass started on an SDXL model with the canny ControlNet saved, chose an SD 1.5 model,
   and the card went to the first SD 1.5 one (depth), which then replaced the SDXL
-  choice in `config.json`. In a session each family keeps its own. Choosing a model of
-  the other family runs the detection of its ControlNet on the card's image (L5):
-  expected.
-- A long label of a contact sheet is cut at its start, to keep the end of the file name
-  and the seed (H2): as meant.
+  choice in `config.json`. In a session each family keeps its own.
 - The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
   12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
   value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than
   once in that section; to look at again if it is seen by hand.
-- Extending on two sides that are not opposite (D3, SDXL 1024 × 1024, right and bottom
-  at 512): the line reads "1216 × 1280 (the most this model takes)", so 192 px on the
-  right and 256 below. That is the rule (a step off the side that adds the most until
-  the pixels fit) and it stays (decided 2026-12-06). Getting what was asked is the
-  extension run on a crop, in `roadmap.md` ("Inpainting, then outpainting").
-- Recolour: a dark colour reads lighter than typed (`#1a2f6b` gives a periwinkle),
-  because the lightness of the area is kept (F1). Detail right after a x4 upscale says
-  "large enough already" (G1): expected, noted.
-- A model folder with `vae_encoder.onnx` removed still has `vae_encoder=yes` in the
-  `model.json:` line of the log, which repeats the file; the run refuses it with the
-  right message (A5). Read in the code on 2026-12-06: the model list
-  (`ImportedModelRegistry.cpp`) and the loader (`SdLoader.cpp`) both look for the file
-  itself, so Edit is already off for such a model in the window. Nothing to fix.
-- The size buttons read 1:1, 2:3, 3:2, 9:16 and 16:9 and the card's buttons "Other
-  image..." and "Use selected": `qa.md` and the QA prompt used older names (C2, C6).
+- Recolour: a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle),
+  because the lightness of the area is kept (F1). Whoever types a dark colour does not
+  get it. To look at: a way to follow the lightness of the typed colour too (a switch,
+  or a part of it), without losing the folds and the light.
 
-From QA pass 15 (2026-12-05, exe `bbf74e8`, `qa-report-15/report.md`). The pass ran
-the headless part only: the QA session could not get control of the window, so no
-check in the window was run and those checks are still in `qa.md`. The prompt did not
-list `--control-pose` / `--control-depth`, so the pose and depth checks (F4, F5, F8)
-were not run headless either. The two larger findings are under Medium.
+From QA pass 15 (2026-12-05, exe `bbf74e8`, `qa-report-15/report.md`); the two larger
+findings are under Medium.
 
 - SDXL decode: 1.0 s at 1024 × 1024 against 0.33 s at the other 1-megapixel sizes
   (832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768), on Windows, in every square run of

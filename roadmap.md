@@ -1,144 +1,29 @@
 # Roadmap
 
-Planned features and reworks. Things to fix or to look at are in `backlog.md`, things
-built but not checked yet in `qa.md`. Ideas that are not decided yet are in `ideas.md`.
+Planned features and reworks: only what is not built yet. Things to fix or to look at
+are in `backlog.md`, things built but not checked yet in `qa.md`. Ideas that are not
+decided yet are in `ideas.md`. What is built is described in `docs/`.
 
-The sections are in no order of priority, except the first one, which is the last
-feature built and waits for its check on Windows. Nothing below it is designed yet. The experiments on reusable characters are
-trials, not planned features.
+The sections are in no order of priority. Where a feature is partly built, one line
+says what exists and the rest is what is left. The experiments on reusable characters
+are trials, not planned features.
 
-## ControlNet (built; the check on Windows is left)
+## ControlNet: what is left
 
-Chosen as the next feature (Guillaume, 2026-12-04). Control the composition with an
-image: a pose, a depth map, edges. All three are built from end to end on SD 1.5 and
-on SDXL (edges on 2026-12-04, pose and depth on 2026-12-05). Nothing of it has run on
-Windows: that is the QA round of `qa.md`. What is built, what is left and what is not
-checked are said below, after how it works.
+Built on SD 1.5 and SDXL for edges, pose and depth, in the window and headless, with
+the import of a ControlNet file (docs/10_pipeline/controlnet.md, detection.md).
 
-A ControlNet is a second network run next to the UNet at each step. It reads the control
-image and gives corrections that are added inside the UNet. So:
-
-- The UNet needs extra inputs for these corrections, and the exports do not have them.
-  No re-import is needed (trial of 2026-12-04, Python on the Linux CUDA box, no app
-  code): the inputs can be added to the graph at load, as was done for the text length
-  (docs/20_models/model_loading.md). The 12 skip connections of an SD 1.5 UNet (9 on
-  SDXL) and the output of the middle block are each read directly by a `Concat` of the
-  up blocks, so they are found from what those nodes read (not from names: they vary).
-  A copy of `perfectdeliberate_v5SD15` with 13 inputs and 13 `Add` nodes added, each
-  input with a default of zero, gives the six goldens exactly, LoRA combo included, with
-  the app unchanged: one UNet session can serve runs with and without a ControlNet.
-  The corrections land in the right places (2026-12-04, Python, fp32 graphs on the
-  CPU, `dreamshaper_8` with the canny ControlNet exported by
-  `scripts/export_controlnet.py`): the ControlNet in ONNX gives PyTorch's corrections
-  to 2e-6, and the UNet fed with them gives PyTorch's output to 2.2e-6, where a wrong
-  order of the corrections differs by 0.17 to 0.71.
-  Not proven yet: the old static SDXL exports (dynamo), which do not keep the block
-  structure in their names; Windows.
-- One ControlNet model per kind of control and per family (SD 1.5, SDXL), each exported
-  to ONNX by the Import dialog and kept in `controlnets/`.
-- The control image has to come from somewhere: edges are one OpenCV call
-  (`cv::Canny`, OpenCV is already linked), depth and pose need a small detection model
-  each, or the user supplies the image.
-- Memory: one more network next to the UNet. SD 1.5 fits in 12 GB. SDXL alone fills
-  the card, so the text encoders (3.3 GB) leave it for the steps of a run with a
-  ControlNet (measured 2026-12-04, docs/10_pipeline/controlnet.md, "SDXL").
-
-Built on 2026-12-04, in the window (the CONTROLNET card) and from the headless flags
-(docs/10_pipeline/controlnet.md): the
-inputs added to the SD 1.5 UNet at load, the ControlNet's session, its run at each step,
-`--controlnet DIR --control-image FILE --control-strength S`, and `--control-canny` when
-the image is a photo (its edges are detected with `cv::Canny`). With the canny ControlNet
-the image follows the control image, and one image matches the PyTorch reference (0.63
-on 255 on average). It runs with img2img, inpainting, hires and a LoRA; hires above
-about 640 px is slow with it on 12 GB (`backlog.md`).
-
-The import of a ControlNet from the window was built on 2026-12-04
-(docs/55_import/import_pipeline.md, "A ControlNet file"): the Import dialog recognises
-a ControlNet file and exports it to `controlnets/`, and the card lists it without a
-restart. A whole import has not been seen yet (`qa.md`).
-
-Pose and depth were built on 2026-12-05 (docs/10_pipeline/detection.md,
-docs/10_pipeline/controlnet.md): a detection layer (`detectors/<id>/`, the rules in
-`src/detect/`, the models run on the CPU), DWPose for the pose and the small Depth
-Anything V2 for the depth, `--control-pose` and `--control-depth`, and on the card
-"Photo: detect the pose" / "Photo: estimate its depth" with a preview. On SD 1.5 and
-on SDXL a run on a photo gives the pixels of a run given the drawn control image as it
-is. Two limits found on the way are their own entries below: "Hands on a pose" and "A
-pose detector for drawn characters".
-
-Left to build:
-
-- Tile and inpaint ControlNets, later, for hires and inpainting.
-
-SDXL was built on 2026-12-04, evening (docs/10_pipeline/controlnet.md, "SDXL"): the
-export of an SDXL ControlNet, the inputs added to the SDXL UNet, the run, the text
-encoders released for the steps. Run on the Linux box with the two canny ControlNets of
-the diffusers team: the mid-size one (545 MB) leaves 2 GB on a 12 GB card, the
-full-size one (2.5 GB) fills it. Guillaume's concern for what follows (2026-12-04):
-that depth and pose do not make memory use grow; one ControlNet is loaded at a time,
-and mid-size ones are the direction to look at for SDXL. Measured on 2026-12-05 at
-1024: the full-size pose ControlNet and the mid-size depth one both peak at about
-11.9 GB on the card; the depth one runs in 28 s, the pose one in 46 to 61 s.
-
-Not checked yet (`qa.md`): the import in the window, SDXL in the window, and anything
-on Windows, where no ControlNet or detector code has run. Also not seen: a cancel while
-a detector runs, and the card's `Detector` row (it needs two detectors of one task).
-
-The first step was edges (canny) on SD 1.5, to prove the whole chain: export of the
-ControlNet (`control_v11p_sd15_canny`, one file of 722 MB, in
-`~/sd_models/controlnet_src/`), the corrections fed to the UNet, one image compared
-with the PyTorch reference. It is done.
-
-The export scripts were reshaped for this on 2026-12-04 (`export_common.py` split by
-job, tests in `tests/scripts/`, docs/50_export/export_overview.md).
-
-The generation code was reshaped for it the same day (docs/10_pipeline/pipeline_orchestration.md,
-"Files" and "State"): the cached model holds no state of a run, so a ControlNet's
-corrections are values of a step like the rest; the denoising loop and the hires pass
-are their own files; the inputs of a UNet call are one named list, so 13 more inputs
-are 13 more lines in one place and reach the GPU run and the CPU fallback alike.
-
-## Image sizes (built 2026-12-05; the check on Windows is left)
-
-The first of three classical features chosen on 2026-12-05 (Guillaume): sizes that are
-not square, then a live preview during the steps, then a choice of sampler. Built:
-five named sizes per family and any typed size (multiples of 64, within the family's
-limits), in the window (SIZE card) and headless; an Edit runs at the size of its source
-(docs/10_pipeline/image_size.md). No re-import: the models that take hires take other
-sizes. The check is in `qa.md`; hires on a base that is not square is in `backlog.md`.
-
-This closes two entries below: "Sizes that are not square" of the comic-strip
-wishlist (the panel templates are still to do), and the first half of "Edit and
-inpainting at the size of the source" (the run at the source's size; "only the masked
-area" is still open).
-
-Left, if wanted: outpainting now has the sizes it needs; a warning from the memory
-detected on the large sizes.
-
-## Live preview and samplers (designed 2026-12-05)
-
-- Live preview: built on 2026-12-05 (docs/10_pipeline/live_preview.md). At each step
-  the clean-image estimate of the loop, projected to RGB by a fixed matrix per family
-  (no model), handed to `ResultPanel` and drawn above the progress box. The check is
-  in `qa.md`. Left, if wanted: a tiny VAE (TAESD) for a sharper picture, and the frames
-  kept as a process animation ("Animated output").
-- Samplers: built on 2026-12-05 (docs/10_pipeline/scheduler.md). The noise levels and
-  the step formula are two choices: DPM++ 2M (the default), Euler, Euler a; Karras
-  (the default) and Normal; in the window, headless, in presets and in the generation
-  data. Euler matches diffusers' own. The check is in `qa.md`. LCM and Lightning come
-  with "Few-step LoRAs" below, built the same day.
-
-## Arrow keys in the gallery (built 2026-12-06; the check is in `qa.md`)
-
-Left and Right move to the previous and the next image, as in any viewer; Up and Down
-move by a row in the grid view; Home and End go to the newest and the oldest. The keys
-stay with a text field that has the focus. The gallery had the arrows long ago and lost
-them in a rework of the window (`3479907`); QA passes 13 and 16 expected them.
-docs/70_ui/ui_architecture.md, "Keys".
+- Tile and inpaint ControlNets, for hires and inpainting (the inpaint one is level 2 of
+  "The join" under "Inpainting and outpainting" below).
+- Not proven: the old static SDXL exports (dynamo), which do not keep the block
+  structure in their names.
+- For SDXL, mid-size ControlNets are the direction to look at: the full-size ones fill
+  a 12 GB card (Guillaume's concern, 2026-12-04: that depth and pose do not make memory
+  use grow).
 
 ## Hands on a pose
 
-Found while building the pose ControlNet (2026-12-05). The detector already gives the
+The detector already gives the
 21 points of each hand, and `--control-pose-hands` draws them in a headless run, but
 the card has no switch for it and the drawing is not right yet: at the thickness used
 from 1000 pixels the dots hide most of the lines, unlike the reference drawing.
@@ -151,7 +36,7 @@ from 1000 pixels the dots hide most of the lines, unlike the reference drawing.
 
 ## A pose detector for drawn characters
 
-Found the same day. DWPose is trained on photos: on seven anime panels its person model
+DWPose is trained on photos: on seven anime panels its person model
 found somebody in one, and the joints were then looked for in the whole image as one
 person, which is right only when one figure fills the frame. Legs under a cloak come
 out wrong.
@@ -163,20 +48,18 @@ out wrong.
   `src/detect/`. The card already lets the user choose among several pose detectors.
 - To decide by looking: the same panels through both detectors, side by side.
 
-## Generation data in the PNG
+## Live preview: a sharper picture
 
-Save what produced an image with the image: prompt, negative prompt, seed, steps, CFG,
-size, model id, LoRAs and strengths, hires and img2img settings. Then, from the gallery or
-`ResultPanel`: show them, and "reuse these settings" (later: drop an image on the window).
-Gallery search, variations and a job queue would build on this.
+Built with a fixed matrix per family, no model (docs/10_pipeline/live_preview.md).
 
-Done on 2026-12-04: the data is written (docs/10_pipeline/generation_data.md), shown in
-an Info column of the result panel, and put back in the settings panel by a Reuse button
-(docs/70_ui/ui_architecture.md). Info and Reuse were checked on Windows (QA pass 13).
-Decided with it: our own JSON record plus the
+- If wanted: a tiny VAE (TAESD) for a sharper picture.
+- The frames kept as a process animation: with "Animated output" below.
+
+## Generation data: what is left
+
+Each PNG records what made it; Info shows it and Reuse puts it back
+(docs/10_pipeline/generation_data.md). Decided with it: our own JSON record plus the
 `parameters` text other tools read; no database for now, the file is the only record.
-
-Left, if wanted:
 
 - Reuse restores the seed with the lock on (Guillaume, 2026-12-04). Set aside for now: a
   "this seed for the next image only, then random" state, which would need a third seed
@@ -184,6 +67,7 @@ Left, if wanted:
 - Reuse on an image made with Edit restores prompt and settings only. Re-entering Edit on
   the source image (which may be gone) is a separate piece.
 - Drop an image on the window; read the `parameters` text of images made by other tools.
+- Gallery search, variations and a job queue would build on the record.
 
 If a database comes later (Guillaume was considering one): the PNG stays the source of
 truth (it survives a copy, a move, a delete outside the app) and the database is an index
@@ -191,44 +75,15 @@ rebuilt from the files, for search and filters over many images. The gallery is 
 scan today (`OutputGallery`); a database only pays once that scan or the search is too
 slow.
 
-## Inpainting, then outpainting
+## Inpainting and outpainting: what is left
 
-Paint a mask on an image and regenerate only that part. Works with the models already
-imported, no inpainting checkpoint and no re-export: the img2img path with, at each
-step, the latents outside the mask replaced by the source image noised to that step.
-Needs `vaeEncoderAvailable`, like img2img.
+Built: a painted mask, its fills and soft edge, an Edit at the size of its source, an
+image extended on its sides (docs/10_pipeline/inpainting.md).
 
-Done on 2026-12-04: the pipeline and the headless `--mask` flag
-(docs/10_pipeline/inpainting.md), looked at on two SD 1.5 images. Chosen for now: a fixed
-soft edge, the area filled from the source noised by the strength, no hires on an
-inpainting run.
-
-The brush was built the same day (Paint mask / Clear mask / Brush on the Edit card,
-painting on the source image in `ResultPanel`); seen working once on Linux, the full
-check is in `qa.md`.
-
-- Left, seen on the first images: a small area (a face of 60 px) comes out soft, and at
-  high strength the new content does not always continue what is next to it. The first
-  is the "only the masked area" point below.
-- To settle: mask blur / feathering at the edge, "only the masked area" at full
-  resolution (crop, generate, paste back). What the area starts from: built on
-  2026-12-05 as a choice between the image and its surroundings
-  (docs/10_pipeline/inpainting.md), not yet judged on images; a plain colour and noise
-  were added on 2026-12-06, and the soft edge can be set (`--mask-feather`, a slider),
-  none of the three seen on an image yet (`qa.md`).
-- Edit and inpainting at the size of the source (asked 2026-12-05, from QA pass 14, H7):
-  today the source is resized to the model's size, so an Edit or an inpaint on a hires
-  image (768 px on SD 1.5) comes back at 512 px and is no longer the source with only
-  the masked part changed. To design: the run at the source's size (the hires path
-  already denoises at other sizes; a model whose VAE encoder has a fixed size cannot),
-  what the 12 GB card allows (SDXL above 1152 px does not fit), and for inpainting
-  whether it is this or "only the masked area" above that comes first.
-- Outpainting: built on 2026-12-06 (docs/10_pipeline/inpainting.md, "Extending the
-  image"): `--extend`, a row on the Edit card, the extension in the generation data.
-  The canvas is run whole, so it stops at the family's largest size (SDXL: 1536 × 1024)
-  and needs a model that takes other sizes. Seen on one SD 1.5 and one SDXL image on
-  Linux; the check is in `qa.md`. Left, if wanted: a drawing of the enlarged canvas in
-  the result panel, an amount per side.
+- "Only the masked area" at full resolution (crop, generate, paste back). Today a small
+  area (a face of 60 px) comes out soft, and a new subject in an empty area is cut at
+  the edge of the area whatever the fill (wishlist no. 16). The detailer already does
+  this for a face (`src/detail/`).
 - An extension run on a crop (asked 2026-12-06, nothing designed): the fix for what the
   whole canvas cannot do. Today what is asked is cut down to the family's largest size
   (QA pass 16, D3: 512 px asked on the right and below a 1024 × 1024 SDXL image, 192 and
@@ -241,70 +96,41 @@ check is in `qa.md`.
   mechanism of "only the masked area" above: one piece of work for both. His use today
   is one side at a time. To design: the overlap between windows, what each window is
   told (the same prompt for all), the final size with no limit but the file's.
-- A new subject in an empty area (wishlist no. 16), tried the same day: the subject is
-  drawn but cut at the edge of the area, whatever the fill. It needs "only the masked
-  area" above.
+- Outpainting, if wanted: a drawing of the enlarged canvas in the result panel, an
+  amount per side.
 - Known limit of the method: seams and weaker coherence than a real inpainting model at
-  high denoise. To judge on real images before polishing.
-- The join, after QA pass 16 (2026-12-06): the soft edge of an extension faded a free
-  redraw of 44 px of the source into the source, and an object across it came out as a
-  ghost. Three levels were laid out; the first is built, the two others are for later,
-  in this order:
-  1. Built 2026-12-06, not seen on an image yet (`qa.md`): a graded soft edge. Each
-     cell of the edge is held on the source for a part of the steps (soft inpainting,
-     differential diffusion). No new model, no memory.
-  2. An inpainting ControlNet: a ControlNet that is given the kept pixels and the mask,
+  high denoise; at high strength the new content does not always continue what is next
+  to it (`backlog.md`, "The graded soft edge").
+- The join. Three levels were laid out after QA pass 16; the first, a graded soft edge,
+  is built. The two others are for later, in this order:
+  1. An inpainting ControlNet: a ControlNet that is given the kept pixels and the mask,
      so the model knows what it continues. The app already imports and runs ControlNets
      and it works with any checkpoint. SD 1.5 first (`control_v11p_sd15_inpaint`); on
      SDXL there is no one reference file (to survey), and the memory is the obstacle:
      an extension to 1536 × 1024 is at 10 s per step without a ControlNet (`backlog.md`).
-  3. An inpainting UNet (9 input channels: the image, the mask, the kept pixels): the
+  2. An inpainting UNet (9 input channels: the image, the mask, the kept pixels): the
      best continuation, but a model of its own. To keep the style of a checkpoint the
      import would merge "inpainting minus base" into it, which needs two more downloads
-     of several GB per family and another export. Costly for what it adds over 1 and 2.
+     of several GB per family and another export. Costly for what it adds over the
+     graded edge and the ControlNet.
 
-## Upscaler (Real-ESRGAN family)
+## Upscaler: what is left
 
-A real 4x (and 2x) upscale of a finished image by a small dedicated model, run in tiles so
-there is no VRAM ceiling. What exists is in docs/10_pipeline/upscaler.md: three default
-models with a description and tags each, the `upscalerDir` / `upscalerId` config entry,
-the tiling rules (tested) and the code that runs a model. A trial run on six gallery images was looked at on
-2026-12-04: the gain over a plain resize is not very visible (Guillaume), and the three
-models differ by kind of image. Guillaume chose to finish the feature.
+Built: the Upscale button (x2 / x4), the hires mode "Upscaler" and its question,
+`--headless-upscale` (docs/10_pipeline/upscaler.md).
 
-Left, in order, each built and checked before the next:
+- A field for the upscaler folder in the settings window (`config.json` only today).
+- The Upscale button keeping an SD 1.5 model loaded when there is room (the hires mode
+  shows it fits), instead of always releasing it. The same point is under "GPU memory:
+  deciding on what is detected".
+- If wanted: a choice of upscaler in the window (the description and tags are there for
+  it), and a recommendation from the image's SD model.
+- The hires mode has not been run on other styles than one portrait and the QA images.
 
-1. Done 2026-12-04: `Upscaler` next to the SD pipeline and the `--headless-upscale` flag.
-   On the Linux CUDA build a 1024 px image takes 9 s with x4plus, in 2.3 GB of GPU
-   memory, and the results match the trial run. On Windows (QA pass 13) it runs on
-   CUDA: 2.5 s for a 512 px image, 5.9 s for a 1024 px one.
-2. Done 2026-12-04, checked on Windows (QA pass 13): an Upscale button in
-   `ResultPanel` with a x2 / x4 choice, on the generation thread, saved as a new file
-   with the source's generation data and an "upscaled" entry shown by Info. The SD model
-   is released before each upscale: next to a loaded SDXL model the card overflows and
-   the upscale crawls. Not done: a field for the upscaler folder in the settings window
-   (`config.json` only), and keeping an SD 1.5 model loaded (the hires mode shows it fits: 2.7 s next to the loaded model).
-3. Done 2026-12-04, checked on Windows (QA pass 13): a third hires mode,
-   "Upscaler", next to Pixel and Latent, with the configured upscaler (x4plus) on the
-   GPU and the SD model loaded. When it is not expected to fit, a question at the click
-   on Generate: on the processor, Pixel this time, or cancel. Checked headless with
-   SD 1.5 (GPU and CPU routes, one portrait: sharper hair, beard and wool than Pixel,
-   same run time). On Windows (QA pass 13): SD 1.5 at x2 without a question, 91 s
-   against 77 s for Pixel and clearly sharper; SDXL at 1.1 asks the question and its
-   three answers work (the upscale takes 105 s on the processor). Not run: other
-   styles.
+## Few-step LoRAs: what is left
 
-Later, if wanted: a choice of upscaler in the window (the description and tags are there
-for it), and a recommendation from the image's SD model. The tile-and-blend code is close
-to what the tiled VAE below needs.
-
-## Few-step LoRAs
-
-Built on 2026-12-05 (docs/10_pipeline/scheduler.md, "Few-step models and LoRAs"): the
-LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1, a CFG slider
-that moves by 0.1 below 3. Seen on the LCM LoRA (SD 1.5), the Lightning 4-step LoRA
-(SDXL) and the Lightning checkpoint: 4 to 6 steps, the denoising about ten times
-shorter. The check is in `qa.md`.
+Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1
+(docs/10_pipeline/scheduler.md, "Few-step models and LoRAs").
 
 - To find out: Hyper-SD and DMD2 LoRAs (not tried); how a few-step LoRA behaves beside
   a style LoRA, with hires, Edit, inpainting and ControlNet.
@@ -312,52 +138,26 @@ shorter. The check is in `qa.md`.
   sampler, schedule, steps and CFG; LCM on another model gives a blur with no warning);
   DPM++ SDE, the sampler some Lightning checkpoints name.
 
-## Long prompts (chunks of 75 tokens)
+## Long prompts: what is left
 
-Asked after a tester's feedback (2026-12-04): the 75-token limit is too low. Built the
-same day: a prompt is cut into up to three chunks, each encoded on its own and put end
-to end for the UNet; `BREAK` ends a chunk; a prompt in blocks is cut between blocks; the
-card shows tokens and chunks (docs/10_pipeline/pipeline_orchestration.md). No re-import:
-the UNet's declared text length is freed in memory at load
-(docs/20_models/model_loading.md). Weights `(text:1.3)` existed already.
+Built: up to three chunks of 75 tokens, `BREAK`, the count on the card
+(docs/10_pipeline/pipeline_orchestration.md). It is compatibility with long and copied
+prompts, not a quality lever: chunks do not see each other, and more text means less
+weight per word.
 
-Checked headless on the Linux CUDA build: the SD 1.5 goldens match exactly, and a
-subject written past token 90 appears in the image on SD 1.5 and SDXL. Left to check:
-`qa.md`.
-
-Worth knowing: this is compatibility with long and copied prompts, not a quality lever.
-Chunks do not see each other, and more text means less weight per word.
-
-Later, if wanted: more than three chunks (longer texts have not been run), showing on
-the card where a chunk ends.
+- If wanted: more than three chunks (longer texts have not been run), showing on the
+  card where a chunk ends.
 
 ## Experiments: a reusable character, placed in different scenes
 
 Goal (Guillaume, 2026-12-04): build a character once, reuse it, put it in different
 scenes. And the daily annoyance behind it: the prompt is one long line, so changing one
 thing means finding it in the whole prompt. These are experiments: each one is tried and
-looked at before anything is designed. None has been run.
+looked at before anything is designed.
 
-**1. A prompt made of blocks.** Today a `Prompt` is a flat list (a subject, the other
-tokens, the negatives; docs/85_prompt/prompt_dsl.md): nothing says "this is the outfit,
-this is the place". Try blocks, each with its own field: Character, Outfit, Pose, Scene,
-Lighting, Style. Changing the scene is then editing or swapping one block. Blocks are
-saved and reused: a library of characters, a library of scenes, combined freely. Not a
-run but a design trial: the DSL (blocks compile to the same string as today), the prompt
-area, what presets become. It also gives the LLM a smaller job, proposing the content of
-one block.
-
-Started on 2026-12-04, as an option next to the classic prompt (Guillaume: "we should
-still be able to use classic prompt"): a Classic / Blocks switch on the PROMPT card, six
-fields, saved with presets and images (docs/85_prompt/prompt_dsl.md). Built, domain
-tests pass, seen working in the window on Linux with SD 1.5; what is left to check
-(Enhance, SDXL, Windows) is in `qa.md`. Found on the way: CLIP reads 75 tokens for
-all the blocks together, and the exported UNets have a fixed text length, so a longer
-prompt needs a re-export; the card now shows the token count. (Wrong on the second
-point, see "Long prompts" below: the UNets take a longer text once the declared length
-is freed at load.)
-
-Left:
+**1. A prompt made of blocks.** Built as an option next to the classic prompt: a
+Classic / Blocks switch, six fields (Character, Outfit, Pose, Scene, Lighting, Style),
+saved with presets and images (docs/85_prompt/prompt_dsl.md). Left:
 
 - The library: save a block under a name ("Mira", "rainy café") and pick it on its
   field. The part that gives "build a character once". To propose once the fields have
@@ -367,7 +167,8 @@ Left:
 - A character card carrying its LoRA and trigger word.
 - Classic → Blocks cannot sort a flat text: it all lands in Character.
 
-**2. Consistency ladder.** One character in five scenes, compared by eye at each level:
+**2. Consistency ladder.** Not run. One character in five scenes, compared by eye at
+each level:
 
 - text block only (expected: same hair, clothes and build, the face drifts);
 - with a character LoRA (a downloaded one is enough for a first look);
@@ -375,48 +176,38 @@ Left:
 
 Tells how much each level buys, and whether the text block alone is ever enough.
 
-**3. A LoRA from picked images.** The route to a character of one's own: generate many
-images from the character block, pick about twenty that look like the same person, train
-a LoRA on them. The character becomes a card: LoRA, trigger word, description block.
-To find out: does the training fit in 12 GB (SD 1.5, then SDXL), how long it takes, and
-whether a LoRA trained on generated images holds the face. Python, through the import
-venv; training is new ground for this project, and one heavy run at a time applies.
+**3. A LoRA from picked images.** Not run. The route to a character of one's own:
+generate many images from the character block, pick about twenty that look like the same
+person, train a LoRA on them. The character becomes a card: LoRA, trigger word,
+description block. To find out: does the training fit in 12 GB (SD 1.5, then SDXL), how
+long it takes, and whether a LoRA trained on generated images holds the face. Python,
+through the import venv; training is new ground for this project, and one heavy run at a
+time applies.
 
-**4. Detailer: the app repairs faces and hands.** A small detection model (ready-made
-ONNX, to choose) finds faces and hands in the finished image; each area is regenerated at
-high resolution and pasted back, with the mechanism of inpainting (above). For a
-character, the face is regenerated with the character's block and LoRA only, which is
-what keeps the identity when the face is small in a wide scene. Also a quality gain on
-its own, for any image. To find out: detection quality on stylised images, visible seams,
-time added per image.
-
-Built on 2026-12-05 for faces (docs/10_pipeline/detailer.md): a **Detail** button on a
-finished image and `--headless-detail`, with the pose detector already installed (no new
-model), the image's own model, prompt and LoRAs, strength 0.5. Seen: smeared faces of 20
-to 60 px come out readable on SD 1.5 and SDXL, no seam, 1 s per face on SD 1.5 and 5.5 s
-on SDXL once the model is loaded; the face is found on six of seven comic panels. The
-check on Windows is in `qa.md`. Left:
+**4. Detailer.** Built for faces: a Detail button on a finished image and
+`--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs
+(docs/10_pipeline/detailer.md). Left:
 
 - A face detector of its own, with a confidence slider (decided 2026-12-06, after QA
   pass 16). Today the face comes from the face points of the pose detector: the windows
   of a farmhouse were redrawn as a face (score 0.38), a helmet in pass 14 (0.51), so no
-  threshold separates them from small real faces. To do: choose a small face model that
-  exports to ONNX (the usual one in other tools is a YOLO face model, with a confidence
-  of 0.3 by default), a decoder for it in `src/detect/`, a "Confidence" slider beside
-  the Detail button and a flag on `--headless-detail`. To find out first: the scores it
-  gives on the faces of 20 to 60 px of the comic panels, drawn ones included.
+  threshold separates them from small real faces, and one face of seven comic panels is
+  missed. To do: choose a small face model that exports to ONNX (the usual one in other
+  tools is a YOLO face model, with a confidence of 0.3 by default), a decoder for it in
+  `src/detect/`, a "Confidence" slider beside the Detail button and a flag on
+  `--headless-detail`. To find out first: the scores it gives on the faces of 20 to
+  60 px of the comic panels, drawn ones included.
 - Hands: headless only (`--hands`). The boxes are not dependable on drawn characters and
   the gain on a photo is small. To think over rather than tune.
 - The face redrawn with the character's block and LoRA only: waits for the block library.
 - A setting for the strength in the window; a "detail every image" switch on a
   generation.
-- A face detector of its own, if the pose detector misses too many faces on drawn
-  images (one of seven panels here).
 
-**5. Guidance variants.** At each step the model predicts with and without the prompt,
-and CFG is how hard the image is pushed from the second to the first; a hard push follows
-the prompt but burns contrast and colours. Variants that change only that combination, so
-no export: the push applied in the middle steps only, a rescaled push, a projected push.
+**5. Guidance variants.** Not run. At each step the model predicts with and without the
+prompt, and CFG is how hard the image is pushed from the second to the first; a hard push
+follows the prompt but burns contrast and colours. Variants that change only that
+combination, so no export: the push applied in the middle steps only, a rescaled push
+(this one exists: `--cfg-rescale`, docs/10_pipeline/cfg_guidance.md), a projected push.
 To find out with the golden harness prompts: is the burnt look gone at high CFG, on
 SD 1.5 and SDXL. If yes, CFG stops being a setting to worry about.
 
@@ -425,7 +216,8 @@ Related, not experiments of this group:
 - Two characters in one scene: traits bleed from one to the other. The usual answer is a
   prompt per region of the image (asked for by the comic-strip tests, last section).
 - A reference image instead of a LoRA (IP-Adapter family): one image, no training, but a
-  re-export of every model. The expensive route here.
+  re-export of every model. The expensive route here. The comic-strip wishlist ranks it
+  first (last section).
 - The new models may do this natively: FLUX.2 klein is said to take reference images and
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
@@ -584,24 +376,25 @@ proves nothing):
 
 Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
 12 GB (section below, point 3) is not built before these steps; to see again after
-them. Not waiting: the line under the hires slider that gives the size of the second
-pass and warns when it is heavy for the card (`backlog.md`, Medium), to loosen or
-remove after these steps.
+them. The line under the hires slider that warns of a slow second pass on SD 1.5 is
+to loosen or remove after these steps (docs/10_pipeline/image_size.md).
 
 ## GPU memory: deciding on what is detected
 
-The app reads the memory of the graphics card (NVIDIA only) and shows it: a meter in the
-top bar, a line in the settings window, log lines (docs/00_overview/gpu_memory.md, done
-2026-12-04, checked on Windows in QA pass 13). What it is for:
+The app reads the memory of the graphics card (NVIDIA only) and shows it
+(docs/00_overview/gpu_memory.md). What it is for:
 
-1. Done 2026-12-04: the question before a hires run in "Upscaler" mode
-   (docs/10_pipeline/upscaler.md). The estimates behind it are rough (SD 1.5 5.5 GB,
-   SDXL 11.5 GB, whatever the image size); to refine if the question comes up when it
-   should not, or does not when it should.
+Already used for the question before a hires run in "Upscaler" mode and for the warning
+under the hires slider on SD 1.5. Left:
+
+1. The estimates behind the "Upscaler" question are rough (SD 1.5 5.5 GB, SDXL 11.5 GB,
+   whatever the image size); to refine if the question comes up when it should not, or
+   does not when it should.
 2. The Upscale button: keep the SD model loaded when there is room, instead of always
    releasing it.
 3. The SDXL hires scale: a limit or a warning from the memory detected, in place of the
-   fixed clamp (section below).
+   fixed clamp (section below). A warning on the SIZE card for the large sizes waits
+   for the sessions that give memory back (section above).
 
 Known limits: the figures are those of the whole card, not of the app; a check made
 before a run is right in the clear cases and approximate near the edge, because the SD
@@ -713,8 +506,8 @@ again). Placing and styling the text is not the LLM's job.
 
 Telling the LLM what is in the image:
 
-- From the prompt: known for images made in the app (and kept with the file once
-  "Generation data in the PNG" exists). No new model. It does not see what came out.
+- From the prompt: known for images made in the app, and kept in the file (its
+  generation data). No new model. It does not see what came out.
 - From the image: a vision model describes it, any image. Small ones exist as ONNX; which
   one fits ORT GenAI and the 12 GB card is to check.
 
@@ -754,59 +547,25 @@ storybook on juggernautXL, an anime elf in 5 panels on animagineXL, the last one
 re-rolled, fixed by inpainting, upscaled and lettered). The list of what was missing is
 `scripts/FEATURE_WISHLIST.md` in the app's folder on the share
 (`shared_vm/image-generation-windows-cuda-genai/`); it is not in the repo. Its ranking
-is by the time each feature would have saved. Below is what this file did not have
-yet; nothing is designed, nothing is decided.
+is by the time each feature would have saved. Below is what is not built yet; nothing
+is designed, nothing is decided.
 
 - **A prompt per region of the image** (its no. 3). Two subjects in one frame, the elf
   on the left and the wolf on the right: the wolf is missing from one panel, and "like
-  an umbrella" gave real umbrellas in another. Until now one line under the reusable
-  character experiments.
-- **Sizes that are not square, and comic layouts** (no. 9). Every panel was a 1024 px
-  square: no wide establishing shot, no tall action panel. `--width` / `--height`
-  exist, but a size whose latent differs from the model's goes back to the model's
-  size with a warning (`applyRequestedSize`, the exported UNet has fixed sizes). So
-  this starts at the export. Panel templates come after.
+  an umbrella" gave real umbrellas in another.
+- **Comic layouts** (no. 9): panel templates. The sizes that are not square are built
+  (docs/10_pipeline/image_size.md).
 - **A mask from a click or a word** (no. 10), e.g. "armor": a segmentation model. Five
   masks were made by hand with colour thresholds; the first one also took the hair and
-  the face.
-- **A contact sheet per batch** (no. 11): one image with all the versions side by side.
-  About ten were built by hand to compare versions. No model, CPU only. Built on
-  2026-12-06, for a batch and for any images marked in the gallery
-  (docs/10_pipeline/contact_sheet.md); the check on Windows is in `qa.md`.
-- **A run from the settings saved in an image** (no. 13), e.g. `--from-image x.png
-  --seed +1`. Built on 2026-12-05 (docs/90_debug/golden_harness.md, "Headless flags");
-  no image made with it yet, the check is in `qa.md`.
-- **The same flag names in every headless mode** (no. 12): `--headless-upscale` took
-  `--in` / `--out` only. Built on 2026-12-05: `--in` / `--input` and `--out` /
-  `--output` everywhere.
-- **An attempts log** (no. 21 of the update of 2026-12-06): which seed, strength and fill
-  gave a pick, and what it was built on. Built on 2026-12-06 from what each PNG already
-  records: a `HISTORY` in the Info column and `--headless-info --chain`
-  (docs/10_pipeline/generation_data.md); the check is in `qa.md`.
-- **A colour change that keeps the lighting** (no. 18 of the update of 2026-12-06): three
-  inpainting tries for a dark blue coat under lava light came out brown or red. Built on
-  2026-12-06 as a pixel operation on a painted area (docs/10_pipeline/recolour.md), not
-  yet tried on such a scene (`qa.md`). It is only as good as its mask (no. 10).
+  the face. Recolour is only as good as its mask.
 - **Lettering** (no. 15): speech bubbles, sound effects, panel borders. Done with
   Pillow for the strip, three rounds to place (a bubble cut off, a sound effect cut
   off, a bubble over an eye). Goes further than the single line of the Caption section.
-
-What it adds to sections that exist:
-
-- Inpainting, "what fills the area at high denoise" (its no. 4, in its first tier): a
-  fill of the masked area before the run (noise, a plain colour, or the blurred
-  surroundings). Without it one panel kept redrawing a white slash at strength 0.95
-  and a sock fix erased the leg; a fill made by hand solved both. Feathering and "only
-  the masked area" (no. 5): soft halos around the inpainted areas.
-- ControlNet: pose (OpenPose) is its no. 2. A bow being drawn was readable only after
-  8 re-rolls; canny at strength 0.2 kept the old pose.
-- Reusable character: IP-Adapter is its no. 1 (face and outfit drift in every strip,
+- **"Only the masked area"** (no. 5): soft halos around the inpainted areas. Under
+  "Inpainting and outpainting" above.
+- **Reusable character**: IP-Adapter is its no. 1 (face and outfit drift in every strip,
   two inpainting passes for one outfit), a character LoRA trained from about 10 good
-  panels its no. 7, the face and hand repair its no. 6 (a third arm in one version).
-  The face repair is built (the detailer, experiment 4 of the reusable character).
-- Its no. 14, a ControlNet run of 208 s against 103 s with only the strength changed,
-  is very likely the SDXL card overflowing (`backlog.md`, High), not the strength.
-- Its no. 8, prompts over 77 tokens, is built (chunks and `BREAK`).
+  panels its no. 7, the hand repair a part of its no. 6 (a third arm in one version).
 
-Its suggested order: IP-Adapter, OpenPose and the mask fill first (about 70 % of the
-retries of the anime strip by its estimate), then the prompt per region, then the rest.
+Its suggested order, for what is left: IP-Adapter first, then the prompt per region,
+then the rest.
