@@ -52,6 +52,83 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
         "src/*.h"
 )
 
+# ── The headless code: one static library for the app and the tests ───────────
+# Everything that needs neither SFML, OpenCV nor ONNX Runtime (rules, parsers,
+# the import, the config). Listed by hand: these files sit among others in
+# src/sd/ and elsewhere. A file added here is compiled once, for the app and for
+# domain_tests; a headless file that is NOT added here is still built into the
+# app by the glob, and domain_tests fails to link if a test uses it.
+set(DOMAIN_SOURCES
+    src/sd/ClipTokenizer.cpp
+    src/sd/SdScheduler.cpp
+    src/sd/SdSampler.cpp
+    src/prompt/PromptParser.cpp
+    src/prompt/WeightedPrompt.cpp
+    src/prompt/PromptCompiler.cpp
+    src/prompt/PromptMerge.cpp
+    src/prompt/PromptBlocks.cpp
+    src/prompt/PromptChunks.cpp
+    src/sd/OnnxTextLength.cpp
+    src/sd/OnnxControlInputs.cpp
+    src/prompt/PromptTokenCount.cpp
+    src/llm/EnhancementApply.cpp
+    src/llm/LlmAnswer.cpp
+    src/ui/TextEditBuffer.cpp
+    src/import/ImportedModelRegistry.cpp
+    src/import/ImportPlan.cpp
+    src/import/PythonEnvManager.cpp
+    src/import/Subprocess.cpp
+    src/platform/ZenityCommand.cpp
+    src/import/ModelImporter.cpp
+    src/import/SafetensorsInspector.cpp
+    src/lora/LoraCatalog.cpp
+    src/config/AppConfig.cpp
+    src/presets/PresetManager.cpp
+    src/sd/SdModelConfig.cpp
+    src/sd/ControlNetInfo.cpp
+    src/controlnet/ControlNetCatalog.cpp
+    src/controlnet/ControlImageSpec.cpp
+    src/controlnet/ControlJson.cpp
+    src/sd/OnnxParser.cpp
+    src/sd/OnnxIndex.cpp
+    src/sd/LoraParser.cpp
+    src/sd/LoraMath.cpp
+    src/sd/SdLoraMatch.cpp
+    src/managers/Logger.cpp
+    src/gallery/OutputGallery.cpp
+    src/gallery/ImageMetadata.cpp
+    src/gallery/RecordSummary.cpp
+    src/upscale/UpscalePlan.cpp
+    src/detect/DetectorCatalog.cpp
+    src/detect/ImageFit.cpp
+    src/detect/DepthFit.cpp
+    src/detect/YoloxDecode.cpp
+    src/detect/SimccDecode.cpp
+    src/detect/PoseLayout.cpp
+    src/detect/PoseDrawing.cpp
+    src/detect/PoseJson.cpp
+    src/detail/DetailPlan.cpp
+    src/inpaint/InpaintMask.cpp
+    src/inpaint/MaskCanvas.cpp
+    src/gpu/GpuMemory.cpp
+    src/size/ImageSize.cpp
+    src/preview/LatentPreview.cpp
+)
+add_library(domain STATIC ${DOMAIN_SOURCES})
+target_include_directories(domain PUBLIC src)
+target_link_libraries(domain PUBLIC nlohmann_json::nlohmann_json)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(domain PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(UNIX)
+    # As the app: symbols and frame pointers for the crash handler's backtrace.
+    target_compile_options(domain PRIVATE -g -fno-omit-frame-pointer)
+endif()
+# The app's glob below must not compile them a second time.
+foreach(_source ${DOMAIN_SOURCES})
+    list(REMOVE_ITEM SOURCES "${CMAKE_SOURCE_DIR}/${_source}")
+endforeach()
+
 # Embed the application icon.
 # Generate all icon assets first with:  python scripts/generate_icon.py
 if(WIN32)
@@ -154,6 +231,7 @@ target_include_directories(image_generator PRIVATE
 )
 
 target_link_libraries(image_generator
+    domain
     ${CMAKE_DL_LIBS}
     sfml-graphics
     sfml-window
@@ -249,72 +327,19 @@ endif()
 
 # ── Domain tests (headless: no SFML window, no ONNX model) ────────────────────
 # Run with:  ctest --test-dir build --output-on-failure
-# Sources are listed explicitly — only code with no SFML / ONNX Runtime dependency.
+# They link the `domain` library (above): the code with no SFML / OpenCV /
+# ONNX Runtime dependency, listed once for the app and for them.
 option(BUILD_TESTS "Build the headless domain-logic tests" ON)
 if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
     add_executable(domain_tests
         tests/domain_tests.cpp
-        src/sd/ClipTokenizer.cpp
-        src/sd/SdScheduler.cpp
-        src/sd/SdSampler.cpp
-        src/prompt/PromptParser.cpp
-        src/prompt/WeightedPrompt.cpp
-        src/prompt/PromptCompiler.cpp
-        src/prompt/PromptMerge.cpp
-        src/prompt/PromptBlocks.cpp
-        src/prompt/PromptChunks.cpp
-        src/sd/OnnxTextLength.cpp
-        src/sd/OnnxControlInputs.cpp
-        src/prompt/PromptTokenCount.cpp
-        src/llm/EnhancementApply.cpp
-        src/llm/LlmAnswer.cpp
-        src/ui/TextEditBuffer.cpp
-        src/import/ImportedModelRegistry.cpp
-        src/import/ImportPlan.cpp
-        src/import/PythonEnvManager.cpp
-        src/import/Subprocess.cpp
-        src/platform/ZenityCommand.cpp
-        src/import/ModelImporter.cpp
-        src/import/SafetensorsInspector.cpp
-        src/lora/LoraCatalog.cpp
-        src/config/AppConfig.cpp
-        src/presets/PresetManager.cpp
-        src/sd/SdModelConfig.cpp
-        src/sd/ControlNetInfo.cpp
-        src/controlnet/ControlNetCatalog.cpp
-        src/controlnet/ControlImageSpec.cpp
-        src/controlnet/ControlJson.cpp
-        src/sd/OnnxParser.cpp
-        src/sd/OnnxIndex.cpp
-        src/sd/LoraParser.cpp
-        src/sd/LoraMath.cpp
-        src/sd/SdLoraMatch.cpp
-        src/managers/Logger.cpp
-        src/gallery/OutputGallery.cpp
-        src/gallery/ImageMetadata.cpp
-        src/gallery/RecordSummary.cpp
-        src/upscale/UpscalePlan.cpp
-        src/detect/DetectorCatalog.cpp
-        src/detect/ImageFit.cpp
-        src/detect/DepthFit.cpp
-        src/detect/YoloxDecode.cpp
-        src/detect/SimccDecode.cpp
-        src/detect/PoseLayout.cpp
-        src/detect/PoseDrawing.cpp
-        src/detect/PoseJson.cpp
-        src/detail/DetailPlan.cpp
-        src/inpaint/InpaintMask.cpp
-        src/inpaint/MaskCanvas.cpp
-        src/gpu/GpuMemory.cpp
-        src/size/ImageSize.cpp
-        src/preview/LatentPreview.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE
         UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers"
         DETECTORS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/detectors")
-    target_link_libraries(domain_tests nlohmann_json::nlohmann_json)
+    target_link_libraries(domain_tests domain nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -327,8 +352,12 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     option(ENABLE_SANITIZERS "Build domain_tests with the address and undefined-behaviour sanitizers" OFF)
     if(ENABLE_SANITIZERS)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-            target_compile_options(domain_tests PRIVATE
-                -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+            # The library too: it is the code under test. (The app of such a
+            # build folder is not meant to be built.)
+            foreach(_target domain domain_tests)
+                target_compile_options(${_target} PRIVATE
+                    -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+            endforeach()
             target_link_options(domain_tests PRIVATE -fsanitize=address,undefined)
         else()
             message(WARNING "ENABLE_SANITIZERS is only wired for GCC and Clang")

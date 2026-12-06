@@ -73,11 +73,26 @@ safe habit is still to re-run:
 cmake -B build
 ```
 
+## The `domain` library
+
+The code that needs neither SFML, OpenCV nor ONNX Runtime (the rules, the parsers, the
+import, the config: `DOMAIN_SOURCES` in `CMakeLists.txt`) is built once as the static
+library `domain`, linked by the app and by `domain_tests`. The list is kept by hand,
+because these files sit among others (`src/sd/` has both kinds); the app's glob leaves
+them out.
+
+- A new headless `.cpp` that a test uses goes in `DOMAIN_SOURCES`. Forgotten, it is
+  still compiled into the app by the glob, and `domain_tests` fails to link: the
+  mistake cannot pass unseen.
+- A file of the list must not include SFML, OpenCV or ONNX Runtime headers: the library
+  has no include path for them, so it does not compile.
+- `ENABLE_SANITIZERS` builds the library with the sanitizers too.
+
 ## Tests
 
 `domain_tests` (`tests/domain_tests.cpp`, option `BUILD_TESTS`, ON by default, skipped
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
-compiles an explicit list of dependency-free sources and covers the CLIP tokenizer
+links the `domain` static library (see "The `domain` library" below) and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
 cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sd/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution, an unreadable file, the rebuild from the folders), the import id / resume / collision rules
