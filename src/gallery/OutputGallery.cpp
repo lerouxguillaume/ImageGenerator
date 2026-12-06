@@ -48,6 +48,15 @@ std::string batchImagePath(const std::string& basePath, int index, int total) {
     return basePath.substr(0, dot) + "_" + idx + basePath.substr(dot);
 }
 
+std::string lastWrittenBatchImage(const std::string& basePath, int total) {
+    for (int index = std::max(total, 1); index >= 1; --index) {
+        const std::string path = batchImagePath(basePath, index, total);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(std::filesystem::path(path), ec)) return path;
+    }
+    return {};
+}
+
 std::string absoluteOutputDir(const std::string& configured, const std::filesystem::path& base) {
     return platform::absoluteFrom(configured, base);   // the rule of every path of the app
 }

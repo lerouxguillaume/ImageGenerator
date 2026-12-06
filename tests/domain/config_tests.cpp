@@ -134,6 +134,20 @@ void testAppConfig(const fs::path& tmp) {
         CHECK(AppConfig::load(path).outputDir == "keep_me");
     }
 
+    // A file that is not JSON at all never becomes the backup: the `.bak` of
+    // the save before stays.
+    {
+        AppConfig good; good.outputDir = "good_one";
+        good.save(path);
+        good.save(path);                       // .bak = a good file
+        const std::string bakPath = path + ".bak";
+        const std::string goodBak = slurp(bakPath);
+        { std::ofstream(path) << "{ cut"; }
+        AppConfig::load(path).save(path);
+        CHECK(slurp(bakPath) == goodBak);
+        CHECK(slurp(path + ".corrupt") == "{ cut");
+    }
+
     // Unparsable / wrong-shaped file: defaults, no throw, original preserved.
     for (const char* garbage : {R"({"outputDir": "x", )", "[1, 2]", ""}) {
         { std::ofstream(path) << garbage; }

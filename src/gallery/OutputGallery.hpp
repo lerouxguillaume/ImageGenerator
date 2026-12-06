@@ -39,6 +39,11 @@ std::string outputFileName(std::int64_t ticks);
 // batch writes "<stem>_<index><ext>" for EVERY image, the first included.
 std::string batchImagePath(const std::string& basePath, int index, int total);
 
+// The last image of that run that is on disk, for a run that was cancelled or
+// that failed after some of its images: the one with the highest index.
+// Empty when it wrote none.
+std::string lastWrittenBatchImage(const std::string& basePath, int total);
+
 // True when `file` sits directly inside `dir` (after resolving "." / ".." and
 // symlinks where they exist). The gallery is a flat scan of the output
 // directory, so Delete must never touch anything else.

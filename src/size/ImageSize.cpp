@@ -116,6 +116,8 @@ int hiresSide(int side, float scale) {
 // A 12 GB card reads a little under or at 12288 MiB.
 constexpr long long kSlowHiresCardMb = 12LL * 1024 + 256;
 constexpr long long kSlowHiresPixels = 768LL * 768;
+// SDXL: 1152 x 1152 (scale 1.125) ends; 1280 x 1280 and above ran out of memory.
+constexpr long long kSlowHiresPixelsSdxl = 1152LL * 1152;
 } // namespace
 
 Size hiresPassSize(Size base, float scale, ModelType type) {
@@ -124,8 +126,8 @@ Size hiresPassSize(Size base, float scale, ModelType type) {
 }
 
 bool hiresPassSlow(Size pass, ModelType type, long long cardMb) {
-    return type == ModelType::SD15 && cardMb > 0 && cardMb <= kSlowHiresCardMb
-           && pass.pixels() > kSlowHiresPixels;
+    if (cardMb <= 0 || cardMb > kSlowHiresCardMb) return false;
+    return pass.pixels() > (type == ModelType::SDXL ? kSlowHiresPixelsSdxl : kSlowHiresPixels);
 }
 
 } // namespace imagesize

@@ -36,7 +36,14 @@ inline void atomicWrite(const std::filesystem::path& path,
             f.close();
         }
 
-        if (keepBackup && std::filesystem::exists(path)) {
+        // A file that is not JSON at all (cut short, emptied) is not a backup:
+        // the `.bak` of the save before stays, it is the last good copy.
+        // (preserveCorrupt keeps the broken file itself, as `.corrupt`.)
+        const auto reads = [&path] {
+            std::ifstream f(path);
+            return f && nlohmann::json::accept(f);
+        };
+        if (keepBackup && std::filesystem::exists(path) && reads()) {
             // Delete any existing backup first: some Windows shared-folder
             // filesystems reject copy_file's overwrite_existing and fail with
             // "File exists", so copy into a guaranteed-absent destination.

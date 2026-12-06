@@ -869,7 +869,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 drawText(win, font,
                          fitText(font, slow ? size + ": slow, may run out of memory" : "Second pass: " + size,
                                  cinW, 10),
-                         slow ? colors.goldLt : colors.muted, cinX, hy - 14.f, 10);
+                         slow ? colors.injury : colors.muted, cinX, hy - 14.f, 10);
                 hy += 16.f;
             }
 

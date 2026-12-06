@@ -103,7 +103,8 @@ void testImageSize() {
     // SDXL: the scale is first brought under the ceiling in pixels.
     CHECK((hiresPassSize({1536, 1024}, 1.5f, xl) == hiresPassSize({1536, 1024}, 1.2247f, xl)));
 
-    // Measured slow: SD 1.5, a card of 12 GB or less, more than 768 x 768.
+    // Measured slow: a card of 12 GB or less, more than 768 x 768 on SD 1.5,
+    // more than 1152 x 1152 on SDXL.
     const long long card12 = 12282, card16 = 16376;
     CHECK(!hiresPassSlow({768, 768}, sd, card12));
     CHECK(hiresPassSlow({640, 960}, sd, card12));
@@ -111,7 +112,11 @@ void testImageSize() {
     CHECK(hiresPassSlow({1024, 1024}, sd, 8192));
     CHECK(!hiresPassSlow({1024, 1024}, sd, card16));
     CHECK(!hiresPassSlow({1024, 1024}, sd, 0));      // no card detected: nothing is said
-    CHECK(!hiresPassSlow({1536, 1536}, xl, card12)); // no threshold measured on SDXL
+    CHECK(!hiresPassSlow({1152, 1152}, xl, card12));
+    CHECK(hiresPassSlow({1216, 1216}, xl, card12));
+    CHECK(hiresPassSlow({1536, 1536}, xl, card12));
+    CHECK(!hiresPassSlow({1536, 1536}, xl, card16));
+    CHECK(!hiresPassSlow({1536, 1536}, xl, 0));
 }
 
 // Live preview: the latent of a step as a small picture, and the slot the

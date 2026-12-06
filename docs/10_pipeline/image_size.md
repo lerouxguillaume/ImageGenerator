@@ -90,11 +90,13 @@ ends there (`SettingsPanel::hiresScaleMax`). SD 1.5 has no such ceiling.
 
 Under the scale slider a line gives the size of the second pass (`Second pass: 768 ×
 768`). It becomes a warning, `768 × 1152: slow, may run out of memory`, where the pass
-was measured slow (`imagesize::hiresPassSlow`): SD 1.5, a detected card of 12 GB or
-less, more pixels than 768 × 768 (0.28 s per step at 768 × 768, 4.5 s at 640 × 960, see
-"Open"). Nothing is stopped: the run starts as asked. Not covered: a ControlNet, which
-makes 768 × 768 slow too (docs/10_pipeline/controlnet.md, "Open"); SDXL, which has no
-measured threshold and gets the size only; a card that is not detected. The line is not
+was measured slow or out of memory (`imagesize::hiresPassSlow`), on a detected card of
+12 GB or less: on SD 1.5 more pixels than 768 × 768 (0.28 s per step at 768 × 768, 4.5 s
+at 640 × 960, see "Open"); on SDXL more than 1152 × 1152 (scale 1.125 ends, 1.25 and
+above ran out of memory, and 1536 × 1536 did in QA pass 17). The warning is drawn in the
+theme's orange. Nothing is stopped: the run starts as asked. Not covered: a ControlNet,
+which makes 768 × 768 slow too on SD 1.5 (docs/10_pipeline/controlnet.md, "Open"); a
+card that is not detected. The line is not
 drawn in an Edit, where hires is not applied. To loosen or remove once the sessions
 give back what they took (`roadmap.md`).
 

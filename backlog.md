@@ -84,20 +84,28 @@ built but not checked yet are in `qa.md`.
     each, no slowdown (Linux gave 1.8 then 7.9).
   Decided 2026-12-06: sessions that give back what they took, planned in `roadmap.md`
   ("GPU memory: sessions that give back what they took"); no patch in the meantime.
-  QA pass 17 on Windows (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, J1 and J4)
-  adds two things, neither looked at yet:
+  QA pass 17 on Windows (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, J1 and J4;
+  logs read the same night, `qa-report-17/logs/session7_J1.log`, `session8_J.log`):
   - after an out-of-memory error the app cannot generate until it is restarted. The
     sequence: `juggernautXL_ragnarokBy` with the Lightning LoRA, hires 1.5 in Upscaler
     mode (out of memory in the second pass at 1536 px), then 1.2 in Pixel mode (out of
-    memory), then 1.1: fails at once, the card at 12.0 of 12.0 GB, with
-    `CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED`; then hires off at 1024 px: the
-    same. The banner shows ONNX Runtime's raw text, the machine's name included;
-  - the card stays at 11.9 GB after a change of model: after those SDXL runs, choosing
-    an SD 1.5 model logs `evicting 1 cached model(s)` and the card does not go down;
-    the SD 1.5 hires run that follows runs out of memory at the decode. It bears on
-    the plan, which counts on a destroyed session giving its memory back; it came
-    after the errors above, so it may be the same fault (something still held after a
-    failed run);
+    memory), then 1.1, then hires off at 1024 px: both fail in the same second with
+    `CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED`. What the log shows: each of
+    these runs is a cache hit (the same sessions, nothing loaded), the card reads 11.9
+    then 12.0 of 12.0 GB at their start, and the failure is in the UNet's first run.
+    So the UNet's session keeps all it took for the 1536 px try, and nothing is left
+    for what a run needs at its start. Very likely: each generation runs on a new
+    thread, and ONNX Runtime opens its cuBLAS and cuDNN handles once per thread
+    (`cuda_execution_provider.cc:228`, to confirm in its source); they need a little
+    memory and get none. The doc said "the model stays cached and the next run works":
+    not when the failed run filled the card. Built that night, not seen on a card
+    (`qa.md`): the model is dropped from the cache after an out-of-memory error, so
+    that the next run loads it again (15 to 35 s) on an empty card, and the message
+    of a run that cannot start is plain;
+  - not a fault of its own: the report's "the card stays at 11.9 GB after a change of
+    model". The 11.9 GB line of the log is written before the old model is dropped,
+    and the SD 1.5 runs that follow (canny at 768 × 512) fill the card by themselves,
+    as known (first Medium item): 5 s decodes on every run, in a fresh app too;
   - SD 1.5 with canny at 768 × 512 and hires 1.2 in Pixel mode (896 × 640) runs out of
     memory at the VAE decode in a fresh app (0.6 GB used at start) and headless: a
     587 MB buffer at `/decoder/up_blocks.2/upsamplers.0/conv/Conv`, after a second
@@ -292,7 +300,10 @@ built but not checked yet are in `qa.md`.
 
 From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
 on Windows). The fixes written after pass 16 passed, but for the soft edge on a painted
-mask (above) and the points here.
+mask (above) and the points here. Fixed the same night, their checks in `qa.md`: the
+progress bar of an Edit with hires on, the image selected after a cancelled batch, the
+warning under the hires slider (its colour, and SDXL), the `.bak` of a broken file, and
+a plain message for the run that cannot start on a full card.
 
 - The second pass of hires does not keep the shape of the image: each side is
   multiplied and rounded to 64 on its own, so 768 × 512 at 1.2 gives 896 × 640 (1.4
@@ -300,19 +311,8 @@ mask (above) and the points here.
   the same sizes: it is the rule, not the code shared with the window since. To
   decide: a size that keeps the ratio (both sides from one scale, the nearest that
   lands on the grid), or the scales that do not keep it left out of the slider.
-- An Edit with hires on: the progress bar counts the second pass that is not run
-  ("Step 11 / 26") and stops at half when the image is decoded (F1). The window's log
-  has no `Hires fix is not applied to an Edit` line; the headless one has it.
-- A batch with the Contact sheet switch on, cancelled after its second image: no
-  sheet, as wanted, but the image selected is the sheet of the batch before, not an
-  image of this one (G5).
-- The line under the hires slider:
-  - on SD 1.5 the warning reads in the same grey as the plain size, not in gold (F2;
-    the code asks for the light gold, so it may only be too pale at that size);
-  - on SDXL there is no warning at any scale, and 1536 × 1536 (scale 1.5, the
-    slider's end) does run out of memory on 12 GB (F4, J1).
-- `registry.json.bak` holds the broken content after a repair (`{ cut`), and a
-  `registry.json.corrupt` of an earlier repair is overwritten (I4).
+- A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
+  the same for `config.json` and `presets.json`. A rare repair twice.
 - Pose ControlNet, headless, `knight_512.png`: the image has white strips about 15 px
   wide at its left and right edges, with or without `--control-pose` (B6). Not looked
   at; pass 16's pose images are to compare.

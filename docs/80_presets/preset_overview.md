@@ -63,7 +63,8 @@ both built on `JsonFileIO::readField`):
 - whenever anything was dropped, the original file is first copied to
   `presets.json.corrupt` (`config.json.corrupt` for the config), because the next save
   rewrites the file from memory and the rotating `.bak` only survives one save. The reason
-  is logged at error level.
+  is logged at error level. A file that is not JSON at all is never copied to `.bak`
+  (`JsonFileIO::atomicWrite`): the `.bak` of the save before stays, as the last good copy.
 
 `applyPresetToSettings` is implemented in `src/presets/PresetApply.cpp`, apart from
 `PresetManager.cpp`, so the load/save logic has no UI dependency and is built into

@@ -73,10 +73,10 @@ Size hiresPassSize(Size base, float scale, ModelType type);
 
 // Hires: whether a second pass of this size is in the range measured slow, or
 // out of memory, on the card (docs/10_pipeline/image_size.md, "Measured"):
-// SD 1.5, a card of 12 GB or less, more pixels than 768 x 768. `cardMb` is
-// the card's whole memory in MiB, 0 when it is not known: then never. SDXL has
-// no measured threshold: never. To loosen once the sessions give back what
-// they took (roadmap.md).
+// a card of 12 GB or less, and more pixels than 768 x 768 on SD 1.5, than
+// 1152 x 1152 on SDXL. `cardMb` is the card's whole memory in MiB, 0 when it
+// is not known: then never. To loosen once the sessions give back what they
+// took (roadmap.md).
 bool hiresPassSlow(Size pass, ModelType type, long long cardMb);
 
 } // namespace imagesize

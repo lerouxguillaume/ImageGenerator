@@ -485,12 +485,21 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
 // An ONNX Runtime failure that is not a cancel, as the error the caller gets:
 // out of GPU memory and a static VAE encoder are named, anything else is passed
 // on as it is. Call it from the catch block (it may return the current exception).
+// ONNX Runtime's wordings for a card that is full.
+static bool saysOutOfMemory(const std::string& msg) {
+    return msg.find("Failed to allocate") != std::string::npos
+        || msg.find("out of memory")      != std::string::npos
+        || msg.find("CUDA failure 2")     != std::string::npos
+        || msg.find("ALLOC_FAILED")       != std::string::npos;
+}
+// cuBLAS / cuDNN could not start: no memory left for their handles.
+static bool saysCannotStart(const std::string& msg) {
+    return msg.find("STATUS_NOT_INITIALIZED") != std::string::npos;
+}
+
 std::exception_ptr describeOrtFailure(const Ort::Exception& e) {
     const std::string msg = e.what();
-    const bool oom = msg.find("Failed to allocate") != std::string::npos
-                  || msg.find("out of memory")      != std::string::npos
-                  || msg.find("CUDA failure 2")     != std::string::npos
-                  || msg.find("ALLOC_FAILED")       != std::string::npos;
+    const bool oom = saysOutOfMemory(msg);
     // Pixel-mode hires re-encodes the upscaled image; a static-shape VAE
     // encoder rejects it with an input-shape error on the "image" input.
     // Name the cause instead of surfacing a raw ORT message (mirrors OOM).
@@ -509,6 +518,17 @@ std::exception_ptr describeOrtFailure(const Ort::Exception& e) {
             "Pixel-mode hires needs a dynamic-shape VAE encoder, but this model's "
             "encoder is static. Re-import the model to enable pixel hires, or switch "
             "the hires upscale mode to latent."));
+    } else if (saysCannotStart(msg)) {
+        // Seen on every run that followed an out-of-memory error, until the app
+        // was restarted (QA pass 17): the sessions kept the whole card. They
+        // are now dropped after such an error (runPipelineImpl), so this should
+        // only show when another program holds the card. The raw text names
+        // files and the machine.
+        Logger::error("The GPU libraries could not start (the card is full): " + msg);
+        return std::make_exception_ptr(std::runtime_error(
+            "The graphics card is full and the run could not start. Close the app "
+            "and start it again; if it comes back, close other programs that use "
+            "the card."));
     } else {
         Logger::error("ORT exception during inference (not a cancellation).");
         return std::current_exception();
@@ -865,6 +885,7 @@ static void runPipelineImpl(const std::string& prompt,
     std::vector<std::string> savedPaths;   // the files written, for the contact sheet
 
     std::exception_ptr denoiseException;
+    bool cardFull = false;   // the run failed for lack of GPU memory
     try {
         for (int i = 0; i < num_images; ++i) {
             if (hooks.cancelled()) break;
@@ -941,7 +962,18 @@ static void runPipelineImpl(const std::string& prompt,
             // Conditioning / PassGeometry), so the NEXT generation is clean.
             s_inferenceFailureSeen.store(true);
             denoiseException = describeOrtFailure(e);
+            cardFull = saysOutOfMemory(e.what()) || saysCannotStart(e.what());
         }
+    }
+
+    if (cardFull) {
+        // A session keeps what it took, and the run that failed took the whole
+        // card: the next one found no room, not even for the handles a new
+        // thread opens, and failed at once until the app was restarted (QA pass
+        // 17). So the model is dropped; the next run loads it again on an empty
+        // card. `ctx` is dead from here on: nothing below reads it.
+        Logger::info("Out of GPU memory: the loaded model is released, the next run loads it again.");
+        modelManager().clear();
     }
 
     if (denoiseException)

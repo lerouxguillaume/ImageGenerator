@@ -404,6 +404,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // gallery falls back on its newest image.
     if (sp.generationParams.contactSheet && sp.generationParams.numImages > 1)
         rp.lastImagePath = sheet::batchSheetPath(rawOutPath.string());
+    batchBasePath_ = rawOutPath.string();
+    batchTotal_    = sp.generationParams.numImages;
 
     parkLlm();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
@@ -1923,6 +1925,12 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // A failed or cancelled batch may still have saved its earlier images:
         // rescan either way, but only jump to the new image on success.
         // (A failed or cancelled upscale goes back to its source image.)
+        // A generation stopped part-way shows the last image it wrote: without
+        // it the image of before stayed selected, the sheet of another batch
+        // for one. With none written, as before: the selection does not move.
+        if (!succeeded && reselectOnFailure_.empty() && !batchBasePath_.empty())
+            reselectOnFailure_ = gallery::lastWrittenBatchImage(batchBasePath_, batchTotal_);
+        batchBasePath_.clear();
         refreshGallery(view, succeeded ? rp.lastImagePath : reselectOnFailure_);
         reselectOnFailure_.clear();
     }

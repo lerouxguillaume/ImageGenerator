@@ -119,6 +119,11 @@ private:
     // Image to select again when the running job fails or is cancelled: the
     // source of an upscale. Empty for a generation (the newest image is shown).
     std::string                      reselectOnFailure_;
+    // The generation that runs: its output path and its number of images, to
+    // select the last image it wrote when it is cancelled or fails part-way
+    // (gallery::lastWrittenBatchImage). Empty for any other job.
+    std::string                      batchBasePath_;
+    int                              batchTotal_ = 0;
     std::filesystem::file_time_type  lastRegistryMtime_ = {};
     // When the disk was last looked at for a change (update(), once per second).
     std::optional<std::chrono::steady_clock::time_point> lastDiskCheck_;

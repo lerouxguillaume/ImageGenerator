@@ -73,6 +73,19 @@ void testGallery(const fs::path& tmp) {
     CHECK(gallery::batchImagePath("out/img_7.png", 1, 3) == "out/img_7_1.png");
     CHECK(gallery::batchImagePath("out/img_7.png", 3, 3) == "out/img_7_3.png");
     CHECK(gallery::batchImagePath("out/img_7", 2, 3) == "out/img_7_2");
+
+    // A batch stopped part-way: the last image it wrote; none: empty.
+    {
+        const fs::path part = tmp / "gallery_part";
+        fs::create_directories(part);
+        const std::string base = (part / "img_9.png").string();
+        CHECK(gallery::lastWrittenBatchImage(base, 4).empty());
+        for (const char* name : {"img_9_1.png", "img_9_2.png"}) { std::ofstream f(part / name); f << "x"; }
+        CHECK(gallery::lastWrittenBatchImage(base, 4) == (part / "img_9_2.png").string());
+        CHECK(gallery::lastWrittenBatchImage(base, 1).empty());   // a single run writes img_9.png
+        { std::ofstream f(part / "img_9.png"); f << "x"; }
+        CHECK(gallery::lastWrittenBatchImage(base, 1) == base);
+    }
     CHECK(gallery::batchImagePath("out.dir/img_7", 2, 3) == "out.dir/img_7_2");   // dot in a folder name
     CHECK(gallery::batchImagePath("C:\\out.dir\\img", 2, 2) == "C:\\out.dir\\img_2");
 

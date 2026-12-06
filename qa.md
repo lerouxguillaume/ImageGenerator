@@ -12,6 +12,46 @@ ran everything this file held that day, on Windows, headless and in the window. 
 passed is removed; what it found wrong is in `backlog.md`. What is below is what the
 pass could not run and what is left to the eye and to the hand.
 
+## Fixes after QA pass 17 (2026-12-06)
+
+Built on Linux: the build and the domain tests only; the window was not opened and
+nothing was built for Windows.
+
+1. SD 1.5, HIRES FIX on, Edit an image at strength 0.5, 25 steps, run. The same with a
+   painted mask, and with a side to extend.
+   Expected: the bar counts the one pass (`Step 7 / 13`) and is full when "Decoding
+   image..." shows. (In pass 17 a plain Edit counted `/ 26` and stopped at half.) Then
+   leave Edit and Generate: `Hi-res refine — step 25 / 38` as before.
+2. A batch of 4 at 50 steps, Contact sheet on or off, with the sheet of an earlier batch
+   selected: cancel during the third image.
+   Expected: the second image of this batch is selected (the last one written), no
+   sheet. Cancelled during the first image: the selection does not move.
+3. HIRES FIX on, a 12 GB card. SD 1.5 at 2:3 and scale 1.5; SDXL at 1024 × 1024 and
+   scale 1.1, 1.125, 1.2, 1.5.
+   Expected: the warning line (`768 × 1152: slow, may run out of memory`) is orange,
+   clearly not the grey of `Second pass: ...`. On SDXL: `Second pass: 1152 × 1152` in
+   grey at 1.1 and 1.125, the orange warning from 1.2 (`1216 × 1216: ...`) to 1.5
+   (`1536 × 1536: ...`).
+4. Close the app, copy `registry.json` and `registry.json.bak`, replace the content of
+   `registry.json` by `{ cut`, start (the rebuild writes the list again).
+   Expected: `registry.json.bak` is still the good list of before, never `{ cut`;
+   `registry.json.corrupt` holds `{ cut`. The same rule serves `config.json` and
+   `presets.json` (Settings, Save, after the file was cut by hand). Put the files back.
+5. Windows: the sequence of pass 17's J1. SDXL with the Lightning LoRA, hires 1.5 in
+   Upscaler mode (out of memory in the second pass), then hires 1.1 in Pixel mode, then
+   hires off.
+   Expected: after the failed run the log has `Out of GPU memory: the loaded model is
+   released, the next run loads it again`, and the GPU meter goes down within a second
+   or two. The next run logs `cache miss — loading models`, takes its 15 to 35 s of
+   loading, and ends with an image; the one after is a cache hit at its usual speed.
+   No `CUBLAS_STATUS_NOT_INITIALIZED`. If a run still cannot start, the banner reads
+   "The graphics card is full and the run could not start. Close the app and start it
+   again; ..." and not ONNX Runtime's text with the machine's name.
+6. The same after an out-of-memory error on SD 1.5 (2:3 at hires 1.5, or canny at
+   768 × 512 with hires 1.2), and during a Detail of several faces if one can be made
+   to fail.
+   Expected: the same line, and the next run works without a restart.
+
 ## Not run in QA pass 17
 
 1. A square photo on the CONTROLNET card with the 3:2 size and hires on (SD 1.5, canny,

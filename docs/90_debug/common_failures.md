@@ -41,7 +41,19 @@
 
 A run that overflows the card fails with "Out of GPU memory. ..." (`runPipeline()`
 recognises the ONNX Runtime messages `Failed to allocate`, `out of memory`,
-`CUDA failure 2`, `ALLOC_FAILED`). The model stays cached and the next run works.
+`CUDA failure 2`, `ALLOC_FAILED`). The model is then released (`Out of GPU memory: the
+loaded model is released, the next run loads it again` in the log), and the next run
+loads it again on an empty card: 15 s, about 35 s for SDXL with a LoRA.
+
+Why it is released: a session keeps what it took, so after the failed run the card
+stayed full. On Windows, after two SDXL hires runs that ran out of memory, every run
+then failed in its first second with `CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED`,
+the card at 12.0 of 12.0 GB, until the app was restarted (QA pass 17). Each generation
+runs on a new thread, and ONNX Runtime very likely opens its cuBLAS and cuDNN handles
+per thread, with no memory left for them (not confirmed in its source). A message with
+`STATUS_NOT_INITIALIZED` releases the model too and is given as "The graphics card is
+full and the run could not start. Close the app and start it again; ..." in place of
+ONNX Runtime's raw text. The release was not seen on a card yet (`qa.md`).
 
 One wording is not recognised. Under WSL2, one SDXL hires run in five failed with the raw
 message instead (`Non-zero status code returned while running Conv node ...
