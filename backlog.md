@@ -84,6 +84,24 @@ built but not checked yet are in `qa.md`.
     each, no slowdown (Linux gave 1.8 then 7.9).
   Decided 2026-12-06: sessions that give back what they took, planned in `roadmap.md`
   ("GPU memory: sessions that give back what they took"); no patch in the meantime.
+  QA pass 17 on Windows (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, J1 and J4)
+  adds two things, neither looked at yet:
+  - after an out-of-memory error the app cannot generate until it is restarted. The
+    sequence: `juggernautXL_ragnarokBy` with the Lightning LoRA, hires 1.5 in Upscaler
+    mode (out of memory in the second pass at 1536 px), then 1.2 in Pixel mode (out of
+    memory), then 1.1: fails at once, the card at 12.0 of 12.0 GB, with
+    `CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED`; then hires off at 1024 px: the
+    same. The banner shows ONNX Runtime's raw text, the machine's name included;
+  - the card stays at 11.9 GB after a change of model: after those SDXL runs, choosing
+    an SD 1.5 model logs `evicting 1 cached model(s)` and the card does not go down;
+    the SD 1.5 hires run that follows runs out of memory at the decode. It bears on
+    the plan, which counts on a destroyed session giving its memory back; it came
+    after the errors above, so it may be the same fault (something still held after a
+    failed run);
+  - SD 1.5 with canny at 768 × 512 and hires 1.2 in Pixel mode (896 × 640) runs out of
+    memory at the VAE decode in a fresh app (0.6 GB used at start) and headless: a
+    587 MB buffer at `/decoder/up_blocks.2/upsamplers.0/conv/Conv`, after a second
+    pass of 43.8 s.
 
 ## Medium Priority
 
@@ -131,7 +149,7 @@ built but not checked yet are in `qa.md`.
   docs/10_pipeline/image_size.md, "Open".
   Windows too, with a ControlNet (QA pass 16, B13): 768 × 512 with canny and hires 1.5
   (1152 × 768) stops with "Out of GPU memory" on an allocation of 3 GB.
-  Decided 2026-12-06, built the same day (the check is in `qa.md`): no ceiling; a line
+  Decided 2026-12-06, built the same day (seen in QA pass 17): no ceiling; a line
   under the hires slider gives the size of the second pass and becomes a warning
   ("slow, may run out of memory") on SD 1.5 above 768 × 768 pixels when the card has
   12 GB or less (docs/10_pipeline/image_size.md). The run itself is as before: the
@@ -256,12 +274,73 @@ built but not checked yet are in `qa.md`.
   flat grey with the default edge on 2026-12-05; the default edge was not run again.
   That run peaked at 10.7 GB for the app, 4.4 GiB of RAM left.
   The sheets are not kept in the repository.
+  QA pass 17 on Windows (2026-12-06, headless and in the window, `qa-report-17/img/`)
+  saw the same: no ghost at the join of any extension (SD 1.5 and SDXL), the source
+  changed over 30 to 35 px along the join only. And the same faults: the table ending
+  at the join on the left, the straight change of tone in the wall on the right, and
+  in the window a bottom extension where the sweater ends on a straight line and
+  another garment starts (E1). On a painted mask it is not better than pass 16, and
+  worse at 32 px: the default edge (8 px) leaves a straight cut through hair and a pot
+  rim, a mast half see-through at the edge of the area and a smeared sleeve (A3, B4);
+  32 px adds a rim that fades out along the mask's edge, where pass 16 had a whole
+  pot; in the window the quay inside the mask comes out as a lighter rectangle with
+  straight edges (E3), and with a mask and a side at once the area has a dark smudge
+  along its top (E2). The asked object ("a small green rowing boat") was a boat of
+  another colour each time. To decide: the next level in `roadmap.md` (an inpainting
+  ControlNet), or the edge of a painted mask put back as it was in pass 16 while the
+  extensions keep the graded one.
+
+From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
+on Windows). The fixes written after pass 16 passed, but for the soft edge on a painted
+mask (above) and the points here.
+
+- The second pass of hires does not keep the shape of the image: each side is
+  multiplied and rounded to 64 on its own, so 768 × 512 at 1.2 gives 896 × 640 (1.4
+  for 1.5) and 512 × 768 gives 640 × 896, an image squashed by about 7 %. Pass 16 had
+  the same sizes: it is the rule, not the code shared with the window since. To
+  decide: a size that keeps the ratio (both sides from one scale, the nearest that
+  lands on the grid), or the scales that do not keep it left out of the slider.
+- An Edit with hires on: the progress bar counts the second pass that is not run
+  ("Step 11 / 26") and stops at half when the image is decoded (F1). The window's log
+  has no `Hires fix is not applied to an Edit` line; the headless one has it.
+- A batch with the Contact sheet switch on, cancelled after its second image: no
+  sheet, as wanted, but the image selected is the sheet of the batch before, not an
+  image of this one (G5).
+- The line under the hires slider:
+  - on SD 1.5 the warning reads in the same grey as the plain size, not in gold (F2;
+    the code asks for the light gold, so it may only be too pale at that size);
+  - on SDXL there is no warning at any scale, and 1536 × 1536 (scale 1.5, the
+    slider's end) does run out of memory on 12 GB (F4, J1).
+- `registry.json.bak` holds the broken content after a repair (`{ cut`), and a
+  `registry.json.corrupt` of an earlier repair is overwritten (I4).
+- Pose ControlNet, headless, `knight_512.png`: the image has white strips about 15 px
+  wide at its left and right edges, with or without `--control-pose` (B6). Not looked
+  at; pass 16's pose images are to compare.
+- A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
+  control image come out as flat bands in the image (dark brown, beige), where canny
+  fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws
+  nothing there. To decide: the photo cropped to the size in place of bars for depth,
+  or the bars filled with the depth of the photo's edge.
+- Small, each seen once:
+  - right after a start the Generate screen shows "(no models — import one from the
+    menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come;
+  - at the narrowest and lowest window the Info rows are cut after STEPS; the QA
+    tool's wheel reaches nothing, so whether they scroll there was not seen;
+  - the folder chooser of Settings opens at the root of the tree, not on the folder
+    of the field; the file choosers share one last folder;
+  - a LoRA file given to the import dialog shows "SD 1.5 · F16 (auto-detected)"
+    before it is refused ("LoRA adapters are not supported in this import flow");
+  - with a chooser open, the `×` of the app's window does nothing and says nothing;
+  - the Edit card names the fill row "The painted area starts from" or "The added
+    part starts from"; after a Clear mask with a side chosen it showed the first;
+  - Info on a hires image made with "Upscaler on the processor" does not say it ran
+    on the processor;
+  - the log's paths mix `/` and `\` on Windows;
+  - with nothing selected, a file that appears in the output folder becomes the
+    selected image (to decide whether that is wanted).
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
-Windows). What was fixed that evening waits in `qa.md`: the Recolour button, the image
-not saved while a file dialog is open and the other paths of the app, hires in an Edit,
-the dialog lost behind the window, the step marks of the import dialog, the Steps
-slider, and the blended band of an extension (the soft edge is now graded).
+Windows).
 
 - The model list rebuilt from the folders after a broken `registry.json` loses its dates
   and its order (M7): every `importedAt` is set to the day of the rebuild and the list
@@ -271,7 +350,7 @@ slider, and the blended band of an extension (the soft edge is now graded).
   hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
   subject, and its outline is the straight edges of the mask. In the window, noise at
   strength 0.25 leaves raw noise in the area (F1): a low strength with that fill
-  cannot work; the card now says so under 0.90 (`qa.md`).
+  cannot work; the card now says so under 0.90 (seen in pass 17).
 - Detail redraws things that are not faces, and a LoRA image's face comes out pale:
   the windows of a farmhouse were read as a face (score 0.38) and redrawn (I5), and the
   same image gives "1 person, 5 body joints" to the pose detector (J4); the helmet of
@@ -296,8 +375,7 @@ slider, and the blended band of an extension (the soft edge is now graded).
 
 ## Low Priority
 
-From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected"). What was fixed
-the same evening waits in `qa.md`.
+From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
 - The CONTROLNET card keeps one ControlNet over a restart, not one per family (C7): the
   pass started on an SDXL model with the canny ControlNet saved, chose an SD 1.5 model,
