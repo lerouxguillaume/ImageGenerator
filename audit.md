@@ -6,7 +6,7 @@ to measure, not a measured gain.
 
 ## Status
 
-Fixed on 2026-12-06 (struck through below, each with its commit): R8, R10, I2, I3, I4, I5,
+Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R8, R10, I2, I3, I4, I5,
 I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
 and halves of F1, I1 and I7. Checked by `domain_tests` only; the checks owed in the
 window are in `qa.md`, "Import: what is left on disk is put right". Everything else is
@@ -51,7 +51,8 @@ The GPU memory behaviour already tracked in `backlog.md` is not repeated here.
 
 ## 1. Robustness
 
-### R1 — Changing the LLM folder during a load freezes the window (medium, small fix)
+### ~~R1 — Changing the LLM folder during a load freezes the window (medium, small fix)~~
+**Fixed 2026-12-06: `f2c2d40`** (the folder asked for meanwhile is remembered and loaded when the running load ends). Not run: no LLM folder on the Linux box (`qa.md`). Closing the app during a load still waits for that load.
 `saveSettings()` calls `startLlmLoad()` without checking that a load is running
 (`ImageGeneratorController.cpp:349`). `startLlmLoad()` assigns a new `std::async`
 future over `llmLoadFuture` (`:284`); assigning over a future from `std::async` waits
@@ -63,7 +64,8 @@ hangs until the dialog is closed.
 Fix: a small owner for the LLM (see S1) that queues the newest request instead of
 overwriting the future; for the browse, a `jthread` plus a result slot.
 
-### R2 — "Choose image" on the CONTROLNET card blocks the frame loop (medium, small fix)
+### ~~R2 — "Choose image" on the CONTROLNET card blocks the frame loop (medium, small fix)~~
+**Fixed 2026-12-06: `f2c2d40`** (`DialogTask`: the three dialogs on their own thread, and the app no longer waits for an open dialog at exit). The dialog functions are still in the two controllers (S2).
 `browseForImage()` is called directly from `updateControlNetCard()`
 (`ImageGeneratorController.cpp:1095`), on the UI thread, while the folder browse of
 the settings window goes through `std::async` (`:1271`). With the dialog open the
@@ -72,7 +74,8 @@ live preview stop too. The import dialog's `browseForFile()` is called the same 
 (`MenuController.cpp:186`).
 Fix: the same async path for all three dialogs (S2).
 
-### R3 — Selecting an image decodes it on the UI thread (low to medium)
+### ~~R3 — Selecting an image decodes it on the UI thread (low to medium)~~
+**Fixed 2026-12-06: `f2c2d40`** (no decode of the image already shown; a newly selected image is decoded on a worker while the picture before stays). Still on the UI thread: the decode when nothing is on screen (start, end of a run) and the upload of the texture.
 `selectGalleryImage()` loads the full image with `sf::Image::loadFromFile`
 (`ImageGeneratorController.cpp:876-882`) on the UI thread. A 4x upscale of an SDXL
 image is 4096 px: a visible hitch on each arrow key in the gallery. `refreshGallery()`
