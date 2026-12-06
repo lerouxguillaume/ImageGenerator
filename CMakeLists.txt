@@ -114,6 +114,7 @@ set(DOMAIN_SOURCES
     src/sheet/SheetLayout.cpp
     src/recolour/Recolour.cpp
     src/inpaint/MaskCanvas.cpp
+    src/outpaint/OutpaintPlan.cpp
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp

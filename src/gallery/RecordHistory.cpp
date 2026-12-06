@@ -72,7 +72,8 @@ std::string describe(const GenerationRecord& r, Made made) {
             return (what.empty() ? std::string("faces") : what) + " redrawn, strength " + number(r.detail.strength);
         }
         case Made::Edit: {
-            std::string what = r.img2img.inpaint ? "inpainted" : "edited";
+            std::string what = r.img2img.extend.any() ? "extended by " + outpaint::describe(r.img2img.extend) + ", " : "";
+            what += r.img2img.inpaint ? "inpainted" : "edited";
             if (r.img2img.inpaint) {
                 if (r.img2img.fill == "surroundings") what += " over its surroundings";
                 else if (r.img2img.fill == "colour")

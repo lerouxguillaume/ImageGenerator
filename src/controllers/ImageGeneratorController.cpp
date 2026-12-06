@@ -1919,6 +1919,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             maskSourcePath_ = source;
             rp.maskCanvas.reset(0, 0);
             sp.maskToolOn = false;
+            sp.generationParams.extend = {};   // an extension is of that source too
         }
         // Not while the picture on screen is still the one before (resultPending):
         // the mask is painted on the source itself.

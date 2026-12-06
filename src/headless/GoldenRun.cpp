@@ -517,6 +517,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // The soft edge around the painted area, in pixels at the size of the run
     // (by the size without it: 8 px at 512, 16 px at 1024).
     if (auto v = argValue(argc, argv, "--mask-feather")) p.maskFeather = maskFeatherOf(v);
+    // Outpainting: the source extended, the added band drawn by the run
+    // ("left=256,right=128"; docs/10_pipeline/inpainting.md). Needs --init.
+    if (auto v = argValue(argc, argv, "--extend"))       p.extend      = extendOf(v);
 
     addLoras(argc, argv, record, p);
 
@@ -526,7 +529,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         if (p.initImagePath.empty())
             throw std::invalid_argument("--from-image: the image was made from " + record->img2img.source
                                         + ": give it with --init");
-        if (record->img2img.inpaint && p.maskPath.empty())
+        if (record->img2img.inpaint && p.maskPath.empty() && !record->img2img.extend.any())
             std::cerr << "from-image: the image was an inpainting run and its mask is not recorded: "
                          "without --mask the whole image is regenerated\n";
     }

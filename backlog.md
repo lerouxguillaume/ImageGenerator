@@ -109,6 +109,14 @@ built but not checked yet are in `qa.md`.
   Not tried: giving the UNet's memory back between the two passes. Until then nothing
   stops the user: no ceiling on the SD 1.5 hires scale by base size. SDXL not run.
   docs/10_pipeline/image_size.md, "Open".
+- An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
+  `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
+  for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
+  10.7 s. The image is right. Not measured where the memory goes; very likely the card
+  overflowing once the VAE encoder has run at that size too (the family of the High
+  item, and of the SD 1.5 VAE encoder warmed up at 1024 × 1024 in image_size.md). To
+  try: an Edit of a 1536 × 1024 image without an extension (if as slow, it is the size
+  of an Edit, not outpainting), and the VAE encoder released before the steps.
 - Large sizes are slow on 12 GB (2026-12-05, same runs): SD 1.5 at 1024 × 1024 is at
   1.6 s per step with a 16 s decode, 1024 × 576 has a 9 s decode, SDXL at 1536 × 1024 a
   10 s decode. They are allowed (the limits are the family's, not the card's). To

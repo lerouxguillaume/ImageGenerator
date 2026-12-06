@@ -147,4 +147,41 @@ inline int maskFeatherOf(std::string_view arg) {
     return value;
 }
 
+// The value of --extend: the pixels added on each side of the source, as
+// "left=256,right=128" (left, top, right, bottom; each at most once, 0 to
+// outpaint::kMaxExtend). Throws on anything else.
+inline outpaint::Sides extendOf(std::string_view arg) {
+    const auto bad = [&] {
+        return std::invalid_argument("--extend: sides as left=256,right=128 (left, top, right, bottom; 0 to "
+                                     + std::to_string(outpaint::kMaxExtend) + " pixels), not "
+                                     + std::string(arg));
+    };
+    outpaint::Sides sides;
+    bool seen[4] = {false, false, false, false};
+    if (arg.empty()) throw bad();
+    while (!arg.empty()) {
+        const auto comma = arg.find(',');
+        const std::string_view item = arg.substr(0, comma);
+        arg = comma == std::string_view::npos ? std::string_view{} : arg.substr(comma + 1);
+        if (comma != std::string_view::npos && arg.empty()) throw bad();   // a comma at the end
+        const auto eq = item.find('=');
+        if (eq == std::string_view::npos) throw bad();
+        const std::string_view name = item.substr(0, eq), digits = item.substr(eq + 1);
+        int value = 0;
+        const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (ec != std::errc{} || end != digits.data() + digits.size() || value < 0
+            || value > outpaint::kMaxExtend)
+            throw bad();
+        int which = -1;
+        if      (name == "left")   which = 0;
+        else if (name == "top")    which = 1;
+        else if (name == "right")  which = 2;
+        else if (name == "bottom") which = 3;
+        if (which < 0 || seen[which]) throw bad();
+        seen[which] = true;
+        (which == 0 ? sides.left : which == 1 ? sides.top : which == 2 ? sides.right : sides.bottom) = value;
+    }
+    return sides;
+}
+
 } // namespace headless

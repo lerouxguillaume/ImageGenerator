@@ -18,6 +18,7 @@
 #include "ClipTokenizer.hpp"
 #include "../managers/Logger.hpp"
 #include "../inpaint/InpaintMask.hpp"
+#include "../outpaint/OutpaintPlan.hpp"
 #include "../sheet/ContactSheet.hpp"
 #include "../size/ImageSize.hpp"
 #include <mutex>
@@ -116,14 +117,75 @@ SourceImages readSourceImages(const GenerationParams& params, const MemoryImages
     return src;
 }
 
+// Outpainting (docs/10_pipeline/inpainting.md): the source replaced by a larger
+// canvas that holds it, and the mask by one that is white over what was added.
+// From here on the run is an inpainting run on the canvas. A mask that came
+// with the source is kept, at its place. The added band is given the colours
+// of the image's edge spread outward: it is what "the image" is there, for a
+// run whose painted area starts from the image.
+// What was added; nothing when nothing was asked.
+outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params, const ModelConfig& cfg) {
+    if (!params.extend.any()) return {};
+    if (src.init.empty())
+        throw std::runtime_error("An extension of the image was asked without a source image");
+
+    const outpaint::Plan plan = outpaint::plan(src.init.cols, src.init.rows, params.extend, cfg.type);
+    const auto sizeText = [](imagesize::Size s) { return std::to_string(s.w) + "x" + std::to_string(s.h); };
+    if (!plan.added.any())
+        throw std::runtime_error("The image cannot be extended: at " + sizeText(plan.base)
+                                 + " it is already as large as this model family takes");
+    const imagesize::Size own{cfg.image_w, cfg.image_h};
+    if (plan.canvas != own && !(cfg.hiresCapable && cfg.pixelHiresCapable))
+        throw std::runtime_error("The image cannot be extended to " + sizeText(plan.canvas)
+                                 + ": this model's " + (cfg.hiresCapable ? "VAE encoder" : "UNet")
+                                 + " has a fixed size (" + sizeText(own)
+                                 + "). Re-import the model to use other sizes.");
+
+    const outpaint::Sides& a = plan.added;
+    Logger::info("Outpainting: " + sizeText(plan.base) + " extended to " + sizeText(plan.canvas)
+                 + " (left " + std::to_string(a.left) + ", top " + std::to_string(a.top)
+                 + ", right " + std::to_string(a.right) + ", bottom " + std::to_string(a.bottom) + ")"
+                 + (plan.differsFrom(params.extend)
+                        ? ", less or other than asked: multiples of " + std::to_string(imagesize::kStep)
+                          + ", within what the model family takes"
+                        : ""));
+
+    const cv::Rect place(plan.x, plan.y, plan.base.w, plan.base.h);
+    cv::Mat base;
+    cv::resize(src.init, base, {plan.base.w, plan.base.h}, 0, 0,
+               plan.base.w < src.init.cols ? cv::INTER_AREA : cv::INTER_LINEAR);
+    cv::Mat canvas(plan.canvas.h, plan.canvas.w, base.type(), cv::Scalar::all(128));
+    base.copyTo(canvas(place));
+
+    cv::Mat band(plan.canvas.h, plan.canvas.w, CV_8UC1, cv::Scalar(255));
+    band(place).setTo(0);
+    inpaint::fillFromSurroundings(canvas.data, inpaint::fromGrey(band.data, plan.canvas.w, plan.canvas.h),
+                                  plan.canvas.w, plan.canvas.h, canvas.channels());
+
+    cv::Mat mask = band;
+    if (!src.mask.empty()) {
+        cv::Mat painted;
+        cv::resize(src.mask, painted, {plan.base.w, plan.base.h}, 0, 0, cv::INTER_LINEAR);
+        painted.copyTo(mask(place));
+    }
+    src.init = canvas;
+    src.mask = mask;
+    return plan.added;
+}
+
 // The size of the run (docs/10_pipeline/image_size.md): the one asked for, or
 // for an Edit with none asked the source's own, as the family can run it
 // (imagesize::snap); the model's own when nothing is asked, and when the model
 // cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a
-// fixed size).
-void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const cv::Mat& init) {
+// fixed size). `extended`: the source is an outpainting canvas, which decides
+// the size; one asked for is not followed.
+void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const cv::Mat& init,
+                        bool extended) {
     const imagesize::Size own{cfg.image_w, cfg.image_h};
-    const bool asked = params.width > 0 || params.height > 0;
+    const bool asked = !extended && (params.width > 0 || params.height > 0);
+    if (extended && (params.width > 0 || params.height > 0))
+        Logger::warn("Size " + std::to_string(params.width) + "x" + std::to_string(params.height)
+                     + " not followed: the extended image decides the size");
     imagesize::Size want = own;
     if (asked)              want = imagesize::effective({params.width, params.height}, cfg.type);
     else if (!init.empty()) want = imagesize::forSource(init.cols, init.rows, cfg.type);
@@ -330,7 +392,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                                      bool                    vaeEncoderAvailable,
                                                      bool                    img2imgOn,
                                                      bool                    inpaintOn,
-                                                     const controlnet::ImageSpec& controlSpec) {
+                                                     const controlnet::ImageSpec& controlSpec,
+                                                     const outpaint::Sides&  added) {
     if (!params.source) return std::nullopt;
     std::optional<gallery::GenerationRecord> record;
     {
@@ -374,7 +437,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                    ? inpaint::hexOfColour(params.maskFillColour) : std::string(),
                                // A mask painted in the window has no file.
                                inpaintOn ? std::filesystem::path(params.maskPath).filename().string()
-                                         : std::string()};
+                                         : std::string(),
+                               added};
     }
     if (params.control.enabled()) {
         const std::filesystem::path dir(params.control.modelDir);
@@ -618,7 +682,7 @@ static void runPipelineImpl(const std::string& prompt,
         std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
     }
 
-    const SourceImages sources = readSourceImages(params, memory);
+    SourceImages sources = readSourceImages(params, memory);
 
     // A folder that is not there must be named as such: loadModelConfig() would
     // log "No model.json found - assuming SD 1.5" and the run would then fail on
@@ -642,7 +706,10 @@ static void runPipelineImpl(const std::string& prompt,
     // encoder holding memory the steps then lack (SD 1.5 at 1024 x 1024 on a
     // 12 GB card: 12 s per step and a decode that does not fit).
     const ModelConfig modelCfg = cfg;
-    applyRequestedSize(cfg, params, sources.init);
+    // Outpainting: from here the source is the larger canvas and the run an
+    // inpainting run on it. Not for a run on an image in memory.
+    const outpaint::Sides added = memory ? outpaint::Sides{} : extendSources(sources, params, cfg);
+    applyRequestedSize(cfg, params, sources.init, added.any());
     // Clamp: presets / headless flags can carry 0 or negative values that the UI
     // sliders never produce (0 steps indexes sigmas[-1]; 0 images is a silent no-op).
     const int num_steps  = std::max(params.numSteps, 1);
@@ -757,7 +824,10 @@ static void runPipelineImpl(const std::string& prompt,
     std::vector<ImagePostProcessor> postProcessors;
     const InpaintSetup inpainting = prepareInpainting(
         sources.mask, sources.init, !params.initImagePath.empty() && ctx.vaeEncoderAvailable,
-        cfg.image_w, cfg.image_h, params.maskFill, params.maskFillColour, params.maskFeather);
+        cfg.image_w, cfg.image_h, params.maskFill, params.maskFillColour,
+        // An extension with no soft edge asked: its own, wider than a painted area's.
+        added.any() && params.maskFeather < 0 ? outpaint::featherRadius(cfg.image_w, cfg.image_h)
+                                              : params.maskFeather);
     if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
 
     // img2img: encode the input image once before the per-image loop.
@@ -821,7 +891,7 @@ static void runPipelineImpl(const std::string& prompt,
 
             const auto record = buildRecord(params, cfg, prompt, neg_prompt, imgSeed, num_steps, hires,
                                             ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on,
-                                            controlSpec);
+                                            controlSpec, added);
             // Multi-image runs write <stem>_N<ext> for every image.
             const ImageJob job{imgSeed,
                                memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),

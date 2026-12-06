@@ -158,6 +158,8 @@ SingleLineTextField SettingsPanel::newLoraScaleField() {
 imagesize::Size SettingsPanel::runSize() const {
     const ModelType type = currentModelType();
     if (!sizeChoiceAvailable()) return imagesize::native(type);
+    if (extendOn() && editSourceSize.w > 0)
+        return outpaint::plan(editSourceSize.w, editSourceSize.h, generationParams.extend, type).canvas;
     if (!generationParams.initImagePath.empty())
         return currentModelPixelHiresCapable() && editSourceSize.w > 0
             ? imagesize::forSource(editSourceSize.w, editSourceSize.h, type) : imagesize::native(type);
@@ -463,13 +465,17 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // With a VAE encoder: strength, then the mask tools (one row of buttons,
         // and with the brush on its size slider and a line of help), then a note
         // when hires is on with a mask.
-        const bool  maskHiresNote = hasVae && maskPainted && generationParams.hires.enabled;
-        // With the brush on or something painted: what the painted area starts from.
-        const bool  maskFillRow = hasVae && (maskToolOn || maskPainted);
+        const bool  extendRow  = hasVae && extendAvailable();
+        const bool  extending  = extendRow && generationParams.extend.any();
+        const bool  maskHiresNote = hasVae && (maskPainted || extending) && generationParams.hires.enabled;
+        // With the brush on, something painted or a side to extend: what the
+        // painted area (and the added part) starts from.
+        const bool  maskFillRow = hasVae && (maskToolOn || maskPainted || extending);
         const bool  fillColourRow = maskFillRow && generationParams.maskFill == MaskFill::Colour;
         const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f)
                               + (maskFillRow ? 16.f + 32.f + 32.f + 34.f : 0.f) + (fillColourRow ? 34.f : 0.f)
                               + (maskPainted ? 16.f + 34.f : 0.f)
+                              + (extendRow ? 16.f + 32.f + (extending ? 34.f + 16.f + 18.f : 0.f) : 0.f)
                               + (maskHiresNote ? 18.f : 0.f);
         const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
         const float top   = y;
@@ -527,8 +533,55 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             } else {
                 maskBrushSliderTrack_ = {};
             }
+            // Outpainting: the image extended on the sides chosen, the added
+            // part drawn by the run.
+            if (extendRow) {
+                drawText(win, font, fitText(font, "Extend the image", cinW, 10), colors.muted, cinX, my, 10);
+                my += 16.f;
+                const outpaint::Sides& ext = generationParams.extend;
+                const int   sides[4]  = {ext.left, ext.top, ext.right, ext.bottom};
+                const char* names[4]  = {"Left", "Top", "Right", "Bottom"};
+                const float quarter   = (cinW - 24.f) / 4.f;
+                for (std::size_t i = 0; i < 4; ++i) {
+                    btnExtend_[i] = {cinX + static_cast<float>(i) * (quarter + 8.f), my, quarter, 24.f};
+                    drawButton(win, btnExtend_[i], names[i], colors.surfaceInset,
+                               sides[i] > 0 ? colors.goldLt : colors.text, false, 11, font);
+                }
+                my += 32.f;
+                if (extending) {
+                    extendSliderTrack_ = {cinX, my + 14.f, cinW, sliderH};
+                    drawSlider(win, font, extendSliderTrack_,
+                               static_cast<float>(extendAmount - kExtendMin)
+                                   / static_cast<float>(kExtendMax - kExtendMin),
+                               "Added on each side", std::to_string(extendAmount) + " px");
+                    my += 34.f;
+                    // The size the run will have; less than asked when the
+                    // family's limits are reached.
+                    const outpaint::Plan plan = outpaint::plan(editSourceSize.w, editSourceSize.h, ext,
+                                                               currentModelType());
+                    const auto sizeText = [](imagesize::Size s) {
+                        return std::to_string(s.w) + " \xc3\x97 " + std::to_string(s.h);
+                    };
+                    const std::string line = !plan.added.any()
+                        ? sizeText(plan.base) + ": as large as this model takes"
+                        : sizeText(plan.base) + " \xe2\x86\x92 " + sizeText(plan.canvas)
+                              + (plan.differsFrom(ext) ? " (the most this model takes)" : "");
+                    drawText(win, font, fitText(font, line, cinW, 10), colors.text, cinX, my, 10);
+                    my += 16.f;
+                    drawText(win, font, fitText(font, "The prompt says what goes in the added part", cinW, 10),
+                             colors.muted, cinX, my, 10);
+                    my += 18.f;
+                } else {
+                    extendSliderTrack_ = {};
+                }
+            } else {
+                btnExtend_.fill({});
+                extendSliderTrack_ = {};
+            }
             if (maskFillRow) {
-                drawText(win, font, fitText(font, "The painted area starts from", cinW, 10),
+                drawText(win, font, fitText(font, maskToolOn || maskPainted ? "The painted area starts from"
+                                                                            : "The added part starts from",
+                                            cinW, 10),
                          colors.muted, cinX, my, 10);
                 my += 16.f;
                 const MaskFill fill = generationParams.maskFill;
@@ -613,7 +666,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 recolourRect_ = {}; btnRecolour_ = {};
             }
             if (maskHiresNote)
-                drawText(win, font, fitText(font, "Hires fix is not applied with a mask", cinW, 10),
+                drawText(win, font, fitText(font, maskPainted ? "Hires fix is not applied with a mask"
+                                                              : "Hires fix is not applied to an extension",
+                                            cinW, 10),
                          colors.muted, cinX, my, 10);
         } else {
             btnStrengthSubtle_ = {}; btnStrengthMedium_ = {}; btnStrengthStrong_ = {};
@@ -624,6 +679,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             recolourRect_ = {}; btnRecolour_ = {};
             if (colourFieldActive != 0) cancelColourFields();
             maskFeatherSliderTrack_ = {};
+            btnExtend_.fill({}); extendSliderTrack_ = {};
             drawText(win, font, "img2img not supported by this model", colors.muted, cinX, inner + 4.f, 11);
         }
         y = top + cardH + cardGap;
@@ -636,6 +692,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         recolourRect_ = {}; btnRecolour_ = {};
         if (colourFieldActive != 0) cancelColourFields();
         maskFeatherSliderTrack_ = {};
+        btnExtend_.fill({}); extendSliderTrack_ = {};
     }
 
     // ── Size card ─────────────────────────────────────────────────────────────
@@ -654,7 +711,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float inner = drawCard(top, cardH, "SIZE");
         if (!choice) {
             if (sizeFieldActive != 0) cancelSizeFields();
-            drawText(win, font, fitText(font, editing ? sizeStr + ", from the source image"
+            drawText(win, font, fitText(font, extendOn() ? sizeStr + ", the source image extended"
+                                              : editing ? sizeStr + ", from the source image"
                                                       : sizeStr + " only (re-import for other sizes)",
                                         cinW, 11),
                      colors.muted, cinX, inner + 1.f, 11);
@@ -1019,6 +1077,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const char* label = generateCancelling ? "Cancelling..."
                           : generateBusy       ? "Generating..."
                           : generationParams.initImagePath.empty() ? "Generate"
+                          : extendOn() ? "Outpaint"
                           : maskPainted ? "Inpaint" : "Edit Image";
         drawButton(win, btnGenerate_, label,
                    generateBusy ? colors.surfaceInset : colors.blue,
@@ -1262,6 +1321,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (sliderHit(imagesSliderTrack_, pos))   { draggingSlider_ = DraggingSlider::Images;   applyDraggedSlider(pos.x); return true; }
     if (sliderHit(strengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::Strength; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(maskBrushSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::MaskBrush; applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(extendSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::Extend; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(maskFeatherSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::MaskFeather; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(hiresScaleSliderTrack_, pos))    { draggingSlider_ = DraggingSlider::HiresScale;    applyDraggedSlider(pos.x); return true; }
     if (sliderHit(hiresStrengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::HiresStrength; applyDraggedSlider(pos.x); return true; }
@@ -1339,6 +1399,17 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         // A painted area is usually to be replaced, not retouched: start high.
         if (maskToolOn && !maskPainted && generationParams.strength < 0.75f)
             generationParams.strength = 0.75f;
+        return true;
+    }
+    for (std::size_t i = 0; i < btnExtend_.size(); ++i) {
+        if (!btnExtend_[i].contains(pos)) continue;
+        outpaint::Sides& ext = generationParams.extend;
+        int* side[4] = {&ext.left, &ext.top, &ext.right, &ext.bottom};
+        const bool first = !ext.any();
+        *side[i] = *side[i] > 0 ? 0 : extendAmount;
+        // An added part is drawn from nothing: start high (outpaint::kStartStrength).
+        if (first && generationParams.strength < outpaint::kStartStrength)
+            generationParams.strength = outpaint::kStartStrength;
         return true;
     }
     if (btnMaskClear_.contains(pos)) {
@@ -1492,6 +1563,13 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
     } else if (draggingSlider_ == DraggingSlider::MaskBrush) {
         const float t = std::clamp((mouseX - maskBrushSliderTrack_.left) / maskBrushSliderTrack_.width, 0.f, 1.f);
         maskBrush = kMaskBrushMin + t * (kMaskBrushMax - kMaskBrushMin);
+    } else if (draggingSlider_ == DraggingSlider::Extend) {
+        const float t = std::clamp((mouseX - extendSliderTrack_.left) / extendSliderTrack_.width, 0.f, 1.f);
+        const int   steps = (kExtendMax - kExtendMin) / imagesize::kStep;
+        extendAmount = kExtendMin + static_cast<int>(std::lround(t * static_cast<float>(steps))) * imagesize::kStep;
+        outpaint::Sides& ext = generationParams.extend;
+        for (int* side : {&ext.left, &ext.top, &ext.right, &ext.bottom})
+            if (*side > 0) *side = extendAmount;
     } else if (draggingSlider_ == DraggingSlider::MaskFeather) {
         const float t = std::clamp((mouseX - maskFeatherSliderTrack_.left) / maskFeatherSliderTrack_.width, 0.f, 1.f);
         // The left end is "Auto" (-1), then 0 to kMaxFeather pixels.

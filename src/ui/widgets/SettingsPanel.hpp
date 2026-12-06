@@ -194,6 +194,19 @@ public:
     bool  maskClearRequested = false;   // Clear was clicked
     bool  maskPainted        = false;   // set by the controller: something is painted
     bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
+    // ── Outpainting (docs/10_pipeline/inpainting.md, "Extending the image") ───
+    // The sides chosen are generationParams.extend (0 = not that side), each at
+    // extendAmount pixels. The controller clears them with the Edit source.
+    int   extendAmount       = 256;
+    static constexpr int kExtendMin = 64;
+    static constexpr int kExtendMax = 512;
+    // The model can run an image of another size than its own, source included.
+    bool  extendAvailable() const { return currentModelHiresCapable() && currentModelPixelHiresCapable(); }
+    // An Edit run started now would extend its source.
+    bool  extendOn() const {
+        return !generationParams.initImagePath.empty() && generationParams.extend.any()
+            && currentModelVaeEncoderAvailable() && extendAvailable();
+    }
     // The colour of the fill "A colour", typed as six hex digits. The field
     // shows generationParams.maskFillColour and is read back when it loses the
     // focus; anything but six digits keeps the colour as it was.
@@ -347,6 +360,8 @@ private:
     sf::FloatRect btnRecolour_;
     sf::FloatRect maskBrushSliderTrack_;
     sf::FloatRect maskFeatherSliderTrack_;  // the soft edge around the painted area
+    std::array<sf::FloatRect, 4> btnExtend_{};   // left, top, right, bottom
+    sf::FloatRect extendSliderTrack_;       // pixels added on each chosen side
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;
     sf::FloatRect btnStrengthStrong_;

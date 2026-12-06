@@ -5,6 +5,7 @@
 #include "sd/RecordParams.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
+#include "outpaint/OutpaintPlan.hpp"
 #include "recolour/Recolour.hpp"
 #include "ui/TextEditBuffer.hpp"
 
@@ -419,4 +420,125 @@ void testRecolour() {
         from = from || (row.label == "FROM" && row.value == "a.png");
     }
     CHECK(said && from);
+}
+
+// ── Outpainting ───────────────────────────────────────────────────────────────
+// The canvas of an extended image: the source at the size of an Edit, what is
+// added in multiples of 64, the whole within what the family takes
+// (docs/10_pipeline/inpainting.md).
+void testOutpaintPlan() {
+    using outpaint::Plan;
+    using outpaint::Sides;
+    using imagesize::Size;
+    const ModelType sd = ModelType::SD15, xl = ModelType::SDXL;
+
+    // One side: the canvas grows by it and the source stays where it was.
+    {
+        const Plan p = outpaint::plan(512, 512, {.right = 256}, sd);
+        CHECK((p.base == Size{512, 512}) && (p.canvas == Size{768, 512}));
+        CHECK(p.x == 0 && p.y == 0);
+        CHECK((p.added == Sides{0, 0, 256, 0}));
+        CHECK(!p.differsFrom({.right = 256}));
+    }
+    // Left and top move the source in the canvas.
+    {
+        const Plan p = outpaint::plan(512, 512, {.left = 128, .top = 64, .right = 128}, sd);
+        CHECK((p.canvas == Size{768, 576}));
+        CHECK(p.x == 128 && p.y == 64);
+    }
+    // Rounded to a multiple of 64; a side that was asked gets at least one step.
+    {
+        const Plan p = outpaint::plan(512, 512, {.left = 10, .right = 100, .bottom = -5}, sd);
+        CHECK((p.added == Sides{64, 0, 128, 0}));
+        CHECK(p.differsFrom({.left = 10, .right = 100, .bottom = -5}));
+    }
+    // Nothing asked: the size of an Edit, nothing added.
+    {
+        const Plan p = outpaint::plan(512, 768, {}, sd);
+        CHECK((p.canvas == Size{512, 768}) && !p.added.any());
+    }
+    // A source of any size is first what an Edit runs.
+    {
+        const Plan p = outpaint::plan(1000, 700, {.right = 256}, xl);
+        CHECK((p.base == imagesize::forSource(1000, 700, xl)));
+        CHECK(p.canvas.w == p.base.w + 256 && p.canvas.h == p.base.h);
+    }
+    // SDXL, a square and half of it more: the most pixels the family takes.
+    {
+        const Plan p = outpaint::plan(1024, 1024, {.right = 512}, xl);
+        CHECK((p.canvas == Size{1536, 1024}));
+        // More does not fit: what is added is reduced, never the source.
+        const Plan q = outpaint::plan(1024, 1024, {.left = 512, .right = 512}, xl);
+        CHECK((q.base == Size{1024, 1024}));
+        CHECK(q.canvas.pixels() <= imagesize::limits(xl).maxPixels);
+        CHECK((q.canvas == Size{1536, 1024}) && q.added.left + q.added.right == 512);
+        CHECK(q.x == q.added.left);
+    }
+    // The longest side of the family.
+    {
+        const Plan p = outpaint::plan(768, 512, {.left = 512, .right = 512}, sd);
+        CHECK((p.canvas == Size{1024, 512}));
+        CHECK((p.added == Sides{128, 0, 128, 0}));
+    }
+    // Already as large as the family takes: nothing can be added.
+    {
+        const Plan p = outpaint::plan(1536, 1024, {.right = 256, .bottom = 256}, xl);
+        CHECK(!p.added.any() && (p.canvas == Size{1536, 1024}));
+    }
+    // Whatever is asked, the canvas can be run as it is and holds the source.
+    for (ModelType t : {sd, xl})
+        for (int w = 256; w <= 2048; w += 448)
+            for (int h = 256; h <= 2048; h += 320)
+                for (int e = 0; e <= 2048; e += 200) {
+                    const Sides asked{e, e / 3, e / 2, 2048 - e};
+                    const Plan  p = outpaint::plan(w, h, asked, t);
+                    CHECK(imagesize::snap(p.canvas, t) == p.canvas);
+                    CHECK(p.base == imagesize::forSource(w, h, t));
+                    CHECK(p.canvas.w == p.base.w + p.added.left + p.added.right);
+                    CHECK(p.canvas.h == p.base.h + p.added.top + p.added.bottom);
+                    CHECK(p.x == p.added.left && p.y == p.added.top);
+                    CHECK(p.added.left >= 0 && p.added.top >= 0 && p.added.right >= 0 && p.added.bottom >= 0);
+                }
+
+    // The soft edge of an extension when none is asked: wider than a painted area's.
+    CHECK(outpaint::featherRadius(768, 512) == 48);
+    CHECK(outpaint::featherRadius(1536, 1024) == inpaint::kMaxFeather);
+    CHECK(outpaint::featherRadius(512, 512) > inpaint::featherRadius(512, 512));
+
+    // In words, for the Info column and the history.
+    CHECK(outpaint::describe({.right = 256}) == "256 px on the right");
+    CHECK(outpaint::describe({.left = 128, .top = 64}) == "128 px on the left, 64 px at the top");
+    CHECK(outpaint::describe({.bottom = 64}) == "64 px at the bottom");
+    CHECK(outpaint::describe({}).empty());
+
+    // In the generation data: written only for an extended image, read back,
+    // said in the SOURCE row, and given again to a run made from the image
+    // (whose size is then the source's and the extension's, not asked for).
+    {
+        gallery::GenerationRecord r;
+        r.width = 768; r.height = 512;
+        r.img2img.enabled = true; r.img2img.inpaint = true; r.img2img.source = "a.png";
+        CHECK(gallery::recordToJson(r).find("extend") == std::string::npos);
+        GenerationParams p;
+        sd::applyRecord(r, p);
+        CHECK(!p.extend.any() && p.width == 768);
+        r.img2img.extend = {.right = 256};
+        const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+        CHECK(back && (back->img2img.extend == Sides{0, 0, 256, 0}));
+        sd::applyRecord(*back, p);
+        CHECK((p.extend == Sides{0, 0, 256, 0}) && p.width == 0 && p.height == 0);
+        bool rowSaysIt = false;
+        for (const auto& row : gallery::summarize(r, true))
+            if (row.label == "SOURCE")
+                rowSaysIt = row.value.find("extended by 256 px on the right, inpainted") != std::string::npos;
+        CHECK(rowSaysIt);
+    }
+
+    // On the command line.
+    CHECK((headless::extendOf("left=256,right=128") == Sides{256, 0, 128, 0}));
+    CHECK((headless::extendOf("bottom=64") == Sides{0, 0, 0, 64}));
+    CHECK((headless::extendOf("top=0") == Sides{}));
+    for (const char* bad : {"", "left", "left=", "left=abc", "left=-64", "left=4000", "side=64",
+                            "left=64,left=64", "left=64,", "256"})
+        CHECK(throws([bad] { headless::extendOf(bad); }));
 }

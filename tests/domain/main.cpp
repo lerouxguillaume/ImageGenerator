@@ -61,6 +61,7 @@ int main(int argc, char** argv) {
         testLoraMatching();
         testInpaintMask();
         testMaskFill();
+        testOutpaintPlan();
         testSheetLayout();
         testRecordHistory();
         testRecolour();

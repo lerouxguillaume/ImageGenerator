@@ -162,6 +162,8 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         rows.push_back({"LORA", withoutExtension(lora.file) + "  " + number(lora.scale)});
     if (r.img2img.enabled)
         rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)
+                                      + (r.img2img.extend.any()
+                                             ? ", extended by " + outpaint::describe(r.img2img.extend) : "")
                                       + (r.img2img.inpaint ? ", inpainted" : "")
                                       + (r.img2img.inpaint ? fillPhrase(r.img2img.fill, r.img2img.fillColour) : "")
                                       + (r.img2img.inpaint && r.img2img.feather >= 0

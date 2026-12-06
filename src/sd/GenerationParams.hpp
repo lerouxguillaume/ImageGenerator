@@ -12,6 +12,7 @@
 #include "../gallery/ImageMetadata.hpp"   // for GenerationSource
 #include "../upscale/UpscalePlan.hpp"     // for UpscalerInfo
 #include "../controlnet/ControlImageSpec.hpp"   // for ImageSpec
+#include "../outpaint/OutpaintPlan.hpp"         // for Sides
 
 // ── Hires-fix configuration ───────────────────────────────────────────────────
 // "Hires fix": after the base pass at native resolution, run a second
@@ -83,6 +84,9 @@ struct GenerationParams {
     MaskFill    maskFill         = MaskFill::Original;  // inpainting: what the painted area starts from
     std::uint32_t maskFillColour = 0x808080;  // MaskFill::Colour: 0xRRGGBB
     int         maskFeather      = -1;   // inpainting: soft edge in pixels at the size of the run; -1 = by the size (inpaint::featherRadius)
+    // Outpainting: pixels added on each side of the source, drawn by the run
+    // (outpaint::plan). Needs initImagePath; a mask is kept and placed with it.
+    outpaint::Sides extend;
     int         cropTop          = 0;    // SDXL time_ids: crop_y offset in pixels (0 = no crop)
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert

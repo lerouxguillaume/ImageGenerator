@@ -47,6 +47,9 @@ The record (`gallery::GenerationRecord`):
   (inpainting.md; the mask is not saved), then with `fill` when the area did not start
   from the source (`fillColour` beside it for a plain colour), `feather` (pixels)
   when the soft edge was set and `mask` (file name) when the mask came from a file.
+  `extend` (`left`, `top`, `right`, `bottom`, in pixels) when the source was extended
+  first (inpainting.md, "Extending the image"): `width` / `height` are then those of
+  the extended image.
 - `recolour`, only on a file made by Recolour (recolour.md): `source` (file name) and
   `colour` (six hex digits); the rest is the source's data, copied.
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as

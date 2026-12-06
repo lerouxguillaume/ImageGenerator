@@ -215,7 +215,16 @@ check is in `qa.md`.
   already denoises at other sizes; a model whose VAE encoder has a fixed size cannot),
   what the 12 GB card allows (SDXL above 1152 px does not fit), and for inpainting
   whether it is this or "only the masked area" above that comes first.
-- Outpainting is the same mechanism on an enlarged canvas, once inpainting works.
+- Outpainting: built on 2026-12-06 (docs/10_pipeline/inpainting.md, "Extending the
+  image"): `--extend`, a row on the Edit card, the extension in the generation data.
+  The canvas is run whole, so it stops at the family's largest size (SDXL: 1536 × 1024)
+  and needs a model that takes other sizes. Seen on one SD 1.5 and one SDXL image on
+  Linux; the check is in `qa.md`. Left, if wanted: an image already at the largest size
+  (a window of the model's size run on the edge, the mechanism of "only the masked
+  area"), a drawing of the enlarged canvas in the result panel, an amount per side.
+- A new subject in an empty area (wishlist no. 16), tried the same day: the subject is
+  drawn but cut at the edge of the area, whatever the fill. It needs "only the masked
+  area" above.
 - Known limit of the method: seams and weaker coherence than a real inpainting model at
   high denoise. To judge on real images before polishing.
 

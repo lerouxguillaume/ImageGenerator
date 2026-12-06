@@ -124,6 +124,37 @@ From the comic-strip wishlist (`roadmap.md`). Each item was built with its tests
 Linux the window was looked at under the nested display. The card was in use on Windows
 that day (5 of 12 GB), so no image was generated: the runs below are owed on Linux too.
 
+### Extending an image (outpainting, 2026-12-06)
+
+Seen on Linux (CUDA): headless on SD 1.5 (512 × 512 and 256 px on the right, five
+settings) and once on SDXL (1024 × 1024 to 1536 × 1024, right but at 10 s per step:
+`backlog.md`); the window under the nested display on SD 1.5 (the row, the slider, one
+Outpaint run, Info). Not seen on Windows. docs/10_pipeline/inpainting.md, "Extending
+the image"
+
+1. Window, SD 1.5: Edit an image, click **Right** under "Extend the image". Expected:
+   the strength goes to 0.90, a slider "Added on each side" at 256 px, a line `512 × 512
+   → 768 × 512`, the SIZE card reads "the source image extended", the button reads
+   **Outpaint**. Write a prompt of what should be in the new part, Outpaint. Expected:
+   a 768 × 512 image, the source unchanged in its left part, no line at the join. Info:
+   `extended by 256 px on the right, inpainted`.
+2. The same with **Left**, with **Top**, with **Bottom**, then with two sides at once.
+   Expected: the source sits at the right place in the new image each time.
+3. The same on SDXL, 1024 × 1024 and 512 px on one side. Expected: a 1536 × 1024 image.
+   Note the time per step (10 s on Linux). With the slider at 512 and two sides on, the
+   line says "(the most this model takes)" and shows 1536 × 1024.
+4. Outpaint again without changing anything. Expected: another try from the same
+   source. Click Edit on a result: the four buttons are off again.
+5. Paint a mask and choose a side, Outpaint. Expected: the band is drawn and the painted
+   area redrawn, in one image.
+6. A model exported at a fixed size, Edit. Expected: no "Extend the image" row.
+7. Headless: `--init x.png --extend left=256,right=128 --strength 0.9`. Expected: the log
+   says `Outpainting: ... extended to ...`. Then `--from-image` on the result with
+   `--init x.png`: the same file. `--extend` without `--init`, and on an SDXL image of
+   1536 × 1024: an error that says why, before the model is loaded.
+8. With hires on and a side chosen: the card notes that hires is not applied to an
+   extension, and its rows overlap nothing.
+
 ### The soft edge of the painted area can be set
 
 Seen: the slider on the Edit card ("Auto", then pixels), the domain tests.

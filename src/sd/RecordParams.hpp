@@ -40,6 +40,12 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
             p.maskFillColour = inpaint::colourFromHex(r.img2img.fillColour).value_or(inpaint::kDefaultFillColour);
     }
     if (r.img2img.enabled && r.img2img.inpaint) p.maskFeather = r.img2img.feather;
+    if (r.img2img.enabled && r.img2img.extend.any()) {
+        // The size recorded is that of the extended image: the source and what
+        // is added decide it again, it is not asked for.
+        p.extend = r.img2img.extend;
+        p.width = p.height = 0;
+    }
     if (r.control.enabled) {
         p.control.strength = r.control.strength;
         p.control.image    = controlnet::withDefaults(r.control.image);

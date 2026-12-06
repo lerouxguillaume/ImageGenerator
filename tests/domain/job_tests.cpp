@@ -129,6 +129,21 @@ void testJobBuilder() {
         CHECK(build(r).job.params.maskGrey.empty());
     }
 
+    // ── An extension: only with an Edit source, on a model that takes other sizes
+    {
+        Request r = base();
+        r.capabilities.hiresCapable = r.capabilities.pixelHiresCapable = true;
+        r.panel.extend = {.right = 256};
+        CHECK(!build(r).job.params.extend.any());              // no source: stale state
+        r.panel.initImagePath = "out/source.png";
+        CHECK((build(r).job.params.extend == outpaint::Sides{0, 0, 256, 0}));
+        r.capabilities.pixelHiresCapable = false;              // a VAE encoder of one size
+        CHECK(!build(r).job.params.extend.any());
+        r.capabilities.pixelHiresCapable = true;
+        r.capabilities.hiresCapable = false;                   // a UNet of one size
+        CHECK(!build(r).job.params.extend.any());
+    }
+
     // ── LoRAs: none on a model that cannot take them ──────────────────────────
     {
         Request r = base();

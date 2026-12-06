@@ -46,6 +46,10 @@ Built build(const Request& request) {
     params.control             = request.control;
     params.control.detectorDir = request.detectorDir;
 
+    // An extension belongs to an Edit, on a model that takes other sizes.
+    if (!edit || !request.capabilities.hiresCapable || !request.capabilities.pixelHiresCapable)
+        params.extend = {};
+
     if (edit && request.maskGrey) {
         params.maskGrey = *request.maskGrey;
         params.maskW    = request.maskW;

@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -196,6 +197,9 @@ std::string recordToJson(const GenerationRecord& r) {
         j["img2img"]["mask"] = r.img2img.mask;
     if (r.img2img.enabled && r.img2img.inpaint && r.img2img.feather >= 0)
         j["img2img"]["feather"] = r.img2img.feather;
+    if (r.img2img.enabled && r.img2img.extend.any())
+        j["img2img"]["extend"] = {{"left", r.img2img.extend.left},   {"top", r.img2img.extend.top},
+                                  {"right", r.img2img.extend.right}, {"bottom", r.img2img.extend.bottom}};
     if (r.control.enabled) {
         j["controlnet"] = {{"model", r.control.model},   {"name", r.control.modelName},
                            {"source", r.control.source}, {"strength", tidy(r.control.strength)}};
@@ -272,6 +276,15 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*i, "feather", r.img2img.feather);
         readField(*i, "fillColour", r.img2img.fillColour);
         readField(*i, "mask", r.img2img.mask);
+        if (const auto e = i->find("extend"); e != i->end() && e->is_object()) {
+            outpaint::Sides& s = r.img2img.extend;
+            readField(*e, "left", s.left);
+            readField(*e, "top", s.top);
+            readField(*e, "right", s.right);
+            readField(*e, "bottom", s.bottom);
+            // Another build's or a hand-made file's values: what can be asked.
+            for (int* v : {&s.left, &s.top, &s.right, &s.bottom}) *v = std::clamp(*v, 0, outpaint::kMaxExtend);
+        }
     }
     if (const auto c = j.find("controlnet"); c != j.end() && c->is_object()) {
         r.control.enabled = true;

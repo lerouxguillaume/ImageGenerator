@@ -36,7 +36,7 @@ void ImageGeneratorView::render(sf::RenderWindow& win) {
     // then spans the base pass only. An Edit or an inpainting run does only
     // the steps its strength leaves (baseSteps), so the bar ends full.
     const auto& gp = settingsPanel.generationParams;
-    const bool inpaintRun = !gp.initImagePath.empty() && settingsPanel.maskPainted;
+    const bool inpaintRun = !gp.initImagePath.empty() && (settingsPanel.maskPainted || settingsPanel.extendOn());
     resultPanel.render(win, font, inpaintRun ? gp.baseSteps() : gp.totalDenoiseSteps());
     menuBar.render(win, font);
 

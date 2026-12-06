@@ -249,7 +249,7 @@ void testImageMetadata(const fs::path& tmp) {
         }
         // An inpainted image says so, and the flag survives the round trip.
         gallery::GenerationRecord painted;
-        painted.img2img = {true, "img_1.png", 0.75f, true, {}, -1, {}, {}};
+        painted.img2img = {true, "img_1.png", 0.75f, true, {}, -1, {}, {}, {}};
         const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
         CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
         CHECK(back2 && !back2->control.enabled);
@@ -368,7 +368,7 @@ void testImageMetadata(const fs::path& tmp) {
         gallery::GenerationRecord edit;
         edit.compiledPrompt = "a cat";
         edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}, {}};
         CHECK(gallery::recordToParametersText(edit)
               == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
                  "Seed: 1, Size: 512x512, Denoising strength: 0.6");
@@ -433,7 +433,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.modelId = "some-model";
         edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
         edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}, {}};
         CHECK(text(gallery::summarize(edit, true)) ==
               "PROMPT*=a cat\n"
               "MODEL=some-model\n"
@@ -541,7 +541,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.compiledPrompt = "a cat, masterpiece";
         edit.compiledNegative = "blurry";
         edit.modelId = "other-model";
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}, {}};
         plan = gallery::planReuse(edit, models, 2, loraFiles);
         CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
         CHECK(plan.modelIndex == 0 && plan.loras.empty());
@@ -744,7 +744,7 @@ void testRecordHistory() {
     // An inpainting run on it, then an upscale of that, then a detail of the upscale.
     GenerationRecord inpaint;
     inpaint.seed = 42;
-    inpaint.img2img = {true, "a.png", 0.75f, true, "noise", 25, {}, "m.png"};
+    inpaint.img2img = {true, "a.png", 0.75f, true, "noise", 25, {}, "m.png", {}};
     files["b.png"] = inpaint;
     GenerationRecord up = inpaint;       // an upscale copies its source's data
     up.upscale.enabled = true; up.upscale.source = "b.png"; up.upscale.scale = 2;
@@ -788,7 +788,7 @@ void testRecordHistory() {
     // that name each other.
     GenerationRecord edit;
     edit.seed = 7;
-    edit.img2img = {true, "gone.png", 0.5f, false, {}, -1, {}, {}};
+    edit.img2img = {true, "gone.png", 0.5f, false, {}, -1, {}, {}, {}};
     files["g.png"] = edit;
     CHECK(whats("g.png") == std::vector<std::string>({"g.png: edited, strength 0.5, seed 7",
                                                       "gone.png: not in this folder"}));

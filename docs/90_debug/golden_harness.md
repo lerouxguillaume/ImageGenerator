@@ -163,7 +163,8 @@ text chunk, which is what keeps them comparable byte for byte with the goldens.
 
 `--mask FILE` with `--init` regenerates only the white area of the mask
 (docs/10_pipeline/inpainting.md); `--mask-fill` and `--mask-feather` are described
-there. No golden uses it.
+there, and `--extend left=256,right=128`, which extends the `--init` image and draws
+what is added (outpainting). No golden uses them.
 
 `--contact-sheet` with `--images` above 1 also writes the images side by side in
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet

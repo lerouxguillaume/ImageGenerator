@@ -81,6 +81,8 @@ struct Built {
 //   one size neither (0 x 0); otherwise the size asked for, as the family can
 //   run it (imagesize::effective);
 // - mask: only with an Edit source;
+// - extension (outpainting): only with an Edit source, on a model whose UNet
+//   and VAE encoder take other sizes;
 // - LoRAs: none on a model that cannot take them;
 // - hires: Pixel and Upscaler become Latent on a model whose VAE encoder has a
 //   fixed size (the request is then stale state or a preset, the window does

@@ -57,6 +57,104 @@ No image library and no model in this file: masks are arrays of floats.
   the source through the soft mask. Outside the soft edge the saved pixels are the
   source's own, not a trip through the VAE.
 
+## Extending the image (outpainting)
+
+Built on 2026-12-06. The image gets a band on one or several sides and the run draws
+it: the same inpainting run, on a larger canvas, with the band as the painted area.
+
+**The rule** (`outpaint::plan`, `src/outpaint/OutpaintPlan.{hpp,cpp}`, domain-tested; no
+image library and no model):
+
+- The source is first taken to the size an Edit runs it at (`imagesize::forSource`).
+- Each side asked is rounded to a multiple of 64; a side that was asked gets at least 64.
+- The canvas stays within what the family takes (image_size.md: longest side, most
+  pixels). What is added is reduced, 64 at a time from the largest side; the source
+  never is. SD 1.5: 512 × 512 and 256 on the right is 768 × 512. SDXL: 1024 × 1024 and
+  512 on the right is 1536 × 1024, the family's most pixels; a second 512 does not fit.
+
+**In the pipeline** (`extendSources`, `src/sd/SdPipeline.cpp`, after the model's
+description is read and before the size of the run is set):
+
+- `GenerationParams::extend` (`outpaint::Sides`: left, top, right, bottom, in pixels).
+- The source becomes the canvas: the source at its place, and the band given the colours
+  of the image's edge spread outward (`fillFromSurroundings`). So the band has a start
+  that belongs to the image whatever the fill: with `MaskFill::Original` the run starts
+  from those colours; the three other fills replace them, in the band and in a painted
+  area alike.
+- The mask becomes white over the band. A mask that came with the source is kept, at its
+  place: one run can extend and repaint.
+- The size of the run is the canvas's. A size asked for (`--width` / `--height`) is not
+  followed, with a warning.
+- The soft edge, when none is asked, is `outpaint::featherRadius`: 48 px at 512, 64 px
+  at 1024, wider than a painted area's (and it applies to a painted mask of the same
+  run too).
+- From there on nothing is special: the steps, the paste back and the hires rule are
+  those of an inpainting run.
+
+It stops with an error, before the model is loaded, when there is no source image, when
+nothing can be added (the image is already as large as the family takes), and when the
+model's UNet or VAE encoder has a fixed size (the canvas would be squashed to the
+model's size). A run on an image in memory (the detailer) ignores `extend`.
+
+**Headless:** `--extend left=256,right=128` on `--headless-generate` with `--init`
+(`left`, `top`, `right`, `bottom`, each once, 0 to 2048; `headless::extendOf`).
+
+**In the window:** a row "Extend the image" on the Edit card, under the mask buttons,
+on a model that takes other sizes (`SettingsPanel::extendAvailable`).
+
+- Four buttons, **Left**, **Top**, **Right**, **Bottom**, each on or off. The first one
+  turned on raises the strength to 0.9 when it is lower (`outpaint::kStartStrength`).
+- With a side on: a slider **Added on each side** (64 to 512 px by 64, the same on every
+  chosen side: `extendAmount`), a line with the size before and after (`512 × 512 →
+  768 × 512`, with "(the most this model takes)" when less than asked fits), a line of
+  help ("The prompt says what goes in the added part"), then the fill buttons and the
+  Soft edge slider of a painted mask, under "The added part starts from".
+- The primary button reads **Outpaint**; the SIZE card reads `768 × 512, the source
+  image extended`; the progress bar spans the base pass only, as with a mask.
+- The sides belong to the Edit source, like the mask: another source, or leaving Edit,
+  clears them. They are not saved in presets. After a run the new image is selected and
+  the sides stay on the source: Outpaint again is another try. To extend further, click
+  Edit on the result.
+- `jobbuilder::build` drops an extension without a source or on a model with a fixed
+  size.
+
+**Generation data:** the `img2img` entry gets `"extend": {"left", "top", "right",
+"bottom"}`, as run (not as asked). Info shows `SOURCE  <file>, strength S, extended by
+256 px on the right, inpainted`, the history the same words. `--from-image` gives the
+extension again and does not ask for the recorded size.
+
+**Seen** (2026-12-06, Linux CUDA, 20 steps, one seed each):
+
+- SD 1.5 (`perfectdeliberate_v5SD15`), a cottage in a meadow, 512 × 512, 256 px on the
+  right, the image's own prompt:
+  - strength 0.75: a branch of leaves in the foreground over a blurred field (the
+    smooth colours the band starts from come back as blur);
+  - strength 0.9: the hills, the trees and the meadow continue; with the soft edge of a
+    painted area (8 px) a faint vertical line in the grass at the join, with 48 px none;
+  - strength 1.0, and noise at 0.9: a second cottage. The prompt names the cottage, so
+    it is drawn again. With a prompt of the scene only (`green meadow, hills, trees,
+    blue sky with clouds, photo`) the band is meadow and hills.
+- SDXL (`juggernautXL_ragnarokBy`), a lighthouse on a coast, 1024 × 1024 to 1536 × 1024,
+  strength 0.9, soft edge 64 px: the cliff, the rocks and the sky continue, no join to
+  see; a faint second lighthouse (the prompt again). 188 s for the 18 steps, about 10 s
+  per step, against 0.66 s for a plain run at that size (`backlog.md`).
+- An extension made again with `--from-image` gives the same file, byte for byte.
+- The window under a nested display, SD 1.5: the row, the slider, an Outpaint run of
+  384 px on the right, its Info and its history.
+
+Not seen: Windows, left / top / bottom alone on an image, several sides at once on
+SDXL, an extension with a painted mask, with a LoRA, with a ControlNet.
+
+## A new subject in an empty area
+
+Tried on 2026-12-06 (wishlist no. 16), same SD 1.5 image: a rectangle of empty meadow
+(20 % of the image), the prompt `a brown horse standing in a green meadow, photo`. A
+horse is drawn with the default fill at strength 0.9, with noise at 0.9 and with noise
+at 1.0: the fill made little difference. In all three it is cut at the edge of the
+area (no head): the model places the horse for the whole image and only the painted
+part is kept. Composing the subject inside the area is the "only the masked area" run
+below, not built.
+
 ## What it does not do
 
 - Hires fix is ignored on an inpainting run (logged): the mask has the size of the base

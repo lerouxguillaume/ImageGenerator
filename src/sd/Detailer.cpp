@@ -104,6 +104,7 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHoo
     params.maskGrey.clear();
     params.maskFill      = MaskFill::Original;
     params.maskFeather   = -1;
+    params.extend        = {};
     params.strength      = std::clamp(request.strength, 0.05f, 1.0f);
     params.width         = runW;
     params.height        = runH;

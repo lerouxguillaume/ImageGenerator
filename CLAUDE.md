@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the canvas of an extended image, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -95,7 +95,7 @@ Key facts:
 → docs/10_pipeline/generation_data.md (what each PNG records about its own generation)
 → docs/10_pipeline/live_preview.md (live preview: the image forming at each step, made from the latent without the VAE; the slot between the generation thread and `ResultPanel`)
 → docs/10_pipeline/image_size.md (image size: what a model can run, the rule and the limits, the named sizes, the size of an Edit, the SIZE card, what was measured on 12 GB)
-→ docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`)
+→ docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`; extending an image, the headless `src/outpaint/` rule, `--extend`)
 → docs/10_pipeline/controlnet.md (ControlNet: the inputs added to the UNet at load, the ControlNet's session, the run at each step, the headless flags, the CONTROLNET card, SDXL and its memory rule)
 → docs/10_pipeline/detection.md (detectors: the folder and `detector.json`, the headless `src/detect/` rules, running a pose or a depth detector on the CPU, the skeleton drawing, `--headless-detect`, the harness's `detect` mode)
 → docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)

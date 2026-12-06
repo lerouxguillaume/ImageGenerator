@@ -1,4 +1,5 @@
 #pragma once
+#include "../outpaint/OutpaintPlan.hpp"
 #include "../prompt/Prompt.hpp"
 #include "../controlnet/ControlImageSpec.hpp"
 
@@ -86,6 +87,7 @@ struct GenerationRecord {
         int         feather  = -1;  // inpainting: the soft edge asked for, in pixels; -1 = the one of the size
         std::string fillColour;     // fill "colour": six hex digits
         std::string mask;           // inpainting: file name of the mask, when it came from a file
+        outpaint::Sides extend;     // outpainting: pixels added on each side of the source, as run
     } img2img;
 
     // ControlNet: the image followed a control image.
