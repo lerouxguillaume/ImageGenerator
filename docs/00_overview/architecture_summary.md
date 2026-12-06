@@ -139,6 +139,32 @@ Each generation run:
 
 ---
 
+# Platform module (`src/platform/`)
+
+What asks the OS for something outside the pipeline is in one place:
+
+- `ExecutablePath.{hpp,cpp}`: `platform::executableDir()`, the folder of the running
+  executable, asked once (the working directory when the OS cannot say). `main`, the two
+  controllers and `sd::resourceDir()` (a one-line wrapper kept for the pipeline code) go
+  through it. Do not compute it anywhere else.
+- `FileDialogs.{hpp,cpp}`: `pickFolder(startPath)` and `pickFile(title, filter,
+  startDir)`. Windows: the system dialogs, wide strings. Linux: `zenity`, started
+  through `Subprocess` with an argument vector, never a shell line (a folder name with a
+  quote is one argument like any other). Both calls block until the chooser is closed.
+- `ZenityCommand.{hpp,cpp}`: the headless part of the Linux chooser, in `domain_tests`:
+  the argument vector, and the answer picked out of what `zenity` wrote (`Subprocess`
+  gives stdout and stderr mixed, and GTK writes warnings: the answer is the last line
+  that names something that exists).
+
+From the window a chooser is never called on the UI thread: it is run through
+`DialogTask` (`src/controllers/DialogTask.hpp`), a detached thread with a result that is
+polled each frame. One dialog at a time per task (a click with the dialog open is
+dropped), and closing the app does not wait for an open dialog. The three users: the
+folder buttons of the settings window, "Choose image" on the CONTROLNET card, Browse in
+the import dialog.
+
+---
+
 # Key design decisions
 
 The system prioritizes:

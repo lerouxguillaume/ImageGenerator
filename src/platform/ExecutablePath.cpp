@@ -1,0 +1,56 @@
+#include "ExecutablePath.hpp"
+
+#include <string>
+#include <system_error>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <climits>
+#include <mach-o/dyld.h>
+#endif
+
+namespace platform {
+
+namespace {
+
+std::filesystem::path workingDir() {
+    std::error_code ec;
+    std::filesystem::path dir = std::filesystem::current_path(ec);
+    return ec ? std::filesystem::path(".") : dir;
+}
+
+std::filesystem::path askTheOs() {
+#if defined(_WIN32)
+    // Wide, and longer than MAX_PATH: a long path or one with characters
+    // outside the system code page is read whole.
+    std::wstring buffer(32768, L'\0');
+    const DWORD len = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (len == 0 || len >= buffer.size()) return workingDir();
+    buffer.resize(len);
+    return std::filesystem::path(buffer).parent_path();
+#elif defined(__APPLE__)
+    char buffer[PATH_MAX];
+    uint32_t size = sizeof(buffer);
+    if (_NSGetExecutablePath(buffer, &size) != 0) return workingDir();
+    return std::filesystem::path(buffer).parent_path();
+#else
+    std::error_code ec;
+    const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (ec || exe.empty()) return workingDir();
+    return exe.parent_path();
+#endif
+}
+
+} // namespace
+
+const std::filesystem::path& executableDir() {
+    static const std::filesystem::path dir = askTheOs();
+    return dir;
+}
+
+} // namespace platform

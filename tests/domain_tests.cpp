@@ -8,6 +8,7 @@
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "controllers/DialogTask.hpp"
+#include "platform/ZenityCommand.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "inpaint/InpaintMask.hpp"
@@ -2544,6 +2545,37 @@ static void testDialogTask() {
     CHECK(!ended->load());
     held->store(true);
     CHECK(waitFor([&] { return ended->load(); }));
+}
+
+// The Linux file chooser: zenity as an argument vector (no shell, so no
+// quoting), and its answer picked out of what it wrote.
+static void testZenityCommand() {
+    using platform::zenityArgs;
+    using platform::chosenPath;
+    using Args = std::vector<std::string>;
+
+    CHECK((zenityArgs("Select folder", true, {}, "") ==
+           Args{"zenity", "--file-selection", "--directory", "--title=Select folder"}));
+    CHECK((zenityArgs("Select the control image", false,
+                      {"Images", {"*.png", "*.jpg"}}, "") ==
+           Args{"zenity", "--file-selection", "--title=Select the control image",
+                "--file-filter=Images | *.png *.jpg"}));
+    // The start folder is one argument whatever it holds, with one slash at its end.
+    CHECK((zenityArgs("t", true, {}, "/home/o'brien/my images").back() == "--filename=/home/o'brien/my images/"));
+    CHECK((zenityArgs("t", true, {}, "/a/b/").back() == "--filename=/a/b/"));
+    CHECK((zenityArgs("t", false, {"Safetensors files", {"*.safetensors"}}, "/m; rm -rf $HOME") ==
+           Args{"zenity", "--file-selection", "--title=t",
+                "--file-filter=Safetensors files | *.safetensors", "--filename=/m; rm -rf $HOME/"}));
+
+    const auto exists = [](const std::string& p) { return p == "/out/a.png" || p == "/out/it's here"; };
+    CHECK(chosenPath({"/out/a.png"}, exists) == "/out/a.png");
+    CHECK(chosenPath({"/out/it's here\r"}, exists) == "/out/it's here");
+    // GTK warnings before and after the answer, and empty lines.
+    CHECK(chosenPath({"Gtk-Message: 12:00:00.000: GtkDialog mapped without a transient parent.",
+                      "/out/a.png", "", "(zenity:42): Gtk-WARNING **: something"}, exists) == "/out/a.png");
+    // Closed without a choice: nothing that exists.
+    CHECK(chosenPath({}, exists).empty());
+    CHECK(chosenPath({"(zenity:42): Gtk-WARNING **: cannot open display"}, exists).empty());
 }
 
 static void testThumbnailQueue() {
@@ -5448,6 +5480,7 @@ int main(int argc, char** argv) {
         testImageMetadata(tmp);
         testThumbnailQueue();
         testDialogTask();
+        testZenityCommand();
         testEnhancementApply();
         testLlmAnswer();
         testTextEditBuffer();

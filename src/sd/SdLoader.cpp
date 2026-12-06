@@ -14,16 +14,8 @@
 #include <thread>
 #include <nlohmann/json.hpp>
 #include "../managers/Logger.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include <unordered_map>
-
-#if defined(_WIN32)
-#include <windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
-#include <climits>
-#else
-#include <unistd.h>
-#endif
 
 #ifdef USE_DML
 // Forward-declare the DML entry point to avoid pulling in DirectML.h (Windows
@@ -41,26 +33,9 @@ namespace sd {
 
     void dropLoraInjectors() { s_injectors.clear(); }
 
-    std::filesystem::path resourceDir() {
-#if defined(_WIN32)
-        char buffer[MAX_PATH];
-        DWORD len = GetModuleFileNameA(NULL, buffer, MAX_PATH);
-        if (len == 0 || len == MAX_PATH) return std::filesystem::current_path();
-        return std::filesystem::path(buffer).parent_path();
-#elif defined(__APPLE__)
-        char buffer[PATH_MAX];
-        uint32_t size = sizeof(buffer);
-        if (_NSGetExecutablePath(buffer, &size) != 0)
-            return std::filesystem::current_path();
-        return std::filesystem::path(buffer).parent_path();
-#else // Linux/Unix
-        char buffer[4096];
-        ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
-        if (len <= 0) return std::filesystem::current_path();
-        buffer[len] = '\0';
-        return std::filesystem::path(buffer).parent_path();
-#endif
-    }
+    // The folder of the executable (platform::executableDir()): where models/,
+    // detectors/ and the tokenizer files are.
+    std::filesystem::path resourceDir() { return platform::executableDir(); }
 
     // ── Model I/O logging ─────────────────────────────────────────────────────────
 

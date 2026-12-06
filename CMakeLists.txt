@@ -263,6 +263,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/import/ImportPlan.cpp
         src/import/PythonEnvManager.cpp
         src/import/Subprocess.cpp
+        src/platform/ZenityCommand.cpp
         src/import/ModelImporter.cpp
         src/import/SafetensorsInspector.cpp
         src/lora/LoraCatalog.cpp

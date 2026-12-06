@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "headless/GoldenRun.hpp"
 #include "managers/Logger.hpp"
+#include "platform/ExecutablePath.hpp"
 #include "sd/SdPipeline.hpp"
 
 #include <csignal>
@@ -20,27 +21,6 @@
 #endif
 
 namespace {
-
-std::filesystem::path executableDir() {
-#if defined(_WIN32)
-    char buffer[MAX_PATH];
-    GetModuleFileNameA(NULL, buffer, MAX_PATH);
-    return std::filesystem::path(buffer).parent_path();
-#elif defined(__APPLE__)
-    char buffer[PATH_MAX];
-    uint32_t size = sizeof(buffer);
-    if (_NSGetExecutablePath(buffer, &size) != 0) {
-        throw std::runtime_error("Cannot get executable path");
-    }
-    return std::filesystem::path(buffer).parent_path();
-#else // Linux/Unix
-    char buffer[4096];
-    ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer)-1);
-    if (len <= 0) throw std::runtime_error("Cannot get executable path");
-    buffer[len] = '\0';
-    return std::filesystem::path(buffer).parent_path();
-#endif
-}
 
 const char* getSignalName(int sig) {
     if (sig == SIGSEGV) return "SIGSEGV";
@@ -106,7 +86,7 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
     const ConsoleUtf8 consoleUtf8;
 #endif
-    std::filesystem::current_path(executableDir());
+    std::filesystem::current_path(platform::executableDir());
     Logger::init("Image_generator.log");
 
     std::set_terminate(onTerminate);

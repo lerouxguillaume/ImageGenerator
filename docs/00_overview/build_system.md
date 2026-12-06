@@ -70,7 +70,8 @@ and wrong-typed input, `model.json` parsing, the image size rules (`src/size/Ima
 enhancement result (`llm::applyEnhancement`), text-field editing (`TextEditBuffer`: selection,
 UTF-8, undo), the gallery
 thumbnail worker queue and thumbnail reuse (`src/gallery/WorkQueue.hpp`,
-`carryOverThumbnails`), and the
+`carryOverThumbnails`), an OS dialog run off the UI thread (`src/controllers/DialogTask.hpp`), the Linux
+file chooser's command and the reading of its answer (`src/platform/ZenityCommand.cpp`), and the
 output-directory / gallery rules in `src/gallery/OutputGallery.cpp` (newest-first scan,
 `img_<timestamp>.png` and batch `_N` naming, selection after refresh / delete, the
 "direct child of the output directory" delete guard), and the generation data saved in
@@ -159,8 +160,9 @@ clang-format -i src/path/to/file.cpp
 version 1903 and later; older systems ignore it). The app's strings are UTF-8 everywhere:
 UI text, the JSON files, and `std::filesystem::path` built from a `std::string` in this
 MinGW toolchain. Without the manifest the command line, the ANSI Windows APIs
-(`CreateProcessA`, `GetOpenFileNameA`, `GetModuleFileNameA`) and the C runtime used the
-system code page, and any path with an accent failed with `filesystem error: Cannot convert
+(`CreateProcessA`, and until 2026-12-06 `GetOpenFileNameA` and `GetModuleFileNameA`: the
+file dialogs and the executable path now use the wide calls, `src/platform/`) and the C
+runtime used the system code page, and any path with an accent failed with `filesystem error: Cannot convert
 character sequence: Illegal byte sequence`. Checked on Windows on 2026-12-03: a headless
 generation with an accented model folder and output path fails without the manifest and
 works with it, and gives the same bytes as before on a plain path. An import of a

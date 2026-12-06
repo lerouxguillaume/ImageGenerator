@@ -2,67 +2,15 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/ImportPlan.hpp"
 #include "../managers/Logger.hpp"
+#include "../platform/ExecutablePath.hpp"
+#include "../platform/FileDialogs.hpp"
 #include "../sd/SdPipeline.hpp"
 
+#include <cstdlib>
 #include <filesystem>
 
-// ── File picker (single file, .safetensors) ───────────────────────────────────
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <commdlg.h>
-
-static std::string browseForFile(const std::string& startDir) {
-    char buf[MAX_PATH] = {};
-    OPENFILENAMEA ofn{};
-    ofn.lStructSize  = sizeof(ofn);
-    ofn.lpstrFilter  = "Safetensors files\0*.safetensors\0All files\0*.*\0\0";
-    ofn.lpstrFile    = buf;
-    ofn.nMaxFile     = MAX_PATH;
-    ofn.lpstrTitle   = "Select safetensors model";
-    // OFN_NOCHANGEDIR: the dialog must not change the process working directory —
-    // config.json / presets.json / outputDir are resolved relative to it.
-    ofn.Flags        = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!startDir.empty()) ofn.lpstrInitialDir = startDir.c_str();
-    std::string result;
-    if (GetOpenFileNameA(&ofn)) result = buf;
-    return result;
-}
-#else
-static std::string browseForFile(const std::string& startDir) {
-    std::string cmd = "zenity --file-selection"
-                      " --title='Select safetensors model'"
-                      " --file-filter='Safetensors files (*.safetensors) | *.safetensors'";
-    if (!startDir.empty()) cmd += " --filename='" + startDir + "/'";
-    cmd += " 2>/dev/null";
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return {};
-    char tmp[4096] = {};
-    std::string result;
-    while (fgets(tmp, sizeof(tmp), pipe)) result += tmp;
-    pclose(pipe);
-    while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-        result.pop_back();
-    return result;
-}
-#endif
-
-// ── Executable directory ──────────────────────────────────────────────────────
-
-std::filesystem::path MenuController::executableDir() {
-#ifdef _WIN32
-    char buf[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    return std::filesystem::path(buf).parent_path();
-#else
-    return std::filesystem::read_symlink("/proc/self/exe").parent_path();
-#endif
-}
-
 std::filesystem::path MenuController::managedModelsDir() {
-    return executableDir() / "models" / "imported";
+    return platform::executableDir() / "models" / "imported";
 }
 
 std::filesystem::path MenuController::localDataDir() {
@@ -74,7 +22,7 @@ std::filesystem::path MenuController::localDataDir() {
     if (base && *base)
         return std::filesystem::path(base) / "ImageGenerator";
 #endif
-    return executableDir();
+    return platform::executableDir();
 }
 
 // ── Start: what earlier imports left behind ───────────────────────────────────
@@ -111,7 +59,7 @@ std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& 
 
 MenuController::MenuController(const AppConfig& config)
     : config_(config)
-    , importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
+    , importer_(platform::executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(registryPathAfterCleanup(config))
 {
     // A registry that cannot be read, or that is gone while model folders are
@@ -229,7 +177,8 @@ void MenuController::handleModalActions() {
         fileDialog_.start([startDir = modal_.filePath.empty()
                                ? std::string{}
                                : std::filesystem::path(modal_.filePath).parent_path().string()] {
-            return browseForFile(startDir);
+            return platform::pickFile("Select safetensors model",
+                                      {"Safetensors files", {"*.safetensors"}}, startDir);
         });
         return;
     }

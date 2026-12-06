@@ -214,7 +214,13 @@ the size, then the picture is swapped), an Edit clicked during that time (held),
 once it is shown, quick selections back and forth, deselect. Not seen: what is below.
 
 1. Windows: "Choose image" on the CONTROLNET card, Browse in the import dialog and the
-   folder buttons of the settings window, each during a generation.
+   folder buttons of the settings window, each during a generation. (The three dialogs
+   were also rewritten that day, `src/platform/FileDialogs.cpp`, compiled for Windows
+   but never run: the import one is now wide like the others. To note: the filter
+   shown ("Images", "Safetensors files", "All files"), the title, the folder each opens
+   in (the import one: the folder of the file chosen before), a path with an accent.)
+   The app itself starting at all says the executable folder is found
+   (`src/platform/ExecutablePath.cpp`, also rewritten).
    Expected: the dialog opens; behind it the progress and the live preview go on. The
    file or folder chosen lands in its field. A second click with the dialog open does
    nothing. The dialogs now open from another thread: to note, a dialog that opens

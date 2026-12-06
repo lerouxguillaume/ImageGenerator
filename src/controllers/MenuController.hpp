@@ -30,7 +30,6 @@ private:
     void openFilePicker();
     void handleModalActions();
 
-    static std::filesystem::path executableDir();
     static std::filesystem::path managedModelsDir();
     static std::filesystem::path localDataDir(); // safe local path for venv (not on shared drives)
     // What earlier imports left in the two import folders is put right (a model

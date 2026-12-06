@@ -6,6 +6,8 @@
 #include "../llm/EnhancementApply.hpp"
 #include "../headless/HeadlessArgs.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
+#include "../platform/ExecutablePath.hpp"
+#include "../platform/FileDialogs.hpp"
 #include "../sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
@@ -33,118 +35,12 @@
 #include <thread>
 #include <utility>
 
-// ── Folder browser ────────────────────────────────────────────────────────────
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shlobj.h>
-
-static int CALLBACK browseCb(HWND hwnd, UINT msg, LPARAM, LPARAM data) {
-    if (msg == BFFM_INITIALIZED && data)
-        SendMessageW(hwnd, BFFM_SETSELECTIONW, TRUE, data);
-    return 0;
-}
-
-static std::string browseForFolder(const std::string& startPath) {
-    CoInitialize(nullptr);
-    std::wstring wStart;
-    if (!startPath.empty()) {
-        int n = MultiByteToWideChar(CP_UTF8, 0, startPath.c_str(), -1, nullptr, 0);
-        wStart.resize(n - 1);
-        MultiByteToWideChar(CP_UTF8, 0, startPath.c_str(), -1, &wStart[0], n);
-    }
-    BROWSEINFOW bi  = {};
-    bi.ulFlags      = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    bi.lpszTitle    = L"Select folder";
-    bi.lpfn         = browseCb;
-    bi.lParam       = wStart.empty() ? 0 : reinterpret_cast<LPARAM>(wStart.c_str());
-    std::string result;
-    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
-    if (pidl) {
-        wchar_t path[MAX_PATH] = {};
-        if (SHGetPathFromIDListW(pidl, path)) {
-            int len = WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
-            if (len > 1) { result.resize(len - 1); WideCharToMultiByte(CP_UTF8, 0, path, -1, &result[0], len, nullptr, nullptr); }
-        }
-        CoTaskMemFree(pidl);
-    }
-    CoUninitialize();
-    return result;
-}
-#else
-static std::string browseForFolder(const std::string& startPath) {
-    std::string cmd = "zenity --file-selection --directory --title='Select folder'";
-    if (!startPath.empty()) cmd += " --filename='" + startPath + "/'";
-    cmd += " 2>/dev/null";
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return {};
-    char buf[4096] = {};
-    std::string result;
-    while (fgets(buf, sizeof(buf), pipe)) result += buf;
-    pclose(pipe);
-    while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) result.pop_back();
-    return result;
-}
-#endif
-
-// ── Image file browser ────────────────────────────────────────────────────────
-// For the control image of a ControlNet. Empty when the dialog is closed.
-
-#ifdef _WIN32
-#include <commdlg.h>
-static std::string browseForImage() {
-    wchar_t buf[4096] = {};
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.lpstrFilter = L"Images\0*.png;*.jpg;*.jpeg;*.webp;*.bmp\0All files\0*.*\0\0";
-    ofn.lpstrFile   = buf;
-    ofn.nMaxFile    = 4096;
-    ofn.lpstrTitle  = L"Select the control image";
-    // OFN_NOCHANGEDIR: the dialog must not change the process working directory;
-    // config.json / presets.json / outputDir are resolved relative to it.
-    ofn.Flags       = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    std::string result;
-    if (GetOpenFileNameW(&ofn)) {
-        const int len = WideCharToMultiByte(CP_UTF8, 0, buf, -1, nullptr, 0, nullptr, nullptr);
-        if (len > 1) { result.resize(len - 1); WideCharToMultiByte(CP_UTF8, 0, buf, -1, &result[0], len, nullptr, nullptr); }
-    }
-    return result;
-}
-#else
-static std::string browseForImage() {
-    const std::string cmd = "zenity --file-selection --title='Select the control image'"
-                            " --file-filter='Images | *.png *.jpg *.jpeg *.webp *.bmp' 2>/dev/null";
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return {};
-    char buf[4096] = {};
-    std::string result;
-    while (fgets(buf, sizeof(buf), pipe)) result += buf;
-    pclose(pipe);
-    while (!result.empty() && (result.back() == '\n' || result.back() == '\r')) result.pop_back();
-    return result;
-}
-#endif
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-static std::filesystem::path executableDir() {
-#ifdef _WIN32
-    char buf[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    return std::filesystem::path(buf).parent_path();
-#else
-    return std::filesystem::read_symlink("/proc/self/exe").parent_path();
-#endif
-}
 
 // Resolved once: the executable does not move while it runs, and this is asked
 // for by the watch of the model list.
 static const std::filesystem::path& importedRegistryPath() {
-    static const std::filesystem::path path = executableDir() / "models" / "imported" / "registry.json";
+    static const std::filesystem::path path = platform::executableDir() / "models" / "imported" / "registry.json";
     return path;
 }
 
@@ -1153,7 +1049,10 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         // and live preview, go on while it is open. A click with the dialog
         // already open is dropped.
         sp.controlChooseRequested = false;
-        imageDialog_.start(browseForImage);
+        imageDialog_.start([] {
+            return platform::pickFile("Select the control image",
+                                      {"Images", {"*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"}}, {});
+        });
     }
     if (const auto file = imageDialog_.poll(); file && !file->empty()) sp.controlImagePath = *file;
     if (sp.controlUseSelectedRequested) {
@@ -1350,7 +1249,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 if (!folderDialog_.open()) {
                     browseTarget = m.browseTarget;
                     folderDialog_.start([startPath = m.browseField(browseTarget)->text()] {
-                        return browseForFolder(startPath);
+                        return platform::pickFolder(startPath);
                     });
                 }
                 m.browseTarget = SettingsModal::BrowseTarget::None;
