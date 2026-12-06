@@ -21,5 +21,15 @@ public:
 
     // Append an [ERROR] line: "[YYYY-MM-DD HH:MM:SS][ERROR] msg\n"
     static void error(const std::string& msg);
+
+    // For a signal handler: appends "[CRASH] text\n" to the log file and to
+    // standard error with plain writes, taking no lock (the thread that crashed
+    // may be the one that holds the logger's). `text` is a fixed string; the
+    // line has no timestamp, building one is not allowed there.
+    static void crashLine(const char* text) noexcept;
+
+    // False for an instance started while another one holds the log (see
+    // init()); true before init().
+    static bool isPrimaryInstance();
 };
 

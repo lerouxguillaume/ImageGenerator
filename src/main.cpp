@@ -29,8 +29,10 @@ const char* getSignalName(int sig) {
     return "unknown signal";
 }
 
+// The crash can come from a thread that holds the logger's mutex (or from
+// inside the allocator): no Logger::error here, only plain writes.
 void onSignal(int sig) {
-    Logger::error("Crash: " + std::string(getSignalName(sig)));
+    Logger::crashLine(getSignalName(sig));
     std::_Exit(1);
 }
 

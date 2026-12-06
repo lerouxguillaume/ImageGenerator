@@ -309,6 +309,13 @@ every folder with a usable `controlnet.json`, and leaves out `<id>.staging` and
 mtime, as for a model) is resumed within the session; the ones left at app start are
 deleted (`removeStagingDirs(config.controlnetDir)`).
 
+The whole cleanup at start (`MenuController::registryPathAfterCleanup()`: `<id>.old` put
+back or removed, staging folders deleted, for models and ControlNets) is done by the
+first instance of the app only (`Logger::isPrimaryInstance()`, the instance that holds
+the log). A second instance leaves everything as it is: a staging folder or an
+`<id>.old` can belong to an import running in the first. Two instances started from two
+working folders each hold their own log and both count as first.
+
 Replacing a ControlNet that exists goes through the replace guard like a model: it may
 be loaded with the model in use (its session is part of the cached model), so the swap
 waits for a running generation and unloads first. A new ControlNet is moved in directly.

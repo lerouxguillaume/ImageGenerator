@@ -69,6 +69,7 @@ int main(int argc, char** argv) {
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();
+        testLoggerCrashLine(tmp);
     } catch (const std::exception& e) {
         ++g_failed;
         std::cerr << "FAIL uncaught exception: " << e.what() << "\n";

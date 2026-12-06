@@ -1,6 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "controllers/DialogTask.hpp"
+#include "managers/Logger.hpp"
 #include "platform/ZenityCommand.hpp"
 
 #include <atomic>
@@ -96,4 +97,27 @@ void testZenityCommand() {
     // Closed without a choice: nothing that exists.
     CHECK(chosenPath({}, exists).empty());
     CHECK(chosenPath({"(zenity:42): Gtk-WARNING **: cannot open display"}, exists).empty());
+}
+
+// The line a signal handler writes: in the log file, after what the stream
+// wrote, with no lock taken. Starts the logger on a file of the temporary
+// folder (the last test to run: what follows would log there).
+void testLoggerCrashLine(const fs::path& tmp) {
+    CHECK(Logger::isPrimaryInstance());
+    Logger::crashLine("before init");   // no file yet: standard error only, no crash
+
+    const fs::path log = tmp / "crash_test.log";
+    Logger::init(log.string());
+    CHECK(Logger::isPrimaryInstance());
+    Logger::info("a line of the stream");
+    Logger::crashLine("SIGSEGV");
+    Logger::info("and one after");
+
+    const std::string text = slurp(log);
+    const auto stream = text.find("[INFO] a line of the stream");
+    const auto crash  = text.find("[CRASH] SIGSEGV\n");
+    const auto after  = text.find("[INFO] and one after");
+    CHECK(stream != std::string::npos && crash != std::string::npos && after != std::string::npos);
+    CHECK(stream < crash && crash < after);
+    CHECK(text.find("before init") == std::string::npos);
 }

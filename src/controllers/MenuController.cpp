@@ -28,6 +28,13 @@ std::filesystem::path MenuController::localDataDir() {
 // ── Start: what earlier imports left behind ───────────────────────────────────
 
 std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& config) {
+    // Only the first instance cleans up: for a second one, a staging folder or
+    // an `<id>.old` can belong to an import that is running in the first.
+    if (!Logger::isPrimaryInstance()) {
+        Logger::info("Import: another instance is running; what earlier imports left is not touched");
+        return managedModelsDir() / "registry.json";
+    }
+
     // First the models a swap left aside: the staging cleanup below must not
     // run while `<id>.old` is the only copy of a model.
     const auto recover = [](const std::filesystem::path& dir, const char* what) {

@@ -7,6 +7,8 @@
 #include <mutex>
 #include <filesystem>
 #include <functional>
+#include <atomic>
+#include <cstring>
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -16,6 +18,8 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
+#  include <fcntl.h>
+#  include <io.h>
 #else
 #  include <cerrno>
 #  include <fcntl.h>
@@ -27,6 +31,11 @@ static std::ofstream s_logFile;
 // The logger is called from the UI thread, the generation thread and the
 // LLM / import / thumbnail workers; serialise the timestamp + stream writes.
 static std::mutex    s_logMutex;
+
+// A second descriptor on the log file, for crashLine(): it must not touch the
+// stream above nor its mutex. -1 until init() has opened the file.
+static std::atomic<int>  s_crashFd{-1};
+static std::atomic<bool> s_primary{true};
 
 static std::string currentTimestamp() {
     const auto now = std::chrono::system_clock::now();
@@ -95,7 +104,11 @@ void Logger::init(const std::string& path) {
         p.replace_extension();
         target = p.string() + "." + std::to_string(currentPid()) + ext;
     }
-    s_logFile.open(target, std::ios::out | std::ios::trunc);
+    // Emptied, then opened to append: crashLine() writes through a descriptor
+    // of its own, and a stream that kept its own position would write its next
+    // line over the crash line.
+    { const std::ofstream emptied(target, std::ios::out | std::ios::trunc); }
+    s_logFile.open(target, std::ios::out | std::ios::app);
 #if defined(_WIN32)
     // Log lines are UTF-8 (em dashes, arrows). Without a BOM, Notepad and
     // Windows PowerShell read the file as the ANSI code page and show mojibake.
@@ -104,6 +117,45 @@ void Logger::init(const std::string& path) {
     writeLine("=== Image generation log — " + currentTimestamp() + " ===");
     if (!primary)
         writeLine("Another instance is already writing " + path + "; this instance logs to " + target);
+    s_primary.store(primary);
+    if (s_logFile.is_open()) {
+#if defined(_WIN32)
+        const int fd = ::_open(target.c_str(), _O_WRONLY | _O_APPEND | _O_BINARY);
+#else
+        const int fd = ::open(target.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC);
+#endif
+        const int before = s_crashFd.exchange(fd);
+#if defined(_WIN32)
+        if (before >= 0) ::_close(before);
+#else
+        if (before >= 0) ::close(before);
+#endif
+    }
+}
+
+bool Logger::isPrimaryInstance() {
+    return s_primary.load();
+}
+
+// Only calls a signal handler may make: no lock, no stream, no allocation.
+void Logger::crashLine(const char* text) noexcept {
+    static const char prefix[] = "[CRASH] ";
+    static const char newline[] = "\n";
+    const auto put = [](int fd, const char* data, std::size_t size) {
+#if defined(_WIN32)
+        (void)::_write(fd, data, static_cast<unsigned int>(size));
+#else
+        const ssize_t ignored = ::write(fd, data, size);
+        (void)ignored;
+#endif
+    };
+    const std::size_t length = std::strlen(text);
+    for (const int fd : {s_crashFd.load(), 2}) {
+        if (fd < 0) continue;
+        put(fd, prefix, sizeof(prefix) - 1);
+        put(fd, text, length);
+        put(fd, newline, 1);
+    }
 }
 
 void Logger::info(const std::string& msg) {
