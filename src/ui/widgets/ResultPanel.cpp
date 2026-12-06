@@ -12,6 +12,11 @@ using namespace Helpers;
 
 namespace {
 
+// Width of a line of plain text at that size.
+static float measureText(const sf::Font& font, const std::string& text, unsigned size) {
+    return sf::Text(text, font, size).getLocalBounds().width;
+}
+
 static std::string stageLabelText(GenerationStage stage, int step, int numSteps) {
     switch (stage) {
     case GenerationStage::DetectingPose:   return "Detecting pose...";
@@ -28,6 +33,7 @@ static std::string stageLabelText(GenerationStage stage, int step, int numSteps)
         // Run (no extra warmup session; the status is the mitigation).
         return "Hi-res refine — step " + std::to_string(step) + " / " + std::to_string(numSteps);
     case GenerationStage::DecodingImage:   return "Decoding image...";
+    case GenerationStage::ComposingSheet:  return "Reading the images...";
     case GenerationStage::Upscaling:
         return numSteps > 0 ? "Tile " + std::to_string(step) + " / " + std::to_string(numSteps)
                             : "Loading upscaler...";
@@ -101,6 +107,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
     if (generating) {
         btnGalleryExpand_ = {};
+        btnSheet_ = {};
         thumbnailRects_.clear();
         thumbnailIndices_.clear();
         // ── Generating overlay ────────────────────────────────────────────────
@@ -146,6 +153,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const int imgNum   = generationImageNum.load();
         const int imgTotal = generationTotalImages.load();
         const std::string imgLabel = upscaling ? "Upscaling image..."
+            : composingSheet ? "Making the contact sheet..."
             : detailing
             ? (imgNum > 0 && imgTotal > 0
                    ? "Redrawing face " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."
@@ -373,6 +381,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             renderGallery(win, font, {x + 12.f, stripTop, w - 24.f, stripH});
         else {
             btnGalleryExpand_ = {};
+            btnSheet_ = {};
             thumbnailRects_.clear();
             thumbnailIndices_.clear();
             galleryRegion_ = {};
@@ -571,6 +580,21 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
     drawButton(win, btnGalleryExpand_, galleryExpanded_ ? "Collapse" : "Grid view",
                colors.surfaceInset, colors.text, false, 11, font);
     drawTextR(win, font, count, colors.gold, btnGalleryExpand_.left - 12.f, area.top + 10.f, 10);
+    // Contact sheet: a button once an image is marked (it needs two), else a
+    // line that says how to mark, when there is room for it.
+    const float countW = measureText(font, count, 10);
+    const float sheetRight = btnGalleryExpand_.left - 12.f - countW - 12.f;
+    const int marked = static_cast<int>(markedPaths.size());
+    if (marked > 0) {
+        btnSheet_ = {sheetRight - 86.f, area.top + 5.f, 86.f, 20.f};
+        drawButton(win, btnSheet_, "Sheet (" + std::to_string(marked) + ")", colors.surfaceInset,
+                   marked >= 2 ? colors.blueLt : colors.muted, false, 11, font);
+    } else {
+        btnSheet_ = {};
+        const std::string hint = "Ctrl+click marks images for a contact sheet";
+        if (galleryExpanded_ && sheetRight - (area.left + 80.f) > measureText(font, hint, 10))
+            drawTextR(win, font, hint, colors.muted, sheetRight, area.top + 10.f, 10);
+    }
 
     const sf::FloatRect content{area.left + 10.f, area.top + kHeaderH,
                                 area.width - 20.f, area.height - kHeaderH - 8.f};
@@ -652,6 +676,16 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
             win.draw(thumb);
         } else {
             drawTextC(win, font, "No preview", colors.muted, tx + kThumb / 2.f, ty + kThumb / 2.f - 6.f, 10);
+        }
+
+        // Marked for a contact sheet: a frame and its place in the sheet.
+        const auto mark = std::find(markedPaths.begin(), markedPaths.end(), item.path);
+        if (mark != markedPaths.end()) {
+            drawRect(win, {tx + 2.f, ty + 2.f, kThumb - 4.f, kThumb - 4.f}, sf::Color::Transparent, colors.blueLt, 2.f);
+            const sf::FloatRect badge{tx + 5.f, ty + 5.f, 17.f, 15.f};
+            drawRect(win, badge, colors.blueLt, sf::Color::Transparent, 0.f);
+            drawTextC(win, font, std::to_string(mark - markedPaths.begin() + 1), colors.surfaceInset,
+                      badge.left + badge.width / 2.f, badge.top + 1.f, 10, true);
         }
 
         if (selected) {
@@ -770,6 +804,10 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             lastSelectedIndex_ = -1;   // re-scroll selection into view in the new mode
             return true;
         }
+        if (btnSheet_.contains(pos)) {
+            if (markedPaths.size() >= 2) sheetRequested = true;
+            return true;
+        }
         if (btnDeselect_.contains(pos)) {
             selectedIndex = -1;
             deselectRequested = true;
@@ -790,6 +828,16 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
 
         for (size_t i = 0; i < thumbnailRects_.size(); ++i) {
             if (thumbnailRects_[i].contains(pos)) {
+                // Ctrl+click marks the image for a contact sheet, or takes its
+                // mark away; the selection stays.
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::LControl)
+                    || sf::Keyboard::isKeyPressed(sf::Keyboard::RControl)) {
+                    const std::string& path = gallery[static_cast<size_t>(thumbnailIndices_[i])].path;
+                    const auto mark = std::find(markedPaths.begin(), markedPaths.end(), path);
+                    if (mark != markedPaths.end()) markedPaths.erase(mark);
+                    else if (static_cast<int>(markedPaths.size()) < sheet::kMaxImages) markedPaths.push_back(path);
+                    return true;
+                }
                 // Clicking the already-selected thumbnail deselects it (exits edit mode).
                 if (thumbnailIndices_[i] == selectedIndex) {
                     selectedIndex = -1;

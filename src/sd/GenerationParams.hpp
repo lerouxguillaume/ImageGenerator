@@ -67,6 +67,7 @@ struct GenerationParams {
     float   negativeGuidanceScale = 0.0f; // Negative prompt CFG scale; 0 = same as guidanceScale (standard CFG)
     float   cfgRescale           = 0.0f; // CFG rescale factor (0 = off, 0.7 typical); reduces oversaturation at high guidance
     int     numImages            = 1;    // Number of images to generate sequentially in one pipeline run
+    bool    contactSheet         = false; // A run of several images also writes them side by side in one (sheet::batchSheetPath)
     int     width                = 0;    // Output width in pixels; 0 = use model default (512 for SD1.5, 1024 for SDXL)
     int     height               = 0;    // Output height in pixels; 0 = use model default
     int64_t seed                 = -1;   // RNG seed; -1 = generate randomly. For multi-image runs, seed+i is used per image.

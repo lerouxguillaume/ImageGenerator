@@ -2,6 +2,9 @@
 
 #include "headless/HeadlessArgs.hpp"
 #include "sd/RecordParams.hpp"
+#include "sheet/SheetLayout.hpp"
+
+#include <filesystem>
 
 #include <cstdint>
 #include <optional>
@@ -23,6 +26,18 @@ void testHeadlessArgs() {
         return v;
     };
     const std::initializer_list<std::string_view> outNames = {"--out", "--output"};
+    {
+        // A flag followed by several values (--headless-sheet --in a b c): all
+        // of them up to the next flag, and those of a second --in after them.
+        auto w = args({"app", "--headless-sheet", "--in", "a.png", "b.png", "--cell", "256", "--input", "c.png",
+                       "--out", "s.png"});
+        auto v = argvOf(w);
+        const int n = static_cast<int>(v.size());
+        CHECK(argValues(n, v.data(), {"--in", "--input"}) == std::vector<std::string>({"a.png", "b.png", "c.png"}));
+        CHECK(argValues(n, v.data(), {"--out"}) == std::vector<std::string>({"s.png"}));
+        CHECK(argValues(n, v.data(), {"--mask"}).empty());
+        CHECK(argValues(n, v.data(), {"--headless-sheet"}).empty());
+    }
     {
         // A flag that makes no sense twice: the second one used to be dropped.
         auto w = args({"app", "--headless", "--lora", "a.safetensors", "--seed", "1", "--lora", "b.safetensors"});
@@ -128,4 +143,47 @@ void testHeadlessArgs() {
         sd::applyRecord(r, p);
         CHECK((p.control.image == controlnet::ImageSpec{controlnet::CannyEdges{100, 200}}));   // the defaults
     }
+}
+
+// Contact sheet: the grid, where each image goes, the names
+// (docs/10_pipeline/contact_sheet.md).
+void testSheetLayout() {
+    using namespace sheet;
+    // As square as it can be, wider than tall when it cannot.
+    const int expected[][3] = {{1, 1, 1}, {2, 2, 1}, {3, 2, 2}, {4, 2, 2}, {5, 3, 2}, {6, 3, 2},
+                               {7, 3, 3}, {9, 3, 3}, {10, 4, 3}, {16, 4, 4}, {17, 5, 4}};
+    for (const auto& e : expected) {
+        const Layout l = layout(e[0], 512);
+        CHECK(l.columns == e[1] && l.rows == e[2]);
+    }
+    const Layout l = layout(5, 512);
+    CHECK(l.cell == 512 && l.gap == 16 && l.labelHeight == 32);
+    CHECK(l.width == 16 + 3 * (512 + 16) && l.height == 16 + 2 * (512 + 32 + 16));
+    // Row by row; the label is the strip under the image; nothing leaves the sheet.
+    CHECK(imageBox(l, 0) == (Rect{16, 16, 512, 512}));
+    CHECK(imageBox(l, 2) == (Rect{16 + 2 * 528, 16, 512, 512}));
+    CHECK(imageBox(l, 3) == (Rect{16, 16 + 560, 512, 512}));
+    CHECK(labelBox(l, 3) == (Rect{16, 16 + 560 + 512, 512, 32}));
+    const Rect last = labelBox(l, 4);
+    CHECK(last.x + last.w <= l.width && last.y + last.h <= l.height);
+    // The cell's size is kept within its limits; a count under 1 is 1.
+    CHECK(layout(4, 8).cell == kMinCell && layout(4, 100000).cell == kMaxCell);
+    CHECK(layout(0, 512).columns == 1 && layout(-3, 512).rows == 1);
+    CHECK(layout(4, 64).labelHeight == 18 && layout(4, 64).gap == 4);
+
+    // An image in its square: whole, its ratio kept, centred, enlarged too.
+    const Rect box{100, 200, 512, 512};
+    CHECK(fit(box, 512, 512) == box);
+    CHECK(fit(box, 1024, 512) == (Rect{100, 200 + 128, 512, 256}));
+    CHECK(fit(box, 512, 1024) == (Rect{100 + 128, 200, 256, 512}));
+    CHECK(fit(box, 64, 64) == box);
+    CHECK(fit(box, 832, 1216).h == 512 && fit(box, 832, 1216).w == 350);
+    CHECK(fit(box, 0, 512) == Rect{} && fit(box, 512, -1) == Rect{});
+    CHECK(fit(box, 100000, 1).h == 1);
+
+    CHECK(label("img_17_2.png", 42) == "img_17_2  seed 42");
+    CHECK(label("photo.JPG", std::nullopt) == "photo");
+    CHECK(batchSheetPath("out/img_17.png") == (std::filesystem::path("out") / "img_17_sheet.png").string());
+    CHECK(batchSheetPath("golden.png") == "golden_sheet.png");
+    CHECK(sheetFileName(123) == "sheet_123.png");
 }

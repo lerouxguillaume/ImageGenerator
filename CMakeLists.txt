@@ -110,6 +110,7 @@ set(DOMAIN_SOURCES
     src/detect/PoseJson.cpp
     src/detail/DetailPlan.cpp
     src/inpaint/InpaintMask.cpp
+    src/sheet/SheetLayout.cpp
     src/inpaint/MaskCanvas.cpp
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp

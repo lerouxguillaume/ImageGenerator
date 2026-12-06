@@ -52,6 +52,7 @@ enum class MaskFill : std::uint8_t { Original, Surroundings, Colour, Noise };
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising
 //   → (HiresUpscaling) → (HiresDenoising) → DecodingImage → Done.
 // The Upscale action on a finished image: Upscaling → Done.
+// A contact sheet from marked images: ComposingSheet → Done.
 // The Detail action: DetectingFaces, then for each face the stages of an Edit.
 // Values are runtime-only (shared between threads within one process, never
 // persisted), so inserting HiresDenoising mid-enum is safe.
@@ -68,5 +69,6 @@ enum class GenerationStage : int {
     HiresDenoising,   // hires-fix pass-2 denoise at the upscaled resolution
     DecodingImage,
     Upscaling,        // the Upscale action: the step counter counts tiles
+    ComposingSheet,   // a contact sheet is made from marked images: no steps
     Done
 };

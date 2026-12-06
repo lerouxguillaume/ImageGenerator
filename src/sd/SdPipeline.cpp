@@ -18,6 +18,7 @@
 #include "ClipTokenizer.hpp"
 #include "../managers/Logger.hpp"
 #include "../inpaint/InpaintMask.hpp"
+#include "../sheet/ContactSheet.hpp"
 #include "../size/ImageSize.hpp"
 #include <mutex>
 #include <filesystem>
@@ -788,6 +789,7 @@ static void runPipelineImpl(const std::string& prompt,
     const HiresPlan hires = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
 
     std::vector<SkippedImage> skipped;
+    std::vector<std::string> savedPaths;   // the files written, for the contact sheet
 
     std::exception_ptr denoiseException;
     try {
@@ -841,6 +843,18 @@ static void runPipelineImpl(const std::string& prompt,
                 continue;
             }
             if (!produced) break;  // cancelled or aborted
+            if (!job.outPath.empty()) savedPaths.push_back(job.outPath);
+        }
+        // The images of a batch side by side in one more file. Never a reason
+        // to fail a run whose images are saved.
+        if (params.contactSheet && savedPaths.size() >= 2 && !stopToken.stop_requested()) {
+            const std::string sheetPath = sheet::batchSheetPath(outputPath);
+            try {
+                sheet::writeSheet(savedPaths, sheetPath);
+                Logger::info("Contact sheet: " + sheetPath);
+            } catch (const std::exception& e) {
+                Logger::error(std::string("Contact sheet not written: ") + e.what());
+            }
         }
         Logger::info(stopToken.stop_requested()
                          ? "=== Pipeline cancelled after " + fmtMs(tTotal) + " ==="

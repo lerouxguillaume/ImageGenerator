@@ -656,7 +656,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // ── Sampling card ─────────────────────────────────────────────────────────
     {
         const float top   = y;
-        const float inner = drawCard(top, 32.f + 30.f * 2.f + 34.f * 3.f + 8.f, "SAMPLING");
+        // With several images: one more row, the contact sheet.
+        const float sheetRowH = generationParams.numImages > 1 ? 30.f : 0.f;
+        const float inner = drawCard(top, 32.f + 30.f * 2.f + 34.f * 3.f + 8.f + sheetRowH, "SAMPLING");
         // The sampler and how its noise levels are spread: one row each, the
         // choice in use lit (docs/10_pipeline/scheduler.md).
         {
@@ -702,7 +704,17 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         drawSlider(win, font, imagesSliderTrack_,
                    std::clamp((generationParams.numImages - 1.f) / 9.f, 0.f, 1.f),
                    "Images", std::to_string(generationParams.numImages));
-        y = top + 32.f + 30.f * 2.f + 34.f * 3.f + 8.f + cardGap;
+        if (sheetRowH > 0.f) {
+            // The whole row is the hit target; the pill sits on the left.
+            const float ty = sy + sliderH + 10.f;
+            btnContactSheet_ = {cinX, ty, cinW, 22.f};
+            drawSwitch({cinX, ty, 38.f, 21.f}, generationParams.contactSheet, true);
+            drawText(win, font, fitText(font, "Contact sheet: the images side by side", cinW - 48.f, 12),
+                     generationParams.contactSheet ? colors.text : colors.muted, cinX + 48.f, ty + 4.f, 12);
+        } else {
+            btnContactSheet_ = {};
+        }
+        y = top + 32.f + 30.f * 2.f + 34.f * 3.f + 8.f + sheetRowH + cardGap;
     }
 
     // ── Hires fix card ────────────────────────────────────────────────────────
@@ -1376,6 +1388,11 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         sizeFieldActive = width ? 1 : 2;
         (width ? sizeWField : sizeHField).handleClick(pos);
         seedInputActive = false;
+        clearPromptFocus();
+        return true;
+    }
+    if (btnContactSheet_.contains(pos)) {
+        generationParams.contactSheet = !generationParams.contactSheet;
         clearPromptFocus();
         return true;
     }

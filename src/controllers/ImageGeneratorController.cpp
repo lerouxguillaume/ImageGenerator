@@ -487,6 +487,71 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
 // "Upscale" on the shown image. Runs on the generation thread, so it can never
 // overlap a generation, and reports through the same progress overlay.
+// The images marked in the gallery side by side in one new file
+// (docs/10_pipeline/contact_sheet.md). No model: it runs as a job so that the
+// window does not wait for the files to be read.
+void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
+    if (rp.markedPaths.size() < 2) return;      // the button is disabled
+    rp.detailing = false;
+    rp.generationErrorTitle = ResultPanel::kFailedTitle;
+
+    std::error_code ec;
+    std::filesystem::create_directories(config.outputDir, ec);
+    if (config.outputDir.empty() || !std::filesystem::is_directory(config.outputDir, ec)) {
+        rp.generationFailed.store(true);
+        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
+                              + "' \xe2\x80\x94 fix it in Settings.";
+        Logger::error("Contact sheet aborted: output directory not usable: " + config.outputDir);
+        return;
+    }
+
+    SheetJob job;
+    job.sourcePaths = rp.markedPaths;
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    job.outputPath = (std::filesystem::path(config.outputDir)
+                      / sheet::sheetFileName(static_cast<std::int64_t>(now))).string();
+
+    rp.lastImagePath   = job.outputPath;
+    reselectOnFailure_ = rp.displayedImagePath;
+
+    rp.composingSheet = true;
+    rp.generating = true;
+    rp.generationDone.store(false);
+    rp.cancelToken.store(false);
+    rp.generationStep.store(0);
+    rp.generationStepTotal.store(0);
+    rp.generationImageNum.store(1);
+    rp.generationTotalImages.store(1);
+    rp.generationStage.store(GenerationStage::ComposingSheet);
+    rp.resultLoaded = false;
+    rp.resultPending = false;   // a picture still being decoded is no longer wanted
+    rp.displayedImagePath.clear();
+    rp.generationFailed.store(false);
+    rp.generationErrorMsg.clear();
+
+    Logger::info("Contact sheet requested: " + std::to_string(job.sourcePaths.size()) + " images");
+
+    GenerationProgress progress;
+    progress.stage = &rp.generationStage;
+
+    GenerationCallbacks callbacks;
+    callbacks.onError = [failed = &rp.generationFailed,
+                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
+        *errorMsg = err;
+        failed->store(true);
+    };
+
+    GenerationService* generationService = &generationService_;
+    startGenerationTask(
+        view,
+        [job = std::move(job), generationService, progress,
+         callbacks = std::move(callbacks)](std::stop_token) mutable {
+            generationService->runSheet(job, progress, callbacks);
+        });
+}
+
 void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
@@ -1090,6 +1155,11 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
     std::vector<ResultPanel::GalleryItem> fresh = buildGalleryItems(entries);
     const std::vector<std::size_t> missing = gallery::carryOverThumbnails(rp.gallery, fresh);
     rp.gallery = std::move(fresh);
+    // A mark for the contact sheet goes with its file.
+    std::erase_if(rp.markedPaths, [&rp](const std::string& path) {
+        return std::none_of(rp.gallery.begin(), rp.gallery.end(),
+                            [&path](const ResultPanel::GalleryItem& item) { return item.path == path; });
+    });
     for (const std::size_t i : missing) {
         const auto& item = rp.gallery[i];
         thumbQueue_.submit({item.path, item.modified},
@@ -1356,6 +1426,10 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.resultPanel.detailRequested) {
             view.resultPanel.detailRequested = false;
             launchDetail(view);
+        }
+        if (view.resultPanel.sheetRequested) {
+            view.resultPanel.sheetRequested = false;
+            launchSheet(view);
         }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
@@ -1724,6 +1798,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const bool succeeded = rp.generating && !rp.generationFailed.load(); // generating is false when user cancelled
         rp.generating = false;
         rp.detailing  = false;
+        // The sheet is made: its marks have served. A sheet that failed keeps them.
+        if (rp.composingSheet && succeeded) rp.markedPaths.clear();
+        rp.composingSheet = false;
         // A failed or cancelled batch may still have saved its earlier images:
         // rescan either way, but only jump to the new image on success.
         // (A failed or cancelled upscale goes back to its source image.)

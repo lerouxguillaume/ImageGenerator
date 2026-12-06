@@ -8,6 +8,7 @@
 #include "../../enum/enums.hpp"
 #include "../../gallery/RecordSummary.hpp"
 #include "../../inpaint/MaskCanvas.hpp"
+#include "../../sheet/SheetLayout.hpp"
 #include "../../preview/LatentPreview.hpp"
 
 // Right panel: displays the generated image, Generate/Cancel buttons,
@@ -107,6 +108,15 @@ public:
     bool  maskMode  = false;   // and the brush is on: left drag paints, right drag erases
     float maskBrush = 0.04f;   // brush radius, as a part of the image's shorter side
 
+    // ── Contact sheet (docs/10_pipeline/contact_sheet.md) ─────────────────────
+    // The images marked with Ctrl+click, in the order they were marked. The
+    // Sheet button of the gallery header asks for one image with all of them
+    // side by side. The controller drops the marks of files that are gone and
+    // all of them once the sheet is made.
+    std::vector<std::string> markedPaths;
+    bool        sheetRequested = false;
+    bool        composingSheet = false;   // on while the job runs: the progress box says so
+
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
@@ -137,6 +147,7 @@ private:
     sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
+    sf::FloatRect btnSheet_;                      // contact sheet of the marked images
 
     // Mask painting: where the image is on screen (the part not covered by the
     // Info column), the overlay built from the canvas, the stroke in progress.

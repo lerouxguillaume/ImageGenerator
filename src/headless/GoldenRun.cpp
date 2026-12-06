@@ -15,6 +15,7 @@
 #include "../sd/SdLoader.hpp"
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
+#include "../sheet/ContactSheet.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -108,6 +109,30 @@ int runUpscale(int argc, char** argv) {
         return 1;
     }
     std::cout << "headless-upscale OK: " << out << "\n";
+    return 0;
+}
+
+// --headless-sheet --in FILE FILE ... --out FILE [--cell N]: the images side by
+// side in one, to compare them (docs/10_pipeline/contact_sheet.md). No model.
+int runSheet(int argc, char** argv) {
+    const std::vector<std::string> in = argValues(argc, argv, {"--in", "--input"});
+    const char* out = outputArg(argc, argv, "");
+    if (in.size() < 2 || !*out)
+        throw std::invalid_argument("--headless-sheet needs --in (or --input) with two images or more, "
+                                    "and --out (or --output)");
+    int cell = sheet::kDefaultCell;
+    if (auto v = argValue(argc, argv, "--cell")) cell = std::atoi(v);
+    if (cell < sheet::kMinCell || cell > sheet::kMaxCell)
+        throw std::invalid_argument("--cell must be between " + std::to_string(sheet::kMinCell) + " and "
+                                    + std::to_string(sheet::kMaxCell));
+    try {
+        sheet::writeSheet(in, out, cell);
+    } catch (const std::exception& e) {
+        Logger::error(std::string("headless-sheet failed: ") + e.what());
+        std::cerr << "headless-sheet failed: " << e.what() << "\n";
+        return 1;
+    }
+    std::cout << "headless-sheet OK: " << out << "  (" << in.size() << " images)\n";
     return 0;
 }
 
@@ -367,6 +392,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runDetail(argc, argv);
     if (hasFlag(argc, argv, "--headless-canny"))
         return runCanny(argc, argv);
+    if (hasFlag(argc, argv, "--headless-sheet"))
+        return runSheet(argc, argv);
     if (hasFlag(argc, argv, "--headless-detect"))
         return runDetect(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.
@@ -406,6 +433,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--sampler"))     p.sampler       = samplerOf(v);
     if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
     if (auto v = argValue(argc, argv, "--images"))      p.numImages     = std::atoi(v);
+    // With --images above 1: the images also side by side in "<out>_sheet.png".
+    if (hasFlag(argc, argv, "--contact-sheet"))         p.contactSheet  = true;
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--width"))       p.width         = std::atoi(v);

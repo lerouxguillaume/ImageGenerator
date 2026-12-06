@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // The command line of the headless modes. No ONNX Runtime, no files: covered by
 // domain_tests. The modes themselves are in GoldenRun.cpp; the settings of a run
@@ -51,6 +52,18 @@ inline const char* argValueAny(int argc, char** argv, std::initializer_list<std:
         foundKey = key;
     }
     return found ? found : def;
+}
+
+// Every value that follows one of `keys`, up to the next "--flag" (--in a.png
+// b.png c.png). The flag may be given several times: the values add up, in
+// their order on the command line.
+inline std::vector<std::string> argValues(int argc, char** argv, std::initializer_list<std::string_view> keys) {
+    std::vector<std::string> values;
+    for (int i = 1; i < argc; ++i) {
+        if (std::find(keys.begin(), keys.end(), std::string_view(argv[i])) == keys.end()) continue;
+        while (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--")) values.emplace_back(argv[++i]);
+    }
+    return values;
 }
 
 // How many times `key` is on the command line. argValue() reads the first one

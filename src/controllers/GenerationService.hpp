@@ -21,6 +21,13 @@ struct UpscaleJob {
     int                   scale = 4;   // 1 to the upscaler's own
 };
 
+// A contact sheet: files of the gallery side by side in a new file
+// (docs/10_pipeline/contact_sheet.md).
+struct SheetJob {
+    std::vector<std::string> sourcePaths;
+    std::string              outputPath;
+};
+
 // The Detail action: the faces of one file of the gallery redrawn into a new
 // file (docs/10_pipeline/detailer.md).
 struct DetailJob {
@@ -68,6 +75,11 @@ public:
                     GenerationProgress progress,
                     const GenerationCallbacks& callbacks,
                     std::stop_token stopToken) const;
+
+    // Same contract. No model, no steps.
+    void runSheet(const SheetJob& job,
+                  GenerationProgress progress,
+                  const GenerationCallbacks& callbacks) const;
 
     // Same contract. A detail that redraws nothing writes no file and ends
     // through onNothing.

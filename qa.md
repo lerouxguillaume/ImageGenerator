@@ -156,6 +156,22 @@ not hex refused), the domain tests. No image yet. docs/10_pipeline/inpainting.md
 4. Window: with the colour field focused, Escape leaves the field and nothing else;
    Ctrl+Enter starts the run with the colour typed.
 
+### Contact sheet
+
+Seen on Linux: headless on 5 images, in the window three marked images made into a
+sheet, and a batch of 3 with the switch on. docs/10_pipeline/contact_sheet.md
+
+1. Windows: Images at 4, the **Contact sheet** switch on, Generate. Expected: four
+   images and `img_<t>_sheet.png` in the gallery, each label with its seed.
+2. Windows: Grid view, Ctrl+click three images, **Sheet (3)**. Expected: the marks show
+   1, 2, 3 in the order clicked; the new `sheet_<t>.png` is selected, in that order;
+   the marks are gone.
+3. A batch cancelled after its second image, switch on. Expected: no sheet.
+4. Mark two images, delete one of them. Expected: the header says **Sheet (1)**, greyed.
+5. A sheet of 16 SDXL images. Expected: the window stays responsive while it is made;
+   note the time.
+6. Windows, an output folder with an accent in its path. Expected: the sheet is written.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Seen on Linux in the window: the `×` on the image, the LoRA list by family, the caption

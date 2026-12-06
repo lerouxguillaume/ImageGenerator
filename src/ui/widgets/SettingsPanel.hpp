@@ -354,6 +354,7 @@ private:
     sf::Texture   controlPreviewTex_;
     bool          controlPreviewSet_ = false;
     sf::FloatRect seedField_;
+    sf::FloatRect btnContactSheet_;   // toggle row under Images: a batch also writes its contact sheet
     sf::FloatRect btnSeedLock_;   // lock toggle row (reuse seed vs random each run)
     sf::FloatRect btnGenerate_;   // primary action, pinned to the rail bottom
 

@@ -4,6 +4,7 @@
 #include "../managers/Logger.hpp"
 #include "../sd/SdPipeline.hpp"
 #include "../sd/Upscaler.hpp"
+#include "../sheet/ContactSheet.hpp"
 
 void GenerationService::run(const GenerationJob& job,
                             GenerationProgress progress,
@@ -109,4 +110,22 @@ void GenerationService::runDetail(const DetailJob& job,
         if (callbacks.onError) callbacks.onError("Unknown error during the detail. See log for details.");
     }
     if (progress.preview) progress.preview->clear();
+}
+
+void GenerationService::runSheet(const SheetJob& job,
+                                 GenerationProgress progress,
+                                 const GenerationCallbacks& callbacks) const {
+    try {
+        if (progress.stage) progress.stage->store(GenerationStage::ComposingSheet);
+        sheet::writeSheet(job.sourcePaths, job.outputPath);
+        Logger::info("Contact sheet: " + job.outputPath + " (" + std::to_string(job.sourcePaths.size()) + " images)");
+        if (progress.stage) progress.stage->store(GenerationStage::Done);
+        if (callbacks.onResult) callbacks.onResult(GenerationResult{{job.outputPath}});
+    } catch (const std::exception& e) {
+        Logger::error("Contact sheet failed: " + std::string(e.what()));
+        if (callbacks.onError) callbacks.onError(e.what());
+    } catch (...) {
+        Logger::error("Contact sheet failed: unknown error");
+        if (callbacks.onError) callbacks.onError("Unknown error while making the contact sheet. See log for details.");
+    }
 }

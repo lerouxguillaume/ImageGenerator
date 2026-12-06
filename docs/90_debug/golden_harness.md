@@ -165,6 +165,10 @@ text chunk, which is what keeps them comparable byte for byte with the goldens.
 (docs/10_pipeline/inpainting.md); `--mask-fill` and `--mask-feather` are described
 there. No golden uses it.
 
+`--contact-sheet` with `--images` above 1 also writes the images side by side in
+`<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
+from any images (docs/10_pipeline/contact_sheet.md).
+
 `--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI
 does.

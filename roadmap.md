@@ -680,7 +680,9 @@ yet; nothing is designed, nothing is decided.
   masks were made by hand with colour thresholds; the first one also took the hair and
   the face.
 - **A contact sheet per batch** (no. 11): one image with all the versions side by side.
-  About ten were built by hand to compare versions. No model, CPU only.
+  About ten were built by hand to compare versions. No model, CPU only. Built on
+  2026-12-06, for a batch and for any images marked in the gallery
+  (docs/10_pipeline/contact_sheet.md); the check on Windows is in `qa.md`.
 - **A run from the settings saved in an image** (no. 13), e.g. `--from-image x.png
   --seed +1`. Built on 2026-12-05 (docs/90_debug/golden_harness.md, "Headless flags");
   no image made with it yet, the check is in `qa.md`.
