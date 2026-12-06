@@ -118,6 +118,26 @@ the row, the lit button, an inpainting run and its record.
    Expected: the row "The painted area starts from" overlaps nothing in each case.
    Clear mask with the brush off: the row goes away.
 
+## Wishlist, the easy ones (2026-12-06)
+
+From the comic-strip wishlist (`roadmap.md`). Each item was built with its tests; on
+Linux the window was looked at under the nested display. The card was in use on Windows
+that day (5 of 12 GB), so no image was generated: the runs below are owed on Linux too.
+
+### The soft edge of the painted area can be set
+
+Seen: the slider on the Edit card ("Auto", then pixels), the domain tests.
+docs/10_pipeline/inpainting.md
+
+1. Headless, the same inpainting run three times: without the flag, `--mask-feather 0`,
+   `--mask-feather 32`. Expected: without the flag the file is the same as before this
+   change; with 0 the join is a line; with 32 the join is wider and softer, and the log
+   says "soft edge 32 px".
+2. Window: Edit an image, Paint mask, paint, move **Soft edge** to about 25 px, Inpaint.
+   Expected: Info on the new image says `inpainted, soft edge 25 px`. With the slider at
+   "Auto": nothing about the edge in Info.
+3. Window: with hires on and the brush on, the card's rows overlap nothing.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Seen on Linux in the window: the `×` on the image, the LoRA list by family, the caption

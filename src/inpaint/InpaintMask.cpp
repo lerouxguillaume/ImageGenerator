@@ -46,6 +46,10 @@ int featherRadius(int w, int h) {
     return std::max(4, static_cast<int>(std::lround(std::min(w, h) / 64.0)));
 }
 
+int featherRadiusFor(int w, int h, int asked) {
+    return asked < 0 ? featherRadius(w, h) : std::min(asked, kMaxFeather);
+}
+
 std::vector<float> fromGrey(const std::uint8_t* grey, int w, int h) {
     std::vector<float> mask(static_cast<std::size_t>(w) * h);
     for (std::size_t i = 0; i < mask.size(); ++i) mask[i] = grey[i] > 127 ? 1.0f : 0.0f;

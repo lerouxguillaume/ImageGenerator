@@ -257,7 +257,8 @@ struct InpaintSetup {
 // `canEdit`: the run has a source image and a VAE encoder for it. Called before
 // the source is encoded: with a fill, what is encoded is the filled copy.
 InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
-                               bool canEdit, int imageW, int imageH, MaskFill fill) {
+                               bool canEdit, int imageW, int imageH, MaskFill fill,
+                               int askedFeather) {
     InpaintSetup setup;
     if (!maskImg.empty() && canEdit) {
         cv::Mat maskResized;
@@ -267,7 +268,7 @@ InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
         if (inpaint::isEmpty(painted)) {
             Logger::info("Inpainting: the mask is empty, the whole image is edited (plain img2img).");
         } else {
-            const int radius = inpaint::featherRadius(imageW, imageH);
+            const int radius = inpaint::featherRadiusFor(imageW, imageH, askedFeather);
             auto feathered = std::make_shared<std::vector<float>>(
                 inpaint::feather(painted, imageW, imageH, radius));
             setup.latentMask = inpaint::toLatent(*feathered, imageW, imageH);
@@ -355,7 +356,9 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                std::max(0.0f, std::min(params.strength, 1.0f)),
                                inpaintOn,
                                inpaintOn && params.maskFill == MaskFill::Surroundings
-                                   ? std::string("surroundings") : std::string()};
+                                   ? std::string("surroundings") : std::string(),
+                               inpaintOn && params.maskFeather >= 0
+                                   ? std::min(params.maskFeather, inpaint::kMaxFeather) : -1};
     }
     if (params.control.enabled()) {
         const std::filesystem::path dir(params.control.modelDir);
@@ -738,7 +741,7 @@ static void runPipelineImpl(const std::string& prompt,
     std::vector<ImagePostProcessor> postProcessors;
     const InpaintSetup inpainting = prepareInpainting(
         sources.mask, sources.init, !params.initImagePath.empty() && ctx.vaeEncoderAvailable,
-        cfg.image_w, cfg.image_h, params.maskFill);
+        cfg.image_w, cfg.image_h, params.maskFill, params.maskFeather);
     if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
 
     // img2img: encode the input image once before the per-image loop.

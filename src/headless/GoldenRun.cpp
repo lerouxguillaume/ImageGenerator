@@ -417,6 +417,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     // What the painted area starts from: the source (default) or the colours
     // around it (docs/10_pipeline/inpainting.md).
     if (auto v = argValue(argc, argv, "--mask-fill")) p.maskFill = maskFillOf(v);
+    // The soft edge around the painted area, in pixels at the size of the run
+    // (by the size without it: 8 px at 512, 16 px at 1024).
+    if (auto v = argValue(argc, argv, "--mask-feather")) p.maskFeather = maskFeatherOf(v);
 
     addLoras(argc, argv, record, p);
 

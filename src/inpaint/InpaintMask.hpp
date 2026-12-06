@@ -13,6 +13,13 @@ namespace inpaint {
 // 16 px at 1024.
 int featherRadius(int w, int h);
 
+// The widest soft edge that can be asked for, in pixels.
+inline constexpr int kMaxFeather = 64;
+
+// The soft edge of a run: `asked` pixels (0 = a hard edge, at most
+// kMaxFeather), or the width for that size when `asked` is negative.
+int featherRadiusFor(int w, int h, int asked);
+
 // The mask as it comes from a file or a brush (8-bit grey, w*h bytes): above
 // mid-grey = regenerate.
 std::vector<float> fromGrey(const std::uint8_t* grey, int w, int h);

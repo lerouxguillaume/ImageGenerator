@@ -22,7 +22,10 @@ No image library and no model in this file: masks are arrays of floats.
 
 - **Soft edge** (`feather`): `featherRadius` pixels (8 at 512 px, 16 at 1024 px), all of
   it outside the painted area. What was painted is replaced entirely; the join with the
-  source is a gradient around it.
+  source is a gradient around it. The width can be set (`GenerationParams::maskFeather`,
+  `featherRadiusFor`, since 2026-12-06): 0 (a hard edge) to 64 px at the size of the
+  run; -1, the default, is the rule above. A wider edge regenerates more around the
+  area: the latent mask below covers the whole soft edge.
 - **Latent mask** (`toLatent`): one cell per 8 x 8 pixels, 1 as soon as the soft edge
   touches the cell. Hard on purpose: a half-kept cell would be the average of two noisy
   latents.
@@ -73,7 +76,9 @@ No image library and no model in this file: masks are arrays of floats.
   **Brush** slider (radius 1 to 15 % of the image's shorter side, shown as the diameter)
   and a line of help. With the brush on or something painted, a line "The painted area
   starts from" and two buttons, **The image** and **Its surroundings** (`maskFill`; it
-  stays as set for the session and is not saved in presets). The primary button reads
+  stays as set for the session and is not saved in presets), and under them a **Soft
+  edge** slider (`maskFeather`): "Auto" at the left end, then 0 to 64 px; kept for the
+  session like the fill. The primary button reads
   **Inpaint** when something is painted.
 - **Result panel**: while the shown image is the Edit source, the mask is drawn over it
   in translucent red. With the brush on, a left drag on the image paints, a right drag
@@ -93,8 +98,9 @@ No image library and no model in this file: masks are arrays of floats.
 ## Generation data
 
 The record's `img2img` entry gets `"inpaint": true`, and `"fill": "surroundings"` when
-the area started from its surroundings; Info shows `SOURCE  <file>, strength S,
-inpainted` (`inpainted over its surroundings`), and Reuse notes that the source and the
+the area started from its surroundings, and `"feather": N` when the soft edge was set;
+Info shows `SOURCE  <file>, strength S, inpainted` (`inpainted over its surroundings`,
+`soft edge N px`), and Reuse notes that the source and the
 mask are not restored. The mask is not saved.
 
 ## Headless
@@ -103,7 +109,8 @@ mask are not restored. The mask is not saved.
         --init source.png --mask mask.png --strength 0.75 --out out.png
 
 `--mask-fill surroundings` starts the painted area from the colours around it
-(`original`, the default, is the source as it is).
+(`original`, the default, is the source as it is). `--mask-feather N` sets the soft
+edge in pixels at the size of the run (0 to 64; without it, the rule of the size).
 
 Seen on the Linux CUDA build with `perfectdeliberate_v5SD15`, 512 px, 20 steps
 (2026-12-04): a stone monument replaced by a barrel (21 % of the image, strength 0.9), a

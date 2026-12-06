@@ -34,6 +34,7 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
     if (r.img2img.enabled) p.strength = r.img2img.strength;
     if (r.img2img.enabled && r.img2img.inpaint && r.img2img.fill == "surroundings")
         p.maskFill = MaskFill::Surroundings;
+    if (r.img2img.enabled && r.img2img.inpaint) p.maskFeather = r.img2img.feather;
     if (r.control.enabled) {
         p.control.strength = r.control.strength;
         p.control.image    = controlnet::withDefaults(r.control.image);

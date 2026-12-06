@@ -21,6 +21,35 @@ void testInpaintMask() {
     CHECK(inpaint::featherRadius(1024, 1024) == 16);
     CHECK(inpaint::featherRadius(1024, 512) == 8);
     CHECK(inpaint::featherRadius(64, 64) == 4);
+    // A soft edge that was asked for: that number of pixels, 0 for a hard edge,
+    // never more than the maximum; nothing asked = the width of the size.
+    CHECK(inpaint::featherRadiusFor(1024, 1024, -1) == 16);
+    CHECK(inpaint::featherRadiusFor(1024, 1024, 25) == 25);
+    CHECK(inpaint::featherRadiusFor(1024, 1024, 0) == 0);
+    CHECK(inpaint::featherRadiusFor(512, 512, 500) == inpaint::kMaxFeather);
+    // On the command line and in the generation data.
+    CHECK(headless::maskFeatherOf("25") == 25 && headless::maskFeatherOf("0") == 0);
+    CHECK(throws([] { headless::maskFeatherOf("-1"); }));
+    CHECK(throws([] { headless::maskFeatherOf("65"); }));
+    CHECK(throws([] { headless::maskFeatherOf("12px"); }));
+    {
+        gallery::GenerationRecord r;
+        r.img2img.enabled = true; r.img2img.inpaint = true; r.img2img.source = "a.png";
+        CHECK(gallery::recordToJson(r).find("feather") == std::string::npos);   // not asked: not written
+        GenerationParams p;
+        p.maskFeather = 30;
+        sd::applyRecord(r, p);
+        CHECK(p.maskFeather == -1);
+        r.img2img.feather = 25;
+        const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+        CHECK(back && back->img2img.feather == 25);
+        sd::applyRecord(*back, p);
+        CHECK(p.maskFeather == 25);
+        bool rowSaysIt = false;
+        for (const auto& row : gallery::summarize(r, true))
+            if (row.label == "SOURCE") rowSaysIt = row.value.find("inpainted, soft edge 25 px") != std::string::npos;
+        CHECK(rowSaysIt);
+    }
 
     // A 64x64 mask with a painted square from (24,24) to (39,39).
     const int w = 64, h = 64;

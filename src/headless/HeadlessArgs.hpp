@@ -1,5 +1,6 @@
 #pragma once
 #include "../gallery/ImageMetadata.hpp"
+#include "../inpaint/InpaintMask.hpp"
 #include "../sd/GenerationParams.hpp"
 #include "../sd/SdSampler.hpp"
 
@@ -110,6 +111,17 @@ inline MaskFill maskFillOf(std::string_view arg) {
     if (arg == "original")     return MaskFill::Original;
     if (arg == "surroundings") return MaskFill::Surroundings;
     throw std::invalid_argument("--mask-fill: original or surroundings, not " + std::string(arg));
+}
+
+// The value of --mask-feather: the soft edge in pixels, 0 to inpaint::kMaxFeather.
+// Throws on anything else.
+inline int maskFeatherOf(std::string_view arg) {
+    int value = 0;
+    const auto [end, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), value);
+    if (ec != std::errc{} || end != arg.data() + arg.size() || value < 0 || value > inpaint::kMaxFeather)
+        throw std::invalid_argument("--mask-feather: a number of pixels from 0 to "
+                                    + std::to_string(inpaint::kMaxFeather) + ", not " + std::string(arg));
+    return value;
 }
 
 } // namespace headless

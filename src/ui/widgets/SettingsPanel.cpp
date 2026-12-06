@@ -6,6 +6,7 @@
 #include "../../prompt/PromptParser.hpp"
 #include "../../prompt/WeightLabel.hpp"
 #include "../../sd/SdSampler.hpp"
+#include "../../inpaint/InpaintMask.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -453,7 +454,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool  maskHiresNote = hasVae && maskPainted && generationParams.hires.enabled;
         // With the brush on or something painted: what the painted area starts from.
         const bool  maskFillRow = hasVae && (maskToolOn || maskPainted);
-        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f) + (maskFillRow ? 16.f + 32.f : 0.f)
+        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f) + (maskFillRow ? 16.f + 32.f + 34.f : 0.f)
                               + (maskHiresNote ? 18.f : 0.f);
         const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
         const float top   = y;
@@ -523,8 +524,19 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 drawButton(win, btnMaskFillSurroundings_, "Its surroundings", colors.surfaceInset,
                            around ? colors.goldLt : colors.text, false, 11, font);
                 my += 32.f;
+                // The soft edge around the painted area: by the size of the run
+                // at the left end, then a number of pixels.
+                maskFeatherSliderTrack_ = {cinX, my + 14.f, cinW, sliderH};
+                const int feather = generationParams.maskFeather;
+                const std::string featherText = feather < 0 ? "Auto" : std::to_string(feather) + " px";
+                drawSlider(win, font, maskFeatherSliderTrack_,
+                           static_cast<float>(std::min(feather, inpaint::kMaxFeather) + 1)
+                               / static_cast<float>(inpaint::kMaxFeather + 1),
+                           "Soft edge", featherText);
+                my += 34.f;
             } else {
                 btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
+                maskFeatherSliderTrack_ = {};
             }
             if (maskHiresNote)
                 drawText(win, font, fitText(font, "Hires fix is not applied with a mask", cinW, 10),
@@ -534,6 +546,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             strengthSliderTrack_ = {};
             btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
             btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
+            maskFeatherSliderTrack_ = {};
             drawText(win, font, "img2img not supported by this model", colors.muted, cinX, inner + 4.f, 11);
         }
         y = top + cardH + cardGap;
@@ -542,6 +555,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         strengthSliderTrack_ = {};
         btnMaskTool_ = {}; btnMaskClear_ = {}; maskBrushSliderTrack_ = {};
         btnMaskFillOriginal_ = {}; btnMaskFillSurroundings_ = {};
+        maskFeatherSliderTrack_ = {};
     }
 
     // ── Size card ─────────────────────────────────────────────────────────────
@@ -1156,6 +1170,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (sliderHit(imagesSliderTrack_, pos))   { draggingSlider_ = DraggingSlider::Images;   applyDraggedSlider(pos.x); return true; }
     if (sliderHit(strengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::Strength; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(maskBrushSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::MaskBrush; applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(maskFeatherSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::MaskFeather; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(hiresScaleSliderTrack_, pos))    { draggingSlider_ = DraggingSlider::HiresScale;    applyDraggedSlider(pos.x); return true; }
     if (sliderHit(hiresStrengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::HiresStrength; applyDraggedSlider(pos.x); return true; }
     if (sliderHit(controlDetailSliderTrack_, pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   applyDraggedSlider(pos.x); return true; }
@@ -1352,6 +1367,11 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
     } else if (draggingSlider_ == DraggingSlider::MaskBrush) {
         const float t = std::clamp((mouseX - maskBrushSliderTrack_.left) / maskBrushSliderTrack_.width, 0.f, 1.f);
         maskBrush = kMaskBrushMin + t * (kMaskBrushMax - kMaskBrushMin);
+    } else if (draggingSlider_ == DraggingSlider::MaskFeather) {
+        const float t = std::clamp((mouseX - maskFeatherSliderTrack_.left) / maskFeatherSliderTrack_.width, 0.f, 1.f);
+        // The left end is "Auto" (-1), then 0 to kMaxFeather pixels.
+        generationParams.maskFeather =
+            static_cast<int>(std::lround(t * static_cast<float>(inpaint::kMaxFeather + 1))) - 1;
     } else if (draggingSlider_ == DraggingSlider::HiresScale) {
         const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
         // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.

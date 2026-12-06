@@ -80,6 +80,7 @@ struct GenerationParams {
     int         maskW            = 0;
     int         maskH            = 0;
     MaskFill    maskFill         = MaskFill::Original;  // inpainting: what the painted area starts from
+    int         maskFeather      = -1;   // inpainting: soft edge in pixels at the size of the run; -1 = by the size (inpaint::featherRadius)
     int         cropTop          = 0;    // SDXL time_ids: crop_y offset in pixels (0 = no crop)
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert

@@ -162,7 +162,8 @@ A headless run writes the generation data into the PNG, as the app does
 text chunk, which is what keeps them comparable byte for byte with the goldens.
 
 `--mask FILE` with `--init` regenerates only the white area of the mask
-(docs/10_pipeline/inpainting.md). No golden uses it.
+(docs/10_pipeline/inpainting.md); `--mask-fill` and `--mask-feather` are described
+there. No golden uses it.
 
 `--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI

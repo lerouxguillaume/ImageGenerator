@@ -155,7 +155,9 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)
                                       + (r.img2img.inpaint ? ", inpainted" : "")
                                       + (r.img2img.inpaint && r.img2img.fill == "surroundings"
-                                             ? " over its surroundings" : "")});
+                                             ? " over its surroundings" : "")
+                                      + (r.img2img.inpaint && r.img2img.feather >= 0
+                                             ? ", soft edge " + std::to_string(r.img2img.feather) + " px" : "")});
     if (r.control.enabled) {
         const std::string& name = !r.control.modelName.empty() ? r.control.modelName : r.control.model;
         rows.push_back({"CONTROL", name + ", strength " + number(r.control.strength)

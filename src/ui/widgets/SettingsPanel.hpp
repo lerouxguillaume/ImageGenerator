@@ -327,6 +327,7 @@ private:
     sf::FloatRect btnMaskFillOriginal_;     // what the painted area starts from
     sf::FloatRect btnMaskFillSurroundings_;
     sf::FloatRect maskBrushSliderTrack_;
+    sf::FloatRect maskFeatherSliderTrack_;  // the soft edge around the painted area
     sf::FloatRect btnStrengthSubtle_;
     sf::FloatRect btnStrengthMedium_;
     sf::FloatRect btnStrengthStrong_;
