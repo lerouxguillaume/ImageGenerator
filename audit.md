@@ -8,8 +8,7 @@ to measure, not a measured gain.
 
 Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R8, R10, I2, I3, I4, I5,
 I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
-and halves of F1, I1 and I7; P1, P3 and the preset copy of P2 are fixed and not yet
-committed when this was written (their entries say what was done). The import and
+and halves of F1, I1 and I7; P1, P3 and the preset copy of P2. The import and
 parser items were checked by `domain_tests` only; R2, R3, P1, P2 and P3 were also seen
 in the window on Linux. The checks still owed are in `qa.md` ("Import: what is left on
 disk is put right", "The window no longer waits"). Everything else is as the audit
@@ -258,7 +257,7 @@ around it matters much. The gains are in the UI thread and, maybe, in the two GP
 points at the end.
 
 ### ~~P1 — Disk access on every frame (small fix, real on a shared folder)~~
-**Fixed 2026-12-06** (the registry path is resolved once; the two file times and the
+**Fixed 2026-12-06: `88aa95a`** (the registry path is resolved once; the two file times and the
 `noModelLoaded()` question are asked once per second). A new import or ControlNet
 shows up to a second later than before.
 `update()` runs 60 times per second and each time:
@@ -271,7 +270,7 @@ Fix: check both times once per second (the GPU monitor already has that cadence)
 and cache the registry path.
 
 ### P2 — Copies and strings built on every frame (small fix) — preset copy fixed
-**2026-12-06:** the preset list is given to the menu bar only when it or the active
+**2026-12-06, `88aa95a`:** the preset list is given to the menu bar only when it or the active
 preset changes (`PresetManager::revision()`). Left as they are: the join of
 `positiveText()` and the small strings of `updateControlNetCard()`; they are a few
 hundred bytes per frame and a revision counter means changing the text widgets.
@@ -287,7 +286,7 @@ hundred bytes per frame and a revision counter means changing the text widgets.
 None of these is slow alone; together they are the reason an idle window is not idle.
 
 ### ~~P3 — The record of the shown image is read twice (small fix)~~
-**Fixed 2026-12-06** (`recordOfShown()`: read once per selection, used by the Info
+**Fixed 2026-12-06: `88aa95a`** (`recordOfShown()`: read once per selection, used by the Info
 column, the Detail button, Detail and Reuse).
 `selectGalleryImage()` reads the PNG text chunks (`:891`) and then calls
 `refreshDetailAvailability()`, which reads them again (`:908`). `launchDetail()` and
