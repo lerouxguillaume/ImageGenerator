@@ -30,7 +30,23 @@ ImportedModelRegistry::ImportedModelRegistry(std::filesystem::path registryPath)
 
 // ── Public interface ──────────────────────────────────────────────────────────
 
+void ImportedModelRegistry::refreshFromDisk() {
+    std::error_code ec;
+    if (!std::filesystem::exists(registryPath_, ec)) return;
+    ImportedModelRegistry onDisk(registryPath_);
+    // A file that no longer reads is not a reason to forget what is known.
+    if (onDisk.unreadable_) return;
+    models_     = std::move(onDisk.models_);
+    unresolved_ = std::move(onDisk.unresolved_);
+    missing_    = std::move(onDisk.missing_);
+    unreadable_ = false;
+}
+
 void ImportedModelRegistry::add(const ImportedModel& model) {
+    // Load, change, save: this object lives as long as the app, and another
+    // instance of the app (or this one's own repair at start) may have written
+    // the file since it was read. Saving the old copy erased their models.
+    refreshFromDisk();
     // Replace existing entry with same id
     // A fresh import supersedes any unresolved entry with the same id.
     std::erase_if(unresolved_, [&](const std::string& raw) {

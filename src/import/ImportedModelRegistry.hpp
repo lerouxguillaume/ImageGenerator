@@ -36,6 +36,10 @@ class ImportedModelRegistry {
 public:
     explicit ImportedModelRegistry(std::filesystem::path registryPath);
 
+    // Adds or replaces the entry of that id and saves. The file is read again
+    // first, so what another instance of the app registered since this object
+    // was built is kept; a file that has become unreadable is not read (the
+    // list in memory is saved instead).
     void add(const ImportedModel& model);
     bool exists(const std::string& id) const;
     const std::vector<ImportedModel>& list() const { return models_; }
@@ -60,6 +64,7 @@ public:
 
 private:
     void load();
+    void refreshFromDisk();
     void save() const;
     std::filesystem::path registryDir() const;
     std::filesystem::path resolveStoredPath(const std::string& stored) const;

@@ -3221,6 +3221,32 @@ static void testRegistry(const fs::path& tmp) {
         CHECK(reg.list().empty() && !reg.unreadable() && !fs::exists(corrupt));
     }
 
+    // Two instances of the app, each with its own copy of the list: a model
+    // registered by one is still there after the other registers one.
+    {
+        const fs::path shared = tmp / "shared_registry";
+        fs::create_directories(shared / "one");
+        fs::create_directories(shared / "two");
+        fs::create_directories(shared / "three");
+        const auto model = [&](const std::string& id) {
+            ImportedModel m;
+            m.id = id; m.name = id; m.arch = "sd15"; m.onnxPath = shared / id;
+            return m;
+        };
+        ImportedModelRegistry a(shared / "registry.json");
+        ImportedModelRegistry b(shared / "registry.json");
+        a.add(model("one"));
+        b.add(model("two"));
+        CHECK(b.exists("one") && b.exists("two"));
+        a.add(model("three"));
+        CHECK(a.list().size() == 3);
+        CHECK(ImportedModelRegistry(shared / "registry.json").list().size() == 3);
+        // The file damaged meanwhile: what is in memory is saved, not an empty list.
+        { std::ofstream(shared / "registry.json") << "{ cut"; }
+        a.add(model("one"));
+        CHECK(ImportedModelRegistry(shared / "registry.json").list().size() == 3);
+    }
+
     // A lost registry is rebuilt from the finished exports next to it: the
     // folders an import made and ended, under their folder name.
     {

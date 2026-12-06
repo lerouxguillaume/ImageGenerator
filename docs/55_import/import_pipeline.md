@@ -382,7 +382,11 @@ kept and nothing is logged.
 calls it only when the registry was unreadable or absent ("A finished export that is not
 registered").
 
-`add()` replaces any existing entry with the same id. Registry is loaded at startup and saved after every `add()`.
+`add()` replaces any existing entry with the same id. Registry is loaded at startup and saved
+after every `add()`. `add()` reads the file again before it changes and saves the list, so a
+model registered by a second instance of the app (each has its own copy of the list) is not
+erased by the first one's next import; if the file has become unreadable meanwhile, the list in
+memory is saved.
 
 ---
 
