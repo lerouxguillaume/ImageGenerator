@@ -1,0 +1,907 @@
+#include "TestSupport.hpp"
+
+#include "import/ImportPlan.hpp"
+#include "import/ImportedModelRegistry.hpp"
+#include "import/ModelImporter.hpp"
+#include "import/PythonEnvManager.hpp"
+#include "prompt/PromptJson.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/types.h>
+#endif
+
+// ── Imported-model registry: display order ────────────────────────────────────
+void testRegistryOrder(const fs::path& tmp) {
+    const fs::path dir = tmp / "order";
+    nlohmann::json j;
+    j["models"] = nlohmann::json::array();
+    const std::pair<const char*, const char*> entries[] = {
+        {"old", "2026-07-07T12:10:12Z"}, {"undatedA", ""}, {"new", "2026-12-01T19:05:12Z"},
+        {"mid", "2026-12-01T14:25:46Z"}, {"undatedB", ""}};
+    for (const auto& [id, at] : entries) {
+        fs::create_directories(dir / id);
+        nlohmann::json e = {{"id", id}, {"name", id}, {"arch", "sd15"}, {"onnxPath", (dir / id).string()}};
+        if (*at) e["importedAt"] = at;
+        j["models"].push_back(e);
+    }
+    { std::ofstream(dir / "registry.json") << j.dump(); }
+
+    ImportedModelRegistry reg(dir / "registry.json");
+    const auto sorted = reg.listNewestFirst();
+    CHECK(sorted.size() == 5);
+    if (sorted.size() == 5) {
+        CHECK(sorted[0].id == "new" && sorted[1].id == "mid" && sorted[2].id == "old");
+        CHECK(sorted[3].id == "undatedA" && sorted[4].id == "undatedB");   // registry order kept
+    }
+    CHECK(reg.list().size() == 5 && reg.list()[0].id == "old");            // list() itself untouched
+
+    // add() dates the entry in memory, so a later save cannot re-date it.
+    ImportedModel m;
+    m.id = "undatedA"; m.name = "undatedA"; m.arch = "sd15"; m.onnxPath = dir / "undatedA";
+    reg.add(m);
+    std::string stampedAt;
+    for (const auto& e : reg.list()) if (e.id == "undatedA") stampedAt = e.importedAt;
+    CHECK(!stampedAt.empty());
+    CHECK(reg.listNewestFirst()[0].id == "undatedA" || stampedAt <= "2026-12-01T19:05:12Z");
+    const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
+    for (const auto& e : saved["models"])
+        if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── Import plan: model id, resume and collision rules ─────────────────────────
+void testImportPlan(const fs::path& tmp) {
+    using namespace import_plan;
+    const fs::path managed = tmp / "plan_managed";
+    const fs::path srcDir  = tmp / "plan_src";
+    fs::create_directories(managed);
+    fs::create_directories(srcDir / "other");
+    const auto writeFile = [](const fs::path& p, const std::string& body) {
+        std::ofstream(p, std::ios::binary) << body;
+    };
+    const auto plan = [&](const fs::path& src, const std::vector<std::string>& reg = {}) {
+        return planImport(managed, src, fingerprintOf(src), reg);
+    };
+
+    CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
+    CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
+    // Names Windows refuses as a folder, and a name long enough to pass its
+    // path limit once the files of the model are under it.
+    CHECK(sanitizeId("con") == "model_con" && sanitizeId("AUX") == "model_AUX");
+    CHECK(sanitizeId("Nul") == "model_Nul" && sanitizeId("com1") == "model_com1");
+    CHECK(sanitizeId("LPT9") == "model_LPT9");
+    CHECK(sanitizeId("com0") == "com0" && sanitizeId("com10") == "com10");
+    CHECK(sanitizeId("console") == "console" && sanitizeId("con_v2") == "con_v2");
+    CHECK(sanitizeId(std::string(200, 'a')) == std::string(kMaxIdLength, 'a'));
+    CHECK(sanitizeId(std::string(kMaxIdLength, 'b')).size() == kMaxIdLength);
+    CHECK(controlNetId("aux") == "model_aux");
+
+    // export.log is appended across runs; each run starts with this line.
+    CHECK(runHeader("2026-12-03 21:04:05", "my model.safetensors", true)
+          == "===== import 2026-12-03 21:04:05 | my model.safetensors | resume =====");
+    CHECK(runHeader("2026-12-03 21:04:05", "a.safetensors", false)
+          == "===== import 2026-12-03 21:04:05 | a.safetensors | full =====");
+
+    // The dialog's status line skips Python warnings and the source line under them.
+    CHECK(statusLine({}).empty());
+    CHECK(statusLine({"[3/5  UNet]"}) == "[3/5  UNet]");
+    CHECK(statusLine({"[3/5  UNet]",
+                      R"(C:\env\Lib\site-packages\diffusers\unet_2d_condition.py:1109: TracerWarning: Converting a tensor)",
+                      "  if dim % default_overall_up_factor != 0:",
+                      "/env/lib/downsampling.py:136: UserWarning: x",
+                      "  assert hidden_states.shape[1] == self.channels"}) == "[3/5  UNet]");
+    // An indented line that follows no warning is a status like any other.
+    CHECK(statusLine({"[3/5  UNet]", "  Saved unet.onnx  (12 MB)"}) == "  Saved unet.onnx  (12 MB)");
+    CHECK(statusLine({"a.py:1: UserWarning: x", "  src"}).empty());
+
+    const fs::path a = srcDir / "my model.safetensors";
+    const fs::path b = srcDir / "my_model.safetensors";        // same id, other content
+    writeFile(a, "AAAA");
+    writeFile(b, "BBBBBBBB");
+    const SourceFingerprint fa = fingerprintOf(a), fb = fingerprintOf(b);
+    CHECK(fa.size == 4 && fb.size == 8 && !fa.sameSource(fb));
+
+    // Absent directory: plain export under the base id.
+    {
+        const Plan p = plan(a);
+        CHECK(p.id == "my_model" && p.mode == Mode::Fresh && p.outDir == managed / "my_model");
+    }
+
+    // Unfinished export of this same file: resume. Fingerprint round-trips.
+    const fs::path dirA = managed / "my_model";
+    fs::create_directories(dirA);
+    writeFingerprint(dirA, fa);
+    writeFile(dirA / "text_encoder.onnx", "x");
+    {
+        const auto back = readFingerprint(dirA);
+        CHECK(back && back->sameSource(fa) && back->path == a.string());
+        CHECK(plan(a).mode == Mode::Resume && plan(a).id == "my_model");
+    }
+    // Moving the checkpoint keeps it the same model (path is not compared).
+    {
+        const fs::path moved = srcDir / "other" / "my model.safetensors";
+        fs::copy_file(a, moved);
+        fs::last_write_time(moved, fs::last_write_time(a));
+        CHECK(plan(moved).mode == Mode::Resume && plan(moved).id == "my_model");
+    }
+    // A DIFFERENT file with the same id must not resume into A's components: it
+    // gets its own directory, and finds it again on its next import.
+    {
+        const Plan p = plan(b);
+        CHECK(p.id == "my_model_2" && p.mode == Mode::Fresh);
+        fs::create_directories(p.outDir);
+        writeFingerprint(p.outDir, fb);
+        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Resume);
+        CHECK(plan(b).resume && !plan(b).staged() && plan(b).exportDir == p.outDir);
+        writeFile(p.outDir / "model.json", "{}");
+        CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Reimport);
+    }
+    // Finished export of the same file: the model exists, so the new export is
+    // made in a staging directory next to it, never over it.
+    writeFile(dirA / "model.json", "{}");
+    CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::Reimport);
+    {
+        const fs::path staging = managed / "my_model.staging";
+        Plan p = plan(a);
+        CHECK(p.staged() && p.outDir == dirA && p.exportDir == staging);
+        CHECK(!p.resume && !p.wipeExportDir);                 // no staging yet: full export
+        // Cancelled or failed re-import of this file: its staging is resumed,
+        // with or without a model.json in it.
+        fs::create_directories(staging);
+        writeFingerprint(staging, fa);
+        p = plan(a);
+        CHECK(p.mode == Mode::Reimport && p.exportDir == staging && p.resume && !p.wipeExportDir);
+        writeFile(staging / "model.json", "{}");
+        CHECK(plan(a).resume && !plan(a).wipeExportDir);
+        // Staging left by another file, or of unknown origin: emptied first.
+        writeFingerprint(staging, fb);
+        p = plan(a);
+        CHECK(p.exportDir == staging && !p.resume && p.wipeExportDir);
+        fs::remove(staging / kFingerprintFile);
+        CHECK(!plan(a).resume && plan(a).wipeExportDir);
+
+        // The swap: the staged export becomes the model, the old one is gone.
+        writeFingerprint(staging, fa);
+        writeFile(staging / "unet.onnx", "NEW");
+        writeFile(dirA / "unet.onnx", "OLD");
+        writeFile(dirA / "only_in_old.txt", "x");
+        fs::create_directories(managed / "my_model.old");     // left by an interrupted swap
+        writeFile(managed / "my_model.old" / "junk", "x");
+        writeFingerprint(managed / "my_model.old", fa);       // a model an import made
+        swapStaged(dirA, staging);
+        const auto read = [](const fs::path& f) {
+            std::ifstream in(f, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(dirA / "only_in_old.txt"));
+        CHECK(!fs::exists(staging) && !fs::exists(managed / "my_model.old"));
+        CHECK(plan(a).mode == Mode::Reimport && !plan(a).resume && !plan(a).wipeExportDir);
+
+        // A swap that cannot move the new export in leaves the model as it was.
+        bool threw = false;
+        try { swapStaged(dirA, managed / "no_such_staging"); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw && read(dirA / "unet.onnx") == "NEW");
+        CHECK(!fs::exists(managed / "my_model.old"));
+        // And one that cannot move the old model aside changes nothing.
+        threw = false;
+        try { swapStaged(managed / "no_such_model", staging); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw);
+
+        // App start: staging directories go, models and `.old` directories stay.
+        // A `.staging` directory without the fingerprint was not made by an
+        // import (the ControlNet folder is a setting): it stays too.
+        fs::create_directories(staging);
+        writeFingerprint(staging, fa);
+        writeFile(staging / "unet.onnx", "HALF");
+        fs::create_directories(managed / "other.staging" / "sub");
+        writeFile(managed / "other.staging" / kFingerprintFile, "{ cut");   // present is enough
+        fs::create_directories(managed / "foreign.staging" / "sub");
+        writeFile(managed / "foreign.staging" / "sub" / "data", "x");
+        fs::create_directories(managed / "my_model.old");
+        writeFile(managed / "file.staging", "not a directory");
+        const std::vector<std::string> removed = removeStagingDirs(managed);
+        CHECK(removed == std::vector<std::string>({"my_model.staging", "other.staging"}));
+        CHECK(!fs::exists(staging) && !fs::exists(managed / "other.staging"));
+        CHECK(fs::exists(dirA / "unet.onnx") && fs::exists(managed / "my_model.old")
+              && fs::exists(managed / "file.staging")
+              && fs::exists(managed / "foreign.staging" / "sub" / "data"));
+        fs::remove_all(managed / "my_model.old");
+        fs::remove(managed / "file.staging");
+        CHECK(removeStagingDirs(managed).empty());
+        fs::remove_all(managed / "foreign.staging");
+
+        // App start, the `.old` directories. A swap that died between its two
+        // renames: the model is only in `<id>.old`, and comes back.
+        fs::rename(dirA, managed / "my_model.old");
+        ReplacedRecovery r = recoverReplaced(managed);
+        CHECK(r.restored == std::vector<std::string>({"my_model"}) && r.removed.empty() && r.kept.empty());
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(managed / "my_model.old"));
+        CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::Reimport);
+        // A swap that died before its last step: the new model is in, the old goes.
+        fs::create_directories(managed / "my_model.old");
+        writeFingerprint(managed / "my_model.old", fa);
+        writeFile(managed / "my_model.old" / "unet.onnx", "OLD");
+        r = recoverReplaced(managed);
+        CHECK(r.removed == std::vector<std::string>({"my_model"}) && r.restored.empty() && r.kept.empty());
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(managed / "my_model.old"));
+        // An unfinished export where the model was: `.old` may be the only whole
+        // copy, nothing is touched.
+        fs::create_directories(managed / "half");
+        writeFile(managed / "half" / "unet.onnx", "HALF");
+        fs::create_directories(managed / "half.old");
+        writeFile(managed / "half.old" / "model.json", "{}");   // a model from before fingerprints
+        r = recoverReplaced(managed);
+        CHECK(r.kept == std::vector<std::string>({"half"}) && r.restored.empty() && r.removed.empty());
+        CHECK(fs::exists(managed / "half.old" / "model.json") && read(managed / "half" / "unet.onnx") == "HALF");
+        fs::remove_all(managed / "half");
+        CHECK(recoverReplaced(managed).restored == std::vector<std::string>({"half"}));
+        CHECK(fs::exists(managed / "half" / "model.json"));
+        fs::remove_all(managed / "half");
+        // A `.old` directory that no import made is not ours: left alone at
+        // start, and a swap does not delete it (it fails, the model unchanged).
+        fs::create_directories(managed / "notes.old");
+        writeFile(managed / "notes.old" / "todo.txt", "x");
+        fs::create_directories(managed / "my_model.old");
+        writeFile(managed / "my_model.old" / "todo.txt", "x");
+        r = recoverReplaced(managed);
+        CHECK(r.restored.empty() && r.removed.empty() && r.kept.empty());
+        CHECK(fs::exists(managed / "notes.old" / "todo.txt") && !fs::exists(managed / "notes"));
+        fs::create_directories(staging);
+        writeFingerprint(staging, fa);
+        threw = false;
+        try { swapStaged(dirA, staging); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw && read(dirA / "unet.onnx") == "NEW" && fs::exists(staging));
+        CHECK(fs::exists(managed / "my_model.old" / "todo.txt"));
+        fs::remove_all(managed / "notes.old");
+        fs::remove_all(managed / "my_model.old");
+        fs::remove_all(staging);
+        CHECK(recoverReplaced(managed / "no_such_dir").restored.empty());
+        CHECK(removeStagingDirs(managed / "no_such_dir").empty());
+    }
+
+    // An export that ran to its end (the capabilities block is written last) and
+    // is not in the registry: registered as it is, nothing exported again.
+    // Registered, it is a re-import like any other. A model.json without the
+    // block (written before the validation and the inference check) is not
+    // "finished": that stays a re-import.
+    {
+        const fs::path done = srcDir / "done.safetensors";
+        writeFile(done, "DDDDD");
+        const fs::path doneDir = managed / "done";
+        fs::create_directories(doneDir);
+        writeFingerprint(doneDir, fingerprintOf(done));
+        writeFile(doneDir / "model.json", R"({"type":"sdxl"})");
+        CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{"verified":true}})");
+        CHECK(exportFinished(doneDir));
+        Plan p = plan(done);
+        CHECK(p.id == "done" && p.mode == Mode::AlreadyExported);
+        CHECK(p.outDir == doneDir && !p.staged() && !p.resume && !p.wipeExportDir);
+        p = plan(done, {"done"});
+        CHECK(p.mode == Mode::Reimport && p.staged());
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities": )");   // cut
+        CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        CHECK(!exportFinished(managed / "no_such_model"));
+
+        // What a lost registry is rebuilt from: finished exports an import made.
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "done.old");                       // never a model
+        writeFingerprint(managed / "done.old", fingerprintOf(done));
+        writeFile(managed / "done.old" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "nofp");                           // no fingerprint
+        writeFile(managed / "nofp" / "model.json", R"({"type":"sd15","capabilities":{}})");
+        fs::create_directories(managed / "odd");                            // unknown type
+        writeFingerprint(managed / "odd", fingerprintOf(done));
+        writeFile(managed / "odd" / "model.json", R"({"type":"base","capabilities":{}})");
+        const std::vector<FinishedExport> found = finishedExports(managed);
+        CHECK(found.size() == 1);
+        if (found.size() == 1)
+            CHECK(found[0].id == "done" && found[0].arch == "sdxl" && found[0].dir == doneDir);
+        CHECK(finishedExports(managed / "no_such_dir").empty());
+        for (const char* d : {"done", "done.old", "nofp", "odd"}) fs::remove_all(managed / d);
+    }
+
+    // A model imported before fingerprints existed keeps its id on re-import.
+    const fs::path legacy = srcDir / "legacy.safetensors";
+    writeFile(legacy, "LLL");
+    fs::create_directories(managed / "legacy");
+    writeFile(managed / "legacy" / "model.json", "{}");
+    CHECK(plan(legacy).id == "legacy" && plan(legacy).mode == Mode::Reimport);
+
+    // Unfinished export of unknown origin: start over — but never wipe a
+    // directory the registry still lists.
+    const fs::path orphan = srcDir / "orphan.safetensors";
+    writeFile(orphan, "OO");
+    fs::create_directories(managed / "orphan");
+    writeFile(managed / "orphan" / "unet.onnx", "x");
+    CHECK(plan(orphan).id == "orphan" && plan(orphan).mode == Mode::WipeAndFresh);
+    CHECK(plan(orphan).wipeExportDir && !plan(orphan).staged() && !plan(orphan).resume);
+    CHECK(plan(orphan, {"orphan"}).mode == Mode::Reimport);
+    // A corrupt fingerprint file is "unknown origin", not a crash.
+    writeFile(managed / "orphan" / kFingerprintFile, "{\"size\": \"x\"");
+    CHECK(!readFingerprint(managed / "orphan"));
+    CHECK(plan(orphan).mode == Mode::WipeAndFresh);
+
+    // A suffixed directory without a matching fingerprint is never claimed:
+    // "legacy_2" here could be a model imported from legacy_2.safetensors.
+    const fs::path legacyB = srcDir / "other" / "legacy.safetensors";
+    writeFile(legacyB, "another legacy");
+    fs::create_directories(managed / "legacy");
+    writeFingerprint(managed / "legacy", fingerprintOf(legacy));
+    fs::create_directories(managed / "legacy_2");
+    writeFile(managed / "legacy_2" / "model.json", "{}");
+    CHECK(plan(legacyB).id == "legacy_3" && plan(legacyB).mode == Mode::Fresh);
+
+    // An empty id would make the output directory the managed directory itself.
+    {
+        const Plan p = planImport(managed, fs::path(""), fa);
+        CHECK(!p.id.empty() && p.outDir != managed);
+    }
+
+    // A ControlNet: its own folder, always through a staging directory, the
+    // same name replaced (no `_2`), `_fp16` not part of the id.
+    {
+        const fs::path nets = tmp / "plan_controlnets";   // not created yet
+        const fs::path cn   = srcDir / "control_v11p_sd15_canny_fp16.safetensors";
+        const fs::path cnB  = srcDir / "other" / "control_v11p_sd15_canny.safetensors";
+        writeFile(cn, "CCCC");
+        writeFile(cnB, "another file, same ControlNet");
+        const auto cplan = [&](const fs::path& src) {
+            return planControlNetImport(nets, src, fingerprintOf(src));
+        };
+        const auto read = [](const fs::path& f) {
+            std::ifstream in(f, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        CHECK(controlNetId("control_v11p_sd15_canny_fp16") == "control_v11p_sd15_canny");
+        CHECK(controlNetId("my edges") == "my_edges");
+        CHECK(controlNetId("_fp16") == "_fp16" && controlNetId("") == "controlnet");
+
+        Plan p = cplan(cn);
+        CHECK(p.id == "control_v11p_sd15_canny" && p.mode == Mode::Fresh);
+        CHECK(p.outDir == nets / "control_v11p_sd15_canny");
+        CHECK(p.exportDir == nets / "control_v11p_sd15_canny.staging" && p.staged());
+        CHECK(!p.resume && !p.wipeExportDir);
+
+        // An export that stopped half-way: resumed for this file, emptied for another.
+        fs::create_directories(p.exportDir);
+        writeFingerprint(p.exportDir, fingerprintOf(cn));
+        writeFile(p.exportDir / "controlnet.onnx", "NEW");
+        CHECK(cplan(cn).resume && !cplan(cn).wipeExportDir);
+        CHECK(!cplan(cnB).resume && cplan(cnB).wipeExportDir);
+        CHECK(cplan(cnB).id == p.id);
+
+        // The finished export is moved in; nothing is left of the staging.
+        installStaged(p.outDir, p.exportDir);
+        CHECK(read(p.outDir / "controlnet.onnx") == "NEW" && !fs::exists(p.exportDir));
+
+        // The same name again: the ControlNet is replaced, under the same id.
+        p = cplan(cnB);
+        CHECK(p.id == "control_v11p_sd15_canny" && p.mode == Mode::Reimport && p.staged());
+        CHECK(!p.resume && !p.wipeExportDir);
+        fs::create_directories(p.exportDir);
+        writeFile(p.exportDir / "controlnet.onnx", "NEWER");
+        installStaged(p.outDir, p.exportDir);
+        CHECK(read(p.outDir / "controlnet.onnx") == "NEWER");
+        CHECK(!fs::exists(p.exportDir) && !fs::exists(nets / "control_v11p_sd15_canny.old"));
+    }
+}
+
+// ── Subprocess: Windows command-line quoting ──────────────────────────────────
+void testWindowsQuoting() {
+    CHECK(windowsQuoteArg("abc") == R"("abc")");
+    CHECK(windowsQuoteArg("a b") == R"("a b")");
+    CHECK(windowsQuoteArg("") == R"("")");
+    CHECK(windowsQuoteArg(R"(say "hi")") == R"("say \"hi\"")");
+    // Backslashes inside a path are literal...
+    CHECK(windowsQuoteArg(R"(C:\a\b.txt)") == R"("C:\a\b.txt")");
+    // ...but a trailing one must be doubled, or it escapes the closing quote
+    // and the argument swallows the next one.
+    CHECK(windowsQuoteArg(R"(C:\models\)") == R"("C:\models\\")");
+    CHECK(windowsQuoteArg(R"(a\\)") == R"("a\\\\")");
+    // Backslashes right before a quote: doubled, plus one for the quote.
+    CHECK(windowsQuoteArg(R"(a\"b)") == R"("a\\\"b")");
+    CHECK(windowsQuoteArg(R"(\)") == R"("\\")");
+    CHECK(windowsCommandLine({"py", R"(C:\dir\)", "x y"}) == R"("py" "C:\dir\\" "x y")");
+    CHECK(windowsCommandLine({}).empty());
+}
+
+// ── Subprocess: whole-tree kill and cancellable runs ──────────────────────────
+#ifndef _WIN32
+void testSubprocessCancel() {
+    using Clock = std::chrono::steady_clock;
+    const auto secondsSince = [](Clock::time_point t) {
+        return std::chrono::duration<double>(Clock::now() - t).count();
+    };
+
+    // kill() must take down what the command started too. The background sleep
+    // keeps the output pipe open: killing only `sh` would leave readLine()
+    // blocked for the full 30 s.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c", "sleep 30 & echo started; wait"}));
+        std::string line;
+        CHECK(sub.readLine(line) && line == "started");
+        const auto t0 = Clock::now();
+        sub.kill();
+        CHECK(!sub.readLine(line));
+        CHECK(secondsSince(t0) < 5.0);
+        CHECK(sub.wait() != 0);
+    }
+    // kill() from another thread unblocks a readLine() in progress.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c", "sleep 30"}));
+        const auto t0 = Clock::now();
+        std::thread killer([&sub] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            sub.kill();
+        });
+        std::string line;
+        CHECK(!sub.readLine(line));
+        killer.join();
+        CHECK(secondsSince(t0) < 5.0);
+    }
+
+    // runToCompletion: output, exit code, and the process handed to the owner
+    // before it starts and withdrawn once it has ended.
+    {
+        std::vector<std::string> lines;
+        int registered = 0, unregistered = 0;
+        RunControl control;
+        control.onProcess = [&](const std::shared_ptr<Subprocess>& p) { ++(p ? registered : unregistered); };
+        const int code = runToCompletion({"sh", "-c", "echo a; echo b; exit 3"},
+                                         [&](const std::string& l) { lines.push_back(l); }, control);
+        CHECK(code == 3 && registered == 1 && unregistered == 1);
+        CHECK((lines == std::vector<std::string>{"a", "b"}));
+        CHECK(runToCompletion({"/no/such/command_xyz"}, nullptr) != 0);
+    }
+    // Cancel while a silent command runs (pip downloading prints nothing): the
+    // owner kills the registered process, as ModelImporter::cancel() does.
+    {
+        std::atomic<bool> cancel{false};
+        std::mutex m;
+        std::shared_ptr<Subprocess> active;
+        RunControl control;
+        control.cancel    = &cancel;
+        control.onProcess = [&](const std::shared_ptr<Subprocess>& p) {
+            std::lock_guard lk(m);
+            active = p;
+            if (p && cancel) p->kill();
+        };
+        std::thread canceller([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            cancel = true;
+            std::lock_guard lk(m);
+            if (active) active->kill();
+        });
+        const auto t0 = Clock::now();
+        const int code = runToCompletion({"sh", "-c", "sleep 30 & sleep 30"}, nullptr, control);
+        canceller.join();
+        CHECK(code == kRunCancelled);
+        CHECK(secondsSince(t0) < 5.0);
+        CHECK(!active);
+
+        // Already cancelled: nothing is started at all.
+        bool ran = false;
+        CHECK(runToCompletion({"sh", "-c", "echo ran"},
+                              [&](const std::string&) { ran = true; }, control) == kRunCancelled);
+        CHECK(!ran);
+    }
+}
+
+#endif
+
+// ── Python venv readiness ─────────────────────────────────────────────────────
+// A venv outlives the Python it was built from; the sentinel alone must not make
+// it "ready". Stand-in interpreters (shell scripts / links) keep this headless.
+#ifndef _WIN32
+void testPythonEnvReady(const fs::path& tmp) {
+    const fs::path base = tmp / "pyenv";
+    const fs::path bin  = base / "python_env" / "bin";
+    const fs::path py   = bin / "python3";
+    const fs::path req  = base / "requirements.txt";
+    fs::create_directories(bin);
+    { std::ofstream(req) << "torch>=2.0.0\n"; }
+    const PythonEnvManager env(base, req);
+    CHECK(env.pythonPath() == py);
+
+    // The system Pythons a venv is built from: the same on every platform.
+    CHECK(PythonEnvManager::supportedVersion(3, 10) && PythonEnvManager::supportedVersion(3, 12));
+    CHECK(!PythonEnvManager::supportedVersion(3, 9) && !PythonEnvManager::supportedVersion(3, 13));
+    CHECK(!PythonEnvManager::supportedVersion(2, 7) && !PythonEnvManager::supportedVersion(4, 11));
+
+    const auto fakePython = [&](const char* body) {
+        std::error_code ec;
+        fs::remove(py, ec);
+        { std::ofstream(py) << "#!/bin/sh\n" << body << "\n"; }
+        fs::permissions(py, fs::perms::owner_all);
+    };
+    const auto sentinel = [&](const std::string& firstLine) {
+        std::ofstream(base / "python_env" / ".setup_complete") << firstLine << "\n";
+    };
+
+    fakePython("exit 0");
+    CHECK(!env.isReady());                       // never set up: no sentinel
+    sentinel("requirements-fnv1a:0");
+    CHECK(!env.isReady());                       // set up for other requirements
+    sentinel(env.requirementsSignature());
+    CHECK(env.isReady());                        // healthy
+
+    fakePython("exit 1");
+    CHECK(!env.isReady());                       // starts, but packages not visible
+    fs::remove(py);
+    CHECK(!env.isReady());                       // interpreter gone
+    fs::create_symlink(base / "no_such_python", py);
+    CHECK(!env.isReady());                       // dangling link (base Python removed)
+    fs::remove(py);
+    { std::ofstream(py) << "not an executable"; }
+    CHECK(!env.isReady());                       // present but cannot be started
+}
+
+#endif
+
+#ifndef _WIN32
+// ── Running a command: folder, launch report ──────────────────────────────────
+void testRunToCompletion(const fs::path& tmp) {
+    const fs::path dir = tmp / "run_dir";
+    fs::create_directories(dir);
+    std::vector<std::string> lines;
+    const auto collect = [&](const std::string& l) { lines.push_back(l); };
+
+    RunReport report;
+    CHECK(runToCompletion({"sh", "-c", "pwd; exit 3"}, collect, {}, dir, &report) == 3);
+    CHECK(report.started && report.launchError == 0);
+    CHECK(lines.size() == 1 && fs::equivalent(lines[0], dir));
+    // A process that itself ends on -1 (255 for the shell) is not a launch failure.
+    CHECK(runToCompletion({"sh", "-c", "exit 255"}, nullptr, {}, {}, &report) == 255 && report.started);
+    // Nothing to run: not started, and the report says so.
+    CHECK(runToCompletion({}, nullptr, {}, {}, &report) == kRunLaunchFailed && !report.started);
+    // Arguments reach the command as they are (they are prepared before the fork).
+    lines.clear();
+    CHECK(runToCompletion({"sh", "-c", "printf '%s|%s\\n' \"$1\" \"$2\"", "sh", "a b", "c'd"}, collect) == 0);
+    CHECK(lines == std::vector<std::string>({"a b|c'd"}));
+}
+
+// ── Importer: a cancel during the export waits for the process ────────────────
+// A stand-in venv (a shell script as its Python) keeps this headless: asked for
+// `-c ...` it answers the readiness probes, asked for the export script it
+// writes its pid and stays.
+void testImporterCancel(const fs::path& tmp) {
+    using State = ModelImporter::State;
+    const fs::path dir     = tmp / "importer_cancel";
+    const fs::path scripts = dir / "scripts";
+    const fs::path bin     = dir / "venv" / "python_env" / "bin";
+    const fs::path pidFile = dir / "export.pid";
+    fs::create_directories(scripts);
+    fs::create_directories(bin);
+    fs::create_directories(dir / "models");
+    { std::ofstream(scripts / "requirements_import.txt") << "torch\n"; }
+    { std::ofstream(scripts / "import_model.py") << "# stand-in\n"; }
+    {
+        std::ofstream(bin / "python3")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"-c\" ] && exit 0\n"
+            << "echo $$ > '" << pidFile.string() << "'\n"
+            << "echo 'PROGRESS:exporting_sd15'\n"
+            // The hard case: it goes on printing (the old loop left on the
+            // first line read after a cancel, without waiting) and ignores the
+            // polite signal (a plain wait would never end).
+            << "trap '' TERM\n"
+            << "while :; do echo working; sleep 0.02; done\n";
+    }
+    fs::permissions(bin / "python3", fs::perms::owner_all);
+    {
+        const PythonEnvManager env(dir / "venv", scripts / "requirements_import.txt");
+        std::ofstream(dir / "venv" / "python_env" / ".setup_complete")
+            << env.requirementsSignature() << "\n";
+        CHECK(env.isReady());
+    }
+
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    const fs::path ckpt = dir / "to_cancel.safetensors";
+    writeSafetensors(ckpt, R"({"model.diffusion_model.input_blocks.0.0.weight")" + t
+                           + R"(,"model.diffusion_model.out.2.weight")" + t
+                           + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t + "}",
+                     "xx");
+
+    ModelImporter importer(scripts, dir / "models", dir / "venv");
+    importer.start(ckpt, "auto", {});
+    for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));   // the pid is written
+    long pid = 0;
+    { std::ifstream(pidFile) >> pid; }
+    CHECK(pid > 0 && importer.getState() == State::Exporting);
+
+    const auto t0 = std::chrono::steady_clock::now();
+    importer.cancel();
+    for (int i = 0; i < 1000 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(importer.getState() == State::Cancelled);
+    CHECK(importer.getStoppedPhase() == State::Exporting);
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
+    // The state says Cancelled only once the process has ended and been waited
+    // for: no such pid any more (it used to stay, as a zombie, until the next
+    // import), and the export folder no longer changes.
+    if (pid > 0) CHECK(::kill(static_cast<pid_t>(pid), 0) != 0);
+    CHECK(fs::exists(dir / "models" / "to_cancel" / "import_source.json"));
+
+    // The same file again at once: a resume of that folder, cancelled the same way.
+    fs::remove(pidFile);
+    importer.reset();
+    importer.start(ckpt, "auto", {});
+    for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(fs::exists(pidFile));
+    importer.cancel();
+    for (int i = 0; i < 1000 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(importer.getState() == State::Cancelled);
+}
+
+#endif
+
+// ── Imported-model registry ───────────────────────────────────────────────────
+// ── Importer end states: a failure names the phase it stopped in ──────────────
+void testImporterEndState(const fs::path& tmp) {
+    using State = ModelImporter::State;
+    const fs::path dir = tmp / "importer_end_state";
+    fs::create_directories(dir / "models");
+
+    ModelImporter importer(dir / "scripts", dir / "models", dir / "venv");
+    CHECK(importer.getState() == State::Idle);
+    CHECK(importer.getStoppedPhase() == State::Idle);
+
+    // Not a safetensors file: the run fails while analyzing, before any Python.
+    const fs::path bogus = dir / "bogus.safetensors";
+    { std::ofstream(bogus) << "not a safetensors file"; }
+    importer.start(bogus);
+    for (int i = 0; i < 500 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    CHECK(!importer.isRunning());
+    CHECK(importer.getState() == State::Failed);
+    // The dialog marks this step; it used to guess "Export ONNX" for any failure.
+    CHECK(importer.getStoppedPhase() == State::Analyzing);
+    CHECK(!importer.getStatusMsg().empty());
+    CHECK(importer.getExportLogPath().empty());
+
+    // reset() gives a clean Idle importer, ready for another file.
+    importer.reset();
+    CHECK(importer.getState() == State::Idle);
+    CHECK(importer.getStoppedPhase() == State::Idle);
+    CHECK(importer.getStatusMsg().empty());
+
+    // A checkpoint whose export is finished on disk and not registered: Done at
+    // once, with the id and the folder to register, and no Python (there is no
+    // scripts folder here: an export would fail).
+    {
+        const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+        const fs::path ckpt = dir / "kept model.safetensors";
+        writeSafetensors(ckpt, R"({"model.diffusion_model.input_blocks.0.0.weight")" + t
+                               + R"(,"model.diffusion_model.out.2.weight")" + t
+                               + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t + "}",
+                         "xx");
+        const fs::path out = dir / "models" / "kept_model";
+        fs::create_directories(out);
+        import_plan::writeFingerprint(out, import_plan::fingerprintOf(ckpt));
+        { std::ofstream(out / "model.json") << R"({"type":"sd15","capabilities":{}})"; }
+
+        // (The registered case is a re-import, which starts the Python setup:
+        // covered by the plan's own test, not run here.)
+        importer.start(ckpt, "auto", {});
+        for (int i = 0; i < 500 && importer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(importer.getState() == State::Done);
+        CHECK(importer.getModelId() == "kept_model" && importer.getOutputDir() == out);
+        CHECK(importer.getStatusMsg().find("already exported") != std::string::npos);
+        CHECK(std::string(importer.getInspectionResult().archArg()) == "sd15");
+        CHECK(!fs::exists(dir / "venv"));                 // no Python environment was touched
+        importer.reset();
+    }
+}
+
+void testRegistry(const fs::path& tmp) {
+    const fs::path regPath = tmp / "registry.json";
+    const fs::path good    = tmp / "good_model";
+    fs::create_directories(good);
+    { std::ofstream(good / "model.json") << R"({"capabilities":{"lora_compatible":false,"hires_capable":true}})"; }
+
+    nlohmann::json j;
+    j["models"] = nlohmann::json::array({
+        {{"id", 5}, {"name", nullptr}},                                              // malformed
+        {{"id", "gone"}, {"name", "Gone"}, {"arch", "sdxl"}, {"onnxPath", (tmp / "gone").string()}},
+        {{"id", "good"}, {"name", "Good"}, {"arch", "sd15"}, {"onnxPath", good.string()}},
+        {{"id", "good"}, {"name", "Dup"},  {"arch", "sd15"}, {"onnxPath", good.string()}},
+    });
+    { std::ofstream(regPath) << j.dump(); }
+
+    {
+        ImportedModelRegistry reg(regPath);
+        // The malformed entry in front must not hide the valid one after it.
+        CHECK(reg.list().size() == 1);
+        CHECK(reg.exists("good") && !reg.exists("gone"));
+        // The model whose folder is missing is reported, not just dropped. The
+        // malformed entry and the duplicate are not "missing models".
+        CHECK(reg.missing().size() == 1);
+        if (reg.missing().size() == 1) {
+            const auto& m = reg.missing()[0];
+            CHECK(m.id == "gone" && m.name == "Gone" && m.path == tmp / "gone");
+        }
+        if (!reg.list().empty()) {
+            const auto& c = reg.list()[0].capabilities;
+            CHECK(!c.loraCompatible && c.hiresCapable && !c.pixelHiresCapable);
+            CHECK(!c.vaeEncoderAvailable);   // no vae_encoder.onnx on disk
+        }
+
+        // Adding a model must not erase the entry whose directory is merely missing.
+        const fs::path second = tmp / "second_model";
+        fs::create_directories(second);
+        ImportedModel m;
+        m.id = "second"; m.name = "Second"; m.arch = "sdxl"; m.onnxPath = second;
+        reg.add(m);
+    }
+    {
+        const auto saved = nlohmann::json::parse(std::ifstream(regPath));
+        bool hasGone = false;
+        for (const auto& e : saved["models"])
+            if (e.contains("id") && e["id"].is_string() && e["id"] == "gone") hasGone = true;
+        CHECK(hasGone);
+
+        fs::create_directories(tmp / "gone");          // the share comes back
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.exists("gone") && reg.exists("good") && reg.exists("second"));
+        CHECK(reg.missing().empty());
+    }
+
+    // Paths under the registry directory are stored relative to it, so the
+    // whole folder can move (other drive letter, other mount point, other OS).
+    {
+        const auto saved = nlohmann::json::parse(std::ifstream(regPath));
+        for (const auto& e : saved["models"])
+            if (e.contains("id") && e["id"].is_string() && e["id"] == "second")
+                CHECK(e["onnxPath"] == "second_model");
+
+        const fs::path moved = tmp / "moved";
+        fs::create_directories(moved);
+        fs::copy(tmp / "second_model", moved / "second_model", fs::copy_options::recursive);
+        fs::copy(tmp / "good_model",   moved / "good_model",   fs::copy_options::recursive);
+
+        // Legacy registry: absolute paths written elsewhere (here: a Windows
+        // drive path and a stale POSIX path) fall back to the sibling directory.
+        nlohmann::json legacy;
+        legacy["models"] = nlohmann::json::array({
+            {{"id", "second"}, {"name", "Second"}, {"arch", "sdxl"}, {"onnxPath", "second_model"}},
+            {{"id", "good"},   {"name", "Good"},   {"arch", "sd15"},
+             {"onnxPath", "C:\\old\\place\\models\\imported\\good_model"}},
+            {{"id", "lost"},   {"name", "Lost"},   {"arch", "sd15"}, {"onnxPath", "/nowhere/else/lost_model/"}},
+        });
+        { std::ofstream(moved / "registry.json") << legacy.dump(); }
+
+        ImportedModelRegistry reg(moved / "registry.json");
+        CHECK(reg.exists("second") && reg.exists("good") && !reg.exists("lost"));
+        for (const auto& m : reg.list()) {
+            CHECK(fs::is_directory(m.onnxPath));
+            CHECK(fs::equivalent(m.onnxPath.parent_path(), moved));
+        }
+
+        // A model outside the registry directory keeps its absolute path.
+        const fs::path outside = tmp / "outside_model";
+        fs::create_directories(outside);
+        ImportedModel m;
+        m.id = "outside"; m.name = "Outside"; m.arch = "sd15"; m.onnxPath = outside;
+        reg.add(m);
+        const auto saved2 = nlohmann::json::parse(std::ifstream(moved / "registry.json"));
+        bool sawOutside = false, sawLost = false;
+        for (const auto& e : saved2["models"]) {
+            if (e["id"] == "outside") { sawOutside = true; CHECK(fs::path(e["onnxPath"].get<std::string>()).is_absolute()); }
+            if (e["id"] == "good")    CHECK(e["onnxPath"] == "good_model");   // migrated on save
+            if (e["id"] == "lost")    sawLost = true;                          // still preserved
+        }
+        CHECK(sawOutside && sawLost);
+    }
+
+    // Garbage / truncated registry: empty list, no throw, and the file is kept
+    // as `.corrupt`: the next add() writes a registry with one model over it.
+    const fs::path corrupt = tmp / "registry.json.corrupt";
+    const std::string truncated = R"({"models": [ {"id": "x", )";
+    { std::ofstream(regPath) << truncated; }
+    CHECK(!throws([&] {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && reg.unreadable());
+        CHECK(slurp(corrupt) == truncated);
+        ImportedModel m;
+        m.id = "good"; m.name = "Good"; m.arch = "sd15"; m.onnxPath = good;
+        reg.add(m);
+    }));
+    CHECK(slurp(corrupt) == truncated);
+    {
+        ImportedModelRegistry reg(regPath);            // what add() wrote reads back
+        CHECK(reg.exists("good") && !reg.unreadable());
+    }
+    { std::ofstream(regPath) << R"([1, 2, 3])"; }
+    CHECK(!throws([&] {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && reg.unreadable());
+    }));
+    CHECK(slurp(corrupt) == "[1, 2, 3]");
+    // No file at all is a first start: nothing unreadable, nothing kept.
+    fs::remove(regPath);
+    fs::remove(corrupt);
+    {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && !reg.unreadable() && !fs::exists(corrupt));
+    }
+
+    // Two instances of the app, each with its own copy of the list: a model
+    // registered by one is still there after the other registers one.
+    {
+        const fs::path shared = tmp / "shared_registry";
+        fs::create_directories(shared / "one");
+        fs::create_directories(shared / "two");
+        fs::create_directories(shared / "three");
+        const auto model = [&](const std::string& id) {
+            ImportedModel m;
+            m.id = id; m.name = id; m.arch = "sd15"; m.onnxPath = shared / id;
+            return m;
+        };
+        ImportedModelRegistry a(shared / "registry.json");
+        ImportedModelRegistry b(shared / "registry.json");
+        a.add(model("one"));
+        b.add(model("two"));
+        CHECK(b.exists("one") && b.exists("two"));
+        a.add(model("three"));
+        CHECK(a.list().size() == 3);
+        CHECK(ImportedModelRegistry(shared / "registry.json").list().size() == 3);
+        // The file damaged meanwhile: what is in memory is saved, not an empty list.
+        { std::ofstream(shared / "registry.json") << "{ cut"; }
+        a.add(model("one"));
+        CHECK(ImportedModelRegistry(shared / "registry.json").list().size() == 3);
+    }
+
+    // A lost registry is rebuilt from the finished exports next to it: the
+    // folders an import made and ended, under their folder name.
+    {
+        const fs::path lost = tmp / "lost_registry";
+        const auto exported = [&](const std::string& id, const std::string& modelJson) {
+            fs::create_directories(lost / id);
+            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors"});
+            std::ofstream(lost / id / "model.json") << modelJson;
+        };
+        exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");
+        exported("sd_two",   R"({"type":"sd15","capabilities":{}})");
+        exported("halfway",  R"({"type":"sd15"})");                 // the export did not end
+        { std::ofstream(lost / "registry.json") << "{ cut"; }
+
+        ImportedModelRegistry reg(lost / "registry.json");
+        CHECK(reg.unreadable() && reg.list().empty());
+        CHECK(reg.rebuildFromFolders() == std::vector<std::string>({"sd_two", "xl_one"}));
+        CHECK(reg.exists("xl_one") && reg.exists("sd_two") && !reg.exists("halfway"));
+        for (const auto& m : reg.list()) {
+            CHECK(m.arch == (m.id == "xl_one" ? "sdxl" : "sd15") && m.name == m.id);
+            CHECK(!m.importedAt.empty() && m.capabilities.loraCompatible == (m.id != "xl_one"));
+        }
+        CHECK(slurp(lost / "registry.json.corrupt") == "{ cut");
+        // It was saved, with relative paths, and a second call finds nothing new.
+        ImportedModelRegistry again(lost / "registry.json");
+        CHECK(!again.unreadable() && again.list().size() == 2 && again.exists("xl_one"));
+        CHECK(again.rebuildFromFolders().empty());
+        const auto saved = nlohmann::json::parse(std::ifstream(lost / "registry.json"));
+        for (const auto& e : saved["models"]) CHECK(e["onnxPath"] == e["id"]);
+    }
+}

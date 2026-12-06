@@ -1,0 +1,669 @@
+#include "TestSupport.hpp"
+
+#include "gallery/OutputGallery.hpp"
+#include "gallery/RecordSummary.hpp"
+#include "gallery/WorkQueue.hpp"
+#include "prompt/PromptJson.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+void testGallery(const fs::path& tmp) {
+    const fs::path out = tmp / "gallery_out";
+    fs::create_directories(out / "sub");
+    const auto touch = [](const fs::path& p, int ageSeconds) {
+        { std::ofstream f(p); f << "x"; }
+        fs::last_write_time(p, fs::file_time_type::clock::now() - std::chrono::seconds(ageSeconds));
+    };
+    touch(out / "img_old.png", 300);
+    touch(out / "img_new.png", 10);
+    touch(out / "photo.jpg", 100);
+    touch(out / "scan.jpeg", 200);
+    touch(out / "notes.txt", 1);          // not an image
+    touch(out / ".gitkeep", 1);
+    touch(out / "sub" / "nested.png", 1); // the scan is flat
+    fs::create_directories(out / "folder.png");   // a directory named like an image
+
+    const auto entries = gallery::scan(out);
+    CHECK(entries.size() == 4);
+    if (entries.size() == 4) {
+        CHECK(entries[0].filename == "img_new.png" && entries[1].filename == "photo.jpg");
+        CHECK(entries[2].filename == "scan.jpeg"   && entries[3].filename == "img_old.png");
+        CHECK(fs::path(entries[0].path) == out / "img_new.png");
+    }
+    CHECK(gallery::scan(tmp / "does_not_exist").empty());
+
+    // The extension in any case; files of the same time in one order at every
+    // scan (by name, descending), whatever order the directory gives them in.
+    {
+        const fs::path caps = tmp / "gallery_caps";
+        fs::create_directories(caps);
+        const auto stamp = fs::file_time_type::clock::now() - std::chrono::seconds(50);
+        for (const char* name : {"img_7_1.png", "img_7_3.png", "img_7_2.png", "PHOTO.JPG", "Scan.Jpeg", "x.PNG"}) {
+            { std::ofstream f(caps / name); f << "x"; }
+            fs::last_write_time(caps / name, stamp);
+        }
+        { std::ofstream f(caps / "NOTES.TXT"); f << "x"; }
+        std::vector<std::string> names;
+        for (const auto& e : gallery::scan(caps)) names.push_back(e.filename);
+        CHECK(names == std::vector<std::string>({"x.PNG", "img_7_3.png", "img_7_2.png", "img_7_1.png",
+                                                 "Scan.Jpeg", "PHOTO.JPG"}));
+    }
+
+    CHECK(gallery::outputFileName(1796146278229130900LL) == "img_1796146278229130900.png");
+
+    // Single image: the path itself. Batch: _N for every image, the first included.
+    CHECK(gallery::batchImagePath("out/img_7.png", 1, 1) == "out/img_7.png");
+    CHECK(gallery::batchImagePath("out/img_7.png", 1, 3) == "out/img_7_1.png");
+    CHECK(gallery::batchImagePath("out/img_7.png", 3, 3) == "out/img_7_3.png");
+    CHECK(gallery::batchImagePath("out/img_7", 2, 3) == "out/img_7_2");
+    CHECK(gallery::batchImagePath("out.dir/img_7", 2, 3) == "out.dir/img_7_2");   // dot in a folder name
+    CHECK(gallery::batchImagePath("C:\\out.dir\\img", 2, 2) == "C:\\out.dir\\img_2");
+
+    // Selection after a refresh / after a delete.
+    CHECK(gallery::findSelection(entries, (out / "scan.jpeg").string()) == 2);
+    CHECK(gallery::findSelection(entries, "gone.png") == 0);
+    CHECK(gallery::findSelection(std::vector<gallery::ImageEntry>{}, "x") == -1);
+    if (entries.size() == 4) {
+        CHECK(gallery::neighbourPath(entries, 2) == entries[1].path);   // previous (newer) first
+        CHECK(gallery::neighbourPath(entries, 0) == entries[1].path);   // no previous: the next
+        CHECK(gallery::neighbourPath(entries, -1).empty());
+    }
+    CHECK(gallery::neighbourPath(std::vector<gallery::ImageEntry>(1), 0).empty());
+
+    // Delete guard: only a direct child of the output directory.
+    CHECK(gallery::isDirectChild(out / "img_new.png", out));
+    CHECK(gallery::isDirectChild(out / "sub" / ".." / "img_new.png", out));
+    CHECK(gallery::isDirectChild(out / "already_deleted.png", out));     // need not exist
+    CHECK(!gallery::isDirectChild(out / "sub" / "nested.png", out));
+    CHECK(!gallery::isDirectChild(out / ".." / "registry.json", out));
+    CHECK(!gallery::isDirectChild(tmp / "elsewhere.png", out));
+    CHECK(!gallery::isDirectChild(out, out));
+    CHECK(!gallery::isDirectChild({}, out) && !gallery::isDirectChild(out / "img_new.png", {}));
+}
+
+// ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────
+// ── Generation data in the PNG ────────────────────────────────────────────────
+// A PNG with the smallest valid layout: header chunk, one (fake) image data
+// chunk, end chunk. The text chunk code never looks inside the image data.
+static std::vector<unsigned char> tinyPng() {
+    std::vector<unsigned char> png{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    const auto chunk = [&png](const char* type, const std::vector<unsigned char>& data) {
+        const auto be32 = [&png](std::uint32_t v) {
+            for (int shift = 24; shift >= 0; shift -= 8)
+                png.push_back(static_cast<unsigned char>(v >> shift));
+        };
+        std::vector<unsigned char> body(type, type + 4);
+        body.insert(body.end(), data.begin(), data.end());
+        be32(static_cast<std::uint32_t>(data.size()));
+        png.insert(png.end(), body.begin(), body.end());
+        be32(gallery::crc32(body.data(), body.size()));
+    };
+    chunk("IHDR", {0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0});
+    chunk("IDAT", {1, 2, 3, 4, 5});
+    chunk("IEND", {});
+    return png;
+}
+
+void testImageMetadata(const fs::path& tmp) {
+    using Bytes = std::vector<unsigned char>;
+
+    // CRC-32: the standard check value, and the CRC every PNG ends with.
+    CHECK(gallery::crc32(reinterpret_cast<const unsigned char*>("123456789"), 9) == 0xCBF43926u);
+    CHECK(gallery::crc32(reinterpret_cast<const unsigned char*>("IEND"), 4) == 0xAE426082u);
+
+    const Bytes plain = tinyPng();
+    CHECK(!gallery::readPngText(plain, "parameters"));
+
+    // ASCII text: a tEXt chunk, right after the header, the rest untouched.
+    {
+        Bytes png = plain;
+        CHECK(gallery::insertPngText(png, "parameters", "a cat\nSteps: 20"));
+        CHECK(std::string(png.begin() + 37, png.begin() + 41) == "tEXt");
+        CHECK(png.size() == plain.size() + 12 + std::string("parameters").size() + 1 + 15);
+        CHECK(Bytes(png.begin(), png.begin() + 33) == Bytes(plain.begin(), plain.begin() + 33));
+        CHECK(Bytes(png.end() - static_cast<std::ptrdiff_t>(plain.size() - 33), png.end())
+              == Bytes(plain.begin() + 33, plain.end()));
+        CHECK(gallery::readPngText(png, "parameters") == std::string("a cat\nSteps: 20"));
+        CHECK(!gallery::readPngText(png, "param"));          // a prefix is another keyword
+        CHECK(!gallery::readPngText(png, "image_generator"));
+    }
+    // Accents: an iTXt chunk, read back byte for byte.
+    {
+        Bytes png = plain;
+        const std::string text = "un château, été — 夜";
+        CHECK(gallery::insertPngText(png, "image_generator", text));
+        CHECK(std::string(png.begin() + 37, png.begin() + 41) == "iTXt");
+        CHECK(gallery::readPngText(png, "image_generator") == text);
+        // A second chunk goes in front; both stay readable.
+        CHECK(gallery::insertPngText(png, "parameters", "x"));
+        CHECK(gallery::readPngText(png, "image_generator") == text);
+        CHECK(gallery::readPngText(png, "parameters") == std::string("x"));
+
+        // One flipped bit in the text: the chunk is refused, not returned.
+        Bytes damaged = png;
+        damaged[damaged.size() - (plain.size() - 33) - 6] ^= 0x01;
+        CHECK(!gallery::readPngText(damaged, "image_generator"));
+        // Cut anywhere: no crash, and no text unless the chunk is whole.
+        for (std::size_t cut = 0; cut < png.size(); ++cut) {
+            const Bytes part(png.begin(), png.begin() + static_cast<std::ptrdiff_t>(cut));
+            const auto got = gallery::readPngText(part, "image_generator");
+            CHECK(!got || *got == text);
+        }
+    }
+    // Not a PNG, or a bad keyword: refused and left untouched.
+    {
+        Bytes jpeg{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
+        const Bytes before = jpeg;
+        CHECK(!gallery::insertPngText(jpeg, "parameters", "x"));
+        CHECK(jpeg == before);
+        CHECK(!gallery::readPngText(jpeg, "parameters"));
+        Bytes png = plain;
+        CHECK(!gallery::insertPngText(png, "", "x"));
+        CHECK(!gallery::insertPngText(png, std::string(80, 'k'), "x"));
+        CHECK(!gallery::insertPngText(png, "clé", "x"));
+        CHECK(png == plain);
+        Bytes empty;
+        CHECK(!gallery::insertPngText(empty, "parameters", "x"));
+        CHECK(!gallery::readPngText(empty, "parameters"));
+    }
+
+    // The record: JSON round trip.
+    gallery::GenerationRecord r;
+    r.prompt.subject  = Token{"a knight", 1.0f};
+    r.prompt.positive = {{"château", 1.3f}, {"night", 1.0f}};
+    r.prompt.negative = {{"blurry", 1.0f}};
+    r.modelId = "dreamshaper-8";
+    r.modelName = "DreamShaper 8, pruned";
+    r.modelType = "sd15";
+    r.compiledPrompt = "a knight, (château:1.3), night, masterpiece";
+    r.compiledNegative = "blurry";
+    r.seed = 4611686018427387903LL;   // past 2^53: must not go through a double
+    r.steps = 28;
+    r.cfg = 7.5f;
+    r.cfgRescale = 0.7f;
+    r.width = 512;
+    r.height = 768;
+    r.loras = {{"Warrior_Couture.safetensors", 0.8f}};
+    r.hires = {true, "pixel", 1.5f, 0.45f, 0, 768, 1152, {}, {}};
+
+    const std::string json = gallery::recordToJson(r);
+    // Numbers as set, not as a float prints (0.800000011920929, 1.2999999523162842).
+    CHECK(json.find(R"("scale":0.8})") != std::string::npos);
+    CHECK(json.find(R"("weight":1.3})") != std::string::npos);
+    const auto back = gallery::recordFromJson(json);
+    CHECK(back.has_value());
+    if (back) {
+        CHECK(back->version == gallery::kRecordVersion);
+        CHECK(back->prompt.subject && back->prompt.subject->value == "a knight");
+        CHECK(back->prompt.positive.size() == 2 && back->prompt.positive[0].value == "château");
+        CHECK(back->prompt.positive.size() == 2
+              && std::fabs(back->prompt.positive[0].weight - 1.3f) < 1e-4f);
+        CHECK(back->prompt.negative.size() == 1);
+        CHECK(back->modelId == "dreamshaper-8" && back->modelName == "DreamShaper 8, pruned");
+        CHECK(back->modelType == "sd15");
+        CHECK(back->compiledPrompt == r.compiledPrompt && back->compiledNegative == "blurry");
+        CHECK(back->seed == 4611686018427387903LL);
+        CHECK(back->steps == 28 && back->width == 512 && back->height == 768);
+        CHECK(back->cfg == 7.5f && back->negativeCfg == 0.0f);
+        CHECK(std::fabs(back->cfgRescale - 0.7f) < 1e-4f);
+        CHECK(back->loras.size() == 1 && back->loras[0].file == "Warrior_Couture.safetensors");
+        CHECK(back->loras.size() == 1 && std::fabs(back->loras[0].scale - 0.8f) < 1e-4f);
+        CHECK(back->hires.enabled && back->hires.mode == "pixel");
+        CHECK(back->hires.width == 768 && back->hires.height == 1152 && back->hires.steps == 0);
+        CHECK(std::fabs(back->hires.strength - 0.45f) < 1e-4f);
+        CHECK(!back->img2img.enabled);
+    }
+
+    // Lenient read; refused only when it is not a record at all.
+    CHECK(!gallery::recordFromJson("not json"));
+    CHECK(!gallery::recordFromJson("[1,2]"));
+    CHECK(!gallery::recordFromJson(R"({"steps":20})"));              // no version
+    {
+        const auto odd = gallery::recordFromJson(
+            R"({"version":1,"steps":"many","seed":7,"loras":[3,{"scale":1},{"file":"a.safetensors"}],
+                "model":"x","img2img":{"source":"img_1.png","strength":0.6}})");
+        CHECK(odd.has_value());
+        if (odd) {
+            CHECK(odd->steps == 0 && odd->seed == 7 && odd->modelId.empty());
+            CHECK(odd->loras.size() == 1 && odd->loras[0].scale == 1.0f);
+            CHECK(!odd->hires.enabled);
+            CHECK(odd->img2img.enabled && odd->img2img.source == "img_1.png");
+            CHECK(!odd->img2img.inpaint);
+        }
+        // An inpainted image says so, and the flag survives the round trip.
+        gallery::GenerationRecord painted;
+        painted.img2img = {true, "img_1.png", 0.75f, true, {}};
+        const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
+        CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
+        CHECK(back2 && !back2->control.enabled);
+        CHECK(gallery::recordToJson(painted).find("controlnet") == std::string::npos);
+
+        // ControlNet: written only when used, and read back.
+        gallery::GenerationRecord controlled;
+        controlled.steps = 20;
+        controlled.control = {true, "control_v11p_sd15_canny", "canny", "photo.png",
+                              controlnet::CannyEdges{0, 0}, 0.8f};
+        const auto back3 = gallery::recordFromJson(gallery::recordToJson(controlled));
+        CHECK(back3.has_value());
+        if (back3) {
+            CHECK(back3->control.enabled && back3->control.model == "control_v11p_sd15_canny");
+            CHECK(back3->control.modelName == "canny" && back3->control.source == "photo.png");
+            CHECK(controlnet::recordName(back3->control.image) == "canny"
+                  && std::fabs(back3->control.strength - 0.8f) < 1e-4f);
+        }
+        CHECK(gallery::recordToParametersText(controlled).find("ControlNet: canny, ControlNet strength: 0.8")
+              != std::string::npos);
+        // Info row and Reuse note.
+        bool row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, edges of photo.png";
+        CHECK(row);
+        controlled.control.image = controlnet::AsGiven{};
+        row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
+        CHECK(row);
+        controlled.control.image = controlnet::PoseOf{"dwpose", false};
+        row = false;
+        for (const auto& r : gallery::summarize(controlled, true))
+            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, pose of photo.png";
+        CHECK(row);
+        {
+            const auto posed = gallery::recordFromJson(gallery::recordToJson(controlled));
+            CHECK(posed && (posed->control.image == controlnet::ImageSpec{controlnet::PoseOf{"dwpose", false}}));
+        }
+        // Reuse of a pose: its detector is looked for among those installed.
+        {
+            const auto with = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"dwpose"}, {}});
+            const auto poseNotes = [](const gallery::ReusePlan& p) {
+                return std::count_if(p.notes.begin(), p.notes.end(), [](const std::string& n) {
+                    return n.rfind("Pose detector", 0) == 0; });
+            };
+            CHECK(with.controlOn && !with.controlOtherDetector && poseNotes(with) == 0);
+            const auto without = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"other"}, {}});
+            CHECK(without.controlOn && without.controlOtherDetector);
+            CHECK(poseNotes(without) == 1 && without.notes.back() == "Pose detector not installed: dwpose");
+            controlled.control.image = controlnet::DepthOf{"da"};
+            const auto depthGone = gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {"da"}, {}});
+            CHECK(depthGone.controlOtherDetector && depthGone.notes.back() == "Depth detector not installed: da");
+            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {"da"}}).controlOtherDetector);
+            bool depthRow = false;
+            for (const auto& r : gallery::summarize(controlled, true))
+                if (r.label == "CONTROL") depthRow = r.value == "canny, strength 0.8, depth of photo.png";
+            CHECK(depthRow);
+            controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
+            CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {}}).controlOtherDetector);
+        }
+        // Reuse: on only with the ControlNet installed and the image found.
+        controlled.control.image = controlnet::CannyEdges{60, 120};
+        const auto back4 = gallery::recordFromJson(gallery::recordToJson(controlled));
+        CHECK((back4 && back4->control.image == controlnet::ImageSpec{controlnet::CannyEdges{60, 120}}));
+        const auto has = [](const gallery::ReusePlan& p, const std::string& text) {
+            return std::find(p.notes.begin(), p.notes.end(), text) != p.notes.end();
+        };
+        const gallery::ReusePlan none = gallery::planReuse(controlled, {}, 0, {});
+        CHECK(!none.controlOn && has(none, "ControlNet not installed: canny")
+              && has(none, "ControlNet image not found: photo.png"));
+        const gallery::ReusePlan noImage =
+            gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, false, {}, {}});
+        CHECK(!noImage.controlOn && !has(noImage, "ControlNet not installed: canny")
+              && has(noImage, "ControlNet image not found: photo.png"));
+        const gallery::ReusePlan all =
+            gallery::planReuse(controlled, {}, 0, {}, {{"other", "control_v11p_sd15_canny"}, true, {}, {}});
+        CHECK(all.controlOn);
+        for (const auto& n : all.notes) CHECK(n.find("ControlNet") == std::string::npos);
+        CHECK(!gallery::planReuse(gallery::GenerationRecord{}, {}, 0, {}, {{"x"}, true, {}, {}}).controlOn);
+    }
+    // A file name that is not UTF-8 must not throw.
+    {
+        gallery::GenerationRecord bad;
+        bad.loras = {{std::string("caf\xE9.safetensors"), 1.0f}};
+        CHECK(!throws([&] { (void)gallery::recordToJson(bad); }));
+        CHECK(gallery::recordFromJson(gallery::recordToJson(bad)).has_value());
+    }
+
+    // The text other tools read.
+    {
+        const std::string text = gallery::recordToParametersText(r);
+        CHECK(text == "a knight, (château:1.3), night, masterpiece <lora:Warrior_Couture:0.8>\n"
+                      "Negative prompt: blurry\n"
+                      "Steps: 28, Sampler: DPM++ 2M Karras, CFG scale: 7.5, "
+                      "Seed: 4611686018427387903, Size: 512x768, Model: DreamShaper 8  pruned, "
+                      "CFG Rescale: 0.7, Denoising strength: 0.45, Hires upscale: 1.5, "
+                      "Hires steps: 28, Hires upscaler: Bicubic");
+        // Hires mode "upscaler": the upscaler is recorded and named; the other
+        // modes do not write the two fields.
+        CHECK(gallery::recordToJson(r).find("upscalerName") == std::string::npos);
+        gallery::GenerationRecord up = r;
+        up.hires.mode = "upscaler";
+        up.hires.upscaler = "realesrgan_x4plus";
+        up.hires.upscalerName = "Real-ESRGAN x4plus, big";
+        const auto upBack = gallery::recordFromJson(gallery::recordToJson(up));
+        CHECK(upBack && upBack->hires.mode == "upscaler" && upBack->hires.upscaler == "realesrgan_x4plus"
+              && upBack->hires.upscalerName == "Real-ESRGAN x4plus, big");
+        CHECK(gallery::recordToParametersText(up).ends_with(", Hires upscaler: Real-ESRGAN x4plus  big"));
+        bool hiresRow = false;
+        for (const auto& row : gallery::summarize(up, true))
+            if (row.value.find("upscaler Real-ESRGAN x4plus, big, strength 0.45") != std::string::npos) hiresRow = true;
+        CHECK(hiresRow);
+        up.hires.upscalerName.clear();
+        CHECK(gallery::recordToParametersText(up).ends_with("Hires upscaler: realesrgan_x4plus"));
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat";
+        edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        CHECK(gallery::recordToParametersText(edit)
+              == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
+                 "Seed: 1, Size: 512x512, Denoising strength: 0.6");
+    }
+
+    // On disk: both chunks, read without loading the picture.
+    {
+        Bytes png = plain;
+        CHECK(gallery::embedRecord(png, r));
+        const fs::path file = tmp / "with_data.png";
+        std::ofstream(file, std::ios::binary)
+            .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        const auto fromFile = gallery::readRecord(file);
+        CHECK(fromFile && fromFile->seed == r.seed && fromFile->modelId == r.modelId);
+        CHECK(gallery::readPngText(file, gallery::kParametersKeyword)
+              == gallery::recordToParametersText(r));
+        CHECK(gallery::readPngText(file, gallery::kRecordKeyword) == gallery::recordToJson(r));
+
+        const fs::path bare = tmp / "without_data.png";
+        std::ofstream(bare, std::ios::binary)
+            .write(reinterpret_cast<const char*>(plain.data()), static_cast<std::streamsize>(plain.size()));
+        CHECK(!gallery::readRecord(bare));
+        CHECK(!gallery::readRecord(tmp / "missing.png"));
+
+        // A file cut in the middle of the record.
+        const fs::path cut = tmp / "cut.png";
+        std::ofstream(cut, std::ios::binary).write(reinterpret_cast<const char*>(png.data()), 80);
+        CHECK(!gallery::readRecord(cut));
+
+        Bytes notPng{'h', 'e', 'l', 'l', 'o'};
+        CHECK(!gallery::embedRecord(notPng, r));
+        CHECK(notPng.size() == 5);
+    }
+
+    // The rows of the Info column.
+    {
+        const auto text = [](const std::vector<gallery::InfoRow>& rows) {
+            std::string out;
+            for (const auto& row : rows)
+                out += row.label + (row.block ? "*" : "") + "=" + row.value + "\n";
+            return out;
+        };
+        // The prompt as typed (no "masterpiece" booster), the model's saved name.
+        CHECK(text(gallery::summarize(r, true)) ==
+              "PROMPT*=a knight, (château:1.3), night\n"
+              "NEGATIVE*=blurry\n"
+              "MODEL=DreamShaper 8, pruned\n"
+              "SEED=4611686018427387903\n"
+              "STEPS=28\n"
+          "SAMPLER=DPM++ 2M Karras\n"
+              "CFG=7.5, rescale 0.7\n"
+              "SIZE=512 \xc3\x97 768\n"
+              "HIRES=768 \xc3\x97 1152, pixel, strength 0.45\n"
+              "LORA=Warrior_Couture  0.8\n");
+        CHECK(text(gallery::summarize(r, false)).find("MODEL=DreamShaper 8, pruned (not installed)\n")
+              != std::string::npos);
+
+        // No typed prompt in the record: the compiled strings; rows that do not
+        // apply are left out.
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat";
+        edit.modelId = "some-model";
+        edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
+        edit.width = 512; edit.height = 512;
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        CHECK(text(gallery::summarize(edit, true)) ==
+              "PROMPT*=a cat\n"
+              "MODEL=some-model\n"
+              "SEED=1\n"
+              "STEPS=20\n"
+          "SAMPLER=DPM++ 2M Karras\n"
+              "CFG=7, negative 5\n"
+              "SIZE=512 \xc3\x97 512\n"
+              "SOURCE=img_1.png, strength 0.6\n");
+        CHECK(text(gallery::summarize(gallery::GenerationRecord{}, true)).find("PROMPT*=(empty)\nMODEL=(unknown)\n") == 0);
+
+        // An upscaled copy: the source's data, plus what the upscale did.
+        gallery::GenerationRecord up = edit;
+        up.img2img = {};
+        up.upscale = {true, "realesrgan_x4plus", "Real-ESRGAN x4plus", 2, "img_7.png", 1024, 1024};
+        CHECK(text(gallery::summarize(up, true)) ==
+              "PROMPT*=a cat\n"
+              "MODEL=some-model\n"
+              "SEED=1\n"
+              "STEPS=20\n"
+          "SAMPLER=DPM++ 2M Karras\n"
+              "CFG=7, negative 5\n"
+              "SIZE=512 \xc3\x97 512\n"
+              "UPSCALE=\xc3\x97" "2 to 1024 \xc3\x97 1024, Real-ESRGAN x4plus\n"
+              "FROM=img_7.png\n");
+        CHECK(gallery::recordToParametersText(up).ends_with(
+              "Size: 512x512, Postprocess upscale by: 2, Postprocess upscaler: Real-ESRGAN x4plus"));
+        const auto back = gallery::recordFromJson(gallery::recordToJson(up));
+        CHECK(back && back->upscale.enabled && back->upscale.model == "realesrgan_x4plus"
+              && back->upscale.modelName == "Real-ESRGAN x4plus" && back->upscale.scale == 2
+              && back->upscale.source == "img_7.png"
+              && back->upscale.width == 1024 && back->upscale.height == 1024);
+        // A record written before the upscaler existed has no such block.
+        const auto plain = gallery::recordFromJson(gallery::recordToJson(edit));
+        CHECK(plain && !plain->upscale.enabled);
+        CHECK(gallery::recordToJson(edit).find("upscale") == std::string::npos);
+
+        // A detailed copy: the source's data, plus what the detailer did.
+        gallery::GenerationRecord det = edit;
+        det.img2img = {};
+        det.detail  = {true, "img_7.png", "dwpose", 0.4f, 2, 1};
+        CHECK(text(gallery::summarize(det, true)).ends_with(
+              "SIZE=512 \xc3\x97 512\n"
+              "DETAIL=2 faces, 1 hand redrawn, strength 0.4\n"
+              "FROM=img_7.png\n"));
+        const auto detBack = gallery::recordFromJson(gallery::recordToJson(det));
+        CHECK(detBack && detBack->detail.enabled && detBack->detail.source == "img_7.png"
+              && detBack->detail.detector == "dwpose" && std::fabs(detBack->detail.strength - 0.4f) < 1e-4f
+              && detBack->detail.faces == 2 && detBack->detail.hands == 1);
+        CHECK(plain && !plain->detail.enabled);
+        CHECK(gallery::recordToJson(edit).find("detail") == std::string::npos);
+    }
+
+    // Reuse: what goes back in the settings panel.
+    {
+        using Models = std::vector<gallery::ReuseModel>;
+        const Models models{{"other-model", true}, {"dreamshaper-8", true}, {"no-lora-model", false}};
+        const std::vector<std::string> loraFiles{
+            "loras/goblin.safetensors", "C:\\loras\\Warrior_Couture.safetensors"};
+
+        // Everything is there: the image's model, its LoRA, no note.
+        auto plan = gallery::planReuse(r, models, 0, loraFiles);
+        CHECK(plan.positive == "a knight, (château:1.3), night");   // as typed: no booster
+        CHECK(plan.negative == "blurry");
+        CHECK(plan.modelIndex == 1);
+        CHECK(plan.loras.size() == 1 && plan.loras[0].index == 1);
+        CHECK(plan.loras.size() == 1 && std::fabs(plan.loras[0].scale - 0.8f) < 1e-6f);
+        CHECK(plan.notes.empty());
+
+        // A classic prompt is not in blocks; one written in blocks says so, keeps
+        // its cut through the record's JSON, and reads as the same one text.
+        CHECK(!plan.inBlocks);
+        {
+            gallery::GenerationRecord blocks = r;
+            prompt_blocks::Texts t; t[0] = "a knight"; t[3] = "(château:1.3), night";
+            blocks.prompt = prompt_blocks::fromTexts(t, "blurry");
+            const auto back = gallery::recordFromJson(gallery::recordToJson(blocks));
+            CHECK(back && prompt_blocks::valid(back->prompt) && prompt_blocks::toTexts(back->prompt) == t);
+            const auto bp = gallery::planReuse(*back, models, 0, loraFiles);
+            CHECK(bp.inBlocks && bp.positive == "a knight, (château:1.3), night" && bp.negative == "blurry");
+        }
+
+        // The LoRA file is gone: named, not ticked.
+        plan = gallery::planReuse(r, models, 0, {"loras/goblin.safetensors"});
+        CHECK(plan.modelIndex == 1 && plan.loras.empty());
+        CHECK(plan.notes == std::vector<std::string>{"LoRA not found: Warrior_Couture"});
+
+        // The model is gone: the current one stays and is named.
+        const Models without{{"other-model", true}, {"no-lora-model", false}};
+        plan = gallery::planReuse(r, without, 0, loraFiles);
+        CHECK(plan.modelIndex == 0 && plan.loras.size() == 1);
+        CHECK(plan.notes == std::vector<std::string>{"Model not installed: DreamShaper 8, pruned"});
+        // ... and when the current one takes no LoRA, none is ticked.
+        plan = gallery::planReuse(r, without, 1, loraFiles);
+        CHECK(plan.modelIndex == 1 && plan.loras.empty());
+        CHECK(plan.notes == (std::vector<std::string>{
+            "Model not installed: DreamShaper 8, pruned",
+            "LoRAs not applied: the selected model takes none"}));
+        // No model at all.
+        plan = gallery::planReuse(r, {}, -1, loraFiles);
+        CHECK(plan.modelIndex == -1 && plan.loras.empty() && plan.notes.size() == 2);
+
+        // Made with Edit, no typed prompt: compiled strings, the source is named.
+        gallery::GenerationRecord edit;
+        edit.compiledPrompt = "a cat, masterpiece";
+        edit.compiledNegative = "blurry";
+        edit.modelId = "other-model";
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        plan = gallery::planReuse(edit, models, 2, loraFiles);
+        CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
+        CHECK(plan.modelIndex == 0 && plan.loras.empty());
+        CHECK(plan.notes == std::vector<std::string>{
+            "Made with Edit from img_1.png: the source is not restored"});
+        edit.img2img.inpaint = true;
+        plan = gallery::planReuse(edit, models, 2, loraFiles);
+        CHECK(plan.notes == std::vector<std::string>{
+            "Inpainted from img_1.png: the source and the mask are not restored"});
+        bool sourceRow = false;
+        for (const auto& row : gallery::summarize(edit, true))
+            if (row.label == "SOURCE") sourceRow = row.value == "img_1.png, strength 0.6, inpainted";
+        CHECK(sourceRow);
+    }
+}
+
+void testThumbnailQueue() {
+    using Queue = gallery::WorkQueue<int, int>;
+    const auto waitFor = [](const auto& done) {
+        for (int i = 0; i < 4000 && !done(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return done();
+    };
+
+    // Never more jobs at once than workers; every result is delivered once.
+    {
+        Queue q(3);
+        CHECK(q.workerCount() == 3);
+        std::atomic<int> running{0}, peak{0};
+        for (int i = 0; i < 40; ++i)
+            q.submit(i, [&running, &peak, i] {
+                const int now = ++running;
+                int seen = peak.load();
+                while (now > seen && !peak.compare_exchange_weak(seen, now)) {}
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                --running;
+                return i * 2;
+            });
+        std::vector<std::pair<int, int>> got;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) got.push_back(r);
+            return got.size() == 40;
+        }));
+        CHECK(peak.load() <= 3 && peak.load() >= 1);
+        CHECK(q.pending() == 0 && q.takeResults().empty());
+        std::vector<bool> seen(40, false);
+        for (const auto& [k, v] : got) { CHECK(v == k * 2 && !seen[k]); seen[k] = true; }
+    }
+
+    // One worker runs jobs in submission order (newest-first = display order).
+    {
+        Queue q(1);
+        for (int i = 0; i < 10; ++i) q.submit(i, [i] { return i; });
+        std::vector<int> order;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) order.push_back(r.first);
+            return order.size() == 10;
+        }));
+        for (int i = 0; i < static_cast<int>(order.size()); ++i) CHECK(order[i] == i);
+    }
+
+    // clear() returns at once and drops what has not started; a throwing job
+    // delivers nothing and does not take the pool down; destruction does not
+    // run the jobs still queued.
+    std::atomic<int>  started{0};
+    std::atomic<bool> release{false};   // outlive the queue: its jobs read them
+    std::thread       releaser;
+    {
+        Queue q(1);
+        const auto blocker = [&] {
+            ++started;
+            while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return 1;
+        };
+        q.submit(0, blocker);
+        CHECK(waitFor([&] { return started.load() == 1; }));
+        for (int i = 1; i <= 20; ++i) q.submit(i, [&started] { ++started; return 0; });
+        CHECK(q.pending() == 21);
+        q.clear();                                   // must not wait for the blocker
+        CHECK(q.pending() == 1);
+        q.submit(100, []() -> int { throw std::runtime_error("decode failed"); });
+        q.submit(101, [] { return 7; });
+        release = true;
+        std::vector<std::pair<int, int>> got;
+        CHECK(waitFor([&] {
+            for (auto& r : q.takeResults()) got.push_back(r);
+            return got.size() == 2;                  // the blocker and job 101
+        }));
+        CHECK(started.load() == 1);                  // none of the 20 cleared jobs ran
+        CHECK(got.size() == 2 && got[0].first == 0 && got[1] == std::make_pair(101, 7));
+
+        release = false;
+        q.submit(200, blocker);
+        CHECK(waitFor([&] { return started.load() == 2; }));
+        for (int i = 0; i < 20; ++i) q.submit(300 + i, [&started] { ++started; return 0; });
+        // Let the running job end only once the destructor is already waiting
+        // on it, so the 20 queued jobs can only be skipped by the destructor.
+        releaser = std::thread([&release] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            release = true;
+        });
+    }   // ~WorkQueue: drops the queue, waits for the running job only
+    releaser.join();
+    CHECK(started.load() == 2);
+
+    // Reuse across refreshes: same path AND same file time keeps its thumbnail.
+    struct Item {
+        std::string path;
+        fs::file_time_type modified{};
+        std::shared_ptr<int> thumbnail;
+    };
+    const fs::file_time_type t0{}, t1 = t0 + std::chrono::seconds(5);
+    std::vector<Item> old = {
+        {"kept.png",    t0, std::make_shared<int>(1)},
+        {"changed.png", t0, std::make_shared<int>(2)},
+        {"deleted.png", t0, std::make_shared<int>(3)},
+        {"loading.png", t0, nullptr},               // was still queued
+    };
+    std::vector<Item> fresh = {
+        {"new.png", t1, nullptr}, {"kept.png", t0, nullptr},
+        {"changed.png", t1, nullptr}, {"loading.png", t0, nullptr},
+    };
+    const std::vector<std::size_t> missing = gallery::carryOverThumbnails(old, fresh);
+    CHECK(fresh[1].thumbnail && *fresh[1].thumbnail == 1);
+    CHECK(!fresh[0].thumbnail && !fresh[2].thumbnail && !fresh[3].thumbnail);
+    CHECK((missing == std::vector<std::size_t>{0, 2, 3}));
+    std::vector<Item> none;
+    CHECK(gallery::carryOverThumbnails(none, none).empty());
+}

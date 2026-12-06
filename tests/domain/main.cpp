@@ -1,0 +1,82 @@
+// Headless regression tests for domain logic — no SFML window, no ONNX model.
+// Run with:  ctest --test-dir build   (or ./build/domain_tests <models dir>)
+// The tests are in the *_tests.cpp files of this folder, one per area; they run
+// here, in one process and in this order (some share the temporary folder).
+#include "TestSupport.hpp"
+
+#include <ctime>
+#include <exception>
+#include <iostream>
+#include <string>
+
+int main(int argc, char** argv) {
+    const fs::path modelsDir = argc > 1 ? fs::path(argv[1]) : fs::path("models");
+    const fs::path tmp = fs::temp_directory_path() / ("imggen_domain_tests_" + std::to_string(::time(nullptr)));
+    fs::create_directories(tmp);
+
+    try {
+        testTokenizer(modelsDir);
+        testPrompt();
+        testPromptBlocks(modelsDir);
+        testPromptChunks(modelsDir);
+        testNoise();
+        testScheduler();
+        testSafetensors(tmp);
+        testImportPlan(tmp);
+        testImporterEndState(tmp);
+        testWindowsQuoting();
+#ifndef _WIN32
+        testPythonEnvReady(tmp);
+        testSubprocessCancel();
+        testRunToCompletion(tmp);
+        testImporterCancel(tmp);
+#endif
+        testRegistry(tmp);
+        testRegistryOrder(tmp);
+        testSafetensorsInspect(tmp);
+        testLoraCatalog(tmp);
+        testGallery(tmp);
+        testImageMetadata(tmp);
+        testThumbnailQueue();
+        testDialogTask();
+        testZenityCommand();
+        testEnhancementApply();
+        testLlmAnswer();
+        testTextEditBuffer();
+        testAppConfig(tmp);
+        testUpscalePlan(tmp);
+        testGpuMemory();
+        testPresets(tmp);
+        testControlImageSpec(tmp);
+        testDetection(tmp);
+        testDetailPlan();
+        testOnnxTextLength();
+        testOnnxControlInputs();
+        testModelConfig(tmp);
+        testControlNetInfo(tmp);
+        testControlNetCatalog(tmp);
+        testOnnxParser(tmp);
+        testLoraMath();
+        testLoraMatching();
+        testInpaintMask();
+        testMaskFill();
+        testMaskCanvas();
+        testRunStepCount();
+        testImageSize();
+        testLatentPreview();
+        testSamplers();
+        testTextReuse();
+        testWeightLabel();
+        testHeadlessArgs();
+    } catch (const std::exception& e) {
+        ++g_failed;
+        std::cerr << "FAIL uncaught exception: " << e.what() << "\n";
+    }
+
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+
+    std::cout << (g_failed ? "FAILED" : "OK") << ": " << (g_checks - g_failed) << "/" << g_checks
+              << " checks passed\n";
+    return g_failed ? 1 : 0;
+}

@@ -332,8 +332,22 @@ endif()
 option(BUILD_TESTS "Build the headless domain-logic tests" ON)
 if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
+    # One file per area (tests/domain/); main.cpp runs them all in one process.
     add_executable(domain_tests
-        tests/domain_tests.cpp
+        tests/domain/main.cpp
+        tests/domain/prompt_tests.cpp
+        tests/domain/sampling_tests.cpp
+        tests/domain/inpaint_tests.cpp
+        tests/domain/headless_tests.cpp
+        tests/domain/lora_tests.cpp
+        tests/domain/gallery_tests.cpp
+        tests/domain/platform_tests.cpp
+        tests/domain/import_tests.cpp
+        tests/domain/text_llm_tests.cpp
+        tests/domain/config_tests.cpp
+        tests/domain/controlnet_tests.cpp
+        tests/domain/detect_tests.cpp
+        tests/domain/onnx_tests.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE

@@ -1,0 +1,241 @@
+#include "TestSupport.hpp"
+
+#include "gallery/RecordSummary.hpp"
+#include "headless/HeadlessArgs.hpp"
+#include "inpaint/InpaintMask.hpp"
+#include "inpaint/MaskCanvas.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+// ── Noise generator ───────────────────────────────────────────────────────────
+// Inpainting masks: soft edge outside the painted area, hard latent mask, the
+// two blends (docs/10_pipeline/inpainting.md).
+void testInpaintMask() {
+    CHECK(inpaint::featherRadius(512, 512) == 8);
+    CHECK(inpaint::featherRadius(1024, 1024) == 16);
+    CHECK(inpaint::featherRadius(1024, 512) == 8);
+    CHECK(inpaint::featherRadius(64, 64) == 4);
+
+    // A 64x64 mask with a painted square from (24,24) to (39,39).
+    const int w = 64, h = 64;
+    std::vector<std::uint8_t> grey(static_cast<size_t>(w) * h, 0);
+    for (int y = 24; y < 40; ++y)
+        for (int x = 24; x < 40; ++x) grey[static_cast<size_t>(y) * w + x] = 255;
+    grey[0] = 127;   // mid-grey and below: not painted
+    const auto mask = inpaint::fromGrey(grey.data(), w, h);
+    auto at = [&](const std::vector<float>& m, int x, int y) { return m[static_cast<size_t>(y) * w + x]; };
+    CHECK(at(mask, 24, 24) == 1.0f && at(mask, 23, 24) == 0.0f && at(mask, 0, 0) == 0.0f);
+    CHECK(!inpaint::isEmpty(mask));
+    CHECK(inpaint::isEmpty(std::vector<float>(16, 0.0f)));
+
+    // Soft edge of 4 px: the painted area stays at 1, the value falls outside
+    // it over those 4 px, and is 0 beyond.
+    const auto soft = inpaint::feather(mask, w, h, 4);
+    bool paintedKept = true, monotone = true;
+    for (int y = 24; y < 40; ++y)
+        for (int x = 24; x < 40; ++x) paintedKept = paintedKept && at(soft, x, y) == 1.0f;
+    CHECK(paintedKept);
+    for (int x = 16; x < 24; ++x) monotone = monotone && at(soft, x, 32) <= at(soft, x + 1, 32);
+    CHECK(monotone);
+    CHECK(at(soft, 22, 32) > 0.0f && at(soft, 22, 32) < 1.0f);
+    CHECK(at(soft, 19, 32) == 0.0f && at(soft, 44, 32) == 0.0f && at(soft, 32, 19) == 0.0f);
+    bool inRange = true;
+    for (float v : soft) inRange = inRange && v >= 0.0f && v <= 1.0f;
+    CHECK(inRange);
+    // No soft edge asked: the mask as it is. A mask painted to the border works.
+    CHECK(inpaint::feather(mask, w, h, 0) == mask);
+    const auto full = inpaint::feather(std::vector<float>(static_cast<size_t>(w) * h, 1.0f), w, h, 4);
+    CHECK(std::all_of(full.begin(), full.end(), [](float v) { return v == 1.0f; }));
+
+    // Latent mask: 8x8 cells, 1 as soon as one pixel of the cell is touched by
+    // the soft edge. The square covers cells 3..4; its edge reaches cells 2 and 5.
+    const auto lat = inpaint::toLatent(soft, w, h);
+    CHECK(lat.size() == 64);
+    auto cell = [&](int cx, int cy) { return lat[static_cast<size_t>(cy) * 8 + cx]; };
+    CHECK(cell(3, 3) == 1.0f && cell(4, 4) == 1.0f);
+    CHECK(cell(2, 3) == 1.0f && cell(5, 4) == 1.0f);
+    CHECK(cell(0, 0) == 0.0f && cell(7, 7) == 0.0f && cell(1, 3) == 0.0f && cell(6, 3) == 0.0f);
+
+    // keepOutside: 2 channels of 4 cells, cells 1 and 2 are regenerated.
+    {
+        const std::vector<float> m{0, 1, 1, 0};
+        std::vector<float> x{10, 11, 12, 13, 20, 21, 22, 23};
+        const std::vector<float> src{1, 1, 1, 1, 2, 2, 2, 2};
+        const std::vector<float> noise{0.5f, 0.5f, 0.5f, 0.5f, -1, -1, -1, -1};
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 2);
+        CHECK((x == std::vector<float>{2, 11, 12, 2, 0, 21, 22, 0}));
+        inpaint::keepOutside(x, src, noise, 0.0f, m, 2);   // last step: the source itself
+        CHECK((x == std::vector<float>{1, 11, 12, 1, 2, 21, 22, 2}));
+    }
+
+    // pasteBack: 3 pixels of 3 channels; kept, half and half, regenerated.
+    {
+        std::vector<std::uint8_t> gen{200, 200, 200, 200, 100, 0, 9, 8, 7};
+        const std::vector<std::uint8_t> src{10, 20, 30, 100, 200, 101, 1, 2, 3};
+        inpaint::pasteBack(gen.data(), src.data(), {0.0f, 0.5f, 1.0f}, 3, 1, 3);
+        CHECK((gen == std::vector<std::uint8_t>{10, 20, 30, 150, 150, 51, 9, 8, 7}));
+    }
+}
+
+// Inpainting: the painted area filled from the colours around it.
+void testMaskFill() {
+    const int w = 32, h = 24;
+    const auto at = [&](int x, int y) { return static_cast<size_t>(y) * w + x; };
+    std::vector<float> mask(static_cast<size_t>(w) * h, 0.0f);
+    for (int y = 6; y < 18; ++y)
+        for (int x = 10; x < 22; ++x) mask[at(x, y)] = 1.0f;
+
+    // Nothing painted: nothing changes.
+    {
+        std::vector<std::uint8_t> img(mask.size());
+        for (size_t i = 0; i < img.size(); ++i) img[i] = static_cast<std::uint8_t>(i * 7);
+        const auto before = img;
+        inpaint::fillFromSurroundings(img.data(), std::vector<float>(mask.size(), 0.0f), w, h, 1);
+        CHECK(img == before);
+    }
+    // A plain image with something else under the mask: the area becomes plain.
+    {
+        std::vector<std::uint8_t> img(mask.size(), 80);
+        for (size_t i = 0; i < img.size(); ++i)
+            if (mask[i] > 0.0f) img[i] = 255;
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 1);
+        CHECK(std::all_of(img.begin(), img.end(), [](std::uint8_t v) { return v == 80; }));
+    }
+    // Dark on the left, light on the right: the area goes from one to the
+    // other, stays between the two, and the pixels outside are not touched.
+    {
+        std::vector<std::uint8_t> img(mask.size());
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) img[at(x, y)] = x < w / 2 ? 20 : 220;
+        const auto before = img;
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 1);
+        bool outsideSame = true, between = true;
+        for (size_t i = 0; i < img.size(); ++i) {
+            if (mask[i] <= 0.0f) outsideSame = outsideSame && img[i] == before[i];
+            else                 between     = between && img[i] >= 20 && img[i] <= 220;
+        }
+        CHECK(outsideSame);
+        CHECK(between);
+        CHECK(img[at(10, 12)] < img[at(21, 12)]);      // left edge of the area darker than its right edge
+        CHECK(img[at(10, 12)] < 120 && img[at(21, 12)] > 120);
+        CHECK(img[at(15, 12)] != before[at(15, 12)]);  // the middle is no longer one of the two
+    }
+    // Three channels, each filled from its own.
+    {
+        std::vector<std::uint8_t> img(mask.size() * 3);
+        for (size_t i = 0; i < mask.size(); ++i) {
+            const bool in = mask[i] > 0.0f;
+            img[i * 3] = in ? 0 : 10; img[i * 3 + 1] = in ? 0 : 100; img[i * 3 + 2] = in ? 0 : 200;
+        }
+        inpaint::fillFromSurroundings(img.data(), mask, w, h, 3);
+        bool ok = true;
+        for (size_t i = 0; i < mask.size(); ++i)
+            ok = ok && img[i * 3] == 10 && img[i * 3 + 1] == 100 && img[i * 3 + 2] == 200;
+        CHECK(ok);
+    }
+    // Painted all over: mid-grey. An odd size goes through the same halving.
+    {
+        std::vector<std::uint8_t> img(7 * 5, 3);
+        inpaint::fillFromSurroundings(img.data(), std::vector<float>(7 * 5, 1.0f), 7, 5, 1);
+        CHECK(std::all_of(img.begin(), img.end(), [](std::uint8_t v) { return v == 128; }));
+        std::vector<std::uint8_t> one(7 * 5, 60);
+        std::vector<float> hole(7 * 5, 0.0f);
+        hole[17] = 1.0f; one[17] = 255;
+        inpaint::fillFromSurroundings(one.data(), hole, 7, 5, 1);
+        CHECK(one[17] == 60);
+    }
+
+    // The setting on the command line and in the generation data.
+    CHECK(headless::maskFillOf("original") == MaskFill::Original);
+    CHECK(headless::maskFillOf("surroundings") == MaskFill::Surroundings);
+    CHECK(throws([] { headless::maskFillOf("noise"); }));
+    gallery::GenerationRecord r;
+    r.img2img.enabled = true; r.img2img.inpaint = true; r.img2img.source = "a.png"; r.img2img.fill = "surroundings";
+    const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+    CHECK(back && back->img2img.inpaint && back->img2img.fill == "surroundings");
+    {
+        GenerationParams p;
+        headless::applyRecord(r, p);
+        CHECK(p.maskFill == MaskFill::Surroundings);
+    }
+    bool rowSaysIt = false;
+    for (const auto& row : gallery::summarize(r, true))
+        if (row.label == "SOURCE") rowSaysIt = row.value.find("inpainted over its surroundings") != std::string::npos;
+    CHECK(rowSaysIt);
+    r.img2img.fill.clear();                      // the source as it was: nothing more is said or written
+    CHECK(gallery::recordToJson(r).find("fill") == std::string::npos);
+    {
+        GenerationParams p;
+        headless::applyRecord(r, p);
+        CHECK(p.maskFill == MaskFill::Original);
+    }
+}
+
+// The mask painted in the window: size, strokes, erase, the "nothing painted"
+// state the controller relies on.
+void testMaskCanvas() {
+    using inpaint::MaskCanvas;
+    CHECK((MaskCanvas::sizeFor(512, 768) == std::pair<int, int>{512, 768}));
+    CHECK((MaskCanvas::sizeFor(4096, 2048) == std::pair<int, int>{1024, 512}));
+    CHECK((MaskCanvas::sizeFor(0, 10) == std::pair<int, int>{0, 0}));
+
+    MaskCanvas c;
+    CHECK(!c.hasCanvas() && c.empty());
+    c.stroke(1, 1, 2, 2, 3, true);               // no canvas: nothing happens
+    CHECK(c.empty());
+
+    c.reset(64, 32);
+    CHECK(c.hasCanvas() && c.empty() && c.grey().size() == 64u * 32u);
+    auto at = [&](int x, int y) { return c.grey()[static_cast<size_t>(y) * 64 + x]; };
+
+    // A dot of radius 3 at (10, 10).
+    unsigned rev = c.revision();
+    c.stroke(10, 10, 10, 10, 3, true);
+    CHECK(!c.empty() && c.revision() != rev);
+    CHECK(at(10, 10) == 255 && at(8, 10) == 255 && at(10, 12) == 255);
+    CHECK(at(14, 10) == 0 && at(10, 14) == 0 && at(13, 13) == 0);
+
+    // A line joins its two ends without holes.
+    c.stroke(10, 20, 50, 20, 2, true);
+    bool solid = true;
+    for (int x = 10; x <= 49; ++x) solid = solid && at(x, 20) == 255;
+    CHECK(solid && at(30, 23) == 0 && at(30, 16) == 0);
+
+    // Painting the same place again changes nothing; erasing removes it.
+    rev = c.revision();
+    c.stroke(10, 10, 10, 10, 3, true);
+    CHECK(c.revision() == rev);
+    c.stroke(10, 10, 10, 10, 5, false);
+    CHECK(at(10, 10) == 0 && !c.empty());       // the line is still there
+    c.stroke(0, 20, 64, 20, 6, false);
+    CHECK(c.empty());
+
+    // A stroke partly or wholly outside the canvas.
+    c.stroke(-5, -5, 3, 3, 2, true);
+    CHECK(at(0, 0) == 255 && at(3, 3) == 255);
+    rev = c.revision();
+    c.stroke(200, 200, 300, 300, 4, true);
+    CHECK(c.revision() == rev);
+
+    c.clear();
+    CHECK(c.empty() && at(0, 0) == 0 && c.hasCanvas());
+
+    // A stroke that goes past the column limit paints nothing from it on, and
+    // erases nothing there either.
+    c.stroke(50, 10, 50, 10, 3, true);
+    c.stroke(10, 10, 60, 10, 3, true, 40);
+    CHECK(at(39, 10) == 255 && at(40, 10) == 0 && at(45, 10) == 0 && at(50, 10) == 255);
+    c.stroke(10, 10, 60, 10, 3, false, 40);
+    CHECK(at(39, 10) == 0 && at(50, 10) == 255);
+    c.clear();
+    rev = c.revision();
+    c.clear();                                   // already clear: no change
+    CHECK(c.revision() == rev);
+    c.reset(0, 0);
+    CHECK(!c.hasCanvas());
+}

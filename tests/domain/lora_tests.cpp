@@ -1,0 +1,502 @@
+#include "TestSupport.hpp"
+
+#include "lora/LoraCatalog.hpp"
+#include "import/ModelImporter.hpp"
+#include "sd/SdLoraMatch.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+// ── Safetensors loader (untrusted input) ──────────────────────────────────────
+void testSafetensors(const fs::path& tmp) {
+    const fs::path f = tmp / "t.safetensors";
+    const std::string four(16, '\0');   // 4 × f32
+
+    writeSafetensors(f, R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,16]}})", four);
+    const auto ok = sd::loadSafetensors(f.string());
+    CHECK(ok.size() == 1 && ok.begin()->second.data.size() == 4);
+
+    auto bad = [&](const std::string& header, const std::string& data, uint64_t forced = UINT64_MAX) {
+        writeSafetensors(f, header, data, forced);
+        return throws([&] { sd::loadSafetensors(f.string()); });
+    };
+    CHECK(bad("{}", "", uint64_t{1} << 62));                                             // absurd header length
+    CHECK(bad("{}", "", 5000));                                                          // header longer than file
+    CHECK(bad("{}", "", sd::kSafetensorsMaxHeaderBytes + 1));                            // over the shared limit
+    CHECK(bad("not json at all", ""));
+    CHECK(bad(R"([1,2,3])", ""));                                                        // not an object
+    CHECK(bad(R"({"w":{"shape":[2,2],"data_offsets":[0,16]}})", four));                  // no dtype
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0]}})", four));       // 1 offset
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[16,0]}})", four));    // reversed
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,4096]}})", four));  // past EOF
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,15]}})", four));    // not a multiple of 4
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[4,4],"data_offsets":[0,16]}})", four));    // shape != data
+    CHECK(bad(R"({"w":{"dtype":"F32","shape":[-1,4],"data_offsets":[0,16]}})", four));   // negative dim
+    CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
+}
+
+// ── LoRA folder: which files the list offers ──────────────────────────────────
+void testLoraCatalog(const fs::path& tmp) {
+    using namespace lora_catalog;
+    const fs::path dir = tmp / "lora_folder";
+    fs::create_directories(dir / "folder.safetensors");            // a directory, not a file
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    std::string loraKeys;
+    for (int i = 0; i < 6; ++i) {
+        const std::string k = "\"lora_te_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+        loraKeys += (i ? "," : "") + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+    }
+    const std::string checkpoint = R"("model.diffusion_model.input_blocks.0.0.weight")" + t
+                                 + R"(,"model.diffusion_model.out.2.weight")" + t
+                                 + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t;
+
+    writeSafetensors(dir / "b_style.safetensors", "{" + loraKeys + "}", "xx");
+    writeSafetensors(dir / "A_UPPER.SAFETENSORS", "{" + loraKeys + "}", "xx");     // extension in capitals
+    writeSafetensors(dir / "c_other.safetensors", R"({"some.tensor")" + t + "}", "xx");   // cannot be told
+    { std::ofstream(dir / "d_broken.safetensors") << "not a safetensors file"; }   // unreadable header
+    writeSafetensors(dir / "model.safetensors", "{" + checkpoint + "}", "xx");     // a checkpoint
+    { std::ofstream(dir / "notes.txt") << "x"; }
+    // A LoRA header on a file too large to be one: the size decides (the file
+    // is sparse, nothing is written past the header).
+    writeSafetensors(dir / "huge.safetensors", "{" + loraKeys + "}", "xx");
+    std::error_code ec;
+    fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes + 1, ec);
+
+    const Catalog c = scan(dir);
+    std::vector<std::string> names;
+    for (const Entry& e : c.loras) names.push_back(fs::path(e.path).filename().string());
+    CHECK(names == std::vector<std::string>({"A_UPPER.SAFETENSORS", "b_style.safetensors",
+                                             "c_other.safetensors", "d_broken.safetensors"}));
+    if (c.loras.size() == 4) {
+        CHECK(c.loras[0].family == Family::Sd15 && c.loras[1].family == Family::Sd15);
+        CHECK(c.loras[2].family == Family::Unknown && c.loras[3].family == Family::Unknown);
+    }
+    if (!ec) {
+        CHECK(c.skipped.size() == 2);
+        if (c.skipped.size() == 2) {
+            CHECK(c.skipped[0].file == "huge.safetensors"
+                  && c.skipped[0].reason.find("over the 2.0 GB") != std::string::npos);
+            CHECK(c.skipped[1].file == "model.safetensors"
+                  && c.skipped[1].reason == "a Checkpoint, not a LoRA");
+        }
+    }
+    // A file exactly at the limit is still offered.
+    fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes, ec);
+    if (!ec) CHECK(scan(dir).loras.size() == 5);
+    fs::remove(dir / "huge.safetensors");
+
+    const Catalog none = scan(tmp / "no_such_lora_folder");
+    CHECK(none.loras.empty() && none.skipped.empty());
+}
+
+// ── Output directory / gallery rules ──────────────────────────────────────────
+// ── Safetensors inspection (what kind of file the import dialog was given) ────
+void testSafetensorsInspect(const fs::path& tmp) {
+    using Info = SafetensorsInfo;
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    const auto inspect = [&](const std::string& keys) {
+        const fs::path f = tmp / "inspect.safetensors";
+        writeSafetensors(f, "{" + keys + "}", "xx");
+        return SafetensorsInspector::inspect(f);
+    };
+    std::string loraKeys;
+    for (int i = 0; i < 6; ++i) {
+        const std::string k = "\"lora_te_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+        loraKeys += "," + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+    }
+    const std::string unet = R"("model.diffusion_model.input_blocks.0.0.weight")" + t
+                           + R"(,"model.diffusion_model.out.2.weight")" + t;
+    const std::string sd15 = unet + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t;
+    const std::string sdxl = unet + R"(,"conditioner.embedders.1.model.ln_final.weight")" + t;
+
+    {
+        const Info i = inspect(sd15);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SD15 && i.dtype == "F16");
+    }
+    // The header limit is the loader's: one constant for both readers.
+    {
+        const fs::path f = tmp / "inspect_limit.safetensors";
+        writeSafetensors(f, "{" + sd15 + "}", "xx", sd::kSafetensorsMaxHeaderBytes + 1);
+        const Info i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && i.error.find("header size") != std::string::npos);
+    }
+    {
+        const Info i = inspect(sdxl);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SDXL);
+    }
+    // A full checkpoint that also carries LoRA keys is still a checkpoint (it
+    // was refused as "LoRA adapters are not supported in this import flow").
+    {
+        const Info i = inspect(sd15 + loraKeys);
+        CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
+              && i.architecture == Info::Architecture::SD15);
+    }
+    // A LoRA is still a LoRA, also one whose key names mention the UNet.
+    CHECK(inspect(loraKeys.substr(1)).modelType == Info::ModelType::LoRA);
+    {
+        std::string unetLora;
+        for (int i = 0; i < 6; ++i) {
+            const std::string k = "\"model.diffusion_model.input_blocks.0.0.weight.l" + std::to_string(i) + ".";
+            unetLora += (i ? "," : "") + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+        }
+        CHECK(inspect(unetLora).modelType == Info::ModelType::LoRA);
+    }
+    // The family of a LoRA (the LoRA list of the window shows one family): the
+    // text width its cross-attention reads, else the text encoders it names.
+    {
+        const auto down = [](const std::string& key, int width) {
+            return "\"" + key + R"(":{"dtype":"F16","shape":[16,)" + std::to_string(width)
+                 + R"(],"data_offsets":[0,2]})";
+        };
+        const std::string k = "lora_unet_down_blocks_1_attentions_0_transformer_blocks_0_attn2_to_k.lora_down.weight";
+        const Info a = inspect(loraKeys.substr(1) + "," + down(k, 768));
+        CHECK(a.modelType == Info::ModelType::LoRA && a.architecture == Info::Architecture::SD15);
+        const Info b = inspect(loraKeys.substr(1) + "," + down(k, 2048));
+        CHECK(b.modelType == Info::ModelType::LoRA && b.architecture == Info::Architecture::SDXL);
+        CHECK(inspect(loraKeys.substr(1) + "," + down(k, 1024)).architecture == Info::Architecture::Unknown);
+        // No cross-attention layer in the file: the second text encoder says SDXL.
+        std::string te2;
+        for (int i = 0; i < 3; ++i) {
+            const std::string n = "\"lora_te2_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+            te2 += (i ? "," : "") + n + "lora_down.weight\"" + t + "," + n + "lora_up.weight\"" + t;
+        }
+        CHECK(inspect(te2).modelType == Info::ModelType::LoRA
+              && inspect(te2).architecture == Info::Architecture::SDXL);
+    }
+    CHECK(inspect(R"("encoder.conv_in.weight")" + t + R"(,"decoder.conv_in.weight")" + t).modelType
+          == Info::ModelType::VAE);
+    CHECK(!SafetensorsInspector::inspect(tmp / "no_such_file.safetensors").valid);
+
+    // A ControlNet, in the two layouts of the published files. Its family is
+    // the width of the text it reads (768 = SD 1.5, 2048 = SDXL).
+    const auto attn = [](const std::string& key, int width) {
+        return "\"" + key + R"(":{"dtype":"F16","shape":[320,)" + std::to_string(width)
+             + R"(],"data_offsets":[0,2]})";
+    };
+    const std::string hint = R"("control_model.input_hint_block.0.weight")" + t;
+    const std::string attnKey = "control_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight";
+    {
+        const Info i = inspect(hint + "," + attn(attnKey, 768));
+        CHECK(i.valid && i.modelType == Info::ModelType::ControlNet
+              && i.architecture == Info::Architecture::SD15 && i.dtype == "F16");
+        CHECK(std::string(i.modelTypeName()) == "ControlNet" && std::string(i.archArg()) == "sd15");
+    }
+    {
+        const Info i = inspect(R"("controlnet_cond_embedding.conv_in.weight")" + t + ","
+                               + attn("down_blocks.1.attentions.0.transformer_blocks.0.attn2.to_k.weight", 2048));
+        CHECK(i.modelType == Info::ModelType::ControlNet && i.architecture == Info::Architecture::SDXL);
+    }
+    // Another text width (SD 2), or none to read: a ControlNet of unknown family.
+    CHECK(inspect(hint + "," + attn(attnKey, 1024)).architecture == Info::Architecture::Unknown);
+    CHECK(inspect(hint).modelType == Info::ModelType::ControlNet);
+    CHECK(inspect(hint).architecture == Info::Architecture::Unknown);
+    // The first ControlNet files hold a whole model too: still a ControlNet.
+    CHECK(inspect(sd15 + "," + hint + "," + attn(attnKey, 768)).modelType == Info::ModelType::ControlNet);
+    // A checkpoint is not one because it has cross-attention.
+    CHECK(inspect(sd15 + "," + attn("model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight", 768))
+              .modelType == Info::ModelType::Checkpoint);
+
+    // The rules read the tensors, not the text of the header: what a training
+    // tool wrote in `__metadata__` (key lists, dtypes, a whole header as a
+    // string) decides nothing. Each of these was mislabelled by the text search.
+    {
+        const std::string other = R"("some.tensor")" + t;
+        std::string names;
+        for (int i = 0; i < 8; ++i)
+            names += "lora_unet_x" + std::to_string(i) + ".lora_up.weight lora_unet_x"
+                   + std::to_string(i) + ".lora_down.weight ";
+        // LoRA key names and an SDXL name in a note: not a LoRA, no family.
+        Info i = inspect(R"("__metadata__":{"ss_keys":")" + names
+                         + R"(","note":"conditioner.embedders.1. model.diffusion_model."},)" + other);
+        CHECK(i.valid && i.modelType == Info::ModelType::Unknown
+              && i.architecture == Info::Architecture::Unknown && i.tensorCount == 1);
+        // Dtypes named in the metadata do not outvote the tensors'.
+        i = inspect(R"("__metadata__":{"a":"F32","b":"F32","c":"F32"},)" + other);
+        CHECK(i.valid && i.dtype == "F16");
+        // A real SD 1.5 LoRA whose metadata names the SDXL text encoder stays SD 1.5.
+        const std::string k = "lora_unet_down_blocks_1_attentions_0_transformer_blocks_0_attn2_to_k.lora_down.weight";
+        i = inspect(R"("__metadata__":{"base":"conditioner.embedders.1.model","dtype":"F32"},)"
+                    + attn(k, 768) + loraKeys);
+        CHECK(i.modelType == Info::ModelType::LoRA && i.architecture == Info::Architecture::SD15);
+        CHECK(i.tensorCount == 13);                       // the metadata is not a tensor
+        // Metadata after the tensors, and a tensor entry that is not an object.
+        i = inspect(other + R"(,"odd":5,"__metadata__":{"x":"data_offsets data_offsets"})");
+        CHECK(i.valid && i.tensorCount == 1);
+    }
+    // A header that is not JSON, or not an object: not a file to import or list
+    // as known, with a reason.
+    {
+        const fs::path f = tmp / "inspect_bad.safetensors";
+        writeSafetensors(f, R"({"some.tensor":{"dtype":"F16", )", "xx");
+        Info i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && !i.error.empty());
+        writeSafetensors(f, R"([1, 2, 3])", "xx");
+        i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && i.error.find("JSON object") != std::string::npos);
+    }
+}
+
+// ── LoRA weight change (linear, convolution, three-part convolution) ──────────
+void testLoraMath() {
+    const auto near = [](const std::vector<float>& a, const std::vector<float>& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::abs(a[i] - b[i]) > 1e-5f) return false;
+        return true;
+    };
+
+    // Linear: delta = scale * up @ down.
+    {
+        const sd::SafeTensor down{{2, 3}, {1, 2, 3, 4, 5, 6}};
+        const sd::SafeTensor up{{2, 2}, {1, 0, 2, -1}};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == 2 && d.outFeat == 2 && d.inFeat == 3);
+        CHECK(near(sd::computeLoraDelta(layer, 0.5f), {0.5f, 1, 1.5f, -1, -0.5f, 0}));
+    }
+
+    // Plain 3x3 convolution: the kernel is in down, [rank, in, kH, kW]; the
+    // result is laid out as [out, in, kH, kW].
+    {
+        std::vector<float> dv(1 * 2 * 3 * 3);
+        for (size_t i = 0; i < dv.size(); ++i) dv[i] = static_cast<float>(i);
+        const sd::SafeTensor down{{1, 2, 3, 3}, dv};
+        const sd::SafeTensor up{{2, 1, 1, 1}, {1, -2}};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == 1 && d.outFeat == 2 && d.inFeat == 18);
+        const std::vector<float> delta = sd::computeLoraDelta(layer, 1.0f);
+        CHECK(delta.size() == 36 && delta[5] == 5.0f && delta[18 + 5] == -10.0f);
+    }
+
+    // Three-part convolution, against the sum written out:
+    //   delta[o,i,k] = scale * sum_a sum_b up[o,a] * mid[a,b,k] * down[b,i]
+    // with different sizes on every axis, so a swapped index shows.
+    {
+        const int64_t out = 3, ra = 2, rb = 4, in = 5, kh = 3, kw = 2, k = kh * kw;
+        const auto fill = [](size_t n, float seed) {
+            std::vector<float> v(n);
+            for (size_t i = 0; i < n; ++i)
+                v[i] = std::sin(seed + 0.7f * static_cast<float>(i));
+            return v;
+        };
+        const sd::SafeTensor down{{rb, in, 1, 1}, fill(static_cast<size_t>(rb * in), 1.0f)};
+        const sd::SafeTensor mid{{ra, rb, kh, kw}, fill(static_cast<size_t>(ra * rb * k), 2.0f)};
+        const sd::SafeTensor up{{out, ra, 1, 1}, fill(static_cast<size_t>(out * ra), 3.0f)};
+        sd::LoraLayer layer;
+        layer.down = &down;
+        layer.mid  = &mid;
+        layer.up   = &up;
+        const sd::LoraDeltaDims d = sd::loraDeltaDims(layer);
+        CHECK(d.ok && d.rank == rb && d.outFeat == out && d.inFeat == in * k);
+
+        std::vector<float> expected(static_cast<size_t>(out * in * k), 0.0f);
+        for (int64_t o = 0; o < out; ++o)
+            for (int64_t i = 0; i < in; ++i)
+                for (int64_t kk = 0; kk < k; ++kk) {
+                    float sum = 0.0f;
+                    for (int64_t a = 0; a < ra; ++a)
+                        for (int64_t b = 0; b < rb; ++b)
+                            sum += up.data[static_cast<size_t>(o * ra + a)]
+                                 * mid.data[static_cast<size_t>((a * rb + b) * k + kk)]
+                                 * down.data[static_cast<size_t>(b * in + i)];
+                    expected[static_cast<size_t>((o * in + i) * k + kk)] = 0.25f * sum;
+                }
+        CHECK(near(sd::computeLoraDelta(layer, 0.25f), expected));
+
+        // Shapes that do not fit are refused before any maths.
+        sd::SafeTensor badMid = mid;
+        badMid.shape = {ra, rb + 1, kh, kw};
+        layer.mid = &badMid;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        badMid.shape = {ra, rb, kh};
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        sd::SafeTensor shortMid = mid;
+        shortMid.data.pop_back();
+        layer.mid = &shortMid;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        layer.mid = &mid;
+        sd::SafeTensor shortUp = up;
+        shortUp.data.pop_back();
+        layer.up = &shortUp;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+    }
+
+    // Untrusted shapes: empty, zero, or data that does not match.
+    {
+        const sd::SafeTensor empty{{}, {}};
+        const sd::SafeTensor up{{2, 2}, {1, 0, 2, -1}};
+        const sd::SafeTensor zero{{2, 0}, {}};
+        const sd::SafeTensor wrong{{2, 3}, {1, 2, 3}};
+        sd::LoraLayer layer;
+        CHECK(!sd::loraDeltaDims(layer).ok);
+        layer.up = &up;
+        for (const sd::SafeTensor* down : {&empty, &zero, &wrong}) {
+            layer.down = down;
+            CHECK(!sd::loraDeltaDims(layer).ok);
+        }
+    }
+}
+
+// ── LoRA key matching ─────────────────────────────────────────────────────────
+void testLoraMatching() {
+    // kohya keys → (down, up, alpha) triplets with the prefix stripped.
+    sd::SafetensorsMap lora;
+    lora["lora_unet_down_blocks_0_attn1_to_q.lora_down.weight"] = {{4, 320}, std::vector<float>(4 * 320)};
+    lora["lora_unet_down_blocks_0_attn1_to_q.lora_up.weight"]   = {{320, 4}, std::vector<float>(320 * 4)};
+    lora["lora_unet_down_blocks_0_attn1_to_q.alpha"]            = {{}, {2.0f}};
+    lora["lora_te_text_model_encoder_layers_0_mlp_fc1.lora_down.weight"]  = {{4, 8}, std::vector<float>(32)};
+    lora["lora_te2_text_model_encoder_layers_0_mlp_fc1.lora_up.weight"]   = {{8, 4}, std::vector<float>(32)};
+    lora["lora_unet_orphan.alpha"]      = {{}, {}};          // empty alpha tensor: ignored value
+    lora["some_other_format.weight"]    = {{1}, {1.0f}};     // unknown prefix: skipped
+    // SDXL kohya naming of the first text encoder, and a UNet layer in the
+    // original (LDM) block naming.
+    lora["lora_te1_text_model_encoder_layers_3_mlp_fc2.lora_down.weight"] = {{4, 8}, std::vector<float>(32)};
+    lora["lora_unet_input_blocks_4_1_transformer_blocks_0_attn1_to_q.lora_up.weight"] = {{8, 4}, std::vector<float>(32)};
+    const sd::ParsedLora parsed = sd::parseLoraLayers(lora);
+    CHECK(parsed.unet.count("some_other_format.weight") == 0);
+    const auto q = parsed.unet.find("down_blocks_0_attn1_to_q");
+    CHECK(q != parsed.unet.end());
+    if (q != parsed.unet.end())
+        CHECK(q->second.down && q->second.up && q->second.alpha == 2.0f
+              && q->second.down->shape == (std::vector<int64_t>{4, 320}));
+    // te and te2 strip to the same base name, so each component keeps its own
+    // layers: a text encoder is never offered the other encoder's keys (nor the
+    // UNet's), and those keys are not counted as misses for it.
+    const std::string fc1 = "text_model_encoder_layers_0_mlp_fc1";
+    CHECK(parsed.textEncoder.count(fc1) == 1 && parsed.textEncoder2.count(fc1) == 1);
+    if (parsed.textEncoder.count(fc1) && parsed.textEncoder2.count(fc1)) {
+        CHECK(parsed.textEncoder.at(fc1).down && !parsed.textEncoder.at(fc1).up);
+        CHECK(parsed.textEncoder2.at(fc1).up && !parsed.textEncoder2.at(fc1).down);
+    }
+    CHECK(parsed.unet.count(fc1) == 0);
+    // lora_te1_ is the first text encoder (it used to be dropped).
+    CHECK(parsed.textEncoder.count("text_model_encoder_layers_3_mlp_fc2") == 1);
+    CHECK(parsed.textEncoder.size() == 2 && parsed.textEncoder2.size() == 1);
+    CHECK(&parsed.layersFor(sd::LoraComponent::TextEncoder)  == &parsed.textEncoder);
+    CHECK(&parsed.layersFor(sd::LoraComponent::TextEncoder2) == &parsed.textEncoder2);
+    CHECK(&parsed.layersFor(sd::LoraComponent::Unet)         == &parsed.unet);
+    // The LDM-named UNet layer is stored under its diffusers name.
+    CHECK(parsed.unet.count("down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q") == 1);
+    CHECK(parsed.unet.count("orphan") == 0);          // an empty alpha creates no layer
+
+    // LDM / SGM block names -> diffusers block names (attention blocks only).
+    const auto ldm = [](const char* s) { return sd::ldmUnetKeyToDiffusers(s); };
+    CHECK(ldm("input_blocks_1_1_proj_in") == "down_blocks_0_attentions_0_proj_in");
+    CHECK(ldm("input_blocks_2_1_transformer_blocks_0_attn2_to_k")
+          == "down_blocks_0_attentions_1_transformer_blocks_0_attn2_to_k");
+    CHECK(ldm("input_blocks_5_1_transformer_blocks_1_ff_net_0_proj")
+          == "down_blocks_1_attentions_1_transformer_blocks_1_ff_net_0_proj");
+    CHECK(ldm("input_blocks_8_1_transformer_blocks_9_attn1_to_out_0")
+          == "down_blocks_2_attentions_1_transformer_blocks_9_attn1_to_out_0");
+    CHECK(ldm("middle_block_1_transformer_blocks_0_ff_net_2")
+          == "mid_block_attentions_0_transformer_blocks_0_ff_net_2");
+    CHECK(ldm("output_blocks_0_1_proj_out") == "up_blocks_0_attentions_0_proj_out");
+    CHECK(ldm("output_blocks_5_1_transformer_blocks_1_attn1_to_v")
+          == "up_blocks_1_attentions_2_transformer_blocks_1_attn1_to_v");
+    CHECK(ldm("output_blocks_11_1_transformer_blocks_0_attn1_to_q")
+          == "up_blocks_3_attentions_2_transformer_blocks_0_attn1_to_q");
+    // The layers a LoCon adds: resnet convolutions and projections, samplers.
+    CHECK(ldm("input_blocks_1_0_in_layers_2")   == "down_blocks_0_resnets_0_conv1");
+    CHECK(ldm("input_blocks_4_0_in_layers_2")   == "down_blocks_1_resnets_0_conv1");
+    CHECK(ldm("input_blocks_5_0_out_layers_3")  == "down_blocks_1_resnets_1_conv2");
+    CHECK(ldm("input_blocks_4_0_skip_connection") == "down_blocks_1_resnets_0_conv_shortcut");
+    CHECK(ldm("input_blocks_11_0_emb_layers_1") == "down_blocks_3_resnets_1_time_emb_proj");
+    CHECK(ldm("input_blocks_3_0_op")            == "down_blocks_0_downsamplers_0_conv");
+    CHECK(ldm("input_blocks_9_0_op")            == "down_blocks_2_downsamplers_0_conv");
+    CHECK(ldm("middle_block_0_in_layers_2")     == "mid_block_resnets_0_conv1");
+    CHECK(ldm("middle_block_2_out_layers_3")    == "mid_block_resnets_1_conv2");
+    CHECK(ldm("output_blocks_0_0_in_layers_2")  == "up_blocks_0_resnets_0_conv1");
+    CHECK(ldm("output_blocks_7_0_skip_connection") == "up_blocks_2_resnets_1_conv_shortcut");
+    CHECK(ldm("output_blocks_2_1_conv")         == "up_blocks_0_upsamplers_0_conv");   // no attention
+    CHECK(ldm("output_blocks_5_2_conv")         == "up_blocks_1_upsamplers_0_conv");
+    CHECK(ldm("input_blocks_0_0")               == "conv_in");
+    CHECK(ldm("out_2")                          == "conv_out");
+    // Left alone: diffusers names, layers a LoRA does not target (norms), a
+    // sampler name in a slot that has none, and anything malformed.
+    for (const char* same : {"down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q",
+                             "input_blocks_4_0_in_layers_0", "input_blocks_4_0_op",
+                             "input_blocks_3_0_in_layers_2",
+                             "input_blocks_3_1_proj_in", "input_blocks_0_1_proj_in",
+                             "output_blocks_1_2_conv", "output_blocks_2_3_conv",
+                             "middle_block_1_in_layers_2", "middle_block_1_norm",
+                             "middle_block_3_in_layers_2",
+                             "input_blocks_x_1_proj_in", "input_blocks_4_1", "input_blocks_", ""})
+        CHECK(ldm(same) == same);
+
+    // LoCon layers: the three-part convolution keeps its mid tensor, and the
+    // adapter types that are not applied are counted by name, per component.
+    {
+        sd::SafetensorsMap locon;
+        const std::string conv = "lora_unet_down_blocks_0_resnets_0_conv1";
+        locon[conv + ".lora_down.weight"] = {{2, 3, 1, 1}, std::vector<float>(6)};
+        locon[conv + ".lora_mid.weight"]  = {{2, 2, 3, 3}, std::vector<float>(36)};
+        locon[conv + ".lora_up.weight"]   = {{4, 2, 1, 1}, std::vector<float>(8)};
+        locon["lora_unet_input_blocks_3_0_op.lora_down.weight"] = {{2, 3, 3, 3}, std::vector<float>(54)};
+        locon["lora_unet_a.hada_w1_a"] = {{1}, {0.f}};
+        locon["lora_unet_a.hada_w1_b"] = {{1}, {0.f}};
+        locon["lora_unet_b.hada_w1_a"] = {{1}, {0.f}};
+        locon["lora_te_c.lokr_w1"]     = {{1}, {0.f}};
+        locon["lora_te_d.lokr_w1_a"]   = {{1}, {0.f}};
+        locon["lora_te_d.lokr_w2_a"]   = {{1}, {0.f}};
+        const sd::ParsedLora p = sd::parseLoraLayers(locon);
+        const auto c = p.unet.find("down_blocks_0_resnets_0_conv1");
+        CHECK(c != p.unet.end() && c->second.down && c->second.mid && c->second.up);
+        CHECK(p.unet.count("down_blocks_0_downsamplers_0_conv") == 1);
+        CHECK(p.unet.size() == 2 && p.textEncoder.empty());
+        CHECK(p.unsupportedFor(sd::LoraComponent::Unet) == (sd::ParsedLora::Unsupported{{"LoHa", 2}}));
+        CHECK(p.unsupportedFor(sd::LoraComponent::TextEncoder) == (sd::ParsedLora::Unsupported{{"LoKr", 2}}));
+        CHECK(p.unsupportedFor(sd::LoraComponent::TextEncoder2).empty());
+    }
+
+    // ONNX initializer names (already normalised: '.' and '/' → '_').
+    sd::OnnxExternalIndex index;
+    const auto add = [&](const std::string& norm, int64_t dim) {
+        index[norm] = sd::ExternalTensorMeta{norm, {dim, dim}, 10, {}, 0, 0};
+    };
+    add("unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight", 1);
+    add("unet_down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q_weight", 2);
+    add("unet_mid_block_attentions_0_proj_in_weight", 3);
+    add("unet_mid_block_attentions_0_proj_in_bias", 4);
+    add("unet_time_embedding_linear_1_bias", 5);
+    add("a_shared_tail_weight", 6);
+    add("b_shared_tail_weight", 7);
+    add("weight", 8);
+    const sd::OnnxExternalSuffixIndex suffix = sd::buildExternalSuffixIndex(index);
+
+    const auto dimOf = [&](const std::string& base) -> int64_t {
+        const sd::ExternalTensorMeta* m = sd::matchExternalLoraKey(suffix, base);
+        return m ? m->shape[0] : 0;
+    };
+    // Full kohya-style name → the one tensor whose name ends with it.
+    CHECK(dimOf("down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q") == 1);
+    CHECK(dimOf("down_blocks_1_attentions_0_transformer_blocks_0_attn1_to_q") == 2);
+    // "_weight" is preferred over "_bias" when both exist…
+    CHECK(dimOf("mid_block_attentions_0_proj_in") == 3);
+    // …and "_bias" is the fallback when there is no weight.
+    CHECK(dimOf("time_embedding_linear_1") == 5);
+    // No such layer.
+    CHECK(dimOf("up_blocks_3_attentions_2_proj_out") == 0);
+    CHECK(dimOf("") == 0);
+    // A suffix shared by several tensors still resolves to one of them, never null.
+    const int64_t tie = dimOf("shared_tail");
+    CHECK(tie == 6 || tie == 7);
+    const int64_t amb = dimOf("transformer_blocks_0_attn1_to_q");
+    CHECK(amb == 1 || amb == 2);
+    // Suffixes must start on a '_' boundary: "ocks_0_…" is not a key.
+    CHECK(suffix.count("ocks_0_attentions_0_transformer_blocks_0_attn1_to_q_weight") == 0);
+    // Single-segment suffixes ("weight") are not indexed — too many false matches.
+    CHECK(suffix.count("weight") == 0);
+}

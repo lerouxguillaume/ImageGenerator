@@ -1,0 +1,99 @@
+#include "TestSupport.hpp"
+
+#include "controllers/DialogTask.hpp"
+#include "platform/ZenityCommand.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+// An OS dialog off the UI thread: one at a time, the answer taken once, and
+// nothing waits for a dialog that is still open.
+void testDialogTask() {
+    const auto waitFor = [](const auto& done) {
+        for (int i = 0; i < 4000 && !done(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return done();
+    };
+    DialogTask<std::string> dialog;
+    CHECK(!dialog.open() && !dialog.poll());
+
+    auto release = std::make_shared<std::atomic<bool>>(false);
+    CHECK(dialog.start([release] {
+        while (!release->load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return std::string("picked.png");
+    }));
+    CHECK(dialog.open());
+    CHECK(!dialog.poll());                                        // still open: no answer, no wait
+    CHECK(!dialog.start([] { return std::string("second"); }));   // one at a time
+    release->store(true);
+    // waitFor asks once more after a yes: the answer taken is kept.
+    std::optional<std::string> answer;
+    const auto taken = [&] {
+        if (auto a = dialog.poll()) answer = std::move(a);
+        return answer.has_value();
+    };
+    CHECK(waitFor(taken));
+    CHECK(answer && *answer == "picked.png");
+    CHECK(!dialog.open() && !dialog.poll());                      // taken once
+
+    // A dialog closed without a choice, and one that throws: an empty answer.
+    answer.reset();
+    CHECK(dialog.start([] { return std::string("x").substr(1); }));
+    CHECK(waitFor(taken) && answer->empty());
+    answer.reset();
+    CHECK(dialog.start([]() -> std::string { throw std::runtime_error("no dialog"); }));
+    CHECK(waitFor(taken) && answer->empty());
+
+    // Destroyed with its dialog open: returns at once, the thread ends later.
+    auto held = std::make_shared<std::atomic<bool>>(false);
+    auto ended = std::make_shared<std::atomic<bool>>(false);
+    {
+        DialogTask<int> open;
+        CHECK(open.start([held, ended] {
+            while (!held->load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ended->store(true);
+            return 1;
+        }));
+    }
+    CHECK(!ended->load());
+    held->store(true);
+    CHECK(waitFor([&] { return ended->load(); }));
+}
+
+// The Linux file chooser: zenity as an argument vector (no shell, so no
+// quoting), and its answer picked out of what it wrote.
+void testZenityCommand() {
+    using platform::zenityArgs;
+    using platform::chosenPath;
+    using Args = std::vector<std::string>;
+
+    CHECK((zenityArgs("Select folder", true, {}, "") ==
+           Args{"zenity", "--file-selection", "--directory", "--title=Select folder"}));
+    CHECK((zenityArgs("Select the control image", false,
+                      {"Images", {"*.png", "*.jpg"}}, "") ==
+           Args{"zenity", "--file-selection", "--title=Select the control image",
+                "--file-filter=Images | *.png *.jpg"}));
+    // The start folder is one argument whatever it holds, with one slash at its end.
+    CHECK((zenityArgs("t", true, {}, "/home/o'brien/my images").back() == "--filename=/home/o'brien/my images/"));
+    CHECK((zenityArgs("t", true, {}, "/a/b/").back() == "--filename=/a/b/"));
+    CHECK((zenityArgs("t", false, {"Safetensors files", {"*.safetensors"}}, "/m; rm -rf $HOME") ==
+           Args{"zenity", "--file-selection", "--title=t",
+                "--file-filter=Safetensors files | *.safetensors", "--filename=/m; rm -rf $HOME/"}));
+
+    const auto exists = [](const std::string& p) { return p == "/out/a.png" || p == "/out/it's here"; };
+    CHECK(chosenPath({"/out/a.png"}, exists) == "/out/a.png");
+    CHECK(chosenPath({"/out/it's here\r"}, exists) == "/out/it's here");
+    // GTK warnings before and after the answer, and empty lines.
+    CHECK(chosenPath({"Gtk-Message: 12:00:00.000: GtkDialog mapped without a transient parent.",
+                      "/out/a.png", "", "(zenity:42): Gtk-WARNING **: something"}, exists) == "/out/a.png");
+    // Closed without a choice: nothing that exists.
+    CHECK(chosenPath({}, exists).empty());
+    CHECK(chosenPath({"(zenity:42): Gtk-WARNING **: cannot open display"}, exists).empty());
+}

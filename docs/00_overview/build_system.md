@@ -90,7 +90,7 @@ them out.
 
 ## Tests
 
-`domain_tests` (`tests/domain_tests.cpp`, option `BUILD_TESTS`, ON by default, skipped
+`domain_tests` (`tests/domain/`, option `BUILD_TESTS`, ON by default, skipped
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
 links the `domain` static library (see "The `domain` library" below) and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
@@ -116,6 +116,20 @@ damaged / cut / non-PNG input, the record's JSON round trip and lenient read, th
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+The tests are one file per area in `tests/domain/` (`prompt_tests.cpp`,
+`sampling_tests.cpp`, `inpaint_tests.cpp`, `headless_tests.cpp`, `lora_tests.cpp`,
+`gallery_tests.cpp`, `platform_tests.cpp`, `import_tests.cpp`, `text_llm_tests.cpp`,
+`config_tests.cpp`, `controlnet_tests.cpp`, `detect_tests.cpp`, `onnx_tests.cpp`), so a
+change to one recompiles one. They are still one program and one `ctest` test:
+
+- `TestSupport.hpp`: the `CHECK` macro and its two counters, the helpers several areas
+  use (`throws`, `writeSafetensors`, `slurp`), and the declaration of every test.
+- `main.cpp`: calls the tests, in an order that is kept as it was (some share the
+  temporary folder), and prints `OK: N/N checks passed`.
+- A new test: its function in the file of its area (not `static`), its declaration in
+  `TestSupport.hpp`, its call in `main.cpp`. A new area: a new file, added to the
+  `domain_tests` list in `CMakeLists.txt`.
 
 The same tests under the address and undefined-behaviour sanitizers (option
 `ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app

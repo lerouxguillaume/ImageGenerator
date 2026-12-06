@@ -1,0 +1,109 @@
+#pragma once
+// What every file of the domain tests shares: the CHECK macro and its counters,
+// two small helpers, and the list of the tests (each is defined in the
+// *_tests.cpp file of its area and called by main.cpp).
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+// One count for the whole run (inline: the same variables in every file).
+inline int g_failed = 0;
+inline int g_checks = 0;
+
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        ++g_checks;                                                              \
+        if (!(cond)) {                                                           \
+            ++g_failed;                                                          \
+            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << "  " #cond "\n"; \
+        }                                                                        \
+    } while (0)
+
+template <typename F>
+inline bool throws(F&& f) {
+    try { f(); } catch (const std::exception&) { return true; }
+    return false;
+}
+
+inline std::vector<int64_t> head(const std::vector<int64_t>& v, size_t n) {
+    return {v.begin(), v.begin() + static_cast<std::ptrdiff_t>(std::min(n, v.size()))};
+}
+
+// A safetensors file written by hand: the 8-byte header length (or
+// `forcedLen` in its place, for a file that lies about it), the JSON header,
+// the data. Used by the loader's tests and by the import's.
+inline void writeSafetensors(const fs::path& p, const std::string& header, const std::string& data,
+                             uint64_t forcedLen = UINT64_MAX) {
+    std::ofstream f(p, std::ios::binary);
+    const uint64_t len = forcedLen == UINT64_MAX ? header.size() : forcedLen;
+    f.write(reinterpret_cast<const char*>(&len), 8);
+    f << header << data;
+}
+
+// A file's whole content.
+inline std::string slurp(const fs::path& p) {
+    std::ifstream f(p);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+// ── The tests (main.cpp says in which order they run) ────────────────────────
+void testTokenizer(const fs::path& modelsDir);
+void testPrompt();
+void testPromptBlocks(const fs::path& modelsDir);
+void testPromptChunks(const fs::path& modelsDir);
+void testInpaintMask();
+void testMaskFill();
+void testImageSize();
+void testLatentPreview();
+void testSamplers();
+void testRunStepCount();
+void testHeadlessArgs();
+void testWeightLabel();
+void testTextReuse();
+void testMaskCanvas();
+void testNoise();
+void testScheduler();
+void testSafetensors(const fs::path& tmp);
+void testLoraCatalog(const fs::path& tmp);
+void testSafetensorsInspect(const fs::path& tmp);
+void testGallery(const fs::path& tmp);
+void testRegistryOrder(const fs::path& tmp);
+void testTextEditBuffer();
+void testEnhancementApply();
+void testLlmAnswer();
+void testImageMetadata(const fs::path& tmp);
+void testDialogTask();
+void testZenityCommand();
+void testThumbnailQueue();
+void testImportPlan(const fs::path& tmp);
+void testWindowsQuoting();
+void testSubprocessCancel();
+void testPythonEnvReady(const fs::path& tmp);
+void testRunToCompletion(const fs::path& tmp);
+void testImporterCancel(const fs::path& tmp);
+void testImporterEndState(const fs::path& tmp);
+void testRegistry(const fs::path& tmp);
+void testAppConfig(const fs::path& tmp);
+void testGpuMemory();
+void testUpscalePlan(const fs::path& tmp);
+void testPresets(const fs::path& tmp);
+void testControlImageSpec(const fs::path& tmp);
+void testDetailPlan();
+void testDetection(const fs::path& tmp);
+void testControlNetInfo(const fs::path& tmp);
+void testControlNetCatalog(const fs::path& tmp);
+void testModelConfig(const fs::path& tmp);
+void testOnnxTextLength();
+void testOnnxControlInputs();
+void testOnnxParser(const fs::path& tmp);
+void testLoraMath();
+void testLoraMatching();

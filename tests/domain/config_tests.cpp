@@ -1,0 +1,469 @@
+#include "TestSupport.hpp"
+
+#include "gpu/GpuMemory.hpp"
+#include "sd/GenerationParams.hpp"
+#include "sd/SdModelConfig.hpp"
+#include "presets/PresetManager.hpp"
+#include "prompt/PromptJson.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+// ── AppConfig ─────────────────────────────────────────────────────────────────
+void testAppConfig(const fs::path& tmp) {
+    const std::string path    = (tmp / "config.json").string();
+    const fs::path    corrupt = path + ".corrupt";
+
+    // Absent file: defaults, nothing created.
+    {
+        const AppConfig c = AppConfig::load(path);
+        CHECK(c.outputDir == "assets/generated" && c.defaultNumSteps == 25);
+        CHECK(c.upscalerDir == "upscalers" && c.upscalerId == "realesrgan_x4plus");
+        CHECK(c.controlnetDir == "controlnets");
+        CHECK(!fs::exists(path) && !fs::exists(corrupt));
+    }
+
+    // Round trip.
+    {
+        AppConfig c;
+        c.outputDir = "out"; c.loraBaseDir = "my loras";
+        c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
+        c.controlnetDir = "my controlnets";
+        c.controlCard = {true, {"control_v11p_sd15_canny", "out/photo.png",
+                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
+        c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
+        c.lastModelId = "anything-v5_1a2b3c";
+        ModelDefaults md;
+        md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
+        md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
+        md.qualityBoosters = {"best quality", "8k"};
+        c.modelConfigs["model_a"] = md;
+        c.modelConfigs["empty"]   = ModelDefaults{};
+        c.promptEnhancer.enabled  = true;
+        c.promptEnhancer.modelDir = "llm/phi";
+        c.save(path);
+
+        const AppConfig r = AppConfig::load(path);
+        CHECK(r.outputDir == "out" && r.loraBaseDir == "my loras");
+        CHECK(r.upscalerDir == "my upscalers" && r.upscalerId == "anime_x4");
+        CHECK(r.controlnetDir == "my controlnets");
+        CHECK(r.controlCard == c.controlCard);
+        CHECK(AppConfig{}.controlCard == AppConfig::ControlCard{});
+        CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
+        CHECK(r.lastModelId == "anything-v5_1a2b3c");
+        CHECK(r.modelConfigs.size() == 2);
+        const auto it = r.modelConfigs.find("model_a");
+        CHECK(it != r.modelConfigs.end());
+        if (it != r.modelConfigs.end()) {
+            const ModelDefaults& m = it->second;
+            CHECK(m.positivePrompt == "masterpiece" && m.negativePrompt == "blurry");
+            CHECK(m.numSteps == 12 && m.guidanceScale == 3.5f && m.llmHint == "anime");
+            CHECK(m.qualityBoosters == md.qualityBoosters);
+        }
+        CHECK(r.promptEnhancer.enabled && r.promptEnhancer.modelDir == "llm/phi");
+        CHECK(!fs::exists(corrupt));   // a clean load leaves no .corrupt behind
+
+        // A per-model "loras" list, written by earlier versions and never used:
+        // read past without a word (no wrong-typed value, no .corrupt), and gone
+        // at the next save.
+        {
+            auto j = nlohmann::json::parse(slurp(path));
+            j["modelConfigs"]["model_a"]["loras"] = nlohmann::json::array({{{"path", "loras/a.safetensors"}, {"scale", 0.8}}});
+            { std::ofstream(path) << j.dump(2); }
+            const AppConfig old = AppConfig::load(path);
+            CHECK(!fs::exists(corrupt) && old.modelConfigs.count("model_a") == 1);
+            old.save(path);
+            CHECK(slurp(path).find("\"loras\"") == std::string::npos);
+            CHECK(slurp(path).find("\"qualityBoosters\"") != std::string::npos);
+        }
+    }
+
+    // Wrong-typed values cost only themselves; the original is preserved.
+    {
+        const std::string bad = R"({
+            "outputDir": "keep_me",
+            "loraBaseDir": 7,
+            "defaultNumSteps": "30",
+            "defaultGuidanceScale": 4,
+            "modelConfigs": {
+                "m1": {"positivePrompt": "pp", "numSteps": "12", "guidanceScale": 2.5,
+                       "qualityBoosters": "8k",
+                       "loras": [{"path": "x.safetensors", "scale": "big"}, 5, {"path": "y.safetensors"}]},
+                "m2": "nope"
+            },
+            "promptEnhancer": {"enabled": "yes", "modelDir": "llm"}
+        })";
+        { std::ofstream(path) << bad; }
+        const AppConfig c = AppConfig::load(path);
+        CHECK(c.outputDir == "keep_me");
+        CHECK(c.loraBaseDir == "loras");          // default kept
+        CHECK(c.defaultNumSteps == 25);           // default kept
+        CHECK(c.defaultGuidanceScale == 4.0f);    // integer is a fine float
+        CHECK(c.modelConfigs.count("m1") == 1 && c.modelConfigs.count("m2") == 0);
+        if (c.modelConfigs.count("m1")) {
+            const ModelDefaults& m = c.modelConfigs.at("m1");
+            CHECK(m.positivePrompt == "pp" && m.numSteps == 0 && m.guidanceScale == 2.5f);
+            CHECK(m.qualityBoosters.empty());
+        }
+        CHECK(!c.promptEnhancer.enabled && c.promptEnhancer.modelDir == "llm");
+
+        // The save that follows must not be the end of the user's file.
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == bad);
+        c.save(path);
+        c.save(path);   // second save rotates the .bak away
+        CHECK(slurp(corrupt) == bad);
+        CHECK(AppConfig::load(path).outputDir == "keep_me");
+    }
+
+    // Unparsable / wrong-shaped file: defaults, no throw, original preserved.
+    for (const char* garbage : {R"({"outputDir": "x", )", "[1, 2]", ""}) {
+        { std::ofstream(path) << garbage; }
+        fs::remove(corrupt);
+        AppConfig c;
+        CHECK(!throws([&] { c = AppConfig::load(path); }));
+        CHECK(c.outputDir == "assets/generated" && c.modelConfigs.empty());
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
+    }
+    fs::remove(corrupt);
+}
+
+// ── GPU memory: meter text, level, "does it fit" ─────────────────────────────
+void testGpuMemory() {
+    using namespace gpu;
+    const GpuMemory none;
+    CHECK(!none.detected && none.freeMb() == 0);
+    CHECK(usedFraction(none) == 0.0f && levelOf(none) == Level::Unknown);
+    CHECK(meterText(none) == "GPU memory: not detected" && describe(none) == "not detected");
+    CHECK(fits(none, 100) == Fit::Unknown);
+
+    // The card of the dev box, as read on 2026-12-04.
+    GpuMemory m{true, "NVIDIA GeForce RTX 4070 SUPER", 12282, 1105};
+    CHECK(m.freeMb() == 11177);
+    CHECK(meterText(m) == "GPU  1.1 / 12.0 GB");
+    CHECK(describe(m) == "NVIDIA GeForce RTX 4070 SUPER, 1.1 of 12.0 GB used (10.9 GB free)");
+    CHECK(levelOf(m) == Level::Normal);
+
+    // Levels at 75 % and 90 %.
+    m.usedMb = 9211; CHECK(levelOf(m) == Level::Normal);    // 74.99 %
+    m.usedMb = 9212; CHECK(levelOf(m) == Level::Tight);
+    m.usedMb = 11053; CHECK(levelOf(m) == Level::Tight);    // 89.99 %
+    m.usedMb = 11054; CHECK(levelOf(m) == Level::Full);
+    m.usedMb = 12282; CHECK(levelOf(m) == Level::Full && usedFraction(m) == 1.0f && m.freeMb() == 0);
+    // A reading above the total (seen when memory spills into shared memory) is clamped.
+    m.usedMb = 13000; CHECK(usedFraction(m) == 1.0f && m.freeMb() == 0 && fits(m, 1) == Fit::No);
+
+    // Fit: the need plus the margin kept free (512 MiB unless said otherwise).
+    m.usedMb = 12282 - 3000;                                // 3000 free
+    CHECK(fits(m, 2300) == Fit::Yes);                       // 2300 + 512 <= 3000
+    CHECK(fits(m, 2488) == Fit::Yes && fits(m, 2489) == Fit::No);
+    CHECK(fits(m, 3000, 0) == Fit::Yes && fits(m, 3001, 0) == Fit::No);
+    CHECK(fits(m, -5) == Fit::Yes);                         // a negative need counts as none
+    // The upscale after an SDXL generation: 11.9 GB used, x4plus needs 2.3 GB.
+    m.usedMb = 11947; CHECK(fits(m, 2300) == Fit::No);
+
+    // Next to an SD model (hires mode "Upscaler"): from the card's total, not
+    // from the reading of the moment.
+    {
+        GpuMemory card; card.detected = true; card.totalMb = 12282; card.usedMb = 11000;
+        CHECK(fitsBeside(card, 900, kSd15ModelMb, 2300) == Fit::Yes);    // 3582 left
+        CHECK(fitsBeside(card, 3970, kSd15ModelMb, 2300) == Fit::Yes);   // 512 left: just
+        CHECK(fitsBeside(card, 3971, kSd15ModelMb, 2300) == Fit::No);
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 2300) == Fit::No);       // SDXL on 12 GB: never
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 350) == Fit::No);        // 432 left < margin
+        CHECK(fitsBeside(card, 0, kSdxlModelMb, 350, 0) == Fit::Yes);
+        CHECK(fitsBeside(card, -50, kSd15ModelMb, -1) == Fit::Yes);      // negatives count as none
+        card.totalMb = 24564;
+        CHECK(fitsBeside(card, 2000, kSdxlModelMb, 2300) == Fit::Yes);
+        CHECK(fitsBeside(GpuMemory{}, 0, kSd15ModelMb, 2300) == Fit::Unknown);
+    }
+
+    // A detected card with no total is treated as not detected.
+    const GpuMemory odd{true, "x", 0, 0};
+    CHECK(levelOf(odd) == Level::Unknown && fits(odd, 1) == Fit::Unknown
+          && meterText(odd) == "GPU memory: not detected");
+    // No name: the description still reads.
+    CHECK(describe(GpuMemory{true, "", 2048, 1024}) == "GPU, 1.0 of 2.0 GB used (1.0 GB free)");
+}
+
+// ── Upscaler: description files and tiling ───────────────────────────────────
+void testUpscalePlan(const fs::path& tmp) {
+    using namespace upscale;
+
+    // Tile starts along one axis.
+    CHECK(tileStarts(0, 256, 16).empty());
+    CHECK(tileStarts(100, 256, 16) == std::vector<int>{0});        // smaller than a tile
+    CHECK(tileStarts(256, 256, 16) == std::vector<int>{0});        // exactly one tile
+    CHECK((tileStarts(257, 256, 16) == std::vector<int>{0, 1}));   // last tile moved back
+    CHECK((tileStarts(512, 256, 16) == std::vector<int>{0, 240, 256}));
+    CHECK((tileStarts(1024, 256, 16) == std::vector<int>{0, 240, 480, 720, 768}));
+    CHECK(tileCount(1024, 1024, 256, 16) == 25);                   // as measured in the trial run
+    CHECK(tileCount(768, 768, 256, 16) == 16);
+    CHECK(tileCount(512, 640, 256, 16) == 9);
+    CHECK(tileCount(200, 1024, 256, 16) == 5);
+    // An overlap as large as the tile must not loop forever.
+    CHECK(tileStarts(600, 256, 256).back() == 600 - 256);
+    CHECK(tileStarts(600, 256, 9999).back() == 600 - 256);
+
+    // Blend weights.
+    CHECK((blendWeights(4, 0, true, true) == std::vector<float>{1, 1, 1, 1}));
+    {
+        const auto w = blendWeights(8, 3, true, false);
+        CHECK(w.size() == 8 && w[0] == 0.25f && w[1] == 0.5f && w[2] == 0.75f && w[3] == 1.0f
+              && w[7] == 1.0f);
+        const auto both = blendWeights(8, 3, true, true);
+        CHECK(both[0] == 0.25f && both[7] == 0.25f && both[5] == 0.75f && both[4] == 1.0f);
+        // A ramp longer than half the tile is shortened, never crossed over.
+        const auto shortTile = blendWeights(4, 64, true, true);
+        CHECK(shortTile.size() == 4 && shortTile[0] == shortTile[3] && shortTile[1] == shortTile[2]);
+    }
+    CHECK(blendWeights(0, 4, true, true).empty());
+
+    // Every pixel of every size is covered, with a weight above zero, and no
+    // tile reads outside the image.
+    for (int length : {1, 31, 255, 256, 257, 300, 512, 640, 768, 1000, 1024, 1536}) {
+        const int tile = 256, overlap = 16, scale = 4;
+        const auto starts = tileStarts(length, tile, overlap);
+        std::vector<float> sum(static_cast<std::size_t>(length * scale), 0.0f);
+        bool inside = true, positive = true;
+        for (std::size_t k = 0; k < starts.size(); ++k) {
+            const int s = starts[k];
+            const int w = std::min(tile, length);
+            inside = inside && s >= 0 && s + w <= length;
+            const auto bw = blendWeights(w * scale, overlap * scale, s > 0, s + w < length);
+            for (int i = 0; i < w * scale; ++i) {
+                positive = positive && bw[static_cast<std::size_t>(i)] > 0.0f;
+                sum[static_cast<std::size_t>(s * scale + i)] += bw[static_cast<std::size_t>(i)];
+            }
+        }
+        bool covered = true;
+        for (float v : sum) covered = covered && v > 0.0f;
+        CHECK(inside && positive && covered);
+        // The image border is never faded: its only tile has weight 1 there.
+        CHECK(sum.front() == 1.0f && sum.back() == 1.0f);
+    }
+
+    // Description files.
+    const fs::path dir = tmp / "upscalers";
+    fs::create_directories(dir / "sub");
+    const auto write = [](const fs::path& p, const std::string& text) { std::ofstream(p) << text; };
+    write(dir / "b_full.onnx", "x");
+    write(dir / "b_full.json", R"({
+        "name": "Full one", "description": "général, lent", "tags": ["photo", 3, "general"],
+        "scale": 2, "tile": 128, "overlap": 8, "vramMb": 900, "source": "somewhere", "license": "BSD-3-Clause"
+    })");
+    write(dir / "a_bare.ONNX", "x");                 // no description file
+    write(dir / "c_bad.onnx", "x");
+    write(dir / "c_bad.json", R"({"name": 5, "scale": 40, "tile": 3, "overlap": 9000, "tags": "photo"})");
+    write(dir / "d_garbage.onnx", "x");
+    write(dir / "d_garbage.json", "{ not json");
+    write(dir / "notes.txt", "x");                   // not a model
+    write(dir / "orphan.json", "{}");                // a description without a model
+    write(dir / "sub" / "nested.onnx", "x");         // not scanned
+
+    const auto list = scan(dir);
+    CHECK(list.size() == 4);
+    if (list.size() == 4) {
+        CHECK(list[0].id == "a_bare" && list[0].name == "a_bare" && list[0].description.empty());
+        CHECK(list[0].scale == 4 && list[0].tile == 256 && list[0].overlap == 16 && list[0].tags.empty());
+        CHECK(fs::path(list[0].path).filename() == "a_bare.ONNX");
+
+        CHECK(list[1].id == "b_full" && list[1].name == "Full one");
+        CHECK(list[1].description == "général, lent");
+        CHECK((list[1].tags == std::vector<std::string>{"photo", "general"}));
+        CHECK(list[1].scale == 2 && list[1].tile == 128 && list[1].overlap == 8);
+        CHECK(list[1].vramMb == 900 && list[0].vramMb == 0);   // 0 = not known
+        CHECK(list[1].source == "somewhere" && list[1].license == "BSD-3-Clause");
+
+        // Wrong types and values out of range fall back to the defaults.
+        CHECK(list[2].id == "c_bad" && list[2].name == "c_bad");
+        CHECK(list[2].scale == 4 && list[2].tile == 256 && list[2].overlap == 16 && list[2].tags.empty());
+        CHECK(list[3].id == "d_garbage" && list[3].name == "d_garbage" && list[3].scale == 4);
+    }
+    CHECK(scan(tmp / "no_such_dir").empty());
+
+    // Selection: by id, else the first, else nothing.
+    const UpscalerInfo* byId = select(list, "b_full");
+    CHECK(byId && byId->id == "b_full");
+    const UpscalerInfo* fallback = select(list, "gone");
+    CHECK(fallback && fallback->id == "a_bare");
+    CHECK(select(list, "") == fallback);
+    CHECK(select({}, "b_full") == nullptr);
+
+    // The description files shipped with the app are readable and complete.
+    if (const fs::path shipped = fs::path(UPSCALERS_SOURCE_DIR); fs::exists(shipped)) {
+        int found = 0;
+        for (const char* id : {"realesrgan_x4plus", "realesrgan_anime_x4", "realesr_general_x4"}) {
+            const UpscalerInfo u = describe(shipped / (std::string(id) + ".onnx"));
+            if (!u.description.empty() && !u.tags.empty() && u.name != u.id && u.scale == 4
+                && u.vramMb > 0 && !u.source.empty() && !u.license.empty())
+                ++found;
+        }
+        CHECK(found == 3);
+    }
+}
+
+// ── Presets ───────────────────────────────────────────────────────────────────
+void testPresets(const fs::path& tmp) {
+    const std::string path    = (tmp / "presets.json").string();
+    const fs::path    corrupt = path + ".corrupt";
+
+    // Round trip through create / update / duplicate.
+    std::string idA, idCopy;
+    {
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().empty());
+
+        GenerationSettings g;
+        g.dsl.subject  = Token{"elf ranger", 1.2f};
+        g.dsl.positive = {{"forest", 1.0f}, {"cinematic lighting", 1.3f}};
+        g.dsl.negative = {{"blurry", 1.0f}};
+        g.modelId = "model_a"; g.steps = 33; g.cfg = 6.5f; g.width = 768; g.height = 1024;
+        g.control = {true, {"control_v11p_sd15_canny", "out/photo.png",
+                            controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
+        const Preset a = pm.createFromGeneration(g, "Ranger");
+        idA = a.id;
+        CHECK(!idA.empty() && a.createdAt > 0);
+
+        idCopy = pm.duplicatePreset(idA, "Ranger copy").id;
+        CHECK(!idCopy.empty() && idCopy != idA);   // also when made in the same millisecond
+        g.steps = 40;
+        g.control = {};          // saved again with the card off: the copy keeps it
+        pm.updateFromGeneration(idA, g);
+        pm.updateFromGeneration("no_such_preset", g);   // no-op
+        CHECK(pm.duplicatePreset("no_such_preset", "x").id.empty());
+    }
+    {
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().size() == 2);
+        const auto a = pm.getPreset(idA);
+        CHECK(a.has_value());
+        if (a) {
+            CHECK(a->name == "Ranger" && a->steps == 40 && a->cfg == 6.5f);
+            CHECK(a->modelId == "model_a" && a->width == 768 && a->height == 1024);
+            CHECK(!a->control.enabled);
+            const auto copy = pm.getPreset(idCopy);
+            const PresetControl saved{true, {"control_v11p_sd15_canny", "out/photo.png",
+                                              controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
+            CHECK(copy && copy->control == saved);
+            CHECK(a->dsl.subject && a->dsl.subject->value == "elf ranger"
+                  && a->dsl.subject->weight == 1.2f);
+            CHECK(a->dsl.positive.size() == 2 && a->dsl.negative.size() == 1);
+            if (a->dsl.positive.size() == 2)
+                CHECK(a->dsl.positive[1].value == "cinematic lighting"
+                      && a->dsl.positive[1].weight == 1.3f);
+        }
+        // Same-millisecond ids would collide; when they differ the copy keeps the old steps.
+        if (idCopy != idA) {
+            const auto c = pm.getPreset(idCopy);
+            CHECK(c && c->name == "Ranger copy" && c->steps == 33);
+        }
+        CHECK(!pm.getPreset("no_such_preset"));
+        CHECK(!fs::exists(corrupt));
+    }
+
+    // Wrong-typed values: every preset survives, only the bad values are dropped.
+    {
+        const std::string bad = R"([
+            {"id": "p1", "name": "One", "steps": "30", "cfg": 5,
+             "dsl": {"subject": "legacy subject", "positive": "not an array",
+                     "negative": [{"value": "blurry", "weight": 1.1}, 7, "bare string",
+                                  {"value": 3}]}},
+            "not a preset",
+            {"id": "p2", "name": "Two", "steps": 15, "dsl": [1, 2], "createdAt": -4},
+            {"id": "p3", "name": "Three", "width": 512, "height": 640,
+             "dsl": {"positive": [{"value": "castle"}]}}
+        ])";
+        { std::ofstream(path) << bad; }
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().size() == 3);
+        const auto p1 = pm.getPreset("p1");
+        const auto p2 = pm.getPreset("p2");
+        const auto p3 = pm.getPreset("p3");
+        CHECK(p1 && p2 && p3);
+        if (p1) {
+            CHECK(p1->name == "One" && p1->steps == 20 && p1->cfg == 5.0f);
+            CHECK(p1->dsl.subject && p1->dsl.subject->value == "legacy subject");
+            CHECK(p1->dsl.positive.empty());
+            CHECK(p1->dsl.negative.size() == 2);
+            if (p1->dsl.negative.size() == 2)
+                CHECK(p1->dsl.negative[0].weight == 1.1f
+                      && p1->dsl.negative[1].value == "bare string");
+        }
+        if (p2) CHECK(p2->steps == 15 && p2->createdAt == 0 && p2->dsl.positive.empty());
+        if (p3) CHECK(p3->width == 512 && p3->height == 640 && p3->dsl.positive.size() == 1);
+
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == bad);
+        GenerationSettings g;
+        pm.updateFromGeneration("p3", g);   // triggers a save
+        CHECK(slurp(corrupt) == bad);
+        CHECK(PresetManager(path).getAllPresets().size() == 3);
+    }
+
+    // Unparsable / wrong-shaped file: empty list, no throw, original preserved.
+    for (const char* garbage : {R"([{"id": "p1", )", R"({"id": "p1"})"}) {
+        { std::ofstream(path) << garbage; }
+        fs::remove(corrupt);
+        CHECK(!throws([&] { PresetManager pm(path); CHECK(pm.getAllPresets().empty()); }));
+        CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
+    }
+}
+
+void testModelConfig(const fs::path& tmp) {
+    const fs::path dir = tmp / "model_cfg";
+    fs::create_directories(dir);
+    const auto write = [&](const std::string& body) { std::ofstream(dir / "model.json") << body; };
+    const auto load  = [&] { return sd::loadModelConfig(dir.string()); };
+
+    // Absent: legacy SD 1.5 defaults.
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SD15 && c.image_w == 512 && c.vae_scaling_factor == 0.18215f);
+        CHECK(c.vaeEncoderAvailable && c.loraCompatible && !c.hiresCapable);
+    }
+    write(R"({"type": "sdxl"})");
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SDXL && c.image_w == 1024 && c.image_h == 1024);
+        CHECK(c.vae_scaling_factor == 0.13025f);
+    }
+    write(R"({"type": "sd15", "vae_scaling_factor": 0.2,
+              "capabilities": {"vae_encoder_available": false, "lora_compatible": false,
+                               "hires_capable": true}})");
+    {
+        const sd::ModelConfig c = load();
+        CHECK(c.type == ModelType::SD15 && c.vae_scaling_factor == 0.2f);
+        CHECK(!c.vaeEncoderAvailable && !c.loraCompatible && c.hiresCapable);
+        CHECK(!c.unetChecked);   // no verification block: not known to work
+    }
+
+    // The UNet counts as checked only when the import recorded a passed forward
+    // pass. The old unconditional "verified": true proves nothing, and a malformed
+    // block reads as "not checked" instead of making the model unloadable.
+    write(R"({"type": "sd15", "verification": {"text_encoder": "ok", "unet": "ok"}})");
+    CHECK(load().unetChecked);
+    for (const char* unchecked : {
+             R"({"type": "sd15", "capabilities": {"verified": true}})",
+             R"({"type": "sd15", "verification": {"text_encoder": "ok", "unet": "skipped"}})",
+             R"({"type": "sd15", "verification": {"unet": "warn"}})",
+             R"({"type": "sd15", "verification": {"unet": "not_run"}})",
+             R"({"type": "sd15", "verification": {"text_encoder": "ok"}})",
+             R"({"type": "sd15", "verification": {"unet": true}})",
+             R"({"type": "sd15", "verification": "ok"})"}) {
+        write(unchecked);
+        CHECK(!load().unetChecked);
+    }
+
+    // Present but unusable: an error naming the file, never a silent SD 1.5 guess.
+    for (const char* bad : {R"({"type": "sdxl", )", "", "[]", R"({"type": 5})",
+                            R"({"type": "flux"})", R"({"type": "sdxl", "vae_scaling_factor": "x"})",
+                            R"({"type": "sdxl", "capabilities": {"hires_capable": "yes"}})"}) {
+        write(bad);
+        std::string msg;
+        try { load(); } catch (const std::exception& e) { msg = e.what(); }
+        CHECK(msg.find("model.json") != std::string::npos);
+    }
+}
