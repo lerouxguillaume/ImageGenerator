@@ -14,6 +14,7 @@
 #include "sd/GenerationParams.hpp"
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
+#include "lora/LoraCatalog.hpp"
 #include "import/ModelImporter.hpp"
 #include "import/PythonEnvManager.hpp"
 #include "import/Subprocess.hpp"
@@ -1234,6 +1235,60 @@ static void testSafetensors(const fs::path& tmp) {
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[4,4],"data_offsets":[0,16]}})", four));    // shape != data
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[-1,4],"data_offsets":[0,16]}})", four));   // negative dim
     CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
+}
+
+// ── LoRA folder: which files the list offers ──────────────────────────────────
+static void testLoraCatalog(const fs::path& tmp) {
+    using namespace lora_catalog;
+    const fs::path dir = tmp / "lora_folder";
+    fs::create_directories(dir / "folder.safetensors");            // a directory, not a file
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    std::string loraKeys;
+    for (int i = 0; i < 6; ++i) {
+        const std::string k = "\"lora_te_text_model_encoder_layers_" + std::to_string(i) + "_mlp_fc1.";
+        loraKeys += (i ? "," : "") + k + "lora_down.weight\"" + t + "," + k + "lora_up.weight\"" + t;
+    }
+    const std::string checkpoint = R"("model.diffusion_model.input_blocks.0.0.weight")" + t
+                                 + R"(,"model.diffusion_model.out.2.weight")" + t
+                                 + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t;
+
+    writeSafetensors(dir / "b_style.safetensors", "{" + loraKeys + "}", "xx");
+    writeSafetensors(dir / "A_UPPER.SAFETENSORS", "{" + loraKeys + "}", "xx");     // extension in capitals
+    writeSafetensors(dir / "c_other.safetensors", R"({"some.tensor")" + t + "}", "xx");   // cannot be told
+    { std::ofstream(dir / "d_broken.safetensors") << "not a safetensors file"; }   // unreadable header
+    writeSafetensors(dir / "model.safetensors", "{" + checkpoint + "}", "xx");     // a checkpoint
+    { std::ofstream(dir / "notes.txt") << "x"; }
+    // A LoRA header on a file too large to be one: the size decides (the file
+    // is sparse, nothing is written past the header).
+    writeSafetensors(dir / "huge.safetensors", "{" + loraKeys + "}", "xx");
+    std::error_code ec;
+    fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes + 1, ec);
+
+    const Catalog c = scan(dir);
+    std::vector<std::string> names;
+    for (const Entry& e : c.loras) names.push_back(fs::path(e.path).filename().string());
+    CHECK(names == std::vector<std::string>({"A_UPPER.SAFETENSORS", "b_style.safetensors",
+                                             "c_other.safetensors", "d_broken.safetensors"}));
+    if (c.loras.size() == 4) {
+        CHECK(c.loras[0].family == Family::Sd15 && c.loras[1].family == Family::Sd15);
+        CHECK(c.loras[2].family == Family::Unknown && c.loras[3].family == Family::Unknown);
+    }
+    if (!ec) {
+        CHECK(c.skipped.size() == 2);
+        if (c.skipped.size() == 2) {
+            CHECK(c.skipped[0].file == "huge.safetensors"
+                  && c.skipped[0].reason.find("over the 2.0 GB") != std::string::npos);
+            CHECK(c.skipped[1].file == "model.safetensors"
+                  && c.skipped[1].reason == "a Checkpoint, not a LoRA");
+        }
+    }
+    // A file exactly at the limit is still offered.
+    fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes, ec);
+    if (!ec) CHECK(scan(dir).loras.size() == 5);
+    fs::remove(dir / "huge.safetensors");
+
+    const Catalog none = scan(tmp / "no_such_lora_folder");
+    CHECK(none.loras.empty() && none.skipped.empty());
 }
 
 // ── Output directory / gallery rules ──────────────────────────────────────────
@@ -5091,6 +5146,7 @@ int main(int argc, char** argv) {
         testRegistry(tmp);
         testRegistryOrder(tmp);
         testSafetensorsInspect(tmp);
+        testLoraCatalog(tmp);
         testGallery(tmp);
         testImageMetadata(tmp);
         testThumbnailQueue();

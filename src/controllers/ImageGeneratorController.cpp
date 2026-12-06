@@ -2,6 +2,7 @@
 #include "../gallery/OutputGallery.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../headless/HeadlessArgs.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
@@ -1633,29 +1634,26 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
 
     // Scan LoRA directory
     if (lorasDirty) {
+        // The files that can be a LoRA, with the family of each from its header
+        // alone: the list shows those of the selected model's family. A
+        // checkpoint or a file too large to be a LoRA is not offered: ticking
+        // it would read it whole into memory.
+        const lora_catalog::Catalog loras = lora_catalog::scan(config.loraBaseDir);
+        for (const auto& skipped : loras.skipped)
+            Logger::info("LoRA folder: " + skipped.file + " is not listed (" + skipped.reason + ")");
         sp.availableLoras.clear();
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(config.loraBaseDir, ec)) {
-            if (!entry.is_regular_file()) continue;
-            if (entry.path().extension() == ".safetensors")
-                sp.availableLoras.push_back(entry.path().string());
+        sp.loraFamilies.clear();
+        for (const auto& lora : loras.loras) {
+            sp.availableLoras.push_back(lora.path);
+            sp.loraFamilies.push_back(
+                  lora.family == lora_catalog::Family::Sdxl ? SettingsPanel::kLoraFamilySdxl
+                : lora.family == lora_catalog::Family::Sd15 ? SettingsPanel::kLoraFamilySd15
+                :                                             SettingsPanel::kLoraFamilyUnknown);
         }
-        std::sort(sp.availableLoras.begin(), sp.availableLoras.end());
         sp.loraSelected.assign(sp.availableLoras.size(), false);
         sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
         sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
         sp.activeLoraScaleIdx = -1;
-        // The family of each file, from its header alone: the list shows those
-        // of the selected model's family.
-        sp.loraFamilies.clear();
-        for (const auto& file : sp.availableLoras) {
-            const SafetensorsInfo info = SafetensorsInspector::inspect(file);
-            sp.loraFamilies.push_back(
-                !info.valid || info.modelType != SafetensorsInfo::ModelType::LoRA ? SettingsPanel::kLoraFamilyUnknown
-                : info.architecture == SafetensorsInfo::Architecture::SDXL        ? SettingsPanel::kLoraFamilySdxl
-                : info.architecture == SafetensorsInfo::Architecture::SD15        ? SettingsPanel::kLoraFamilySd15
-                :                                                                   SettingsPanel::kLoraFamilyUnknown);
-        }
 
         // The upscalers, on the same occasions.
         upscalers_ = upscale::scan(config.upscalerDir);

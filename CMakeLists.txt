@@ -265,6 +265,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         src/import/Subprocess.cpp
         src/import/ModelImporter.cpp
         src/import/SafetensorsInspector.cpp
+        src/lora/LoraCatalog.cpp
         src/config/AppConfig.cpp
         src/presets/PresetManager.cpp
         src/sd/SdModelConfig.cpp
