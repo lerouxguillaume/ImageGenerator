@@ -61,8 +61,8 @@ when cross-compiling) is a headless test executable — no SFML window, no ONNX 
 compiles an explicit list of dependency-free sources and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
 cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sd/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
-relative / legacy path resolution), the import id / resume / collision rules
-(`src/import/ImportPlan.cpp`), the Python venv readiness check
+relative / legacy path resolution, an unreadable file, the rebuild from the folders), the import id / resume / collision rules
+and what is put right at start (`src/import/ImportPlan.cpp`), a cancel during the export (with a stand-in Python), the LoRA folder scan (`src/lora/LoraCatalog.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), `Subprocess` whole-tree kill and
 the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` and `PresetManager` load-save round trips
 and wrong-typed input, `model.json` parsing, the image size rules (`src/size/ImageSize.cpp`), the live preview's frame and slot (`src/preview/LatentPreview.cpp`), the detailer's regions, areas and masks (`src/detail/DetailPlan.cpp`), `parseExternalIndex` on truncated / corrupt
@@ -81,6 +81,22 @@ damaged / cut / non-PNG input, the record's JSON round trip and lenient read, th
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+The same tests under the address and undefined-behaviour sanitizers (option
+`ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app
+links ONNX Runtime and SFML, which are not built for it). The parsers the tests cover read
+files from outside (safetensors header, ONNX protobuf wire, PNG chunks). In a build folder
+of its own, about a minute to build:
+
+```bash
+cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON
+cmake --build build-asan --target domain_tests
+ctest --test-dir build-asan --output-on-failure
+```
+
+A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-06. The
+compile prints `-Wmaybe-uninitialized` warnings from the standard library's `<regex>`;
+they come with the sanitizer flags on GCC 13 and say nothing about the project's code.
 
 Pipeline output itself is covered by the golden harness (`docs/90_debug/golden_harness.md`),
 which needs a real model.

@@ -306,6 +306,22 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+    # The tests under AddressSanitizer + UndefinedBehaviorSanitizer: the parsers
+    # they cover (safetensors header, ONNX protobuf wire, PNG chunks) read files
+    # from outside. Only this target: the app links ONNX Runtime and SFML, which
+    # are not built for it. Use a build folder of its own:
+    #   cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON
+    #   cmake --build build-asan --target domain_tests && ctest --test-dir build-asan --output-on-failure
+    option(ENABLE_SANITIZERS "Build domain_tests with the address and undefined-behaviour sanitizers" OFF)
+    if(ENABLE_SANITIZERS)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(domain_tests PRIVATE
+                -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+            target_link_options(domain_tests PRIVATE -fsanitize=address,undefined)
+        else()
+            message(WARNING "ENABLE_SANITIZERS is only wired for GCC and Clang")
+        endif()
+    endif()
     add_test(NAME domain_tests
              COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models")
 endif()
