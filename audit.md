@@ -341,14 +341,16 @@ the card. The gain is copies, not compute: likely a few percent of a step.
 
 ## 4. Build, tests and tooling
 
-### B1 — No automated run of the tests
+### ~~B1 — No automated run of the tests~~
+**Done 2026-12-06 without a CI (decided: no git CI): `76ed97f`, `ctest` also runs the Python tests (`import_script_tests`) when the configure finds a Python with `onnx`.**
 There is no CI configuration in the repository. `domain_tests` covers the headless
 rules well, and `tests/scripts/` has three Python test files that `ctest` does not
 know about. A minimal workflow (configure, build `domain_tests`, `ctest`, `python -m
 unittest discover tests/scripts`) needs neither a GPU nor a model, and would have
 caught a file added to `src/` but forgotten in the explicit `domain_tests` list.
 
-### B2 — `domain_tests` is one 4944-line file with a hand-kept source list
+### ~~B2 — `domain_tests` is one 4944-line file with a hand-kept source list~~
+**Fixed 2026-12-06: `37c82c9` (the `domain` static library, the list exists once) and `ca8a7a6` (13 test files by area in `tests/domain/`).**
 `CMakeLists.txt` lists 50 source files for the test target by hand, and the tests are
 one file with its own runner. Two changes that pay off together: a static library
 `domain` (everything with no SFML / ONNX Runtime dependency) linked by both the app
@@ -362,8 +364,10 @@ of them.
 (`opencv2/core.hpp`, `imgproc.hpp`, `imgcodecs.hpp`) and moving `fmtMs` / `Clock` to
 their own header cut a rebuild noticeably. The `domain` library of B2 helps the same
 way: the test target stops recompiling 50 files the app already compiled.
+**2026-12-06: the `domain` library is done (B2); the narrower includes are not.**
 
-### B4 — `.clang-tidy` cannot be used as written
+### ~~B4 — `.clang-tidy` cannot be used as written~~
+**Fixed 2026-12-06: `9f9169e` (a profile the code passes, `scripts/lint.sh`, the findings fixed). Not run in a CI: by hand.**
 It enables `hicpp-*`, `cppcoreguidelines-*`, `readability-*` and more with
 `WarningsAsErrors: '*'`; the build docs say it is "intentionally" not run globally
 (`docs/00_overview/build_system.md:126`). A profile nobody can pass protects nothing.
@@ -378,7 +382,8 @@ target (address + undefined) costs five lines and would check the parsers
 (safetensors header, ONNX protobuf wire, PNG chunks), which read untrusted files, on
 every test run. `-Werror` in CI only.
 
-### B6 — Paths of one machine in `CMakeLists.txt`
+### ~~B6 — Paths of one machine in `CMakeLists.txt`~~
+**Fixed 2026-12-06: `393cdcf` (defaults under `$HOME/libs`, a clear error, `CMakePresets.json` with cpu / cuda / asan; the Windows cross-build keeps its script).**
 The default `ONNXRUNTIME_ROOT` and `ORT_GENAI_ROOT` are under `/home/guillaume/libs/`.
 Harmless on this machine; a clear `FATAL_ERROR` asking for `-DONNXRUNTIME_ROOT=` is
 kinder to any other one. A `CMakePresets.json` (cpu, cuda, windows cross) would also
