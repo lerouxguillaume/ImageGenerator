@@ -47,6 +47,10 @@ public:
     // not mounted). They stay in registry.json; the UI says they are unavailable
     // rather than letting them vanish from the list.
     const std::vector<MissingModel>& missing() const { return missing_; }
+    // The file was there and could not be read (not JSON, no "models" list). The
+    // list is then empty and the file was copied to `registry.json.corrupt`
+    // before anything can write over it.
+    bool unreadable() const { return unreadable_; }
 
 private:
     void load();
@@ -63,4 +67,5 @@ private:
     // never silently erases the rest of the user's registry.
     std::vector<std::string>   unresolved_;
     std::vector<MissingModel>  missing_;
+    bool                       unreadable_ = false;
 };

@@ -150,46 +150,70 @@ static ModelCapabilities loadCapabilities(const std::filesystem::path& onnxPath)
 }
 
 void ImportedModelRegistry::load() {
-    std::ifstream f(registryPath_);
-    if (!f) return;
-    try {
-        const auto j = nlohmann::json::parse(f);
-        if (!j.is_object() || !j.contains("models") || !j["models"].is_array()) return;
-        for (const auto& entry : j["models"]) {
-            // Per-entry isolation: one malformed entry (wrong type, hand edit)
-            // must not discard the entries that follow it.
+    // Absent: a first start, nothing to say.
+    std::error_code existsEc;
+    if (!std::filesystem::exists(registryPath_, existsEc)) return;
+
+    nlohmann::json j;
+    std::string    why;
+    {
+        std::ifstream f(registryPath_);
+        if (!f) {
+            why = "cannot be opened";
+        } else {
             try {
-                ImportedModel m;
-                m.id         = entry.value("id",         std::string{});
-                m.name       = entry.value("name",       std::string{});
-                m.arch       = entry.value("arch",       std::string{});
-                m.onnxPath   = resolveStoredPath(entry.value("onnxPath", std::string{}));
-                m.importedAt = entry.value("importedAt", std::string{});
-                if (m.id.empty()) continue;
-                if (exists(m.id)) {
-                    Logger::info("ImportedModelRegistry: ignoring duplicate id '" + m.id + "'");
-                    continue;
-                }
-                std::error_code ec;
-                if (m.onnxPath.empty() || !std::filesystem::exists(m.onnxPath, ec)) {
-                    Logger::error("ImportedModelRegistry: model '"
-                                  + (m.name.empty() ? m.id : m.name)
-                                  + "' is registered but its folder is missing: "
-                                  + m.onnxPath.string());
-                    missing_.push_back({m.id, m.name.empty() ? m.id : m.name, m.onnxPath});
-                    unresolved_.push_back(entry.dump());
-                    continue;
-                }
-                m.capabilities = loadCapabilities(m.onnxPath);
-                models_.push_back(std::move(m));
+                j = nlohmann::json::parse(f);
+                if (!j.is_object() || !j.contains("models") || !j["models"].is_array())
+                    why = "has no \"models\" list";
             } catch (const std::exception& ex) {
-                Logger::error(std::string("ImportedModelRegistry: skipping malformed entry: ") + ex.what());
-                unresolved_.push_back(entry.dump());
+                why = std::string("is not valid JSON: ") + ex.what();
             }
         }
-    } catch (const std::exception& ex) {
-        Logger::error(std::string("ImportedModelRegistry: cannot parse ")
-                      + registryPath_.string() + ": " + ex.what());
+    }   // file closed before it is copied (Windows)
+
+    if (!why.empty()) {
+        // The next add() writes the registry from this (empty) in-memory state
+        // and the rotating `.bak` survives one save only: keep the original,
+        // as config.json and presets.json do. It is the list of every model.
+        unreadable_ = true;
+        const bool kept = JsonFileIO::preserveCorrupt(registryPath_);
+        Logger::error("ImportedModelRegistry: " + registryPath_.string() + " " + why
+                      + " - no model is listed"
+                      + (kept ? "; original kept as " + registryPath_.string() + ".corrupt" : ""));
+        return;
+    }
+
+    for (const auto& entry : j["models"]) {
+        // Per-entry isolation: one malformed entry (wrong type, hand edit)
+        // must not discard the entries that follow it.
+        try {
+            ImportedModel m;
+            m.id         = entry.value("id",         std::string{});
+            m.name       = entry.value("name",       std::string{});
+            m.arch       = entry.value("arch",       std::string{});
+            m.onnxPath   = resolveStoredPath(entry.value("onnxPath", std::string{}));
+            m.importedAt = entry.value("importedAt", std::string{});
+            if (m.id.empty()) continue;
+            if (exists(m.id)) {
+                Logger::info("ImportedModelRegistry: ignoring duplicate id '" + m.id + "'");
+                continue;
+            }
+            std::error_code ec;
+            if (m.onnxPath.empty() || !std::filesystem::exists(m.onnxPath, ec)) {
+                Logger::error("ImportedModelRegistry: model '"
+                              + (m.name.empty() ? m.id : m.name)
+                              + "' is registered but its folder is missing: "
+                              + m.onnxPath.string());
+                missing_.push_back({m.id, m.name.empty() ? m.id : m.name, m.onnxPath});
+                unresolved_.push_back(entry.dump());
+                continue;
+            }
+            m.capabilities = loadCapabilities(m.onnxPath);
+            models_.push_back(std::move(m));
+        } catch (const std::exception& ex) {
+            Logger::error(std::string("ImportedModelRegistry: skipping malformed entry: ") + ex.what());
+            unresolved_.push_back(entry.dump());
+        }
     }
 }
 

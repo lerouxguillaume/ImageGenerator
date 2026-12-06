@@ -326,6 +326,13 @@ path). The Generate screen names it in a note on the Model card (`SettingsPanel:
 generation asked for a folder that is not there fails at once with `Model folder not found:
 <path>` (`runPipeline`).
 
+A file that cannot be read (not JSON, or without a `models` list) gives an empty list,
+`unreadable()` true and one error line in the log. The file is first copied to
+`registry.json.corrupt` (`JsonFileIO::preserveCorrupt`, as for `config.json` and
+`presets.json`): the next `add()` writes a registry from the empty list, and the `.bak`
+of that write only survives one save. A file that is absent is a first start: nothing is
+kept and nothing is logged.
+
 `add()` replaces any existing entry with the same id. Registry is loaded at startup and saved after every `add()`.
 
 ---

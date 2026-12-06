@@ -2877,6 +2877,11 @@ static void testImporterEndState(const fs::path& tmp) {
     CHECK(importer.getStatusMsg().empty());
 }
 
+static std::string slurp(const fs::path& p) {
+    std::ifstream f(p);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
 static void testRegistry(const fs::path& tmp) {
     const fs::path regPath = tmp / "registry.json";
     const fs::path good    = tmp / "good_model";
@@ -2977,19 +2982,40 @@ static void testRegistry(const fs::path& tmp) {
         CHECK(sawOutside && sawLost);
     }
 
-    // Garbage / truncated registry: empty list, no throw.
-    { std::ofstream(regPath) << R"({"models": [ {"id": "x", )"; }
-    CHECK(!throws([&] { ImportedModelRegistry reg(regPath); CHECK(reg.list().empty()); }));
+    // Garbage / truncated registry: empty list, no throw, and the file is kept
+    // as `.corrupt`: the next add() writes a registry with one model over it.
+    const fs::path corrupt = tmp / "registry.json.corrupt";
+    const std::string truncated = R"({"models": [ {"id": "x", )";
+    { std::ofstream(regPath) << truncated; }
+    CHECK(!throws([&] {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && reg.unreadable());
+        CHECK(slurp(corrupt) == truncated);
+        ImportedModel m;
+        m.id = "good"; m.name = "Good"; m.arch = "sd15"; m.onnxPath = good;
+        reg.add(m);
+    }));
+    CHECK(slurp(corrupt) == truncated);
+    {
+        ImportedModelRegistry reg(regPath);            // what add() wrote reads back
+        CHECK(reg.exists("good") && !reg.unreadable());
+    }
     { std::ofstream(regPath) << R"([1, 2, 3])"; }
-    CHECK(!throws([&] { ImportedModelRegistry reg(regPath); CHECK(reg.list().empty()); }));
+    CHECK(!throws([&] {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && reg.unreadable());
+    }));
+    CHECK(slurp(corrupt) == "[1, 2, 3]");
+    // No file at all is a first start: nothing unreadable, nothing kept.
+    fs::remove(regPath);
+    fs::remove(corrupt);
+    {
+        ImportedModelRegistry reg(regPath);
+        CHECK(reg.list().empty() && !reg.unreadable() && !fs::exists(corrupt));
+    }
 }
 
 // ── AppConfig ─────────────────────────────────────────────────────────────────
-static std::string slurp(const fs::path& p) {
-    std::ifstream f(p);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
-
 static void testAppConfig(const fs::path& tmp) {
     const std::string path    = (tmp / "config.json").string();
     const fs::path    corrupt = path + ".corrupt";
