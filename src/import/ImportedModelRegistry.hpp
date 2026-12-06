@@ -51,6 +51,12 @@ public:
     // list is then empty and the file was copied to `registry.json.corrupt`
     // before anything can write over it.
     bool unreadable() const { return unreadable_; }
+    // For a registry that was lost: registers every finished export found next
+    // to the registry file (import_plan::finishedExports()) whose id is not
+    // registered, saves once, and returns their ids. Nothing is written when
+    // there is none. This is a repair, not how models are found: the caller
+    // runs it only when the registry could not be read or is not there.
+    std::vector<std::string> rebuildFromFolders();
 
 private:
     void load();

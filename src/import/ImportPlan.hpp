@@ -45,7 +45,29 @@ enum class Mode {
     Reimport,       // same source (or a model predating fingerprints): the model
                     // exists; the new export is made next to it and swapped in
     WipeAndFresh,   // unfinished export of unknown origin: delete it, then export
+    AlreadyExported,// same source, the export ran to its end, and the registry
+                    // does not list it: nothing is exported, the folder is
+                    // registered as it is
 };
+
+// True when the export in `modelDir` ran to its end: `model.json` holds the
+// `capabilities` block, which the script writes last, after the validation and
+// the inference check (`model.json` itself is written before them, so its
+// presence alone does not say that). Never throws.
+bool exportFinished(const std::filesystem::path& modelDir);
+
+// A model folder whose export ran to its end, found on disk.
+struct FinishedExport {
+    std::string           id;     // the folder's name
+    std::string           arch;   // "sd15" | "sdxl", from model.json
+    std::filesystem::path dir;
+};
+
+// Every folder of `managedDir` that an import made (fingerprint file) and
+// finished (exportFinished()), sorted by id. For rebuilding a registry that
+// was lost: it is NOT how the app finds its models (the registry is). Folders
+// with a '.' in their name (`.staging`, `.old`) are never models. Never throws.
+std::vector<FinishedExport> finishedExports(const std::filesystem::path& managedDir);
 
 inline constexpr const char* kStagingSuffix  = ".staging";
 inline constexpr const char* kReplacedSuffix = ".old";
@@ -76,7 +98,14 @@ struct Plan {
 //
 //   <id>/ absent                         → Fresh
 //   fingerprint matches, no model.json   → Resume
-//   fingerprint matches, model.json      → Reimport
+//   fingerprint matches, model.json      → Reimport; but AlreadyExported when
+//                                          the export is finished
+//                                          (exportFinished()) and the id is not
+//                                          in `registeredIds`: the export ended
+//                                          and was never registered (the app
+//                                          closed at that moment, the registry
+//                                          was lost), so the folder is
+//                                          registered, not exported again
 //   fingerprint differs                  → a different model: try <id>_2, <id>_3, …
 //   no fingerprint, model.json           → Reimport (imported before
 //                                          fingerprints existed; keeps its id so

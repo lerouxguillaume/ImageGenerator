@@ -2677,6 +2677,48 @@ static void testImportPlan(const fs::path& tmp) {
         CHECK(removeStagingDirs(managed / "no_such_dir").empty());
     }
 
+    // An export that ran to its end (the capabilities block is written last) and
+    // is not in the registry: registered as it is, nothing exported again.
+    // Registered, it is a re-import like any other. A model.json without the
+    // block (written before the validation and the inference check) is not
+    // "finished": that stays a re-import.
+    {
+        const fs::path done = srcDir / "done.safetensors";
+        writeFile(done, "DDDDD");
+        const fs::path doneDir = managed / "done";
+        fs::create_directories(doneDir);
+        writeFingerprint(doneDir, fingerprintOf(done));
+        writeFile(doneDir / "model.json", R"({"type":"sdxl"})");
+        CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{"verified":true}})");
+        CHECK(exportFinished(doneDir));
+        Plan p = plan(done);
+        CHECK(p.id == "done" && p.mode == Mode::AlreadyExported);
+        CHECK(p.outDir == doneDir && !p.staged() && !p.resume && !p.wipeExportDir);
+        p = plan(done, {"done"});
+        CHECK(p.mode == Mode::Reimport && p.staged());
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities": )");   // cut
+        CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
+        CHECK(!exportFinished(managed / "no_such_model"));
+
+        // What a lost registry is rebuilt from: finished exports an import made.
+        writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "done.old");                       // never a model
+        writeFingerprint(managed / "done.old", fingerprintOf(done));
+        writeFile(managed / "done.old" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "nofp");                           // no fingerprint
+        writeFile(managed / "nofp" / "model.json", R"({"type":"sd15","capabilities":{}})");
+        fs::create_directories(managed / "odd");                            // unknown type
+        writeFingerprint(managed / "odd", fingerprintOf(done));
+        writeFile(managed / "odd" / "model.json", R"({"type":"base","capabilities":{}})");
+        const std::vector<FinishedExport> found = finishedExports(managed);
+        CHECK(found.size() == 1);
+        if (found.size() == 1)
+            CHECK(found[0].id == "done" && found[0].arch == "sdxl" && found[0].dir == doneDir);
+        CHECK(finishedExports(managed / "no_such_dir").empty());
+        for (const char* d : {"done", "done.old", "nofp", "odd"}) fs::remove_all(managed / d);
+    }
+
     // A model imported before fingerprints existed keeps its id on re-import.
     const fs::path legacy = srcDir / "legacy.safetensors";
     writeFile(legacy, "LLL");
@@ -2940,6 +2982,34 @@ static void testImporterEndState(const fs::path& tmp) {
     CHECK(importer.getState() == State::Idle);
     CHECK(importer.getStoppedPhase() == State::Idle);
     CHECK(importer.getStatusMsg().empty());
+
+    // A checkpoint whose export is finished on disk and not registered: Done at
+    // once, with the id and the folder to register, and no Python (there is no
+    // scripts folder here: an export would fail).
+    {
+        const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+        const fs::path ckpt = dir / "kept model.safetensors";
+        writeSafetensors(ckpt, R"({"model.diffusion_model.input_blocks.0.0.weight")" + t
+                               + R"(,"model.diffusion_model.out.2.weight")" + t
+                               + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t + "}",
+                         "xx");
+        const fs::path out = dir / "models" / "kept_model";
+        fs::create_directories(out);
+        import_plan::writeFingerprint(out, import_plan::fingerprintOf(ckpt));
+        { std::ofstream(out / "model.json") << R"({"type":"sd15","capabilities":{}})"; }
+
+        // (The registered case is a re-import, which starts the Python setup:
+        // covered by the plan's own test, not run here.)
+        importer.start(ckpt, "auto", {});
+        for (int i = 0; i < 500 && importer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(importer.getState() == State::Done);
+        CHECK(importer.getModelId() == "kept_model" && importer.getOutputDir() == out);
+        CHECK(importer.getStatusMsg().find("already exported") != std::string::npos);
+        CHECK(std::string(importer.getInspectionResult().archArg()) == "sd15");
+        CHECK(!fs::exists(dir / "venv"));                 // no Python environment was touched
+        importer.reset();
+    }
 }
 
 static std::string slurp(const fs::path& p) {
@@ -3077,6 +3147,37 @@ static void testRegistry(const fs::path& tmp) {
     {
         ImportedModelRegistry reg(regPath);
         CHECK(reg.list().empty() && !reg.unreadable() && !fs::exists(corrupt));
+    }
+
+    // A lost registry is rebuilt from the finished exports next to it: the
+    // folders an import made and ended, under their folder name.
+    {
+        const fs::path lost = tmp / "lost_registry";
+        const auto exported = [&](const std::string& id, const std::string& modelJson) {
+            fs::create_directories(lost / id);
+            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors"});
+            std::ofstream(lost / id / "model.json") << modelJson;
+        };
+        exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");
+        exported("sd_two",   R"({"type":"sd15","capabilities":{}})");
+        exported("halfway",  R"({"type":"sd15"})");                 // the export did not end
+        { std::ofstream(lost / "registry.json") << "{ cut"; }
+
+        ImportedModelRegistry reg(lost / "registry.json");
+        CHECK(reg.unreadable() && reg.list().empty());
+        CHECK(reg.rebuildFromFolders() == std::vector<std::string>({"sd_two", "xl_one"}));
+        CHECK(reg.exists("xl_one") && reg.exists("sd_two") && !reg.exists("halfway"));
+        for (const auto& m : reg.list()) {
+            CHECK(m.arch == (m.id == "xl_one" ? "sdxl" : "sd15") && m.name == m.id);
+            CHECK(!m.importedAt.empty() && m.capabilities.loraCompatible == (m.id != "xl_one"));
+        }
+        CHECK(slurp(lost / "registry.json.corrupt") == "{ cut");
+        // It was saved, with relative paths, and a second call finds nothing new.
+        ImportedModelRegistry again(lost / "registry.json");
+        CHECK(!again.unreadable() && again.list().size() == 2 && again.exists("xl_one"));
+        CHECK(again.rebuildFromFolders().empty());
+        const auto saved = nlohmann::json::parse(std::ifstream(lost / "registry.json"));
+        for (const auto& e : saved["models"]) CHECK(e["onnxPath"] == e["id"]);
     }
 }
 

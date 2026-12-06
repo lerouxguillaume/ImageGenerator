@@ -1,4 +1,5 @@
 #include "ImportedModelRegistry.hpp"
+#include "ImportPlan.hpp"
 #include "../config/JsonFileIO.hpp"
 #include "../managers/Logger.hpp"
 
@@ -215,6 +216,27 @@ void ImportedModelRegistry::load() {
             unresolved_.push_back(entry.dump());
         }
     }
+}
+
+std::vector<std::string> ImportedModelRegistry::rebuildFromFolders() {
+    std::vector<std::string> added;
+    for (const import_plan::FinishedExport& found : import_plan::finishedExports(registryDir())) {
+        const bool known = exists(found.id)
+            || std::any_of(missing_.begin(), missing_.end(),
+                           [&](const MissingModel& m) { return m.id == found.id; });
+        if (known) continue;
+        ImportedModel m;
+        m.id           = found.id;
+        m.name         = found.id;
+        m.arch         = found.arch;
+        m.onnxPath     = found.dir;
+        m.importedAt   = utcNow();
+        m.capabilities = loadCapabilities(found.dir);
+        models_.push_back(std::move(m));
+        added.push_back(found.id);
+    }
+    if (!added.empty()) save();
+    return added;
 }
 
 void ImportedModelRegistry::save() const {

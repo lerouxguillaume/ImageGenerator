@@ -317,6 +317,21 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         !isControlNet && !stemId.empty() && id != stemId)
         appendLog("A different model already uses this name - importing as '" + id + "'.");
 
+    // The export of this same file ran to its end and the model is not in the
+    // list (the app closed before it was registered, or the registry was lost):
+    // there is nothing to export. Done is what makes the caller register it.
+    if (plan.mode == import_plan::Mode::AlreadyExported) {
+        appendLog("This file is already exported in " + outDir.string()
+                  + " and was not in the model list: adding it, nothing is exported again.");
+        {
+            std::lock_guard lk(dataMutex_);
+            exportLogPath_ = outDir / "export.log";
+        }
+        state_ = State::Done;
+        setStatus("Import complete: " + id + " (already exported, added to the model list)");
+        return;
+    }
+
     // 3. Python environment ───────────────────────────────────────────────────
     state_ = State::SettingUpPython;
     setStatus("Setting up Python environment…");

@@ -176,6 +176,28 @@ Info, Reuse, the LCM LoRA and the Lightning LoRA. Two results are in `backlog.md
 2. A few-step LoRA beside a style LoRA (the headless command takes one LoRA only).
    Expected: an image; say how it looks.
 
+## Import: what is left on disk is put right (2026-12-06)
+
+Built without a GPU and without the window: the rules are in the domain tests, nothing
+below was seen. Windows (the import environment is there).
+docs/55_import/import_pipeline.md
+
+1. Import a model, close the app, remove its entry from `models/imported/registry.json`
+   by hand, start the app, import the same file again.
+   Expected: the dialog ends in a second or two on `Import complete: <id> (already
+   exported, added to the model list)`, no Python step runs, and the model is in the
+   list. To note: how the five steps of the dialog look (they should all read as done).
+   The same file imported once more: a normal re-import.
+2. Close the app, replace the content of `registry.json` by `{ cut`, start the app.
+   Expected in the log: one error line naming `registry.json.corrupt`, then one
+   `the model list was lost; <id> is registered again from its folder` line per model;
+   the models are in the list. `registry.json.corrupt` holds `{ cut`.
+3. Close the app, rename a model's folder `<id>` to `<id>.old`, start the app.
+   Expected in the log: `the model <id> was left in <id>.old by a replacement that did
+   not end; put back`; the model is in the list and generates.
+4. A folder `test.staging` with any file in it, in the ControlNet folder, then start.
+   Expected: it is still there (it has no `import_source.json`).
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

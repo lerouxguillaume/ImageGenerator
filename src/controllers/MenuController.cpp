@@ -114,6 +114,24 @@ MenuController::MenuController(const AppConfig& config)
     , importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(registryPathAfterCleanup(config))
 {
+    // A registry that cannot be read, or that is gone while model folders are
+    // there: the finished exports are registered again (the unreadable file was
+    // kept as `.corrupt` by the load). Otherwise the models would be on disk,
+    // out of the list, and each would need its checkpoint imported again.
+    {
+        std::error_code ec;
+        const std::filesystem::path path = managedModelsDir() / "registry.json";
+        if (registry_.unreadable() || !std::filesystem::exists(path, ec)) {
+            try {
+                for (const std::string& id : registry_.rebuildFromFolders())
+                    Logger::info("Import: the model list was lost; " + id
+                                 + " is registered again from its folder");
+            } catch (const std::exception& ex) {
+                Logger::error(std::string("Import: the model list could not be rebuilt: ") + ex.what());
+            }
+        }
+    }
+
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
     importer_.setReplaceGuard([](const std::function<void()>& replace) {

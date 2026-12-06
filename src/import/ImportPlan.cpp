@@ -47,6 +47,39 @@ void writeFingerprint(const fs::path& modelDir, const SourceFingerprint& fp) {
     if (!f) throw std::runtime_error("cannot write " + path.string());
 }
 
+// model.json as an object, or a discarded value.
+static nlohmann::json readModelJson(const fs::path& modelDir) {
+    std::ifstream f(modelDir / "model.json");
+    if (!f) return nlohmann::json(nlohmann::json::value_t::discarded);
+    return nlohmann::json::parse(f, nullptr, false);
+}
+
+bool exportFinished(const fs::path& modelDir) {
+    const nlohmann::json j = readModelJson(modelDir);
+    return j.is_object() && j.contains("capabilities") && j["capabilities"].is_object();
+}
+
+std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {
+    std::vector<FinishedExport> out;
+    std::error_code ec;
+    for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code dirEc;
+        const fs::path& dir = it->path();
+        if (!it->is_directory(dirEc) || dir.filename().string().find('.') != std::string::npos)
+            continue;
+        if (!fs::exists(dir / kFingerprintFile, dirEc) || !exportFinished(dir)) continue;
+        const nlohmann::json j = readModelJson(dir);
+        const auto type = j.find("type");
+        if (type == j.end() || !type->is_string()) continue;
+        const std::string arch = type->get<std::string>();
+        if (arch != "sd15" && arch != "sdxl") continue;
+        out.push_back({dir.filename().string(), arch, dir});
+    }
+    std::sort(out.begin(), out.end(),
+              [](const FinishedExport& a, const FinishedExport& b) { return a.id < b.id; });
+    return out;
+}
+
 std::string sanitizeId(const std::string& stem) {
     std::string id;
     id.reserve(stem.size());
@@ -97,7 +130,11 @@ Plan planImport(const fs::path& managedDir,
 
         if (const auto existing = readFingerprint(plan.outDir)) {
             if (!existing->sameSource(sourceFp)) continue;   // someone else's directory
-            plan.mode = complete ? Mode::Reimport : Mode::Resume;
+            const bool registered = std::find(registeredIds.begin(), registeredIds.end(), plan.id)
+                                    != registeredIds.end();
+            plan.mode = !complete                                     ? Mode::Resume
+                      : !registered && exportFinished(plan.outDir)    ? Mode::AlreadyExported
+                      :                                                 Mode::Reimport;
             return finish(plan);
         }
 

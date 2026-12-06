@@ -167,6 +167,7 @@ so moving the checkpoint does not make it a different model.
 | absent | fresh export |
 | fingerprint matches, no `model.json` | `--resume` |
 | fingerprint matches, `model.json` present | re-import (same id): exported next to the model and swapped in, see below |
+| fingerprint matches, export finished, id not in the registry | already exported: nothing is exported, the run ends on `Done` at once and the folder is registered (see "A finished export that is not registered") |
 | fingerprint differs | a different model: try `<id>_2`, `<id>_3`, … |
 | no fingerprint, `model.json` present | re-import, as above — a model imported before fingerprints existed keeps its id, so presets and "re-import to upgrade" still work |
 | no fingerprint, no `model.json` | unfinished export of unknown origin: the directory is deleted and exported fresh — unless its id is in the registry, in which case it is a re-import |
@@ -174,6 +175,31 @@ so moving the checkpoint does not make it a different model.
 The two "no fingerprint" rows apply to the base id only; a suffixed directory is
 reused only on a fingerprint match. The modal log says when a suffixed id was
 chosen ("A different model already uses this name").
+
+#### A finished export that is not registered
+
+Registration is a step of its own, done by the UI thread when it sees `State::Done`. An
+export can therefore be whole on disk and out of the registry: the app closed at that
+moment, the registry write failed, or `registry.json` was lost. Discovery is
+registry-only, so such a folder is not shown.
+
+"Finished" is `import_plan::exportFinished()`: `model.json` holds the `capabilities`
+block, which `import_model.py` writes last, after the validation and the inference check.
+`model.json` alone is not enough: it is written before them, and a model that failed the
+inference check must not be registered.
+
+- Importing the same file again: `planImport()` returns `Mode::AlreadyExported`,
+  `ModelImporter` goes to `Done` without any Python, with the status
+  `Import complete: <id> (already exported, added to the model list)`, and
+  `MenuController` registers it as after any import. Once registered, the same file is a
+  re-import again.
+- A registry that cannot be read (kept as `.corrupt`, see `ImportedModelRegistry`) or
+  that is absent: at start `MenuController` calls
+  `ImportedModelRegistry::rebuildFromFolders()`, which registers every folder of
+  `models/imported/` that holds the fingerprint file and a finished export
+  (`import_plan::finishedExports()`), under its folder name, with the type read from
+  `model.json`; one log line each. Models imported before fingerprints existed are not
+  found this way. This is a repair: with a registry that reads, no folder is ever scanned.
 
 `--resume` skips a component only when its completion marker
 `<component>.onnx.complete` exists. `export_component_to_dir()`
@@ -351,6 +377,10 @@ A file that cannot be read (not JSON, or without a `models` list) gives an empty
 `presets.json`): the next `add()` writes a registry from the empty list, and the `.bak`
 of that write only survives one save. A file that is absent is a first start: nothing is
 kept and nothing is logged.
+
+`rebuildFromFolders()` registers the finished exports found next to the file; the app
+calls it only when the registry was unreadable or absent ("A finished export that is not
+registered").
 
 `add()` replaces any existing entry with the same id. Registry is loaded at startup and saved after every `add()`.
 
