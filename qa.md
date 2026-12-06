@@ -294,6 +294,33 @@ docs/00_overview/build_system.md, "Static analysis and formatting"
    Expected: starts and generates. (`third_party/` is now a SYSTEM include; the
    Windows build was compiled, not run.)
 
+## Robustness fixes made without a GPU (2026-12-06)
+
+Built without a GPU (`9609cfc`, `5edbe1d`, `340e53c`): checked by the build, the domain
+tests and the lint run only. The app was not started and no image was generated. Linux
+with the GPU first, then Windows (the Windows branches of the log's crash line and of
+the import's output reader have not been compiled).
+audit.md, R4, R6, R7, I1, F4
+
+1. The golden harness, SD 1.5 and SDXL, then one LoRA case.
+   Expected: every case matches. (Images are now written as `<name>.png.tmp` and
+   renamed; a LoRA's float32 tensors are read straight into place.)
+2. Generate, Upscale, Detail in the window.
+   Expected: each image appears in the gallery as before, and no `.tmp` file stays in
+   the output folder.
+3. Start the app, close it, read `Image_generator.log`.
+   Expected: the log holds this start only, not the one before. (The log is now emptied,
+   then opened to append.)
+4. Headless: `--init-image` on a model whose folder has no `vae_encoder.onnx`.
+   Expected: the error "This model cannot redraw an image: it has no VAE encoder", at
+   once, and exit code 1; before, the run made an image from the prompt alone.
+5. Start a second instance while the first one runs an import, then let the import end.
+   Expected: the import ends normally; the second instance's log says "another instance
+   is running; what earlier imports left is not touched".
+6. Windows: an import from start to end, and one cancelled.
+   Expected: the progress lines come one by one as before. (The output of the Python
+   process is read in blocks of 4 KB.)
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).

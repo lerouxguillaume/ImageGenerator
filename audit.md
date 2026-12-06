@@ -8,7 +8,8 @@ to measure, not a measured gain.
 
 Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R5, R8, R10, S2, S3, I2, I3, I4, I5,
 I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
-and halves of F1, I1 and I7; P1, P3 and the preset copy of P2. The import and
+and halves of F1 and I7; P1, P3 and the preset copy of P2; then, the same day without a
+GPU: R4, R6, R7, I1, F4 and two smaller points of the import. The import and
 parser items were checked by `domain_tests` only; R2, R3, P1, P2 and P3 were also seen
 in the window on Linux. The checks still owed are in `qa.md` ("Import: what is left on
 disk is put right", "The window no longer waits"). Everything else is as the audit
@@ -86,7 +87,8 @@ run, every delete and every model change (`:1569`), even when it did not change.
 Fix: skip the reload when path and file time are the same; decode on the thumbnail
 pool and swap the texture when ready.
 
-### R4 — A generated image is written straight to its final name (medium, small fix)
+### ~~R4 — A generated image is written straight to its final name (medium, small fix)~~
+**Fixed 2026-12-06: `9609cfc`** (`gallery::writeImageFile`: the pipeline, the upscaler and the detailer). Tested in `domain_tests`; no image was generated with it (no GPU that day, `qa.md`).
 `saveImage()` opens the output path and writes into it (`SdPipeline.cpp:388-396`).
 A full disk or a crash mid-write leaves a truncated `img_*.png` that the gallery then
 lists as "No preview". The check after the write throws, but the partial file stays.
@@ -103,14 +105,16 @@ user's own `config.json`, so this is a robustness problem more than a security o
 Fix: start zenity through `Subprocess` (an argument vector, no shell), which the
 project already has and tests.
 
-### R6 — img2img without a VAE encoder runs txt2img (low)
+### ~~R6 — img2img without a VAE encoder runs txt2img (low)~~
+**Fixed 2026-12-06: `9609cfc`** (an error, before the model is loaded). Not run: it needs a model without a VAE encoder (`qa.md`).
 `SdPipeline.cpp:748-749` logs "falling back to txt2img" and goes on, while the comment
 at `:79-82` says the opposite rule ("Never fall back to txt2img"). The window prevents
 it (the Edit button is disabled, `ImageGeneratorController.cpp:1770`), so this is
 reachable from the headless flags only. One rule would be clearer: throw, as the
 in-memory branch just above already does.
 
-### R7 — The crash handler takes a lock (low)
+### ~~R7 — The crash handler takes a lock (low)~~
+**Fixed 2026-12-06: `5edbe1d`** (`Logger::crashLine`, plain writes to a descriptor of its own; the line has no timestamp). `onTerminate` still goes through `Logger::error`: it is not a signal handler. Compiled for Linux only; the Windows branch (`_open` / `_write`) has not been compiled.
 `onSignal()` calls `Logger::error` (`main.cpp:52-55`), which locks a mutex and writes
 through iostreams. A SIGSEGV raised while another thread, or the same one, holds the
 log mutex deadlocks instead of exiting. Fix: in the handler, `write()` a fixed string
@@ -331,8 +335,8 @@ the card. The gain is copies, not compute: likely a few percent of a step.
 - `encodePrompts()` builds a `ClipTokenizer` (parses `vocab.json` and `merges.txt`) on
   every run that encodes text (`SdPipeline.cpp:156`), and the controller keeps a second
   one for the token count. One shared instance.
-- `Subprocess::readLine()` reads one byte per system call. Fine for the import's
-  output; a 4 KB buffer is the usual form.
+- ~~`Subprocess::readLine()` reads one byte per system call.~~ (4 KB blocks, 2026-12-06,
+  `340e53c`; the Windows branch was not compiled.)
 - The denoising loop allocates five latent-sized vectors per step and logs four to
   five lines, each flushed twice (`std::endl` and `flush`). Negligible next to the
   UNet; not worth touching alone.
@@ -493,7 +497,7 @@ a registry file that cannot be read, and a large file in the wrong folder.
 
 | # | Finding | Severity |
 |---|---|---|
-| I1 | A second instance deletes the staging folder of an import running in the first | medium |
+| ~~I1~~ | ~~A second instance deletes the staging folder of an import running in the first~~ | fixed |
 | ~~I2~~ | ~~An unreadable `registry.json` is replaced by the next import; the models stay on disk, unregistered~~ | fixed |
 | ~~I3~~ | ~~A complete model that is not registered can only come back through a full re-export~~ | fixed |
 | F1 | ~~A checkpoint in the LoRA folder is listed~~, and ticking it reads it whole into memory | list half fixed |
@@ -501,12 +505,12 @@ a registry file that cannot be read, and a large file in the wrong folder.
 | I5 | Cancel during the export returns before the Python process has ended | low |
 | ~~I6~~ | ~~Startup deletes every `*.staging` folder of a folder the user chose~~ | fixed |
 | I7 | Indirect Python packages are not pinned | low |
-| F2 to F4 | Smaller parser points (F2 and F3 fixed) | low |
+| ~~F2 to F4~~ | ~~Smaller parser points~~ | fixed |
 
 ## 7. Import pipeline
 
-### I1 — Two instances of the app and one import (medium) — registry half fixed
-**Partly fixed 2026-12-06: `add()` reads the file again before it writes. Still open: the second instance deletes the staging folder of an import running in the first.**
+### ~~I1 — Two instances of the app and one import (medium)~~
+**Fixed 2026-12-06: `add()` reads the file again before it writes; `5edbe1d`: only the instance that holds the log cleans up at start. Two instances started from two working folders both count as first. Not tried with two instances (`qa.md`).**
 A second instance is a supported case: the logger gives it its own file. But
 `MenuController`'s constructor removes every `<id>.staging` folder at start
 (`MenuController.cpp:90-93`), with no check that another instance is exporting into
@@ -616,7 +620,7 @@ on both.
 - ~~**`utcNow()` uses `std::gmtime`**~~ (fixed 2026-12-06, `0c73dd9`) (`ImportedModelRegistry.cpp:18`), which returns a
   shared static buffer. Only the UI thread calls it today. `gmtime_r` / `gmtime_s`,
   as `Logger` does for local time.
-- **`ModelImporter` uses `std::thread`** with a join in `reset()` and in the
+- ~~**`ModelImporter` uses `std::thread`**~~ (`std::jthread`, 2026-12-06, `340e53c`) with a join in `reset()` and in the
   destructor. Correct today because every `start()` is preceded by `reset()`
   (`MenuController.cpp:201`); a `std::jthread` would make `start()` safe by itself.
 
@@ -671,7 +675,8 @@ The inspector accepts a header up to 256 MB (`SafetensorsInspector.hpp:29`), the
 loader up to 100 MB (`SdSafetensors.hpp:96`). Real headers are well under 2 MB; a
 JSON parse of 100 MB would take gigabytes. One shared constant of a few tens of MB.
 
-### F4 — Small points in the loaders (low)
+### ~~F4 — Small points in the loaders (low)~~
+**Fixed 2026-12-06: `340e53c`** (the five points; the name collision is logged, the last name still wins).
 - `loadSafetensors()` reads each tensor into a byte buffer and then copies or
   converts it: for float32 the copy is not needed (read straight into `t.data`).
 - A wrong JSON type in a tensor entry (`dtype` not a string) leaves through
