@@ -1,4 +1,5 @@
 #include "SafetensorsInspector.hpp"
+#include "../sd/SafetensorsLimits.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -87,7 +88,7 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
         return info;
     }
 
-    if (headerSize == 0 || headerSize > kMaxHeaderBytes) {
+    if (headerSize == 0 || headerSize > sd::kSafetensorsMaxHeaderBytes) {
         info.error = "Implausible header size (" + std::to_string(headerSize) + " bytes)";
         return info;
     }

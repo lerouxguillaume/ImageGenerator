@@ -1,4 +1,5 @@
 #pragma once
+#include "SafetensorsLimits.hpp"
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -85,7 +86,7 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
 
     uint64_t headerLen = 0;
     f.read(reinterpret_cast<char*>(&headerLen), 8);
-    if (!f || headerLen == 0 || headerLen > 100'000'000u)
+    if (!f || headerLen == 0 || headerLen > kSafetensorsMaxHeaderBytes)
         throw std::runtime_error("Invalid safetensors header in: " + path);
 
     // Everything below comes from an untrusted file: validate lengths/offsets

@@ -1223,6 +1223,7 @@ static void testSafetensors(const fs::path& tmp) {
     };
     CHECK(bad("{}", "", uint64_t{1} << 62));                                             // absurd header length
     CHECK(bad("{}", "", 5000));                                                          // header longer than file
+    CHECK(bad("{}", "", sd::kSafetensorsMaxHeaderBytes + 1));                            // over the shared limit
     CHECK(bad("not json at all", ""));
     CHECK(bad(R"([1,2,3])", ""));                                                        // not an object
     CHECK(bad(R"({"w":{"shape":[2,2],"data_offsets":[0,16]}})", four));                  // no dtype
@@ -1259,6 +1260,13 @@ static void testSafetensorsInspect(const fs::path& tmp) {
         const Info i = inspect(sd15);
         CHECK(i.valid && i.modelType == Info::ModelType::Checkpoint
               && i.architecture == Info::Architecture::SD15 && i.dtype == "F16");
+    }
+    // The header limit is the loader's: one constant for both readers.
+    {
+        const fs::path f = tmp / "inspect_limit.safetensors";
+        writeSafetensors(f, "{" + sd15 + "}", "xx", sd::kSafetensorsMaxHeaderBytes + 1);
+        const Info i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && i.error.find("header size") != std::string::npos);
     }
     {
         const Info i = inspect(sdxl);

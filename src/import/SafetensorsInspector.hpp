@@ -25,6 +25,4 @@ public:
     // Always returns a result; check info.valid to distinguish success/failure.
     static SafetensorsInfo inspect(const std::filesystem::path& path);
 
-private:
-    static constexpr uint64_t kMaxHeaderBytes = 256u * 1024u * 1024u;
 };
