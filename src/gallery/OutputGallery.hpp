@@ -18,8 +18,9 @@ struct ImageEntry {
     std::filesystem::file_time_type modified;
 };
 
-// Images (.png / .jpg / .jpeg, regular files) directly inside `dir`, newest
-// first. Not recursive. A missing or unreadable directory gives an empty list.
+// Images (.png / .jpg / .jpeg in any case, regular files) directly inside
+// `dir`, newest first; files of the same time by name, descending. Not
+// recursive. A missing or unreadable directory gives an empty list.
 std::vector<ImageEntry> scan(const std::filesystem::path& dir);
 
 // File name of a generation started at `ticks` (system_clock ticks since epoch):

@@ -1,6 +1,7 @@
 #include "OutputGallery.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <system_error>
 
 namespace gallery {
@@ -10,7 +11,9 @@ std::vector<ImageEntry> scan(const std::filesystem::path& dir) {
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file()) continue;
-        const std::string ext = entry.path().extension().string();
+        // In any case: a camera or another tool writes PHOTO.JPG.
+        std::string ext = entry.path().extension().string();
+        for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") continue;
         std::error_code tec;
         entries.push_back({
@@ -19,8 +22,12 @@ std::vector<ImageEntry> scan(const std::filesystem::path& dir) {
             std::filesystem::last_write_time(entry.path(), tec)
         });
     }
+    // Equal times happen (a batch on a share whose clock counts by 2 s): the
+    // name decides then, so the order is the same at every scan. Descending,
+    // like the times: `_2` of a batch is before `_1`.
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
-        return a.modified > b.modified;
+        if (a.modified != b.modified) return a.modified > b.modified;
+        return a.filename > b.filename;
     });
     return entries;
 }

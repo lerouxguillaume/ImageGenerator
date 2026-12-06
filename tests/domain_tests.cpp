@@ -1426,6 +1426,23 @@ static void testGallery(const fs::path& tmp) {
     }
     CHECK(gallery::scan(tmp / "does_not_exist").empty());
 
+    // The extension in any case; files of the same time in one order at every
+    // scan (by name, descending), whatever order the directory gives them in.
+    {
+        const fs::path caps = tmp / "gallery_caps";
+        fs::create_directories(caps);
+        const auto stamp = fs::file_time_type::clock::now() - std::chrono::seconds(50);
+        for (const char* name : {"img_7_1.png", "img_7_3.png", "img_7_2.png", "PHOTO.JPG", "Scan.Jpeg", "x.PNG"}) {
+            { std::ofstream f(caps / name); f << "x"; }
+            fs::last_write_time(caps / name, stamp);
+        }
+        { std::ofstream f(caps / "NOTES.TXT"); f << "x"; }
+        std::vector<std::string> names;
+        for (const auto& e : gallery::scan(caps)) names.push_back(e.filename);
+        CHECK(names == std::vector<std::string>({"x.PNG", "img_7_3.png", "img_7_2.png", "img_7_1.png",
+                                                 "Scan.Jpeg", "PHOTO.JPG"}));
+    }
+
     CHECK(gallery::outputFileName(1796146278229130900LL) == "img_1796146278229130900.png");
 
     // Single image: the path itself. Batch: _N for every image, the first included.
