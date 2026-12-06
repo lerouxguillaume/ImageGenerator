@@ -689,6 +689,10 @@ yet; nothing is designed, nothing is decided.
 - **The same flag names in every headless mode** (no. 12): `--headless-upscale` took
   `--in` / `--out` only. Built on 2026-12-05: `--in` / `--input` and `--out` /
   `--output` everywhere.
+- **An attempts log** (no. 21 of the update of 2026-12-06): which seed, strength and fill
+  gave a pick, and what it was built on. Built on 2026-12-06 from what each PNG already
+  records: a `HISTORY` in the Info column and `--headless-info --chain`
+  (docs/10_pipeline/generation_data.md); the check is in `qa.md`.
 - **Lettering** (no. 15): speech bubbles, sound effects, panel borders. Done with
   Pillow for the strip, three rounds to place (a bubble cut off, a sound effect cut
   off, a bubble over an eye). Goes further than the single line of the Caption section.

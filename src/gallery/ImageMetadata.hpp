@@ -85,6 +85,7 @@ struct GenerationRecord {
         std::string fill;           // inpainting: "" = the area started from the source, "surroundings", "colour", "noise"
         int         feather  = -1;  // inpainting: the soft edge asked for, in pixels; -1 = the one of the size
         std::string fillColour;     // fill "colour": six hex digits
+        std::string mask;           // inpainting: file name of the mask, when it came from a file
     } img2img;
 
     // ControlNet: the image followed a control image.

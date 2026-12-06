@@ -1,5 +1,6 @@
 #include "../import/SafetensorsInspector.hpp"
 #include "../gallery/OutputGallery.hpp"
+#include "../gallery/RecordHistory.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
@@ -866,6 +867,9 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
         const bool installed = std::any_of(models.begin(), models.end(),
             [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
         rp.infoRows = gallery::summarize(*record, installed);
+        // Made from another image: the images it came from, back to the first.
+        const auto steps = gallery::historyRows(gallery::history(std::filesystem::path(item.path)));
+        rp.infoRows.insert(rp.infoRows.end(), steps.begin(), steps.end());
     }
     refreshDetailAvailability(view);
 }

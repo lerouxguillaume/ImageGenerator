@@ -2,6 +2,7 @@
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gallery/ImageMetadata.hpp"
+#include "../gallery/RecordHistory.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../sd/ControlImage.hpp"
@@ -133,6 +134,37 @@ int runSheet(int argc, char** argv) {
         return 1;
     }
     std::cout << "headless-sheet OK: " << out << "  (" << in.size() << " images)\n";
+    return 0;
+}
+
+// --headless-info FILE (or --in FILE) [--chain]: the generation data of an
+// image as the Info column shows it. --chain: the images it was made from, back
+// to the first, read in the image's folder (docs/10_pipeline/generation_data.md).
+int runInfo(int argc, char** argv) {
+    const char* flagValue = nullptr;
+    for (int i = 1; i + 1 < argc; ++i)
+        if (std::string_view(argv[i]) == "--headless-info" && !std::string_view(argv[i + 1]).starts_with("--"))
+            flagValue = argv[i + 1];
+    const char* in = flagValue ? flagValue : inputArg(argc, argv, "");
+    if (!*in) throw std::invalid_argument("--headless-info needs an image: --headless-info FILE, or --in FILE");
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(in, ec)) {
+        std::cerr << "headless-info: no such file: " << in << "\n";
+        return 1;
+    }
+    const auto record = gallery::readRecord(in);
+    if (!record) {
+        std::cout << "No generation data in " << in << "\n";
+    } else {
+        // The model is not looked for: nothing here says "not installed".
+        for (const auto& row : gallery::summarize(*record, true))
+            std::cout << row.label << (row.block ? "\n  " : "  ") << row.value << "\n";
+    }
+    if (hasFlag(argc, argv, "--chain")) {
+        std::cout << "HISTORY\n";
+        for (const auto& step : gallery::history(std::filesystem::path(in)))
+            std::cout << "  " << step.file << "  " << step.what << "\n";
+    }
     return 0;
 }
 
@@ -394,6 +426,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runCanny(argc, argv);
     if (hasFlag(argc, argv, "--headless-sheet"))
         return runSheet(argc, argv);
+    if (hasFlag(argc, argv, "--headless-info"))
+        return runInfo(argc, argv);
     if (hasFlag(argc, argv, "--headless-detect"))
         return runDetect(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.

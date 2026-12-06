@@ -45,8 +45,8 @@ The record (`gallery::GenerationRecord`):
 - `img2img`, only when the image was made from another: `source` (file name),
   `strength`, and `inpaint: true` when only a painted area was regenerated
   (inpainting.md; the mask is not saved), then with `fill` when the area did not start
-  from the source (`fillColour` beside it for a plain colour) and `feather` (pixels)
-  when the soft edge was set.
+  from the source (`fillColour` beside it for a plain colour), `feather` (pixels)
+  when the soft edge was set and `mask` (file name) when the mask came from a file.
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with
@@ -112,3 +112,28 @@ strings when the record has no typed prompt), the model's saved name with
 decides the parts of Reuse that depend on what is installed now: the prompt texts, the
 model to select (the record's id, else the current one), the LoRAs to tick (matched on
 the file name) and one sentence per thing that could not be restored.
+
+## The history of an image (since 2026-12-06)
+
+`gallery::history(file)` (`src/gallery/RecordHistory.{hpp,cpp}`, headless, in
+`domain_tests`) follows the sources back: the image, the image it was made from (an
+Edit, an inpainting run, an upscale, a detail), the one that one was made from, to an
+image made from the prompt alone. One step per file: its name and how it was made
+(`inpainted over noise, strength 0.75, soft edge 25 px, mask m.png, seed 42`, `upscaled
+×2`, `2 faces redrawn, strength 0.5`, `from the prompt, seed 41`).
+
+- The sources are recorded by file name only, so they are looked for in the image's own
+  folder. A source that was renamed, moved or deleted ends the history with `not in
+  this folder`; a file without data with `no generation data`.
+- An upscale and a detail copy the data of their source and add their own entry, so one
+  record can hold an Edit, an upscale and a detail. The last one done is the step: with
+  both an upscale and a detail, the one whose source already carries the other.
+- Two files that name each other, and a chain of more than 32 steps, stop.
+- The mask of an inpainting run is recorded by its file name (`img2img.mask`) when it
+  came from a file (`--mask`); a mask painted in the window has no file and no name.
+
+Where it shows: the Info column adds a `HISTORY` row and one row per step under the
+other rows, for an image that was made from another (`gallery::historyRows`, set in
+`selectGalleryImage`); nothing for an image made from the prompt. Headless:
+`--headless-info FILE` prints the rows of the Info column, and with `--chain` the
+history.

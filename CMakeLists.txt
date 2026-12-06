@@ -99,6 +99,7 @@ set(DOMAIN_SOURCES
     src/gallery/ImageMetadata.cpp
     src/gallery/ImageFile.cpp
     src/gallery/RecordSummary.cpp
+    src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp
     src/detect/DetectorCatalog.cpp
     src/detect/ImageFit.cpp

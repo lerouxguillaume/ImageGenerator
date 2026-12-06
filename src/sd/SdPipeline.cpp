@@ -371,7 +371,10 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                inpaintOn && params.maskFeather >= 0
                                    ? std::min(params.maskFeather, inpaint::kMaxFeather) : -1,
                                inpaintOn && params.maskFill == MaskFill::Colour
-                                   ? inpaint::hexOfColour(params.maskFillColour) : std::string()};
+                                   ? inpaint::hexOfColour(params.maskFillColour) : std::string(),
+                               // A mask painted in the window has no file.
+                               inpaintOn ? std::filesystem::path(params.maskPath).filename().string()
+                                         : std::string()};
     }
     if (params.control.enabled()) {
         const std::filesystem::path dir(params.control.modelDir);

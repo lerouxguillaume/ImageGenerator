@@ -169,6 +169,9 @@ there. No golden uses it.
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
 from any images (docs/10_pipeline/contact_sheet.md).
 
+`--headless-info FILE [--chain]` prints the generation data of an image, and with
+`--chain` the images it was made from (docs/10_pipeline/generation_data.md).
+
 `--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI
 does.

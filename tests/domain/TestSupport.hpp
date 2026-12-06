@@ -63,6 +63,7 @@ void testPromptChunks(const fs::path& modelsDir);
 void testInpaintMask();
 void testMaskFill();
 void testSheetLayout();
+void testRecordHistory();
 void testImageSize();
 void testLatentPreview();
 void testSamplers();

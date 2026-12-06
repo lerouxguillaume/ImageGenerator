@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
         testInpaintMask();
         testMaskFill();
         testSheetLayout();
+        testRecordHistory();
         testMaskCanvas();
         testRunStepCount();
         testImageSize();

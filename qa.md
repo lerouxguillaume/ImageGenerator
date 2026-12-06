@@ -172,6 +172,22 @@ sheet, and a batch of 3 with the switch on. docs/10_pipeline/contact_sheet.md
    note the time.
 6. Windows, an output folder with an accent in its path. Expected: the sheet is written.
 
+### The history of an image
+
+Seen on Linux: `--headless-info --chain` on an image made from the prompt and on a file
+without data; the domain tests for the chains. No chain of real images yet.
+docs/10_pipeline/generation_data.md
+
+1. Window: generate an image, Edit it and Inpaint, Upscale the result, Detail the
+   upscale. Select the last one, Info. Expected: under the rows, `HISTORY` and four
+   steps, the last image first, each with how it was made; the first image's own Info
+   has no `HISTORY`.
+2. Delete the second image of that chain, select the last one again. Expected: the
+   history stops at the deleted file with "not in this folder".
+3. Headless: an inpainting run with `--mask m.png`, then `--headless-info out.png
+   --chain`. Expected: the step says `mask m.png`.
+4. A long history (6 steps or more) in the Info column. Expected: the wheel scrolls it.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Seen on Linux in the window: the `×` on the image, the LoRA list by family, the caption

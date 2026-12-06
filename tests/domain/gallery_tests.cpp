@@ -2,6 +2,7 @@
 
 #include "gallery/ImageFile.hpp"
 #include "gallery/OutputGallery.hpp"
+#include "gallery/RecordHistory.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "prompt/PromptJson.hpp"
@@ -14,7 +15,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -246,7 +249,7 @@ void testImageMetadata(const fs::path& tmp) {
         }
         // An inpainted image says so, and the flag survives the round trip.
         gallery::GenerationRecord painted;
-        painted.img2img = {true, "img_1.png", 0.75f, true, {}, -1, {}};
+        painted.img2img = {true, "img_1.png", 0.75f, true, {}, -1, {}, {}};
         const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
         CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
         CHECK(back2 && !back2->control.enabled);
@@ -365,7 +368,7 @@ void testImageMetadata(const fs::path& tmp) {
         gallery::GenerationRecord edit;
         edit.compiledPrompt = "a cat";
         edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
         CHECK(gallery::recordToParametersText(edit)
               == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
                  "Seed: 1, Size: 512x512, Denoising strength: 0.6");
@@ -430,7 +433,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.modelId = "some-model";
         edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
         edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
         CHECK(text(gallery::summarize(edit, true)) ==
               "PROMPT*=a cat\n"
               "MODEL=some-model\n"
@@ -538,7 +541,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.compiledPrompt = "a cat, masterpiece";
         edit.compiledNegative = "blurry";
         edit.modelId = "other-model";
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}, {}};
         plan = gallery::planReuse(edit, models, 2, loraFiles);
         CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
         CHECK(plan.modelIndex == 0 && plan.loras.empty());
@@ -711,4 +714,88 @@ void testImageFile(const fs::path& tmp) {
     fs::create_directories(taken / "kept");
     CHECK(throws([&] { gallery::writeImageFile(taken, bytes(first), first.size()); }));
     CHECK(fs::is_directory(taken / "kept") && !fs::exists(gallery::temporaryImagePath(taken)));
+}
+
+// The history of an image: its sources followed back to the first
+// (docs/10_pipeline/generation_data.md).
+void testRecordHistory() {
+    using namespace gallery;
+    std::map<std::string, std::optional<GenerationRecord>> files;
+    const HistoryReader read = [&files](const std::string& name) {
+        HistoryFile f;
+        const auto it = files.find(name);
+        f.exists = it != files.end();
+        if (f.exists) f.record = it->second;
+        return f;
+    };
+    auto whats = [&](const std::string& name) {
+        std::vector<std::string> out;
+        for (const auto& s : history(name, read)) out.push_back(s.file + ": " + s.what);
+        return out;
+    };
+
+    // Made from the prompt: one step, and no rows for the Info column.
+    GenerationRecord first;
+    first.seed = 41;
+    files["a.png"] = first;
+    CHECK(whats("a.png") == std::vector<std::string>({"a.png: from the prompt, seed 41"}));
+    CHECK(historyRows(history("a.png", read)).empty());
+
+    // An inpainting run on it, then an upscale of that, then a detail of the upscale.
+    GenerationRecord inpaint;
+    inpaint.seed = 42;
+    inpaint.img2img = {true, "a.png", 0.75f, true, "noise", 25, {}, "m.png"};
+    files["b.png"] = inpaint;
+    GenerationRecord up = inpaint;       // an upscale copies its source's data
+    up.upscale.enabled = true; up.upscale.source = "b.png"; up.upscale.scale = 2;
+    files["c.png"] = up;
+    GenerationRecord det = up;           // and so does a detail
+    det.detail.enabled = true; det.detail.source = "c.png"; det.detail.faces = 2; det.detail.strength = 0.5f;
+    files["d.png"] = det;
+    CHECK(whats("d.png") == std::vector<std::string>({
+        "d.png: 2 faces redrawn, strength 0.5",
+        "c.png: upscaled \xc3\x97" "2",
+        "b.png: inpainted over noise, strength 0.75, soft edge 25 px, mask m.png, seed 42",
+        "a.png: from the prompt, seed 41"}));
+    const auto rows = historyRows(history("d.png", read));
+    CHECK(rows.size() == 5 && rows[0].label == "HISTORY" && !rows[0].block);
+    CHECK(rows[1].label == "d.png" && rows[1].block && rows[4].value == "from the prompt, seed 41");
+
+    // The other order: detailed, then upscaled.
+    GenerationRecord det2 = first;
+    det2.detail.enabled = true; det2.detail.source = "a.png"; det2.detail.faces = 1; det2.detail.strength = 0.4f;
+    files["e.png"] = det2;
+    GenerationRecord up2 = det2;
+    up2.upscale.enabled = true; up2.upscale.source = "e.png"; up2.upscale.scale = 4;
+    files["f.png"] = up2;
+    CHECK(whats("f.png") == std::vector<std::string>({
+        "f.png: upscaled \xc3\x97" "4", "e.png: 1 face redrawn, strength 0.4", "a.png: from the prompt, seed 41"}));
+
+    // A plain Edit; a source that is gone; a source without data; two files
+    // that name each other.
+    GenerationRecord edit;
+    edit.seed = 7;
+    edit.img2img = {true, "gone.png", 0.5f, false, {}, -1, {}, {}};
+    files["g.png"] = edit;
+    CHECK(whats("g.png") == std::vector<std::string>({"g.png: edited, strength 0.5, seed 7",
+                                                      "gone.png: not in this folder"}));
+    files["gone.png"] = std::nullopt;
+    CHECK(whats("g.png")[1] == "gone.png: no generation data");
+    GenerationRecord loopA = edit, loopB = edit;
+    loopA.img2img.source = "y.png"; loopB.img2img.source = "x.png";
+    files["x.png"] = loopA; files["y.png"] = loopB;
+    const auto loop = whats("x.png");
+    CHECK(loop.size() == 3 && loop[2] == "x.png: already above: the files name each other");
+    // Never longer than the limit.
+    for (int i = 0; i < 100; ++i) {
+        GenerationRecord link = edit;
+        link.img2img.source = "n" + std::to_string(i + 1) + ".png";
+        files["n" + std::to_string(i) + ".png"] = link;
+    }
+    CHECK(static_cast<int>(history("n0.png", read).size()) == kHistoryMaxSteps);
+
+    // The mask's name in the data: written when there is one.
+    const auto back = recordFromJson(recordToJson(inpaint));
+    CHECK(back && back->img2img.mask == "m.png");
+    CHECK(recordToJson(edit).find("mask") == std::string::npos);
 }
