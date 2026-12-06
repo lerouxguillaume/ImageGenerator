@@ -190,8 +190,9 @@ docs/10_pipeline/controlnet.md
 1. A square photo on the CONTROLNET card with the Wide size (768 x 512), then Portrait;
    edges, pose, depth, and "Already a control image". Generate.
    Expected: the preview shows the photo in its own shape, centred, with black bars
-   left and right (above and below in Portrait), for pose and depth too (not seen:
-   no detector was installed in the folder used). The generation follows it: the
+   left and right (above and below in Portrait), for a pose too (depth was seen on
+   Linux, SD 1.5 at 768 x 512; a pose was not: no photo of a person at hand). The
+   generation follows it: the
    subject keeps its proportions, the bars are free areas. A photo of the run's shape:
    no bar, the same image as before this change (the goldens of the harness say so).
    Headless: `--control-image` with a photo of another shape.

@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -13,6 +14,7 @@
 #include "ControlPreviewWorker.hpp"
 #include "DialogTask.hpp"
 #include "../enum/enums.hpp"
+#include "../gallery/ImageMetadata.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../llm/IPromptEnhancer.hpp"
@@ -114,6 +116,12 @@ private:
     // source of an upscale. Empty for a generation (the newest image is shown).
     std::string                      reselectOnFailure_;
     std::filesystem::file_time_type  lastRegistryMtime_ = {};
+    // When the disk was last looked at for a change (update(), once per second).
+    std::optional<std::chrono::steady_clock::time_point> lastDiskCheck_;
+    // The preset list the menu bar holds: PresetManager::revision() and the
+    // active preset when it was last given.
+    std::optional<unsigned>          menuPresetsRevision_;
+    std::string                      menuActivePreset_;
     // The ControlNet folder is watched the same way (an import adds a folder).
     std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
     bool                             controlNetsDirty_ = true;
@@ -189,6 +197,12 @@ private:
     // The file rp.resultTexture holds, and its file time when it was decoded:
     // the same file selected again is not decoded again. Not always
     // rp.displayedImagePath: while rp.resultPending it is the image before.
+    // The generation data of rp.displayedImagePath, read from the file once per
+    // selection (recordOfShown): the Info column, whether Detail is offered,
+    // Detail and Reuse all read it. Empty for an image not made in the app.
+    std::string                              shownRecordPath_;
+    std::optional<gallery::GenerationRecord> shownRecord_;
+    const std::optional<gallery::GenerationRecord>& recordOfShown(const ResultPanel& rp);
     std::string                     shownPath_;
     std::filesystem::file_time_type shownModified_{};
     // The picture of a newly selected image is decoded on this worker while the

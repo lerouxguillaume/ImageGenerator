@@ -141,8 +141,11 @@ static std::filesystem::path executableDir() {
 #endif
 }
 
-static std::filesystem::path importedRegistryPath() {
-    return executableDir() / "models" / "imported" / "registry.json";
+// Resolved once: the executable does not move while it runs, and this is asked
+// for by the watch of the model list.
+static const std::filesystem::path& importedRegistryPath() {
+    static const std::filesystem::path path = executableDir() / "models" / "imported" / "registry.json";
+    return path;
 }
 
 static ModelType modelTypeFromArch(const std::string& arch) {
@@ -706,7 +709,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     // The button is disabled in each of these cases (selectGalleryImage).
     const std::string source = rp.displayedImagePath;
     if (source.empty()) return;
-    const auto record = gallery::readRecord(std::filesystem::path(source));
+    const std::optional<gallery::GenerationRecord> record = recordOfShown(rp);
     const detect::DetectorInfo* detector = detect::select(detectors_.detectors, detect::Task::Pose, "");
     if (!record || !detector) return;
     const auto model = std::find_if(sp.models.begin(), sp.models.end(),
@@ -929,13 +932,23 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     // (not the picture), so it costs nothing next to the decode above.
     rp.infoRows.clear();
     rp.reuseNote.clear();
-    if (const auto record = gallery::readRecord(std::filesystem::path(item.path))) {
+    shownRecordPath_.clear();   // a selection reads the file again: it may have been replaced
+    if (const auto& record = recordOfShown(rp)) {
         const auto& models = view.settingsPanel.models;
         const bool installed = std::any_of(models.begin(), models.end(),
             [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
         rp.infoRows = gallery::summarize(*record, installed);
     }
     refreshDetailAvailability(view);
+}
+
+const std::optional<gallery::GenerationRecord>& ImageGeneratorController::recordOfShown(const ResultPanel& rp) {
+    if (shownRecordPath_ != rp.displayedImagePath || rp.displayedImagePath.empty()) {
+        shownRecordPath_ = rp.displayedImagePath;
+        shownRecord_     = rp.displayedImagePath.empty()
+            ? std::nullopt : gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+    }
+    return shownRecord_;
 }
 
 // Whether the shown image can be detailed, and when not, why: the faces are
@@ -946,7 +959,7 @@ void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& vie
     rp.detailAvailable = false;
     rp.detailNote.clear();
     if (rp.displayedImagePath.empty()) return;
-    const auto record = gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+    const auto& record = recordOfShown(rp);
     const auto& models = view.settingsPanel.models;
     const auto model = !record ? models.end() : std::find_if(models.begin(), models.end(),
         [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
@@ -964,11 +977,12 @@ void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& vie
 
 // "Reuse" on the shown image: its generation data goes back in the settings
 // panel, so that Generate gives that image again (the seed is locked). The
-// record is read again from the file; it is the only copy.
+// record is the one read when the image was selected (recordOfShown), copied:
+// what follows changes the selection's settings, not the record.
 void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
-    const auto record = gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+    const std::optional<gallery::GenerationRecord> record = recordOfShown(rp);
     if (!record) return;
 
     std::vector<gallery::ReuseModel> models;
@@ -1552,8 +1566,16 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         promptFormRestored_ = true;
     }
 
+    // What is read from the disk to notice a change (the model list, the
+    // ControlNet folder) is read once per second, not on every frame: from a
+    // shared folder each read is a round trip. The first frame after the menu
+    // is always due (update() is not called there).
+    const auto now = std::chrono::steady_clock::now();
+    const bool diskCheckDue = !lastDiskCheck_ || now - *lastDiskCheck_ >= std::chrono::seconds(1);
+    if (diskCheckDue) lastDiskCheck_ = now;
+
     // Auto-detect new imports by watching the registry file mtime
-    {
+    if (diskCheckDue) {
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(importedRegistryPath(), ec);
         if (!ec && mtime != lastRegistryMtime_) {
@@ -1758,7 +1780,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // The ControlNets: also when the folder itself changes, which is what an
     // import from the window does when it moves the finished ControlNet in
     // (docs/55_import/import_pipeline.md). The card keeps its ControlNet by id.
-    {
+    if (diskCheckDue) {
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(config.controlnetDir, ec);
         if (!ec && mtime != lastControlNetDirMtime_) {
@@ -1842,7 +1864,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     view.menuBar.gpuMemory = gpuMemory_.latest();
     // With no image model of ours loaded, what the card holds is the other
     // programs: kept for the "does the hires upscaler fit" question.
-    if (!generationThread_.joinable() && view.menuBar.gpuMemory.detected
+    // The reading itself changes once per second: asked at the same pace.
+    if (diskCheckDue && !generationThread_.joinable() && view.menuBar.gpuMemory.detected
         && sd::noModelLoaded())
         gpuOtherUsedMb_ = view.menuBar.gpuMemory.usedMb;
 
@@ -1892,8 +1915,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.maskSourceShown = sourceShown;
     }
 
-    // Sync preset list in menu bar (cheap — only name/id comparison needed)
-    view.menuBar.setPresets(presetManager.getAllPresets(), sp.activePresetId);
+    // The preset list of the menu bar: a copy, taken again only when the list
+    // or the active preset changed (it was copied whole, prompts included, on
+    // every frame).
+    if (!menuPresetsRevision_ || *menuPresetsRevision_ != presetManager.revision()
+        || menuActivePreset_ != sp.activePresetId) {
+        menuPresetsRevision_ = presetManager.revision();
+        menuActivePreset_    = sp.activePresetId;
+        view.menuBar.setPresets(presetManager.getAllPresets(), sp.activePresetId);
+    }
 
     // The form of the PROMPT card is kept across restarts, written when it
     // changes (the switch, a preset, Reuse).

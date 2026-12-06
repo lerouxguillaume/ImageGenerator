@@ -27,6 +27,9 @@ public:
 
     std::optional<Preset>      getPreset(const std::string& id) const;
     const std::vector<Preset>& getAllPresets() const;
+    // Changes each time the list or one of its presets changes: a caller that
+    // keeps a copy of the list takes it again only then.
+    unsigned revision() const { return revision_; }
 
 private:
     void load();
@@ -34,6 +37,7 @@ private:
 
     std::string         filePath_;
     std::vector<Preset> presets_;
+    unsigned            revision_ = 0;
 };
 
 // Replaces ALL relevant SettingsPanel fields with preset values (no merge).

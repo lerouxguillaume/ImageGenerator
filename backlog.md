@@ -194,10 +194,6 @@ were not run headless either. The two larger findings are under Medium.
 - SDXL decode: 1.0 s at 1024 × 1024 against 0.33 s at the other 1-megapixel sizes
   (832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768), on Windows, in every square run of
   the pass. Not looked at.
-- No `Detectors: ...` line in the log 10 s after the window starts (A3). It is written
-  with the `ControlNet: ...` line when the generator screen is first shown
-  (`ImageGeneratorController::update()`), and the log was copied from the menu, so this
-  is probably not a fault. To confirm in the window.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.

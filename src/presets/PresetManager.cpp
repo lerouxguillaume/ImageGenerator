@@ -152,6 +152,7 @@ Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const 
     p.control   = gen.control;
     p.createdAt = nowSeconds();
     presets_.push_back(p);
+    ++revision_;
     save();
     return p;
 }
@@ -169,6 +170,7 @@ void PresetManager::updateFromGeneration(const std::string& presetId, const Gene
             p.height  = gen.height;
             p.control = gen.control;
             // id, name, createdAt intentionally preserved
+            ++revision_;
             save();
             return;
         }
@@ -184,6 +186,7 @@ Preset PresetManager::duplicatePreset(const std::string& presetId, const std::st
             copy.name      = newName;
             copy.createdAt = nowSeconds();
             presets_.push_back(copy);
+            ++revision_;
             save();
             return copy;
         }
