@@ -226,9 +226,20 @@ check is in `qa.md`.
   image"): `--extend`, a row on the Edit card, the extension in the generation data.
   The canvas is run whole, so it stops at the family's largest size (SDXL: 1536 × 1024)
   and needs a model that takes other sizes. Seen on one SD 1.5 and one SDXL image on
-  Linux; the check is in `qa.md`. Left, if wanted: an image already at the largest size
-  (a window of the model's size run on the edge, the mechanism of "only the masked
-  area"), a drawing of the enlarged canvas in the result panel, an amount per side.
+  Linux; the check is in `qa.md`. Left, if wanted: a drawing of the enlarged canvas in
+  the result panel, an amount per side.
+- An extension run on a crop (asked 2026-12-06, nothing designed): the fix for what the
+  whole canvas cannot do. Today what is asked is cut down to the family's largest size
+  (QA pass 16, D3: 512 px asked on the right and below a 1024 × 1024 SDXL image, 192 and
+  256 given), an image already at that size cannot be extended, and the large canvas
+  is what makes the run slow on 12 GB (`backlog.md`). Instead: a window of the model's
+  size laid over the edge, part source and part new, run on its own and laid back, as
+  Fooocus, InvokeAI and the ComfyUI workflows do and as the detailer already does for a
+  face (`src/detail/`: regions, a pipeline run on an image in memory, the paste back).
+  A wide side is made of several windows, each continuing the one before. It is the
+  mechanism of "only the masked area" above: one piece of work for both. His use today
+  is one side at a time. To design: the overlap between windows, what each window is
+  told (the same prompt for all), the final size with no limit but the file's.
 - A new subject in an empty area (wishlist no. 16), tried the same day: the subject is
   drawn but cut at the edge of the area, whatever the fill. It needs "only the masked
   area" above.
@@ -537,6 +548,44 @@ weight of it. What all three need and the app does not record: which images were
 deleted. A kept image carries its generation data, a deleted one leaves nothing. A
 small history file written at each generation and each deletion would be the first
 step, and the earlier it starts the more there is to learn from.
+
+## GPU memory: sessions that give back what they took (decided 2026-12-06, nothing built)
+
+The cause behind the High item of `backlog.md` and five of its Medium ones: the CUDA
+sessions are made with ONNX Runtime's default options (`SdLoader.cpp`), so each keeps a
+pool of the card's memory that only grows. A larger size (a hires pass, a decode at
+1536 px) enlarges the pool and nothing comes back until the session is destroyed; on
+12 GB one large run leaves what follows slow until the app is closed. Decided: the app
+manages this itself, as ComfyUI, A1111 (`--medvram`) and diffusers
+(`enable_model_cpu_offload`) do, each in its way; no patch in the meantime (taking
+memory as asked for on SD 1.5 only would fix two sizes of one family and be removed
+afterwards). ONNX Runtime has no call that empties a session's pool: what exists is the
+two options tried on 2026-12-05 and not kept (`backlog.md`), a limit per session, and
+destroying the session, which the app already does for the text encoders, the ControlNet
+and before an upscale.
+
+In this order, each step measured before the next, over several sessions (one session
+proves nothing):
+
+1. A mode of the harness that makes several runs in one process. Today a headless
+   process makes one run, so the slowdown from run to run is only seen in the window.
+2. The VAE decoder and encoder built again after a run larger than the family's usual
+   size. Aimed at: the decode of every 1024 px image at 7 to 8 s after one run at
+   1536 × 1024 (QA pass 16), probably the SDXL extension at 10 s per step. The time to
+   build them again is to measure.
+3. A decode in tiles above a size (section "SDXL hires without the 12 GB ceiling"
+   below; the upscaler already has tiling rules). It changes pixels near the joins, so
+   only for the sizes that are slow today.
+4. The UNet between the two passes of hires, last and the least sure. Loading a model
+   takes 10 to 15 s (docs/20_models/model_cache.md), so building it again only pays when
+   the pass would spill; first the give-back option on the UNet alone, which was not
+   tried.
+
+Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
+12 GB (section below, point 3) is not built before these steps; to see again after
+them. Not waiting: the line under the hires slider that gives the size of the second
+pass and warns when it is heavy for the card (`backlog.md`, Medium), to loosen or
+remove after these steps.
 
 ## GPU memory: deciding on what is detected
 

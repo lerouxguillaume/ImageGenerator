@@ -82,6 +82,8 @@ built but not checked yet are in `qa.md`.
     pass 0.59 s per step, hires pass 4.4 s, 95 s in all, no error;
   - the full-size pose ControlNet, four runs in a row in a fresh app: 0.59 s per step
     each, no slowdown (Linux gave 1.8 then 7.9).
+  Decided 2026-12-06: sessions that give back what they took, planned in `roadmap.md`
+  ("GPU memory: sessions that give back what they took"); no patch in the meantime.
 
 ## Medium Priority
 
@@ -111,7 +113,10 @@ built but not checked yet are in `qa.md`.
   flattens. Not checked: what a reference implementation gives at strength 1.0 with
   this LoRA, the pose and depth ControlNets, the Lightning model without the LoRA, the
   LCM LoRA on SD 1.5 (QA's canny run there gave a house "like flat paper"). To decide
-  after seeing it in the window: a note on the CONTROLNET card when the run is few-step.
+  Decided 2026-12-06, not run: first the same case in diffusers at strength 1.0 and 0.5
+  (the reference). Flat there too: a note on the CONTROLNET card when a ControlNet is
+  on with few steps and a high strength ("try a strength near 0.5"). A proper house
+  there: a fault in the app's run, to look for.
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
@@ -126,6 +131,10 @@ built but not checked yet are in `qa.md`.
   docs/10_pipeline/image_size.md, "Open".
   Windows too, with a ControlNet (QA pass 16, B13): 768 × 512 with canny and hires 1.5
   (1152 × 768) stops with "Out of GPU memory" on an allocation of 3 GB.
+  Decided 2026-12-06, not built: no ceiling; a line under the hires slider gives the
+  size of the second pass and becomes a warning ("slow, may run out of memory") above
+  what was measured slow (about 640 × 960 on SD 1.5) when the card has 12 GB or less.
+  To loosen or remove once the sessions give memory back (`roadmap.md`).
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -136,9 +145,10 @@ built but not checked yet are in `qa.md`.
   of an Edit, not outpainting), and the VAE encoder released before the steps.
 - Large sizes are slow on 12 GB (2026-12-05, same runs): SD 1.5 at 1024 × 1024 is at
   1.6 s per step with a 16 s decode, 1024 × 576 has a 9 s decode, SDXL at 1536 × 1024 a
-  10 s decode. They are allowed (the limits are the family's, not the card's). To
-  decide: a warning on the SIZE card from the memory detected, as planned for the SDXL
-  hires scale (`roadmap.md`, "GPU memory").
+  10 s decode. They are allowed (the limits are the family's, not the card's).
+  Decided 2026-12-06: no warning on the SIZE card for now; it waits for the sessions
+  that give memory back and the decode in tiles (`roadmap.md`, "GPU memory: sessions
+  that give back what they took"), which should make most of these sizes fast.
 - The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
   Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
   the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it
@@ -158,6 +168,10 @@ built but not checked yet are in `qa.md`.
   what is not known is whether the reference gives the same (no PyTorch or A1111
   image was made). The check itself was a poor one: a prompt whose two subjects both
   show without `BREAK`, in either order, would say more.
+  Decided 2026-12-06, not run: one comparison with the reference on SD 1.5, a prompt in
+  two chunks run in diffusers with the chunks encoded apart and put end to end (as
+  A1111 does); the app's image has to match it as a one-chunk prompt does (0.6 on 255).
+  It checks the joining of the chunks for every long prompt, not only this one.
 - An import fails behind an antivirus that scans HTTPS (QA pass 14, C2, Avast): the
   first import of an architecture fetches a small config from huggingface.co
   (`scripts/export_env.py`, `load_single_file_pipeline`; later imports use the local
@@ -180,6 +194,11 @@ built but not checked yet are in `qa.md`.
   them (the fp16 VAE decode) or at fp16 drift in the UNet; neither was looked at. The
   reference is `scripts/golden/pytorch_reference_sdxl.py`, itself new and checked
   against nothing else. docs/10_pipeline/controlnet.md, "SDXL".
+  Decided 2026-12-06, not started: locate the gap, after the reference run of the
+  few-step ControlNet item (it uses the same script). The final latent of the app
+  decoded by the reference, and the reverse: the pair that matches names the half at
+  fault. First, read-only: which VAE decoder an import ends up with, and whether the
+  harness can save and load that latent.
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
   (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,
@@ -261,6 +280,9 @@ is said here once.
   drawn over the image). The `x` seen at the left of the column is the image's own
   (unselect), moved there; Info is closed with the Info button. Read as "the x of the
   column" by the pass (N2): its place is misleading.
+  Decided 2026-12-06, not built: the Info column gets an `x` of its own in its header,
+  at every width (it closes the column, as the Info button does); where the column
+  covers the image, the image's `x` is not drawn, so the two are never side by side.
 - A long label of a contact sheet is cut at its start, to keep the end of the file name
   and the seed (H2): as meant.
 - The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
@@ -270,7 +292,8 @@ is said here once.
 - Extending on two sides that are not opposite (D3, SDXL 1024 × 1024, right and bottom
   at 512): the line reads "1216 × 1280 (the most this model takes)", so 192 px on the
   right and 256 below. That is the rule (a step off the side that adds the most until
-  the pixels fit); to decide whether uneven sides are what is wanted.
+  the pixels fit) and it stays (decided 2026-12-06). Getting what was asked is the
+  extension run on a crop, in `roadmap.md` ("Inpainting, then outpainting").
 - Recolour: a dark colour reads lighter than typed (`#1a2f6b` gives a periwinkle),
   because the lightness of the area is kept (F1). Detail right after a x4 upscale says
   "large enough already" (G1): expected, noted.
