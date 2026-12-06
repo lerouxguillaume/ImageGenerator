@@ -336,4 +336,29 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     endif()
     add_test(NAME domain_tests
              COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models")
+
+    # The import scripts' own tests (tests/scripts, Python unittest). They need
+    # a Python with onnx, numpy and onnxconverter-common (not torch): the one
+    # given with -DIMPORT_TEST_PYTHON=, else the import environment the app
+    # made next to this build, else python3. Without one that has onnx the
+    # test is not registered, and the configure says so.
+    set(IMPORT_TEST_PYTHON "" CACHE FILEPATH "Python with onnx, for the tests of tests/scripts")
+    set(_import_test_python "")
+    foreach(_candidate "${IMPORT_TEST_PYTHON}" "${CMAKE_BINARY_DIR}/python_env/bin/python" "python3")
+        if(_candidate AND NOT _import_test_python)
+            execute_process(COMMAND "${_candidate}" -c "import onnx, numpy, onnxconverter_common"
+                            RESULT_VARIABLE _has_onnx OUTPUT_QUIET ERROR_QUIET)
+            if(_has_onnx EQUAL 0)
+                set(_import_test_python "${_candidate}")
+            endif()
+        endif()
+    endforeach()
+    if(_import_test_python)
+        add_test(NAME import_script_tests
+                 COMMAND "${_import_test_python}" -m unittest discover -b
+                 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tests/scripts")
+        message(STATUS "import_script_tests: run with ${_import_test_python}")
+    else()
+        message(STATUS "import_script_tests: not registered (no Python with onnx; give -DIMPORT_TEST_PYTHON=)")
+    endif()
 endif()

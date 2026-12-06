@@ -121,8 +121,9 @@ they come with the sanitizer flags on GCC 13 and say nothing about the project's
 Pipeline output itself is covered by the golden harness (`docs/90_debug/golden_harness.md`),
 which needs a real model.
 
-The import scripts have their own tests in `tests/scripts/` (Python `unittest`, not run
-by `ctest`): the files of an exported component (`export_files.py`: stale files, the
+The import scripts have their own tests in `tests/scripts/` (Python `unittest`; `ctest`
+runs them as `import_script_tests` when the configure finds a Python that has their
+modules, see below): the files of an exported component (`export_files.py`: stale files, the
 single weight file, the damaged-weight-file check, `verify_export`), the graph changes
 (`export_graph_fixes.py`: fp16 conversion, the Resize / Sqrt-cast / constant fixes) and
 the parts of `import_model.py` that need no export (architecture detection, the hires
@@ -132,6 +133,15 @@ the import environment's Python:
 
 ```bash
 cd tests/scripts && ~/sd_models/.import_venv/bin/python -m unittest discover -b
+```
+
+For `ctest` to run them, the configure looks for such a Python: the one given with
+`-DIMPORT_TEST_PYTHON=<python>` (kept in the cache), else `python_env/bin/python` next
+to the build (the environment the app makes for imports), else `python3`. It prints
+which one it took, or that the test is not registered. On the Linux dev box:
+
+```bash
+cmake -B build -DIMPORT_TEST_PYTHON=$HOME/sd_models/.import_venv/bin/python
 ```
 
 An export itself (the trace of a real checkpoint) is not covered by them: that is checked
