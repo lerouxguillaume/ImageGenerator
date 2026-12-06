@@ -9,7 +9,8 @@ to measure, not a measured gain.
 Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R5, R8, R10, S2, S3, I2, I3, I4, I5,
 I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
 and halves of F1 and I7; P1, P3 and the preset copy of P2; then, the same day without a
-GPU: R4, R6, R7, I1, F4 and two smaller points of the import. The import and
+GPU: R4, R6, R7, I1, F4 and two smaller points of the import; B3, half of S6, four of the
+"free things", and step 3 of S1 (the job builder). The import and
 parser items were checked by `domain_tests` only; R2, R3, P1, P2 and P3 were also seen
 in the window on Linux. The checks still owed are in `qa.md` ("Import: what is left on
 disk is put right", "The window no longer waits"). Everything else is as the audit
@@ -158,7 +159,8 @@ key makes the order stable.
 
 ## 2. Single responsibility
 
-### S1 — `ImageGeneratorController` does eight jobs (high value, medium effort)
+### S1 — `ImageGeneratorController` does eight jobs (high value, medium effort) — step 3 done
+**2026-12-06, `8d2dd55`: step 3 (`GenerationJobBuilder`) is done**, before steps 1 and 2: `jobbuilder::build()`, headless, in `domain_tests` (seed, size, mask, LoRAs, hires mode). The compiled prompts, the output folder check and the upscaler question stay in the controller. Built without a GPU: no generation was run through it (`qa.md`). Steps 1, 2 and 4 are as the audit found them.
 In one class, 1845 lines and about 45 member variables:
 
 | Responsibility | Where | Natural owner |
@@ -225,7 +227,8 @@ reaches deep into both (`view.settingsPanel.generationParams.initImagePath`). A 
 the three roles. Also: `ResultPanel` holds the atomics of the running job; they belong
 to the `JobRunner` of S1, the panel only needs a read-only view.
 
-### S6 — Layering slips (small)
+### S6 — Layering slips (small) — two of four fixed
+**2026-12-06, `d461712`:** `applyRecord()` is `sd::applyRecord` in `sd/RecordParams.hpp`; `LoraEntry` is in `sd/LoraEntry.hpp` and the pipeline headers no longer include `AppConfig.hpp`. Left: `PresetApply.cpp` and the widget (goes with S5), and the rest of `SdUtils.hpp` (the timing part is out, B3).
 - The controller includes `headless/HeadlessArgs.hpp` for `applyRecord()`
   (`ImageGeneratorController.cpp:6`, used at `:728`). A function shared by the window
   and the headless runs belongs in `gallery/` or `sd/`, not under `headless/`.
@@ -362,13 +365,13 @@ and the tests, so the list exists once; and the test file split per area
 (`tests/prompt_tests.cpp`, `tests/gallery_tests.cpp`, ...), so a change recompiles one
 of them.
 
-### B3 — Compile time
+### ~~B3 — Compile time~~
+**Fixed 2026-12-06: `d461712`** (`sd/SdTiming.hpp`; OpenCV by module everywhere; `SdLoader.cpp` compiles in 5.3 s instead of 7.5 s).
 `sd/SdUtils.hpp` includes `<opencv2/opencv.hpp>` (the umbrella header) and
 `onnxruntime_cxx_api.h`, and is included across `src/sd/`. Narrow includes
 (`opencv2/core.hpp`, `imgproc.hpp`, `imgcodecs.hpp`) and moving `fmtMs` / `Clock` to
 their own header cut a rebuild noticeably. The `domain` library of B2 helps the same
 way: the test target stops recompiling 50 files the app already compiled.
-**2026-12-06: the `domain` library is done (B2); the narrower includes are not.**
 
 ### ~~B4 — `.clang-tidy` cannot be used as written~~
 **Fixed 2026-12-06: `9f9169e` (a profile the code passes, `scripts/lint.sh`, the findings fixed). Not run in a CI: by hand.**
@@ -408,13 +411,13 @@ Each of these is small, local and changes no behaviour (except where noted).
 - ~~**No warning level.**~~ (`Logger::warn` added 2026-12-06, the call sites moved to it) `Logger` has `info` and `error`; about a dozen call sites
   write `Logger::info("[WARN] ...")`. A `Logger::warn` makes the log searchable by
   level and costs ten lines.
-- **Magic indices.** The answer of the choice dialog is handled as `chosen == 0`,
+- ~~**Magic indices.**~~ (2026-12-06, `d461712`: each button carries the asker's answer value) The answer of the choice dialog is handled as `chosen == 0`,
   `== 1` with a comment (`ImageGeneratorController.cpp:1209-1216`). A callback or an
   enum per button removes the coupling to the button order at `:455`.
 - **`runPipeline()` takes ten positional arguments**, four of them raw pointers
   (`SdPipeline.cpp:849-858`). `RunHooks` already exists and `runPipelineOnImage()`
   takes it; the public function could take it too.
-- **`getSelectedModelDir()` + `currentModel()`.** `launchGeneration()` gets the folder
+- ~~**`getSelectedModelDir()` + `currentModel()`.**~~ (2026-12-06, `d461712`) `launchGeneration()` gets the folder
   from one and the entry from the other, with a comment explaining why the pointer is
   not null (`:415`, `:504-505`). Take the entry once.
 - **`using namespace Helpers;`** at file scope in eight UI files. Harmless in a `.cpp`,
@@ -423,10 +426,10 @@ Each of these is small, local and changes no behaviour (except where noted).
   (`static_cast<uint8_t>(val)`) where rounding is the usual rule; the image is darker
   by half a level on average. Not free: every golden changes. Noted so that it is a
   decision and not an accident.
-- **No version field in `config.json` / `presets.json`.** The lenient readers make a
+- **No version field in `config.json` / `presets.json`.** (2026-12-06, `d461712`: `config.json` has `"version": 1`. `presets.json` does not: the file is an array, a version means making it an object, and an older build, such as the rollback archive, would then read no preset. To decide.) The lenient readers make a
   version unnecessary today. The day a field changes meaning, a `"version": 1` already
   present in old files is what makes a migration possible.
-- **`scripts/AUDIT.md`** is dated 2026-07-07 and describes the scripts before the
+- ~~**`scripts/AUDIT.md`**~~ (2026-12-06, `d461712`: a note at its top says it is not current; neither refreshed nor deleted) is dated 2026-07-07 and describes the scripts before the
   ControlNet and detector work; either refresh it or delete it, so that it does not
   read as current.
 

@@ -321,6 +321,34 @@ audit.md, R4, R6, R7, I1, F4
    Expected: the progress lines come one by one as before. (The output of the Python
    process is read in blocks of 4 KB.)
 
+## The job of a generation is built by a headless function (2026-12-06)
+
+Built without a GPU: `launchGeneration` now hands the panels' settings to
+`jobbuilder::build()`, whose rules are in `domain_tests`. The wiring in the window was
+not run. Nothing is meant to change. Linux with the GPU, then Windows.
+docs/70_ui/ui_architecture.md, "The job is built by a headless function"
+
+1. Generate twice with the seed unlocked, then lock the seed and generate twice.
+   Expected: unlocked, the field shows a new seed after each run; locked, the same
+   seed and the same image. Type `-5` in the field (it locks), Generate: a new seed is
+   drawn, shown, and the lock is off.
+2. Choose a named size other than the model's own (Portrait), Generate; then Edit that
+   image and run the Edit.
+   Expected: the first image has the size chosen; the Edit has the size of its source.
+3. Tick a LoRA with a strength other than 1, Generate.
+   Expected: Info shows the LoRA with that strength, and the image shows its effect.
+4. Edit an image, paint a mask, run; then clear the Edit source and Generate.
+   Expected: the first run redraws the painted area only; the second is a plain
+   generation (no mask is used).
+5. Hires on, each mode the model offers (Latent, Pixel, Upscaler), one run each; with
+   Upscaler, also the answers "Upscaler on the processor" and "Use Pixel this time" if
+   the question shows.
+   Expected: Info shows the mode that ran; "Use Pixel this time" gives `pixel`.
+6. A ControlNet on the card with an image, Generate; then a pose detector as the method.
+   Expected: as before (the detector folder reaches the run).
+7. Settings, Save, then read `config.json`.
+   Expected: `"version": 1` is in it and every setting is kept.
+
 ## Left from QA pass 14
 
 1. Paint a mask by hand on a 1024 px image (SDXL).
