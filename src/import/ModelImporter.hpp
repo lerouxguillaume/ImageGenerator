@@ -125,7 +125,7 @@ private:
     std::filesystem::path venvBaseDir_;
     std::filesystem::path controlnetDir_;
 
-    std::thread            thread_;
+    std::jthread           thread_;   // start() over a thread that ended joins it
     std::atomic<bool>      cancelRequested_{false};
     std::atomic<State>     state_{State::Idle};
     std::atomic<State>     stoppedPhase_{State::Idle};

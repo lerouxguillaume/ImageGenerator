@@ -39,6 +39,49 @@ void testSafetensors(const fs::path& tmp) {
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[4,4],"data_offsets":[0,16]}})", four));    // shape != data
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[-1,4],"data_offsets":[0,16]}})", four));   // negative dim
     CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
+
+    // A value of the wrong JSON type is the same malformed entry, and every
+    // error names the file.
+    const auto message = [&](const std::string& header, const std::string& data) {
+        writeSafetensors(f, header, data);
+        try { sd::loadSafetensors(f.string()); } catch (const std::exception& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    for (const char* header : {
+             R"({"w":{"dtype":7,"shape":[2,2],"data_offsets":[0,16]}})",
+             R"({"w":{"dtype":"F32","shape":"2x2","data_offsets":[0,16]}})",
+             R"({"w":{"dtype":"F32","shape":[2,"2"],"data_offsets":[0,16]}})",
+             R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,-16]}})",
+             R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":{"a":0}}})",
+             "not json at all"}) {
+        const std::string what = message(header, four);
+        CHECK(what.find("t.safetensors") != std::string::npos);
+    }
+
+    // The values: float32 as stored, float16 and bfloat16 widened; an integer
+    // tensor is passed over.
+    {
+        const float    floats[2] = {1.5f, -0.25f};
+        const uint16_t halves[2] = {0x3C00, 0xC000};   // 1, -2
+        const uint16_t brains[2] = {0x3FC0, 0xBE80};   // 1.5, -0.25
+        std::string data(reinterpret_cast<const char*>(floats), sizeof floats);
+        data.append(reinterpret_cast<const char*>(halves), sizeof halves);
+        data.append(reinterpret_cast<const char*>(brains), sizeof brains);
+        data.append(8, '\0');
+        writeSafetensors(f, R"({"__metadata__":{"dtype":"x"},)"
+                            R"("a":{"dtype":"F32","shape":[2],"data_offsets":[0,8]},)"
+                            R"("b":{"dtype":"F16","shape":[2],"data_offsets":[8,12]},)"
+                            R"("c":{"dtype":"BF16","shape":[1,2],"data_offsets":[12,16]},)"
+                            R"("d":{"dtype":"I64","shape":[1],"data_offsets":[16,24]}})", data);
+        const auto loaded = sd::loadSafetensors(f.string());
+        CHECK(loaded.size() == 3);
+        if (loaded.size() == 3) {
+            CHECK(loaded.at("a").data == (std::vector<float>{1.5f, -0.25f}));
+            CHECK(loaded.at("b").data == (std::vector<float>{1.0f, -2.0f}));
+            CHECK(loaded.at("c").data == (std::vector<float>{1.5f, -0.25f}));
+            CHECK(loaded.at("c").shape == (std::vector<int64_t>{1, 2}));
+        }
+    }
 }
 
 // ── LoRA folder: which files the list offers ──────────────────────────────────

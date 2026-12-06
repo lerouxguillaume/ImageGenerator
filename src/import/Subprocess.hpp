@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -65,9 +66,14 @@ private:
     std::atomic<int> pid_{-1};            // also the process-group id
     int stdoutFd_ = -1;
 #endif
+    // Up to `size` bytes of the output, as soon as some are there. 0 or less:
+    // the end of the output, or a read error.
+    long readSome(char* buffer, std::size_t size);
+
     bool started_   = false;
     int  lastError_ = 0;
-    std::string lineBuf_;
+    std::string lineBuf_;        // read, not yet given as a line
+    std::size_t scanned_ = 0;    // the part of lineBuf_ known to hold no newline
 };
 
 // ── Windows command line ──────────────────────────────────────────────────────

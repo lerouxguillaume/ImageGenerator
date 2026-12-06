@@ -1,5 +1,9 @@
 #include "Subprocess.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <string>
+
 // ── Windows command line (platform-neutral, see the header) ──────────────────
 
 std::string windowsQuoteArg(const std::string& arg) {
@@ -135,28 +139,11 @@ bool Subprocess::start(const std::vector<std::string>& args,
     return true;
 }
 
-bool Subprocess::readLine(std::string& line) {
-    if (hStdoutRead_ == INVALID_HANDLE_VALUE) return false;
-
-    char c;
-    DWORD bytesRead;
-    while (true) {
-        if (!ReadFile(hStdoutRead_, &c, 1, &bytesRead, nullptr) || bytesRead == 0) {
-            if (!lineBuf_.empty()) {
-                line = std::move(lineBuf_);
-                lineBuf_.clear();
-                return true;
-            }
-            return false;
-        }
-        if (c == '\r') continue;
-        if (c == '\n') {
-            line = std::move(lineBuf_);
-            lineBuf_.clear();
-            return true;
-        }
-        lineBuf_ += c;
-    }
+long Subprocess::readSome(char* buffer, std::size_t size) {
+    if (hStdoutRead_ == INVALID_HANDLE_VALUE) return 0;
+    DWORD bytesRead = 0;
+    if (!ReadFile(hStdoutRead_, buffer, static_cast<DWORD>(size), &bytesRead, nullptr)) return 0;
+    return static_cast<long>(bytesRead);
 }
 
 void Subprocess::kill() {
@@ -275,26 +262,12 @@ bool Subprocess::start(const std::vector<std::string>& args,
     return true;
 }
 
-bool Subprocess::readLine(std::string& line) {
-    if (stdoutFd_ < 0) return false;
-
-    char c;
+long Subprocess::readSome(char* buffer, std::size_t size) {
+    if (stdoutFd_ < 0) return 0;
     while (true) {
-        ssize_t n = ::read(stdoutFd_, &c, 1);
-        if (n <= 0) {
-            if (!lineBuf_.empty()) {
-                line = std::move(lineBuf_);
-                lineBuf_.clear();
-                return true;
-            }
-            return false;
-        }
-        if (c == '\n') {
-            line = std::move(lineBuf_);
-            lineBuf_.clear();
-            return true;
-        }
-        if (c != '\r') lineBuf_ += c;
+        const ssize_t n = ::read(stdoutFd_, buffer, size);
+        if (n < 0 && errno == EINTR) continue;   // a signal is not the end of the output
+        return static_cast<long>(n);
     }
 }
 
@@ -317,6 +290,38 @@ int Subprocess::wait() {
 }
 
 #endif
+
+// ── Lines (both platforms) ───────────────────────────────────────────────────
+// The output is read in blocks, not one byte per system call. A read returns
+// what the pipe holds, without waiting for a full block, so a line is still
+// given as soon as the process has written it.
+
+bool Subprocess::readLine(std::string& line) {
+    const auto take = [&](std::size_t length, std::size_t consumed) {
+        line.assign(lineBuf_, 0, length);
+        line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
+        lineBuf_.erase(0, consumed);
+        scanned_ = 0;
+    };
+    while (true) {
+        const std::size_t newline = lineBuf_.find('\n', scanned_);
+        if (newline != std::string::npos) {
+            take(newline, newline + 1);
+            return true;
+        }
+        scanned_ = lineBuf_.size();
+
+        char block[4096];
+        const long n = readSome(block, sizeof(block));
+        if (n <= 0) {
+            // End of the output: what is left without a newline is the last line.
+            if (lineBuf_.empty()) return false;
+            take(lineBuf_.size(), lineBuf_.size());
+            return true;
+        }
+        lineBuf_.append(block, static_cast<std::size_t>(n));
+    }
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Shared

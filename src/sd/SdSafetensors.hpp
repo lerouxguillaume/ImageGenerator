@@ -75,6 +75,18 @@ static inline float bf16ToFloat(uint16_t b) {
     return result;
 }
 
+// The JSON types the loader reads from a tensor entry.
+static inline bool isUnsignedArray(const nlohmann::json& v) {
+    if (!v.is_array()) return false;
+    for (const auto& e : v) if (!e.is_number_unsigned()) return false;
+    return true;
+}
+static inline bool isIntegerArray(const nlohmann::json& v) {
+    if (!v.is_array()) return false;
+    for (const auto& e : v) if (!e.is_number_integer()) return false;
+    return true;
+}
+
 // ── Safetensors loader ────────────────────────────────────────────────────────
 // Loads a .safetensors file and returns all F32/F16/BF16 tensors as float32.
 // Integer tensors are silently skipped (not used in LoRA files).
@@ -103,7 +115,11 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
     const size_t dataOffset = 8u + static_cast<size_t>(headerLen);
     const uint64_t dataSize = fileSize - dataOffset;
 
-    const auto meta = nlohmann::json::parse(headerJson);
+    // allow_exceptions = false: a header that is not JSON is named with its
+    // file below, not left to the parser's own exception.
+    const auto meta = nlohmann::json::parse(headerJson, nullptr, /*allow_exceptions=*/false);
+    if (meta.is_discarded())
+        throw std::runtime_error("Invalid safetensors header (not JSON) in: " + path);
     if (!meta.is_object())
         throw std::runtime_error("Invalid safetensors header (not an object) in: " + path);
     SafetensorsMap result;
@@ -113,6 +129,11 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
 
         if (!info.is_object() || !info.contains("dtype") || !info.contains("data_offsets")
             || !info.contains("shape"))
+            throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
+        // A value of the wrong JSON type (a dtype that is not a string, an
+        // offset that is not a number) is the same malformed entry.
+        if (!info["dtype"].is_string() || !isUnsignedArray(info["data_offsets"])
+            || !isIntegerArray(info["shape"]))
             throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
         const std::string dtypeStr = info["dtype"].get<std::string>();
         const bool isF32  = (dtypeStr == "F32");
@@ -141,23 +162,21 @@ inline SafetensorsMap loadSafetensors(const std::string& path) {
         if (byteLen % elemSz != 0 || shapeElems != numElems)
             throw std::runtime_error("Tensor '" + name + "' shape does not match its data size in: " + path);
 
-        std::vector<uint8_t> raw(byteLen);
-        f.seekg(static_cast<std::streamoff>(begin));
-        f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(byteLen));
-        if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
-
         t.data.resize(numElems);
-
+        f.seekg(static_cast<std::streamoff>(begin));
         if (isF32) {
-            std::memcpy(t.data.data(), raw.data(), byteLen);
-        } else if (isF16) {
-            const auto* src = reinterpret_cast<const uint16_t*>(raw.data());
-            for (size_t i = 0; i < numElems; ++i)
-                t.data[i] = fp16ToFloat(src[i]);
-        } else {  // BF16
-            const auto* src = reinterpret_cast<const uint16_t*>(raw.data());
-            for (size_t i = 0; i < numElems; ++i)
-                t.data[i] = bf16ToFloat(src[i]);
+            // Already the stored form: read where it stays.
+            f.read(reinterpret_cast<char*>(t.data.data()), static_cast<std::streamsize>(byteLen));
+            if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
+        } else {
+            std::vector<uint16_t> raw(numElems);
+            f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(byteLen));
+            if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
+            if (isF16) {
+                for (size_t i = 0; i < numElems; ++i) t.data[i] = fp16ToFloat(raw[i]);
+            } else {  // BF16
+                for (size_t i = 0; i < numElems; ++i) t.data[i] = bf16ToFloat(raw[i]);
+            }
         }
         result[name] = std::move(t);
     }

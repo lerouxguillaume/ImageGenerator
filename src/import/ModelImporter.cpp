@@ -69,10 +69,10 @@ void ModelImporter::start(const std::filesystem::path& path,
         verifyChecks_.clear();
     }
 
-    // An exception escaping a std::thread calls std::terminate. Filesystem calls
+    // An exception escaping a thread calls std::terminate. Filesystem calls
     // in the import (create_directories on a read-only / full / flaky share, ...)
     // can throw, so contain everything here and report it as a failed import.
-    thread_ = std::thread([this, path, archOverride, ids = std::move(registeredIds)] {
+    thread_ = std::jthread([this, path, archOverride, ids = std::move(registeredIds)] {
         try {
             runThread(path, archOverride, ids);
         } catch (const std::exception& e) {

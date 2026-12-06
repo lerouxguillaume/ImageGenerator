@@ -442,6 +442,34 @@ void testSubprocessCancel() {
         CHECK(secondsSince(t0) < 5.0);
         CHECK(sub.wait() != 0);
     }
+    // Lines out of a block read: several in one block, "\r\n", an empty line,
+    // one longer than a block, and a last one with no newline at its end.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c",
+                         "printf 'one\\ntwo\\r\\n\\n'; head -c 10000 /dev/zero | tr '\\0' 'x'; "
+                         "printf '\\nlast'"}));
+        std::vector<std::string> lines;
+        for (std::string line; sub.readLine(line);) lines.push_back(line);
+        CHECK(lines.size() == 5);
+        if (lines.size() == 5) {
+            CHECK(lines[0] == "one" && lines[1] == "two" && lines[2].empty());
+            CHECK(lines[3] == std::string(10000, 'x') && lines[4] == "last");
+        }
+        std::string line;
+        CHECK(!sub.readLine(line));
+        CHECK(sub.wait() == 0);
+    }
+    // A line is given when it is written, not when a block is full.
+    {
+        Subprocess sub;
+        CHECK(sub.start({"sh", "-c", "echo first; sleep 30"}));
+        const auto t0 = Clock::now();
+        std::string line;
+        CHECK(sub.readLine(line) && line == "first");
+        CHECK(secondsSince(t0) < 5.0);
+        sub.terminateAndReap();
+    }
     // kill() from another thread unblocks a readLine() in progress.
     {
         Subprocess sub;

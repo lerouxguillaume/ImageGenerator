@@ -8,6 +8,7 @@
 // project: the ORT pre-built package does not ship it.  The binary parsing
 // below is the sole implementation path; wire-format details do not leak to callers.
 #include "ParallelFor.hpp"
+#include "ProtoWire.hpp"
 #include "SdOnnxPatcher.hpp"
 #include "../managers/Logger.hpp"
 #include <filesystem>
@@ -50,36 +51,83 @@ OnnxModelBundle resolveBundle(const std::filesystem::path& onnxPath) {
 //               field 13 → external_data (repeated StringStringEntryProto: location/offset/length)
 //               field 14 → data_location (varint: DEFAULT=0, EXTERNAL=1)
 
-static uint64_t readVarint(const uint8_t* data, size_t& pos, size_t end) {
-    uint64_t result = 0;
-    int      shift  = 0;
-    while (pos < end) {
-        const uint8_t b = data[pos++];
-        result |= static_cast<uint64_t>(b & 0x7Fu) << shift;
-        if (!(b & 0x80u)) return result;
-        shift += 7;
-        if (shift >= 64) throw std::runtime_error("ONNX parse: varint overflow");
-    }
-    throw std::runtime_error("ONNX parse: truncated varint");
+// The wire format itself is read by ProtoWire.hpp, as for the graph edits.
+
+namespace {
+
+// The value of a varint field.
+uint64_t varintOf(const char* data, const protowire::Field& f) {
+    size_t pos = f.body;
+    return protowire::readVarint(data, pos, f.end);
 }
 
-// Bounds-checked end offset of a length-delimited field: a truncated / corrupt
-// .onnx must fail with a clear error, not read past the buffer.
-static size_t checkedEnd(size_t pos, uint64_t len, size_t limit) {
-    if (pos > limit || len > static_cast<uint64_t>(limit - pos))
-        throw std::runtime_error("ONNX parse: length-delimited field exceeds its container");
-    return pos + static_cast<size_t>(len);
+std::string textOf(const char* data, const protowire::Field& f) {
+    return {data + f.body, f.end - f.body};
 }
 
-static void skipField(const uint8_t* data, size_t& pos, size_t end, int wireType) {
-    switch (wireType) {
-        case 0: readVarint(data, pos, end); break;
-        case 1: pos = checkedEnd(pos, 8, end); break;
-        case 2: { const uint64_t len = readVarint(data, pos, end); pos = checkedEnd(pos, len, end); break; }
-        case 5: pos = checkedEnd(pos, 4, end); break;
-        default: throw std::runtime_error("ONNX parse: unknown wire type " + std::to_string(wireType));
+// One initializer (a TensorProto in [begin, end)), added to `index` when its
+// data is in an external file.
+void readInitializer(const char* data, size_t begin, size_t end, const std::string& file,
+                     OnnxExternalIndex& index) {
+    std::string          name;
+    std::vector<int64_t> shape;
+    int32_t              dtype    = 0;
+    int64_t              length   = -1;
+    int64_t              offset   = 0;
+    std::string          location;
+    bool                 isExt    = false;
+
+    for (size_t p = begin; p < end;) {
+        const protowire::Field t = protowire::readField(data, p, end);
+        p = t.end;
+        if (t.number == 1 && t.wire == 0) {
+            shape.push_back(static_cast<int64_t>(varintOf(data, t)));
+        } else if (t.number == 1 && t.wire == 2) {
+            // packed dims
+            for (size_t q = t.body; q < t.end;)
+                shape.push_back(static_cast<int64_t>(protowire::readVarint(data, q, t.end)));
+        } else if (t.number == 2 && t.wire == 0) {
+            dtype = static_cast<int32_t>(varintOf(data, t));
+        } else if (t.number == 8 && t.wire == 2) {
+            name = textOf(data, t);
+        } else if (t.number == 13 && t.wire == 2) {
+            // external_data: StringStringEntryProto {key, value}
+            std::string key, val;
+            for (size_t q = t.body; q < t.end;) {
+                const protowire::Field e = protowire::readField(data, q, t.end);
+                q = e.end;
+                if (e.wire != 2) continue;
+                if (e.number == 1)      key = textOf(data, e);
+                else if (e.number == 2) val = textOf(data, e);
+            }
+            if (key == "location") {
+                location = std::move(val);
+            } else if (key == "length") {
+                try { length = std::stoll(val); }
+                catch (...) {}   // NOLINT(bugprone-empty-catch): not a number, the length stays unknown
+            } else if (key == "offset") {
+                try { offset = std::stoll(val); } catch (...) { offset = -1; }
+            }
+        } else if (t.number == 14 && t.wire == 0) {
+            // data_location: EXTERNAL = 1
+            if (varintOf(data, t) == 1u) isExt = true;
+        }
     }
+
+    if (!isExt || name.empty() || location.empty() || length <= 0) return;
+    std::string norm = name;
+    for (char& c : norm) if (c == '.' || c == '/') c = '_';
+    // Two names that differ by '.' / '/' / '_' only share one entry: the last
+    // one is kept, and the log says which.
+    const auto [it, inserted] = index.insert_or_assign(
+        norm, ExternalTensorMeta{name, shape, dtype, location, offset, length});
+    (void)it;
+    if (!inserted)
+        Logger::warn("parseExternalIndex: " + file + ": more than one initializer is read as '"
+                     + norm + "'; kept '" + name + "'");
 }
+
+} // namespace
 
 // ── parseExternalIndex ────────────────────────────────────────────────────────
 // Parses the .onnx file (graph structure only) and returns one ExternalTensorMeta
@@ -91,121 +139,39 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
     if (!f) throw std::runtime_error("parseExternalIndex: cannot open " + onnxPathStr);
     const auto sz = static_cast<size_t>(f.tellg());
     f.seekg(0);
-    std::vector<uint8_t> onnxBytes(sz);
-    f.read(reinterpret_cast<char*>(onnxBytes.data()), static_cast<std::streamsize>(sz));
+    std::string onnxBytes(sz, '\0');
+    f.read(onnxBytes.data(), static_cast<std::streamsize>(sz));
+    if (!f) throw std::runtime_error("parseExternalIndex: cannot read " + onnxPathStr);
 
-    const uint8_t* data  = onnxBytes.data();
-    const size_t   total = onnxBytes.size();
+    const char*  data  = onnxBytes.data();
+    const size_t total = onnxBytes.size();
+    const std::string fileName = bundle.onnxPath.filename().string();
 
     OnnxExternalIndex result;
-
-    // ── Locate GraphProto (ModelProto field 7) ────────────────────────────────
-    size_t graphBodyStart = SIZE_MAX;
-    size_t graphBodyEnd   = SIZE_MAX;
-    {
-        size_t pos = 0;
-        while (pos < total) {
-            const uint64_t tag = readVarint(data, pos, total);
-            const int fn = static_cast<int>(tag >> 3);
-            const int wt = static_cast<int>(tag & 7u);
-            if (wt == 2) {
-                const uint64_t blen = readVarint(data, pos, total);
-                const size_t   bend = checkedEnd(pos, blen, total);
-                if (fn == 7) { graphBodyStart = pos; graphBodyEnd = bend; break; }
-                pos = bend;
-            } else { skipField(data, pos, total, wt); }
+    try {
+        // ── Locate GraphProto (ModelProto field 7) ────────────────────────────
+        size_t graphBodyStart = SIZE_MAX;
+        size_t graphBodyEnd   = SIZE_MAX;
+        for (size_t pos = 0; pos < total;) {
+            const protowire::Field m = protowire::readField(data, pos, total);
+            if (m.number == 7 && m.wire == 2) { graphBodyStart = m.body; graphBodyEnd = m.end; break; }
+            pos = m.end;
         }
-    }
-    if (graphBodyStart == SIZE_MAX)
-        throw std::runtime_error("parseExternalIndex: no GraphProto in " + onnxPathStr);
+        if (graphBodyStart == SIZE_MAX) throw std::runtime_error("no GraphProto");
 
-    // ── Scan GraphProto for initializer fields (5 and 6) ─────────────────────
-    size_t pos = graphBodyStart;
-    while (pos < graphBodyEnd) {
-        const uint64_t gtag = readVarint(data, pos, graphBodyEnd);
-        const int gfn = static_cast<int>(gtag >> 3);
-        const int gwt = static_cast<int>(gtag & 7u);
-        if (gwt != 2) { skipField(data, pos, graphBodyEnd, gwt); continue; }
-
-        const uint64_t blockLen = readVarint(data, pos, graphBodyEnd);
-        const size_t   bodyEnd  = checkedEnd(pos, blockLen, graphBodyEnd);
-
-        if (gfn == 5 || gfn == 6) {
-            // ── Parse TensorProto ─────────────────────────────────────────────
-            std::string          name;
-            std::vector<int64_t> shape;
-            int32_t              dtype    = 0;
-            int64_t              length   = -1;
-            int64_t              offset   = 0;
-            std::string          location;
-            bool                 isExt    = false;
-
-            size_t p = pos;
-            while (p < bodyEnd) {
-                const uint64_t ttag = readVarint(data, p, bodyEnd);
-                const int tf = static_cast<int>(ttag >> 3);
-                const int tw = static_cast<int>(ttag & 7u);
-
-                if (tf == 1 && tw == 0) {
-                    shape.push_back(static_cast<int64_t>(readVarint(data, p, bodyEnd)));
-                } else if (tf == 1 && tw == 2) {
-                    // packed dims
-                    const uint64_t plen = readVarint(data, p, bodyEnd);
-                    const size_t   pend = checkedEnd(p, plen, bodyEnd);
-                    while (p < pend)
-                        shape.push_back(static_cast<int64_t>(readVarint(data, p, pend)));
-                } else if (tf == 2 && tw == 0) {
-                    dtype = static_cast<int32_t>(readVarint(data, p, bodyEnd));
-                } else if (tf == 8 && tw == 2) {
-                    const uint64_t nlen = readVarint(data, p, bodyEnd);
-                    const size_t nend = checkedEnd(p, nlen, bodyEnd);
-                    name = std::string(reinterpret_cast<const char*>(data + p), static_cast<size_t>(nlen));
-                    p = nend;
-                } else if (tf == 13 && tw == 2) {
-                    // external_data: StringStringEntryProto {key, value}
-                    const uint64_t elen = readVarint(data, p, bodyEnd);
-                    const size_t   eend = checkedEnd(p, elen, bodyEnd);
-                    std::string key, val;
-                    while (p < eend) {
-                        const uint64_t etag = readVarint(data, p, eend);
-                        const int ef = static_cast<int>(etag >> 3);
-                        const int ew = static_cast<int>(etag & 7u);
-                        if (ew == 2) {
-                            const uint64_t slen = readVarint(data, p, eend);
-                            const size_t send = checkedEnd(p, slen, eend);
-                            std::string s(reinterpret_cast<const char*>(data + p), static_cast<size_t>(slen));
-                            p = send;
-                            if (ef == 1) key = std::move(s);
-                            else if (ef == 2) val = std::move(s);
-                        } else { skipField(data, p, eend, ew); }
-                    }
-                    p = eend;
-                    if (key == "location") {
-                        location = std::move(val);
-                    } else if (key == "length") {
-                        try { length = std::stoll(val); }
-                        catch (...) {}   // NOLINT(bugprone-empty-catch): not a number, the length stays unknown
-                    } else if (key == "offset") {
-                        try { offset = std::stoll(val); } catch (...) { offset = -1; }
-                    }
-                } else if (tf == 14 && tw == 0) {
-                    // data_location: EXTERNAL = 1
-                    if (readVarint(data, p, bodyEnd) == 1u) isExt = true;
-                } else {
-                    skipField(data, p, bodyEnd, tw);
-                }
-            }
-
-            if (isExt && !name.empty() && !location.empty() && length > 0) {
-                std::string norm = name;
-                for (char& c : norm) if (c == '.' || c == '/') c = '_';
-                result[norm] = { name, shape, dtype, location, offset, length };
-            }
+        // ── Scan GraphProto for initializer fields (5 and 6) ─────────────────
+        for (size_t pos = graphBodyStart; pos < graphBodyEnd;) {
+            const protowire::Field g = protowire::readField(data, pos, graphBodyEnd);
+            pos = g.end;
+            if (g.wire == 2 && (g.number == 5 || g.number == 6))
+                readInitializer(data, g.body, g.end, fileName, result);
         }
-        pos = bodyEnd;
+    } catch (const std::runtime_error& e) {
+        // The wire reader's errors do not know the file.
+        throw std::runtime_error("parseExternalIndex: " + onnxPathStr + ": " + e.what());
     }
 
-    Logger::info("parseExternalIndex: " + bundle.onnxPath.filename().string()
+    Logger::info("parseExternalIndex: " + fileName
                  + " — " + std::to_string(result.size()) + " external initializer(s)");
     return result;
 }

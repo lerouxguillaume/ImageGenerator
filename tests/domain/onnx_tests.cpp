@@ -314,6 +314,29 @@ void testOnnxParser(const fs::path& tmp) {
         CHECK(throws([&] { sd::parseExternalIndex(bundle); }));
     }
 
+    // The error names the file.
+    try {
+        sd::parseExternalIndex(bundle);
+        CHECK(false);
+    } catch (const std::exception& e) {
+        CHECK(std::string(e.what()).find("unet.onnx") != std::string::npos);
+    }
+
+    // Two names that are the same once '.' and '/' are '_': one entry, the last.
+    {
+        std::string twins;
+        pbBytes(twins, 5, pbTensor("a.b/c", {2}, 1, true));
+        pbBytes(twins, 5, pbTensor("a/b.c", {3}, 1, true));
+        std::string twinModel;
+        pbBytes(twinModel, 7, twins);
+        writeBytes(twinModel);
+        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle);
+        CHECK(idx.size() == 1);
+        const auto kept = idx.find("a_b_c");
+        CHECK(kept != idx.end());
+        if (kept != idx.end()) CHECK(kept->second.onnxName == "a/b.c");
+    }
+
     CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx"); }));
     { std::ofstream(onnx.string() + ".data") << "x"; }
     CHECK(sd::resolveBundle(onnx).hasExternalData());
