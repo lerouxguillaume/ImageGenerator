@@ -206,7 +206,8 @@ check is in `qa.md`.
   resolution (crop, generate, paste back). What the area starts from: built on
   2026-12-05 as a choice between the image and its surroundings
   (docs/10_pipeline/inpainting.md), not yet judged on images; a plain colour and noise
-  are not built.
+  were added on 2026-12-06, and the soft edge can be set (`--mask-feather`, a slider),
+  none of the three seen on an image yet (`qa.md`).
 - Edit and inpainting at the size of the source (asked 2026-12-05, from QA pass 14, H7):
   today the source is resized to the model's size, so an Edit or an inpaint on a hires
   image (768 px on SD 1.5) comes back at 512 px and is no longer the source with only

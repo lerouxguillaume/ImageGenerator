@@ -1,6 +1,11 @@
 #pragma once
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
+
+#include "../enum/enums.hpp"
 
 // Inpainting masks, as plain arrays: no image library, no model, so the rules
 // are covered by the domain tests (docs/10_pipeline/inpainting.md).
@@ -46,6 +51,35 @@ std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h);
 // area are not touched. An image painted all over becomes mid-grey.
 void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
                           int w, int h, int channels);
+
+// The pixels of the painted area replaced, in place, by one colour: `colour` is
+// 0xRRGGBB, and the image's first three channels are blue, green, red (as the
+// pipeline holds its images). A fourth channel is left as it is.
+void fillWithColour(std::uint8_t* image, const std::vector<float>& mask,
+                    int w, int h, int channels, std::uint32_t colour);
+
+// The pixels of the painted area replaced, in place, by random values, one per
+// channel. The generator is this function's own and starts from the same
+// state at each call: the same mask gives the same pixels, so a run with this
+// fill is made again from its seed alone, and the run's own draws are not
+// shifted. A fourth channel is left as it is.
+void fillWithNoise(std::uint8_t* image, const std::vector<float>& mask,
+                   int w, int h, int channels);
+
+// What the painted area starts from, as written in the generation data and
+// on the command line: "" (the source as it is), "surroundings", "colour",
+// "noise". An unknown name gives nothing.
+const char* maskFillId(MaskFill fill);
+std::optional<MaskFill> maskFillFromId(std::string_view id);
+
+// The colour of a plain fill when none is given: mid-grey.
+inline constexpr std::uint32_t kDefaultFillColour = 0x808080;
+
+// A colour as six hex digits, with or without '#' in front: 0xRRGGBB. Anything
+// else gives nothing.
+std::optional<std::uint32_t> colourFromHex(std::string_view text);
+// Six lower-case hex digits, no '#'.
+std::string hexOfColour(std::uint32_t colour);
 
 // After a denoising step: the cells outside the mask are put back to the source
 // image noised to the level the step ends at (source + noise * sigma). x, source

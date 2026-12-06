@@ -46,7 +46,7 @@ enum class NoiseSchedule : std::uint8_t { Karras, Normal, SgmUniform };
 //                  shapes come back in the new content.
 //   Surroundings — the colours around the area, spread over it before the run:
 //                  what was there is gone, its light and colours stay.
-enum class MaskFill : std::uint8_t { Original, Surroundings };
+enum class MaskFill : std::uint8_t { Original, Surroundings, Colour, Noise };
 
 // Stage reported by the generation thread to the UI thread via atomic<GenerationStage>.
 // Generation cycles: LoadingModel → EncodingText → (EncodingImage) → Denoising

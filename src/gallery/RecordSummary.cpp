@@ -23,6 +23,15 @@ std::string size(int w, int h) {
     return std::to_string(w) + " \xc3\x97 " + std::to_string(h);   // ×
 }
 
+// What an inpainted area started from, after "inpainted": nothing for the
+// source as it was.
+std::string fillPhrase(const std::string& fill, const std::string& colour) {
+    if (fill == "surroundings") return " over its surroundings";
+    if (fill == "colour")       return " over a plain colour" + (colour.empty() ? std::string() : " (#" + colour + ")");
+    if (fill == "noise")        return " over noise";
+    return {};
+}
+
 std::string withoutExtension(const std::string& fileName) {
     const auto dot = fileName.find_last_of('.');
     return dot == std::string::npos || dot == 0 ? fileName : fileName.substr(0, dot);
@@ -154,8 +163,7 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     if (r.img2img.enabled)
         rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)
                                       + (r.img2img.inpaint ? ", inpainted" : "")
-                                      + (r.img2img.inpaint && r.img2img.fill == "surroundings"
-                                             ? " over its surroundings" : "")
+                                      + (r.img2img.inpaint ? fillPhrase(r.img2img.fill, r.img2img.fillColour) : "")
                                       + (r.img2img.inpaint && r.img2img.feather >= 0
                                              ? ", soft edge " + std::to_string(r.img2img.feather) + " px" : "")});
     if (r.control.enabled) {

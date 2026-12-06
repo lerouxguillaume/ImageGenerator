@@ -17,6 +17,8 @@ namespace text_input {
 bool signedInteger(std::string_view text);
 // Digits with at most one '.' (a LoRA strength).
 bool decimal(std::string_view text);
+// Hex digits only (a colour).
+bool hexDigits(std::string_view text);
 } // namespace text_input
 
 class TextEditBuffer {

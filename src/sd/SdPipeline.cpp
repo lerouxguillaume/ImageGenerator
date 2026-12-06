@@ -245,8 +245,9 @@ struct InpaintSetup {
     bool               on = false;
     std::vector<float> latentMask;   // 1 = regenerate, per latent cell
     ImagePostProcessor pasteBack;    // lays the result over the source through the mask
-    // MaskFill::Surroundings: the source at the size of the run with the painted
-    // area filled from around it, to encode in place of the source. Else empty.
+    // With a fill: the source at the size of the run with the painted area
+    // filled (from around it, with a colour, with noise), to encode in place of
+    // the source. Else empty.
     cv::Mat            filledSource;
 };
 
@@ -258,7 +259,7 @@ struct InpaintSetup {
 // the source is encoded: with a fill, what is encoded is the filled copy.
 InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
                                bool canEdit, int imageW, int imageH, MaskFill fill,
-                               int askedFeather) {
+                               std::uint32_t fillColour, int askedFeather) {
     InpaintSetup setup;
     if (!maskImg.empty() && canEdit) {
         cv::Mat maskResized;
@@ -277,11 +278,21 @@ InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
             auto sourcePx = std::make_shared<cv::Mat>();
             cv::resize(initImg, *sourcePx, {imageW, imageH}, 0, 0, cv::INTER_LINEAR);
             if (!sourcePx->isContinuous()) *sourcePx = sourcePx->clone();
-            if (fill == MaskFill::Surroundings) {
+            if (fill != MaskFill::Original) {
                 setup.filledSource = sourcePx->clone();
-                inpaint::fillFromSurroundings(setup.filledSource.data, painted, imageW, imageH,
-                                              setup.filledSource.channels());
-                Logger::info("Inpainting: the painted area starts from the colours around it");
+                std::uint8_t* px = setup.filledSource.data;
+                const int     ch = setup.filledSource.channels();
+                if (fill == MaskFill::Surroundings) {
+                    inpaint::fillFromSurroundings(px, painted, imageW, imageH, ch);
+                    Logger::info("Inpainting: the painted area starts from the colours around it");
+                } else if (fill == MaskFill::Colour) {
+                    inpaint::fillWithColour(px, painted, imageW, imageH, ch, fillColour);
+                    Logger::info("Inpainting: the painted area starts from the colour #"
+                                 + inpaint::hexOfColour(fillColour));
+                } else {
+                    inpaint::fillWithNoise(px, painted, imageW, imageH, ch);
+                    Logger::info("Inpainting: the painted area starts from noise");
+                }
             }
             const int imgW = imageW, imgH = imageH;
             setup.pasteBack = [feathered, sourcePx, imgW, imgH](cv::Mat img) {
@@ -355,10 +366,11 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                std::filesystem::path(params.initImagePath).filename().string(),
                                std::max(0.0f, std::min(params.strength, 1.0f)),
                                inpaintOn,
-                               inpaintOn && params.maskFill == MaskFill::Surroundings
-                                   ? std::string("surroundings") : std::string(),
+                               inpaintOn ? std::string(inpaint::maskFillId(params.maskFill)) : std::string(),
                                inpaintOn && params.maskFeather >= 0
-                                   ? std::min(params.maskFeather, inpaint::kMaxFeather) : -1};
+                                   ? std::min(params.maskFeather, inpaint::kMaxFeather) : -1,
+                               inpaintOn && params.maskFill == MaskFill::Colour
+                                   ? inpaint::hexOfColour(params.maskFillColour) : std::string()};
     }
     if (params.control.enabled()) {
         const std::filesystem::path dir(params.control.modelDir);
@@ -741,7 +753,7 @@ static void runPipelineImpl(const std::string& prompt,
     std::vector<ImagePostProcessor> postProcessors;
     const InpaintSetup inpainting = prepareInpainting(
         sources.mask, sources.init, !params.initImagePath.empty() && ctx.vaeEncoderAvailable,
-        cfg.image_w, cfg.image_h, params.maskFill, params.maskFeather);
+        cfg.image_w, cfg.image_h, params.maskFill, params.maskFillColour, params.maskFeather);
     if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
 
     // img2img: encode the input image once before the per-image loop.

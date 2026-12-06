@@ -106,11 +106,21 @@ inline NoiseSchedule scheduleOf(std::string_view arg) {
     throw std::invalid_argument("--schedule: karras, normal or sgm_uniform, not " + std::string(arg));
 }
 
-// The value of --mask-fill: "original" or "surroundings". Throws on anything else.
-inline MaskFill maskFillOf(std::string_view arg) {
-    if (arg == "original")     return MaskFill::Original;
-    if (arg == "surroundings") return MaskFill::Surroundings;
-    throw std::invalid_argument("--mask-fill: original or surroundings, not " + std::string(arg));
+// The value of --mask-fill: "original", "surroundings", "noise", "colour"
+// (mid-grey) or "colour:RRGGBB". Throws on anything else.
+struct MaskFillChoice {
+    MaskFill      fill   = MaskFill::Original;
+    std::uint32_t colour = inpaint::kDefaultFillColour;
+};
+inline MaskFillChoice maskFillOf(std::string_view arg) {
+    if (arg == "original")     return {MaskFill::Original};
+    if (arg == "surroundings") return {MaskFill::Surroundings};
+    if (arg == "noise")        return {MaskFill::Noise};
+    if (arg == "colour")       return {MaskFill::Colour};
+    if (arg.starts_with("colour:"))
+        if (const auto colour = inpaint::colourFromHex(arg.substr(7))) return {MaskFill::Colour, *colour};
+    throw std::invalid_argument("--mask-fill: original, surroundings, noise, colour or colour:RRGGBB, not "
+                                + std::string(arg));
 }
 
 // The value of --mask-feather: the soft edge in pixels, 0 to inpaint::kMaxFeather.

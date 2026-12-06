@@ -28,6 +28,12 @@ bool decimal(std::string_view text) {
     return true;
 }
 
+bool hexDigits(std::string_view text) {
+    return std::all_of(text.begin(), text.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    });
+}
+
 } // namespace text_input
 
 // ── UTF-8 ─────────────────────────────────────────────────────────────────────

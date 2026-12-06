@@ -2,6 +2,7 @@
 #include "GenerationParams.hpp"
 #include "SdSampler.hpp"
 #include "../gallery/ImageMetadata.hpp"
+#include "../inpaint/InpaintMask.hpp"
 
 #include <algorithm>
 
@@ -32,8 +33,12 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
         p.hires.steps    = r.hires.steps;
     }
     if (r.img2img.enabled) p.strength = r.img2img.strength;
-    if (r.img2img.enabled && r.img2img.inpaint && r.img2img.fill == "surroundings")
-        p.maskFill = MaskFill::Surroundings;
+    if (r.img2img.enabled && r.img2img.inpaint) {
+        // A fill this build does not know: the source as it is.
+        p.maskFill = inpaint::maskFillFromId(r.img2img.fill).value_or(MaskFill::Original);
+        if (p.maskFill == MaskFill::Colour)
+            p.maskFillColour = inpaint::colourFromHex(r.img2img.fillColour).value_or(inpaint::kDefaultFillColour);
+    }
     if (r.img2img.enabled && r.img2img.inpaint) p.maskFeather = r.img2img.feather;
     if (r.control.enabled) {
         p.control.strength = r.control.strength;

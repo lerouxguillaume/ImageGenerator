@@ -82,8 +82,9 @@ struct GenerationRecord {
         std::string source;         // file name of the source image
         float       strength = 1.0f;
         bool        inpaint  = false;  // only a painted area was regenerated
-        std::string fill;           // inpainting: "" = the area started from the source, "surroundings"
+        std::string fill;           // inpainting: "" = the area started from the source, "surroundings", "colour", "noise"
         int         feather  = -1;  // inpainting: the soft edge asked for, in pixels; -1 = the one of the size
+        std::string fillColour;     // fill "colour": six hex digits
     } img2img;
 
     // ControlNet: the image followed a control image.

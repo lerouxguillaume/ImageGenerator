@@ -5,6 +5,7 @@
 #include "sd/RecordParams.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
+#include "ui/TextEditBuffer.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -181,9 +182,55 @@ void testMaskFill() {
     }
 
     // The setting on the command line and in the generation data.
-    CHECK(headless::maskFillOf("original") == MaskFill::Original);
-    CHECK(headless::maskFillOf("surroundings") == MaskFill::Surroundings);
-    CHECK(throws([] { headless::maskFillOf("noise"); }));
+    CHECK(headless::maskFillOf("original").fill == MaskFill::Original);
+    CHECK(headless::maskFillOf("surroundings").fill == MaskFill::Surroundings);
+    CHECK(headless::maskFillOf("noise").fill == MaskFill::Noise);
+    CHECK(headless::maskFillOf("colour").fill == MaskFill::Colour
+          && headless::maskFillOf("colour").colour == inpaint::kDefaultFillColour);
+    CHECK(headless::maskFillOf("colour:FF8000").colour == 0xFF8000
+          && headless::maskFillOf("colour:#ff8000").fill == MaskFill::Colour);
+    CHECK(throws([] { headless::maskFillOf("blur"); }));
+    CHECK(throws([] { headless::maskFillOf("colour:red"); }));
+    CHECK(throws([] { headless::maskFillOf("colour:"); }));
+
+    // A plain colour: the painted pixels only, blue-green-red in the image.
+    {
+        std::vector<std::uint8_t> img(4 * 2 * 3, 9);
+        std::vector<float> m(4 * 2, 0.0f);
+        m[1] = 1.0f; m[6] = 1.0f;
+        inpaint::fillWithColour(img.data(), m, 4, 2, 3, 0x102030);
+        CHECK(img[3] == 0x30 && img[4] == 0x20 && img[5] == 0x10);
+        CHECK(img[18] == 0x30 && img[19] == 0x20 && img[20] == 0x10);
+        CHECK(img[0] == 9 && img[6] == 9 && img[23] == 9);
+        // A fourth channel is left alone.
+        std::vector<std::uint8_t> rgba(2 * 4, 7);
+        inpaint::fillWithColour(rgba.data(), std::vector<float>(2, 1.0f), 2, 1, 4, 0xFFFFFF);
+        CHECK(rgba[0] == 255 && rgba[2] == 255 && rgba[3] == 7 && rgba[7] == 7);
+    }
+    // Noise: the painted pixels only, the same at each call, and not one value.
+    {
+        const int nw = 16, nh = 16;
+        std::vector<float> m(static_cast<size_t>(nw) * nh, 0.0f);
+        for (int i = 64; i < 192; ++i) m[static_cast<size_t>(i)] = 1.0f;
+        std::vector<std::uint8_t> a(m.size() * 3, 9), b(m.size() * 3, 200);
+        inpaint::fillWithNoise(a.data(), m, nw, nh, 3);
+        inpaint::fillWithNoise(b.data(), m, nw, nh, 3);
+        CHECK(std::all_of(a.begin(), a.begin() + 64 * 3, [](std::uint8_t v) { return v == 9; }));
+        CHECK(std::all_of(a.begin() + 192 * 3, a.end(), [](std::uint8_t v) { return v == 9; }));
+        CHECK(std::equal(a.begin() + 64 * 3, a.begin() + 192 * 3, b.begin() + 64 * 3));
+        const auto [lo, hi] = std::minmax_element(a.begin() + 64 * 3, a.begin() + 192 * 3);
+        CHECK(*lo < 40 && *hi > 215);
+    }
+    // Colours as text.
+    CHECK(inpaint::colourFromHex("808080") == 0x808080u && inpaint::colourFromHex("#0a0B0c") == 0x0A0B0Cu);
+    CHECK(!inpaint::colourFromHex("80808") && !inpaint::colourFromHex("gggggg") && !inpaint::colourFromHex(""));
+    CHECK(inpaint::hexOfColour(0x0A0B0C) == "0a0b0c" && inpaint::hexOfColour(0xFFFFFF) == "ffffff");
+    CHECK(text_input::hexDigits("09afAF") && text_input::hexDigits("") && !text_input::hexDigits("#fff")
+          && !text_input::hexDigits("12g"));
+    // The names in the generation data, both ways.
+    for (MaskFill f : {MaskFill::Original, MaskFill::Surroundings, MaskFill::Colour, MaskFill::Noise})
+        CHECK(inpaint::maskFillFromId(inpaint::maskFillId(f)) == f);
+    CHECK(!inpaint::maskFillFromId("blur"));
     gallery::GenerationRecord r;
     r.img2img.enabled = true; r.img2img.inpaint = true; r.img2img.source = "a.png"; r.img2img.fill = "surroundings";
     const auto back = gallery::recordFromJson(gallery::recordToJson(r));
@@ -197,6 +244,31 @@ void testMaskFill() {
     for (const auto& row : gallery::summarize(r, true))
         if (row.label == "SOURCE") rowSaysIt = row.value.find("inpainted over its surroundings") != std::string::npos;
     CHECK(rowSaysIt);
+    {
+        // A colour and noise: written, read back, said in Info, restored.
+        gallery::GenerationRecord c = r;
+        c.img2img.fill = "colour"; c.img2img.fillColour = "ff8000";
+        const auto cBack = gallery::recordFromJson(gallery::recordToJson(c));
+        CHECK(cBack && cBack->img2img.fill == "colour" && cBack->img2img.fillColour == "ff8000");
+        GenerationParams p;
+        sd::applyRecord(*cBack, p);
+        CHECK(p.maskFill == MaskFill::Colour && p.maskFillColour == 0xFF8000);
+        bool said = false;
+        for (const auto& row : gallery::summarize(c, true))
+            if (row.label == "SOURCE") said = row.value.find("inpainted over a plain colour (#ff8000)") != std::string::npos;
+        CHECK(said);
+        c.img2img.fill = "noise"; c.img2img.fillColour.clear();
+        CHECK(gallery::recordToJson(c).find("fillColour") == std::string::npos);
+        sd::applyRecord(c, p);
+        CHECK(p.maskFill == MaskFill::Noise);
+        said = false;
+        for (const auto& row : gallery::summarize(c, true))
+            if (row.label == "SOURCE") said = row.value.find("inpainted over noise") != std::string::npos;
+        CHECK(said);
+        c.img2img.fill = "something newer";       // a fill this build does not know
+        sd::applyRecord(c, p);
+        CHECK(p.maskFill == MaskFill::Original);
+    }
     r.img2img.fill.clear();                      // the source as it was: nothing more is said or written
     CHECK(gallery::recordToJson(r).find("fill") == std::string::npos);
     {

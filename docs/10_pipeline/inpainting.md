@@ -41,6 +41,13 @@ No image library and no model in this file: masks are arrays of floats.
   the colours of the place stay. The filled copy is what is encoded; the source kept
   for the end is the real one, so nothing of the fill is in the saved image except
   through the generation. An image painted all over starts from mid-grey.
+  Two more fills (since 2026-12-06), used the same way: `MaskFill::Colour`
+  (`fillWithColour`, one colour, `GenerationParams::maskFillColour`, mid-grey unless
+  given) and `MaskFill::Noise` (`fillWithNoise`, random pixels). The noise comes from a
+  generator of its own that starts from the same state each time: the same mask gives
+  the same pixels, so an image is made again from its seed alone and the run's own
+  draws are not shifted. The noise is in the pixels, before the VAE; noise put in the
+  latent itself is another method, not built.
 - **During the steps** (`keepOutside`, called from `denoiseLatent`, `src/sd/SdDenoise.cpp`): after each
   step the cells outside the mask are set to the source latent plus the start noise times
   the sigma the step ends at. The start noise is the one the run began with, so a mask
@@ -62,7 +69,6 @@ No image library and no model in this file: masks are arrays of floats.
   (docs/10_pipeline/detailer.md). For an area painted by hand it is not built.
 - At high strength the new content does not always continue what is next to it (a wall
   that stops at the edge of the mask).
-- Other fills (a plain colour, noise) are not built.
 
 ## In the window
 
@@ -75,8 +81,11 @@ No image library and no model in this file: masks are arrays of floats.
   when it is lower and nothing is painted yet), **Clear mask**, and with the brush on a
   **Brush** slider (radius 1 to 15 % of the image's shorter side, shown as the diameter)
   and a line of help. With the brush on or something painted, a line "The painted area
-  starts from" and two buttons, **The image** and **Its surroundings** (`maskFill`; it
-  stays as set for the session and is not saved in presets), and under them a **Soft
+  starts from" and four buttons on two rows, **The image**, **Its surroundings**, **A
+  colour** and **Noise** (`maskFill`; it stays as set for the session and is not saved
+  in presets). With **A colour**, a row with a swatch and a field of six hex digits
+  (`fillColourField`, read when it loses the focus, on Enter or Tab and before a run;
+  Escape forgets what was typed; anything but six digits keeps the colour). Under them a **Soft
   edge** slider (`maskFeather`): "Auto" at the left end, then 0 to 64 px; kept for the
   session like the fill. The primary button reads
   **Inpaint** when something is painted.
@@ -97,10 +106,11 @@ No image library and no model in this file: masks are arrays of floats.
 
 ## Generation data
 
-The record's `img2img` entry gets `"inpaint": true`, and `"fill": "surroundings"` when
-the area started from its surroundings, and `"feather": N` when the soft edge was set;
-Info shows `SOURCE  <file>, strength S, inpainted` (`inpainted over its surroundings`,
-`soft edge N px`), and Reuse notes that the source and the
+The record's `img2img` entry gets `"inpaint": true`, `"fill"` when the area did not
+start from the source (`"surroundings"`, `"colour"` with `"fillColour": "rrggbb"`,
+`"noise"`), and `"feather": N` when the soft edge was set; Info shows `SOURCE  <file>,
+strength S, inpainted` (`inpainted over its surroundings`, `over a plain colour
+(#rrggbb)`, `over noise`, `soft edge N px`), and Reuse notes that the source and the
 mask are not restored. The mask is not saved.
 
 ## Headless
@@ -109,7 +119,8 @@ mask are not restored. The mask is not saved.
         --init source.png --mask mask.png --strength 0.75 --out out.png
 
 `--mask-fill surroundings` starts the painted area from the colours around it
-(`original`, the default, is the source as it is). `--mask-feather N` sets the soft
+(`original`, the default, is the source as it is); `--mask-fill colour` from mid-grey,
+`--mask-fill colour:RRGGBB` from that colour, `--mask-fill noise` from random pixels. `--mask-feather N` sets the soft
 edge in pixels at the size of the run (0 to 64; without it, the rule of the size).
 
 Seen on the Linux CUDA build with `perfectdeliberate_v5SD15`, 512 px, 20 steps
@@ -131,3 +142,6 @@ red barn, the mask over its window and its double door (10 % of the image), the 
 - No seam at the edge of the area on any of the four.
 
 One image, one model: not enough to say when the fill should be the default.
+
+The colour and noise fills have not been seen on an image yet (`qa.md`). At strength 1
+no fill matters: the source is not read.

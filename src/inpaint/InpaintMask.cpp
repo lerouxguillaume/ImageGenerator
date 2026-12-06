@@ -184,6 +184,81 @@ void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
     }
 }
 
+void fillWithColour(std::uint8_t* image, const std::vector<float>& mask,
+                    int w, int h, int channels, std::uint32_t colour) {
+    const std::uint8_t bgr[3] = {static_cast<std::uint8_t>(colour & 0xFF),
+                                 static_cast<std::uint8_t>((colour >> 8) & 0xFF),
+                                 static_cast<std::uint8_t>((colour >> 16) & 0xFF)};
+    const auto ch = static_cast<std::size_t>(channels);
+    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    for (std::size_t i = 0; i < pixels; ++i) {
+        if (mask[i] <= 0.0f) continue;
+        for (std::size_t k = 0; k < std::min<std::size_t>(ch, 3); ++k)
+            image[i * ch + k] = ch == 1 ? static_cast<std::uint8_t>((bgr[0] + bgr[1] + bgr[2]) / 3) : bgr[k];
+    }
+}
+
+void fillWithNoise(std::uint8_t* image, const std::vector<float>& mask,
+                   int w, int h, int channels) {
+    // splitmix64: the same values on every platform, which a standard
+    // distribution does not promise.
+    std::uint64_t state = 0x9E3779B97F4A7C15ULL;
+    auto next = [&state] {
+        std::uint64_t z = (state += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    };
+    const auto ch = static_cast<std::size_t>(channels);
+    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    for (std::size_t i = 0; i < pixels; ++i) {
+        if (mask[i] <= 0.0f) continue;
+        const std::uint64_t r = next();
+        for (std::size_t k = 0; k < std::min<std::size_t>(ch, 3); ++k)
+            image[i * ch + k] = static_cast<std::uint8_t>((r >> (8 * k)) & 0xFF);
+    }
+}
+
+const char* maskFillId(MaskFill fill) {
+    switch (fill) {
+        case MaskFill::Surroundings: return "surroundings";
+        case MaskFill::Colour:       return "colour";
+        case MaskFill::Noise:        return "noise";
+        case MaskFill::Original:     break;
+    }
+    return "";
+}
+
+std::optional<MaskFill> maskFillFromId(std::string_view id) {
+    if (id.empty())           return MaskFill::Original;
+    if (id == "surroundings") return MaskFill::Surroundings;
+    if (id == "colour")       return MaskFill::Colour;
+    if (id == "noise")        return MaskFill::Noise;
+    return std::nullopt;
+}
+
+std::optional<std::uint32_t> colourFromHex(std::string_view text) {
+    if (!text.empty() && text.front() == '#') text.remove_prefix(1);
+    if (text.size() != 6) return std::nullopt;
+    std::uint32_t value = 0;
+    for (char ch : text) {
+        int digit = 0;
+        if (ch >= '0' && ch <= '9')      digit = ch - '0';
+        else if (ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
+        else if (ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
+        else return std::nullopt;
+        value = value * 16 + static_cast<std::uint32_t>(digit);
+    }
+    return value;
+}
+
+std::string hexOfColour(std::uint32_t colour) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string out(6, '0');
+    for (int i = 0; i < 6; ++i) out[static_cast<std::size_t>(5 - i)] = kDigits[(colour >> (4 * i)) & 0xF];
+    return out;
+}
+
 void keepOutside(std::vector<float>& x,
                  const std::vector<float>& source,
                  const std::vector<float>& noise,

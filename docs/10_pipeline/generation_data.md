@@ -45,7 +45,8 @@ The record (`gallery::GenerationRecord`):
 - `img2img`, only when the image was made from another: `source` (file name),
   `strength`, and `inpaint: true` when only a painted area was regenerated
   (inpainting.md; the mask is not saved), then with `fill` when the area did not start
-  from the source and `feather` (pixels) when the soft edge was set.
+  from the source (`fillColour` beside it for a plain colour) and `feather` (pixels)
+  when the soft edge was set.
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as
   shown at the time), `source` (file name of the image given), `strength` (as run,
   0 to 2), and when the edges of the image were detected `preprocess: "canny"` with

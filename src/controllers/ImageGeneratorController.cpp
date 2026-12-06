@@ -423,6 +423,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     // The size: a field still being typed in is read now.
     sp.commitSizeFields();
+    sp.commitColourFields();
 
     // The job, from what the screen holds: the rules are jobbuilder::build's.
     jobbuilder::Request request;
@@ -1176,6 +1177,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             return;
         }
         if (view.settingsPanel.sizeInputActive()) { view.settingsPanel.cancelSizeFields(); return; }
+        if (view.settingsPanel.colourInputActive()) { view.settingsPanel.cancelColourFields(); return; }
         if (view.settingsPanel.seedInputActive) { view.settingsPanel.seedInputActive = false; return; }
         // A focused text field: Escape only leaves the field.
         auto& sp = view.settingsPanel;
@@ -1302,7 +1304,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
     // Panels handle their own events
     if (view.settingsPanel.handleEvent(e)) {
         if (view.settingsPanel.promptFieldActive() ||
-            view.settingsPanel.seedInputActive || view.settingsPanel.sizeInputActive()) {
+            view.settingsPanel.seedInputActive || view.settingsPanel.sizeInputActive() ||
+            view.settingsPanel.colourInputActive()) {
             view.llmBar.instructionArea.setActive(false);
         }
         // Generate / Edit Image is the rail's primary action.
@@ -1393,6 +1396,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.settingsPanel.clearPromptFocus();
             view.settingsPanel.seedInputActive = false;
             view.settingsPanel.commitSizeFields();
+            view.settingsPanel.commitColourFields();
         }
         if (view.llmBar.enhanceRequested && !view.llmBar.enhancing) {
             view.llmBar.enhanceRequested = false;

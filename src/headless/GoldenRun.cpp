@@ -414,9 +414,13 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--strength"))    p.strength      = std::strtof(v, nullptr);
     // Inpainting: a grey image, white = regenerate. Needs --init.
     if (auto v = argValue(argc, argv, "--mask"))        p.maskPath      = v;
-    // What the painted area starts from: the source (default) or the colours
-    // around it (docs/10_pipeline/inpainting.md).
-    if (auto v = argValue(argc, argv, "--mask-fill")) p.maskFill = maskFillOf(v);
+    // What the painted area starts from: the source (default), the colours
+    // around it, a plain colour or noise (docs/10_pipeline/inpainting.md).
+    if (auto v = argValue(argc, argv, "--mask-fill")) {
+        const MaskFillChoice choice = maskFillOf(v);
+        p.maskFill       = choice.fill;
+        p.maskFillColour = choice.colour;
+    }
     // The soft edge around the painted area, in pixels at the size of the run
     // (by the size without it: 8 px at 512, 16 px at 1024).
     if (auto v = argValue(argc, argv, "--mask-feather")) p.maskFeather = maskFeatherOf(v);

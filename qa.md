@@ -138,6 +138,24 @@ docs/10_pipeline/inpainting.md
    "Auto": nothing about the edge in Info.
 3. Window: with hires on and the brush on, the card's rows overlap nothing.
 
+### The painted area can start from a colour or from noise
+
+Seen: the four buttons, the swatch and the hex field (a typed colour, letters that are
+not hex refused), the domain tests. No image yet. docs/10_pipeline/inpainting.md
+
+1. Headless, one source and one mask, strength 0.75 and 0.95, four runs each:
+   `--mask-fill original`, `surroundings`, `colour:RRGGBB` (a colour close to what is
+   wanted there), `noise`. Expected: with a colour the new content takes that colour's
+   tone; with noise the area gets new, busy content and nothing of what was there. To
+   judge: whether noise puts a new subject in an empty area (wishlist no. 16), and
+   whether noise leaves grain in the result.
+2. The noise run twice with the same seed. Expected: the same file.
+3. Window: Paint mask, **A colour**, type a colour, Inpaint; then **Noise**, Inpaint.
+   Expected: Info says `inpainted over a plain colour (#rrggbb)`, then `inpainted over
+   noise`. `--from-image` on each gives the same fill back.
+4. Window: with the colour field focused, Escape leaves the field and nothing else;
+   Ctrl+Enter starts the run with the colour typed.
+
 ## Decisions after QA pass 14 (2026-12-05)
 
 Seen on Linux in the window: the `×` on the image, the LoRA list by family, the caption

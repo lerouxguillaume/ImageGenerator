@@ -246,7 +246,7 @@ void testImageMetadata(const fs::path& tmp) {
         }
         // An inpainted image says so, and the flag survives the round trip.
         gallery::GenerationRecord painted;
-        painted.img2img = {true, "img_1.png", 0.75f, true, {}};
+        painted.img2img = {true, "img_1.png", 0.75f, true, {}, -1, {}};
         const auto back2 = gallery::recordFromJson(gallery::recordToJson(painted));
         CHECK(back2 && back2->img2img.enabled && back2->img2img.inpaint);
         CHECK(back2 && !back2->control.enabled);
@@ -365,7 +365,7 @@ void testImageMetadata(const fs::path& tmp) {
         gallery::GenerationRecord edit;
         edit.compiledPrompt = "a cat";
         edit.steps = 20; edit.cfg = 7.0f; edit.seed = 1; edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
         CHECK(gallery::recordToParametersText(edit)
               == "a cat\nNegative prompt: \nSteps: 20, Sampler: DPM++ 2M Karras, CFG scale: 7, "
                  "Seed: 1, Size: 512x512, Denoising strength: 0.6");
@@ -430,7 +430,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.modelId = "some-model";
         edit.steps = 20; edit.cfg = 7.0f; edit.negativeCfg = 5.0f; edit.seed = 1;
         edit.width = 512; edit.height = 512;
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
         CHECK(text(gallery::summarize(edit, true)) ==
               "PROMPT*=a cat\n"
               "MODEL=some-model\n"
@@ -538,7 +538,7 @@ void testImageMetadata(const fs::path& tmp) {
         edit.compiledPrompt = "a cat, masterpiece";
         edit.compiledNegative = "blurry";
         edit.modelId = "other-model";
-        edit.img2img = {true, "img_1.png", 0.6f, false, {}};
+        edit.img2img = {true, "img_1.png", 0.6f, false, {}, -1, {}};
         plan = gallery::planReuse(edit, models, 2, loraFiles);
         CHECK(plan.positive == "a cat, masterpiece" && plan.negative == "blurry");
         CHECK(plan.modelIndex == 0 && plan.loras.empty());

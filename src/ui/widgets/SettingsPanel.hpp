@@ -194,6 +194,14 @@ public:
     bool  maskClearRequested = false;   // Clear was clicked
     bool  maskPainted        = false;   // set by the controller: something is painted
     bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
+    // The colour of the fill "A colour", typed as six hex digits. The field
+    // shows generationParams.maskFillColour and is read back when it loses the
+    // focus; anything but six digits keeps the colour as it was.
+    SingleLineTextField fillColourField{6, text_input::hexDigits};
+    int  colourFieldActive = 0;   // 0 = none, 1 = the fill's colour
+    bool colourInputActive() const { return colourFieldActive != 0; }
+    void commitColourFields();
+    void cancelColourFields() { colourFieldActive = 0; }
 
     // ── ControlNet (docs/10_pipeline/controlnet.md) ───────────────────────────
     // The CONTROLNET card: the image follows a control image. The controller
@@ -326,6 +334,9 @@ private:
     sf::FloatRect btnMaskClear_;
     sf::FloatRect btnMaskFillOriginal_;     // what the painted area starts from
     sf::FloatRect btnMaskFillSurroundings_;
+    sf::FloatRect btnMaskFillColour_;
+    sf::FloatRect btnMaskFillNoise_;
+    sf::FloatRect fillColourRect_;          // the hex field of the fill's colour
     sf::FloatRect maskBrushSliderTrack_;
     sf::FloatRect maskFeatherSliderTrack_;  // the soft edge around the painted area
     sf::FloatRect btnStrengthSubtle_;
