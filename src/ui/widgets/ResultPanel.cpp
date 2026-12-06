@@ -509,9 +509,9 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
             cy += 6.f;
         } else {
             // A one-line row whose value is too long (hires with an upscaler, an
-            // edit's source file) goes onto a second line under the value.
+            // edit's source file) goes on under the value, whole.
             lines.push_back({row.label, textX, cy + 1.f, colors.muted, type.helper});
-            const auto value = wrapLines(font, row.value, textW - labelW, type.compact, 2);
+            const auto value = wrapLines(font, row.value, textW - labelW, type.compact, kInfoMaxLines);
             if (value.empty()) cy += lineH;   // no value: the label alone
             for (const auto& line : value) {
                 lines.push_back({line, textX + labelW, cy, colors.text, type.compact});

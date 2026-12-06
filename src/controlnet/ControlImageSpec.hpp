@@ -129,6 +129,27 @@ ImageMethod nextMethod(Reads reads, ImageMethod current, DetectorsInstalled inst
 // kind keep `current`.
 ImageMethod methodForNet(Reads reads, ImageMethod current);
 
+// ── An image of another shape than the run ───────────────────────────────────
+
+// Where an image of srcW x srcH goes in a box of boxW x boxH so that it keeps
+// its shape: as large as fits, centred, the rest of the box left black (bars
+// on two sides). An image of the box's shape, to the pixel after rounding,
+// takes the whole box. Sizes under 1 are read as 1.
+struct Placement {
+    int x = 0, y = 0, w = 0, h = 0;
+    bool operator==(const Placement&) const = default;
+};
+Placement fitInside(int srcW, int srcH, int boxW, int boxH);
+
+// The same for an image that keeps its own pixels (a control image given as it
+// is): the canvas of the box's shape that holds it whole, and where it goes in
+// it. An image of the box's shape (as fitInside reads it) is its own canvas.
+struct Padding {
+    int canvasW = 0, canvasH = 0, x = 0, y = 0;
+    bool operator==(const Padding&) const = default;
+};
+Padding padToShape(int srcW, int srcH, int boxW, int boxH);
+
 inline constexpr float kStrengthMax = 2.0f;
 
 // The "Edge detail" slider (0 to 1) as the two thresholds of the edge

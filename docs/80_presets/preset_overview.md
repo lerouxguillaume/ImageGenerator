@@ -22,7 +22,7 @@ Plain data struct persisted to `presets.json`:
 | `modelId` | `std::string` | Stable model id (matches `SettingsPanel::ModelEntry::id`) |
 | `width` | `int` | Output width in pixels; 0 = model default |
 | `height` | `int` | Output height in pixels; 0 = model default |
-| `control` | `PresetControl` | The CONTROLNET card, only when it was on with an image (`enabled`), as a `controlnet::CardSettings` (`settings`); JSON block `controlnet` (`id`, `image`, `method`, `edgeDetail`, `strength`, and `detector` when a pose detector was chosen; `detectEdges` in files written before 2026-12-05 is still read), absent otherwise. A preset without it leaves the card alone when applied (docs/10_pipeline/controlnet.md, "The window") |
+| `control` | `PresetControl` | The CONTROLNET card, only when it was on with an image (`enabled`), as a `controlnet::CardSettings` (`settings`); JSON block `controlnet` (`id`, `image`, `method`, `edgeDetail`, `strength`, and `detector` when a pose detector was chosen; `detectEdges` in files written before 2026-12-05 is still read), absent otherwise. A preset without it turns the card off when applied (docs/10_pipeline/controlnet.md, "The window") |
 | `createdAt` | `uint64_t` | Unix seconds at creation |
 
 Raw `basePrompt`/`negativePrompt` strings are gone. The `Prompt` DSL (`src/prompt/Prompt.hpp`)

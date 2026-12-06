@@ -1077,6 +1077,9 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     }
     if (static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
         wanted = sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id;
+    // The list may have been filled with another ControlNet selected (another
+    // model family, a preset, Reuse): the photo button follows it.
+    sp.matchControlMethodToNet();
 
     // Kept across restarts, written when it changes; not while a slider is
     // being dragged (one write per mouse move).
@@ -1242,6 +1245,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         // button still does, deliberately).
         if (generationThread_.joinable()) return;
         appScreen = AppScreen::MENU;
+        galleryStale_ = true;
         return;
     }
 
@@ -1282,6 +1286,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.menuBar.backRequested) {
             view.menuBar.backRequested = false;
             appScreen = AppScreen::MENU;
+            galleryStale_ = true;
         }
         if (view.menuBar.settingsRequested) {
             view.menuBar.settingsRequested = false;
@@ -1294,9 +1299,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 // A note left by an earlier preset or Reuse no longer applies.
                 view.resultPanel.reuseNote.clear();
                 // The CONTROLNET card: a preset saved with it puts it back, any
-                // other leaves the card alone. As for Reuse, the card is turned
-                // off when the ControlNet or the image is no longer there.
-                if (p->control.enabled) {
+                // other turns it off (its image and settings stay on the card).
+                // As for Reuse, the card is turned off when the ControlNet or
+                // the image is no longer there.
+                if (!p->control.enabled) {
+                    view.settingsPanel.controlOn = false;
+                } else {
                     auto& panel = view.settingsPanel;
                     const auto& c = p->control.settings;
                     std::error_code ec;
@@ -1734,6 +1742,13 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
         }
         view.llmBar.enhancing = false;
+    }
+
+    // Back from the menu: the output folder may have changed meanwhile. Not
+    // while a run is alive: its end reads the folder again anyway.
+    if (galleryStale_ && !generationThread_.joinable()) {
+        galleryStale_ = false;
+        refreshGallery(view);
     }
 
     // Collect generation result — also joins cancelled threads once they finish

@@ -240,6 +240,11 @@ public:
         return static_cast<size_t>(controlNetIdx) < controlNets.size()
             ? controlNets[static_cast<size_t>(controlNetIdx)].reads : controlnet::Reads::Unknown;
     }
+    // A photo is read the way the selected ControlNet was trained on: called
+    // whenever the selection changes (a click on `Type`, the list filled again
+    // for another model, a preset, Reuse). The detector chosen was one of the
+    // method left, so it goes with it.
+    void matchControlMethodToNet();
     static constexpr float kControlStrengthMax = controlnet::kStrengthMax;
     // The card as config.json and a preset keep it. An empty id when no
     // ControlNet is listed.

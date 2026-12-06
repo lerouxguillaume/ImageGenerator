@@ -3949,6 +3949,20 @@ static void testControlImageSpec(const fs::path& tmp) {
         CHECK(methodForNet(Reads::Depth, M::Canny) == M::Depth && methodForNet(Reads::Pose, M::Depth) == M::Pose);
         CHECK(methodForNet(Reads::Depth, M::AsGiven) == M::AsGiven && methodForNet(Reads::Unknown, M::Depth) == M::Depth);
 
+        // An image of another shape than the run keeps its shape, with bars.
+        CHECK((fitInside(512, 512, 512, 512) == Placement{0, 0, 512, 512}));
+        CHECK((fitInside(2048, 3072, 512, 768) == Placement{0, 0, 512, 768}));       // the same shape, larger
+        CHECK((fitInside(1000, 1000, 768, 512) == Placement{128, 0, 512, 512}));     // square in Wide: bars left and right
+        CHECK((fitInside(1000, 1000, 512, 768) == Placement{0, 128, 512, 512}));     // square in Portrait: above and below
+        CHECK((fitInside(832, 1216, 512, 768) == Placement{0, 10, 512, 748}));
+        CHECK((fitInside(1023, 1024, 512, 512) == Placement{0, 0, 512, 512}));       // a pixel of rounding is no bar
+        CHECK((fitInside(4000, 10, 512, 512) == Placement{0, 255, 512, 1}));         // never under a pixel
+        CHECK((fitInside(0, -3, 64, 64) == Placement{0, 0, 64, 64}));
+        CHECK((padToShape(640, 640, 512, 512) == Padding{640, 640, 0, 0}));          // its own canvas
+        CHECK((padToShape(1000, 1000, 768, 512) == Padding{1500, 1000, 250, 0}));
+        CHECK((padToShape(1000, 1000, 512, 768) == Padding{1000, 1500, 0, 250}));
+        CHECK((padToShape(1023, 1024, 512, 512) == Padding{1023, 1024, 0, 0}));
+
         json block = json::object();
         writeRecordFields(block, PoseOf{"dwpose", true});
         CHECK(block.at("preprocess") == "pose" && block.at("detector") == "dwpose" && block.at("poseHands") == true);

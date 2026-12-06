@@ -70,7 +70,17 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         std::vector<float> x_t(latent_size);
         for (int j = 0; j < latent_size; ++j) x_t[j] = x[j] * c_in;
 
-        auto eps = runUNetCFG(x_t, sigma, alphas_cumprod, cond, pass, ctx);
+        std::vector<float> eps;
+        try {
+            eps = runUNetCFG(x_t, sigma, alphas_cumprod, cond, pass, ctx);
+        } catch (const Ort::Exception&) {
+            // A cancel that lands during the UNet run ends it by an exception:
+            // the count is written here as it is between two steps.
+            if (hooks.cancelled())
+                Logger::info("Denoising cancelled: " + std::to_string(step - startStep) + " of "
+                             + std::to_string(num_steps - startStep) + " steps of this pass done");
+            throw;
+        }
         if (std::isnan(eps[0]) || std::isinf(eps[0]))
             throw UnetNonFiniteError("NaN/Inf in UNet output at step "
                                      + std::to_string(step + 1)

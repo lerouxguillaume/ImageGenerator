@@ -99,14 +99,19 @@ image, a strength (0 to 2, 1 = as trained). An empty folder = off.
 the image given. `AsGiven`: nothing, it is a control image (for canny, white lines on
 black). `CannyEdges{low, high}`: a photo; its edges are detected with `cannyEdges()`
 (`cv::Canny` on the three colour channels, thresholds 100 / 200 by default, lower = more
-lines) after stretching the photo to the size of the run, so the lines are one pixel
-wide at that size. `PoseOf{detector, hands}`: a photo of people; their pose is detected
+lines) after resizing the photo to the size it takes in the run, so the lines are one
+pixel wide at that size. `PoseOf{detector, hands}`: a photo of people; their pose is detected
 (`sd::detectPose()`, on the CPU) and drawn as a skeleton at the size of the run
 (docs/10_pipeline/detection.md). `sd::makeControlImage(image, spec, w, h, tools)` is
 the one function that does it, for the run, for the card's preview (not for a pose yet)
 and for the headless flags. The hires pass enlarges that control image; it does not
-make it again at the hires size. An image of another shape than the run is stretched,
-not cropped.
+make it again at the hires size. An image of another shape than the run is neither
+stretched nor cropped: it keeps its shape, centred, with black bars on two sides
+(`drawControlImage()`; the rule is the headless `controlnet::fitInside()`, and
+`padToShape()` for an image given as it is, which keeps its own pixels). The control
+image is made at the size the photo fits in (a pose is detected in the whole photo) and
+laid on black, which every kind reads as nothing there: no line, no body, far away. A
+difference of one pixel after rounding is not a shape: no bar.
 
 Since 2026-12-05 the run makes the control image at its start, before the model is
 loaded (`runPipeline`, after the size of the run is known); `prepareControl()` receives
@@ -382,9 +387,12 @@ because `controlnet.json` does not record it. The rules are in
   not trained on.
 - `nextMethod()`: the click on the button. A method whose detector is not installed
   (`DetectorsInstalled`) is passed over.
-- `methodForNet()`: when the user chooses another ControlNet in `Type`, a photo method
-  becomes the one of the new kind. Restoring the card, a preset and Reuse put back what
-  they hold and do not go through it.
+- `methodForNet()`: when another ControlNet is selected, a photo method becomes the one
+  of the new kind (`SettingsPanel::matchControlMethodToNet()`). It is called by the
+  click on `Type` and by `updateControlNetCard()` each frame once the selection is
+  settled, so a list filled again for another model family, a preset and Reuse go
+  through it too: the button never shows a photo method of another kind than the
+  ControlNet's.
 
 With `method: pose` (or `depth`) and no detector of that task installed the card says
 "No pose detector installed" ("No depth detector installed") and a run fails with the
@@ -434,7 +442,8 @@ before 2026-12-04, it holds nothing about it. Applying a preset that holds the c
 puts it back; when its ControlNet is not installed or its image is no longer there,
 the card is turned off and the action bar says which (`Preset: ControlNet not
 installed: <name>`, `Preset: ControlNet image not found: <file>`). Applying a preset
-that does not hold it leaves the card as it is: it does not turn it off.
+that does not hold it turns the card off (decided 2026-12-06); the image and the
+settings stay on the card.
 
 ---
 

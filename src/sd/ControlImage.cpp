@@ -70,22 +70,38 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
                          const Detected& detected, int w, int h) {
     if (given.empty() || w < 1 || h < 1)
         throw std::runtime_error("makeControlImage: no image, or no size");
-    return std::visit(Overloaded{
-        [&](const controlnet::AsGiven&)        -> cv::Mat { return given; },
-        [&](const controlnet::CannyEdges& how) -> cv::Mat { return cannyEdges(given, w, h, how.low, how.high); },
+    // An image of another shape than the run keeps its shape: the control image
+    // is made at the size it fits in and laid on black, which every kind of
+    // ControlNet reads as nothing there (no line, no body, far away).
+    const controlnet::Placement fit = controlnet::fitInside(given.cols, given.rows, w, h);
+    const bool whole = fit.w == w && fit.h == h;
+    cv::Mat made = std::visit(Overloaded{
+        [&](const controlnet::AsGiven&) -> cv::Mat {
+            // Kept at its own size: the bars are added around it.
+            const controlnet::Padding pad = controlnet::padToShape(given.cols, given.rows, w, h);
+            if (pad.canvasW == given.cols && pad.canvasH == given.rows) return given;
+            cv::Mat canvas = cv::Mat::zeros(pad.canvasH, pad.canvasW, given.type());
+            given.copyTo(canvas(cv::Rect(pad.x, pad.y, given.cols, given.rows)));
+            return canvas;
+        },
+        [&](const controlnet::CannyEdges& how) -> cv::Mat { return cannyEdges(given, fit.w, fit.h, how.low, how.high); },
         [&](const controlnet::PoseOf& how) -> cv::Mat {
             const auto* pose = std::get_if<detect::Pose>(&detected);
             if (pose == nullptr) throw std::runtime_error("makeControlImage: no pose was detected for this image");
             detect::DrawOptions options;
             options.hands = how.hands;
-            return drawPose(detect::layoutPose(*pose, w, h, options), w, h);
+            return drawPose(detect::layoutPose(*pose, fit.w, fit.h, options), fit.w, fit.h);
         },
         [&](const controlnet::DepthOf&) -> cv::Mat {
             const auto* depth = std::get_if<detect::DepthMap>(&detected);
             if (depth == nullptr) throw std::runtime_error("makeControlImage: no depth was estimated for this image");
-            return drawDepth(*depth, w, h);
+            return drawDepth(*depth, fit.w, fit.h);
         },
     }, spec);
+    if (whole || std::holds_alternative<controlnet::AsGiven>(spec)) return made;
+    cv::Mat canvas = cv::Mat::zeros(h, w, made.type());
+    made.copyTo(canvas(cv::Rect(fit.x, fit.y, fit.w, fit.h)));
+    return canvas;
 }
 
 cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,

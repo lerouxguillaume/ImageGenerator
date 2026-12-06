@@ -118,6 +118,12 @@ void SettingsPanel::clearPromptFocus() {
 
 // ── Draw helpers ──────────────────────────────────────────────────────────────
 
+// The slider's handle: drawn by drawSlider, hit-tested in the click handler.
+namespace {
+constexpr float kSliderThumbW = 12.f;
+constexpr float kSliderThumbH = 18.f;
+}
+
 void SettingsPanel::drawSlider(sf::RenderWindow& win, sf::Font& font,
                                const sf::FloatRect& track, float normalised,
                                const std::string& label, const std::string& valueStr) {
@@ -126,8 +132,8 @@ void SettingsPanel::drawSlider(sf::RenderWindow& win, sf::Font& font,
     const auto& metrics = theme.metrics();
     const auto& type = theme.typography();
     constexpr float visualH = 6.f;
-    constexpr float thumbW  = 12.f;
-    constexpr float thumbH  = 18.f;
+    constexpr float thumbW  = kSliderThumbW;
+    constexpr float thumbH  = kSliderThumbH;
 
     const float barY = track.top + (track.height - visualH) / 2.f;
     drawRect(win, {track.left, barY, track.width, visualH}, colors.surfaceInset, colors.border, metrics.borderWidth);
@@ -1138,16 +1144,22 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     // Any body click moves keyboard focus away from a LoRA scale field.
     activeLoraScaleIdx = -1;
 
-    // Slider tracks — initiate drag
-    if (stepsSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::Steps;    applyDraggedSlider(pos.x); return true; }
-    if (cfgSliderTrack_.contains(pos))      { draggingSlider_ = DraggingSlider::Cfg;      applyDraggedSlider(pos.x); return true; }
-    if (imagesSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::Images;   applyDraggedSlider(pos.x); return true; }
-    if (strengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::Strength; applyDraggedSlider(pos.x); return true; }
-    if (maskBrushSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::MaskBrush; applyDraggedSlider(pos.x); return true; }
-    if (hiresScaleSliderTrack_.contains(pos))    { draggingSlider_ = DraggingSlider::HiresScale;    applyDraggedSlider(pos.x); return true; }
-    if (hiresStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::HiresStrength; applyDraggedSlider(pos.x); return true; }
-    if (controlDetailSliderTrack_.contains(pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   applyDraggedSlider(pos.x); return true; }
-    if (controlStrengthSliderTrack_.contains(pos)) { draggingSlider_ = DraggingSlider::ControlStrength; applyDraggedSlider(pos.x); return true; }
+    // Slider tracks — initiate drag. The handle is centred on the value, so at
+    // an end of the track half of it lies past the track: it is part of the hit.
+    const auto sliderHit = [](const sf::FloatRect& track, sf::Vector2f p) {
+        if (track.width <= 0.f) return false;
+        return sf::FloatRect{track.left - kSliderThumbW / 2.f, track.top - (kSliderThumbH - track.height) / 2.f,
+                             track.width + kSliderThumbW, std::max(track.height, kSliderThumbH)}.contains(p);
+    };
+    if (sliderHit(stepsSliderTrack_, pos))    { draggingSlider_ = DraggingSlider::Steps;    applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(cfgSliderTrack_, pos))      { draggingSlider_ = DraggingSlider::Cfg;      applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(imagesSliderTrack_, pos))   { draggingSlider_ = DraggingSlider::Images;   applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(strengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::Strength; applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(maskBrushSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::MaskBrush; applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(hiresScaleSliderTrack_, pos))    { draggingSlider_ = DraggingSlider::HiresScale;    applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(hiresStrengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::HiresStrength; applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(controlDetailSliderTrack_, pos))   { draggingSlider_ = DraggingSlider::ControlDetail;   applyDraggedSlider(pos.x); return true; }
+    if (sliderHit(controlStrengthSliderTrack_, pos)) { draggingSlider_ = DraggingSlider::ControlStrength; applyDraggedSlider(pos.x); return true; }
 
     // ControlNet card. The switch is live only with a ControlNet installed for
     // this model (the hit rects are empty otherwise, except the switch row).
@@ -1159,11 +1171,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (btnControlModel_.contains(pos)) {
         if (controlNets.size() > 1) {
             controlNetIdx = (controlNetIdx + 1) % static_cast<int>(controlNets.size());
-            // A photo is read the way the new ControlNet was trained on. The
-            // detector chosen was one of the method left.
-            const controlnet::ImageMethod before = controlMethod;
-            controlMethod = controlnet::methodForNet(controlReads(), controlMethod);
-            if (controlMethod != before) controlDetector.clear();
+            matchControlMethodToNet();
         }
         return true;
     }
@@ -1550,6 +1558,12 @@ ControlConfig SettingsPanel::controlConfig() const {
     c.image      = controlnet::imageSpec(controlCardSettings());
     c.strength   = controlStrength;
     return c;
+}
+
+void SettingsPanel::matchControlMethodToNet() {
+    const controlnet::ImageMethod before = controlMethod;
+    controlMethod = controlnet::methodForNet(controlReads(), controlMethod);
+    if (controlMethod != before) controlDetector.clear();
 }
 
 controlnet::CardSettings SettingsPanel::controlCardSettings() const {

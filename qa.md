@@ -176,6 +176,34 @@ Info, Reuse, the LCM LoRA and the Lightning LoRA. Two results are in `backlog.md
 2. A few-step LoRA beside a style LoRA (the headless command takes one LoRA only).
    Expected: an image; say how it looks.
 
+## Window fixes and two decisions (2026-12-06)
+
+Built without a GPU. Seen in the window on Linux that day (nested display, no
+generation) and removed from this list: the photo button following the ControlNet (at
+the first display and across a change of model family), the sliders taken by the outer
+half of their handle, the gallery read again after the menu, the SOURCE row whole, the
+arrow of the compiled-prompt line, a preset without a ControlNet turning the card off,
+and the black bars in the card's preview for edges and for "Already a control image"
+(a square image with the SDXL 3:2 size). What is left needs a run, or a detector.
+docs/10_pipeline/controlnet.md
+
+1. A square photo on the CONTROLNET card with the Wide size (768 x 512), then Portrait;
+   edges, pose, depth, and "Already a control image". Generate.
+   Expected: the preview shows the photo in its own shape, centred, with black bars
+   left and right (above and below in Portrait), for pose and depth too (not seen:
+   no detector was installed in the folder used). The generation follows it: the
+   subject keeps its proportions, the bars are free areas. A photo of the run's shape:
+   no bar, the same image as before this change (the goldens of the harness say so).
+   Headless: `--control-image` with a photo of another shape.
+2. The same with hires: the second pass keeps the bars at the same place.
+3. Cancel a generation several times, during the steps.
+   Expected in the log, every time: `Denoising cancelled: N of M steps of this pass
+   done`, also when `Generation cancelled mid-step (ORT terminated)` follows it.
+4. After a preset or Reuse that selects a ControlNet of another kind: the photo button
+   names that kind. (Same code as the change of model, which was seen.)
+5. Windows: the eight changes were seen on Linux only; the import dialog's checklist
+   marks with the new Linux font were not looked at.
+
 ## Import: what is left on disk is put right (2026-12-06)
 
 Built without a GPU and without the window: the rules are in the domain tests, nothing

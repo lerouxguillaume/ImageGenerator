@@ -115,6 +115,8 @@ private:
     // The ControlNet folder is watched the same way (an import adds a folder).
     std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
     bool                             controlNetsDirty_ = true;
+    // Set on the way to the menu: the gallery is read again on the way back.
+    bool                             galleryStale_     = false;
     bool                             viewInitialized = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
     int                              lastModelIdx     = -1;

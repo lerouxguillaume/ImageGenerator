@@ -174,13 +174,6 @@ built but not checked yet are in `qa.md`.
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
 
-- CONTROLNET card: the photo button is matched to the ControlNet only when `Type` is
-  clicked (2026-12-05, window on Linux; `SettingsPanel.cpp`, the `methodForNet` call).
-  Card turned on with a depth ControlNet first in the list: the button reads "Photo:
-  detect its edges" and the preview shows edges. After a switch from an SD 1.5 model
-  with a pose ControlNet to an SDXL model: `Type` reads `canny` and the button "Photo:
-  detect the pose", with a skeleton. A Generate at that moment gives the ControlNet an
-  image it was not trained on. Cycling `Type` puts it right.
 - The Lightning LoRA with a painted mask fills the area with flat grey (2026-12-05,
   headless, `juggernautXL_ragnarokBy` + `sdxl_lightning_4step_lora`, Euler, SGM
   uniform, 4 steps, CFG 1, strength 0.9, default fill). The same LoRA with an Edit, with
@@ -220,26 +213,7 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
   its edge, but this one is short. The capture has to be looked at.
-- Cancel: `Denoising cancelled: N of M steps of this pass done` is written only when the
-  cancel is seen between two steps (`SdDenoise.cpp`). A cancel that lands during a UNet
-  run, three of four on 2026-12-05, writes only `Generation cancelled mid-step (ORT
-  terminated)`, so the count is not in the log.
-- Info: the SOURCE row of an inpainting run over its surroundings is cut (`strength 0.8,
-  inpainted over its surr…`) in a 1400 px window.
-- Sliders: with the handle at an end of the track, a press on the half of the handle
-  that is past the track does nothing (the press is tested on the track's rectangle,
-  `SettingsPanel.cpp`).
-- A preset saved without a ControlNet leaves the CONTROLNET card on with its image when
-  it is applied; the card also comes back on at the next start. A Generate then failed
-  on "No pose found" from a card that was scrolled out of view. To decide: whether
-  such a preset turns the card off.
-- CONTROLNET card: a control photo that has not the shape of the image is stretched
-  to it (a square photo of people with the Wide size gives wide people).
 - Detailer: on an image of three knights one helmet was taken for a face (score 0.51)
   and redrawn.
 - Live preview on SDXL: the colours are greyer than the final image (the composition
   is right).
-- The gallery is not read again when coming back from the menu: a file added to the
-  output folder shows after the next generation.
-- Linux: an empty box (missing glyph) starts the compiled-prompt line under the
-  Positive field.

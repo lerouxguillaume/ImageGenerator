@@ -18,10 +18,12 @@ inline constexpr int kCannyHigh = controlnet::kCannyHigh;
 // The control image a run of w x h pixels follows, made from the image given
 // (BGR, 8 bits) as `spec` says: the one function behind the run, the card's
 // preview and the headless flags. AsGiven returns the image as it is, at its
-// own size (each pass stretches it to its own). A pose is detected in the image
-// and drawn at w x h (positions are fractions of the image, so a photo of
-// another shape is stretched, as for edges). Depth is estimated and drawn in
-// greys at w x h. For both, `spec` has to name its detector (resolveControlSpec).
+// own size (each pass resizes it to its own). A pose is detected in the image
+// and drawn at w x h. Depth is estimated and drawn in greys at w x h. For both,
+// `spec` has to name its detector (resolveControlSpec).
+// An image of another shape than w x h is never stretched: it keeps its shape,
+// centred, with black bars on two sides (controlnet::fitInside; for AsGiven the
+// bars are added at the image's own size, controlnet::padToShape).
 // Returns an empty image when `tools.stopToken` asked to stop during a
 // detection. Throws std::runtime_error on an empty image or a size under 1, a
 // detector that cannot be used, or a photo in which no body joint is seen (the
@@ -60,8 +62,9 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
 controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, const std::string& detectorDir);
 
 // The edges of `bgr` as a canny ControlNet reads them: white lines on black,
-// w x h pixels (BGR, 8 bits). The photo is stretched to w x h first, so the
-// lines are one pixel wide at the size of the run. A gradient under `low` is
+// w x h pixels (BGR, 8 bits). The photo is resized to w x h first, so the
+// lines are one pixel wide at that size (the caller gives a w x h of the
+// photo's shape: makeControlImage does). A gradient under `low` is
 // never an edge, one over `high` always is, between the two only next to an
 // edge: lower values give more lines. Throws std::runtime_error on an empty
 // image or a size under 1.

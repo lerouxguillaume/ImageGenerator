@@ -151,6 +151,40 @@ ImageMethod methodForNet(Reads reads, ImageMethod current) {
     return current;
 }
 
+Placement fitInside(int srcW, int srcH, int boxW, int boxH) {
+    srcW = std::max(1, srcW); srcH = std::max(1, srcH);
+    boxW = std::max(1, boxW); boxH = std::max(1, boxH);
+    const auto scaled = [](long long a, long long b, long long by) {   // a * b / by, rounded
+        return static_cast<int>((a * b + by / 2) / by);
+    };
+    Placement p{0, 0, boxW, boxH};
+    if (static_cast<long long>(srcW) * boxH >= static_cast<long long>(srcH) * boxW)
+        p.h = std::clamp(scaled(boxW, srcH, srcW), 1, boxH);   // wider than the box: bars above and below
+    else
+        p.w = std::clamp(scaled(boxH, srcW, srcH), 1, boxW);   // taller: bars left and right
+    // One pixel of bar is a rounding, not another shape.
+    if (p.h >= boxH - 1) p.h = boxH;
+    if (p.w >= boxW - 1) p.w = boxW;
+    p.x = (boxW - p.w) / 2;
+    p.y = (boxH - p.h) / 2;
+    return p;
+}
+
+Padding padToShape(int srcW, int srcH, int boxW, int boxH) {
+    srcW = std::max(1, srcW); srcH = std::max(1, srcH);
+    boxW = std::max(1, boxW); boxH = std::max(1, boxH);
+    const Placement fit = fitInside(srcW, srcH, boxW, boxH);
+    Padding p{srcW, srcH, 0, 0};
+    if (fit.w == boxW && fit.h == boxH) return p;
+    if (fit.h < boxH)   // bars above and below
+        p.canvasH = std::max(srcH, static_cast<int>((static_cast<long long>(srcW) * boxH + boxW / 2) / boxW));
+    else
+        p.canvasW = std::max(srcW, static_cast<int>((static_cast<long long>(srcH) * boxW + boxH / 2) / boxH));
+    p.x = (p.canvasW - srcW) / 2;
+    p.y = (p.canvasH - srcH) / 2;
+    return p;
+}
+
 CardSettings clamped(CardSettings card) {
     card.edgeDetail = std::clamp(card.edgeDetail, 0.0f, 1.0f);
     card.strength   = std::clamp(card.strength, 0.0f, kStrengthMax);
