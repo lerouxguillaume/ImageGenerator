@@ -104,7 +104,8 @@ pixel wide at that size. `PoseOf{detector, hands}`: a photo of people; their pos
 (`sd::detectPose()`, on the CPU) and drawn as a skeleton at the size of the run
 (docs/10_pipeline/detection.md). `sd::makeControlImage(image, spec, w, h, tools)` is
 the one function that does it, for the run, for the card's preview (not for a pose yet)
-and for the headless flags. The hires pass enlarges that control image; it does not
+and for the headless flags. The hires pass enlarges that control image (by one factor, cut to the pass's size as the
+image itself is: docs/10_pipeline/image_size.md); it does not
 make it again at the hires size. An image of another shape than the run is neither
 stretched nor cropped: it keeps its shape, centred, with black bars on two sides
 (`drawControlImage()`; the rule is the headless `controlnet::fitInside()`, and

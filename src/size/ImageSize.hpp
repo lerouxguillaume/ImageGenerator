@@ -71,6 +71,21 @@ float hiresScaleAllowed(Size base, float scale, ModelType type);
 // both take it from here.
 Size hiresPassSize(Size base, float scale, ModelType type);
 
+// An image brought to a size of another shape without being stretched: it is
+// resized by one factor for both sides, the smallest that covers `to`, and what
+// is over is cut, half on each side. `scaled` is the size after the resize,
+// `left` / `top` where the part kept starts in it. Same shape: `scaled` is
+// `to` and nothing is cut. The second pass of hires uses it: its size has each
+// side on the grid, so not always the base's shape (768 x 512 at 1.2 gives
+// 896 x 640), and at most half a grid step is lost on two opposite edges.
+struct Cover {
+    Size scaled;
+    int  left = 0;
+    int  top  = 0;
+    bool operator==(const Cover&) const = default;
+};
+Cover coverOf(Size from, Size to);
+
 // Hires: whether a second pass of this size is in the range measured slow, or
 // out of memory, on the card (docs/10_pipeline/image_size.md, "Measured"):
 // a card of 12 GB or less, and more pixels than 768 x 768 on SD 1.5, than

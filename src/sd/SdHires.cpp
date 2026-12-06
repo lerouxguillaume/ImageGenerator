@@ -34,6 +34,18 @@ const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable) {
     return mode == UpscaleMode::Upscaler ? "upscaler" : "pixel";
 }
 
+// `src` brought to targetW x targetH without being stretched: resized by one
+// factor for both sides, what is over cut half on each side
+// (imagesize::coverOf). The size of the second pass does not always have the
+// base's shape; with the same shape this is the plain resize.
+static cv::Mat resizeToCover(const cv::Mat& src, int targetW, int targetH, int interpolation) {
+    const imagesize::Cover cover = imagesize::coverOf({src.cols, src.rows}, {targetW, targetH});
+    cv::Mat resized;
+    cv::resize(src, resized, {cover.scaled.w, cover.scaled.h}, 0, 0, interpolation);
+    if (cover.scaled.w == targetW && cover.scaled.h == targetH) return resized;
+    return resized(cv::Rect(cover.left, cover.top, targetW, targetH)).clone();
+}
+
 // Bilinear per-channel upscale of a [1,4,h,w] latent to a new latent grid.
 // v1 implements UpscaleMode::Latent only; future Pixel/Esrgan modes will decode
 // → upscale in pixel space → re-encode instead, and branch here.
@@ -45,8 +57,7 @@ static Latent upscaleLatent(const Latent& src, int targetW, int targetH, Upscale
     for (int c = 0; c < 4; ++c) {
         cv::Mat plane(src.h, src.w, CV_32F,
                       const_cast<float*>(src.data.data()) + static_cast<size_t>(c) * srcPlane);
-        cv::Mat resized;
-        cv::resize(plane, resized, {targetW, targetH}, 0, 0, cv::INTER_LINEAR);
+        const cv::Mat resized = resizeToCover(plane, targetW, targetH, cv::INTER_LINEAR);
         std::memcpy(out.data() + static_cast<size_t>(c) * dstPlane, resized.ptr<float>(),
                     sizeof(float) * static_cast<size_t>(dstPlane));
     }
@@ -162,8 +173,8 @@ Latent runHiresPass(const Latent&             base,
                                        hires.upscalerOnCpu);
         if (bigImg.empty()) return Latent{};       // cancelled between tiles
         if (bigImg.cols != hiresPxW || bigImg.rows != hiresPxH)
-            cv::resize(bigImg, bigImg, {hiresPxW, hiresPxH}, 0, 0,
-                       bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
+            bigImg = resizeToCover(bigImg, hiresPxW, hiresPxH,
+                                   bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
         hooks.setStage(GenerationStage::HiresDenoising);
         up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false);
     } else if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
@@ -181,8 +192,7 @@ Latent runHiresPass(const Latent&             base,
         // In-app this path is unreachable: the UI gates the Pixel option on
         // pixel_hires_capable. The guard remains for presets / headless runs.
         cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
-        cv::Mat bigImg;
-        cv::resize(baseImg, bigImg, {hiresPxW, hiresPxH}, 0, 0, cv::INTER_CUBIC);
+        const cv::Mat bigImg = resizeToCover(baseImg, hiresPxW, hiresPxH, cv::INTER_CUBIC);
         up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false);
     } else {
         // Latent route (no VAE encoder, or explicitly selected).

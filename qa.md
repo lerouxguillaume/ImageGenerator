@@ -52,6 +52,21 @@ nothing was built for Windows.
    to fail.
    Expected: the same line, and the next run works without a restart.
 
+7. Hires on an image that is not square, at a scale that does not keep its shape:
+   SD 1.5 at 3:2 (768 × 512) and 2:3 with scale 1.2, in Pixel, Latent and Upscaler
+   mode; the same seed without hires beside each.
+   Expected: 896 × 640 (640 × 896), and nothing is squashed: a face or a circle has
+   the proportions of the image without hires; about 4 % of the picture is missing at
+   the left and at the right (top and bottom in 2:3), the same amount on each side.
+   In Latent mode no line or band at the two cut edges. At 1.25 and 1.5 (960 × 640,
+   1152 × 768) nothing is cut.
+8. The same with a canny ControlNet, where the run ends (SD 1.5, 768 × 512, hires 1.2 in
+   Latent mode; in Pixel mode it ran out of memory in pass 17).
+   Expected: the outlines of the second pass sit on the image's, no doubled edge.
+9. Square hires runs as before: the golden harness (`hires-repro`, and the goldens)
+   on Linux, or pass 17's A2 again on Windows.
+   Expected: the same bytes as before this change.
+
 ## Not run in QA pass 17
 
 1. A square photo on the CONTROLNET card with the 3:2 size and hires on (SD 1.5, canny,

@@ -103,6 +103,26 @@ void testImageSize() {
     // SDXL: the scale is first brought under the ceiling in pixels.
     CHECK((hiresPassSize({1536, 1024}, 1.5f, xl) == hiresPassSize({1536, 1024}, 1.2247f, xl)));
 
+    // The second pass does not always have the base's shape: the image is
+    // resized by one factor and what is over is cut, never stretched.
+    CHECK((coverOf({512, 512}, {768, 768}) == Cover{{768, 768}, 0, 0}));       // same shape: a plain resize
+    CHECK((coverOf({768, 512}, {1152, 768}) == Cover{{1152, 768}, 0, 0}));
+    CHECK((coverOf({1024, 1024}, {1152, 1152}) == Cover{{1152, 1152}, 0, 0}));
+    CHECK((coverOf({768, 512}, {896, 640}) == Cover{{960, 640}, 32, 0}));      // 1.2: 32 px off each side
+    CHECK((coverOf({512, 768}, {640, 896}) == Cover{{640, 960}, 0, 32}));
+    CHECK((coverOf({96, 64}, {112, 80}) == Cover{{120, 80}, 4, 0}));           // the same in latent cells
+    CHECK((coverOf({4096, 4096}, {1152, 1152}) == Cover{{1152, 1152}, 0, 0})); // shrinking (an upscaler's x4)
+    CHECK((coverOf({3072, 2048}, {896, 640}) == Cover{{960, 640}, 32, 0}));
+    CHECK((coverOf({832, 1216}, {1024, 1472}) == Cover{{1024, 1497}, 0, 12}));
+    for (const Size base : {Size{768, 512}, Size{512, 768}, Size{832, 1216}, Size{1344, 768}, Size{640, 448}})
+        for (const float scale : {1.1f, 1.2f, 1.3f, 1.5f, 1.7f, 2.0f}) {
+            const Size pass = hiresPassSize(base, scale, sd);
+            const Cover c = coverOf(base, pass);
+            CHECK(c.scaled.w >= pass.w && c.scaled.h >= pass.h);
+            CHECK((c.scaled.w == pass.w || c.scaled.h == pass.h));
+            CHECK(c.left >= 0 && c.top >= 0 && c.left <= 40 && c.top <= 40);
+        }
+
     // Measured slow: a card of 12 GB or less, more than 768 x 768 on SD 1.5,
     // more than 1152 x 1152 on SDXL.
     const long long card12 = 12282, card16 = 16376;

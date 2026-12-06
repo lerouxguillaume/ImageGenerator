@@ -88,6 +88,18 @@ scale is also held under the pixels of 1536 × 1536 (`imagesize::hiresScaleAllow
 on the named sizes, about 1.22 on a 1536 × 1024 base. The slider of the HIRES FIX card
 ends there (`SettingsPanel::hiresScaleMax`). SD 1.5 has no such ceiling.
 
+With each side rounded on its own, the second pass does not always have the base's
+shape: 768 × 512 at 1.2 gives 896 × 640 (1.4 for 1.5), where 1.25 and 1.5 give 960 × 640
+and 1152 × 768. The image is not stretched to it (it was until QA pass 17, which saw the
+7 % squash): it is enlarged by one factor for both sides, the smallest that covers the
+pass's size, and what is over is cut, half on each side (`imagesize::coverOf`; here
+960 × 640, then 32 px off the left and the right). So at most half a grid step is lost
+on two opposite edges and nothing changes shape. The three modes do it (the latent, the
+decoded image, the upscaler's image: `resizeToCover` in `SdHires.cpp`) and so does the
+ControlNet's image for that pass (`setControlImage`). A base and a pass of the same
+shape, a square one for instance, go through the plain resize as before, pixel for
+pixel.
+
 Under the scale slider a line gives the size of the second pass (`Second pass: 768 ×
 768`). It becomes a warning, `768 × 1152: slow, may run out of memory`, where the pass
 was measured slow or out of memory (`imagesize::hiresPassSlow`), on a detected card of

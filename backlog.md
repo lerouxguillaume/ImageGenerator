@@ -303,14 +303,10 @@ on Windows). The fixes written after pass 16 passed, but for the soft edge on a 
 mask (above) and the points here. Fixed the same night, their checks in `qa.md`: the
 progress bar of an Edit with hires on, the image selected after a cancelled batch, the
 warning under the hires slider (its colour, and SDXL), the `.bak` of a broken file, and
-a plain message for the run that cannot start on a full card.
+a plain message for the run that cannot start on a full card. Also fixed (decided
+2026-12-06): the second pass of hires squashed an image that is not square by up to 7 %
+at some scales (768 × 512 at 1.2 stretched to 896 × 640); it is now cut, not stretched.
 
-- The second pass of hires does not keep the shape of the image: each side is
-  multiplied and rounded to 64 on its own, so 768 × 512 at 1.2 gives 896 × 640 (1.4
-  for 1.5) and 512 × 768 gives 640 × 896, an image squashed by about 7 %. Pass 16 had
-  the same sizes: it is the rule, not the code shared with the window since. To
-  decide: a size that keeps the ratio (both sides from one scale, the nearest that
-  lands on the grid), or the scales that do not keep it left out of the slider.
 - A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
   the same for `config.json` and `presets.json`. A rare repair twice.
 - Pose ControlNet, headless, `knight_512.png`: the image has white strips about 15 px

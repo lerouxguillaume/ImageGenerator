@@ -125,6 +125,20 @@ Size hiresPassSize(Size base, float scale, ModelType type) {
     return {hiresSide(base.w, allowed), hiresSide(base.h, allowed)};
 }
 
+Cover coverOf(Size from, Size to) {
+    if (from.w <= 0 || from.h <= 0) return {to, 0, 0};
+    const long long fw = from.w, fh = from.h, tw = to.w, th = to.h;
+    Cover cover{to, 0, 0};
+    // Whole numbers throughout: the same shape gives `to` exactly.
+    if (tw * fh >= th * fw)   // the width asks for the larger factor
+        cover.scaled.h = static_cast<int>((fh * tw + fw - 1) / fw);
+    else
+        cover.scaled.w = static_cast<int>((fw * th + fh - 1) / fh);
+    cover.left = (cover.scaled.w - to.w) / 2;
+    cover.top  = (cover.scaled.h - to.h) / 2;
+    return cover;
+}
+
 bool hiresPassSlow(Size pass, ModelType type, long long cardMb) {
     if (cardMb <= 0 || cardMb > kSlowHiresCardMb) return false;
     return pass.pixels() > (type == ModelType::SDXL ? kSlowHiresPixelsSdxl : kSlowHiresPixels);

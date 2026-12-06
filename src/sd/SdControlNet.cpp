@@ -4,6 +4,7 @@
 #include "OrtFeed.hpp"
 #include "SdTiming.hpp"
 #include "../managers/Logger.hpp"
+#include "../size/ImageSize.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
@@ -125,11 +126,17 @@ void setControlImage(PassGeometry& pass, const Conditioning& cond) {
     const int h = pass.latentH * 8;
     const cv::Mat& source = cond.control->image;
     cv::Mat sized;
-    if (source.cols == w && source.rows == h)
+    if (source.cols == w && source.rows == h) {
         sized = source;
-    else
-        cv::resize(source, sized, {w, h}, 0, 0,
+    } else {
+        // The hires pass: enlarged as the image itself is (SdHires.cpp), by
+        // one factor and cut to the pass's size, so that the two stay in step.
+        const imagesize::Cover cover = imagesize::coverOf({source.cols, source.rows}, {w, h});
+        cv::resize(source, sized, {cover.scaled.w, cover.scaled.h}, 0, 0,
                    source.cols > w || source.rows > h ? cv::INTER_AREA : cv::INTER_CUBIC);
+        if (cover.scaled.w != w || cover.scaled.h != h)
+            sized = sized(cv::Rect(cover.left, cover.top, w, h)).clone();
+    }
 
     // BGR bytes → RGB planes in [0, 1].
     const size_t plane = static_cast<size_t>(w) * h;
