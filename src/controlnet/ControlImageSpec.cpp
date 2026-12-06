@@ -119,6 +119,17 @@ Reads readsFromName(const std::string& id) {
     return Reads::Unknown;
 }
 
+std::string asGivenWarning(Reads reads, const ImageSpec& spec) {
+    if (!std::holds_alternative<AsGiven>(spec)) return {};
+    if (reads == Reads::Pose)
+        return "This ControlNet reads a pose (a skeleton on black) and the control image is used as it is: "
+               "if it is a photo, add --control-pose to detect the pose first";
+    if (reads == Reads::Depth)
+        return "This ControlNet reads a depth map (white for what is near) and the control image is used as it "
+               "is: if it is a photo, add --control-depth to estimate its depth first";
+    return {};
+}
+
 std::vector<ImageMethod> methodsFor(Reads reads) {
     switch (reads) {
         case Reads::Edges:   return {ImageMethod::Canny, ImageMethod::AsGiven};

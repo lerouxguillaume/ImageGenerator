@@ -627,6 +627,17 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     if (auto v = argValue(argc, argv, "--cancel-after-steps")) cancelAfter = std::atoi(v);
 
     Logger::info("=== headless-generate ===");
+    // A photo given to a pose or depth ControlNet without the flag that reads
+    // it gave an image that follows nothing, without a word (QA passes 15, 16).
+    if (!p.control.modelDir.empty() && !p.control.imagePath.empty()) {
+        const std::string note = controlnet::asGivenWarning(
+            controlnet::readsFromName(std::filesystem::path(p.control.modelDir).filename().string()),
+            p.control.image);
+        if (!note.empty()) {
+            Logger::warn(note);
+            std::cerr << "warning: " << note << "\n";
+        }
+    }
     if (record)
         Logger::info(std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
                      + " (seed " + std::to_string(record->seed) + ")");

@@ -4,6 +4,7 @@
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
 #include "Subprocess.hpp"
+#include "../managers/Logger.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -214,6 +215,9 @@ void ModelImporter::parseExportStep(const std::string& line) {
 
 // ── Private helpers ───────────────────────────────────────────────────────────
 
+static constexpr const char* kResumeLine =
+    "Unfinished export of this same file detected - resuming from the last completed component.";
+
 void ModelImporter::appendLog(const std::string& line) {
     std::lock_guard lk(dataMutex_);
     if (logLines_.size() >= kMaxLogLines)
@@ -421,7 +425,10 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     }
     if (resumeExport) {
         args.push_back("--resume");
-        appendLog("Unfinished export of this same file detected — resuming from the last completed component.");
+        // The dialog shows one line at a time and this one is replaced at once:
+        // it is also written to the app's log and to export.log (below).
+        appendLog(kResumeLine);
+        Logger::info(std::string("Import: ") + kResumeLine);
     }
 
     // Open a persistent log file so the full output survives past the modal's
@@ -445,6 +452,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     if (exportLog) {
         exportLog << import_plan::runHeader(localDateTime(), path.filename().string(),
                                             plan.resume) << "\n";
+        if (resumeExport) exportLog << kResumeLine << "\n";
         exportLog << "$ " << cmdDisplay << "\n";
         exportLog.flush();
     }

@@ -114,7 +114,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                 rrow[x][c] = static_cast<uchar>(std::lround(v * 255.0f));
             }
     }
-    Logger::info("Upscale done: " + std::to_string(total) + " tiles, x" + std::to_string(scale)
+    Logger::info("Upscale done: " + std::to_string(total) + " tiles, the model's x" + std::to_string(scale)
                  + " → " + std::to_string(result.cols) + "x" + std::to_string(result.rows)
                  + " in " + fmtMs(t0));
     return result;
@@ -149,8 +149,12 @@ bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
 
     const int modelScale = big.cols / src.cols;
     scale = std::clamp(scale, 1, modelScale);
-    if (scale != modelScale)
+    if (scale != modelScale) {
         cv::resize(big, big, {src.cols * scale, src.rows * scale}, 0, 0, cv::INTER_AREA);
+        // The line above names the model's scale: say what is kept.
+        Logger::info("Upscale: reduced to x" + std::to_string(scale) + " as asked, "
+                     + std::to_string(big.cols) + "x" + std::to_string(big.rows));
+    }
 
     std::vector<uchar> png;
     if (!cv::imencode(".png", big, png))

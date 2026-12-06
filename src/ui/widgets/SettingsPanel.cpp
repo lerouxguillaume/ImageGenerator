@@ -472,8 +472,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // painted area (and the added part) starts from.
         const bool  maskFillRow = hasVae && (maskToolOn || maskPainted || extending);
         const bool  fillColourRow = maskFillRow && generationParams.maskFill == MaskFill::Colour;
+        // Random pixels are only drawn over at a high strength: below it they
+        // stay in the result as grain, or as they are (QA pass 16, F1, B6).
+        const bool  noiseNote = maskFillRow && generationParams.maskFill == MaskFill::Noise
+                                && generationParams.strength < inpaint::kNoiseFillMinStrength;
         const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f)
                               + (maskFillRow ? 16.f + 32.f + 32.f + 34.f : 0.f) + (fillColourRow ? 34.f : 0.f)
+                              + (noiseNote ? 18.f : 0.f)
                               + (maskPainted ? 16.f + 34.f : 0.f)
                               + (extendRow ? 16.f + 32.f + (extending ? 34.f + 16.f + 18.f : 0.f) : 0.f)
                               + (maskHiresNote ? 18.f : 0.f);
@@ -622,6 +627,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 } else {
                     if (colourFieldActive == 1) cancelColourFields();
                     fillColourRect_ = {};
+                }
+                if (noiseNote) {
+                    drawText(win, font, fitText(font, "Noise needs a strength of 0.90 or more", cinW, 10),
+                             colors.goldLt, cinX, my - 4.f, 10);
+                    my += 18.f;
                 }
                 // The soft edge around the painted area: by the size of the run
                 // at the left end, then a number of pixels.

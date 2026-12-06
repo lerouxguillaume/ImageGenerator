@@ -41,7 +41,8 @@ written.
 
 - **SAMPLING card**: with Images above 1, a switch row under the slider, **Contact
   sheet: the images side by side** (`btnContactSheet_`). Kept for the session, not
-  saved in presets.
+  saved in presets. At the end of such a batch the sheet is the image selected (since
+  2026-12-06; the last image of the batch when no sheet was made).
 - **Gallery** (`ResultPanel`): Ctrl+click on a thumbnail marks it (blue frame, and its
   place in the sheet as a number), or takes its mark away; the selection does not
   change. Strip and grid alike. With something marked the header shows **Sheet (N)**

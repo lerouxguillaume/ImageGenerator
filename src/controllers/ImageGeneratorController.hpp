@@ -128,6 +128,8 @@ private:
     std::string                      menuActivePreset_;
     // The ControlNet folder is watched the same way (an import adds a folder).
     std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
+    // The output folder's own time at the last scan of the gallery.
+    std::filesystem::file_time_type  lastOutputDirMtime_ = {};
     bool                             controlNetsDirty_ = true;
     // Set on the way to the menu: the gallery is read again on the way back.
     bool                             galleryStale_     = false;

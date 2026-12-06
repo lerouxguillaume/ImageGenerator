@@ -192,37 +192,41 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     imagePaintRect_ = {};
 
     // ── Expanded grid mode: the gallery takes over the whole panel body ───────
+    // ── Error banner ──────────────────────────────────────────────────────────
+    // The message is word-wrapped (up to 4 lines) instead of being cut to one
+    // line: the pipeline's errors carry the remedy at the end of the sentence.
+    // Never wider than the panel: at small window sizes a fixed-width banner
+    // spilled over the settings rail.
+    const bool  failed      = generationFailed.load();
+    const float bannerW     = std::min(480.f, w - 24.f);
+    const float bannerLineH = static_cast<float>(type.helper) + 4.f;
+    std::vector<std::string> bannerLines;
+    if (failed)
+        bannerLines = wrapLines(font, generationErrorMsg, bannerW - 24.f, type.helper, 4);
+    const float bannerH = 28.f + static_cast<float>(bannerLines.size()) * bannerLineH + 8.f;
+    // top = banner top edge, or its vertical centre when `centred`.
+    auto drawErrorBanner = [&](float top, bool centred) {
+        const float bannerY = centred ? top - bannerH / 2.f : top;
+        drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
+        drawTextC(win, font, generationErrorTitle, colors.redLt, cx, bannerY + 8.f, type.body, true);
+        float ly = bannerY + 28.f;
+        for (const auto& line : bannerLines) {
+            drawTextC(win, font, line, colors.muted, cx, ly, type.helper);
+            ly += bannerLineH;
+        }
+    };
+
     if (galleryExpanded_ && haveGallery) {
         const sf::FloatRect area{x + 16.f, y + 16.f, w - 32.f, actionBarY - (y + 16.f) - 8.f};
         renderGallery(win, font, area);
+        // The grid has no preview to put the banner under: it is drawn over the
+        // bottom of the grid, so a failure (or "Nothing to detail") is not
+        // silent in this view (QA pass 16, I5).
+        if (failed) drawErrorBanner(area.top + area.height - bannerH - 8.f, false);
     } else {
         // ── Preview + caption + strip ─────────────────────────────────────────
         const float stripH   = haveGallery ? kStripH : 0.f;
         const float stripTop = actionBarY - stripH - (haveGallery ? 8.f : 0.f);
-
-        // ── Error banner ──────────────────────────────────────────────────────
-        // The message is word-wrapped (up to 4 lines) instead of being cut to one
-        // line: the pipeline's errors carry the remedy at the end of the sentence.
-        // Never wider than the panel: at small window sizes a fixed-width banner
-        // spilled over the settings rail.
-        const bool  failed      = generationFailed.load();
-        const float bannerW     = std::min(480.f, w - 24.f);
-        const float bannerLineH = static_cast<float>(type.helper) + 4.f;
-        std::vector<std::string> bannerLines;
-        if (failed)
-            bannerLines = wrapLines(font, generationErrorMsg, bannerW - 24.f, type.helper, 4);
-        const float bannerH = 28.f + static_cast<float>(bannerLines.size()) * bannerLineH + 8.f;
-        // top = banner top edge, or its vertical centre when `centred`.
-        auto drawErrorBanner = [&](float top, bool centred) {
-            const float bannerY = centred ? top - bannerH / 2.f : top;
-            drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
-            drawTextC(win, font, generationErrorTitle, colors.redLt, cx, bannerY + 8.f, type.body, true);
-            float ly = bannerY + 28.f;
-            for (const auto& line : bannerLines) {
-                drawTextC(win, font, line, colors.muted, cx, ly, type.helper);
-                ly += bannerLineH;
-            }
-        };
 
         if (resultLoaded) {
             const float infoH = failed ? bannerH + 8.f
@@ -574,7 +578,6 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
     drawRect(win, area, colors.panel2, colors.border, 1.f);
 
     // Header row: label · count · expand/collapse toggle
-    drawText(win, font, "GALLERY", colors.muted, area.left + 12.f, area.top + 10.f, 10);
     const std::string count = (selectedIndex >= 0)
         ? std::to_string(selectedIndex + 1) + " / " + std::to_string(static_cast<int>(gallery.size()))
         : std::to_string(static_cast<int>(gallery.size())) + " images";
@@ -582,9 +585,13 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
     drawButton(win, btnGalleryExpand_, galleryExpanded_ ? "Collapse" : "Grid view",
                colors.surfaceInset, colors.text, false, 11, font);
     drawTextR(win, font, count, colors.gold, btnGalleryExpand_.left - 12.f, area.top + 10.f, 10);
+    const float countW = measureText(font, count, 10);
+    // The label gives way to the count in a narrow window: the two were drawn
+    // over each other at the narrowest width (QA pass 16, N2).
+    if (btnGalleryExpand_.left - 12.f - countW >= area.left + 12.f + measureText(font, "GALLERY", 10) + 8.f)
+        drawText(win, font, "GALLERY", colors.muted, area.left + 12.f, area.top + 10.f, 10);
     // Contact sheet: a button once an image is marked (it needs two), else a
     // line that says how to mark, when there is room for it.
-    const float countW = measureText(font, count, 10);
     const float sheetRight = btnGalleryExpand_.left - 12.f - countW - 12.f;
     const int marked = static_cast<int>(markedPaths.size());
     if (marked > 0) {

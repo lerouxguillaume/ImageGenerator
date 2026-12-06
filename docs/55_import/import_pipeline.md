@@ -223,6 +223,10 @@ inference check must not be registered.
   `model.json` but is not a finished export with its fingerprint) gets one warning line
   that says to import its file again. This is a repair: with a registry that reads, no folder is ever scanned.
 
+A resumed export says so in three places: the dialog's line (replaced at once by the
+next one), the app's log (`Import: Unfinished export of this same file detected -
+resuming ...`) and `export.log`, under the run's header.
+
 `--resume` skips a component only when its completion marker
 `<component>.onnx.complete` exists. `export_component_to_dir()`
 (`scripts/export_common.py`) writes it as the last step, after the graph fixes,

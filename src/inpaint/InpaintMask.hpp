@@ -74,6 +74,11 @@ void fillWithNoise(std::uint8_t* image, const std::vector<float>& mask,
 const char* maskFillId(MaskFill fill);
 std::optional<MaskFill> maskFillFromId(std::string_view id);
 
+// The noise fill is random pixels: the run only draws over them at a high
+// strength. Below this one the card says so (at 0.75 a grain stays, at 0.25
+// the noise itself: QA pass 16).
+inline constexpr float kNoiseFillMinStrength = 0.9f;
+
 // The colour of a plain fill when none is given: mid-grey.
 inline constexpr std::uint32_t kDefaultFillColour = 0x808080;
 

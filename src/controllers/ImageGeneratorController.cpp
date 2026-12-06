@@ -399,6 +399,11 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     rp.lastImagePath = gallery::batchImagePath(rawOutPath.string(),
                                                sp.generationParams.numImages,
                                                sp.generationParams.numImages);
+    // With the contact sheet on, the sheet: it is what the batch is looked at
+    // through. When it was not made (fewer than two images came out) the
+    // gallery falls back on its newest image.
+    if (sp.generationParams.contactSheet && sp.generationParams.numImages > 1)
+        rp.lastImagePath = sheet::batchSheetPath(rawOutPath.string());
 
     parkLlm();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
@@ -1228,6 +1233,14 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
     auto& rp = view.resultPanel;
 
+    {
+        // What the folder watch of update() compares with: a scan made for
+        // another reason is not followed by a second one. Read before the
+        // scan, so that a file that lands during it is seen at the next check.
+        std::error_code ec;
+        const auto mtime = std::filesystem::last_write_time(outputDirOf(config), ec);
+        if (!ec) lastOutputDirMtime_ = mtime;
+    }
     const std::vector<gallery::ImageEntry> entries = gallery::scan(outputDirOf(config));
 
     // Drop what is queued (instant; never waits for a decode), keep the
@@ -1869,6 +1882,16 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
         }
         view.llmBar.enhancing = false;
+    }
+
+    // A file added to or removed from the output folder by something else (a
+    // headless run, a copy by hand): the gallery follows within a second, where
+    // it waited for the next run or delete (QA pass 16, I7). The folder's own
+    // time changes when an entry is added, removed or renamed.
+    if (diskCheckDue) {
+        std::error_code ec;
+        const auto mtime = std::filesystem::last_write_time(outputDirOf(config), ec);
+        if (!ec && mtime != lastOutputDirMtime_) galleryStale_ = true;
     }
 
     // Back from the menu: the output folder may have changed meanwhile. Not

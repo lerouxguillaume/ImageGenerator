@@ -97,7 +97,9 @@ action on a file:
   generation took 296 s instead of 7 to 9 s (that day another program also held 3.3 GB
   of the card). Not measured: whether an SD 1.5 model could stay loaded.
 - `scale` below the model's own (2 with a x4 model) shrinks the model's result (area
-  resize).
+  resize). The log has two lines then: `Upscale done: N tiles, the model's x4 → ...`
+  and `Upscale: reduced to x2 as asked, ...`. In Info the `SIZE` row of an upscaled
+  image reads `512 × 768, as generated`; the size of the file is in the `UPSCALE` row.
 - The file is read and written through streams (`imdecode` / `imencode`), like the
   pipeline's own save. The result is always a PNG.
 - Generation data: a source that has some gives a file with the same data plus an

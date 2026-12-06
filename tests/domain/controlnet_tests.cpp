@@ -83,6 +83,13 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(readsFromName("control_v11f1p_sd15_depth") == Reads::Depth && readsFromName("control_sdxl_depth_mid") == Reads::Depth);
         CHECK(readsFromName("control_v11p_sd15_lineart") == Reads::Unknown && readsFromName("") == Reads::Unknown);
 
+        // An image used as it is: a word for a pose or a depth ControlNet only,
+        // and none once a method makes the image.
+        CHECK(asGivenWarning(Reads::Pose, AsGiven{}).find("--control-pose") != std::string::npos);
+        CHECK(asGivenWarning(Reads::Depth, AsGiven{}).find("--control-depth") != std::string::npos);
+        CHECK(asGivenWarning(Reads::Edges, AsGiven{}).empty() && asGivenWarning(Reads::Unknown, AsGiven{}).empty());
+        CHECK(asGivenWarning(Reads::Pose, PoseOf{}).empty() && asGivenWarning(Reads::Depth, DepthOf{}).empty());
+
         // The button's choices for each kind, and the click.
         using M = ImageMethod;
         CHECK((methodsFor(Reads::Edges) == std::vector<M>{M::Canny, M::AsGiven}));

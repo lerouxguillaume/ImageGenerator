@@ -195,7 +195,9 @@ below, not built.
   and a line of help. With the brush on or something painted, a line "The painted area
   starts from" and four buttons on two rows, **The image**, **Its surroundings**, **A
   colour** and **Noise** (`maskFill`; it stays as set for the session and is not saved
-  in presets). With **A colour**, a row with a swatch and a field of six hex digits
+  in presets). With **Noise** and a strength under 0.90
+  (`inpaint::kNoiseFillMinStrength`) a line says "Noise needs a strength of 0.90 or
+  more": below it the random pixels stay in the result, as grain or as they are. With **A colour**, a row with a swatch and a field of six hex digits
   (`fillColourField`, read when it loses the focus, on Enter or Tab and before a run;
   Escape forgets what was typed; anything but six digits keeps the colour). Under them a **Soft
   edge** slider (`maskFeather`): "Auto" at the left end, then 0 to 64 px; kept for the

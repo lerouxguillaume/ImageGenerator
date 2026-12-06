@@ -107,6 +107,12 @@ enum class Reads {
 // not record it.
 Reads readsFromName(const std::string& id);
 
+// A control image given as it is to a ControlNet that reads a pose or a depth
+// map: what to say, in case it is a photo (the headless run cannot tell; in the
+// window the card's button says what is done with the image). "" when there is
+// nothing to say: edges, an unknown kind, or a method that makes the image.
+std::string asGivenWarning(Reads reads, const ImageSpec& spec);
+
 // The choices the card's method button goes through for a ControlNet of this
 // kind, in order. "Already a control image" is always the last. The photo
 // method of another kind is not offered: its control image would be one the

@@ -146,7 +146,9 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     if (r.cfgRescale > 0.0f)  cfg += ", rescale " + number(r.cfgRescale);
     rows.push_back({"CFG", cfg});
 
-    rows.push_back({"SIZE", size(r.width, r.height)});
+    // The size the image was generated at. An upscale has its own row with the
+    // size of the file: say which is which (QA pass 16 read this one as wrong).
+    rows.push_back({"SIZE", size(r.width, r.height) + (r.upscale.enabled ? ", as generated" : "")});
     if (r.hires.enabled) {
         std::string mode = r.hires.mode;
         if (mode == "upscaler") {

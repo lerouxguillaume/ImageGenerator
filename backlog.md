@@ -221,7 +221,7 @@ slider, and the blended band of an extension (the soft edge is now graded).
   hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
   subject, and its outline is the straight edges of the mask. In the window, noise at
   strength 0.25 leaves raw noise in the area (F1): a low strength with that fill
-  cannot work, and nothing says so.
+  cannot work; the card now says so under 0.90 (`qa.md`).
 - Detail redraws things that are not faces, and a LoRA image's face comes out pale:
   the windows of a farmhouse were read as a face (score 0.38) and redrawn (I5), and the
   same image gives "1 person, 5 body joints" to the pose detector (J4); the helmet of
@@ -246,24 +246,27 @@ slider, and the blended band of an extension (the soft edge is now graded).
 
 ## Low Priority
 
-From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
+From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected"). What was fixed
+the same evening waits in `qa.md`; what was read in the code and found to be as meant
+is said here once.
 
-- The Edit strength slider shows 0.55 while the log says `strength=0.500000` (K2).
-- "Unfinished export of this same file detected" is never shown when an import resumes
-  (M4), in the dialog or in the logs; the resume itself works.
-- A x2 upscale logs `Upscale done: 12 tiles, x4 -> 3072x2048` for a 1536 × 1024 file
-  (G1). The Info SIZE row of an upscaled image keeps the size of its source (F4, G1).
-- The CONTROLNET card showed "depth (1 of 3)" at start although `config.json` had the
-  canny ControlNet saved (C7). Choosing an SD 1.5 model runs the depth detection again
-  on the card's image (L5).
-- The narrow window (716 px) with Info open: the picture is a strip of about 10 px and
-  the gallery header overlaps ("GAL" and "221 images"). The `x` of the Info column
-  clears the selection instead of only closing the column (N2).
-- In grid view the "Nothing to detail" banner does not show (I5). After a batch with
-  the contact sheet on, the last image is selected, not the sheet (H1). A long label of
-  a sheet is cut at its start (H2).
-- A file put in the output folder by another process shows in the gallery only after
-  the next change of the gallery (I7, F).
+- The CONTROLNET card keeps one ControlNet over a restart, not one per family (C7): the
+  pass started on an SDXL model with the canny ControlNet saved, chose an SD 1.5 model,
+  and the card went to the first SD 1.5 one (depth), which then replaced the SDXL
+  choice in `config.json`. In a session each family keeps its own. Choosing a model of
+  the other family runs the detection of its ControlNet on the card's image (L5):
+  expected.
+- The narrow window (716 px) with Info open: the Info column covers the image but for a
+  strip (as written in docs/70_ui/ui_architecture.md: under 280 px left, the column is
+  drawn over the image). The `x` seen at the left of the column is the image's own
+  (unselect), moved there; Info is closed with the Info button. Read as "the x of the
+  column" by the pass (N2): its place is misleading.
+- A long label of a contact sheet is cut at its start, to keep the end of the file name
+  and the seed (H2): as meant.
+- The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
+  12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
+  value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than
+  once in that section; to look at again if it is seen by hand.
 - Extending on two sides that are not opposite (D3, SDXL 1024 × 1024, right and bottom
   at 512): the line reads "1216 × 1280 (the most this model takes)", so 192 px on the
   right and 256 below. That is the rule (a step off the side that adds the most until
@@ -282,10 +285,6 @@ check in the window was run and those checks are still in `qa.md`. The prompt di
 list `--control-pose` / `--control-depth`, so the pose and depth checks (F4, F5, F8)
 were not run headless either. The two larger findings are under Medium.
 
-- Headless: a photo given with `--control-image` to a pose or depth ControlNet, without
-  `--control-pose` / `--control-depth`, is used as the control image as is, with no
-  warning. A warning would mean guessing the ControlNet's kind; not decided. Seen
-  again in pass 16 (B15): the image does not take the pose.
 - SDXL decode: 1.0 s at 1024 × 1024 against 0.33 s at the other 1-megapixel sizes
   (832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768), on Windows, in every square run of
   the pass. Not looked at. Pass 16 (B17): 1143 ms against 338 ms.

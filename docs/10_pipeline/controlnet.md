@@ -155,6 +155,11 @@ img2img, inpainting, hires and LoRAs go through the same loop.
 ./build-cuda/image_generator --headless-generate ... --controlnet <depth controlnet dir> \
     --control-image photo.png --control-depth [--detector ID] [--detector-dir detectors]
 
+# Without --control-pose / --control-depth the image is used as it is. With a
+# ControlNet whose folder name says pose or depth, the run then writes a warning
+# (the log and stderr: controlnet::asGivenWarning) and goes on: the image may be
+# a skeleton or a depth map already, the run cannot tell.
+
 # The edges alone, to look at them
 ./build-cuda/image_generator --headless-canny --in photo.png --out edges.png \
     [--width 512 --height 512] [--low 100 --high 200]

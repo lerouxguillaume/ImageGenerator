@@ -465,7 +465,7 @@ void testImageMetadata(const fs::path& tmp) {
               "STEPS=20\n"
           "SAMPLER=DPM++ 2M Karras\n"
               "CFG=7, negative 5\n"
-              "SIZE=512 \xc3\x97 512\n"
+              "SIZE=512 \xc3\x97 512, as generated\n"
               "UPSCALE=\xc3\x97" "2 to 1024 \xc3\x97 1024, Real-ESRGAN x4plus\n"
               "FROM=img_7.png\n");
         CHECK(gallery::recordToParametersText(up).ends_with(

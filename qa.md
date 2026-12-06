@@ -90,6 +90,43 @@ window was not opened; nothing was built for Windows.
     animagineXLV31_v31 is not registered again ... import its file again to list it`.
     (Put `registry.json` back afterwards.)
 
+### The third batch (same evening, small faults of the pass)
+
+Built on Linux: the build and the domain tests only; the window was not opened.
+
+12. A batch of 4 with the Contact sheet switch on.
+    Expected: at the end the sheet is the image selected. A batch cancelled after its
+    second image: no sheet, an image of the batch (or the newest) is selected.
+13. Grid view, Detail on a landscape (or any run that fails).
+    Expected: the banner ("Nothing to detail ...") shows over the bottom of the grid,
+    and goes when another image is selected.
+14. The window at its narrowest, an image selected, in the strip and in the grid.
+    Expected: the header shows the count (`1 / 221`, or `221 images`) and the button,
+    not "GALLERY" written under them; at a normal width "GALLERY" is back.
+15. With the app open, copy a `.png` into the output folder by hand; then delete it
+    there; then a `--headless-generate` into that folder from another terminal.
+    Expected: the gallery follows within a second or two each time, with no click. The
+    selection does not move when a file is added (with nothing selected the newest is
+    selected: to note, whether that is wanted). During a generation nothing moves until
+    its end. To note on Windows with the output folder on the share: whether the
+    folder's time changes there (if not, the gallery waits as before).
+16. Edit, Paint mask, **Noise**, strength at 0.75.
+    Expected: a line "Noise needs a strength of 0.90 or more" under the fill buttons,
+    nothing overlapping; at 0.90 it goes. The same with a side to extend.
+17. Upscale at x2 with the x4 model.
+    Expected in the log: `Upscale done: ... the model's x4 → ...` then `Upscale: reduced
+    to x2 as asked, 1536x1024`. Info on the result: `SIZE  768 × 512, as generated` and
+    the `UPSCALE` row with the file's size.
+18. Windows: start an import, Cancel during "Export ONNX", import the same file again.
+    Expected: `Import: Unfinished export of this same file detected - resuming ...` in
+    `Image_generator.log`, and the same sentence under the second header of
+    `export.log`.
+19. Headless: `--controlnet <a pose ControlNet> --control-image photo.png` without
+    `--control-pose`; the same with a depth ControlNet.
+    Expected: a `warning:` line on the console and a WARN line in the log that names
+    the flag to add; the run goes on. With the flag, or with a canny ControlNet: no
+    such line.
+
 ## Not run in QA pass 16
 
 1. Hires on, mode Upscaler, with the card too full for the upscaler beside the model
