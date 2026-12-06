@@ -63,6 +63,15 @@ std::string neighbourPath(const Items& items, int index) {
     return {};
 }
 
+// A key of the gallery: where the selection goes from `index` (-1 = nothing
+// selected) among `count` images. `cols` is the number of images in a row of
+// the grid, 0 in the strip, where RowUp and RowDown move nothing. The ends do
+// not wrap. RowDown from the row before the last, under which there is no
+// image, goes to the last image. With nothing selected Next and First select
+// the newest (index 0) and the others select nothing.
+enum class Step : std::uint8_t { Previous, Next, RowUp, RowDown, First, Last };
+int moveSelection(int index, int count, int cols, Step step);
+
 // After a rescan: give each item of `fresh` the thumbnail its file already had
 // in `old` (same path AND same modification time), and return the indices of the
 // `fresh` items that still have none, in order. A refresh then decodes only the

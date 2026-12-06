@@ -64,4 +64,19 @@ Size forSource(int sourceW, int sourceH, ModelType type);
 // has none. Never below 1.
 float hiresScaleAllowed(Size base, float scale, ModelType type);
 
+// Hires: the size of the second pass on a base of this size, the scale first
+// brought to what hiresScaleAllowed gives. Each side goes to the nearest
+// multiple of kStep and is always above the base's (a scale of 1.01 still
+// gives a larger image). The pipeline and the line under the scale slider
+// both take it from here.
+Size hiresPassSize(Size base, float scale, ModelType type);
+
+// Hires: whether a second pass of this size is in the range measured slow, or
+// out of memory, on the card (docs/10_pipeline/image_size.md, "Measured"):
+// SD 1.5, a card of 12 GB or less, more pixels than 768 x 768. `cardMb` is
+// the card's whole memory in MiB, 0 when it is not known: then never. SDXL has
+// no measured threshold: never. To loosen once the sessions give back what
+// they took (roadmap.md).
+bool hiresPassSlow(Size pass, ModelType type, long long cardMb);
+
 } // namespace imagesize

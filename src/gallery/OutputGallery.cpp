@@ -62,4 +62,22 @@ bool isDirectChild(const std::filesystem::path& file, const std::filesystem::pat
     return canonFile != canonDir && canonFile.parent_path() == canonDir;
 }
 
+int moveSelection(int index, int count, int cols, Step step) {
+    if (count <= 0) return -1;
+    if (index < 0 || index >= count)
+        return step == Step::Next || step == Step::First ? 0 : -1;
+    switch (step) {
+        case Step::Previous: return std::max(index - 1, 0);
+        case Step::Next:     return std::min(index + 1, count - 1);
+        case Step::First:    return 0;
+        case Step::Last:     return count - 1;
+        case Step::RowUp:    return cols > 0 && index - cols >= 0 ? index - cols : index;
+        case Step::RowDown:
+            if (cols <= 0) return index;
+            if (index + cols < count) return index + cols;
+            return index / cols < (count - 1) / cols ? count - 1 : index;
+    }
+    return index;
+}
+
 } // namespace gallery

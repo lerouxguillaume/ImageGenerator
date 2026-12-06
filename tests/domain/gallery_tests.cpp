@@ -87,6 +87,34 @@ void testGallery(const fs::path& tmp) {
     }
     CHECK(gallery::neighbourPath(std::vector<gallery::ImageEntry>(1), 0).empty());
 
+    // The keys of the gallery. The strip (cols 0): Left / Right, no wrap at the
+    // ends, Up / Down move nothing.
+    using gallery::Step;
+    using gallery::moveSelection;
+    CHECK(moveSelection(3, 10, 0, Step::Previous) == 2);
+    CHECK(moveSelection(3, 10, 0, Step::Next) == 4);
+    CHECK(moveSelection(0, 10, 0, Step::Previous) == 0);
+    CHECK(moveSelection(9, 10, 0, Step::Next) == 9);
+    CHECK(moveSelection(3, 10, 0, Step::RowUp) == 3);
+    CHECK(moveSelection(3, 10, 0, Step::RowDown) == 3);
+    CHECK(moveSelection(3, 10, 0, Step::First) == 0);
+    CHECK(moveSelection(3, 10, 0, Step::Last) == 9);
+    // The grid, 4 in a row: 10 images are rows 0-3, 4-7, 8-9.
+    CHECK(moveSelection(5, 10, 4, Step::RowUp) == 1);
+    CHECK(moveSelection(1, 10, 4, Step::RowUp) == 1);      // first row: stays
+    CHECK(moveSelection(1, 10, 4, Step::RowDown) == 5);
+    CHECK(moveSelection(5, 10, 4, Step::RowDown) == 9);
+    CHECK(moveSelection(7, 10, 4, Step::RowDown) == 9);    // nothing under it: the last image
+    CHECK(moveSelection(8, 10, 4, Step::RowDown) == 8);    // last row: stays
+    CHECK(moveSelection(3, 10, 4, Step::Next) == 4);       // Right goes on to the next row
+    // Nothing selected: Right and Home select the newest, the others nothing.
+    CHECK(moveSelection(-1, 10, 0, Step::Next) == 0);
+    CHECK(moveSelection(-1, 10, 4, Step::First) == 0);
+    CHECK(moveSelection(-1, 10, 0, Step::Previous) == -1);
+    CHECK(moveSelection(-1, 10, 4, Step::RowDown) == -1);
+    CHECK(moveSelection(-1, 10, 0, Step::Last) == -1);
+    CHECK(moveSelection(0, 0, 0, Step::Next) == -1);       // an empty gallery
+
     // Delete guard: only a direct child of the output directory.
     CHECK(gallery::isDirectChild(out / "img_new.png", out));
     CHECK(gallery::isDirectChild(out / "sub" / ".." / "img_new.png", out));

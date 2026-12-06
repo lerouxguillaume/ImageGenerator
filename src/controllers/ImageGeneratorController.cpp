@@ -1487,7 +1487,15 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         return;
     }
 
-    if (view.resultPanel.handleEvent(e)) {
+    // The keys of the gallery (arrows, Home, End) stay with a text field that
+    // has the focus, and with an open list.
+    const auto& rail = view.settingsPanel;
+    const bool galleryKey = e.type == sf::Event::KeyPressed && ResultPanel::isGalleryKey(e.key.code);
+    const bool keysTaken  = rail.promptFieldActive() || view.llmBar.instructionArea.isActive()
+                            || rail.seedInputActive || rail.sizeInputActive() || rail.colourInputActive()
+                            || rail.activeLoraScaleIdx >= 0 || rail.showModelDropdown || rail.showLoraPanel
+                            || view.menuBar.showPresetDropdown || view.menuBar.showSaveModal;
+    if (!(galleryKey && keysTaken) && view.resultPanel.handleEvent(e)) {
         // Deselect: unselect the image, nothing else. An editing source and its
         // mask stay (the × of the EDITING SOURCE card is what leaves Edit).
         if (view.resultPanel.deselectRequested) {
@@ -1920,6 +1928,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
 
     view.menuBar.gpuMemory = gpuMemory_.latest();
+    view.settingsPanel.gpuTotalMb = view.menuBar.gpuMemory.detected ? view.menuBar.gpuMemory.totalMb : 0;
     // With no image model of ours loaded, what the card holds is the other
     // programs: kept for the "does the hires upscaler fit" question.
     // The reading itself changes once per second: asked at the same pace.

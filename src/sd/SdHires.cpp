@@ -27,19 +27,6 @@ constexpr int64_t kHiresSeedOffset = 0x9E3779B9;  // fixed constant (golden rati
 
 } // namespace
 
-// Snap a target pixel dimension to the nearest multiple of 64, forced strictly
-// greater than the native dimension. We snap /64 for BOTH archs as a validated
-// superset: it guarantees a latent divisible by 8 (pixels /64 ⇒ latent /8), which
-// covers each arch's actual requirement for skip-connection Concat shapes to line
-// up — SD1.5 downsamples the latent 3× and structurally needs latent /8, while
-// SDXL downsamples 2× and needs only latent /4 (pixels /32). /64 satisfies both,
-// and every GPU-validated SDXL hires size (1280→160, 1536→192) is /64-aligned.
-static int snapTo64(int target, int native) {
-    int snapped = ((target + 32) / 64) * 64;
-    if (snapped <= native) snapped = (native / 64 + 1) * 64;
-    return snapped;
-}
-
 // The hires mode as run, and as written in the generation data. Pixel and
 // Upscaler both need the VAE encoder; without it the latent route runs.
 const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable) {
@@ -111,8 +98,10 @@ HiresPlan planHires(const GenerationParams&   params,
     int hiresLatentW = 0, hiresLatentH = 0, hiresEff = 0, hiresStart = 0;
     std::vector<float> hiresSigmas;
     if (hiresOn) {
-        const int hiresPxW = snapTo64(static_cast<int>(std::lround(cfg.image_w * hiresScale)), cfg.image_w);
-        const int hiresPxH = snapTo64(static_cast<int>(std::lround(cfg.image_h * hiresScale)), cfg.image_h);
+        // Each side to a multiple of 64, above the base's (imagesize::hiresPassSize).
+        const imagesize::Size pass = imagesize::hiresPassSize({cfg.image_w, cfg.image_h}, hiresScale, cfg.type);
+        const int hiresPxW = pass.w;
+        const int hiresPxH = pass.h;
         hiresLatentW = hiresPxW / 8;
         hiresLatentH = hiresPxH / 8;
         hiresEff     = params.hiresEffectiveSteps();

@@ -82,10 +82,21 @@ Headless: `--width W --height H` on `--headless-generate`.
 
 # Hires on a base that is not the model's size
 
-The second pass grows each side by the scale, rounded to 64. On SDXL the scale is also
-held under the pixels of 1536 × 1536 (`imagesize::hiresScaleAllowed`): 1.5 on the named
-sizes, about 1.22 on a 1536 × 1024 base. The slider of the HIRES FIX card ends there
-(`SettingsPanel::hiresScaleMax`). SD 1.5 has no such ceiling.
+The second pass grows each side by the scale, rounded to 64 and always above the base's
+(`imagesize::hiresPassSize`, the one rule of the pipeline and of the window). On SDXL the
+scale is also held under the pixels of 1536 × 1536 (`imagesize::hiresScaleAllowed`): 1.5
+on the named sizes, about 1.22 on a 1536 × 1024 base. The slider of the HIRES FIX card
+ends there (`SettingsPanel::hiresScaleMax`). SD 1.5 has no such ceiling.
+
+Under the scale slider a line gives the size of the second pass (`Second pass: 768 ×
+768`). It becomes a warning, `768 × 1152: slow, may run out of memory`, where the pass
+was measured slow (`imagesize::hiresPassSlow`): SD 1.5, a detected card of 12 GB or
+less, more pixels than 768 × 768 (0.28 s per step at 768 × 768, 4.5 s at 640 × 960, see
+"Open"). Nothing is stopped: the run starts as asked. Not covered: a ControlNet, which
+makes 768 × 768 slow too (docs/10_pipeline/controlnet.md, "Open"); SDXL, which has no
+measured threshold and gets the size only; a card that is not detected. The line is not
+drawn in an Edit, where hires is not applied. To loosen or remove once the sessions
+give back what they took (`roadmap.md`).
 
 ---
 
@@ -142,7 +153,8 @@ ControlNet at 768 × 448 (0.19 s per step). The SD 1.5 and SDXL goldens match ex
   Pixel and in Latent mode; at 1.25 (640 × 960) it works at 4.5 s per step. The square
   base at scale 2 (1024 × 1024) works at 7 s per step. A plain run at 1024 × 1024 is at
   1.6 s per step: the second pass is slower than a run at its size from the start, the
-  memory taken by the base pass is not reused (`backlog.md`).
+  memory taken by the base pass is not reused (`backlog.md`). The line under the scale
+  slider warns of these sizes (above); nothing stops the run.
 - SDXL: hires on a base that is not square, a ControlNet at such a size, and an Edit at
   the source's size were not run.
 - Nothing of this has run on Windows.

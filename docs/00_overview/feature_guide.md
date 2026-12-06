@@ -66,7 +66,10 @@ forming and a **Cancel** button.
 Under the image, the action bar acts on the selected image: **Edit**, **Delete**,
 **Info**, **Reuse**, **Detail**, **Upscale** (with a ×2 / ×4 button). Under it, the
 gallery of the output folder, newest first: click selects, the wheel scrolls, **Grid
-view** shows a wall, `Ctrl+click` marks images for a contact sheet.
+view** shows a wall, `Ctrl+click` marks images for a contact sheet. The Left and Right
+arrows go to the previous and the next image, Up and Down move by a row in the grid,
+Home and End go to the newest and the oldest; while a text field has the focus the keys
+stay with it.
 
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
 LoRA folder) and a meter of the graphics card's memory.
@@ -147,7 +150,9 @@ Docs: `30_lora/lora_overview.md`.
 
 A second pass at a larger size, for more detail than the model's own size gives.
 
-**Window.** The `HIRES FIX` switch, then scale, strength and mode. **Upscaler** mode
+**Window.** The `HIRES FIX` switch, then scale, strength and mode. A line under the
+scale gives the size of the second pass, and warns when that size is known to be slow
+on the card (SD 1.5, 12 GB or less). **Upscaler** mode
 enlarges with an upscaler model between the two passes; it may ask a question first
 when the card's memory is short.
 
@@ -310,8 +315,8 @@ Docs: `10_pipeline/contact_sheet.md`.
 Each PNG made by the app holds its own generation data: prompts, seed, steps, sampler,
 size, model, LoRAs, hires, the source of an Edit, the ControlNet, an upscale or a detail.
 
-**Window.** **Info** shows it in a column, and under it `HISTORY`: the images this one
-was made from, step by step. **Reuse** puts the settings back in the rail; Generate
+**Window.** **Info** shows it in a column (its `×`, or the Info button again, closes
+it), and under it `HISTORY`: the images this one was made from, step by step. **Reuse** puts the settings back in the rail; Generate
 then gives the same image. The source image and the mask of an Edit are not restored.
 
 **Command line.**

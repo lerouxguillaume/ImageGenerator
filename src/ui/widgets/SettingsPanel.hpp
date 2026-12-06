@@ -104,6 +104,9 @@ public:
     // Whether an upscaler model is installed (set by the controller). The
     // Upscaler hires mode needs it, and the Pixel capability of the model.
     bool upscalerAvailable = false;
+    // The card's whole memory in MiB, 0 when no card is detected (set by the
+    // controller). The line under the hires scale slider warns from it.
+    long long gpuTotalMb = 0;
     // The hires mode as it will run on the selected model: Pixel and Upscaler
     // fall back to Latent without a dynamic VAE encoder, Upscaler to Pixel
     // without an upscaler.

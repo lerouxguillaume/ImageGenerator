@@ -131,10 +131,13 @@ built but not checked yet are in `qa.md`.
   docs/10_pipeline/image_size.md, "Open".
   Windows too, with a ControlNet (QA pass 16, B13): 768 × 512 with canny and hires 1.5
   (1152 × 768) stops with "Out of GPU memory" on an allocation of 3 GB.
-  Decided 2026-12-06, not built: no ceiling; a line under the hires slider gives the
-  size of the second pass and becomes a warning ("slow, may run out of memory") above
-  what was measured slow (about 640 × 960 on SD 1.5) when the card has 12 GB or less.
-  To loosen or remove once the sessions give memory back (`roadmap.md`).
+  Decided 2026-12-06, built the same day (the check is in `qa.md`): no ceiling; a line
+  under the hires slider gives the size of the second pass and becomes a warning
+  ("slow, may run out of memory") on SD 1.5 above 768 × 768 pixels when the card has
+  12 GB or less (docs/10_pipeline/image_size.md). The run itself is as before: the
+  item stays until the sessions give memory back (`roadmap.md`), and the warning is to
+  loosen or remove then. Not covered by the warning: the same pass with a ControlNet,
+  slow from 768 × 768 (the first Medium item), and SDXL.
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -224,6 +227,36 @@ built but not checked yet are in `qa.md`.
   hires or alone gives a clean image; the LCM LoRA on SD 1.5 with a mask too. Not
   looked at: more steps, another strength, "surroundings".
 
+- The graded soft edge, run headless on Linux CUDA on 2026-12-06 with the sources,
+  masks, prompts and seeds of QA pass 16 (B1, B4, B5, B6, and D5 as a headless run),
+  compared with the images of the pass. Better: the object drawn across the join is
+  whole where it was ghosted (the vase of B1 right is now a stack of books, the lemons
+  of the SDXL extension are solid); less of the source changes (the changed band goes
+  from 38-41 px to 28-31 px on SD 1.5 and from 54 to 42 px on SDXL, the mean difference
+  on the source part from 0.4-1.7 to 0.2-1.5). As before: `--mask-feather 0` (0.15 on
+  255 from the Windows file), the same run twice (same file). What is not right:
+  - SD 1.5, extension on the left (256 px, and 256 left with 128 right): the table
+    ends exactly at the join and another piece of furniture starts beside it. The new
+    part does not continue the scene, it starts its own. In the pass the table went on
+    for a while with a ghosted book on it. Two images, one seed;
+  - SD 1.5, extension on the right, with or without a mask: the wall changes tone
+    along a straight vertical line at the join (it reads as a corner of the room).
+    The pass 16 image had it too; D5 named it. SDXL has a faint lighter band there;
+  - SD 1.5, bottom: the table top of the source fades into the wall where the new
+    table under it is narrower (in the pass too);
+  - SD 1.5, a painted mask with `--mask-feather 32`, "a small potted cactus": the
+    saucer is cut along the straight lower edge of the mask and smeared under it, with
+    DPM++ 2M and with Euler / Normal; Euler a gives a whole pot. The pass 16 image had
+    a whole pot with a faded lower edge: not better here;
+  - the fills at 0.75 are as in the pass (no apple with "original", a square patch
+    with "surroundings" and with a colour, the hatched grain with noise); at 0.95 the
+    four give a round apple, no longer cut square, on a small plate or plank.
+  Also seen: SDXL with the Lightning LoRA, 4 steps, a painted mask, strength 0.9,
+  feather 32 gave a clean image (an agave in a blue pot), where the item above found
+  flat grey with the default edge on 2026-12-05; the default edge was not run again.
+  That run peaked at 10.7 GB for the app, 4.4 GiB of RAM left.
+  The sheets are not kept in the repository.
+
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
 Windows). What was fixed that evening waits in `qa.md`: the Recolour button, the image
 not saved while a file dialog is open and the other paths of the app, hires in an Edit,
@@ -275,14 +308,6 @@ is said here once.
   choice in `config.json`. In a session each family keeps its own. Choosing a model of
   the other family runs the detection of its ControlNet on the card's image (L5):
   expected.
-- The narrow window (716 px) with Info open: the Info column covers the image but for a
-  strip (as written in docs/70_ui/ui_architecture.md: under 280 px left, the column is
-  drawn over the image). The `x` seen at the left of the column is the image's own
-  (unselect), moved there; Info is closed with the Info button. Read as "the x of the
-  column" by the pass (N2): its place is misleading.
-  Decided 2026-12-06, not built: the Info column gets an `x` of its own in its header,
-  at every width (it closes the column, as the Info button does); where the column
-  covers the image, the image's `x` is not drawn, so the two are never side by side.
 - A long label of a contact sheet is cut at its start, to keep the end of the file name
   and the seed (H2): as meant.
 - The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
@@ -297,8 +322,11 @@ is said here once.
 - Recolour: a dark colour reads lighter than typed (`#1a2f6b` gives a periwinkle),
   because the lightness of the area is kept (F1). Detail right after a x4 upscale says
   "large enough already" (G1): expected, noted.
-- A model folder with `vae_encoder.onnx` removed still has `vae_encoder=yes` in its
-  `model.json`; the run refuses it with the right message (A5).
+- A model folder with `vae_encoder.onnx` removed still has `vae_encoder=yes` in the
+  `model.json:` line of the log, which repeats the file; the run refuses it with the
+  right message (A5). Read in the code on 2026-12-06: the model list
+  (`ImportedModelRegistry.cpp`) and the loader (`SdLoader.cpp`) both look for the file
+  itself, so Edit is already off for such a model in the window. Nothing to fix.
 - The size buttons read 1:1, 2:3, 3:2, 9:16 and 16:9 and the card's buttons "Other
   image..." and "Use selected": `qa.md` and the QA prompt used older names (C2, C6).
 

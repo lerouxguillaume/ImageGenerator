@@ -1,4 +1,5 @@
 #include "ResultPanel.hpp"
+#include "../../gallery/OutputGallery.hpp"
 #include "../../ui/Buttons.hpp"
 #include "../../ui/Helpers.hpp"
 #include "../../ui/Theme.h"
@@ -187,6 +188,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
     const bool haveGallery = !gallery.empty();
     btnDeselect_ = {};   // only shown over the preview (set below when resultLoaded)
+    btnInfoClose_ = {};  // set by renderInfo when the column is drawn
     infoRect_ = {};      // set by renderInfo when the column is drawn
     imageRect_ = {};     // same for the image itself (mask painting)
     imagePaintRect_ = {};
@@ -324,9 +326,14 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             if (showInfo)
                 renderInfo(win, font, {frameX + frameW - infoW, frameY, infoW, frameH});
 
-            // Deselect (×) — unselect this image (an editing source stays).
-            btnDeselect_ = {frameX + frameW - infoW - 30.f, frameY + 8.f, 22.f, 22.f};
-            drawButton(win, btnDeselect_, "\xc3\x97", colors.panel2, colors.muted, false, 14, font);
+            // Deselect (×) — unselect this image (an editing source stays). Not
+            // where the Info column covers the image: it would sit against the
+            // column and read as the column's own (QA pass 16, N2); a click on
+            // the selected thumbnail still unselects.
+            if (!showInfo || infoBeside) {
+                btnDeselect_ = {frameX + frameW - infoW - 30.f, frameY + 8.f, 22.f, 22.f};
+                drawButton(win, btnDeselect_, "\xc3\x97", colors.panel2, colors.muted, false, 14, font);
+            }
 
             // ── Caption: filename · dimensions · position ─────────────────────
             std::string fname;
@@ -501,7 +508,15 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
     const float textW  = area.width - 2.f * pad;
     const float lineH  = static_cast<float>(type.compact) + 5.f;
     const float labelH = static_cast<float>(type.helper) + 6.f;
-    float ty = area.top + pad;
+
+    // Header: the column's name and its own × (it closes the column, as the
+    // Info button does). The rows start under it.
+    constexpr float headerH = 30.f;
+    drawText(win, font, "INFO", colors.muted, textX, area.top + 10.f, type.helper);
+    btnInfoClose_ = {area.left + area.width - 30.f, area.top + 5.f, 22.f, 22.f};
+    drawButton(win, btnInfoClose_, "\xc3\x97", colors.panel2, colors.muted, false, 14, font);
+    const float top = area.top + headerH;
+    float ty = top + 4.f;
 
     if (infoRows.empty()) {
         for (const auto& line : wrapLines(font, "No generation data in this file", textW, type.compact, 3)) {
@@ -539,8 +554,8 @@ void ResultPanel::renderInfo(sf::RenderWindow& win, sf::Font& font, const sf::Fl
     }
 
     // The visible part, on whole pixels so the text stays sharp in the view.
-    const sf::FloatRect clip{std::round(area.left) + 1.f, std::round(area.top + pad),
-                             std::round(area.width) - 2.f, std::round(area.height - 2.f * pad)};
+    const sf::FloatRect clip{std::round(area.left) + 1.f, std::round(top + 4.f),
+                             std::round(area.width) - 2.f, std::round(area.height - headerH - 4.f - pad)};
     infoRect_      = area;
     if (infoScrollFor_ != displayedImagePath) {   // another image: back to the top
         infoScrollFor_ = displayedImagePath;
@@ -616,8 +631,10 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
 
     // Layout metrics differ per mode; both scroll along one axis via galleryScroll_.
     int cols = 1;
+    galleryCols_ = 0;
     if (galleryExpanded_) {
         cols = std::max(1, static_cast<int>((content.width + kThumbGap) / step));
+        galleryCols_ = cols;
         const int rows = (n + cols - 1) / cols;
         const float totalH = static_cast<float>(rows) * step - kThumbGap;
         galleryScrollMax_ = std::max(0.f, totalH - content.height);
@@ -743,7 +760,33 @@ int ResultPanel::paintEndX() const {
                                        * static_cast<float>(maskCanvas.width())));
 }
 
+bool ResultPanel::isGalleryKey(sf::Keyboard::Key key) {
+    return key == sf::Keyboard::Left || key == sf::Keyboard::Right || key == sf::Keyboard::Up
+           || key == sf::Keyboard::Down || key == sf::Keyboard::Home || key == sf::Keyboard::End;
+}
+
 bool ResultPanel::handleEvent(const sf::Event& e) {
+    // ── Keys of the gallery: Left / Right, Up / Down in the grid, Home / End ──
+    // (gallery::moveSelection). The controller shows the newly selected image.
+    if (e.type == sf::Event::KeyPressed) {
+        if (!isGalleryKey(e.key.code) || e.key.control || e.key.alt || e.key.system) return false;
+        if (generating || gallery.empty()) return false;
+        gallery::Step step = gallery::Step::Next;
+        switch (e.key.code) {
+            case sf::Keyboard::Left:  step = gallery::Step::Previous; break;
+            case sf::Keyboard::Right: step = gallery::Step::Next;     break;
+            case sf::Keyboard::Up:    step = gallery::Step::RowUp;    break;
+            case sf::Keyboard::Down:  step = gallery::Step::RowDown;  break;
+            case sf::Keyboard::Home:  step = gallery::Step::First;    break;
+            default:                  step = gallery::Step::Last;     break;
+        }
+        const int next = gallery::moveSelection(selectedIndex, static_cast<int>(gallery.size()),
+                                                galleryCols_, step);
+        if (next < 0 || next == selectedIndex) return false;
+        selectedIndex = next;
+        return true;
+    }
+
     // ── Mask painting: left drag paints, right drag erases ───────────────────
     if (e.type == sf::Event::MouseMoved) {
         cursor_ = {static_cast<float>(e.mouseMove.x), static_cast<float>(e.mouseMove.y)};
@@ -817,6 +860,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             if (markedPaths.size() >= 2) sheetRequested = true;
             return true;
         }
+        if (btnInfoClose_.contains(pos)) { showInfo = false; return true; }
         if (btnDeselect_.contains(pos)) {
             selectedIndex = -1;
             deselectRequested = true;

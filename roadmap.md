@@ -128,12 +128,13 @@ detected on the large sizes.
   data. Euler matches diffusers' own. The check is in `qa.md`. LCM and Lightning come
   with "Few-step LoRAs" below, built the same day.
 
-## Arrow keys in the gallery (nice to have, 2026-12-06)
+## Arrow keys in the gallery (built 2026-12-06; the check is in `qa.md`)
 
-Left and Right move to the next image, as in any viewer. The gallery had them long ago
-and lost them in a rework of the window (`3479907`); QA passes 13 and 16 expected them.
-To settle when it is written: the arrows stay with a text field that has the focus;
-Up and Down in the grid view; Home and End.
+Left and Right move to the previous and the next image, as in any viewer; Up and Down
+move by a row in the grid view; Home and End go to the newest and the oldest. The keys
+stay with a text field that has the focus. The gallery had the arrows long ago and lost
+them in a rework of the window (`3479907`); QA passes 13 and 16 expected them.
+docs/70_ui/ui_architecture.md, "Keys".
 
 ## Hands on a pose
 

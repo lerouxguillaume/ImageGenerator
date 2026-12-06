@@ -92,6 +92,26 @@ void testImageSize() {
     CHECK(large > 1.22f && large < 1.23f);
     CHECK(hiresScaleAllowed({1024, 1024}, 2.0f, sd) == 2.0f);
     CHECK(hiresScaleAllowed({1536, 1536}, 0.5f, xl) == 1.0f);
+
+    // The size of the second pass: multiples of 64, always above the base.
+    CHECK((hiresPassSize({512, 512}, 2.0f, sd) == Size{1024, 1024}));
+    CHECK((hiresPassSize({512, 768}, 1.5f, sd) == Size{768, 1152}));
+    CHECK((hiresPassSize({512, 768}, 1.25f, sd) == Size{640, 960}));
+    CHECK((hiresPassSize({512, 512}, 1.01f, sd) == Size{576, 576}));
+    CHECK((hiresPassSize({1024, 1024}, 1.125f, xl) == Size{1152, 1152}));
+    CHECK((hiresPassSize({1024, 1024}, 1.5f, xl) == Size{1536, 1536}));
+    // SDXL: the scale is first brought under the ceiling in pixels.
+    CHECK((hiresPassSize({1536, 1024}, 1.5f, xl) == hiresPassSize({1536, 1024}, 1.2247f, xl)));
+
+    // Measured slow: SD 1.5, a card of 12 GB or less, more than 768 x 768.
+    const long long card12 = 12282, card16 = 16376;
+    CHECK(!hiresPassSlow({768, 768}, sd, card12));
+    CHECK(hiresPassSlow({640, 960}, sd, card12));
+    CHECK(hiresPassSlow({768, 1152}, sd, card12));
+    CHECK(hiresPassSlow({1024, 1024}, sd, 8192));
+    CHECK(!hiresPassSlow({1024, 1024}, sd, card16));
+    CHECK(!hiresPassSlow({1024, 1024}, sd, 0));      // no card detected: nothing is said
+    CHECK(!hiresPassSlow({1536, 1536}, xl, card12)); // no threshold measured on SDXL
 }
 
 // Live preview: the latent of a step as a small picture, and the slot the

@@ -828,7 +828,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         auto&       hires    = generationParams.hires;
         const bool  on       = capable && hires.enabled;
 
-        const float cardH = on ? 32.f + 24.f + 8.f + 34.f + 34.f + 30.f + 8.f
+        // The size of the second pass, under the scale slider. Not in an Edit:
+        // hires is not applied there (the Edit card says so).
+        const bool  passLine = on && generationParams.initImagePath.empty();
+        const float cardH = on ? 32.f + 24.f + 8.f + 34.f + (passLine ? 16.f : 0.f) + 34.f + 30.f + 8.f
                                : 32.f + 24.f + 8.f;
         const float top   = y;
         const float inner = drawCard(top, cardH, "HIRES FIX");
@@ -852,6 +855,23 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             drawSlider(win, font, hiresScaleSliderTrack_,
                        std::clamp((shownScale - 1.0f) / (scaleMax - 1.0f), 0.f, 1.f), "Hires scale", scBuf);
             hy += 34.f;
+
+            if (passLine) {
+                // The scale as the run takes it (SdHires.cpp): SDXL's ceiling,
+                // then the rule of the size. A warning where the pass was
+                // measured slow on a card of this size (imagesize::hiresPassSlow).
+                const ModelType type = currentModelType();
+                const float runScale = type == ModelType::SDXL ? std::min(hires.scale, kSdxlMaxHiresScale)
+                                                               : hires.scale;
+                const imagesize::Size pass = imagesize::hiresPassSize(runSize(), runScale, type);
+                const std::string size = std::to_string(pass.w) + " \xc3\x97 " + std::to_string(pass.h);
+                const bool slow = imagesize::hiresPassSlow(pass, type, gpuTotalMb);
+                drawText(win, font,
+                         fitText(font, slow ? size + ": slow, may run out of memory" : "Second pass: " + size,
+                                 cinW, 10),
+                         slow ? colors.goldLt : colors.muted, cinX, hy - 14.f, 10);
+                hy += 16.f;
+            }
 
             hiresStrengthSliderTrack_ = {cinX, hy, cinW, sliderH};
             char hsBuf[8]; std::snprintf(hsBuf, sizeof(hsBuf), "%.2f", hires.strength);

@@ -102,4 +102,30 @@ float hiresScaleAllowed(Size base, float scale, ModelType type) {
     return std::max(std::min(scale, ceiling), 1.0f);
 }
 
+namespace {
+// The nearest multiple of kStep, strictly above the base's side. kStep for
+// both families: it gives a latent that can be halved three times, which
+// SD 1.5 needs (SDXL needs two), and every hires size validated on SDXL
+// (1280, 1536) is such a multiple.
+int hiresSide(int side, float scale) {
+    const int target  = static_cast<int>(std::lround(static_cast<float>(side) * scale));
+    int       snapped = ((target + kStep / 2) / kStep) * kStep;
+    if (snapped <= side) snapped = (side / kStep + 1) * kStep;
+    return snapped;
+}
+// A 12 GB card reads a little under or at 12288 MiB.
+constexpr long long kSlowHiresCardMb = 12LL * 1024 + 256;
+constexpr long long kSlowHiresPixels = 768LL * 768;
+} // namespace
+
+Size hiresPassSize(Size base, float scale, ModelType type) {
+    const float allowed = hiresScaleAllowed(base, scale, type);
+    return {hiresSide(base.w, allowed), hiresSide(base.h, allowed)};
+}
+
+bool hiresPassSlow(Size pass, ModelType type, long long cardMb) {
+    return type == ModelType::SD15 && cardMb > 0 && cardMb <= kSlowHiresCardMb
+           && pass.pixels() > kSlowHiresPixels;
+}
+
 } // namespace imagesize

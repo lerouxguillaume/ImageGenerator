@@ -43,23 +43,16 @@ window was not opened; nothing was built for Windows.
 5. The soft edge is now graded (docs/10_pipeline/inpainting.md, "During the steps"): a
    cell of the soft edge is held on the source for a part of the steps that depends on
    how near it is to the kept image. Every inpainting and every extension changes.
-   Linux with the GPU first, headless, the pass 16 cases with their seeds (`qa-report-16`,
-   B1, B5, B6, D2, D5):
-   - an extension of 256 px on SD 1.5, each side, and 512 px on SDXL. Expected: no
-     ghosted or cut object where the new part meets the source (the vase of B1 right,
-     the books of D2), no line at the join, and less than before of the source changed
-     near the join. To judge: whether the new part still continues the scene, or stops
-     short at the join;
-   - an extension with a painted mask in the same run (D5). Expected: no line of tone
-     in the wall at the join;
-   - a painted mask, `--mask-feather` 0, none, 32. Expected: with 0 the same file as
-     before this change (a hard edge has no graded cell: to confirm by comparing with
-     `B5` of the pass); with 32 a join without a ghost or a square patch;
-   - the four fills at 0.75 and 0.95 (B6). To note: whether the subject is still cut by
-     the straight edges of the mask;
-   - an inpainting with the Lightning LoRA and with DPM++ 2M, Euler a (the cells are
-     freed at different steps: every sampler has to take it). Expected: a clean join;
-   - the same run twice. Expected: the same file.
+   Run headless on Linux with the GPU on 2026-12-06 (the pass 16 cases, their sources,
+   masks and seeds; what was found is in `backlog.md`, "The graded soft edge"). Seen
+   there: no ghosted object at the join any more (SD 1.5 and SDXL), a hard edge
+   (`--mask-feather 0`) as before, the same run twice gives the same file, DPM++ 2M,
+   Euler, Euler a and the Lightning LoRA all end clean. Left for Windows:
+   - one extension on SD 1.5 (right, 256 px) and one on SDXL (right, 512 px), the pass
+     16 commands. Expected: the new object at the join is whole, not ghosted;
+   - the same in the window, on each side (D2), and with a painted mask (D5).
+     To judge by eye: whether the new part continues the scene or starts another one
+     at the join (on Linux the left extension ended the table at the join).
 6. Edit with hires on (the K4 case: a 768 px source on SD 1.5, hires 1.5).
    Expected: the card says "Hires fix is not applied to an Edit"; the result is 768 px;
    the log has no `Hires fix:` line; the progress bar ends at the end of the one pass;
@@ -126,6 +119,44 @@ Built on Linux: the build and the domain tests only; the window was not opened.
     Expected: a `warning:` line on the console and a WARN line in the log that names
     the flag to add; the run goes on. With the flag, or with a canny ControlNet: no
     such line.
+
+### The fourth batch (2026-12-06, easy wins)
+
+Built on Linux: the build and the domain tests only; the window was not opened.
+
+20. Info open, at a normal width and at the narrowest (716 px).
+    Expected: the column has a header, `INFO` and an `×` at its right; no row is under
+    the `×`; a click on it closes the column (the Info button is no longer lit). At a
+    normal width the image keeps its own `×` at the left of the column (it unselects).
+    At the narrowest, where the column covers the image, the image has no `×`; a click
+    on the selected thumbnail still unselects. A long Info still scrolls with the wheel,
+    and the rows do not pass over the header.
+21. HIRES FIX on, SD 1.5, a 12 GB card: 1:1 at scale 1.5, then 2:3 at 1.5 and at 1.2,
+    then 1:1 at 2.0.
+    Expected under the scale slider: `Second pass: 768 × 768` in grey; `768 × 1152:
+    slow, may run out of memory` in gold; `Second pass: 640 × 896` in grey; `1024 ×
+    1024: slow, may run out of memory`. The size is the `target=` of the log's `Hires
+    fix:` line when the run is made. Nothing overlaps the Hires strength slider, and the
+    card is one row taller. On SDXL: the size only, never the warning (1024 × 1024 at
+    1.1 reads `Second pass: 1152 × 1152`). In Edit: no line.
+22. A hires run on SD 1.5 and one on SDXL, as before this batch (the size of the second
+    pass now comes from one rule shared with the window).
+    Expected: the same `target=` as before for the same settings (512 at 1.5: 768; 1024
+    at 1.125: 1152), and the same image for the same seed.
+23. The gallery's keys, an image selected, no text field in use: Right, Left, Home, End
+    in the strip; the same and Up, Down in Grid view.
+    Expected: the selection moves by one image (Right goes to the older one, as the
+    strip is drawn), the strip or the grid follows it, the image and Info change; no
+    wrap at the ends; Up and Down do nothing in the strip; in the grid they move by a
+    row, and Down from the row before the last goes to the last image when there is
+    none under. With nothing selected, Right or Home selects the newest.
+24. The same keys with the cursor in a prompt field, in the seed field, in a size field,
+    in the LLM instruction field, in a LoRA strength; with the model list open; during
+    a generation.
+    Expected: the gallery does not move; in a field the keys move the cursor as before.
+    To note: after a click on a thumbnail while a prompt field has the focus, whether
+    the arrows are expected to go to the gallery (they stay with the field until
+    Escape).
 
 ## Not run in QA pass 16
 

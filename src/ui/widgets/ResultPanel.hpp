@@ -132,6 +132,10 @@ public:
 
     // Returns true if the event was consumed.
     bool handleEvent(const sf::Event& e);
+    // A key that moves the selection in the gallery (the arrows, Home, End).
+    // The controller keeps these from the panel while a text field has the
+    // focus or a list is open.
+    static bool isGalleryKey(sf::Keyboard::Key key);
     std::string getSelectedImagePath() const;
     sf::FloatRect getRect() const { return rect_; }
 
@@ -146,6 +150,7 @@ private:
     sf::FloatRect btnUpscale_;
     sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
+    sf::FloatRect btnInfoClose_;                  // × in the Info column's header → close it
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle
     sf::FloatRect btnSheet_;                      // contact sheet of the marked images
 
@@ -176,6 +181,7 @@ private:
     float galleryScroll_   = 0.f;                 // px; horizontal in strip, vertical in grid
     float galleryScrollMax_ = 0.f;                // clamp bound computed during render
     int   lastSelectedIndex_ = -1;                // to auto-scroll selection into view once
+    int   galleryCols_ = 0;                       // images in a row of the grid; 0 in the strip
     // Info column: where it is (empty when not drawn), and its scroll in px.
     sf::FloatRect infoRect_;
     float infoScroll_    = 0.f;
