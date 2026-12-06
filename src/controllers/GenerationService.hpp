@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GenerationJob.hpp"
 #include "../enum/enums.hpp"
 #include "../sd/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -11,15 +12,6 @@
 #include <stop_token>
 #include <string>
 #include <vector>
-
-struct GenerationJob {
-    std::string prompt;
-    std::string negativePrompt;
-    std::string outputPath;
-    GenerationParams params;
-    std::string modelDir;
-    bool loraCompatible = true;
-};
 
 // The Upscale action: one file of the gallery enlarged into a new file.
 struct UpscaleJob {

@@ -1,0 +1,84 @@
+#include "GenerationJobBuilder.hpp"
+
+#include "../gallery/ImageMetadata.hpp"
+#include "../size/ImageSize.hpp"
+
+#include <cstddef>
+#include <exception>
+#include <utility>
+
+namespace jobbuilder {
+
+Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh) {
+    std::int64_t seed = -1;
+    if (locked && !fieldText.empty()) {
+        try { seed = std::stoll(fieldText); }
+        catch (const std::exception&) { seed = -1; }
+    }
+    if (seed < 0) return {fresh, true};
+    return {seed, false};
+}
+
+std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
+                                   const std::vector<bool>&        selected,
+                                   const std::vector<float>&       scales) {
+    std::vector<LoraEntry> out;
+    for (std::size_t i = 0; i < available.size(); ++i) {
+        if (i < selected.size() && selected[i])
+            out.push_back({available[i], i < scales.size() ? scales[i] : 1.0f});
+    }
+    return out;
+}
+
+Built build(const Request& request) {
+    Built built;
+    GenerationParams params = request.panel;
+    const bool edit = !params.initImagePath.empty();
+
+    if (edit || !request.capabilities.hiresCapable) {
+        params.width = params.height = 0;
+    } else {
+        const imagesize::Size size = imagesize::effective({params.width, params.height}, request.modelType);
+        params.width  = size.w;
+        params.height = size.h;
+    }
+
+    params.control             = request.control;
+    params.control.detectorDir = request.detectorDir;
+
+    if (edit && request.maskGrey) {
+        params.maskGrey = *request.maskGrey;
+        params.maskW    = request.maskW;
+        params.maskH    = request.maskH;
+    }
+
+    built.seed    = resolveSeed(request.seedLocked, request.seedText, request.freshSeed);
+    params.seed   = built.seed.value;
+    params.source = gallery::GenerationSource{request.typedPrompt, request.modelId, request.modelName};
+
+    if (request.capabilities.loraCompatible)
+        params.loras.insert(params.loras.end(), request.loras.begin(), request.loras.end());
+
+    if (params.hires.enabled && params.hires.mode != UpscaleMode::Latent
+        && !request.capabilities.pixelHiresCapable) {
+        params.hires.mode = UpscaleMode::Latent;
+    }
+    if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler) {
+        if (request.hiresUpscaler) {
+            params.hires.upscaler      = *request.hiresUpscaler;
+            params.hires.upscalerOnCpu = request.upscalerOnCpu;
+        } else {
+            params.hires.mode = UpscaleMode::Pixel;
+        }
+    }
+
+    built.job.prompt         = request.prompt;
+    built.job.negativePrompt = request.negativePrompt;
+    built.job.outputPath     = request.outputPath;
+    built.job.params         = std::move(params);
+    built.job.modelDir       = request.modelDir;
+    built.job.loraCompatible = request.capabilities.loraCompatible;
+    return built;
+}
+
+} // namespace jobbuilder

@@ -4,6 +4,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
+#include "GenerationJobBuilder.hpp"
 #include "../sd/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -420,78 +421,44 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     if (const auto it = config.modelConfigs.find(selected->id); it != config.modelConfigs.end())
         modelDefaults = &it->second;
 
-    const std::string prompt    = compilePositive(typedPrompt, modelDefaults);
-    const std::string negPrompt = PromptCompiler::compileNegative(dsl);
-    const std::string outPath   = rawOutPath.string();
-    // The size: a field still being typed in is read now. An Edit asks for
-    // none (the pipeline takes the source's), a model with one size neither.
+    // The size: a field still being typed in is read now.
     sp.commitSizeFields();
-    GenerationParams params = sp.generationParams;
-    if (!params.initImagePath.empty() || !sp.sizeChoiceAvailable()) {
-        params.width = params.height = 0;
-    } else {
-        const imagesize::Size size = sp.runSize();
-        params.width  = size.w;
-        params.height = size.h;
-    }
+
+    // The job, from what the screen holds: the rules are jobbuilder::build's.
+    jobbuilder::Request request;
+    request.prompt         = compilePositive(typedPrompt, modelDefaults);
+    request.negativePrompt = PromptCompiler::compileNegative(dsl);
+    request.typedPrompt    = typedPrompt;
+    request.outputPath     = rawOutPath.string();
+    request.modelDir       = selected->path;
+    request.modelId        = selected->id;
+    request.modelName      = selected->displayName;
+    request.modelType      = selected->type;
+    request.capabilities   = selected->capabilities;
+    request.panel          = sp.generationParams;
     // ControlNet: off unless the card is on with a ControlNet and an image.
-    params.control = sp.controlConfig();
-    params.control.detectorDir = config.detectorDir;
+    request.control        = sp.controlConfig();
+    request.detectorDir    = config.detectorDir;
     // Inpainting: the mask painted on the Edit source goes with this run only.
-    if (!params.initImagePath.empty() && !rp.maskCanvas.empty()) {
-        params.maskGrey = rp.maskCanvas.grey();
-        params.maskW    = rp.maskCanvas.width();
-        params.maskH    = rp.maskCanvas.height();
+    if (!rp.maskCanvas.empty()) {
+        request.maskGrey = &rp.maskCanvas.grey();
+        request.maskW    = rp.maskCanvas.width();
+        request.maskH    = rp.maskCanvas.height();
     }
+    // The seed is drawn here, not deep in the pipeline, so that it can be
+    // written back into the field.
+    request.seedLocked = sp.seedLocked && !sp.seedField.empty();
+    request.seedText   = sp.seedField.text();
+    request.freshSeed  = sd::randomSeed();
+    request.loras      = jobbuilder::tickedLoras(sp.availableLoras, sp.loraSelected, sp.loraScales);
+    // Upscaler mode: the upscaler chosen above and where it runs.
+    request.hiresUpscaler = hiresUpscaler;
+    request.upscalerOnCpu = route == HiresUpscalerRoute::Cpu;
 
-    // Seed resolution + display. When the lock is on and the field holds a valid
-    // value, reuse it verbatim (reproducible). Otherwise draw a fresh random seed
-    // HERE — not deep in the pipeline — so we can write it back into the field and
-    // the user sees exactly which seed produced this image (and can lock to repeat
-    // it). Resolving to a concrete seed also makes multi-image runs deterministic.
-    int64_t resolvedSeed = -1;
-    if (sp.seedLocked && !sp.seedField.empty()) {
-        try { resolvedSeed = std::stoll(sp.seedField.text()); }
-        catch (const std::exception&) { resolvedSeed = -1; }
-    }
-    if (resolvedSeed < 0) {
-        resolvedSeed = sd::randomSeed();
-        sp.seedField.setText(std::to_string(resolvedSeed));
-        // A locked seed that cannot be used (negative, or too long for 64 bits)
-        // asked for a random one: the lock must not hold the seed drawn here.
+    jobbuilder::Built built = jobbuilder::build(request);
+    if (built.seed.drawn) {
+        sp.seedField.setText(std::to_string(built.seed.value));
         sp.seedLocked = false;
-    }
-    params.seed = resolvedSeed;
-    params.source = gallery::GenerationSource{typedPrompt, selected->id, selected->displayName};
-
-    if (selected->capabilities.loraCompatible) {
-        for (size_t i = 0; i < sp.availableLoras.size(); ++i) {
-            if (i < sp.loraSelected.size() && sp.loraSelected[i])
-                params.loras.push_back({sp.availableLoras[i],
-                                        i < sp.loraScales.size() ? sp.loraScales[i] : 1.0f});
-        }
-    }
-
-    // Pixel-mode hires re-encodes the upscaled image, which needs a dynamic-shape
-    // VAE encoder. If this model's encoder is static, normalize the request to
-    // latent here — the single boundary where the job is built, mirroring the
-    // defensive LoRA-clear above — so the pipeline never hits its hard "static
-    // encoder" error. The UI gates the Pixel control on the same capability, so a
-    // Pixel request reaching here is stale/preset state, not a live user choice;
-    // normalizing keeps requested == shown == executed (no silent mode switch).
-    if (params.hires.enabled && params.hires.mode != UpscaleMode::Latent
-        && !selected->capabilities.pixelHiresCapable) {
-        params.hires.mode = UpscaleMode::Latent;
-    }
-    // Upscaler mode: the upscaler chosen above and where it runs; without one
-    // (none installed, or "Use Pixel this time") the plain resize.
-    if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler) {
-        if (hiresUpscaler) {
-            params.hires.upscaler      = *hiresUpscaler;
-            params.hires.upscalerOnCpu = route == HiresUpscalerRoute::Cpu;
-        } else {
-            params.hires.mode = UpscaleMode::Pixel;
-        }
     }
 
     GenerationProgress progress;
@@ -499,13 +466,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     progress.currentImage = &rp.generationImageNum;
     progress.stage        = &rp.generationStage;
     progress.preview      = &rp.generationPreview;
-    GenerationJob job;
-    job.prompt = prompt;
-    job.negativePrompt = negPrompt;
-    job.outputPath = outPath;
-    job.params = params;
-    job.modelDir = selected->path;
-    job.loraCompatible = selected->capabilities.loraCompatible;
+    GenerationJob job = std::move(built.job);
     GenerationService* generationService = &generationService_;
 
     GenerationCallbacks callbacks;

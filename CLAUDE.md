@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -72,6 +72,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 
 Key facts:
 - `GenerationJob` carries prompt, negative prompt, output path, params, model dir, and the `loraCompatible` capability flag (VAE-encoder availability is derived inside the pipeline from `model.json`, not passed on the job)
+- `GenerationJob` (`src/controllers/GenerationJob.hpp`) is built by the headless `jobbuilder::build()` (`src/controllers/GenerationJobBuilder.{hpp,cpp}`) from a `jobbuilder::Request` that `launchGeneration` gathers: the seed, size, mask, LoRA and hires-mode rules live there and are tested in `domain_tests` — do not re-derive them in the controller
 - `GenerationService::run()` handles single/multi-image generation; it returns `void`
 - `GenerationService` uses `job.loraCompatible` to clear any LoRA entries defensively — it does not silently fall back
 - `GenerationProgress` holds three nullable atomic pointers: `step` (denoising step counter), `currentImage` (1-based image index), and `stage` (`atomic<GenerationStage>*`), plus `preview` (`preview::Slot*`, the image forming at each step) — all owned by `ResultPanel`

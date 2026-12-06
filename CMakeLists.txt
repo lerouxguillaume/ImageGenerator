@@ -114,6 +114,7 @@ set(DOMAIN_SOURCES
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
+    src/controllers/GenerationJobBuilder.cpp
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})
 target_include_directories(domain PUBLIC src)
@@ -344,6 +345,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         tests/domain/sampling_tests.cpp
         tests/domain/inpaint_tests.cpp
         tests/domain/headless_tests.cpp
+        tests/domain/job_tests.cpp
         tests/domain/lora_tests.cpp
         tests/domain/gallery_tests.cpp
         tests/domain/platform_tests.cpp

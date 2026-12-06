@@ -160,7 +160,7 @@ re-encode, second denoising pass. Pixel and Latent are unchanged.
 - **Needs.** A model whose VAE encoder takes any size (the Pixel capability) and an
   installed upscaler. Without the first the button is not drawn and the mode runs as
   Latent; without the second the button is greyed out and the mode runs as Pixel
-  (`SettingsPanel::effectiveHiresMode()`, and the same in `launchGeneration`).
+  (`SettingsPanel::effectiveHiresMode()`, and the same in `jobbuilder::build()`, which `launchGeneration` calls).
 - **The SD model stays loaded**, unlike the Upscale button: the upscaler has to fit next
   to it. Before the run, `launchGeneration` asks `gpu::fitsBeside` (card total, minus the
   other programs, minus an estimate for the SD model, minus `vramMb`,

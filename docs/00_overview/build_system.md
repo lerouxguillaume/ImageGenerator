@@ -102,7 +102,7 @@ relative / legacy path resolution, an unreadable file, the rebuild from the fold
 and what is put right at start (`src/import/ImportPlan.cpp`), a cancel during the export (with a stand-in Python), the LoRA folder scan (`src/lora/LoraCatalog.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), `Subprocess` whole-tree kill and
 the cancellable `runToCompletion()` (Linux only, with `sh` stand-ins), `AppConfig` and `PresetManager` load-save round trips
-and wrong-typed input, `model.json` parsing, the image size rules (`src/size/ImageSize.cpp`), the live preview's frame and slot (`src/preview/LatentPreview.cpp`), the detailer's regions, areas and masks (`src/detail/DetailPlan.cpp`), `parseExternalIndex` on truncated / corrupt
+and wrong-typed input, `model.json` parsing, the image size rules (`src/size/ImageSize.cpp`), the live preview's frame and slot (`src/preview/LatentPreview.cpp`), the detailer's regions, areas and masks (`src/detail/DetailPlan.cpp`), the job built from the Generate screen (`src/controllers/GenerationJobBuilder.cpp`: seed, size, mask, LoRAs, hires mode), the image file writer (`src/gallery/ImageFile.cpp`), `parseExternalIndex` on truncated / corrupt
 `.onnx` input, LoRA key grouping + matching, the imported-model display order, applying an LLM
 enhancement result (`llm::applyEnhancement`), text-field editing (`TextEditBuffer`: selection,
 UTF-8, undo), the gallery

@@ -1,0 +1,90 @@
+#pragma once
+// From what the Generate screen holds to the job the service runs: the rules
+// applied at that one boundary (the seed, the size asked for, the LoRAs, the
+// hires mode the model can run, the mask, the ControlNet). No window, no file,
+// no model: covered by domain_tests. ImageGeneratorController::launchGeneration
+// gathers the Request and starts the job.
+#include "GenerationJob.hpp"
+#include "../enum/enums.hpp"
+#include "../import/ImportedModelRegistry.hpp"   // ModelCapabilities
+#include "../prompt/Prompt.hpp"
+#include "../upscale/UpscalePlan.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace jobbuilder {
+
+// The seed of a run. With the lock on and a usable value in the field, that
+// value (the run can be repeated). Otherwise `fresh`, drawn by the caller, and
+// `drawn` is true: the caller writes it into the field, so that the user sees
+// which seed made the image, and takes the lock off (a locked seed that cannot
+// be used, negative or too long for 64 bits, must not hold the one drawn).
+struct Seed {
+    std::int64_t value = 0;
+    bool         drawn = false;
+};
+Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh);
+
+// The LoRAs ticked in the list, each with its strength (1 when the list of
+// strengths is shorter). A tick past the end of `available` is ignored.
+std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
+                                   const std::vector<bool>&        selected,
+                                   const std::vector<float>&       scales);
+
+struct Request {
+    // The prompts as the text encoder gets them, and as typed (for the image's data).
+    std::string prompt;
+    std::string negativePrompt;
+    Prompt      typedPrompt;
+    std::string outputPath;
+
+    // The selected model.
+    std::string       modelDir;
+    std::string       modelId;
+    std::string       modelName;
+    ModelType         modelType = ModelType::SD15;
+    ModelCapabilities capabilities;
+
+    // The panel's settings as they stand (size fields committed).
+    GenerationParams panel;
+
+    // The CONTROLNET card (inert when off) and where the detectors are.
+    ControlConfig control;
+    std::string   detectorDir;
+
+    // The mask painted on the Edit source; null when nothing is painted.
+    const std::vector<std::uint8_t>* maskGrey = nullptr;
+    int maskW = 0;
+    int maskH = 0;
+
+    bool         seedLocked = false;
+    std::string  seedText;
+    std::int64_t freshSeed = 0;   // used only when the field gives no seed
+
+    std::vector<LoraEntry> loras;   // tickedLoras()
+
+    // Hires mode "Upscaler": the upscaler to run and where; null = none
+    // installed, or the user answered "Pixel this time".
+    const upscale::UpscalerInfo* hiresUpscaler = nullptr;
+    bool upscalerOnCpu = false;
+};
+
+struct Built {
+    GenerationJob job;
+    Seed          seed;
+};
+
+// The rules:
+// - size: an Edit asks for none (the pipeline takes the source's), a model with
+//   one size neither (0 x 0); otherwise the size asked for, as the family can
+//   run it (imagesize::effective);
+// - mask: only with an Edit source;
+// - LoRAs: none on a model that cannot take them;
+// - hires: Pixel and Upscaler become Latent on a model whose VAE encoder has a
+//   fixed size (the request is then stale state or a preset, the window does
+//   not offer them); Upscaler without an upscaler becomes Pixel.
+Built build(const Request& request);
+
+} // namespace jobbuilder
