@@ -6,7 +6,7 @@ to measure, not a measured gain.
 
 ## Status
 
-Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R8, R10, I2, I3, I4, I5,
+Fixed on 2026-12-06 (struck through below, each with its commit): R1, R2, R3, R5, R8, R10, S2, S3, I2, I3, I4, I5,
 I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
 and halves of F1, I1 and I7; P1, P3 and the preset copy of P2. The import and
 parser items were checked by `domain_tests` only; R2, R3, P1, P2 and P3 were also seen
@@ -94,7 +94,8 @@ lists as "No preview". The check after the write throws, but the partial file st
 Fix: write to `<name>.tmp`, rename, and remove the temporary file on failure. The
 upscaler and the detailer write files the same way and should share the helper.
 
-### R5 — Paths are pasted into a shell command (low, fixed for free by S2)
+### ~~R5 — Paths are pasted into a shell command (low, fixed for free by S2)~~
+**Fixed 2026-12-06: `53ad2e6`** (zenity through `Subprocess`, an argument vector; tests in `domain_tests`).
 The three zenity helpers build a command line with the path between single quotes
 (`ImageGeneratorController.cpp:79-80`, `MenuController.cpp:35-38`). A folder name with
 a `'` in it breaks the command, and could run something else. The path comes from the
@@ -185,7 +186,8 @@ Suggested order, each step a commit that changes no behaviour:
 
 After that `update()` reads as a list of calls, and `handleEvent()` as a dispatch.
 
-### S2 — OS dialogs live in two controllers (small effort)
+### ~~S2 — OS dialogs live in two controllers (small effort)~~
+**Fixed 2026-12-06: `53ad2e6`** (`src/platform/FileDialogs`; the calls block and are run through `DialogTask`, not a future). Compiled for Windows, not run there.
 Folder browse, image browse and safetensors browse are three near-copies, each with a
 Windows and a zenity branch, in `ImageGeneratorController.cpp:35-129` and
 `MenuController.cpp:9-50`. One of them is ANSI with `MAX_PATH`
@@ -193,7 +195,8 @@ Windows and a zenity branch, in `ImageGeneratorController.cpp:35-129` and
 `platform/FileDialogs.{hpp,cpp}` with `pickFolder / pickFile(filter)` returning a
 future fixes R2 and R5 and removes `<windows.h>` from both controllers.
 
-### S3 — The executable folder is computed in four places (small effort)
+### ~~S3 — The executable folder is computed in four places (small effort)~~
+**Fixed 2026-12-06: `53ad2e6`** (`platform::executableDir()`, asked once; `sd::resourceDir()` is a wrapper).
 `main.cpp:24`, `SdLoader.cpp:44` (`sd::resourceDir`), `MenuController.cpp:54`,
 `ImageGeneratorController.cpp:133`. Three use `GetModuleFileNameA` with `MAX_PATH`.
 The controller computes it on every frame (P1). One `platform::executableDir()`,
