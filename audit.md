@@ -7,7 +7,7 @@ to measure, not a measured gain.
 ## Status
 
 Fixed on 2026-12-06 (struck through below, each with its commit): R8, R10, I2, I3, I4, I5,
-I6, F3, B5 (the option), three of the "free things", two of the import's smaller points,
+I6, F2, F3, B5 (the option), three of the "free things", two of the import's smaller points,
 and halves of F1, I1 and I7. Checked by `domain_tests` only; the checks owed in the
 window are in `qa.md`, "Import: what is left on disk is put right". Everything else is
 as the audit found it.
@@ -479,7 +479,7 @@ a registry file that cannot be read, and a large file in the wrong folder.
 | I5 | Cancel during the export returns before the Python process has ended | low |
 | ~~I6~~ | ~~Startup deletes every `*.staging` folder of a folder the user chose~~ | fixed |
 | I7 | Indirect Python packages are not pinned | low |
-| F2 to F4 | Smaller parser points (F3 fixed) | low |
+| F2 to F4 | Smaller parser points (F2 and F3 fixed) | low |
 
 ## 7. Import pipeline
 
@@ -630,7 +630,8 @@ Fix, in order of value: list only files the inspector calls a LoRA or cannot cla
 also removes the three full reads of the same LoRA file per model load (text encoder,
 UNet, second text encoder each parse it again).
 
-### F2 — The inspector searches the header as text (low)
+### ~~F2 — The inspector searches the header as text (low)~~
+**Fixed 2026-12-06: the header is parsed and the rules read the tensors. Same label, dtype and tensor count as before on 61 real files.**
 `SafetensorsInspector` does not parse the JSON; it looks for substrings
 (`SafetensorsInspector.cpp:103-170`). The tests that decide the type use needles with
 their quotes (`"model.diffusion_model.input_blocks.0.0.weight"`), which a text inside
@@ -685,5 +686,5 @@ JSON parse of 100 MB would take gigabytes. One shared constant of a few tens of 
 | I5 (export loop through `runToCompletion`) | 2 hours | low | an import and a cancel, Linux and Windows |
 | I1 (two instances) | half a day | low | two instances by hand |
 | F1 (~~LoRA list filter~~, name filter in the loader) | list filter done; the rest 2 hours | low | golden harness with a LoRA |
-| F2 (inspector on parsed JSON) | half a day | medium (labels may change) | the inspector's tests, real files |
+| ~~F2 (inspector on parsed JSON)~~ | done | | the inspector's tests, 61 real files |
 | I7 (full lock of the venv) | 1 hour + a re-validation of the exports | medium | export validation, Windows |

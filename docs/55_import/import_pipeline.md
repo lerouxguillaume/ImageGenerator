@@ -21,23 +21,37 @@ goes to the ControlNet folder instead of the models (see "A ControlNet file" bel
 
 Reads only the JSON header of a `.safetensors` file (first 8 bytes = header size, then header JSON). No tensor data is loaded.
 
-Detection is done by substring search on the raw header string:
+The header is parsed (nlohmann, keeping the file's order) and every rule reads the tensors
+themselves: their names, shapes and dtypes. `__metadata__` is not a tensor and decides
+nothing. Until 2026-12-06 the header was searched as text, where a metadata value could
+answer for a tensor (a list of LoRA key names made a file a LoRA, dtype names in it were
+counted); the change gave the same result on the 61 real files at hand (checkpoints,
+LoRAs, ControlNets, the exports' weight files). A header that is not a JSON object makes
+the file invalid, with the reason. The header is at most 64 MB
+(`sd::kSafetensorsMaxHeaderBytes`, shared with the LoRA loader).
 
 | Signal | Detection |
 |---|---|
-| `conditioner.embedders.1.` present | SDXL |
-| `model.diffusion_model.` or `cond_stage_model.` present | SD 1.5 |
-| the key `model.diffusion_model.input_blocks.0.0.weight` present | Checkpoint, even with LoRA keys beside it |
-| otherwise, ≥ 5 keys ending in `lora_up.weight` / `lora_down.weight` | LoRA adapter |
-| `encoder.` + `decoder.` present, no diffusion model keys | Standalone VAE |
-| the key `control_model.input_hint_block.0.weight` or `controlnet_cond_embedding.conv_in.weight` present | ControlNet (tested before all the others) |
+| a tensor name contains `conditioner.embedders.1.` | SDXL |
+| a tensor name contains `model.diffusion_model.` or `cond_stage_model.` | SD 1.5 |
+| the tensor `model.diffusion_model.input_blocks.0.0.weight` present | Checkpoint, even with LoRA keys beside it |
+| otherwise, ≥ 5 tensors named `…lora_up.weight` / `…lora_down.weight` | LoRA adapter |
+| tensors starting with `encoder.` and with `decoder.`, no diffusion model keys | Standalone VAE |
+| the tensor `control_model.input_hint_block.0.weight` or `controlnet_cond_embedding.conv_in.weight` present | ControlNet (tested before all the others) |
+
 
 A ControlNet has no text encoder, so its family is read from the width of the text it
 takes: the second dimension of its first `attn2.to_k.weight` (768 = SD 1.5, 2048 =
 SDXL, anything else = unknown, left to the export script). It is tested first because
 the first ControlNet files (`control_sd15_*.pth` converted) hold a whole model too.
 
-Dominant dtype (`F16` / `F32` / `BF16`) is determined by counting dtype string occurrences in the header.
+A LoRA's family, for the LoRA list of the window: the width of the text its
+cross-attention reads (the second dimension of its first `attn2_to_k.lora_down.weight`),
+else the text encoders its keys name (`lora_te1_` / `lora_te2_` = SDXL, `lora_te_` =
+SD 1.5).
+
+Dominant dtype (`F16` / `F32` / `BF16`) is the most frequent `dtype` of the tensors; the
+tensor count is the number of tensor entries.
 
 LoRA adapters are rejected at the inspection stage — they do not go through this pipeline.
 The full-UNet key is tested first: a full checkpoint that also carries LoRA keys

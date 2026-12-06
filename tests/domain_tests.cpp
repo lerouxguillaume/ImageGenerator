@@ -1419,6 +1419,45 @@ static void testSafetensorsInspect(const fs::path& tmp) {
     // A checkpoint is not one because it has cross-attention.
     CHECK(inspect(sd15 + "," + attn("model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight", 768))
               .modelType == Info::ModelType::Checkpoint);
+
+    // The rules read the tensors, not the text of the header: what a training
+    // tool wrote in `__metadata__` (key lists, dtypes, a whole header as a
+    // string) decides nothing. Each of these was mislabelled by the text search.
+    {
+        const std::string other = R"("some.tensor")" + t;
+        std::string names;
+        for (int i = 0; i < 8; ++i)
+            names += "lora_unet_x" + std::to_string(i) + ".lora_up.weight lora_unet_x"
+                   + std::to_string(i) + ".lora_down.weight ";
+        // LoRA key names and an SDXL name in a note: not a LoRA, no family.
+        Info i = inspect(R"("__metadata__":{"ss_keys":")" + names
+                         + R"(","note":"conditioner.embedders.1. model.diffusion_model."},)" + other);
+        CHECK(i.valid && i.modelType == Info::ModelType::Unknown
+              && i.architecture == Info::Architecture::Unknown && i.tensorCount == 1);
+        // Dtypes named in the metadata do not outvote the tensors'.
+        i = inspect(R"("__metadata__":{"a":"F32","b":"F32","c":"F32"},)" + other);
+        CHECK(i.valid && i.dtype == "F16");
+        // A real SD 1.5 LoRA whose metadata names the SDXL text encoder stays SD 1.5.
+        const std::string k = "lora_unet_down_blocks_1_attentions_0_transformer_blocks_0_attn2_to_k.lora_down.weight";
+        i = inspect(R"("__metadata__":{"base":"conditioner.embedders.1.model","dtype":"F32"},)"
+                    + attn(k, 768) + loraKeys);
+        CHECK(i.modelType == Info::ModelType::LoRA && i.architecture == Info::Architecture::SD15);
+        CHECK(i.tensorCount == 13);                       // the metadata is not a tensor
+        // Metadata after the tensors, and a tensor entry that is not an object.
+        i = inspect(other + R"(,"odd":5,"__metadata__":{"x":"data_offsets data_offsets"})");
+        CHECK(i.valid && i.tensorCount == 1);
+    }
+    // A header that is not JSON, or not an object: not a file to import or list
+    // as known, with a reason.
+    {
+        const fs::path f = tmp / "inspect_bad.safetensors";
+        writeSafetensors(f, R"({"some.tensor":{"dtype":"F16", )", "xx");
+        Info i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && !i.error.empty());
+        writeSafetensors(f, R"([1, 2, 3])", "xx");
+        i = SafetensorsInspector::inspect(f);
+        CHECK(!i.valid && i.error.find("JSON object") != std::string::npos);
+    }
 }
 
 static void testGallery(const fs::path& tmp) {

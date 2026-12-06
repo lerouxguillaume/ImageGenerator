@@ -2,9 +2,10 @@
 #include "../sd/SafetensorsLimits.hpp"
 
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <nlohmann/json.hpp>
+#include <string>
 
 // ── SafetensorsInfo helpers ───────────────────────────────────────────────────
 
@@ -34,39 +35,33 @@ const char* SafetensorsInfo::archArg() const noexcept {
     }
 }
 
-// ── String-search heuristics ──────────────────────────────────────────────────
+// ── Reading the header ────────────────────────────────────────────────────────
+// The header is parsed, and every rule below looks at the names, shapes and
+// dtypes of the tensors themselves. It used to be searched as text, where a
+// `__metadata__` value could answer for a tensor: training tools write long
+// metadata, sometimes with lists of key names in it.
 
-static size_t countSubstr(const std::string& hay, const char* needle) {
-    size_t count = 0;
-    size_t pos   = 0;
-    const size_t len = strlen(needle);
-    while ((pos = hay.find(needle, pos)) != std::string::npos) {
-        ++count;
-        pos += len;
-    }
-    return count;
+static bool startsWith(const std::string& s, const char* prefix) {
+    return s.rfind(prefix, 0) == 0;
 }
 
-static bool contains(const std::string& hay, const char* needle) {
-    return hay.find(needle) != std::string::npos;
+static bool endsWith(const std::string& s, const char* suffix) {
+    const size_t n = std::strlen(suffix);
+    return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
 }
 
-// The width of the text a network reads: the second dimension of the first
-// cross-attention weight (`...attn2.to_k.weight`, shape [channels, text width]).
-// 0 when the header has no such tensor or its shape cannot be read. `needle`
-// is the end of that tensor's name, closing quote included.
-static long textWidth(const std::string& header, const char* needle = "attn2.to_k.weight\"") {
-    const size_t key = header.find(needle);
-    if (key == std::string::npos) return 0;
-    const size_t end   = header.find('}', key);
-    const size_t shape = header.find("\"shape\"", key);
-    if (shape == std::string::npos || end == std::string::npos || shape > end) return 0;
-    const size_t open  = header.find('[', shape);
-    const size_t comma = header.find(',', open);
-    const size_t close = header.find(']', open);
-    if (open == std::string::npos || comma == std::string::npos
-        || close == std::string::npos || comma > close || close > end) return 0;
-    return std::strtol(header.c_str() + comma + 1, nullptr, 10);
+static bool has(const std::string& s, const char* part) {
+    return s.find(part) != std::string::npos;
+}
+
+// The second dimension of a tensor's shape: for a cross-attention `to_k`
+// weight ([channels, text width]) or its LoRA `down` weight ([rank, text
+// width]), the width of the text the network reads. 0 when it cannot be read.
+static long secondDim(const nlohmann::ordered_json& tensor) {
+    const auto shape = tensor.find("shape");
+    if (shape == tensor.end() || !shape->is_array() || shape->size() < 2) return 0;
+    const auto& d = (*shape)[1];
+    return d.is_number_integer() ? static_cast<long>(d.get<long long>()) : 0;
 }
 
 // ── Inspector ────────────────────────────────────────────────────────────────
@@ -100,71 +95,101 @@ SafetensorsInfo SafetensorsInspector::inspect(const std::filesystem::path& path)
         return info;
     }
 
+    // Parsed keeping the file's order: "the first cross-attention weight" below
+    // is the first one of the file.
+    const nlohmann::ordered_json doc = nlohmann::ordered_json::parse(header, nullptr, false);
+    if (!doc.is_object()) {
+        info.error = "The header is not a JSON object";
+        return info;
+    }
+
+    // One pass over the tensors; `__metadata__` is not one.
+    bool   sdxlKey = false, sd15Key = false;       // names of a whole model's parts
+    bool   hasFullUnet = false, isControlNet = false;
+    bool   te12Lora = false, teLora = false;       // LoRA keys of the text encoders
+    bool   vaeEncoder = false, vaeDecoder = false;
+    size_t loraLayers = 0;                         // `up` and `down` weights
+    size_t nF16 = 0, nF32 = 0, nBF16 = 0;
+    // Text widths, each from the first tensor of its kind (-1: none met yet).
+    long   modelWidth = -1, loraWidth = -1;
+
+    for (const auto& [name, tensor] : doc.items()) {
+        if (name == "__metadata__" || !tensor.is_object()) continue;
+        ++info.tensorCount;
+
+        if (const auto dt = tensor.find("dtype"); dt != tensor.end() && dt->is_string()) {
+            const std::string& d = dt->get_ref<const std::string&>();
+            if (d == "F16") ++nF16; else if (d == "F32") ++nF32; else if (d == "BF16") ++nBF16;
+        }
+
+        if (has(name, "conditioner.embedders.1.")) sdxlKey = true;
+        if (has(name, "model.diffusion_model.") || has(name, "cond_stage_model.")) sd15Key = true;
+
+        // The UNet's first convolution: every single-file checkpoint (SD 1.5 and
+        // SDXL) has this exact key, no LoRA does.
+        if (name == "model.diffusion_model.input_blocks.0.0.weight") hasFullUnet = true;
+        // A ControlNet: the block that reads the control image, under the name of
+        // the published single files or of a diffusers file.
+        if (name == "control_model.input_hint_block.0.weight"
+            || name == "controlnet_cond_embedding.conv_in.weight") isControlNet = true;
+
+        if (has(name, "lora_up.weight") || has(name, "lora_down.weight")) ++loraLayers;
+        if (startsWith(name, "lora_te2_") || startsWith(name, "lora_te1_")) te12Lora = true;
+        if (startsWith(name, "lora_te_")) teLora = true;
+        if (startsWith(name, "encoder.")) vaeEncoder = true;
+        if (startsWith(name, "decoder.")) vaeDecoder = true;
+
+        if (modelWidth < 0 && endsWith(name, "attn2.to_k.weight")) modelWidth = secondDim(tensor);
+        if (loraWidth < 0 && (endsWith(name, "attn2_to_k.lora_down.weight")
+                              || endsWith(name, "attn2.to_k.lora_down.weight")))
+            loraWidth = secondDim(tensor);
+    }
+    const auto family = [](long width) {
+        return width == 768  ? SafetensorsInfo::Architecture::SD15
+             : width == 2048 ? SafetensorsInfo::Architecture::SDXL
+             :                 SafetensorsInfo::Architecture::Unknown;
+    };
+
     // ── Architecture ─────────────────────────────────────────────────────────
-    if (contains(header, "conditioner.embedders.1."))
+    if (sdxlKey)
         info.architecture = SafetensorsInfo::Architecture::SDXL;
-    else if (contains(header, "model.diffusion_model.") || contains(header, "cond_stage_model."))
+    else if (sd15Key)
         info.architecture = SafetensorsInfo::Architecture::SD15;
 
     // ── Model type ───────────────────────────────────────────────────────────
-    const size_t loraUp   = countSubstr(header, "lora_up.weight");
-    const size_t loraDown = countSubstr(header, "lora_down.weight");
-
-    // Count total tensors by "data_offsets" entries
-    info.tensorCount = static_cast<int>(countSubstr(header, "\"data_offsets\""));
-
-    // The UNet's first convolution: every single-file checkpoint (SD 1.5 and
-    // SDXL) has this exact key, no LoRA does. Checked before the LoRA rule: a
-    // full model can carry LoRA keys next to its own weights (a merge tool left
-    // 216 `lora_te_*` keys in one), and was refused as a LoRA.
-    const bool hasFullUnet =
-        contains(header, "\"model.diffusion_model.input_blocks.0.0.weight\"");
-
-    // A ControlNet: the block that reads the control image, under the name of
-    // the published single files or of a diffusers file. Tested first: the
-    // first ControlNet files carry a whole model next to the ControlNet. Its
-    // family is the width of the text it reads, as it has no text encoder.
-    const bool isControlNet =
-        contains(header, "\"control_model.input_hint_block.0.weight\"")
-        || contains(header, "\"controlnet_cond_embedding.conv_in.weight\"");
-
     if (isControlNet) {
-        info.modelType = SafetensorsInfo::ModelType::ControlNet;
-        const long width = textWidth(header);
-        info.architecture = width == 768  ? SafetensorsInfo::Architecture::SD15
-                          : width == 2048 ? SafetensorsInfo::Architecture::SDXL
-                          :                 SafetensorsInfo::Architecture::Unknown;
+        // Tested first: the first ControlNet files carry a whole model next to
+        // the ControlNet. Its family is the width of the text it reads, as it
+        // has no text encoder.
+        info.modelType    = SafetensorsInfo::ModelType::ControlNet;
+        info.architecture = family(modelWidth);
     } else if (hasFullUnet) {
+        // Before the LoRA rule: a full model can carry LoRA keys next to its
+        // own weights (a merge tool left 216 `lora_te_*` keys in one), and was
+        // refused as a LoRA.
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;
-    } else if (loraUp + loraDown >= 5) {
+    } else if (loraLayers >= 5) {
         info.modelType = SafetensorsInfo::ModelType::LoRA;
         // Its family, for the LoRA list of the window: the width of the text
         // its cross-attention layers read (the `down` weight is [rank, text
         // width]), else the names of the text encoders it changes.
-        long width = textWidth(header, "attn2_to_k.lora_down.weight\"");
-        if (width == 0) width = textWidth(header, "attn2.to_k.lora_down.weight\"");
-        if (width == 768)
-            info.architecture = SafetensorsInfo::Architecture::SD15;
-        else if (width == 2048)
+        const long width = loraWidth < 0 ? 0 : loraWidth;
+        if (width == 768 || width == 2048)
+            info.architecture = family(width);
+        else if (width == 0 && te12Lora)
             info.architecture = SafetensorsInfo::Architecture::SDXL;
-        else if (width == 0 && (contains(header, "\"lora_te2_") || contains(header, "\"lora_te1_")))
-            info.architecture = SafetensorsInfo::Architecture::SDXL;
-        else if (width == 0 && contains(header, "\"lora_te_"))
+        else if (width == 0 && teLora)
             info.architecture = SafetensorsInfo::Architecture::SD15;
         else
             info.architecture = SafetensorsInfo::Architecture::Unknown;
     } else if (info.architecture != SafetensorsInfo::Architecture::Unknown) {
         info.modelType = SafetensorsInfo::ModelType::Checkpoint;
-    } else if (contains(header, "\"encoder.") && contains(header, "\"decoder.")) {
+    } else if (vaeEncoder && vaeDecoder) {
         // Standalone VAE: has encoder + decoder blocks but no diffusion model keys
         info.modelType = SafetensorsInfo::ModelType::VAE;
     }
 
     // ── Dominant dtype ───────────────────────────────────────────────────────
-    const size_t nF16  = countSubstr(header, "\"F16\"");
-    const size_t nF32  = countSubstr(header, "\"F32\"");
-    const size_t nBF16 = countSubstr(header, "\"BF16\"");
-
     if (nF16 >= nF32 && nF16 >= nBF16)
         info.dtype = "F16";
     else if (nBF16 >= nF32)
