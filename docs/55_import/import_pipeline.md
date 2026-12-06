@@ -104,7 +104,10 @@ Cross-platform subprocess wrapper. Both stdout and stderr are captured via a pip
 | Linux | `fork()` + `execvp()` + anonymous pipe |
 | Windows | `CreateProcess()` + anonymous pipe (`STARTF_USESTDHANDLES`) |
 
-`kill()` sends `SIGTERM` on Linux and `TerminateProcess()` on Windows.
+`kill()` ends the whole process tree (`SIGTERM` to the process group on Linux, the Job
+Object terminated on Windows); see "Cancellation". On Linux the argument vector is built
+before the `fork()`: between `fork` and `exec` in a process with several threads only
+async-signal-safe calls are allowed, so nothing is allocated there.
 
 ---
 
@@ -325,6 +328,20 @@ Not checked: a whole import from the window; see `qa.md`.
   `TerminateProcess` on the single process. Killing only the direct child left
   `verify_model.py` (under `import_model.py`) and pip's workers running, and since they
   held the output pipe, `readLine()` kept blocking after the cancel.
+- **The export goes through `runToCompletion()` too**, with the protocol lines handled in
+  its `onLine` callback and the scripts folder as working directory. Before, the export
+  had its own copy of that loop, which on a cancel seen after a line left without waiting
+  for the process: the state said `Cancelled` while Python could still be writing, and on
+  Linux the child stayed as a zombie until the next import.
+- **`Cancelled` is set only once the process has ended.** After a cancel
+  `runToCompletion()` calls `Subprocess::terminateAndReap()`: POSIX, `SIGTERM` to the
+  tree, `SIGKILL` after about half a second for a process that ignores it, and the child
+  is reaped; Windows, the job is terminated (which cannot be refused) and the process
+  waited for. So the same file imported again at once plans its resume on a folder that
+  no longer changes. Tested on Linux with a stand-in Python that ignores `SIGTERM` and
+  keeps printing; a real import cancelled on Windows has not been seen since this change.
+- `runToCompletion()` reports through `RunReport` whether a process was started (a process
+  can itself exit with -1, the value of `kRunLaunchFailed`).
 - `kill()` may be called from any thread; everything else on `Subprocess` belongs to the
   thread that started it.
 

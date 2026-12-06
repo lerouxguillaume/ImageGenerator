@@ -169,6 +169,12 @@ void Subprocess::kill() {
         TerminateProcess(process, 1);
 }
 
+void Subprocess::terminateAndReap() {
+    kill();
+    const HANDLE process = hProcess_.load();
+    if (process != INVALID_HANDLE_VALUE) WaitForSingleObject(process, INFINITE);
+}
+
 int Subprocess::wait() {
     const HANDLE process = hProcess_.load();
     if (process == INVALID_HANDLE_VALUE) return -1;
@@ -195,6 +201,10 @@ static void signalTree(int pid, int sig) {
 
 Subprocess::~Subprocess() {
     if (stdoutFd_ >= 0) ::close(stdoutFd_);
+    terminateAndReap();
+}
+
+void Subprocess::terminateAndReap() {
     const int pid = pid_.load();
     if (pid <= 0) return;   // already reaped by wait()
 
@@ -221,6 +231,16 @@ bool Subprocess::start(const std::vector<std::string>& args,
     int pipefd[2];
     if (::pipe(pipefd) != 0) return false;
 
+    // Built before the fork: the process has other threads, and between fork
+    // and exec only async-signal-safe calls are allowed, which rules out the
+    // allocations of a copy made in the child.
+    std::vector<std::string> argStorage = args;
+    std::vector<char*> argv;
+    argv.reserve(argStorage.size() + 1);
+    for (auto& a : argStorage) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    const std::string workDirStr = workDir.string();
+
     pid_t child = ::fork();
     if (child < 0) {
         ::close(pipefd[0]);
@@ -239,13 +259,8 @@ bool Subprocess::start(const std::vector<std::string>& args,
         // starts. (Also done by the parent below: whichever runs first wins.)
         ::setpgid(0, 0);
 
-        if (!workDir.empty() && ::chdir(workDir.c_str()) != 0)
+        if (!workDirStr.empty() && ::chdir(workDirStr.c_str()) != 0)
             ::_exit(127);
-
-        std::vector<char*> argv;
-        std::vector<std::string> copy = args;
-        for (auto& a : copy) argv.push_back(a.data());
-        argv.push_back(nullptr);
 
         ::execvp(argv[0], argv.data());
         ::_exit(127);
@@ -309,7 +324,10 @@ int Subprocess::wait() {
 
 int runToCompletion(const std::vector<std::string>& args,
                     const std::function<void(const std::string&)>& onLine,
-                    const RunControl& control) {
+                    const RunControl& control,
+                    const std::filesystem::path& workDir,
+                    RunReport* report) {
+    if (report) *report = {};
     if (control.cancelled()) return kRunCancelled;
 
     auto sub = std::make_shared<Subprocess>();
@@ -321,7 +339,11 @@ int runToCompletion(const std::vector<std::string>& args,
         ~Unregister() { if (c.onProcess) c.onProcess(nullptr); }
     } unregister{control};
 
-    if (!sub->start(args)) return kRunLaunchFailed;
+    if (!sub->start(args, workDir)) {
+        if (report) report->launchError = sub->lastError();
+        return kRunLaunchFailed;
+    }
+    if (report) report->started = true;
     // cancel may have been set (and the owner's kill() been a no-op) between
     // the check above and start().
     if (control.cancelled()) sub->kill();
@@ -330,6 +352,12 @@ int runToCompletion(const std::vector<std::string>& args,
     while (sub->readLine(line)) {
         if (control.cancelled()) { sub->kill(); break; }
         if (onLine) onLine(line);
+    }
+    // Cancelled: not a plain wait(), which a child that ignores the signal
+    // would never end.
+    if (control.cancelled()) {
+        sub->terminateAndReap();
+        return kRunCancelled;
     }
     const int code = sub->wait();
     return control.cancelled() ? kRunCancelled : code;

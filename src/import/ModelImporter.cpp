@@ -449,37 +449,25 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
         exportLog.flush();
     }
 
-    auto sub = std::make_shared<Subprocess>();
-    {
-        std::lock_guard lk(subprocessMutex_);
-        activeSubprocess_ = sub;
-    }
-
-    if (!sub->start(args, scriptsDir_)) {
-        const int err = sub->lastError();
-        setStatus("Failed to launch Python (error " + std::to_string(err) + ").");
-        appendLog("Launch failed — error " + std::to_string(err));
-        endRun(State::Failed);
-        return;
-    }
-    // cancel() may have run between the registration above and start(), when
-    // there was nothing to kill yet.
-    if (cancelRequested_) sub->kill();
-
     // What to show if the script fails: its own ERROR: message when it printed
     // one, otherwise the last thing it said (the final line of a traceback is
     // the exception itself).
     std::string scriptError;
     std::string lastOutputLine;
 
-    std::string line;
-    while (sub->readLine(line)) {
-        if (cancelRequested_) {
-            sub->kill();
-            endRun(State::Cancelled);
-            return;
-        }
-
+    // cancel() gets the process the moment it exists, so it can kill it at once
+    // (the flag alone is only seen between output lines). runToCompletion()
+    // waits for the process in every case: after a cancel nothing is still
+    // writing into the export folder when the state says Cancelled, and the
+    // same file imported again at once plans on a folder that no longer moves.
+    RunControl control;
+    control.cancel    = &cancelRequested_;
+    control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
+        std::lock_guard lk(subprocessMutex_);
+        activeSubprocess_ = sub;
+        if (sub && cancelRequested_) sub->kill();
+    };
+    const auto onLine = [&](const std::string& line) {
         if (exportLog) { exportLog << line << "\n"; exportLog.flush(); }
 
         // PROGRESS: protocol — don't clutter the log display
@@ -497,13 +485,13 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
                 state_ = State::Verifying;
                 setStatus("Verifying model runs correctly…");
             }
-            continue;
+            return;
         }
 
         // VERIFY: protocol — structured smoke-test results (status:name:detail)
         if (line.rfind("VERIFY:", 0) == 0) {
             recordVerify(line.substr(7));
-            continue;
+            return;
         }
 
         // ERROR: protocol
@@ -519,12 +507,15 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
             parseExportStep(line);
 
         appendLog(line);
-    }
+    };
+    RunReport report;
+    const int exitCode = runToCompletion(args, onLine, control, scriptsDir_, &report);
 
-    const int exitCode = sub->wait();
-    {
-        std::lock_guard lk(subprocessMutex_);
-        activeSubprocess_.reset();
+    if (!report.started && !cancelRequested_) {
+        setStatus("Failed to launch Python (error " + std::to_string(report.launchError) + ").");
+        appendLog("Launch failed — error " + std::to_string(report.launchError));
+        endRun(State::Failed);
+        return;
     }
 
     if (cancelRequested_) { endRun(State::Cancelled); return; }

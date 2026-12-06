@@ -197,6 +197,12 @@ docs/55_import/import_pipeline.md
    not end; put back`; the model is in the list and generates.
 4. A folder `test.staging` with any file in it, in the ControlNet folder, then start.
    Expected: it is still there (it has no `import_source.json`).
+5. Start the import of a model, Cancel while "Export ONNX" runs, and at once import the
+   same file again.
+   Expected: "Cancelled." within a second or two; no `python.exe` of the import is left
+   in the task manager; the second import resumes ("Unfinished export of this same file
+   detected") and ends normally. (The export now waits for the Python process before it
+   says Cancelled; on Linux this is tested with a stand-in process only.)
 
 ## Left from QA pass 14
 

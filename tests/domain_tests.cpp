@@ -75,6 +75,11 @@
 #include <thread>
 #include <vector>
 
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/types.h>
+#endif
+
 namespace fs = std::filesystem;
 
 static int g_failed = 0;
@@ -3024,6 +3029,106 @@ static void testPythonEnvReady(const fs::path& tmp) {
 }
 #endif
 
+#ifndef _WIN32
+// ── Running a command: folder, launch report ──────────────────────────────────
+static void testRunToCompletion(const fs::path& tmp) {
+    const fs::path dir = tmp / "run_dir";
+    fs::create_directories(dir);
+    std::vector<std::string> lines;
+    const auto collect = [&](const std::string& l) { lines.push_back(l); };
+
+    RunReport report;
+    CHECK(runToCompletion({"sh", "-c", "pwd; exit 3"}, collect, {}, dir, &report) == 3);
+    CHECK(report.started && report.launchError == 0);
+    CHECK(lines.size() == 1 && fs::equivalent(lines[0], dir));
+    // A process that itself ends on -1 (255 for the shell) is not a launch failure.
+    CHECK(runToCompletion({"sh", "-c", "exit 255"}, nullptr, {}, {}, &report) == 255 && report.started);
+    // Nothing to run: not started, and the report says so.
+    CHECK(runToCompletion({}, nullptr, {}, {}, &report) == kRunLaunchFailed && !report.started);
+    // Arguments reach the command as they are (they are prepared before the fork).
+    lines.clear();
+    CHECK(runToCompletion({"sh", "-c", "printf '%s|%s\\n' \"$1\" \"$2\"", "sh", "a b", "c'd"}, collect) == 0);
+    CHECK(lines == std::vector<std::string>({"a b|c'd"}));
+}
+
+// ── Importer: a cancel during the export waits for the process ────────────────
+// A stand-in venv (a shell script as its Python) keeps this headless: asked for
+// `-c ...` it answers the readiness probes, asked for the export script it
+// writes its pid and stays.
+static void testImporterCancel(const fs::path& tmp) {
+    using State = ModelImporter::State;
+    const fs::path dir     = tmp / "importer_cancel";
+    const fs::path scripts = dir / "scripts";
+    const fs::path bin     = dir / "venv" / "python_env" / "bin";
+    const fs::path pidFile = dir / "export.pid";
+    fs::create_directories(scripts);
+    fs::create_directories(bin);
+    fs::create_directories(dir / "models");
+    { std::ofstream(scripts / "requirements_import.txt") << "torch\n"; }
+    { std::ofstream(scripts / "import_model.py") << "# stand-in\n"; }
+    {
+        std::ofstream(bin / "python3")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"-c\" ] && exit 0\n"
+            << "echo $$ > '" << pidFile.string() << "'\n"
+            << "echo 'PROGRESS:exporting_sd15'\n"
+            // The hard case: it goes on printing (the old loop left on the
+            // first line read after a cancel, without waiting) and ignores the
+            // polite signal (a plain wait would never end).
+            << "trap '' TERM\n"
+            << "while :; do echo working; sleep 0.02; done\n";
+    }
+    fs::permissions(bin / "python3", fs::perms::owner_all);
+    {
+        const PythonEnvManager env(dir / "venv", scripts / "requirements_import.txt");
+        std::ofstream(dir / "venv" / "python_env" / ".setup_complete")
+            << env.requirementsSignature() << "\n";
+        CHECK(env.isReady());
+    }
+
+    const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";
+    const fs::path ckpt = dir / "to_cancel.safetensors";
+    writeSafetensors(ckpt, R"({"model.diffusion_model.input_blocks.0.0.weight")" + t
+                           + R"(,"model.diffusion_model.out.2.weight")" + t
+                           + R"(,"cond_stage_model.transformer.text_model.final_layer_norm.weight")" + t + "}",
+                     "xx");
+
+    ModelImporter importer(scripts, dir / "models", dir / "venv");
+    importer.start(ckpt, "auto", {});
+    for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));   // the pid is written
+    long pid = 0;
+    { std::ifstream(pidFile) >> pid; }
+    CHECK(pid > 0 && importer.getState() == State::Exporting);
+
+    const auto t0 = std::chrono::steady_clock::now();
+    importer.cancel();
+    for (int i = 0; i < 1000 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(importer.getState() == State::Cancelled);
+    CHECK(importer.getStoppedPhase() == State::Exporting);
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
+    // The state says Cancelled only once the process has ended and been waited
+    // for: no such pid any more (it used to stay, as a zombie, until the next
+    // import), and the export folder no longer changes.
+    if (pid > 0) CHECK(::kill(static_cast<pid_t>(pid), 0) != 0);
+    CHECK(fs::exists(dir / "models" / "to_cancel" / "import_source.json"));
+
+    // The same file again at once: a resume of that folder, cancelled the same way.
+    fs::remove(pidFile);
+    importer.reset();
+    importer.start(ckpt, "auto", {});
+    for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(fs::exists(pidFile));
+    importer.cancel();
+    for (int i = 0; i < 1000 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(importer.getState() == State::Cancelled);
+}
+#endif
+
 // ── Imported-model registry ───────────────────────────────────────────────────
 // ── Importer end states: a failure names the phase it stopped in ──────────────
 static void testImporterEndState(const fs::path& tmp) {
@@ -5185,6 +5290,8 @@ int main(int argc, char** argv) {
 #ifndef _WIN32
         testPythonEnvReady(tmp);
         testSubprocessCancel();
+        testRunToCompletion(tmp);
+        testImporterCancel(tmp);
 #endif
         testRegistry(tmp);
         testRegistryOrder(tmp);

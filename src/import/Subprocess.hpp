@@ -43,6 +43,14 @@ public:
     // Block until the process exits. Returns the exit code (-1 on error).
     int wait();
 
+    // End of a cancelled run: kill() and do not return before the process has
+    // ended. POSIX: SIGTERM to the tree, SIGKILL after about half a second for
+    // a process that ignores it, and the child is reaped (no zombie). Windows:
+    // the job is terminated, which cannot be refused, and the process waited
+    // for. A plain wait() after kill() would block for ever on a child that
+    // ignores SIGTERM. Safe to call if not running. Same thread as wait().
+    void terminateAndReap();
+
     bool isStarted()  const noexcept { return started_; }
     // On Windows: GetLastError() value from a failed start(). 0 on Linux or success.
     int  lastError()  const noexcept { return lastError_; }
@@ -93,8 +101,20 @@ struct RunControl {
     bool cancelled() const { return cancel && cancel->load(); }
 };
 
+// What the caller cannot read from the returned code alone.
+struct RunReport {
+    bool started     = false;   // start() succeeded: a process ran
+    int  launchError = 0;       // Subprocess::lastError() when it did not
+};
+
 // Returns the exit code, kRunLaunchFailed, or kRunCancelled (nothing was
-// started, or the run was killed because cancel was set).
+// started, or the run was killed because cancel was set). The process is
+// always waited for before this returns, cancelled or not: nothing of it is
+// still running or writing afterwards. `workDir` as for Subprocess::start().
+// A process can itself exit with -1: `report->started` tells that from a
+// launch that failed.
 int runToCompletion(const std::vector<std::string>& args,
                     const std::function<void(const std::string&)>& onLine,
-                    const RunControl& control = {});
+                    const RunControl& control = {},
+                    const std::filesystem::path& workDir = {},
+                    RunReport* report = nullptr);
