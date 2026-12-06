@@ -223,18 +223,21 @@ void MenuController::handleModalActions() {
     }
 
     if (modal_.browseRequested) {
+        // The dialog runs on its own thread, so this window keeps drawing (an
+        // import's progress too). A click with the dialog open is dropped.
         modal_.browseRequested = false;
-        const std::string picked = browseForFile(modal_.filePath.empty()
-                                                 ? std::string{}
-                                                 : std::filesystem::path(modal_.filePath)
-                                                       .parent_path().string());
-        if (!picked.empty()) {
-            modal_.filePath = picked;
-            // A new file after a finished run: clear that run's result from the
-            // dialog (no-op while an import is running).
-            importer_.reset();
-        }
+        fileDialog_.start([startDir = modal_.filePath.empty()
+                               ? std::string{}
+                               : std::filesystem::path(modal_.filePath).parent_path().string()] {
+            return browseForFile(startDir);
+        });
         return;
+    }
+    if (const auto picked = fileDialog_.poll(); picked && !picked->empty()) {
+        modal_.filePath = *picked;
+        // A new file after a finished run: clear that run's result from the
+        // dialog (no-op while an import is running).
+        importer_.reset();
     }
 
     if (modal_.importRequested) {

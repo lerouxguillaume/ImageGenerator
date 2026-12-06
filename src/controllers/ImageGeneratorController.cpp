@@ -245,6 +245,7 @@ unsigned ImageGeneratorController::thumbWorkerCount() {
 
 static void clearSelectedGalleryImage(ResultPanel& rp) {
     rp.resultLoaded = false;
+    rp.resultPending = false;
     rp.displayedImagePath.clear();
     rp.validationChips.clear();
     rp.infoRows.clear();
@@ -282,6 +283,12 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool
 // ── LLM async load ────────────────────────────────────────────────────────────
 
 void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
+    if (llmLoadFuture.valid()) {
+        // Never assigned over: see llmNextDir_.
+        llmNextDir_ = modelDir;
+        return;
+    }
+    if (modelDir.empty()) return;
     llmLoadFuture = std::async(std::launch::async,
         [modelDir]() -> std::unique_ptr<IPromptEnhancer> {
             return PromptEnhancerFactory::create(true, modelDir);
@@ -347,7 +354,7 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
         llmParked_        = false;
         enhanceAfterLoad_ = false;
         view.llmBar.promptEnhancerAvailable = false;
-        if (!newLlmDir.empty()) startLlmLoad(newLlmDir);
+        startLlmLoad(newLlmDir);   // an empty folder cancels a load that is waiting
     }
     if (config.outputDir != previousOutputDir)
         refreshGallery(view);
@@ -489,6 +496,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     rp.generationStep.store(0);
     rp.generationStage.store(GenerationStage::Idle);
     rp.resultLoaded = false;
+    rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
     rp.generationFailed.store(false);
     rp.generationErrorMsg.clear();
@@ -656,6 +664,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     rp.generationTotalImages.store(1);
     rp.generationStage.store(GenerationStage::Upscaling);
     rp.resultLoaded = false;
+    rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
     rp.generationFailed.store(false);
     rp.generationErrorMsg.clear();
@@ -757,6 +766,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     rp.generationTotalImages.store(0);
     rp.generationStage.store(GenerationStage::DetectingFaces);
     rp.resultLoaded = false;
+    rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
     rp.generationFailed.store(false);
     rp.generationErrorMsg.clear();
@@ -874,14 +884,44 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     rp.selectedIndex = index;
     const auto& item = rp.gallery[static_cast<size_t>(index)];
 
-    sf::Image img;
-    if (!img.loadFromFile(item.path)) {
-        clearSelectedGalleryImage(rp);
-        return;
+    // The file already shown (the gallery read again after a run, a delete, a
+    // change of model, the menu) is not decoded again: a large image is a
+    // visible hitch each time.
+    const bool alreadyShown = rp.resultLoaded && shownPath_ == item.path && shownModified_ == item.modified;
+    const bool alreadyAsked = rp.resultPending && shownWanted_.path == item.path
+                              && shownWanted_.modified == item.modified;
+    if (alreadyShown) {
+        // The picture on screen is this one (also when the user came back to
+        // it before another was decoded): nothing to decode, nothing awaited.
+        shownQueue_.clear();
+        rp.resultPending = false;
+    } else if (alreadyAsked) {
+        // Being decoded already.
+    } else if (rp.resultLoaded) {
+        // Another picture is on screen: it stays while this one is decoded on
+        // the worker (a 4096 px image is a visible hitch on each arrow key
+        // otherwise). takeShownImage() swaps the texture.
+        shownQueue_.clear();
+        shownWanted_ = {item.path, item.modified};
+        shownQueue_.submit(shownWanted_, [path = item.path] {
+            sf::Image img;
+            if (!img.loadFromFile(path)) return sf::Image{};
+            return img;
+        });
+        rp.resultPending = true;
+    } else {
+        // Nothing on screen (the start, the end of a run): decoded here, so the
+        // panel does not show its empty state for a few frames first.
+        sf::Image img;
+        if (!img.loadFromFile(item.path)) {
+            clearSelectedGalleryImage(rp);
+            return;
+        }
+        rp.resultTexture.loadFromImage(img);
+        shownPath_     = item.path;
+        shownModified_ = item.modified;
+        rp.resultLoaded = true;
     }
-
-    rp.resultTexture.loadFromImage(img);
-    rp.resultLoaded = true;
     rp.displayedImagePath = item.path;
     rp.validationChips.clear();
 
@@ -1095,10 +1135,13 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const std::string selected = rp.getSelectedImagePath();
     sp.controlSelectedAvailable = !selected.empty();
     if (sp.controlChooseRequested) {
+        // The dialog runs on its own thread: the window, and a run's progress
+        // and live preview, go on while it is open. A click with the dialog
+        // already open is dropped.
         sp.controlChooseRequested = false;
-        const std::string file = browseForImage();
-        if (!file.empty()) sp.controlImagePath = file;
+        imageDialog_.start(browseForImage);
     }
+    if (const auto file = imageDialog_.poll(); file && !file->empty()) sp.controlImagePath = *file;
     if (sp.controlUseSelectedRequested) {
         sp.controlUseSelectedRequested = false;
         if (!selected.empty()) sp.controlImagePath = selected;
@@ -1177,6 +1220,26 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
     const int selected = gallery::findSelection(rp.gallery, target);
 
     selectGalleryImage(view, selected);
+}
+
+// The picture decoded for the selected image, when it is ready: the texture is
+// swapped here, on the main thread. A result for an image that is no longer
+// the one wanted is dropped.
+void ImageGeneratorController::takeShownImage(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    for (auto& [key, img] : shownQueue_.takeResults()) {
+        if (!rp.resultPending || key.path != shownWanted_.path || key.modified != shownWanted_.modified
+            || key.path != rp.displayedImagePath)
+            continue;
+        rp.resultPending = false;
+        if (img.getSize().x == 0 || !rp.resultTexture.loadFromImage(img)) {
+            // A file that cannot be read is not shown, as when it is decoded at once.
+            clearSelectedGalleryImage(rp);
+            continue;
+        }
+        shownPath_     = key.path;
+        shownModified_ = key.modified;
+    }
 }
 
 void ImageGeneratorController::flushPendingThumbs(ImageGeneratorView& view) {
@@ -1270,10 +1333,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             if (view.settingsModal.browseTarget != SettingsModal::BrowseTarget::None) {
                 auto& m = view.settingsModal;
                 // A browse already open keeps its target: this click is dropped.
-                if (!browseFuture.valid()) {
+                if (!folderDialog_.open()) {
                     browseTarget = m.browseTarget;
-                    const std::string startPath = m.browseField(browseTarget)->text();
-                    browseFuture = std::async(std::launch::async, browseForFolder, startPath);
+                    folderDialog_.start([startPath = m.browseField(browseTarget)->text()] {
+                        return browseForFolder(startPath);
+                    });
                 }
                 m.browseTarget = SettingsModal::BrowseTarget::None;
             }
@@ -1587,39 +1651,52 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
 
     flushPendingThumbs(view);
+    takeShownImage(view);
 
     // Poll async LLM load
     if (llmLoadFuture.valid()) {
         view.llmBar.llmLoading = true;
         if (llmLoadFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             std::shared_ptr<IPromptEnhancer> loaded = llmLoadFuture.get();
-            view.llmBar.llmLoading = false;
-            const bool usable  = loaded && loaded->isAvailable();
-            const bool running = generationThread_.joinable();
-            if (usable && running) {
-                // A generation started while the model was loading: do not keep
-                // it next to the image model (see parkLlm()).
+            if (llmNextDir_) {
+                // Another folder was chosen meanwhile: this model is not the
+                // one wanted. An empty folder leaves no LLM.
+                const std::string next = std::move(*llmNextDir_);
+                llmNextDir_.reset();
                 loaded.reset();
-                llmParked_ = true;
-                Logger::info("LLM load finished during a generation: unloaded again");
-            } else if (usable) {
-                enhancer   = std::move(loaded);
-                llmParked_ = false;
-            } else {
-                enhancer = std::make_shared<NullPromptEnhancer>();
-                // A failed reload keeps the bar, so the reason stays visible and
-                // Enhance can be tried again; a failed first load hides it as before.
-                llmParked_ = llmParked_ && enhanceAfterLoad_;
+                Logger::info("LLM load dropped: the folder changed while it was loading");
+                startLlmLoad(next);
             }
-            if (enhanceAfterLoad_) {
-                enhanceAfterLoad_ = false;
-                if (enhancer->isAvailable()) {
-                    launchEnhancement(view);
+            // Still loading when the folder asked for meanwhile was started.
+            if (!llmLoadFuture.valid()) {
+                view.llmBar.llmLoading = false;
+                const bool usable  = loaded && loaded->isAvailable();
+                const bool running = generationThread_.joinable();
+                if (usable && running) {
+                    // A generation started while the model was loading: do not keep
+                    // it next to the image model (see parkLlm()).
+                    loaded.reset();
+                    llmParked_ = true;
+                    Logger::info("LLM load finished during a generation: unloaded again");
+                } else if (usable) {
+                    enhancer   = std::move(loaded);
+                    llmParked_ = false;
                 } else {
-                    view.llmBar.lastError = running
-                        ? "a generation started first, try again when it is done"
-                        : "the language model could not be loaded";
-                    Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
+                    enhancer = std::make_shared<NullPromptEnhancer>();
+                    // A failed reload keeps the bar, so the reason stays visible and
+                    // Enhance can be tried again; a failed first load hides it as before.
+                    llmParked_ = llmParked_ && enhanceAfterLoad_;
+                }
+                if (enhanceAfterLoad_) {
+                    enhanceAfterLoad_ = false;
+                    if (enhancer->isAvailable()) {
+                        launchEnhancement(view);
+                    } else {
+                        view.llmBar.lastError = running
+                            ? "a generation started first, try again when it is done"
+                            : "the language model could not be loaded";
+                        Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
+                    }
                 }
             }
         }
@@ -1631,13 +1708,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
 
     // Poll async folder browse
-    if (browseFuture.valid() &&
-        browseFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        const std::string picked = browseFuture.get();
-        if (!picked.empty()) {
-            if (auto* field = view.settingsModal.browseField(browseTarget))
-                field->setText(picked);
-        }
+    if (const auto picked = folderDialog_.poll(); picked && !picked->empty()) {
+        if (auto* field = view.settingsModal.browseField(browseTarget))
+            field->setText(*picked);
     }
 
     // Scan LoRA directory
@@ -1797,7 +1870,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             rp.maskCanvas.reset(0, 0);
             sp.maskToolOn = false;
         }
-        const bool sourceShown = !source.empty() && rp.resultLoaded && rp.displayedImagePath == source;
+        // Not while the picture on screen is still the one before (resultPending):
+        // the mask is painted on the source itself.
+        const bool sourceShown = !source.empty() && rp.resultLoaded && !rp.resultPending
+                                 && rp.displayedImagePath == source;
         if (sourceShown && !rp.maskCanvas.hasCanvas()) {
             const auto size = rp.resultTexture.getSize();
             const auto [mw, mh] = inpaint::MaskCanvas::sizeFor(static_cast<int>(size.x),

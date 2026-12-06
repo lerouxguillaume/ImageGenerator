@@ -7,6 +7,7 @@
 #include "gallery/OutputGallery.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "controllers/DialogTask.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "inpaint/InpaintMask.hpp"
@@ -2489,6 +2490,60 @@ static void testImageMetadata(const fs::path& tmp) {
             if (row.label == "SOURCE") sourceRow = row.value == "img_1.png, strength 0.6, inpainted";
         CHECK(sourceRow);
     }
+}
+
+// An OS dialog off the UI thread: one at a time, the answer taken once, and
+// nothing waits for a dialog that is still open.
+static void testDialogTask() {
+    const auto waitFor = [](const auto& done) {
+        for (int i = 0; i < 4000 && !done(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return done();
+    };
+    DialogTask<std::string> dialog;
+    CHECK(!dialog.open() && !dialog.poll());
+
+    auto release = std::make_shared<std::atomic<bool>>(false);
+    CHECK(dialog.start([release] {
+        while (!release->load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return std::string("picked.png");
+    }));
+    CHECK(dialog.open());
+    CHECK(!dialog.poll());                                        // still open: no answer, no wait
+    CHECK(!dialog.start([] { return std::string("second"); }));   // one at a time
+    release->store(true);
+    // waitFor asks once more after a yes: the answer taken is kept.
+    std::optional<std::string> answer;
+    const auto taken = [&] {
+        if (auto a = dialog.poll()) answer = std::move(a);
+        return answer.has_value();
+    };
+    CHECK(waitFor(taken));
+    CHECK(answer && *answer == "picked.png");
+    CHECK(!dialog.open() && !dialog.poll());                      // taken once
+
+    // A dialog closed without a choice, and one that throws: an empty answer.
+    answer.reset();
+    CHECK(dialog.start([] { return std::string("x").substr(1); }));
+    CHECK(waitFor(taken) && answer->empty());
+    answer.reset();
+    CHECK(dialog.start([]() -> std::string { throw std::runtime_error("no dialog"); }));
+    CHECK(waitFor(taken) && answer->empty());
+
+    // Destroyed with its dialog open: returns at once, the thread ends later.
+    auto held = std::make_shared<std::atomic<bool>>(false);
+    auto ended = std::make_shared<std::atomic<bool>>(false);
+    {
+        DialogTask<int> open;
+        CHECK(open.start([held, ended] {
+            while (!held->load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ended->store(true);
+            return 1;
+        }));
+    }
+    CHECK(!ended->load());
+    held->store(true);
+    CHECK(waitFor([&] { return ended->load(); }));
 }
 
 static void testThumbnailQueue() {
@@ -5392,6 +5447,7 @@ int main(int argc, char** argv) {
         testGallery(tmp);
         testImageMetadata(tmp);
         testThumbnailQueue();
+        testDialogTask();
         testEnhancementApply();
         testLlmAnswer();
         testTextEditBuffer();

@@ -319,7 +319,10 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             if (selectedIndex >= 0 && selectedIndex < static_cast<int>(gallery.size()))
                 fname = gallery[static_cast<size_t>(selectedIndex)].filename;
             char dims[48];
-            std::snprintf(dims, sizeof(dims), "%u \xc3\x97 %u", texSize.x, texSize.y);
+            // The size is the texture's: not yet the selected image's while
+            // its picture is being decoded.
+            if (resultPending) std::snprintf(dims, sizeof(dims), "\xe2\x80\xa6");
+            else std::snprintf(dims, sizeof(dims), "%u \xc3\x97 %u", texSize.x, texSize.y);
             const std::string sep = "   \xc2\xb7   ";
             const std::string position = haveGallery && selectedIndex >= 0
                 ? std::to_string(selectedIndex + 1) + " of " + std::to_string(static_cast<int>(gallery.size()))
@@ -770,12 +773,12 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             deselectRequested = true;
             return true;
         }
-        if (btnImprove_.contains(pos)) { if (editAvailable) improveRequested = true; return true; }
+        if (btnImprove_.contains(pos)) { if (editAvailable && !resultPending) improveRequested = true; return true; }
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
         if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
         if (btnReuse_.contains(pos))   { if (!infoRows.empty()) reuseRequested = true; return true; }
-        if (btnDetail_.contains(pos))  { if (detailAvailable) detailRequested = true; return true; }
-        if (btnUpscale_.contains(pos)) { if (upscaleAvailable) upscaleRequested = true; return true; }
+        if (btnDetail_.contains(pos))  { if (detailAvailable && !resultPending) detailRequested = true; return true; }
+        if (btnUpscale_.contains(pos)) { if (upscaleAvailable && !resultPending) upscaleRequested = true; return true; }
         if (btnUpscaleScale_.contains(pos)) {
             // x2 and the upscaler's own scale, in turn (a x2 upscaler has one choice).
             if (upscaleAvailable && upscaleMaxScale > 2)

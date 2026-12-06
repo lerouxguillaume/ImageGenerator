@@ -27,6 +27,11 @@ public:
     // ── Display ───────────────────────────────────────────────────────────────
     sf::Texture resultTexture;
     bool        resultLoaded = false;
+    // Set by the controller: another image is selected (displayedImagePath,
+    // the caption and the Info column are already its own) and its picture is
+    // being decoded; resultTexture still holds the one shown before. What
+    // needs the picture itself (Edit, Detail, Upscale, the mask) waits.
+    bool        resultPending = false;
     bool        showCheckerboard = false; // render checkerboard behind transparent images
     std::vector<GalleryItem> gallery;
     int                      selectedIndex = -1;

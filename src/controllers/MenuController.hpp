@@ -10,6 +10,7 @@
 #include "../import/ModelImporter.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../ui/widgets/ImportModelModal.hpp"
+#include "DialogTask.hpp"
 
 enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator };
 
@@ -44,5 +45,7 @@ private:
     ImportedModelRegistry registry_;
     ImportModelModal      modal_;
     bool                  showModal_ = false;
+    // The file chooser of the import dialog, off the UI thread.
+    DialogTask<std::string> fileDialog_;
     bool                  registeredThisRun_ = false;  // registry updated for the current import
 };

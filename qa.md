@@ -204,6 +204,35 @@ docs/10_pipeline/controlnet.md
 5. Windows: the eight changes were seen on Linux only; the import dialog's checklist
    marks with the new Linux font were not looked at.
 
+## The window no longer waits (2026-12-06)
+
+Audit R1, R2, R3. Seen in the window on Linux (nested display): the window goes on
+drawing and answering with the image chooser of the CONTROLNET card open; a 4096 px
+image selected after another one (the picture before stays, the caption says `…` for
+the size, then the picture is swapped), an Edit clicked during that time (held), Edit
+once it is shown, quick selections back and forth, deselect. Not seen: what is below.
+
+1. Windows: "Choose image" on the CONTROLNET card, Browse in the import dialog and the
+   folder buttons of the settings window, each during a generation.
+   Expected: the dialog opens; behind it the progress and the live preview go on. The
+   file or folder chosen lands in its field. A second click with the dialog open does
+   nothing. The dialogs now open from another thread: to note, a dialog that opens
+   behind the window.
+2. Close the app with one of those dialogs open.
+   Expected: the app closes at once (it waited for the dialog before). On Linux the
+   chooser stays open after it.
+3. With an LLM folder set: open Settings while the LLM is loading at start, give
+   another LLM folder, Save. Again with the field emptied.
+   Expected: the window does not freeze; the log has `LLM load dropped: the folder
+   changed while it was loading`, then the second folder is loaded (the Enhance bar
+   comes when it is ready); with the field emptied, no Enhance bar. (No LLM folder on
+   the Linux box: never run.)
+4. The arrow keys through a gallery that holds 4x upscales of SDXL images.
+   Expected: no hitch on each key; the picture follows a moment later. Delete on such
+   an image, and "Paint mask" on an editing source right after selecting it: as before.
+5. After a generation, a delete and a change of model: the image shown stays without
+   a flicker (it is no longer decoded again).
+
 ## Import: what is left on disk is put right (2026-12-06)
 
 Built without a GPU and without the window: the rules are in the domain tests, nothing

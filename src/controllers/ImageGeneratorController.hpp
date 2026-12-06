@@ -3,6 +3,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <thread>
 #include <SFML/Graphics.hpp>
@@ -10,6 +11,7 @@
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "ControlPreviewWorker.hpp"
+#include "DialogTask.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -134,6 +136,11 @@ private:
 
     // Async LLM model load
     std::future<std::unique_ptr<IPromptEnhancer>> llmLoadFuture;
+    // A folder asked for while a load was running (empty: no LLM wanted). The
+    // running load cannot be stopped and its future must not be written over
+    // (that waits for it, on the UI thread): its result is dropped when it is
+    // collected and this folder is loaded then. The newest request wins.
+    std::optional<std::string> llmNextDir_;
     // The configured LLM is unloaded on purpose: a generation needs its VRAM
     // (see parkLlm()). The Enhance bar stays offered; the next Enhance reloads.
     bool llmParked_        = false;
@@ -161,8 +168,10 @@ private:
     // Generation thread (jthread: auto-requests-stop + joins on destruction/reassignment)
     std::jthread generationThread_;
 
-    // Async folder browser
-    std::future<std::string> browseFuture;
+    // The OS dialogs, off the UI thread: the folder of the settings window and
+    // the image of the CONTROLNET card.
+    DialogTask<std::string> folderDialog_;
+    DialogTask<std::string> imageDialog_;
     // Field of the settings dialog the running browse fills in.
     SettingsModal::BrowseTarget browseTarget = SettingsModal::BrowseTarget::None;
 
@@ -177,5 +186,18 @@ private:
     gallery::WorkQueue<ThumbKey, sf::Image> thumbQueue_{thumbWorkerCount()};
     static unsigned thumbWorkerCount();
     void flushPendingThumbs(ImageGeneratorView& view);
+    // The file rp.resultTexture holds, and its file time when it was decoded:
+    // the same file selected again is not decoded again. Not always
+    // rp.displayedImagePath: while rp.resultPending it is the image before.
+    std::string                     shownPath_;
+    std::filesystem::file_time_type shownModified_{};
+    // The picture of a newly selected image is decoded on this worker while the
+    // one before stays on screen (rp.resultPending); the texture is made on the
+    // main thread when it is ready (takeShownImage, every frame). One request
+    // at a time: selecting again drops what was queued, and a result that is
+    // no longer the one wanted (shownWanted_) is ignored.
+    gallery::WorkQueue<ThumbKey, sf::Image> shownQueue_{1};
+    ThumbKey shownWanted_;
+    void takeShownImage(ImageGeneratorView& view);
 
 };
