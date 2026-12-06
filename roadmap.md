@@ -128,6 +128,13 @@ detected on the large sizes.
   data. Euler matches diffusers' own. The check is in `qa.md`. LCM and Lightning come
   with "Few-step LoRAs" below, built the same day.
 
+## Arrow keys in the gallery (nice to have, 2026-12-06)
+
+Left and Right move to the next image, as in any viewer. The gallery had them long ago
+and lost them in a rework of the window (`3479907`); QA passes 13 and 16 expected them.
+To settle when it is written: the arrows stay with a text field that has the focus;
+Up and Down in the grid view; Home and End.
+
 ## Hands on a pose
 
 Found while building the pose ControlNet (2026-12-05). The detector already gives the
@@ -227,6 +234,22 @@ check is in `qa.md`.
   area" above.
 - Known limit of the method: seams and weaker coherence than a real inpainting model at
   high denoise. To judge on real images before polishing.
+- The join, after QA pass 16 (2026-12-06): the soft edge of an extension faded a free
+  redraw of 44 px of the source into the source, and an object across it came out as a
+  ghost. Three levels were laid out; the first is built, the two others are for later,
+  in this order:
+  1. Built 2026-12-06, not seen on an image yet (`qa.md`): a graded soft edge. Each
+     cell of the edge is held on the source for a part of the steps (soft inpainting,
+     differential diffusion). No new model, no memory.
+  2. An inpainting ControlNet: a ControlNet that is given the kept pixels and the mask,
+     so the model knows what it continues. The app already imports and runs ControlNets
+     and it works with any checkpoint. SD 1.5 first (`control_v11p_sd15_inpaint`); on
+     SDXL there is no one reference file (to survey), and the memory is the obstacle:
+     an extension to 1536 × 1024 is at 10 s per step without a ControlNet (`backlog.md`).
+  3. An inpainting UNet (9 input channels: the image, the mask, the kept pixels): the
+     best continuation, but a model of its own. To keep the style of a checkpoint the
+     import would merge "inpainting minus base" into it, which needs two more downloads
+     of several GB per family and another export. Costly for what it adds over 1 and 2.
 
 ## Upscaler (Real-ESRGAN family)
 
@@ -362,6 +385,14 @@ to 60 px come out readable on SD 1.5 and SDXL, no seam, 1 s per face on SD 1.5 a
 on SDXL once the model is loaded; the face is found on six of seven comic panels. The
 check on Windows is in `qa.md`. Left:
 
+- A face detector of its own, with a confidence slider (decided 2026-12-06, after QA
+  pass 16). Today the face comes from the face points of the pose detector: the windows
+  of a farmhouse were redrawn as a face (score 0.38), a helmet in pass 14 (0.51), so no
+  threshold separates them from small real faces. To do: choose a small face model that
+  exports to ONNX (the usual one in other tools is a YOLO face model, with a confidence
+  of 0.3 by default), a decoder for it in `src/detect/`, a "Confidence" slider beside
+  the Detail button and a flag on `--headless-detail`. To find out first: the scores it
+  gives on the faces of 20 to 60 px of the comic panels, drawn ones included.
 - Hands: headless only (`--hands`). The boxes are not dependable on drawn characters and
   the gain on a photo is small. To think over rather than tune.
 - The face redrawn with the character's block and LoRA only: waits for the block library.

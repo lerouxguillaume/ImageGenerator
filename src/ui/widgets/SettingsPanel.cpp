@@ -464,10 +464,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool hasVae = currentModelVaeEncoderAvailable();
         // With a VAE encoder: strength, then the mask tools (one row of buttons,
         // and with the brush on its size slider and a line of help), then a note
-        // when hires is on with a mask.
+        // when hires is on (it is not applied to an Edit).
         const bool  extendRow  = hasVae && extendAvailable();
         const bool  extending  = extendRow && generationParams.extend.any();
-        const bool  maskHiresNote = hasVae && (maskPainted || extending) && generationParams.hires.enabled;
+        const bool  maskHiresNote = hasVae && generationParams.hires.enabled;
         // With the brush on, something painted or a side to extend: what the
         // painted area (and the added part) starts from.
         const bool  maskFillRow = hasVae && (maskToolOn || maskPainted || extending);
@@ -666,9 +666,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 recolourRect_ = {}; btnRecolour_ = {};
             }
             if (maskHiresNote)
-                drawText(win, font, fitText(font, maskPainted ? "Hires fix is not applied with a mask"
-                                                              : "Hires fix is not applied to an extension",
-                                            cinW, 10),
+                drawText(win, font, fitText(font, "Hires fix is not applied to an Edit", cinW, 10),
                          colors.muted, cinX, my, 10);
         } else {
             btnStrengthSubtle_ = {}; btnStrengthMedium_ = {}; btnStrengthStrong_ = {};
@@ -776,7 +774,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         stepsSliderTrack_ = {cinX, sy, cinW, sliderH};
         drawSlider(win, font, stepsSliderTrack_,
-                   std::clamp((generationParams.numSteps - 5.f) / 45.f, 0.f, 1.f),
+                   std::clamp((generationParams.numSteps - 1.f) / 49.f, 0.f, 1.f),
                    "Steps", std::to_string(generationParams.numSteps));
         sy += 34.f;
 
@@ -1545,7 +1543,7 @@ void SettingsPanel::dragScrollbarTo(float mouseY) {
 void SettingsPanel::applyDraggedSlider(float mouseX) {
     if (draggingSlider_ == DraggingSlider::Steps) {
         const float t = std::clamp((mouseX - stepsSliderTrack_.left) / stepsSliderTrack_.width, 0.f, 1.f);
-        generationParams.numSteps = static_cast<int>(std::round(5.f + t * 45.f));
+        generationParams.numSteps = static_cast<int>(std::round(1.f + t * 49.f));
     } else if (draggingSlider_ == DraggingSlider::Cfg) {
         const float t   = std::clamp((mouseX - cfgSliderTrack_.left) / cfgSliderTrack_.width, 0.f, 1.f);
         const float raw = 1.0f + t * 19.0f;

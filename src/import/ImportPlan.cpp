@@ -80,6 +80,22 @@ std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {
     return out;
 }
 
+std::vector<std::string> foldersLeftOut(const fs::path& managedDir) {
+    std::vector<std::string> taken;
+    for (const FinishedExport& found : finishedExports(managedDir)) taken.push_back(found.id);
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code dirEc;
+        const std::string name = it->path().filename().string();
+        if (!it->is_directory(dirEc) || name.find('.') != std::string::npos) continue;
+        if (!fs::exists(it->path() / "model.json", dirEc)) continue;
+        if (std::find(taken.begin(), taken.end(), name) == taken.end()) out.push_back(name);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 // Names Windows keeps for devices, whatever the case and the extension: a
 // folder called `con` or `aux` cannot be made there.
 static bool windowsDeviceName(const std::string& id) {

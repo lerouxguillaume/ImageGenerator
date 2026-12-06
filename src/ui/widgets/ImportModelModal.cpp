@@ -164,6 +164,54 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
 
 // ── Checklist (green ✓ done · blue ▶ active · red ✗ failed · • pending) ───────
 
+// The marks are drawn, not written: the tick, the cross and the triangle are
+// characters the font taken on Windows (Arial) does not have, and each showed
+// as an empty box there (QA pass 16, M1).
+namespace {
+
+enum class Mark { Tick, Cross, Play };
+
+// A stroke from a to b, `thick` wide.
+void drawStroke(sf::RenderWindow& win, sf::Vector2f a, sf::Vector2f b, float thick, sf::Color col) {
+    const sf::Vector2f d = b - a;
+    const float len = std::sqrt(d.x * d.x + d.y * d.y);
+    if (len <= 0.f) return;
+    const sf::Vector2f n{-d.y / len * thick * 0.5f, d.x / len * thick * 0.5f};
+    sf::ConvexShape quad(4);
+    quad.setPoint(0, a + n);
+    quad.setPoint(1, b + n);
+    quad.setPoint(2, b - n);
+    quad.setPoint(3, a - n);
+    quad.setFillColor(col);
+    win.draw(quad);
+}
+
+// A mark in the square of side `s` whose top left corner is (x, y).
+void drawMark(sf::RenderWindow& win, Mark mark, sf::Color col, float x, float y, float s) {
+    const float thick = std::max(1.5f, s * 0.17f);
+    switch (mark) {
+        case Mark::Tick:
+            drawStroke(win, {x + s * 0.08f, y + s * 0.55f}, {x + s * 0.40f, y + s * 0.86f}, thick, col);
+            drawStroke(win, {x + s * 0.36f, y + s * 0.86f}, {x + s * 0.94f, y + s * 0.14f}, thick, col);
+            break;
+        case Mark::Cross:
+            drawStroke(win, {x + s * 0.14f, y + s * 0.14f}, {x + s * 0.86f, y + s * 0.86f}, thick, col);
+            drawStroke(win, {x + s * 0.86f, y + s * 0.14f}, {x + s * 0.14f, y + s * 0.86f}, thick, col);
+            break;
+        case Mark::Play: {
+            sf::ConvexShape tri(3);
+            tri.setPoint(0, {x + s * 0.20f, y + s * 0.10f});
+            tri.setPoint(1, {x + s * 0.90f, y + s * 0.50f});
+            tri.setPoint(2, {x + s * 0.20f, y + s * 0.90f});
+            tri.setFillColor(col);
+            win.draw(tri);
+            break;
+        }
+    }
+}
+
+} // namespace
+
 void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, float w) {
     auto& theme        = Theme::instance();
     const auto& colors = theme.colors();
@@ -198,14 +246,11 @@ void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, fl
         const bool isFail   = i == cur && failed;
         const bool isCancel = i == cur && cancelled;
 
-        const char* icon = "•";
-        sf::Color   col  = colors.muted;
-        if (isDone)        { icon = "✓"; col = colors.green; }
-        else if (isFail)   { icon = "✗"; col = colors.red;   }
-        else if (isCancel) { icon = "–"; col = colors.muted; }
-        else if (isActive) { icon = "▶"; col = colors.blue;  }
-
-        Helpers::drawText(win, font, icon, col, x, ly, 15, true);
+        // Pending and cancelled keep a character every font has.
+        if (isDone)        drawMark(win, Mark::Tick,  colors.green, x, ly + 4.f, 12.f);
+        else if (isFail)   drawMark(win, Mark::Cross, colors.red,   x, ly + 4.f, 12.f);
+        else if (isActive) drawMark(win, Mark::Play,  colors.blue,  x, ly + 4.f, 12.f);
+        else Helpers::drawText(win, font, isCancel ? "–" : "•", colors.muted, x, ly, 15, true);
         std::string label = kSteps[i];
         if (isActive) label += ell;
         if (isCancel) label += "  (cancelled)";
@@ -218,13 +263,14 @@ void ImportModelModal::drawChecklist(sf::RenderWindow& win, float x, float y, fl
         // Verification sub-items nest under "Verify inference".
         if (i == 4 && !verifyChecks_.empty()) {
             for (const auto& c : verifyChecks_) {
-                const char* sicon = "✓";
-                sf::Color   scol  = colors.green;
-                if (c.status == ModelImporter::VerifyCheck::Status::Warn) { sicon = "!"; scol = colors.injury; }
-                if (c.status == ModelImporter::VerifyCheck::Status::Fail) { sicon = "✗"; scol = colors.red;    }
-                if (c.status == ModelImporter::VerifyCheck::Status::Skip) { sicon = "–"; scol = colors.muted;  }
-
-                Helpers::drawText(win, font, sicon, scol, x + 26.f, ly, 13, true);
+                using Status = ModelImporter::VerifyCheck::Status;
+                const sf::Color scol = c.status == Status::Warn ? colors.injury
+                                     : c.status == Status::Fail ? colors.red
+                                     : c.status == Status::Skip ? colors.muted : colors.green;
+                if (c.status == Status::Warn || c.status == Status::Skip)
+                    Helpers::drawText(win, font, c.status == Status::Warn ? "!" : "–", scol, x + 26.f, ly, 13, true);
+                else
+                    drawMark(win, c.status == Status::Fail ? Mark::Cross : Mark::Tick, scol, x + 26.f, ly + 4.f, 10.f);
                 Helpers::drawText(win, font, c.name, scol, x + 42.f, ly + 1.f, 12, false);
 
                 // Reason, clipped to the remaining width.

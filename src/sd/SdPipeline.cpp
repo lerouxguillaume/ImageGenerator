@@ -367,12 +367,12 @@ InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
             };
 
             const auto painted1 = static_cast<double>(std::count(painted.begin(), painted.end(), 1.0f));
-            const auto cells    = static_cast<double>(std::count(setup.latentMask.begin(),
-                                                                 setup.latentMask.end(), 1.0f));
+            const auto cells    = static_cast<double>(std::count_if(setup.latentMask.begin(), setup.latentMask.end(),
+                                                                    [](float m) { return m > 0.0f; }));
             Logger::info("Inpainting: " + std::to_string(std::lround(100.0 * painted1 / static_cast<double>(painted.size())))
                          + " % of the image painted, soft edge " + std::to_string(radius) + " px, "
                          + std::to_string(std::lround(100.0 * cells / static_cast<double>(setup.latentMask.size())))
-                         + " % of the latent cells regenerated");
+                         + " % of the latent cells regenerated (those of the soft edge in part)");
         }
     }
     return setup;

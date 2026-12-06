@@ -1,3 +1,4 @@
+#include "../platform/ExecutablePath.hpp"
 #include "OutputGallery.hpp"
 
 #include <algorithm>
@@ -48,10 +49,7 @@ std::string batchImagePath(const std::string& basePath, int index, int total) {
 }
 
 std::string absoluteOutputDir(const std::string& configured, const std::filesystem::path& base) {
-    if (configured.empty()) return {};
-    const std::filesystem::path dir(configured);
-    if (dir.is_absolute()) return configured;
-    return (base / dir).lexically_normal().generic_string();
+    return platform::absoluteFrom(configured, base);   // the rule of every path of the app
 }
 
 bool isDirectChild(const std::filesystem::path& file, const std::filesystem::path& dir) {

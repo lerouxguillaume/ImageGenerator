@@ -20,6 +20,7 @@
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
 #include "../sd/ClipTokenizer.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "GenerationService.hpp"
@@ -29,6 +30,7 @@ class ImageGeneratorController {
 public:
     explicit ImageGeneratorController(AppConfig& cfg)
         : config(cfg)
+        , presetManager(platform::appPath("presets.json"))
         , enhancer(std::make_shared<NullPromptEnhancer>())
     {
         if (!config.promptEnhancer.modelDir.empty())

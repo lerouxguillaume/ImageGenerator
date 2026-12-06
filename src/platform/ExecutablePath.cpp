@@ -53,4 +53,15 @@ const std::filesystem::path& executableDir() {
     return dir;
 }
 
+std::string absoluteFrom(const std::string& configured, const std::filesystem::path& base) {
+    if (configured.empty()) return {};
+    const std::filesystem::path path(configured);
+    if (path.is_absolute()) return configured;
+    return (base / path).lexically_normal().generic_string();
+}
+
+std::string appPath(const std::string& configured) {
+    return absoluteFrom(configured, executableDir());
+}
+
 } // namespace platform

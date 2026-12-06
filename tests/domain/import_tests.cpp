@@ -312,6 +312,14 @@ void testImportPlan(const fs::path& tmp) {
         if (found.size() == 1)
             CHECK(found[0].id == "done" && found[0].arch == "sdxl" && found[0].dir == doneDir);
         CHECK(finishedExports(managed / "no_such_dir").empty());
+        // What the rebuild leaves out can be named: a model's folder, not `.old`.
+        {
+            const std::vector<std::string> left = foldersLeftOut(managed);
+            const auto has = [&](const char* id) { return std::find(left.begin(), left.end(), id) != left.end(); };
+            CHECK(has("nofp") && has("odd") && !has("done") && !has("done.old"));
+            CHECK(std::is_sorted(left.begin(), left.end()));
+        }
+        CHECK(foldersLeftOut(managed / "no_such_dir").empty());
         for (const char* d : {"done", "done.old", "nofp", "odd"}) fs::remove_all(managed / d);
     }
 

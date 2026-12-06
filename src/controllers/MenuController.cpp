@@ -50,13 +50,13 @@ std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& 
                           + " " + id + " and was left as it is, in " + dir.string());
     };
     recover(managedModelsDir(), "model");
-    recover(config.controlnetDir, "ControlNet");
+    recover(platform::appPath(config.controlnetDir), "ControlNet");
 
     // What a cancelled or failed re-import left behind is only disk space once
     // the app has been closed (this controller is built once, at start).
     for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
         Logger::info("Import: removed the unfinished re-import " + dir);
-    for (const std::string& dir : import_plan::removeStagingDirs(config.controlnetDir))
+    for (const std::string& dir : import_plan::removeStagingDirs(platform::appPath(config.controlnetDir)))
         Logger::info("Import: removed the unfinished ControlNet import " + dir);
 
     return managedModelsDir() / "registry.json";
@@ -81,6 +81,12 @@ MenuController::MenuController(const AppConfig& config)
                 for (const std::string& id : registry_.rebuildFromFolders())
                     Logger::info("Import: the model list was lost; " + id
                                  + " is registered again from its folder");
+                // Said, not guessed at: such a folder would be listed without
+                // knowing that its export ended.
+                for (const std::string& id : import_plan::foldersLeftOut(managedModelsDir()))
+                    if (!registry_.exists(id))
+                        Logger::warn("Import: the folder " + id + " is not registered again (it has no record of "
+                                     "its import, or its model.json is not whole); import its file again to list it");
             } catch (const std::exception& ex) {
                 Logger::error(std::string("Import: the model list could not be rebuilt: ") + ex.what());
             }
@@ -203,7 +209,7 @@ void MenuController::handleModalActions() {
         std::vector<std::string> registeredIds;
         for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
         // Read at each import: the folder is a setting (config.json).
-        importer_.setControlNetDir(std::filesystem::absolute(config_.controlnetDir));
+        importer_.setControlNetDir(platform::appPath(config_.controlnetDir));
         importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
         return;
     }

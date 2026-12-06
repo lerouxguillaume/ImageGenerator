@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#include <atomic>
 #else
 #include "../import/Subprocess.hpp"
 #include "../managers/Logger.hpp"
@@ -21,6 +22,15 @@ namespace platform {
 #ifdef _WIN32
 
 namespace {
+
+// Written once at start, before any chooser; read by the choosers' threads.
+std::atomic<HWND> g_owner{nullptr};
+
+// The owner when it is still a window (the app may be closing).
+HWND dialogOwner() {
+    const HWND owner = g_owner.load();
+    return owner && IsWindow(owner) ? owner : nullptr;
+}
 
 std::wstring wide(const std::string& utf8) {
     if (utf8.empty()) return {};
@@ -47,10 +57,13 @@ int CALLBACK selectStartFolder(HWND hwnd, UINT msg, LPARAM, LPARAM data) {
 
 } // namespace
 
+void setDialogOwner(void* nativeWindowHandle) { g_owner.store(static_cast<HWND>(nativeWindowHandle)); }
+
 std::string pickFolder(const std::string& startPath) {
     CoInitialize(nullptr);
     const std::wstring start = wide(startPath);
     BROWSEINFOW bi  = {};
+    bi.hwndOwner    = dialogOwner();
     bi.ulFlags      = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     bi.lpszTitle    = L"Select folder";
     bi.lpfn         = selectStartFolder;
@@ -89,6 +102,7 @@ std::string pickFile(const std::string& title, const FileFilter& filter, const s
     wchar_t buf[4096] = {};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner   = dialogOwner();
     ofn.lpstrFilter = filters.c_str();
     ofn.lpstrFile   = buf;
     ofn.nMaxFile    = 4096;
@@ -126,6 +140,8 @@ std::string runZenity(const std::vector<std::string>& args) {
 }
 
 } // namespace
+
+void setDialogOwner(void*) {}   // zenity is its own process
 
 std::string pickFolder(const std::string& startPath) {
     return runZenity(zenityArgs("Select folder", /*directory=*/true, {}, startPath));

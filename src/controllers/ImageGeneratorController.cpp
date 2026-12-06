@@ -198,7 +198,7 @@ void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
     if (modelDir.empty()) return;
     llmLoadFuture = std::async(std::launch::async,
         [modelDir]() -> std::unique_ptr<IPromptEnhancer> {
-            return PromptEnhancerFactory::create(true, modelDir);
+            return PromptEnhancerFactory::create(true, platform::appPath(modelDir));
         });
 }
 
@@ -247,7 +247,7 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
     const bool llmDirChanged     = (newLlmDir != config.promptEnhancer.modelDir);
     config.promptEnhancer.modelDir  = newLlmDir;
     config.promptEnhancer.enabled   = !newLlmDir.empty();
-    config.save();
+    config.save(platform::appPath("config.json"));
 
     view.showSettings = false;
 
@@ -446,7 +446,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     request.panel          = sp.generationParams;
     // ControlNet: off unless the card is on with a ControlNet and an image.
     request.control        = sp.controlConfig();
-    request.detectorDir    = config.detectorDir;
+    request.detectorDir    = platform::appPath(config.detectorDir);
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (!rp.maskCanvas.empty()) {
         request.maskGrey = &rp.maskCanvas.grey();
@@ -1153,7 +1153,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         now.settings.id = wanted;   // kept even when no ControlNet of this family is listed
         if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
             config.controlCard = now;
-            config.save();
+            config.save(platform::appPath("config.json"));
         }
     }
 
@@ -1222,7 +1222,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     controlPreviewKey_ = key;
     sp.clearControlPreview();
     sp.controlPreviewNote = pose ? "Detecting pose..." : depth ? "Estimating depth..." : "";
-    controlPreview_.request({key, sp.controlImagePath, spec, w, h, config.detectorDir});
+    controlPreview_.request({key, sp.controlImagePath, spec, w, h, platform::appPath(config.detectorDir)});
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
@@ -1701,7 +1701,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (const auto* selected = sp.currentModel();
         selected != nullptr && selected->id != config.lastModelId) {
         config.lastModelId = selected->id;
-        config.save();
+        config.save(platform::appPath("config.json"));
     }
 
     flushPendingThumbs(view);
@@ -1773,7 +1773,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // alone: the list shows those of the selected model's family. A
         // checkpoint or a file too large to be a LoRA is not offered: ticking
         // it would read it whole into memory.
-        const lora_catalog::Catalog loras = lora_catalog::scan(config.loraBaseDir);
+        const lora_catalog::Catalog loras = lora_catalog::scan(platform::appPath(config.loraBaseDir));
         for (const auto& skipped : loras.skipped)
             Logger::info("LoRA folder: " + skipped.file + " is not listed (" + skipped.reason + ")");
         sp.availableLoras.clear();
@@ -1791,7 +1791,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.activeLoraScaleIdx = -1;
 
         // The upscalers, on the same occasions.
-        upscalers_ = upscale::scan(config.upscalerDir);
+        upscalers_ = upscale::scan(platform::appPath(config.upscalerDir));
         const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
         rp.upscaleAvailable = upscaler != nullptr;
         view.settingsPanel.upscalerAvailable = upscaler != nullptr;
@@ -1814,18 +1814,18 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // (docs/55_import/import_pipeline.md). The card keeps its ControlNet by id.
     if (diskCheckDue) {
         std::error_code ec;
-        const auto mtime = std::filesystem::last_write_time(config.controlnetDir, ec);
+        const auto mtime = std::filesystem::last_write_time(platform::appPath(config.controlnetDir), ec);
         if (!ec && mtime != lastControlNetDirMtime_) {
             controlNetsDirty_      = true;
             lastControlNetDirMtime_ = mtime;
         }
     }
     if (controlNetsDirty_) {
-        controlNets_ = controlnet::scan(config.controlnetDir);
+        controlNets_ = controlnet::scan(platform::appPath(config.controlnetDir));
         controlListKey_.clear();
         Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
         // The detectors, on the same occasions.
-        detectors_ = detect::scan(config.detectorDir);
+        detectors_ = detect::scan(platform::appPath(config.detectorDir));
         view.settingsPanel.poseDetectors.clear();
         view.settingsPanel.depthDetectors.clear();
         for (const auto& d : detectors_.detectors)
@@ -1965,7 +1965,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // changes (the switch, a preset, Reuse).
     if (sp.blocksMode != config.promptBlocks) {
         config.promptBlocks = sp.blocksMode;
-        config.save();
+        config.save(platform::appPath("config.json"));
     }
 
     // Update DSL-derived display state (chips, compiled preview, token count)

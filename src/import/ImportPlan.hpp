@@ -78,6 +78,12 @@ struct FinishedExport {
 // with a '.' in their name (`.staging`, `.old`) are never models. Never throws.
 std::vector<FinishedExport> finishedExports(const std::filesystem::path& managedDir);
 
+// The other folders of `managedDir` that hold a `model.json` (names with a '.'
+// left aside as above), sorted: what a rebuild of the registry does not take,
+// so that it can be said. Mostly a model imported before the fingerprint file
+// existed. Never throws.
+std::vector<std::string> foldersLeftOut(const std::filesystem::path& managedDir);
+
 inline constexpr const char* kStagingSuffix  = ".staging";
 inline constexpr const char* kReplacedSuffix = ".old";
 

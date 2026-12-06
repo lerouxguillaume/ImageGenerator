@@ -146,11 +146,22 @@ What asks the OS for something outside the pipeline is in one place:
 - `ExecutablePath.{hpp,cpp}`: `platform::executableDir()`, the folder of the running
   executable, asked once (the working directory when the OS cannot say). `main`, the two
   controllers and `sd::resourceDir()` (a one-line wrapper kept for the pipeline code) go
-  through it. Do not compute it anywhere else.
+  through it. Do not compute it anywhere else. `platform::appPath(configured)` gives a
+  file or folder of the app as an absolute path (as typed when absolute, else from the
+  executable's folder; `absoluteFrom` is the rule, in `domain_tests` through
+  `gallery::absoluteOutputDir`). `config.json`, `presets.json`, the output folder and
+  the LoRA, upscaler, ControlNet, detector and LLM folders of the settings are opened
+  through it, never by their relative name: on Windows an open file dialog moves the
+  working directory of the whole process until it closes, and the app goes on running
+  meanwhile (QA pass 16: an image that ended with the dialog open was not written).
+  What the user typed stays as typed in `config.json` and in the settings window.
 - `FileDialogs.{hpp,cpp}`: `pickFolder(startPath)` and `pickFile(title, filter,
   startDir)`. Windows: the system dialogs, wide strings. Linux: `zenity`, started
   through `Subprocess` with an argument vector, never a shell line (a folder name with a
   quote is one argument like any other). Both calls block until the chooser is closed.
+  On Windows the choosers are dialogs of the app's window (`setDialogOwner`, called
+  once by `App`): they stay above it and it takes no click until they are closed, while
+  it goes on drawing. Without an owner a click on the app left the chooser behind it.
 - `ZenityCommand.{hpp,cpp}`: the headless part of the Linux chooser, in `domain_tests`:
   the argument vector, and the answer picked out of what `zenity` wrote (`Subprocess`
   gives stdout and stderr mixed, and GTK writes warnings: the answer is the last line
@@ -159,7 +170,8 @@ What asks the OS for something outside the pipeline is in one place:
 From the window a chooser is never called on the UI thread: it is run through
 `DialogTask` (`src/controllers/DialogTask.hpp`), a detached thread with a result that is
 polled each frame. One dialog at a time per task (a click with the dialog open is
-dropped), and closing the app does not wait for an open dialog. The three users: the
+dropped), and closing the app does not wait for an open dialog (on Windows the window
+cannot be closed while one is open: it is the dialog's owner). The three users: the
 folder buttons of the settings window, "Choose image" on the CONTROLNET card, Browse in
 the import dialog.
 

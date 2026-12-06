@@ -178,6 +178,17 @@ void testJobBuilder() {
         // Upscaler with none (not installed, or "Pixel this time"): the plain resize.
         const HiresConfig without = mode(UpscaleMode::Upscaler, true, false);
         CHECK(without.mode == UpscaleMode::Pixel && without.upscaler.id.empty() && !without.upscalerOnCpu);
+        // An Edit: no hires pass, whatever the model can run; the mode is kept.
+        {
+            Request r = base();
+            r.panel.hires.enabled = true;
+            r.panel.hires.mode    = UpscaleMode::Pixel;
+            r.capabilities.pixelHiresCapable = true;
+            CHECK(build(r).job.params.hires.enabled);
+            r.panel.initImagePath = "source.png";
+            const HiresConfig edited = build(r).job.params.hires;
+            CHECK(!edited.enabled && edited.mode == UpscaleMode::Pixel);
+        }
         // Hires off: the settings are left as they are (they are inert).
         CHECK(mode(UpscaleMode::Upscaler, false, false, /*enabled=*/false).mode == UpscaleMode::Upscaler);
     }

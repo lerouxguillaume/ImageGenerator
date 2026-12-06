@@ -39,10 +39,12 @@ bool isEmpty(const std::vector<float>& mask);
 std::vector<float> feather(const std::vector<float>& mask, int w, int h, int radius);
 
 // The mask at the size of the latents (one cell per 8x8 pixels; w and h are
-// multiples of 8): a cell is 1 when any of its pixels has a value above 0 in the
-// feathered mask, else 0. Hard on purpose: a half-kept cell would be the average
-// of two noisy latents, which blurs. The soft join is made on the pixels
-// (pasteBack).
+// multiples of 8), graded: a cell is 1 when one of its pixels is painted (the
+// painted area is replaced entirely), 0 when the soft edge does not touch it,
+// and in between the mean of the soft edge over the cell. The value is not a
+// mix of two latents (that blurs): it says for which part of the steps the
+// cell is free (keepOutside). So the soft edge is one picture that goes from
+// the source to the new content, not two pictures faded into each other.
 std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h);
 
 // The pixels of the painted area (mask above 0) replaced, in place, by the
@@ -81,16 +83,22 @@ std::optional<std::uint32_t> colourFromHex(std::string_view text);
 // Six lower-case hex digits, no '#'.
 std::string hexOfColour(std::uint32_t colour);
 
-// After a denoising step: the cells outside the mask are put back to the source
-// image noised to the level the step ends at (source + noise * sigma). x, source
-// and noise are channels * lw * lh floats (channel planes one after the other),
-// latentMask is lw * lh.
+// After a denoising step: the cells still held are put back to the source
+// image noised to the level the step ends at (source + noise * sigma). A cell is
+// held while its mask value is at most `remaining`, the part of the pass's steps
+// still to run after this one (1 - done / total; 0 after the last). So a cell at
+// 0 is the source to the end, a cell at 1 is never held, and a cell at 0.3 is
+// held for the first 70 % of the steps and drawn freely, from the source at that
+// noise level, for the last 30 %: the nearer the kept image, the less it
+// changes. x, source and noise are channels * lw * lh floats (channel planes one
+// after the other), latentMask is lw * lh.
 void keepOutside(std::vector<float>& x,
                  const std::vector<float>& source,
                  const std::vector<float>& noise,
                  float sigma,
                  const std::vector<float>& latentMask,
-                 int channels);
+                 int channels,
+                 float remaining);
 
 // The generated image laid over the source through the feathered mask, in
 // place: generated = mask * generated + (1 - mask) * source. Both are w * h *

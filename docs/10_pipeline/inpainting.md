@@ -26,9 +26,12 @@ No image library and no model in this file: masks are arrays of floats.
   `featherRadiusFor`, since 2026-12-06): 0 (a hard edge) to 64 px at the size of the
   run; -1, the default, is the rule above. A wider edge regenerates more around the
   area: the latent mask below covers the whole soft edge.
-- **Latent mask** (`toLatent`): one cell per 8 x 8 pixels, 1 as soon as the soft edge
-  touches the cell. Hard on purpose: a half-kept cell would be the average of two noisy
-  latents.
+- **Latent mask** (`toLatent`): one cell per 8 x 8 pixels, graded (since 2026-12-06,
+  after QA pass 16): 1 when a pixel of the cell is painted, 0 when the soft edge does
+  not touch it, and in between the mean of the soft edge over the cell. The value is
+  never a mix of two latents (a half-kept cell would be the average of two noisy
+  latents, which blurs): it says for which part of the steps the cell is free, below.
+  With a hard edge (`--mask-feather 0`) every cell is 0 or 1.
 - **What the area starts from** (`fillFromSurroundings`, `GenerationParams::maskFill`,
   since 2026-12-05): by default the source as it is (`MaskFill::Original`). The run
   starts from the encoded source plus noise scaled by the strength, so below strength 1
@@ -49,10 +52,20 @@ No image library and no model in this file: masks are arrays of floats.
   draws are not shifted. The noise is in the pixels, before the VAE; noise put in the
   latent itself is another method, not built.
 - **During the steps** (`keepOutside`, called from `denoiseLatent`, `src/sd/SdDenoise.cpp`): after each
-  step the cells outside the mask are set to the source latent plus the start noise times
-  the sigma the step ends at. The start noise is the one the run began with, so a mask
+  step the cells still held are set to the source latent plus the start noise times
+  the sigma the step ends at. A cell is held while its mask value is at most the part of
+  the pass's steps still to run: a cell at 0 is the source to the end, a cell at 1 is
+  never held, and a cell of the soft edge at 0.3 is held for the first 70 % of the steps
+  and then drawn freely, from the source at that noise level, for the last 30 %. So the
+  nearer a cell is to the kept image, the less it changes, and the soft edge is one
+  picture that goes from the source to the new content. (Known elsewhere as soft
+  inpainting or differential diffusion.) Before, the whole soft edge was redrawn freely
+  and the paste back faded that redraw into the source: where the two differed, an
+  object across the edge came out as a ghost (QA pass 16: 44 px of the source at the
+  join of an extension). The start noise is the one the run began with, so a mask
   adds no random draw: the same seed gives the same image, and img2img without a mask is
-  unchanged.
+  unchanged. An image with a soft edge made before this change is not made again
+  identically from its data.
 - **At the end** (`pasteBack`, an image post-processor): the decoded image is laid over
   the source through the soft mask. Outside the soft edge the saved pixels are the
   source's own, not a trip through the VAE.
@@ -157,7 +170,8 @@ below, not built.
 
 ## What it does not do
 
-- Hires fix is ignored on an inpainting run (logged): the mask has the size of the base
+- Hires fix is ignored on any Edit (logged; since 2026-12-06 an Edit without a mask
+  too: `planHires`, and `jobbuilder::build` for the window). The mask has the size of the base
   image.
 - The source is resized to the size of the run. An image larger than the model's size
   comes back at the model's size.

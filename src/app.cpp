@@ -1,6 +1,8 @@
 #include "app.hpp"
 
 #include "config/AppConfig.hpp"
+#include "platform/ExecutablePath.hpp"
+#include "platform/FileDialogs.hpp"
 #include "ui/Theme.h"
 #include "managers/Logger.hpp"
 #include "ui/Logo.hpp"
@@ -30,7 +32,7 @@ static void maximizeWindow(sf::RenderWindow& win) {
 }
 
 App::App()
-    : config(AppConfig::load("config.json"))
+    : config(AppConfig::load(platform::appPath("config.json")))
     , win(sf::VideoMode(Theme::instance().metrics().windowWidth,
                         Theme::instance().metrics().windowHeight),
           "Image generator", sf::Style::Close | sf::Style::Resize)
@@ -44,6 +46,8 @@ App::App()
     win.setIcon(128, 128, icon.getPixelsPtr());
 
     maximizeWindow(win);
+    // The file and folder choosers are opened as dialogs of this window.
+    platform::setDialogOwner(reinterpret_cast<void*>(win.getSystemHandle()));
 }
 
 void App::run() {

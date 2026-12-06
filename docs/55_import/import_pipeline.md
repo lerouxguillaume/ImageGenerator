@@ -219,7 +219,9 @@ inference check must not be registered.
   `models/imported/` that holds the fingerprint file and a finished export
   (`import_plan::finishedExports()`), under its folder name, with the type read from
   `model.json`; one log line each. Models imported before fingerprints existed are not
-  found this way. This is a repair: with a registry that reads, no folder is ever scanned.
+  found this way: each folder left out (`import_plan::foldersLeftOut()`: it holds a
+  `model.json` but is not a finished export with its fingerprint) gets one warning line
+  that says to import its file again. This is a repair: with a registry that reads, no folder is ever scanned.
 
 `--resume` skips a component only when its completion marker
 `<component>.onnx.complete` exists. `export_component_to_dir()`

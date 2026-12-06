@@ -98,9 +98,14 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
 
         // Outside the mask: the source image at the noise level this step ends
         // at (none after the last step).
-        if (inpainting)
+        // A cell of the soft edge is held for the first part of the pass only
+        // (the mask is graded: inpaint::toLatent).
+        if (inpainting) {
+            const float remaining = static_cast<float>(num_steps - (step + 1))
+                                  / static_cast<float>(std::max(num_steps - startStep, 1));
             inpaint::keepOutside(x, initLatent.data, startNoise, sigma_next, *keepMask,
-                                 static_cast<int>(x.size() / keepMask->size()));
+                                 static_cast<int>(x.size() / keepMask->size()), remaining);
+        }
 
         {
             float x_mn = 1e9f, x_mx = -1e9f, x_sum = 0.0f;

@@ -206,54 +206,16 @@ built but not checked yet are in `qa.md`.
   looked at: more steps, another strength, "surroundings".
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
-Windows). Two of its failures are fixed and wait in `qa.md` (the Recolour button, the
-image not saved while a file dialog is open).
+Windows). What was fixed that evening waits in `qa.md`: the Recolour button, the image
+not saved while a file dialog is open and the other paths of the app, hires in an Edit,
+the dialog lost behind the window, the step marks of the import dialog, the Steps
+slider, and the blended band of an extension (the soft edge is now graded).
 
-- The working directory moves while a file dialog is open (L1). On Windows the open-file
-  dialog changes the working directory of the whole process until it closes
-  (`OFN_NOCHANGEDIR` only puts it back at the end), and since 2026-12-06 the dialogs
-  no longer stop the app. The output folder is now taken from the executable's folder
-  (`gallery::absoluteOutputDir`). Still read or written relative to the working
-  directory: `config.json`, `presets.json`, and the LoRA, upscaler, ControlNet and
-  detector folders of the settings when they are relative. So a preset saved, the
-  settings saved, or a generation started with that dialog open can go to, or look in,
-  the wrong folder. Not seen by QA; follows from the code. To do: the same rule for
-  those paths, or the dialog run where it cannot move the app's directory.
-- An Edit with hires on applies hires on top of the source's size (K4): a 768 × 768
-  source on SD 1.5 with hires 1.5 goes to 1152 × 1152 and runs out of GPU memory, while
-  the SIZE card says "768 × 768, from the source image". With hires off the Edit is
-  right. To decide: hires off in an Edit whose source is already larger than the
-  model's own size (with a note on the card), or the final size shown on the SIZE card.
-- The model list rebuilt from the folders loses an older import (M7):
-  `animagineXLV31_v31`, a whole SDXL export from 2026-07-07 with no `*.complete` markers
-  and no `import_source.json`, is not registered again and the log says nothing about
-  it. Every `importedAt` is set to the day of the rebuild and the list comes back in
-  alphabetical order, so the order of the model list changes. Cause, read in the code:
-  `import_plan::finishedExports` only takes a folder that has `import_source.json`, and
-  `rebuildFromFolders` stamps `utcNow()` on each. To do: also take a folder whose
-  `model.json` is whole and whose `.onnx` files are there, date it from the folder, and
-  log each folder left out.
-- A second click on a "choose" button while its dialog is open sends the dialog behind
-  the app's window (L1, J1): the window then looks blocked and nothing says a dialog is
-  hidden. The same with the folder dialog of the settings window. Cause, read in the
-  code: the dialogs have no owner window (`src/platform/FileDialogs.cpp`), so a click
-  on the app puts the app in front. To decide: the dialog brought back to the front at
-  that click, or the app's window as its owner (the dialog then stays above it, and
-  the window takes no click until it closes, while it goes on drawing).
-- The arrow keys do not move through the gallery (L4, pressed by hand; QA pass 13 had
-  noted it). Nothing reads them: the gallery had Left / Right long ago and lost them in
-  the rework of the window (`3479907`); only the text fields take the arrows now. So it
-  is a feature to write, not a fault of this batch; the `qa.md` check assumed it.
-- The import dialog's step marks are empty boxes on Windows (M1, M6): green for a done
-  step, blue for the running one, no tick or cross drawn. Cause, read in the code: the
-  marks are the characters `✓ ✗ ▶` (`ImportModelModal.cpp`), and the font the app takes
-  on Windows is `arial.ttf`, which has none of them. To do: draw the three marks as
-  shapes, so that no font is needed.
-- Extending an image blends about 44 px of the source at the join (B1, D1, D2; the soft
-  edge of an extension is 48 px). Sizes and placement are right and there is no hard
-  line, but a new object that crosses that band comes out faded or cut (a vase, books,
-  a step in a table's edge). With a painted mask in the same run a vertical line of
-  tone shows in a wall at the join (D5).
+- The model list rebuilt from the folders does not take an older import (M7):
+  `animagineXLV31_v31`, a whole SDXL export from 2026-07-07 with no `import_source.json`.
+  Left as it is by choice (2026-12-06: a rare repair, one model, a re-import puts it
+  back); the log now names such a folder. Also seen: every `importedAt` is set to the
+  day of the rebuild and the list comes back in alphabetical order.
 - The fills of a painted area (B6, headless, an apple asked in a square mask): at 0.75
   a colour gives the subject in that tone; noise gives new content with a visible
   hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
@@ -266,6 +228,8 @@ image not saved while a file dialog is open).
   pass 14 had 0.51. On an image made with a LoRA at 0.6 the redrawn face is paler,
   lower in contrast and hazier than the rest, with no seam (I3; the log says the LoRA
   is applied). On three people one face lost its stubble (I1).
+  Decided 2026-12-06: a face detector of its own with a confidence slider
+  (`roadmap.md`, the detailer); nothing is tuned until then.
 
 ## Before a release
 
@@ -284,7 +248,6 @@ image not saved while a file dialog is open).
 
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
-- The Steps slider stops at 5: a 4-step LoRA cannot be run at 4 steps in the window (K7).
 - The Edit strength slider shows 0.55 while the log says `strength=0.500000` (K2).
 - "Unfinished export of this same file detected" is never shown when an import resumes
   (M4), in the dialog or in the logs; the resume itself works.

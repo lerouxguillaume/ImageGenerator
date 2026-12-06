@@ -83,10 +83,18 @@ std::vector<float> feather(const std::vector<float>& mask, int w, int h, int rad
 std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h) {
     const int lw = w / 8, lh = h / 8;
     std::vector<float> out(static_cast<std::size_t>(lw) * lh, 0.0f);
-    for (int y = 0; y < lh * 8; ++y)
-        for (int x = 0; x < lw * 8; ++x)
-            if (feathered[static_cast<std::size_t>(y) * w + x] > 0.0f)
-                out[static_cast<std::size_t>(y / 8) * lw + x / 8] = 1.0f;
+    for (int cy = 0; cy < lh; ++cy)
+        for (int cx = 0; cx < lw; ++cx) {
+            float sum = 0.0f;
+            bool  painted = false;
+            for (int y = cy * 8; y < cy * 8 + 8; ++y)
+                for (int x = cx * 8; x < cx * 8 + 8; ++x) {
+                    const float m = feathered[static_cast<std::size_t>(y) * w + x];
+                    sum += m;
+                    painted = painted || m >= 1.0f;
+                }
+            out[static_cast<std::size_t>(cy) * lw + cx] = painted ? 1.0f : sum / 64.0f;
+        }
     return out;
 }
 
@@ -264,11 +272,12 @@ void keepOutside(std::vector<float>& x,
                  const std::vector<float>& noise,
                  float sigma,
                  const std::vector<float>& latentMask,
-                 int channels) {
+                 int channels,
+                 float remaining) {
     const std::size_t plane = latentMask.size();
     for (int c = 0; c < channels; ++c)
         for (std::size_t i = 0; i < plane; ++i) {
-            if (latentMask[i] > 0.0f) continue;
+            if (latentMask[i] > remaining) continue;   // free from here on
             const std::size_t j = static_cast<std::size_t>(c) * plane + i;
             x[j] = source[j] + noise[j] * sigma;
         }

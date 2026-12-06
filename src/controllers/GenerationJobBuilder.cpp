@@ -63,6 +63,11 @@ Built build(const Request& request) {
     if (request.capabilities.loraCompatible)
         params.loras.insert(params.loras.end(), request.loras.begin(), request.loras.end());
 
+    // An Edit has the size of its source: no second pass on top of it (a 768 px
+    // source at 1.5 went to 1152 px and out of GPU memory, QA pass 16, K4). The
+    // other hires settings stay as they are, for the next run from the prompt.
+    if (edit) params.hires.enabled = false;
+
     if (params.hires.enabled && params.hires.mode != UpscaleMode::Latent
         && !request.capabilities.pixelHiresCapable) {
         params.hires.mode = UpscaleMode::Latent;

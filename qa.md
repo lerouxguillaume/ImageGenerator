@@ -35,6 +35,61 @@ window, not built for Windows.
 4. Settings: the output folder field still shows what was typed (`assets/generated`),
    and `config.json` keeps it as typed.
 
+### The second batch (same evening)
+
+Built on Linux: the build and the domain tests only. No image was generated and the
+window was not opened; nothing was built for Windows.
+
+5. The soft edge is now graded (docs/10_pipeline/inpainting.md, "During the steps"): a
+   cell of the soft edge is held on the source for a part of the steps that depends on
+   how near it is to the kept image. Every inpainting and every extension changes.
+   Linux with the GPU first, headless, the pass 16 cases with their seeds (`qa-report-16`,
+   B1, B5, B6, D2, D5):
+   - an extension of 256 px on SD 1.5, each side, and 512 px on SDXL. Expected: no
+     ghosted or cut object where the new part meets the source (the vase of B1 right,
+     the books of D2), no line at the join, and less than before of the source changed
+     near the join. To judge: whether the new part still continues the scene, or stops
+     short at the join;
+   - an extension with a painted mask in the same run (D5). Expected: no line of tone
+     in the wall at the join;
+   - a painted mask, `--mask-feather` 0, none, 32. Expected: with 0 the same file as
+     before this change (a hard edge has no graded cell: to confirm by comparing with
+     `B5` of the pass); with 32 a join without a ghost or a square patch;
+   - the four fills at 0.75 and 0.95 (B6). To note: whether the subject is still cut by
+     the straight edges of the mask;
+   - an inpainting with the Lightning LoRA and with DPM++ 2M, Euler a (the cells are
+     freed at different steps: every sampler has to take it). Expected: a clean join;
+   - the same run twice. Expected: the same file.
+6. Edit with hires on (the K4 case: a 768 px source on SD 1.5, hires 1.5).
+   Expected: the card says "Hires fix is not applied to an Edit"; the result is 768 px;
+   the log has no `Hires fix:` line; the progress bar ends at the end of the one pass;
+   Info shows no hires. Then leave Edit and Generate: hires runs again as set. Headless:
+   `--init x.png --hires` logs `Hires fix is not applied to an Edit` and makes one pass.
+7. The Steps slider goes from 1 to 50.
+   Expected: the Lightning LoRA at 4 steps gives a clean image; a preset or a Reuse with
+   25 steps puts the handle where it was before (the middle).
+8. Windows: with "Other image..." open in another folder, save a preset, open Settings
+   and Save, start a generation with a LoRA ticked and a ControlNet on.
+   Expected: `presets.json` and `config.json` are written next to the exe (none appears
+   in the folder the dialog shows), and the generation finds its LoRA, ControlNet and
+   detector. `config.json` keeps the folders as typed (`loras`, not a whole path). The
+   LoRA list, the upscaler, the ControlNets and the detectors are found at start as
+   before (`LoRA`, `Upscaler:`, `ControlNet:`, `Detectors:` lines of the log).
+9. Windows: each of the three choosers ("Other image...", the folder buttons of
+   Settings, Browse of the import dialog).
+   Expected: the chooser opens above the app; a click on the app does nothing and the
+   chooser stays in front; the progress and the live preview go on behind it; once it
+   is closed the app takes clicks again and is in front. To note: anything odd when
+   the chooser is closed (the app left behind another window, a click that is lost).
+10. Windows: an import from start to end, one that fails or is cancelled.
+    Expected: a green tick on each done step, a blue triangle on the running one, a red
+    cross on a failed one, a dash on a cancelled one; small ticks on the lines under
+    "Verify inference". No empty box.
+11. Windows: close the app, replace `registry.json` by `{ cut`, start.
+    Expected: as in pass 16, and one more line in the log: `the folder
+    animagineXLV31_v31 is not registered again ... import its file again to list it`.
+    (Put `registry.json` back afterwards.)
+
 ## Not run in QA pass 16
 
 1. Hires on, mode Upscaler, with the card too full for the upscaler beside the model

@@ -81,10 +81,11 @@ HiresPlan planHires(const GenerationParams&   params,
                      "(static-shape UNet/VAE) — ignoring. Re-import to enable hires.");
         hiresOn = false;
     }
-    if (hiresOn && inpaintOn) {
-        // The mask and the source have the size of the base image; a second
-        // pass at another size is not part of inpainting for now.
-        Logger::info("Hires fix is not applied to an inpainting run - ignoring.");
+    if (hiresOn && (inpaintOn || !params.initImagePath.empty())) {
+        // An Edit has the size of its source, and a mask has the size of the
+        // base image: no second pass at another size on top of either.
+        Logger::info(inpaintOn ? "Hires fix is not applied to an inpainting run - ignoring."
+                               : "Hires fix is not applied to an Edit (the image has the size of its source) - ignoring.");
         hiresOn = false;
     }
     // Clamp the SDXL hires scale to the VRAM-validated ceiling (see kSdxlMaxHiresScale).

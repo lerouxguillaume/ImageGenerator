@@ -87,13 +87,21 @@ void testInpaintMask() {
     const auto full = inpaint::feather(std::vector<float>(static_cast<size_t>(w) * h, 1.0f), w, h, 4);
     CHECK(std::all_of(full.begin(), full.end(), [](float v) { return v == 1.0f; }));
 
-    // Latent mask: 8x8 cells, 1 as soon as one pixel of the cell is touched by
-    // the soft edge. The square covers cells 3..4; its edge reaches cells 2 and 5.
+    // Latent mask: 8x8 cells, 1 where a pixel is painted, a part of 1 where only
+    // the soft edge reaches. The square covers cells 3..4; its edge reaches cells
+    // 2 and 5.
     const auto lat = inpaint::toLatent(soft, w, h);
     CHECK(lat.size() == 64);
     auto cell = [&](int cx, int cy) { return lat[static_cast<size_t>(cy) * 8 + cx]; };
     CHECK(cell(3, 3) == 1.0f && cell(4, 4) == 1.0f);
-    CHECK(cell(2, 3) == 1.0f && cell(5, 4) == 1.0f);
+    CHECK(cell(2, 3) > 0.0f && cell(2, 3) < 1.0f && cell(5, 4) > 0.0f && cell(5, 4) < 1.0f);
+    CHECK(std::abs(cell(2, 3) - cell(5, 4)) < 1e-4f);      // the same edge on both sides
+    CHECK(cell(2, 2) < cell(2, 3));                        // a corner holds less of the edge
+    // A hard edge: nothing between kept and regenerated.
+    {
+        const auto hard = inpaint::toLatent(mask, w, h);
+        for (float v : hard) CHECK(v == 0.0f || v == 1.0f);
+    }
     CHECK(cell(0, 0) == 0.0f && cell(7, 7) == 0.0f && cell(1, 3) == 0.0f && cell(6, 3) == 0.0f);
 
     // keepOutside: 2 channels of 4 cells, cells 1 and 2 are regenerated.
@@ -102,10 +110,29 @@ void testInpaintMask() {
         std::vector<float> x{10, 11, 12, 13, 20, 21, 22, 23};
         const std::vector<float> src{1, 1, 1, 1, 2, 2, 2, 2};
         const std::vector<float> noise{0.5f, 0.5f, 0.5f, 0.5f, -1, -1, -1, -1};
-        inpaint::keepOutside(x, src, noise, 2.0f, m, 2);
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 2, 0.5f);
         CHECK((x == std::vector<float>{2, 11, 12, 2, 0, 21, 22, 0}));
-        inpaint::keepOutside(x, src, noise, 0.0f, m, 2);   // last step: the source itself
+        inpaint::keepOutside(x, src, noise, 0.0f, m, 2, 0.0f);   // last step: the source itself
         CHECK((x == std::vector<float>{1, 11, 12, 1, 2, 21, 22, 2}));
+    }
+    // A cell of the soft edge (0.3) is held while more than 30 % of the steps
+    // remain, then left to the run; a regenerated cell is never held, a kept
+    // one always is.
+    {
+        const std::vector<float> m{0.0f, 0.3f, 1.0f};
+        const std::vector<float> src{1, 1, 1}, noise{1, 1, 1};
+        std::vector<float> x{7, 7, 7};
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 1, 0.9f);
+        CHECK((x == std::vector<float>{3, 3, 7}));
+        x = {7, 7, 7};
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 1, 0.3f);    // still held at exactly 30 %
+        CHECK((x == std::vector<float>{3, 3, 7}));
+        x = {7, 7, 7};
+        inpaint::keepOutside(x, src, noise, 2.0f, m, 1, 0.2f);
+        CHECK((x == std::vector<float>{3, 7, 7}));
+        x = {7, 7, 7};
+        inpaint::keepOutside(x, src, noise, 0.0f, m, 1, 0.0f);    // the end: only the kept cell is the source
+        CHECK((x == std::vector<float>{1, 7, 7}));
     }
 
     // pasteBack: 3 pixels of 3 channels; kept, half and half, regenerated.

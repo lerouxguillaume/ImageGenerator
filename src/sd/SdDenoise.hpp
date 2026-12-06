@@ -8,7 +8,7 @@ namespace sd {
 // One denoising pass (the sampler and the noise levels of `schedule`) at the size of `pass`, from noise or,
 // with an `initLatent` and a schedule that starts partway down, from that latent
 // noised to the start level (img2img, hires pass 2).
-// keepMask (inpainting, with an initLatent): 1 = regenerate, per latent cell;
+// keepMask (inpainting, with an initLatent): 1 = regenerate, 0 = keep, between the two a cell of the soft edge, per latent cell;
 // the other cells are put back to the source at each step.
 // Draws its noise from the pipeline's noise source (seedRng() before the call).
 // Returns an empty Latent when the run was cancelled between two steps.

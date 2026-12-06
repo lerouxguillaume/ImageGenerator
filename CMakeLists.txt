@@ -79,6 +79,7 @@ set(DOMAIN_SOURCES
     src/import/PythonEnvManager.cpp
     src/import/Subprocess.cpp
     src/platform/ZenityCommand.cpp
+    src/platform/ExecutablePath.cpp
     src/import/ModelImporter.cpp
     src/import/SafetensorsInspector.cpp
     src/lora/LoraCatalog.cpp

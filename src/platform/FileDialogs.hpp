@@ -16,4 +16,11 @@ std::string pickFolder(const std::string& startPath);
 // chooser). `startDir`: the folder shown first when it is not empty. "" as above.
 std::string pickFile(const std::string& title, const FileFilter& filter, const std::string& startDir);
 
+// The app's window (sf::Window::getSystemHandle), given once at start. On
+// Windows the choosers are opened as its dialogs: they stay above it and it
+// takes no click until they are closed, while it goes on drawing. Without it a
+// click on the app put the app in front and the chooser was lost behind it (QA
+// pass 16, L1). Not used on Linux (zenity is another process).
+void setDialogOwner(void* nativeWindowHandle);
+
 } // namespace platform
