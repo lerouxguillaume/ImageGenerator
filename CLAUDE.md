@@ -62,6 +62,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 ## Overview & architecture
 → docs/00_overview/system_overview.md  
 → docs/00_overview/architecture_summary.md  
+→ docs/00_overview/feature_guide.md (what the app can do and how, in the window and from the command line, for someone without the source; copied to the app folder as `FEATURES.md` at each deploy)  
 → docs/00_overview/gpu_memory.md (GPU memory detection: the reading, the meter in the top bar, the `fits` / `fitsBeside` checks; one caller, the hires mode "Upscaler")
 
 ## Build system

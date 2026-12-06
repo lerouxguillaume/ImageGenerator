@@ -1,0 +1,373 @@
+# Feature guide
+
+What the app can do and how to do it, in the window and from the command line. Written
+for someone, or an agent, who has the built app and not the source. A copy is put in
+the app folder at each deploy, as `FEATURES.md`.
+
+This guide says how to use a feature. How a feature works, and what was measured, is in
+the doc named at the end of its section (`docs/` of the source tree).
+
+The app generates images on the computer itself with Stable Diffusion models (SD 1.5
+and SDXL). Nothing is sent anywhere. Python is needed to import a model, not to
+generate.
+
+The supported build uses an NVIDIA graphics card through CUDA (CUDA 12 and cuDNN 9
+installed). A DirectML build, for other cards, can be made but is not supported for now:
+it is not tested.
+
+---
+
+# Where things are
+
+All paths are relative to the app folder (the folder of the executable), which is also
+the working directory of every run, whatever folder it was started from.
+
+| What | Where |
+|---|---|
+| Executable | `image_generator.exe` (Windows), `image_generator` (Linux) |
+| Log | `Image_generator.log`, emptied at each start. A second instance started while one runs writes `Image_generator.<pid>.log` |
+| Settings | `config.json` (folders, last model, per-model defaults). Edit it with the app closed |
+| Presets | `presets.json` |
+| Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
+| ControlNets | `controlnets/<id>/` |
+| Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
+| Upscalers | `upscalers/` (`.onnx` with a `.json` beside it) |
+| LoRA files | the LoRA folder of the settings window (default `loras/`) |
+| Generated images | the output folder of the settings window (default `assets/generated/`), as `img_<timestamp>.png`; a batch writes `img_<timestamp>_1.png` to `_N.png` |
+
+A model is listed only when it is in `registry.json`: copying a folder into
+`models/imported/` is not enough. A headless run takes any model folder with `--model`.
+
+---
+
+# The window
+
+Start the executable without arguments. The first screen has **Generate Images** and
+**Import Model**.
+
+The Generate screen has a rail of cards on the left and the result on the right.
+
+| Card | What it holds |
+|---|---|
+| `MODEL & LORA` | the model, and a LoRA button that opens the list of LoRA files of the model's family, each with a tick and a strength |
+| `PROMPT` | the positive and negative prompts; **Classic** (one field) or **Blocks** (Character, Outfit, Pose, Scene, Lighting, Style); the token count |
+| `EDITING SOURCE` | only after **Edit** on an image: strength, mask tools, Recolour, "Extend the image" |
+| `SIZE` | five named sizes and two fields, width × height |
+| `SAMPLING` | sampler, schedule, steps, CFG scale, number of images, the Contact sheet switch |
+| `HIRES FIX` | a second pass at a larger size: scale, strength, mode (Pixel, Latent, Upscaler) |
+| `CONTROLNET` | an image that guides the composition (edges, pose, depth) |
+| `SEED` | the seed and its lock |
+
+The **Generate** button is at the bottom of the rail; `Ctrl+Enter` does the same from
+anywhere. It reads **Edit Image**, **Inpaint** or **Outpaint** when an editing source,
+a mask or a side to extend is set. During a run the result panel shows the image
+forming and a **Cancel** button.
+
+Under the image, the action bar acts on the selected image: **Edit**, **Delete**,
+**Info**, **Reuse**, **Detail**, **Upscale** (with a ×2 / ×4 button). Under it, the
+gallery of the output folder, newest first: click selects, the wheel scrolls, **Grid
+view** shows a wall, `Ctrl+click` marks images for a contact sheet.
+
+The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
+LoRA folder) and a meter of the graphics card's memory.
+
+`Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
+menu; never during a generation.
+
+---
+
+# The command line
+
+Every feature that makes an image can run without the window. A run prints its log to
+the console and to `Image_generator.log`, and ends with exit code 0 when it worked, 1 on
+an error (the last `ERROR` lines of the log say why). A value flag without its value
+stops the run before anything is loaded.
+
+| Mode | What it does |
+|---|---|
+| `--headless-generate` | one generation (or a batch), with everything the window can set |
+| `--headless-upscale` | enlarges an image |
+| `--headless-detail` | redraws the small faces of an image made by the app |
+| `--headless-recolour` | gives a masked area a new colour |
+| `--headless-sheet` | makes one image of several, side by side |
+| `--headless-info` | prints the generation data of an image |
+| `--headless-detect` | runs a pose or depth detector on a photo |
+| `--headless-canny` | makes the edge image of a photo |
+| `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
+
+The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
+`--output`). Giving both names of one flag stops the run.
+
+On Windows, in PowerShell 5.1, an empty `""` argument is dropped: leave `--neg` out for
+an empty negative prompt. Run one heavy command at a time: two runs at once do not fit
+on a 12 GB card.
+
+---
+
+# Generating an image
+
+**Window.** Choose a model, write a prompt, Generate.
+
+**Command line.**
+
+```
+image_generator --headless-generate --model models/imported/<id> --prompt "<text>" --out out.png
+    [--neg "<text>"] [--seed N] [--steps N] [--guidance N] [--images N]
+    [--width W --height H] [--sampler NAME] [--schedule NAME] [--cfg-rescale N]
+```
+
+| Setting | Window | Flag | Notes |
+|---|---|---|---|
+| Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red |
+| Seed | `SEED` card | `--seed N` | Unlocked, the window draws a new seed for each run and shows it. Typing a seed locks it. The same seed and settings give the same image |
+| Steps | slider | `--steps N` | 1 to 50 in the window. Below about 10 only a few-step model or LoRA gives a clean image |
+| CFG scale | slider | `--guidance N` | At 1 the negative prompt is not used and a step costs half |
+| Images | slider | `--images N` | A batch: seeds follow each other |
+| Size | `SIZE` card | `--width`, `--height` | Rounded to multiples of 64 and kept within what the model family takes; the log says so when the size run differs from the one asked. Named sizes: SD 1.5 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448; SDXL 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768 |
+| Sampler | buttons | `--sampler dpmpp_2m\|euler\|euler_a\|lcm` | Default DPM++ 2M |
+| Schedule | buttons | `--schedule karras\|normal\|sgm_uniform` | Default Karras |
+
+Few-step models and LoRAs (Lightning, LCM) give an image in 4 to 8 steps: Euler (or LCM
+for an LCM LoRA), SGM uniform, CFG 1.
+
+Docs: `10_pipeline/pipeline_orchestration.md`, `image_size.md`, `scheduler.md`,
+`cfg_guidance.md`, `85_prompt/prompt_dsl.md`.
+
+# LoRA
+
+**Window.** The LoRA button of the model card: tick files, set a strength for each. The
+list shows the files of the model's family only.
+
+**Command line.** `--lora <file.safetensors> [--lora-scale N]`. One LoRA per run: a
+second `--lora` stops the run.
+
+Docs: `30_lora/lora_overview.md`.
+
+# Hires fix
+
+A second pass at a larger size, for more detail than the model's own size gives.
+
+**Window.** The `HIRES FIX` switch, then scale, strength and mode. **Upscaler** mode
+enlarges with an upscaler model between the two passes; it may ask a question first
+when the card's memory is short.
+
+**Command line.** `--hires [--hires-scale N] [--hires-strength N] [--hires-steps N]
+[--hires-mode pixel|latent|upscaler] [--hires-upscaler ID] [--hires-upscaler-cpu]`.
+
+On a 12 GB card SDXL hires fits up to about ×1.125.
+
+Docs: `10_pipeline/upscaler.md`, `image_size.md`.
+
+# Editing an image (img2img)
+
+A new image made from an existing one: the strength says how far it may move from it.
+
+**Window.** Select an image, **Edit**. The `EDITING SOURCE` card appears; set the
+strength, write the prompt, **Edit Image**. The result has the size of its source: hires
+fix is not applied to an Edit. The `×` of the card leaves Edit.
+
+**Command line.** `--init <image.png> --strength N` (0.05 to 1).
+
+The model needs a VAE encoder (`vae_encoder.onnx`); without it Edit is greyed and the
+headless run stops with an error.
+
+# Inpainting
+
+Only a painted area of the image is redrawn.
+
+**Window.** Edit an image, **Paint mask**, paint the area (left button paints, right
+button erases, a slider sets the brush), write what should be there, **Inpaint**. Two
+more settings:
+
+- "The painted area starts from": **The image** (what is there now), **Its
+  surroundings** (the colours around it, to remove an object), **A colour** (a plain
+  colour, typed as six hex digits), **Noise** (random pixels, for something entirely
+  new).
+- **Soft edge**: the width of the blend between the redrawn area and the rest; "Auto"
+  follows the size of the image.
+
+Inpaint again gives another try of the same area. Inside the soft edge the image goes
+from the source to the new content: the nearer the kept image, the less it changes.
+
+**Command line.** `--init <image.png> --mask <mask.png> --strength N
+[--mask-fill original|surroundings|colour|colour:RRGGBB|noise] [--mask-feather 0..64]`.
+The mask is an image of the source's size, white where the image is redrawn.
+
+Docs: `10_pipeline/inpainting.md`.
+
+# Extending an image (outpainting)
+
+The image gets more room on one or more sides, and the run draws what is added.
+
+**Window.** Edit an image; under "Extend the image" click **Left**, **Right**, **Top**
+or **Bottom** (several can be on), set "Added on each side", write what the new part
+should show, **Outpaint**. A line shows the size before and after. A painted mask is
+redrawn in the same run.
+
+**Command line.** `--init <image.png> --extend left=256,right=128 --strength 0.9` (any
+of `left`, `right`, `top`, `bottom`, in pixels).
+
+The extended image has to fit what the model takes (SDXL: 1536 × 1024 at most); a
+model exported at a fixed size cannot extend.
+
+Docs: `10_pipeline/inpainting.md`, "Extending the image".
+
+# Recolour
+
+A painted area gets a new colour and keeps its lighting and folds. No model runs: it is
+immediate.
+
+**Window.** Edit an image, Paint mask over the area, type a colour in the Recolour row,
+**Recolour**. A new image is made from the source.
+
+**Command line.** `--headless-recolour --in x.png --mask m.png --colour RRGGBB --out
+y.png [--mask-feather N]`.
+
+Docs: `10_pipeline/recolour.md`.
+
+# ControlNet
+
+A control image guides the composition: its edges, the pose of a person, or its depth.
+Each needs a ControlNet of that kind, imported for the model's family.
+
+**Window.** The `CONTROLNET` switch, `Type` (the ControlNet), **Choose image**, a
+strength. The button under the preview says what is made of the photo, following the
+ControlNet: "Photo: detect its edges", "Photo: detect the pose", "Photo: estimate its
+depth"; a click switches to "Already a control image" (the file is used as it is). A
+photo of another shape than the run is shown whole, with black bars.
+
+**Command line.**
+
+```
+--controlnet controlnets/<id> --control-image <image.png> [--control-strength N]
+    [--control-canny [--control-canny-low N --control-canny-high N]]
+    [--control-pose [--control-pose-hands]] [--control-depth]
+    [--detector ID] [--detector-dir DIR]
+```
+
+Without `--control-canny`, `--control-pose` or `--control-depth` the image is used as
+it is: it must already be an edge image, a skeleton or a depth image.
+
+To make the control image alone:
+
+```
+image_generator --headless-canny --in photo.png --out edges.png [--low N --high N] [--width W --height H]
+image_generator --headless-detect --in photo.png --out skeleton.png [--json joints.json] [--hands] [--face]
+image_generator --headless-detect --task depth --in photo.png --out depth.png
+```
+
+Pose and depth need their detector in `detectors/` (`dwpose`,
+`depth_anything_v2_small`).
+
+Docs: `10_pipeline/controlnet.md`, `detection.md`.
+
+# Upscale
+
+An image enlarged four times (or two) by an upscaler model.
+
+**Window.** Select an image, **Upscale**; the small button beside it switches ×2 / ×4.
+
+**Command line.** `--headless-upscale --in a.png --out b.png [--upscaler ID] [--scale N]
+[--upscaler-dir DIR]`. Also `--then-upscale ID` on a `--headless-generate`: the image is
+upscaled in the same run, to `<out>.upscaled.png`.
+
+Docs: `10_pipeline/upscaler.md`.
+
+# Detail
+
+The small faces of a finished image are redrawn at the model's size and laid back; the
+rest of the image does not change.
+
+**Window.** Select an image made in the app, **Detail**. It runs with the model and
+the settings saved in the image, not with the selected model. "Nothing to detail" when
+no face is found or the faces are large enough.
+
+**Command line.** `--headless-detail --in image.png --out detailed.png [--strength 0.5]
+[--max N] [--boxes boxes.png] [--boxes-only] [--hands] [--no-faces]`. `--boxes` writes
+the image with what was found drawn on it. Exit code 2 and no file when nothing was
+redrawn. An image without generation data needs `--model` and `--prompt`.
+
+Needs the `dwpose` detector and a model with a VAE encoder.
+
+Docs: `10_pipeline/detailer.md`.
+
+# Contact sheet
+
+Several images side by side in one, each with a label.
+
+**Window.** For a batch: the **Contact sheet** switch of the `SAMPLING` card, with
+Images above 1; the sheet is `img_<t>_sheet.png`. For any images: Grid view,
+`Ctrl+click` the images in the order wanted, **Sheet (N)**.
+
+**Command line.** `--images N --contact-sheet` on a `--headless-generate` (writes
+`<out>_sheet.png`), or `--headless-sheet --in a.png b.png c.png --out sheet.png
+[--cell 512]`.
+
+Docs: `10_pipeline/contact_sheet.md`.
+
+# What an image remembers
+
+Each PNG made by the app holds its own generation data: prompts, seed, steps, sampler,
+size, model, LoRAs, hires, the source of an Edit, the ControlNet, an upscale or a detail.
+
+**Window.** **Info** shows it in a column, and under it `HISTORY`: the images this one
+was made from, step by step. **Reuse** puts the settings back in the rail; Generate
+then gives the same image. The source image and the mask of an Edit are not restored.
+
+**Command line.**
+
+- `--headless-info <file.png> [--chain]` prints the data, and with `--chain` the history.
+- `--headless-generate --from-image <file.png> --out again.png` runs with the image's
+  settings. Any other flag still applies and wins; `--seed +1` is the next seed;
+  `--no-hires` turns a hires pass off. What the image names but does not hold has to be
+  given again: `--init` for an Edit, `--mask`, `--control-image`; `--model` when the
+  model is not in the registry.
+- `--no-generation-data` writes a PNG without the data.
+
+Docs: `10_pipeline/generation_data.md`.
+
+# Presets
+
+A preset keeps the settings of the rail (model, prompt, sampling, hires, ControlNet)
+under a name. Window only: **Save** in the top bar, and the list beside it to apply
+one.
+
+Docs: `80_presets/preset_overview.md`.
+
+# Enhance (optional)
+
+A language model on the computer rewrites the prompt from a short instruction. Window
+only. It shows as a bar at the bottom of the Generate screen when the build has it and
+an LLM folder is set in Settings. It works on a Classic prompt, not on Blocks.
+
+Docs: `60_llm/llm_overview.md`.
+
+# Importing a model or a ControlNet
+
+Window only: **Import Model** on the first screen, **Browse** to a `.safetensors`
+checkpoint (or a ControlNet file), Import. The first import sets up a Python
+environment by itself, which takes a while and needs the network. An SD 1.5 model takes
+about a minute and a half, an SDXL model about four. The dialog stays open during an
+import; Cancel stops it, and importing the same file again resumes.
+
+A model lands in `models/imported/<id>/` and in the list of the Generate screen; a
+ControlNet in `controlnets/<id>/`. When an import fails, the reason is in the dialog
+and the whole output in `python_env_setup.log` of the app's local data folder
+(`%LOCALAPPDATA%\ImageGenerator\` on Windows).
+
+Docs: `55_import/import_pipeline.md`.
+
+---
+
+# When something goes wrong
+
+- Read `Image_generator.log`: an error is a line with `ERROR`, and the line before it
+  usually says what was being done.
+- A run that suddenly takes several seconds per step has filled the graphics card's
+  memory (the meter in the top bar is red). Close what else uses the card, or use a
+  smaller size.
+- "This model cannot redraw an image": the model has no VAE encoder; Edit, inpainting,
+  outpainting and Detail need one.
+- A button that is greyed has its reason written next to it.
+
+Docs: `90_debug/common_failures.md`, `90_debug/performance.md`.

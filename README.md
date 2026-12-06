@@ -2,14 +2,14 @@
 
 Generate and edit images locally using Stable Diffusion (SD 1.5 or SDXL) via ONNX Runtime — no cloud API required.
 
-Built with C++20, SFML, and ONNX Runtime. Runs on Linux and Windows; GPU acceleration via CUDA or DirectML.
+Built with C++20, SFML, and ONNX Runtime. Runs on Linux and Windows; GPU acceleration via CUDA. A DirectML build can still be made but is not supported for now (untested, see `backlog.md`).
 
 ---
 
 ## Features
 
 - **Local SD inference** — SD 1.5 and SDXL pipelines implemented from scratch (DPM++ 2M Karras scheduler, CFG, CLIP tokenizer)
-- **GPU acceleration** — CUDA (Linux/Windows) or DirectML (Windows)
+- **GPU acceleration** — CUDA (Linux/Windows). DirectML (Windows) is not supported for now: the build is untested
 - **Unified generate/edit screen** — one prompt-first screen; attach an optional input image to switch from txt2img to img2img
 - **SFML GUI** — centralized theme system, prompt editor, model selector, edit instruction field, strength controls, live progress overlay
 - **Multi-image generation** — generate N images in one run with cancellation support
@@ -94,7 +94,7 @@ cmake --build build -j$(nproc)
 Use the automated script — it downloads all Windows dependencies and packages a zip:
 
 ```bash
-# DirectML (default)
+# DirectML (the script's default; not supported for now, untested)
 bash scripts/build-windows.sh
 
 # CUDA GPU
@@ -202,7 +202,7 @@ Prompt text
 | `USE_CUDA` | CUDA | CUDA | CUDA |
 | `USE_DML` | DML (SD 1.5) / CPU (SDXL) | CPU | CPU |
 
-DML limitations: SDXL UNet has Reshape nodes (`node_view_1`) that DML rejects at runtime, so it falls back to CPU. VAE has a Reshape in its attention block (`node_view_2`) that DML also rejects regardless of optimization level.
+The DirectML build is not supported for now: it is compiled, not tested (`backlog.md`, "Before a release"). DML limitations: SDXL UNet has Reshape nodes (`node_view_1`) that DML rejects at runtime, so it falls back to CPU. VAE has a Reshape in its attention block (`node_view_2`) that DML also rejects regardless of optimization level.
 
 ---
 
