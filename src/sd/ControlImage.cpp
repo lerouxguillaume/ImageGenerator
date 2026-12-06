@@ -108,7 +108,7 @@ controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, cons
 
     const detect::Catalog catalog = detect::scan(detectorDir);
     for (const detect::Rejected& r : catalog.rejected)
-        Logger::info("[WARN] Detector not usable: " + r.reason);
+        Logger::warn("Detector not usable: " + r.reason);
     const detect::DetectorInfo* found = detect::select(catalog.detectors, task, asked);
     if (found == nullptr || (!asked.empty() && found->id != asked)) {
         for (const detect::Rejected& r : catalog.rejected)

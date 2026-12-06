@@ -128,9 +128,10 @@ void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const 
     if (!canRun) {
         // An Edit that asked for nothing is not a mistake of the user's: said
         // without the warning mark.
-        Logger::info(std::string(asked ? "[WARN] " : "") + "Size " + wanted + " not run: this model's "
-                     + (cfg.hiresCapable ? "VAE encoder" : "UNet") + " has a fixed size, using "
-                     + mine + ". Re-import the model to use other sizes.");
+        const std::string msg = "Size " + wanted + " not run: this model's "
+                              + (cfg.hiresCapable ? "VAE encoder" : "UNet") + " has a fixed size, using "
+                              + mine + ". Re-import the model to use other sizes.";
+        if (asked) Logger::warn(msg); else Logger::info(msg);
         return;
     }
     if (asked && (want.w != params.width || want.h != params.height)
@@ -209,7 +210,7 @@ void logEmbeddingStats(const Conditioning& cond) {
                  + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
                  + "  cosine_sim=" + std::to_string(sim));
     if (sim > 0.99f) {
-        Logger::info("[WARN] cond/uncond embeddings nearly identical"
+        Logger::warn("cond/uncond embeddings nearly identical"
                      " — CFG will have minimal effect; check prompt and negative prompt");
         // Log first few values at BOS (pos 0) and first content token (pos 1)
         // to determine whether the issue is in input_ids or the ONNX model.
@@ -380,9 +381,9 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
     if (record) {
         try {
             if (!gallery::embedRecord(encBuf, *record))
-                Logger::info("[WARN] Generation data not written: unexpected PNG layout: " + normPath);
+                Logger::warn("Generation data not written: unexpected PNG layout: " + normPath);
         } catch (const std::exception& e) {
-            Logger::info("[WARN] Generation data not written (" + std::string(e.what()) + "): " + normPath);
+            Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + normPath);
         }
     }
     {
@@ -688,7 +689,7 @@ static void runPipelineImpl(const std::string& prompt,
     }
 
     if (params.guidanceScale > 12.0f && params.cfgRescale == 0.0f)
-        Logger::info("[WARN] guidance_scale=" + std::to_string(params.guidanceScale)
+        Logger::warn("guidance_scale=" + std::to_string(params.guidanceScale)
                      + " is high — consider cfg_rescale≈0.7 to reduce oversaturation");
 
     hooks.setStage(GenerationStage::EncodingText);

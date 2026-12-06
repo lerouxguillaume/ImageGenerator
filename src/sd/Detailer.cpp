@@ -186,10 +186,10 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHoo
             record->detail.faces    = outcome.facesRedrawn;
             record->detail.hands    = outcome.handsRedrawn;
             if (!gallery::embedRecord(png, *record))
-                Logger::info("[WARN] Generation data not written: unexpected PNG layout: " + request.outputPath);
+                Logger::warn("Generation data not written: unexpected PNG layout: " + request.outputPath);
         }
     } catch (const std::exception& e) {
-        Logger::info("[WARN] Generation data not written (" + std::string(e.what()) + "): " + request.outputPath);
+        Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + request.outputPath);
     }
 
     const std::filesystem::path outPath(request.outputPath);

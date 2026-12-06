@@ -1696,7 +1696,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         for (const auto& d : detectors_.detectors)
             (d.task == detect::Task::Pose ? view.settingsPanel.poseDetectors
                                           : view.settingsPanel.depthDetectors).push_back({d.id, d.name});
-        for (const auto& r : detectors_.rejected) Logger::info("[WARN] Detector not usable: " + r.reason);
+        for (const auto& r : detectors_.rejected) Logger::warn("Detector not usable: " + r.reason);
         Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
         refreshDetailAvailability(view);   // it depends on the pose detector
         controlPreviewKey_.clear();

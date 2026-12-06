@@ -76,7 +76,7 @@ HiresPlan planHires(const GenerationParams&   params,
         // a model whose UNet/VAE decoder is static-shape (any pre-dynamic export,
         // SD1.5 or SDXL). Refuse rather than crash the UNet/decode on the larger
         // latent. hiresCapable is derived from the actual graphs at import time.
-        Logger::info("[WARN] Hires fix requested but this model is not hires-capable "
+        Logger::warn("Hires fix requested but this model is not hires-capable "
                      "(static-shape UNet/VAE) — ignoring. Re-import to enable hires.");
         hiresOn = false;
     }
@@ -90,7 +90,7 @@ HiresPlan planHires(const GenerationParams&   params,
     // The UI slider maxes here too, but a preset could carry a larger factor.
     float hiresScale = params.hires.scale;
     if (hiresOn && cfg.type == ModelType::SDXL && hiresScale > kSdxlMaxHiresScale) {
-        Logger::info("[WARN] SDXL hires scale " + std::to_string(hiresScale)
+        Logger::warn("SDXL hires scale " + std::to_string(hiresScale)
                      + " exceeds the " + std::to_string(kSdxlMaxHiresScale)
                      + " ceiling (measured ~12.2 GB VRAM peak at 1536px on a 12 GB card) — clamping.");
         hiresScale = kSdxlMaxHiresScale;

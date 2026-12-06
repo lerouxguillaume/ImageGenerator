@@ -14,6 +14,11 @@ public:
     // Append an [INFO] line: "[YYYY-MM-DD HH:MM:SS][INFO] msg\n"
     static void info(const std::string& msg);
 
+    // Append a [WARN] line: "[YYYY-MM-DD HH:MM:SS][WARN] msg\n". For what the
+    // run goes on from but the user should know (a setting not applied, data
+    // not written). To standard output, like info().
+    static void warn(const std::string& msg);
+
     // Append an [ERROR] line: "[YYYY-MM-DD HH:MM:SS][ERROR] msg\n"
     static void error(const std::string& msg);
 };

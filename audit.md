@@ -6,8 +6,9 @@ to measure, not a measured gain.
 
 ## Status
 
-Fixed on 2026-12-06 (struck through below, each with its commit): R10, I2, I3, I4, I6,
-F3, and the list half of F1. Checked by `domain_tests` only; the checks owed in the
+Fixed on 2026-12-06 (struck through below, each with its commit): R8, R10, I2, I3, I4, I5,
+I6, F3, B5 (the option), three of the "free things", two of the import's smaller points,
+and halves of F1, I1 and I7. Checked by `domain_tests` only; the checks owed in the
 window are in `qa.md`, "Import: what is left on disk is put right". Everything else is
 as the audit found it.
 
@@ -109,7 +110,8 @@ through iostreams. A SIGSEGV raised while another thread, or the same one, holds
 log mutex deadlocks instead of exiting. Fix: in the handler, `write()` a fixed string
 to the log's file descriptor, then `_Exit`.
 
-### R8 — Allocation between `fork` and `exec` (low)
+### ~~R8 — Allocation between `fork` and `exec` (low)~~
+**Fixed 2026-12-06: `34e965d`.**
 The child branch of the POSIX `Subprocess::start` copies the argument vector after
 `fork()` (`Subprocess.cpp`, child block). In a process with several threads only
 async-signal-safe calls are guaranteed there. glibc makes it work in practice. Fix:
@@ -352,7 +354,8 @@ Suggestion: a short list that the code passes today (`bugprone-*`,
 `performance-*`, `modernize-use-override`, `misc-unused-*`), run in CI, and grown
 from there.
 
-### B5 — Warnings are on, sanitizers are not available as an option
+### B5 — Warnings are on, ~~sanitizers are not available as an option~~
+**Done 2026-12-06: `ENABLE_SANITIZERS` (`88cb128`), the tests are clean under it. `-Werror` in CI: not done (no CI).**
 `-Wall -Wextra -Wpedantic` is set. An `ENABLE_SANITIZERS` option for the `domain_tests`
 target (address + undefined) costs five lines and would check the parsers
 (safetensors header, ONNX protobuf wire, PNG chunks), which read untrusted files, on
@@ -370,13 +373,13 @@ replace the three command lines of `CLAUDE.md`.
 
 Each of these is small, local and changes no behaviour (except where noted).
 
-- **Dead config field.** `ModelDefaults::loras` is read from and written to
+- ~~**Dead config field.**~~ (removed 2026-12-06; a `loras` list in an old `config.json` is read past) `ModelDefaults::loras` is read from and written to
   `config.json` (`AppConfig.cpp:48-62`, `:128-137`) and logged, but nothing uses it.
   Remove it, or wire it to the LoRA list.
-- **Leftover debug lines.** `latentToImage()` logs "starting pixel loop", "pixel loop
+- ~~**Leftover debug lines.**~~ (removed 2026-12-06) `latentToImage()` logs "starting pixel loop", "pixel loop
   done, calling cvtColor", "cvtColor done, returning" on every image
   (`SdUtils.hpp`). Five lines per image that say nothing now.
-- **No warning level.** `Logger` has `info` and `error`; about a dozen call sites
+- ~~**No warning level.**~~ (`Logger::warn` added 2026-12-06, the call sites moved to it) `Logger` has `info` and `error`; about a dozen call sites
   write `Logger::info("[WARN] ...")`. A `Logger::warn` makes the log searchable by
   level and costs ten lines.
 - **Magic indices.** The answer of the choice dialog is handled as `chosen == 0`,
@@ -480,7 +483,8 @@ a registry file that cannot be read, and a large file in the wrong folder.
 
 ## 7. Import pipeline
 
-### I1 — Two instances of the app and one import (medium)
+### I1 — Two instances of the app and one import (medium) — registry half fixed
+**Partly fixed 2026-12-06: `add()` reads the file again before it writes. Still open: the second instance deletes the staging folder of an import running in the first.**
 A second instance is a supported case: the logger gives it its own file. But
 `MenuController`'s constructor removes every `<id>.staging` folder at start
 (`MenuController.cpp:90-93`), with no check that another instance is exporting into
@@ -538,7 +542,8 @@ Fix: at start, before the staging cleanup: `<id>.old` without `<id>` → rename 
 back; `<id>.old` next to `<id>` → delete it. In the catch, say so when the old model
 could not be put back, and name the folder that holds it.
 
-### I5 — Cancel during the export does not wait for the process (low, small fix)
+### ~~I5 — Cancel during the export does not wait for the process (low, small fix)~~
+**Fixed 2026-12-06: `34e965d`. Tested on Linux with a stand-in process; a real import cancelled on Windows is owed (`qa.md`).**
 In the export loop a cancel does `sub->kill(); endRun(Cancelled); return;`
 (`ModelImporter.cpp:385-389`) without `wait()` and without clearing
 `activeSubprocess_`. The state says Cancelled while Python may still be writing for a
@@ -561,7 +566,8 @@ before the export starts (`ModelImporter.cpp:342`): requiring that file before
 deleting costs one line and makes the cleanup touch only what this app made. The same
 test fits the `remove_all(<id>.old)` at the start of `swapStaged()`.
 
-### I7 — The Python environment is pinned at the top level only (low)
+### I7 — The Python environment is pinned at the top level only (low) — version bound fixed
+**Partly fixed 2026-12-06 (`0c73dd9`): 3.10 to 3.12 on Linux too. Still open: the full lock of the packages.**
 `requirements_import.txt` pins twelve packages exactly, for a stated reason: a newer
 torch or onnx gave a different image for the same seed. The packages they pull in
 (numpy, protobuf, tokenizers, huggingface_hub, sympy, ...) are not pinned, so two
@@ -580,12 +586,12 @@ on both.
   counted on the filesystem clock, whose zero differs between the Windows and the
   Linux build: a models folder used by both would never match. A hash of the header
   (the first few MB, already read by the inspector) would settle both.
-- **Ids and Windows names.** `sanitizeId()` keeps letters, digits and `-`. A file
+- ~~**Ids and Windows names.**~~ (fixed 2026-12-06, `0c73dd9`: `model_` prefix, 80 characters) `sanitizeId()` keeps letters, digits and `-`. A file
   named `con.safetensors` or `aux.safetensors` gives a folder name Windows refuses,
   and a long stem can push `text_encoder_2.onnx.data` past 260 characters. A prefix
   for reserved names and a cap on the length (with the `_2` rule for collisions)
   covers both.
-- **`utcNow()` uses `std::gmtime`** (`ImportedModelRegistry.cpp:18`), which returns a
+- ~~**`utcNow()` uses `std::gmtime`**~~ (fixed 2026-12-06, `0c73dd9`) (`ImportedModelRegistry.cpp:18`), which returns a
   shared static buffer. Only the UI thread calls it today. `gmtime_r` / `gmtime_s`,
   as `Logger` does for local time.
 - **`ModelImporter` uses `std::thread`** with a join in `reset()` and in the

@@ -113,6 +113,13 @@ void Logger::info(const std::string& msg) {
     writeLine(line);
 }
 
+void Logger::warn(const std::string& msg) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    const std::string line = "[" + currentTimestamp() + "][WARN] " + msg;
+    std::cout << line << std::endl;
+    writeLine(line);
+}
+
 void Logger::error(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
     const std::string line = "[" + currentTimestamp() + "][ERROR] " + msg;

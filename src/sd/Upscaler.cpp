@@ -69,7 +69,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                     throw std::runtime_error("Upscaler: the output is not a whole multiple of the input");
                 scale = ow / tileW;
                 if (scale != upscaler.scale)
-                    Logger::info("[WARN] Upscaler " + upscaler.id + " is described as x"
+                    Logger::warn("Upscaler " + upscaler.id + " is described as x"
                                  + std::to_string(upscaler.scale) + " but gives x" + std::to_string(scale));
                 acc    = cv::Mat(H * scale, W * scale, CV_32FC3, cv::Scalar(0, 0, 0));
                 weight = cv::Mat(H * scale, W * scale, CV_32FC1, cv::Scalar(0));
@@ -164,10 +164,10 @@ bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
             record->upscale.width     = big.cols;
             record->upscale.height    = big.rows;
             if (!gallery::embedRecord(png, *record))
-                Logger::info("[WARN] Generation data not written: unexpected PNG layout: " + outputPath);
+                Logger::warn("Generation data not written: unexpected PNG layout: " + outputPath);
         }
     } catch (const std::exception& e) {
-        Logger::info("[WARN] Generation data not written (" + std::string(e.what()) + "): " + outputPath);
+        Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + outputPath);
     }
 
     std::ofstream out(outputPath, std::ios::binary);

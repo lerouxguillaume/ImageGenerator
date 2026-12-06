@@ -25,7 +25,6 @@ struct ModelDefaults {
     float       guidanceScale = 0.f;  // 0      → use global default
     std::string llmHint;              // plain-English style hint for the LLM enhancer
                                       // empty  → fall back to positivePrompt as style example
-    std::vector<LoraEntry>   loras;           // LoRA adapters (empty = none)
     std::vector<std::string> qualityBoosters; // tokens appended as normal DSL tokens at generation time
 };
 

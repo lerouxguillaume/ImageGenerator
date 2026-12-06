@@ -48,19 +48,8 @@ AppConfig AppConfig::load(const std::string& configPath) {
                             else ++skipped;
                         }
                     }
-                    if (const auto lr = val.find("loras"); lr != val.end()) {
-                        if (!lr->is_array()) ++skipped;
-                        else for (const auto& lo : *lr) {
-                            if (!lo.is_object()) { ++skipped; continue; }
-                            LoraEntry entry;
-                            readField(lo, "path",  entry.path,  skipped);
-                            readField(lo, "scale", entry.scale, skipped);
-                            if (!entry.path.empty())
-                                md.loras.push_back(entry);
-                        }
-                        Logger::info("Model '" + key + "' has " + std::to_string(md.loras.size())
-                                     + " LoRA adapter(s) configured.");
-                    }
+                    // A "loras" list here (written until 2026-12-06) is ignored: it
+                    // was read and saved but nothing ever used it.
                     cfg.modelConfigs[key] = md;
                 }
             }
@@ -124,16 +113,6 @@ void AppConfig::save(const std::string& configPath) const {
                 nlohmann::json bArr = nlohmann::json::array();
                 for (const auto& b : md.qualityBoosters) bArr.push_back(b);
                 entry["qualityBoosters"] = bArr;
-            }
-            if (!md.loras.empty()) {
-                nlohmann::json lorasArr = nlohmann::json::array();
-                for (const auto& lo : md.loras) {
-                    nlohmann::json loEntry;
-                    loEntry["path"]  = lo.path;
-                    loEntry["scale"] = lo.scale;
-                    lorasArr.push_back(loEntry);
-                }
-                entry["loras"] = lorasArr;
             }
             mcj[key] = entry;
         }

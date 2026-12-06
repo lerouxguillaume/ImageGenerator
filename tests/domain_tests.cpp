@@ -3441,7 +3441,6 @@ static void testAppConfig(const fs::path& tmp) {
         ModelDefaults md;
         md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
         md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
-        md.loras = {{"loras/a.safetensors", 0.8f}, {"loras/b.safetensors", 1.0f}};
         md.qualityBoosters = {"best quality", "8k"};
         c.modelConfigs["model_a"] = md;
         c.modelConfigs["empty"]   = ModelDefaults{};
@@ -3464,10 +3463,24 @@ static void testAppConfig(const fs::path& tmp) {
             const ModelDefaults& m = it->second;
             CHECK(m.positivePrompt == "masterpiece" && m.negativePrompt == "blurry");
             CHECK(m.numSteps == 12 && m.guidanceScale == 3.5f && m.llmHint == "anime");
-            CHECK(m.loras == md.loras && m.qualityBoosters == md.qualityBoosters);
+            CHECK(m.qualityBoosters == md.qualityBoosters);
         }
         CHECK(r.promptEnhancer.enabled && r.promptEnhancer.modelDir == "llm/phi");
         CHECK(!fs::exists(corrupt));   // a clean load leaves no .corrupt behind
+
+        // A per-model "loras" list, written by earlier versions and never used:
+        // read past without a word (no wrong-typed value, no .corrupt), and gone
+        // at the next save.
+        {
+            auto j = nlohmann::json::parse(slurp(path));
+            j["modelConfigs"]["model_a"]["loras"] = nlohmann::json::array({{{"path", "loras/a.safetensors"}, {"scale", 0.8}}});
+            { std::ofstream(path) << j.dump(2); }
+            const AppConfig old = AppConfig::load(path);
+            CHECK(!fs::exists(corrupt) && old.modelConfigs.count("model_a") == 1);
+            old.save(path);
+            CHECK(slurp(path).find("\"loras\"") == std::string::npos);
+            CHECK(slurp(path).find("\"qualityBoosters\"") != std::string::npos);
+        }
     }
 
     // Wrong-typed values cost only themselves; the original is preserved.
@@ -3496,10 +3509,6 @@ static void testAppConfig(const fs::path& tmp) {
             const ModelDefaults& m = c.modelConfigs.at("m1");
             CHECK(m.positivePrompt == "pp" && m.numSteps == 0 && m.guidanceScale == 2.5f);
             CHECK(m.qualityBoosters.empty());
-            CHECK(m.loras.size() == 2);
-            if (m.loras.size() == 2)
-                CHECK(m.loras[0].path == "x.safetensors" && m.loras[0].scale == 1.0f
-                      && m.loras[1].path == "y.safetensors");
         }
         CHECK(!c.promptEnhancer.enabled && c.promptEnhancer.modelDir == "llm");
 
