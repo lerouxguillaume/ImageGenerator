@@ -548,6 +548,14 @@ void ModelImporter::runThread(std::filesystem::path path, std::string archOverri
             } else {
                 install();
             }
+        } catch (const import_plan::ModelLeftAside& e) {
+            // The one case where the model is not where it was.
+            setStatus(std::string("The new export could not replace the ") + what + ": " + e.what()
+                      + ". The " + what + " is whole in " + e.heldIn.string()
+                      + " and is put back when the app starts again.");
+            appendLog(std::string("The ") + what + " is in: " + e.heldIn.string());
+            endRun(State::Failed);
+            return;
         } catch (const std::exception& e) {
             setStatus(!replaces
                 ? "The export is complete but could not be moved to " + outDir.string()

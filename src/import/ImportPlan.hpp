@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,22 @@ Plan planControlNetImport(const std::filesystem::path& controlnetDir,
                           const std::filesystem::path& source,
                           const SourceFingerprint& sourceFp);
 
+// True when `dir` holds what an import leaves in a folder it made: the
+// fingerprint file, or the description of a model (`model.json`) or of a
+// ControlNet (`controlnet.json`) for the ones made before fingerprints or by
+// the scripts. What decides that a `.staging` or `.old` folder may be deleted
+// or moved: the ControlNet folder is a setting, other tools may write there.
+bool madeByImport(const std::filesystem::path& dir);
+
+// The old model could not be put back after a swap that failed: `outDir` does
+// not exist and the model is whole in `heldIn` (`<outDir>.old`), where
+// recoverReplaced() finds it at the next start.
+struct ModelLeftAside : std::runtime_error {
+    ModelLeftAside(const std::string& why, std::filesystem::path where)
+        : std::runtime_error(why), heldIn(std::move(where)) {}
+    std::filesystem::path heldIn;
+};
+
 // End of a staged export: `stagingDir` becomes `outDir`, by swapStaged() when
 // `outDir` exists and by a plain rename when it does not. Throws like it.
 void installStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
@@ -122,16 +139,41 @@ void installStaged(const std::filesystem::path& outDir, const std::filesystem::p
 // step but between the two renames. Nothing may have a file of `outDir` open
 // (Windows refuses the rename): the caller unloads the model first.
 // Throws std::filesystem::filesystem_error; `outDir` is then the old model and
-// `stagingDir` is untouched.
+// `stagingDir` is untouched. Throws ModelLeftAside in the one case where the
+// old model could not be moved back. An `<outDir>.old` that is already there
+// is deleted first only when an import made it (madeByImport()); another one
+// makes the first rename fail, and nothing has changed.
 void swapStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
+
+// App start, before removeStagingDirs(): what a swap that was interrupted left
+// in `managedDir`. For each `<id>.old` an import made:
+//   `<id>` absent                 → the process died between the two renames, or
+//                                    the old model could not be moved back:
+//                                    `<id>.old` is the only copy and becomes
+//                                    `<id>` again (`restored`);
+//   `<id>` holds a model          → the swap was done but for its last step:
+//   (`model.json` /                 `<id>.old` is deleted (`removed`);
+//    `controlnet.json`)
+//   `<id>` is there without one   → an unfinished export sits where the model
+//                                    was (started before this rule existed):
+//                                    nothing is touched (`kept`), `<id>.old` may
+//                                    be the only whole copy.
+// The lists hold ids, sorted. One that cannot be moved or deleted goes to
+// `kept`. Never throws.
+struct ReplacedRecovery {
+    std::vector<std::string> restored;
+    std::vector<std::string> removed;
+    std::vector<std::string> kept;
+};
+ReplacedRecovery recoverReplaced(const std::filesystem::path& managedDir);
 
 // App start: delete every `<id>.staging` directory of `managedDir`, left by a
 // re-import that was cancelled or failed. A resume from one is therefore only
 // possible within the session that made it. Only a directory that holds the
 // fingerprint file (written before an export starts) is deleted: the ControlNet
 // folder is a setting, and a `something.staging` put there by another tool is
-// not ours. `<id>.old` is left alone: after an interrupted swap it can hold the
-// only copy of a model. Returns the names of the directories removed; one that
+// not ours. `<id>.old` is left alone here: recoverReplaced() deals with it.
+// Returns the names of the directories removed; one that
 // cannot be removed is skipped. Never throws.
 std::vector<std::string> removeStagingDirs(const std::filesystem::path& managedDir);
 

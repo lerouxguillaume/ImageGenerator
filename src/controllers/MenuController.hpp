@@ -32,6 +32,11 @@ private:
     static std::filesystem::path executableDir();
     static std::filesystem::path managedModelsDir();
     static std::filesystem::path localDataDir(); // safe local path for venv (not on shared drives)
+    // What earlier imports left in the two import folders is put right (a model
+    // left in `<id>.old`, unfinished `.staging` exports), then the registry's
+    // path is returned: `registry_` is built from this, so it reads the folders
+    // as they are after that.
+    static std::filesystem::path registryPathAfterCleanup(const AppConfig& config);
 
     const AppConfig&      config_;
     MenuPresenter         presenter_;

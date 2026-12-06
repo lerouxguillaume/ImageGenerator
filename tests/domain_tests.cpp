@@ -2582,6 +2582,7 @@ static void testImportPlan(const fs::path& tmp) {
         writeFile(dirA / "only_in_old.txt", "x");
         fs::create_directories(managed / "my_model.old");     // left by an interrupted swap
         writeFile(managed / "my_model.old" / "junk", "x");
+        writeFingerprint(managed / "my_model.old", fa);       // a model an import made
         swapStaged(dirA, staging);
         const auto read = [](const fs::path& f) {
             std::ifstream in(f, std::ios::binary);
@@ -2625,6 +2626,54 @@ static void testImportPlan(const fs::path& tmp) {
         fs::remove(managed / "file.staging");
         CHECK(removeStagingDirs(managed).empty());
         fs::remove_all(managed / "foreign.staging");
+
+        // App start, the `.old` directories. A swap that died between its two
+        // renames: the model is only in `<id>.old`, and comes back.
+        fs::rename(dirA, managed / "my_model.old");
+        ReplacedRecovery r = recoverReplaced(managed);
+        CHECK(r.restored == std::vector<std::string>({"my_model"}) && r.removed.empty() && r.kept.empty());
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(managed / "my_model.old"));
+        CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::Reimport);
+        // A swap that died before its last step: the new model is in, the old goes.
+        fs::create_directories(managed / "my_model.old");
+        writeFingerprint(managed / "my_model.old", fa);
+        writeFile(managed / "my_model.old" / "unet.onnx", "OLD");
+        r = recoverReplaced(managed);
+        CHECK(r.removed == std::vector<std::string>({"my_model"}) && r.restored.empty() && r.kept.empty());
+        CHECK(read(dirA / "unet.onnx") == "NEW" && !fs::exists(managed / "my_model.old"));
+        // An unfinished export where the model was: `.old` may be the only whole
+        // copy, nothing is touched.
+        fs::create_directories(managed / "half");
+        writeFile(managed / "half" / "unet.onnx", "HALF");
+        fs::create_directories(managed / "half.old");
+        writeFile(managed / "half.old" / "model.json", "{}");   // a model from before fingerprints
+        r = recoverReplaced(managed);
+        CHECK(r.kept == std::vector<std::string>({"half"}) && r.restored.empty() && r.removed.empty());
+        CHECK(fs::exists(managed / "half.old" / "model.json") && read(managed / "half" / "unet.onnx") == "HALF");
+        fs::remove_all(managed / "half");
+        CHECK(recoverReplaced(managed).restored == std::vector<std::string>({"half"}));
+        CHECK(fs::exists(managed / "half" / "model.json"));
+        fs::remove_all(managed / "half");
+        // A `.old` directory that no import made is not ours: left alone at
+        // start, and a swap does not delete it (it fails, the model unchanged).
+        fs::create_directories(managed / "notes.old");
+        writeFile(managed / "notes.old" / "todo.txt", "x");
+        fs::create_directories(managed / "my_model.old");
+        writeFile(managed / "my_model.old" / "todo.txt", "x");
+        r = recoverReplaced(managed);
+        CHECK(r.restored.empty() && r.removed.empty() && r.kept.empty());
+        CHECK(fs::exists(managed / "notes.old" / "todo.txt") && !fs::exists(managed / "notes"));
+        fs::create_directories(staging);
+        writeFingerprint(staging, fa);
+        threw = false;
+        try { swapStaged(dirA, staging); }
+        catch (const fs::filesystem_error&) { threw = true; }
+        CHECK(threw && read(dirA / "unet.onnx") == "NEW" && fs::exists(staging));
+        CHECK(fs::exists(managed / "my_model.old" / "todo.txt"));
+        fs::remove_all(managed / "notes.old");
+        fs::remove_all(managed / "my_model.old");
+        fs::remove_all(staging);
+        CHECK(recoverReplaced(managed / "no_such_dir").restored.empty());
         CHECK(removeStagingDirs(managed / "no_such_dir").empty());
     }
 

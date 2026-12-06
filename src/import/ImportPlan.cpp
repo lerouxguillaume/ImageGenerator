@@ -137,27 +137,74 @@ Plan planControlNetImport(const fs::path& controlnetDir,
     return plan;
 }
 
+// A model's or a ControlNet's description: the folder is one, not a half-made export.
+static bool holdsModel(const fs::path& dir) {
+    std::error_code ec;
+    return fs::exists(dir / "model.json", ec) || fs::exists(dir / "controlnet.json", ec);
+}
+
 void installStaged(const fs::path& outDir, const fs::path& stagingDir) {
     std::error_code ec;
     if (fs::exists(outDir, ec)) swapStaged(outDir, stagingDir);
     else                        fs::rename(stagingDir, outDir);
 }
 
+bool madeByImport(const fs::path& dir) {
+    std::error_code ec;
+    return fs::exists(dir / kFingerprintFile, ec) || holdsModel(dir);
+}
+
 void swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
     fs::path replaced = outDir;
     replaced += kReplacedSuffix;
-    fs::remove_all(replaced);          // left by a swap that was interrupted
+    // Left by a swap that was interrupted. One that no import made is not
+    // ours to delete: the rename below then fails and nothing has changed.
+    if (madeByImport(replaced)) fs::remove_all(replaced);
     fs::rename(outDir, replaced);      // throws: nothing has changed
     try {
         fs::rename(stagingDir, outDir);
-    } catch (...) {
+    } catch (const std::exception& e) {
         std::error_code ec;
         fs::rename(replaced, outDir, ec);   // put the old model back
+        if (ec)
+            throw ModelLeftAside(std::string(e.what()) + "; and the old one could not be "
+                                 "moved back (" + ec.message() + ")", replaced);
         throw;
     }
     // The new model is in place; a leftover of the old one is only disk space.
     std::error_code ec;
     fs::remove_all(replaced, ec);
+}
+
+ReplacedRecovery recoverReplaced(const fs::path& managedDir) {
+    std::vector<fs::path> found;
+    std::error_code ec;
+    for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code dirEc;
+        if (it->is_directory(dirEc) && it->path().extension() == kReplacedSuffix
+            && madeByImport(it->path()))
+            found.push_back(it->path());
+    }
+    ReplacedRecovery out;
+    for (const fs::path& old : found) {
+        fs::path model = old;
+        model.replace_extension();          // `<id>.old` → `<id>`
+        const std::string id = model.filename().string();
+        std::error_code opEc;
+        if (!fs::exists(model, opEc)) {
+            fs::rename(old, model, opEc);
+            (opEc ? out.kept : out.restored).push_back(id);
+        } else if (holdsModel(model)) {
+            fs::remove_all(old, opEc);
+            (opEc ? out.kept : out.removed).push_back(id);
+        } else {
+            out.kept.push_back(id);
+        }
+    }
+    std::sort(out.restored.begin(), out.restored.end());
+    std::sort(out.removed.begin(), out.removed.end());
+    std::sort(out.kept.begin(), out.kept.end());
+    return out;
 }
 
 std::vector<std::string> removeStagingDirs(const fs::path& managedDir) {

@@ -214,13 +214,29 @@ closed, so the same file imported again in that session resumes. At the next sta
 `import_source.json` (one log line each). That file is written before the export starts,
 so a `.staging` folder without it was not made by an import and is left alone: the
 ControlNet folder is a setting and may be shared with another tool.
-`<id>.old` is never deleted there. A second instance started while another one is
-re-importing would delete the directory being written.
+A second instance started while another one is re-importing would delete the directory
+being written.
 
-Limits: a re-import needs disk room for two copies of the model until the swap. If the
-app dies between the two renames, `<id>` is missing and `<id>.old` holds the old model;
-the next import of the file exports into `<id>` again. The swap on Windows, with the
-model loaded, works (QA pass 12, also with the Explorer open on the model folder).
+Before that cleanup, `import_plan::recoverReplaced()` deals with each `<id>.old` an import
+made (it holds `import_source.json`, `model.json` or `controlnet.json`), one log line each:
+
+| At start | Result |
+|---|---|
+| `<id>.old`, no `<id>` | the app died between the two renames, or the old model could not be moved back: `<id>.old` is the only copy and is renamed to `<id>` |
+| `<id>.old`, and `<id>` holds `model.json` / `controlnet.json` | the swap was done but for its last step: `<id>.old` is deleted |
+| `<id>.old`, and `<id>` holds neither | an unfinished export where the model was: nothing is touched, an error line names the folder |
+
+Both run from `MenuController::registryPathAfterCleanup()`, before the registry is read,
+for the models folder and for the ControlNet folder. A `.old` or `.staging` folder that no
+import made is never touched, at start or by a swap (`import_plan::madeByImport()`).
+
+If the new export cannot be moved in and the old model cannot be moved back either,
+`swapStaged()` throws `ModelLeftAside` and the dialog says where the model is (`<id>.old`)
+and that the next start puts it back; the new export is deleted by that start's cleanup.
+
+Limits: a re-import needs disk room for two copies of the model until the swap. The swap
+on Windows, with the model loaded, works (QA pass 12, also with the Explorer open on the
+model folder).
 
 ### A ControlNet file
 

@@ -77,20 +77,43 @@ std::filesystem::path MenuController::localDataDir() {
     return executableDir();
 }
 
+// ── Start: what earlier imports left behind ───────────────────────────────────
+
+std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& config) {
+    // First the models a swap left aside: the staging cleanup below must not
+    // run while `<id>.old` is the only copy of a model.
+    const auto recover = [](const std::filesystem::path& dir, const char* what) {
+        const import_plan::ReplacedRecovery r = import_plan::recoverReplaced(dir);
+        for (const std::string& id : r.restored)
+            Logger::info(std::string("Import: the ") + what + " " + id + " was left in " + id
+                         + ".old by a replacement that did not end; put back");
+        for (const std::string& id : r.removed)
+            Logger::info(std::string("Import: removed ") + id + ".old, left by the replacement of the "
+                         + what + " " + id);
+        for (const std::string& id : r.kept)
+            Logger::error(std::string("Import: ") + id + ".old holds an earlier copy of the " + what
+                          + " " + id + " and was left as it is, in " + dir.string());
+    };
+    recover(managedModelsDir(), "model");
+    recover(config.controlnetDir, "ControlNet");
+
+    // What a cancelled or failed re-import left behind is only disk space once
+    // the app has been closed (this controller is built once, at start).
+    for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
+        Logger::info("Import: removed the unfinished re-import " + dir);
+    for (const std::string& dir : import_plan::removeStagingDirs(config.controlnetDir))
+        Logger::info("Import: removed the unfinished ControlNet import " + dir);
+
+    return managedModelsDir() / "registry.json";
+}
+
 // ── Constructor ───────────────────────────────────────────────────────────────
 
 MenuController::MenuController(const AppConfig& config)
     : config_(config)
     , importer_(executableDir() / "scripts", managedModelsDir(), localDataDir())
-    , registry_(managedModelsDir() / "registry.json")
+    , registry_(registryPathAfterCleanup(config))
 {
-    // What a cancelled or failed re-import left behind is only disk space once
-    // the app has been closed (this controller is built once, at start).
-    for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
-        Logger::info("Import: removed the unfinished re-import " + dir);
-    for (const std::string& dir : import_plan::removeStagingDirs(config_.controlnetDir))
-        Logger::info("Import: removed the unfinished ControlNet import " + dir);
-
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
     importer_.setReplaceGuard([](const std::function<void()>& replace) {
