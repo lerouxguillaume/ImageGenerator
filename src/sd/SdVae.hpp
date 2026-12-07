@@ -9,8 +9,8 @@ namespace sd {
 // from the Latent's own w/h, so the decoder follows the latent's resolution.
 // The exported VAE handles latent unscaling internally via the model's
 // configured VAE scaling factor.
-// Uses Ort::RunOptions{nullptr} (not ctx.run_opts) so it is unaffected by
-// SetTerminate() from the cancellation watcher.
+// Never uses ctx.run_opts, so it is unaffected by SetTerminate() from the
+// cancellation watcher: Ort::RunOptions{nullptr}, or the give-back below.
 // endOfImage: the decode that ends an image (not the one before a hires pass).
 // With the shared CUDA pool, the run options of that decode carry only
 // "memory.enable_memory_arena_shrinkage": once it is done the pool gives its

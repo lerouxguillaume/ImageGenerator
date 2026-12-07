@@ -174,6 +174,15 @@ built but not checked yet are in `qa.md`.
   (20.3, 2 to 3 % slower, the end-of-image give-back); 1536 × 1024 at 0.66 s per step
   with a 2.4 s decode (1.26 to 1.37 and 5.7 to 7.0), the 1024 decodes after it 0.44 s
   (2.2 to 2.7); 216 s against 280. Golden `verify` SD 1.5 and SDXL: all exact.
+  Tried on 2026-12-07 and not kept (roadmap step 6): the weights outside the pool
+  (`session.use_device_allocator_for_initializers` = 1 on `ctx.session_opts`), against
+  the give-back above, 3 sessions per file. SD 1.5 sizes: the card 3.5 GB after a run
+  (3.9), the 768 × 1152 second pass 6.15 s per step (6.4 to 6.9), but 1024 × 1024 at
+  1.01 s per step plain and in a hires second pass (0.6). SDXL: steps unchanged, every
+  decode slower (canny mid + hires 2.0 s against 1.56, pose 2.3 to 2.5 against 1.6 to
+  1.8 and 3.9 on the first run, 1536 × 1024 3.8 against 2.4); the card after a run 7.2
+  GB with canny (8.0), 9.4 with pose (9.1). So the weights were not what slowed the
+  768 × 1152 pass, and freeing the text encoders' room changed nothing measurable.
   What this item still holds: Windows (QA, `qa.md`), the runs in the window (QA's
   sequence of pass 14), the decode at 1536 px (2.4 s against 0.4 at 1024: roadmap step
   3, the tiled decode), and the SD 1.5 second passes around 1152 × 768 (Medium items).
@@ -261,8 +270,9 @@ built but not checked yet are in `qa.md`.
   at the large size left in the pool, not from the UNet at that size.
   Left: 512 × 768 with hires 1.5 (768 × 1152), the first run of the file, at 6.4 to 6.9
   s per step with a 9 s decode, where a 1024 × 1024 second pass with more pixels runs
-  at 0.6. Next to try: the weights outside the pool (`roadmap.md`, GPU memory, step 6).
-  The warning under the hires slider stays until this case is fixed.
+  at 0.6. The weights outside the pool did not fix it (High item, step 6). Next: that
+  run made twice in one process (`roadmap.md`, GPU memory, before step 7). The warning
+  under the hires slider stays until this case is fixed.
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took

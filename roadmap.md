@@ -363,7 +363,8 @@ item): the harness mode that makes several runs in one process (`--headless-sequ
 model (step 5), and that pool giving its free memory back to the driver after the last
 decode of each image and after the encode that starts a hires second pass. Tried and
 not kept, in `backlog.md`: the VAE built again for each decode (step 2), the UNet and
-the ControlNet giving back their own pools after each pass (step 4). Left: Windows
+the ControlNet giving back their own pools after each pass (step 4), the weights
+outside the pool (step 6, `session.use_device_allocator_for_initializers`). Left: Windows
 (`qa.md`), and the steps below, each measured over several sessions (one session proves
 nothing):
 
@@ -378,12 +379,11 @@ checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
 defaults, the shared pool and its give-back; the upscaler alone uses the `Heuristic`
 cuDNN search.
 
-6. The weights outside the pool (`session.use_device_allocator_for_initializers` = 1):
-   the pool then holds only the working memory of the runs, so a large run leaves less
-   cut into it, and the 3.3 GB of the text encoders go back to the card when they are
-   released. No pixel changes. Measured with `medium_sd15_sizes.txt` and the three
-   SDXL files. Aimed first at the SD 1.5 second pass at 768 × 1152, still at 6.5 s per
-   step with the give-back (`backlog.md`, Medium items).
+Next, before step 7 (proposed 2026-12-07): the SD 1.5 hires 1.5 run from 512 × 768
+(second pass at 768 × 1152, 6.2 to 6.9 s per step, where a 1024 × 1024 second pass runs
+at 0.6) made twice in one process. Fast the second time: cuDNN's first-run search is
+the cause and steps 9 and 10 come first. Slow again: the size itself.
+
 7. The CPU threads of the CUDA sessions not spinning (`session.intra_op.allow_spinning`
    = 0, or fewer than the 16 threads): they wait busy while the card works. Expected:
    the same speed, less CPU load and heat, the window and other programs less slowed.
