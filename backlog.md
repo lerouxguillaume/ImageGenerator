@@ -5,23 +5,7 @@ built but not checked yet are in `qa.md`.
 
 ## High Priority
 
-- Every headless run on Windows ended with `[CRASH] SIGSEGV` and exit code 1 (QA pass
-  18, exe `3af1dbd`), after the image was saved, when the model was released; pass 17
-  exited 0, Linux never crashed. The one change at that point: the CUDA pool shared by
-  the sessions, registered on the model's `Ort::Env` and left to it to free. Fixed on
-  2026-12-07: the context frees its sessions, then unregisters the pool itself, before
-  the env goes (`~GenerationContext`, `SdTypes.hpp`). Seen on Windows headless the same
-  day (started through WMI): exit 0, the same image byte for byte, and SD 1.5 → SDXL →
-  SD 1.5 in one process (`--headless-sequence`, two changes of model) exit 0. Left: the
-  window app closed after a change of model (`qa.md`).
-- After an out-of-memory error the app could not generate until it was restarted (QA
-  pass 17, J1: `CUBLAS_STATUS_NOT_INITIALIZED` on every later run, a cache hit on a full
-  card). Fixed the same night (`5c78ab4`): the model is dropped from the cache after
-  such an error and the next run loads it again; a run that cannot start gets a plain
-  message. Not seen working: QA pass 18 could not produce an out-of-memory error on
-  Windows any more (the driver moves the overflow to system memory and the run ends,
-  slowly), even with 11.5 GB of the card held by another program. Its check is in
-  `qa.md`.
+Nothing open (QA pass 19 closed the last two).
 
 ## Medium Priority
 
@@ -120,6 +104,13 @@ built but not checked yet are in `qa.md`.
   100 % busy against 190), and neither cuDNN setting changes it
   (docs/00_overview/gpu_memory.md, last section). It no longer runs out of memory on
   Windows. The warning under the hires slider stays until this case is fixed.
+  QA pass 19 (2026-12-07, Windows) with the driver's "CUDA - Sysmem Fallback Policy" at
+  "Prefer No Sysmem Fallback" for the app: that first pass ran at 0.98 s per step in a
+  fresh app (7 to 10 with the default setting), and canny at 768 × 512 with hires 1.5 at
+  1.76; neither ran out of memory. So the run fits on the card and the driver moves
+  memory out of it anyway. Directions: the cap on the shared pool (`roadmap.md`, GPU
+  memory, "a choice, not a setting"), or that driver setting recommended. With it, a
+  run that does not fit fails instead (SDXL Lightning hires 1.1 and 1.5 did).
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -246,24 +237,9 @@ built but not checked yet are in `qa.md`.
   extensions keep the graded one.
 
 From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
-on Windows); the crash at the end of a headless run is under High.
+on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the
+rebuilt model list were fixed and seen in QA pass 19.
 
-- `config.json.bak` is lost after a broken `config.json` (C4): the app saves the config
-  twice when the Generate screen opens, with no click, so the defaults it loaded
-  replace the good `.bak`; only `config.json.corrupt` keeps the user's settings. The
-  same for `presets.json` and `registry.json` at a second save. Fixed on 2026-12-07
-  (`JsonFileIO.hpp`): after a repair, the file's `.bak` is held (not replaced) for the
-  rest of the process; domain tests for config and presets. Not seen on Windows
-  (`qa.md`).
-- The model list rebuilt after a broken `registry.json` leaves out two folders with no
-  log line (C4): `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` have a `model.json` but no
-  `import_source.json` / `export.log`; the ten others got a "registered again" line.
-  Cause: they were imported from the command line, which keeps the `.` of the file's
-  name, and the rebuild passed over every folder with a `.` (meant for `.staging` and
-  `.old`), without a word. Fixed on 2026-12-07 (`ImportPlan.cpp`): only those two
-  endings are passed over, and a finished export (`capabilities` in `model.json`) is
-  registered again without the fingerprint file; domain tests. Not seen on Windows
-  (`qa.md`).
 - A command-line import (`scripts/import_model.py`) writes no `import_source.json`, so the
   dialog cannot recognise its export and exports the file again. Looked at on
   2026-12-07 and left for now (his call), because of the date below. Also, the dialog
@@ -285,6 +261,10 @@ on Windows); the crash at the end of a headless run is under High.
 - `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
   an escape and the path loses its separators ("Filename too long"); `/` works
   (2026-12-07, seen while checking the crash fix on Windows).
+- A broken `config.json` loses the last model, the LoRA folder and the LLM: the app starts
+  on the defaults (the first model of the list) while `config.json.bak` holds the good
+  values (QA pass 19, B2). The app could load the `.bak` when the file is broken, as
+  many apps do.
 - Seen with the QA tool, not judged: Escape throws away a typed size; the left
   arrow and right arrow do not move the hires slider.
 

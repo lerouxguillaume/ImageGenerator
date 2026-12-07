@@ -58,7 +58,7 @@ void onTerminate() {
 // the memory, and the static cache is not destroyed either.
 void releaseModelBeforeExit(int exitCode) {
     if (sd::inferenceFailureSeen()) {
-        Logger::info("Exit after a GPU error: the model is not released, the process ends now.");
+        Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
         std::_Exit(exitCode);
     }
     try {

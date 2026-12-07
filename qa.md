@@ -7,57 +7,12 @@ happen. An item is removed once it has been checked; what a check finds wrong go
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
 
-QA pass 18 (2026-12-07, exe `3af1dbd`, report `qa-report-18/report.md` on the share)
-ran everything this file held that day, on Windows, headless and in the window. What
-passed is removed; what it found wrong is in `backlog.md`. What is below is what the
-pass could not run and what is left to the eye and to the hand.
-
-## After an out-of-memory error (fix after QA pass 17, not seen)
-
-QA pass 18 could not produce an out-of-memory error on Windows: the runs that failed in
-pass 17 now end (slowly, the driver moves the overflow to system memory), even with
-another program holding 11.5 GB of the card. So the line below and the reload after it
-were never seen.
-
-1. A run that fails with "out of memory" (how to produce one on Windows is not known),
-   then a plain run in the same app.
-   Expected: the log has `Out of GPU memory: the loaded model is released, the next run
-   loads it again`, and the GPU meter goes down within a second or two. The next run
-   logs `cache miss — loading models`, takes its 15 to 35 s of loading, ends with an
-   image and has `CUDA: one memory pool shared by the sessions` again; the one after is
-   a cache hit at its usual speed. No `CUBLAS_STATUS_NOT_INITIALIZED`. If a run still
-   cannot start, the banner reads "The graphics card is full and the run could not
-   start. Close the app and start it again; ..." and not ONNX Runtime's text with the
-   machine's name.
-
-## The end of a run and of the app (fix after QA pass 18, seen headless only)
-
-1. Headless runs on Windows: the exit code and the end of the log.
-   Expected: exit 0; the log ends with `ModelManager: releasing 1 cached model(s) on
-   request.` and no `[CRASH]` line (pass 18: `[CRASH] SIGSEGV` and exit 1 on every run).
-2. In the window: generate with an SD 1.5 model, change to an SDXL model and generate,
-   change back, then close the app with its `×`.
-   Expected: the log has no `[CRASH]` line; no `image_generator.exe` left in the task
-   list.
-
-## The backup of a broken file (fix after QA pass 18, domain tests only)
-
-1. Close the app, copy `config.json` and `config.json.bak`, replace the content of
-   `config.json` by `{ cut`, start, open Generate, open Settings and Save, generate once.
-   Expected: `config.json.bak` is still the good copy of before (the LoRA folder, the
-   LLM, the last model), never the defaults; `config.json.corrupt` holds `{ cut`. The
-   same for `presets.json` (save two presets) and `registry.json` (the rebuild, then an
-   import or a deleted model). Put the files back.
-
-## A rebuilt model list (fix after QA pass 18, domain tests only)
-
-1. Close the app, copy `models/imported/registry.json`, replace its content by `{ cut`,
-   start, open Generate.
-   Expected: `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` (imported from the command
-   line) are back in the model list with a "registered again" line each, and generate;
-   `animagineXLV31_v31` too if its `model.json` has its `capabilities` block, otherwise
-   one warning line names it. No folder with a `model.json` is left out without a line.
-   Put the file back.
+QA pass 19 (2026-12-07, exe `7aebc69`, report `qa-report-19/report.md` on the share)
+checked the fixes after pass 18 on Windows: the end of a headless run and of the app,
+the backup of a broken file, the rebuilt model list, the app after an out-of-memory
+error (SDXL; SD 1.5 could not be made to run out of memory). All passed and are
+removed. What is below is what no pass can run and what is left to the eye and to the
+hand.
 
 ## Not reachable
 
