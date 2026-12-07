@@ -237,6 +237,7 @@ namespace sd {
                 }
                 ctx.env.CreateAndRegisterAllocatorV2("CUDAExecutionProvider", cudaMemory, {}, arena);
                 ctx.session_opts.AddConfigEntry("session.use_env_allocators", "1");
+                ctx.sharedCudaPool = true;
                 Logger::info("CUDA: one memory pool shared by the sessions");
             } catch (const Ort::Exception& e) {
                 Logger::info(std::string("CUDA: a pool per session (the shared one could not be made: ")

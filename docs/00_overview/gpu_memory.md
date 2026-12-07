@@ -110,9 +110,16 @@ Headless, covered by `domain_tests`.
   7 to 12 s per step; the attempts that moved the room between pools without sharing
   it are in `backlog.md`, High item). Now what one session frees, the next takes: the
   text encoders' 3.3 GB once released, the decoder's working memory, the UNet's
-  between two runs. The pool does not give memory back to the driver: the card reads
-  what the model's busiest moment took (about 12.2 GB on SDXL) until the model is
-  unloaded, when the pool goes with its `Ort::Env`. A load first unregisters a pool
+  between two runs. The pool gives its free memory back to the driver twice per image:
+  after the last decode (`decodeLatent(..., endOfImage)`) and after the VAE encode that
+  starts a hires second pass (`encodeImage(..., beforeHiresPass)`). Those two VAE runs
+  carry run options with only `memory.enable_memory_arena_shrinkage` = `gpu:0` (still
+  not `ctx.run_opts`: a cancel does not reach the VAE); `ctx.sharedCudaPool` says the
+  pool exists. Without it, the blocks a large run cut the pool into stayed for the next
+  run and its second pass spilled (`backlog.md`, Medium items). What the pool cannot
+  give back is what is in use, the weights first: the card reads about 3.9 GB after an
+  SD 1.5 run, and up to the card's size during one. The pool goes with its `Ort::Env`
+  when the model is unloaded. A load first unregisters a pool
   left on the env (ONNX Runtime has one env per process; an upscaler's or detector's
   `Ort::Env` alive at that moment would have kept the old one). The upscaler and the
   detectors (`SmallModel`) keep pools of their own. Measured on Linux on 2026-12-07

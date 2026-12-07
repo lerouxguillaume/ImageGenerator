@@ -133,6 +133,10 @@ struct GenerationContext {
     // The text encoders run on the card (CUDA sessions), so they take its
     // memory. False on the DirectML and CPU builds and when CUDA is not there.
     bool textEncodersOnGpu    = false;
+    // All the CUDA sessions take their memory from one pool registered on
+    // `env` (SdLoader.cpp; docs/00_overview/gpu_memory.md). Its free memory is
+    // given back to the driver after the last decode of each image (SdVae.hpp).
+    bool sharedCudaPool       = false;
     // The encoded text of the last run with this model (TextReuse.hpp).
     KeptText keptText;
     bool vaeExpectsFp32       = false;  // queried at load time

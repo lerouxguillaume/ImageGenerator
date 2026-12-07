@@ -176,7 +176,8 @@ Latent runHiresPass(const Latent&             base,
             bigImg = resizeToCover(bigImg, hiresPxW, hiresPxH,
                                    bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
         hooks.setStage(GenerationStage::HiresDenoising);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false);
+        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false,
+                         /*beforeHiresPass=*/true);
     } else if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
         // Pixel route: decode base → sharp bicubic RGB upscale →
         // re-encode. The re-encoded latent is ON-manifold and sharp,
@@ -193,7 +194,8 @@ Latent runHiresPass(const Latent&             base,
         // pixel_hires_capable. The guard remains for presets / headless runs.
         cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
         const cv::Mat bigImg = resizeToCover(baseImg, hiresPxW, hiresPxH, cv::INTER_CUBIC);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false);
+        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false,
+                         /*beforeHiresPass=*/true);
     } else {
         // Latent route (no VAE encoder, or explicitly selected).
         up = upscaleLatent(base, hiresLatentW, hiresLatentH, mode);

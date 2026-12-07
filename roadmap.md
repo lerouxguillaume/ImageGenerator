@@ -342,7 +342,7 @@ deleted. A kept image carries its generation data, a deleted one leaves nothing.
 small history file written at each generation and each deletion would be the first
 step, and the earlier it starts the more there is to learn from.
 
-## GPU memory: sessions that give back what they took (decided 2026-12-06, nothing built)
+## GPU memory: sessions that give back what they took (decided 2026-12-06)
 
 The cause behind the High item of `backlog.md` and five of its Medium ones: the CUDA
 sessions are made with ONNX Runtime's default options (`SdLoader.cpp`), so each keeps a
@@ -357,55 +357,33 @@ two options tried on 2026-12-05 and not kept (`backlog.md`), a limit per session
 destroying the session, which the app already does for the text encoders, the ControlNet
 and before an upscale.
 
-In this order, each step measured before the next, over several sessions (one session
-proves nothing):
+Built on 2026-12-07 (docs/00_overview/gpu_memory.md; the figures in `backlog.md`, High
+item): the harness mode that makes several runs in one process (`--headless-sequence`,
+`scripts/golden/sequence.sh`; step 1), one CUDA pool shared by all the sessions of a
+model (step 5), and that pool giving its free memory back to the driver after the last
+decode of each image and after the encode that starts a hires second pass. Tried and
+not kept, in `backlog.md`: the VAE built again for each decode (step 2), the UNet and
+the ControlNet giving back their own pools after each pass (step 4). Left: Windows
+(`qa.md`), and the steps below, each measured over several sessions (one session proves
+nothing):
 
-1. A mode of the harness that makes several runs in one process. Today a headless
-   process makes one run, so the slowdown from run to run is only seen in the window.
-   Built on 2026-12-07: `--headless-sequence` and `scripts/golden/sequence.sh`
-   (docs/90_debug/golden_harness.md, "Several runs in one process"), checked on SD 1.5
-   only. Baseline of the three SDXL files run on 2026-12-07 (`backlog.md`, High item):
-   no drift from run to run headless; the decode is what is slow (8 to 10 s with a
-   ControlNet, 4.8 s at 1024 px after a 1536 × 1024 run against 0.6 before).
-   Step 2 as written below (the decoder built again) tried on 2026-12-07 and not kept
-   (`backlog.md`, High item): the room it frees goes to the UNet's pool.
-2. The VAE decoder and encoder built again after a run larger than the family's usual
-   size. Aimed at: the decode of every 1024 px image at 7 to 8 s after one run at
-   1536 × 1024 (QA pass 16), probably the SDXL extension at 10 s per step. The time to
-   build them again is to measure.
 3. A decode in tiles above a size (section "SDXL hires without the 12 GB ceiling"
    below; the upscaler already has tiling rules). It changes pixels near the joins, so
-   only for the sizes that are slow today.
-4. The UNet between the two passes of hires, last and the least sure. Loading a model
-   takes 10 to 15 s (docs/20_models/model_cache.md), so building it again only pays when
-   the pass would spill; first the give-back option on the UNet alone, which was not
-   tried. Tried on 2026-12-07 and not kept (`backlog.md`, High item): the UNet and the
-   ControlNet giving back their pool after the last step of each pass; what they give
-   back the other sessions take, and the next run spills (2 to 3 times slower over a
-   sequence).
-5. If 4 is not enough (decided 2026-12-07): one pool of card memory shared by all the
-   sessions, as PyTorch has one per card (why ComfyUI and diffusers do not see this):
-   what the UNet frees, the decoder takes, without going back to the driver. ONNX
-   Runtime 1.24.4 has it (`Env::CreateAndRegisterAllocatorV2` for CUDA,
-   `session.use_env_allocators`); every session's loading is concerned, the LoRA path
-   included. Built on 2026-12-07 (`backlog.md`, High item): the three SDXL files 1.4 to
-   3.7 times faster, no run slower, goldens exact. Left: Windows, the tiled decode
-   (step 3) for the sizes still slow, the Medium items to measure again.
-   Being measured on 2026-12-07: the shared pool giving its free memory back to the
-   driver after the last decode of each image (what a large run cuts the pool into
-   stays for the next run: `backlog.md`, second Medium item).
+   only for the sizes that are slow today: the SDXL decode at 1536 px (2.4 s).
 
 Then, settings of ONNX Runtime to try (listed 2026-12-07 from its documentation and
 the 1.24.4 headers; decided: in this order, each measured alone against the figures
 of the shared pool with `--headless-sequence`, the ones that can change pixels
 checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
-defaults and the shared pool; the upscaler alone uses the `Heuristic` cuDNN search.
+defaults, the shared pool and its give-back; the upscaler alone uses the `Heuristic`
+cuDNN search.
 
 6. The weights outside the pool (`session.use_device_allocator_for_initializers` = 1):
    the pool then holds only the working memory of the runs, so a large run leaves less
    cut into it, and the 3.3 GB of the text encoders go back to the card when they are
    released. No pixel changes. Measured with `medium_sd15_sizes.txt` and the three
-   SDXL files.
+   SDXL files. Aimed first at the SD 1.5 second pass at 768 × 1152, still at 6.5 s per
+   step with the give-back (`backlog.md`, Medium items).
 7. The CPU threads of the CUDA sessions not spinning (`session.intra_op.allow_spinning`
    = 0, or fewer than the 16 threads): they wait busy while the card works. Expected:
    the same speed, less CPU load and heat, the window and other programs less slowed.
@@ -468,22 +446,17 @@ model is loaded or grows afterwards. Cards that are not NVIDIA are not read.
 
 ## SDXL hires without the 12 GB ceiling (tiled VAE, VRAM-aware limits)
 
-SDXL hires at 1.5× (1536px) OOMs the VAE decode on a ~12 GB card — in-app the UNet session's
-CUDA arena stays resident, leaving no room for the mid-block self-attention buffer (O(N²),
-~2.7 GB at 1536px). Today the user gets a clear "out of GPU memory" error only *after* sitting
-through the (slow, high-res) hires denoise. Improve the UX: surface the VRAM limitation in the
-SettingsPanel hires controls (e.g. a note that high scales need lots of VRAM, or a soft cap
-derived from detected VRAM), so the failure is explained up front rather than discovered
-mid-run. The heavier structural fix — tiled VAE decode (`VaeDecodeStrategy` stub in `SdVae.cpp`)
-so large decodes never allocate one giant attention buffer — would remove the ceiling entirely;
-pair it with the arena-shrinkage option (release the UNet arena before decode) if pursued.
-The same decode already spills at 1024 without hires (QA pass 5, D1: 5.5 GB of shared GPU
-memory during the 7.6 s decode, dedicated peak 11,958 of 12,282 MiB).
-In Pixel mode at 1.5× the failure is in the VAE *encoder* (QA pass 12, H6:
-`/encoder/mid_block/attentions.0/Softmax`, a 2.7 GB request, about 19 s after the first
-pass and before any second-pass step), so tiling has to cover the encode as well. The app
-survives it: the error text is the expected one, and generating, changing model, Enhance
-and closing all work afterwards (twice).
+SDXL hires at 1.5× (1536 px) runs out of memory on a 12 GB card in the VAE: the
+mid-block self-attention of the decoder (O(N²), about 2.7 GB at 1536 px), and in Pixel
+mode already in the encoder (QA pass 12, H6: `/encoder/mid_block/attentions.0/Softmax`,
+before any second-pass step). The app survives it with the expected message. Since the
+shared pool and its give-back (section above) the rest of the card is no longer held by
+the other sessions, so what is left is the size of that one buffer. Left:
+
+- A decode and an encode in tiles (the dispatch point is marked in `SdVae.cpp`), so a
+  large image never asks for one attention buffer: removes the ceiling. Step 3 above.
+- Until then: the hires warning already says "slow, may run out of memory" from 1.2 on
+  SDXL; a limit or a warning from the memory detected is point 3 of the section above.
 
 ## FLUX.2 klein 4B support (undecided, spike first)
 

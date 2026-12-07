@@ -11,7 +11,13 @@ namespace sd {
 // configured VAE scaling factor.
 // Uses Ort::RunOptions{nullptr} (not ctx.run_opts) so it is unaffected by
 // SetTerminate() from the cancellation watcher.
-cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx);
+// endOfImage: the decode that ends an image (not the one before a hires pass).
+// With the shared CUDA pool, the run options of that decode carry only
+// "memory.enable_memory_arena_shrinkage": once it is done the pool gives its
+// free memory back to the driver, so what a large run cut it into does not
+// stay for the next run (backlog.md, the second Medium item). Still never
+// ctx.run_opts: a cancel does not reach the decode.
+cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = false);
 
 // Encode a BGR image to a latent vector using the VAE encoder.
 // img is resized to (cfg_w × cfg_h), converted BGR→RGB, normalised to [-1,1],
@@ -22,9 +28,14 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx);
 // Result is scaled by ctx.vaeScalingFactor before return, wrapped in a Latent
 // carrying its latent-grid dimensions (cfg_w/8 × cfg_h/8).
 // Requires ctx.vaeEncoderAvailable — caller must check before calling.
+// beforeHiresPass: the encode that starts a hires second pass. With the shared
+// CUDA pool, its run options carry the give-back as decodeLatent's endOfImage,
+// so what the decode and the encode at the large size cut the pool into does
+// not stay under the second pass (backlog.md, Medium items; measured 2026-12-07).
 Latent encodeImage(const cv::Mat& img,
                     int cfg_w, int cfg_h,
                     GenerationContext& ctx,
-                    bool sample = false);
+                    bool sample = false,
+                    bool beforeHiresPass = false);
 
 } // namespace sd

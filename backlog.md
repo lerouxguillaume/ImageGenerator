@@ -166,10 +166,17 @@ built but not checked yet are in `qa.md`.
   - no run slower than the baseline, no drift, the sessions within a few %; model load
     9 to 11 s (14 to 23). SD 1.5 smoke: the 768 px hires decode 0.39 s (2.5 to 3.2), the
     card at 10.0 GB at its peak (12.2). Golden `verify` SD 1.5 and SDXL: all exact.
+  Done on 2026-12-07: the shared pool gives its free memory back to the driver
+  (`memory.enable_memory_arena_shrinkage` = `gpu:0` on the run options) after the last
+  decode of each image and after the VAE encode that starts a hires second pass
+  (`SdVae.hpp`; docs/00_overview/gpu_memory.md). Same three files, 3 sessions each,
+  against the shared pool alone: canny mid + hires 20.8 s per run after the first
+  (20.3, 2 to 3 % slower, the end-of-image give-back); 1536 × 1024 at 0.66 s per step
+  with a 2.4 s decode (1.26 to 1.37 and 5.7 to 7.0), the 1024 decodes after it 0.44 s
+  (2.2 to 2.7); 216 s against 280. Golden `verify` SD 1.5 and SDXL: all exact.
   What this item still holds: Windows (QA, `qa.md`), the runs in the window (QA's
-  sequence of pass 14), the decodes not back to their best (2.2 to 2.7 s at 1024 px
-  after a 1536 run against 0.6, 1.5 s with a ControlNet, 6 to 7 s at 1536: roadmap step
-  3, the tiled decode), and the Medium items of the same cause to measure again.
+  sequence of pass 14), the decode at 1536 px (2.4 s against 0.4 at 1024: roadmap step
+  3, the tiled decode), and the SD 1.5 second passes around 1152 × 768 (Medium items).
 
 ## Medium Priority
 
@@ -194,8 +201,12 @@ built but not checked yet are in `qa.md`.
   with canny, alone in a fresh process: 0.34 s per step in Latent mode (0.9). In the
   file, after other runs: 3.2 to 3.4 s per step in Pixel and Latent mode, and 768 × 512
   with hires 1.5 (1152 × 768) ends instead of running out of memory but at 18 to 22 s
-  per step. SDXL, full-size pose at 832 × 1216: 0.85 s per step, decode 1.5 s. Left:
-  what a large run leaves in the pool for the next one (see the item below).
+  per step. SDXL, full-size pose at 832 × 1216: 0.85 s per step, decode 1.5 s.
+  With the pool giving its memory back at the end of each image (2026-12-07, same
+  file, 3 sessions): hires 1.5 from 512 with canny at 0.34 s per step in Pixel and
+  Latent mode, decode 0.4 s; 627 s for the file against 1186. Left: 768 × 512 with
+  hires 1.5 (1152 × 768) at 11.3 s per step, decode 8.4 s (the item below, the same
+  size); the give-back after the hires encode was not run on this file.
 - A ControlNet at full strength flattens a few-step image (QA pass 15, E5; reproduced on
   Linux CUDA, 2026-12-05): `juggernautXL_ragnarokBy` with the Lightning 4-step LoRA,
   Euler / SGM uniform, 4 steps, `control_sdxl_canny_mid`, `a house`, seed 42. At CFG 1
@@ -240,8 +251,18 @@ built but not checked yet are in `qa.md`.
   per step before). The build from before the pool (`be4e29c`, the same file, one
   session) fails at the same run, and at the hires 1.5 one too: not new. So a large
   run leaves the pool full of blocks of its own sizes, and the next run of another
-  shape cannot find room. To try: the pool giving its free memory back to the driver
-  at the end of each run.
+  shape cannot find room.
+  With the pool giving its memory back (2026-12-07, same file, 3 sessions; the High
+  item): at the end of each image only, the hires 1.25 run after the 1.5 one went to
+  2.8 to 3.1 s per step (0.24) and the hires 2 run ended at 2.5; also after the VAE
+  encode that starts the second pass: hires 1.25 at 0.25 s per step, hires 2 at 0.58
+  to 0.62 (a plain 1024 × 1024 run: 0.59), no run out of memory, about 155 s for the
+  file against 205. So the slow second passes came from what the decode and the encode
+  at the large size left in the pool, not from the UNet at that size.
+  Left: 512 × 768 with hires 1.5 (768 × 1152), the first run of the file, at 6.4 to 6.9
+  s per step with a 9 s decode, where a 1024 × 1024 second pass with more pixels runs
+  at 0.6. Next to try: the weights outside the pool (`roadmap.md`, GPU memory, step 6).
+  The warning under the hires slider stays until this case is fixed.
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -264,6 +285,9 @@ built but not checked yet are in `qa.md`.
   `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): SD 1.5 at
   1024 × 1024 1.37 s per step with a 0.65 s decode (1.6 and 16 s); 1024 × 576 a 0.35 s
   decode (9 s); SDXL at 1536 × 1024 1.26 s per step, decode 5.7 to 7 s (10 s).
+  With the pool giving its memory back (2026-12-07): SD 1.5 at 1024 × 1024 0.58 to 0.63
+  s per step, decode 0.66 s; SDXL at 1536 × 1024 0.66 s per step, decode 2.4 s. Left:
+  that SDXL decode (the tiled decode, `roadmap.md`), and Windows.
 - The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
   Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
   the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it
@@ -273,7 +297,8 @@ built but not checked yet are in `qa.md`.
   Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
   `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): hires pass
   0.52 s per step, decode 2.3 s without ControlNet (5.9); 1.5 to 2.0 s with the mid one
-  (9.5, the High item's files).
+  (9.5, the High item's files). With the give-back (2026-12-07): 1.5 to 1.7 s with the
+  mid one; without ControlNet not measured again. Left: that case, and Windows.
 - `a knight BREAK a castle at night` gives a castle and no knight (QA pass 14, H3):
   three seeds on SD 1.5, one on SDXL. The count and the chunks are right (`6 tokens, 2
   chunks`, "a knight" then "a castle at night"). Looked at on Linux CUDA on 2026-12-05

@@ -54,7 +54,7 @@ running on. This guarantees:
 # Important exception
 
 VAE is NOT affected by cancellation:
-- uses `Ort::RunOptions(nullptr)`
+- uses its own run options, never `ctx.run_opts`: `Ort::RunOptions(nullptr)`, or, for the last decode of an image and the encode that starts a hires second pass with the shared CUDA pool, run options that carry only the pool's give-back (`memory.enable_memory_arena_shrinkage`; docs/00_overview/gpu_memory.md)
 - cannot be terminated mid-run
 
 ---
@@ -70,6 +70,6 @@ Prevents stale termination flags from a previous cancelled run.
 
 # Rules
 
-- Do NOT pass `ctx.run_opts` to VAE `Run()` — VAE must use `Ort::RunOptions{nullptr}` to stay uncancellable
+- Do NOT pass `ctx.run_opts` to VAE `Run()` — the VAE uses `Ort::RunOptions{nullptr}`, or its own run options carrying only the pool's give-back, to stay uncancellable
 - Do NOT reset `ctx.run_opts` manually inside `runPipeline()` — `ModelManager::get()` already does this before every run
 - Do NOT use `std::atomic<bool>*` for cancellation — use the `std::stop_token` passed to `runPipeline`

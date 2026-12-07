@@ -9,7 +9,7 @@
 
 namespace sd {
 
-cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
+cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
     // Decode-strategy dispatch point. Today this is always the single-shot route:
     // the dynamic-H/W VAE decodes the whole latent in one Run(). A future tiled
     // strategy slots in HERE — when large hires targets (≈2×+) OOM a single
@@ -42,6 +42,12 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
             input_shape.data(), input_shape.size());
     }
 
+    // No terminate handle, as before; at the end of an image, the give-back.
+    Ort::RunOptions decodeOptions{nullptr};
+    if (endOfImage && ctx.sharedCudaPool) {
+        decodeOptions = Ort::RunOptions{};
+        decodeOptions.AddConfigEntry("memory.enable_memory_arena_shrinkage", "gpu:0");
+    }
     const char* vae_in_names[]  = {ctx.vae_in.c_str()};
     const char* vae_out_names[] = {ctx.vae_out.c_str()};
     std::vector<float> img_float;
@@ -51,9 +57,9 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
     auto runOnce = [&]() -> bool {
         auto tVae = Clock::now();
         Logger::info("VAE decoding latent → image...");
-        // Intentionally use RunOptions{nullptr}, not ctx.run_opts, so that
-        // SetTerminate() from the cancel watcher does not abort the VAE.
-        auto vae_out = ctx.vae_decoder.Run(Ort::RunOptions{nullptr},
+        // Intentionally not ctx.run_opts, so that SetTerminate() from the
+        // cancel watcher does not abort the VAE (decodeOptions: SdVae.hpp).
+        auto vae_out = ctx.vae_decoder.Run(decodeOptions,
                                            vae_in_names, &vae_input, 1, vae_out_names, 1);
         Logger::info("VAE decode done in " + fmtMs(tVae));
 
@@ -110,7 +116,8 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx) {
 Latent encodeImage(const cv::Mat& img,
                    int cfg_w, int cfg_h,
                    GenerationContext& ctx,
-                   bool sample) {
+                   bool sample,
+                   bool beforeHiresPass) {
     // Resize and convert BGR→RGB
     cv::Mat resized;
     cv::resize(img, resized, {cfg_w, cfg_h}, 0, 0, cv::INTER_LINEAR);
@@ -142,7 +149,12 @@ Latent encodeImage(const cv::Mat& img,
     const char* enc_out_names[] = {ctx.vae_enc_out.c_str()};
     Logger::info("VAE encoding image " + std::to_string(cfg_w) + "x" + std::to_string(cfg_h) + "...");
     auto tEnc = Clock::now();
-    auto enc_out = ctx.vae_encoder.Run(Ort::RunOptions{nullptr},
+    Ort::RunOptions encodeOptions{nullptr};
+    if (beforeHiresPass && ctx.sharedCudaPool) {
+        encodeOptions = Ort::RunOptions{};
+        encodeOptions.AddConfigEntry("memory.enable_memory_arena_shrinkage", "gpu:0");
+    }
+    auto enc_out = ctx.vae_encoder.Run(encodeOptions,
                                         enc_in_names, &enc_input, 1, enc_out_names, 1);
     Logger::info("VAE encode done in " + fmtMs(tEnc));
 
