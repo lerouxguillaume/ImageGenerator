@@ -85,8 +85,9 @@ MenuController::MenuController(const AppConfig& config)
                 // knowing that its export ended.
                 for (const std::string& id : import_plan::foldersLeftOut(managedModelsDir()))
                     if (!registry_.exists(id))
-                        Logger::warn("Import: the folder " + id + " is not registered again (it has no record of "
-                                     "its import, or its model.json is not whole); import its file again to list it");
+                        Logger::warn("Import: the folder " + id + " is not registered again (its model.json "
+                                     "is not whole: the export did not end, or the type is not SD 1.5 / SDXL); "
+                                     "import its file again to list it");
             } catch (const std::exception& ex) {
                 Logger::error(std::string("Import: the model list could not be rebuilt: ") + ex.what());
             }

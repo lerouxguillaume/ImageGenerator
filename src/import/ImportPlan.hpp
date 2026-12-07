@@ -72,16 +72,20 @@ struct FinishedExport {
     std::filesystem::path dir;
 };
 
-// Every folder of `managedDir` that an import made (fingerprint file) and
-// finished (exportFinished()), sorted by id. For rebuilding a registry that
-// was lost: it is NOT how the app finds its models (the registry is). Folders
-// with a '.' in their name (`.staging`, `.old`) are never models. Never throws.
+// Every folder of `managedDir` whose export finished (exportFinished()) as an
+// SD 1.5 or SDXL model, sorted by id. The fingerprint file is not asked for: a
+// model imported from the command line, or before the file existed, has none,
+// and the capabilities block already says that the export ended. For
+// rebuilding a registry that was lost: it is NOT how the app finds its models
+// (the registry is). `<id>.staging` and `<id>.old` folders are never models;
+// any other '.' in a name is (a command-line import keeps its file's name).
+// Never throws.
 std::vector<FinishedExport> finishedExports(const std::filesystem::path& managedDir);
 
-// The other folders of `managedDir` that hold a `model.json` (names with a '.'
-// left aside as above), sorted: what a rebuild of the registry does not take,
-// so that it can be said. Mostly a model imported before the fingerprint file
-// existed. Never throws.
+// The other folders of `managedDir` that hold a `model.json` (`.staging` and
+// `.old` left aside as above), sorted: what a rebuild of the registry does not
+// take, so that it can be said. An export that did not end, or a type the app
+// does not run. Never throws.
 std::vector<std::string> foldersLeftOut(const std::filesystem::path& managedDir);
 
 inline constexpr const char* kStagingSuffix  = ".staging";

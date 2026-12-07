@@ -49,6 +49,16 @@ were never seen.
    same for `presets.json` (save two presets) and `registry.json` (the rebuild, then an
    import or a deleted model). Put the files back.
 
+## A rebuilt model list (fix after QA pass 18, domain tests only)
+
+1. Close the app, copy `models/imported/registry.json`, replace its content by `{ cut`,
+   start, open Generate.
+   Expected: `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` (imported from the command
+   line) are back in the model list with a "registered again" line each, and generate;
+   `animagineXLV31_v31` too if its `model.json` has its `capabilities` block, otherwise
+   one warning line names it. No folder with a `model.json` is left out without a line.
+   Put the file back.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

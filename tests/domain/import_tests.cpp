@@ -302,25 +302,37 @@ void testImportPlan(const fs::path& tmp) {
         fs::create_directories(managed / "done.old");                       // never a model
         writeFingerprint(managed / "done.old", fingerprintOf(done));
         writeFile(managed / "done.old" / "model.json", R"({"type":"sdxl","capabilities":{}})");
-        fs::create_directories(managed / "nofp");                           // no fingerprint
-        writeFile(managed / "nofp" / "model.json", R"({"type":"sd15","capabilities":{}})");
+        fs::create_directories(managed / "done.staging");                   // never a model
+        writeFile(managed / "done.staging" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "nofp");                           // no fingerprint: a
+        writeFile(managed / "nofp" / "model.json", R"({"type":"sd15","capabilities":{}})");   // command-line import
+        fs::create_directories(managed / "Model-v1.1");                     // a '.' of its own
+        writeFile(managed / "Model-v1.1" / "model.json", R"({"type":"sdxl","capabilities":{}})");
+        fs::create_directories(managed / "half-2.0");                       // did not end
+        writeFile(managed / "half-2.0" / "model.json", R"({"type":"sdxl"})");
         fs::create_directories(managed / "odd");                            // unknown type
         writeFingerprint(managed / "odd", fingerprintOf(done));
         writeFile(managed / "odd" / "model.json", R"({"type":"base","capabilities":{}})");
         const std::vector<FinishedExport> found = finishedExports(managed);
-        CHECK(found.size() == 1);
-        if (found.size() == 1)
-            CHECK(found[0].id == "done" && found[0].arch == "sdxl" && found[0].dir == doneDir);
+        CHECK(found.size() == 3);
+        if (found.size() == 3) {
+            CHECK(found[0].id == "Model-v1.1" && found[0].arch == "sdxl");
+            CHECK(found[1].id == "done" && found[1].arch == "sdxl" && found[1].dir == doneDir);
+            CHECK(found[2].id == "nofp" && found[2].arch == "sd15");
+        }
         CHECK(finishedExports(managed / "no_such_dir").empty());
-        // What the rebuild leaves out can be named: a model's folder, not `.old`.
+        // What the rebuild leaves out can be named: a model's folder, not
+        // `.old` / `.staging`, whatever other '.' the name has.
         {
             const std::vector<std::string> left = foldersLeftOut(managed);
             const auto has = [&](const char* id) { return std::find(left.begin(), left.end(), id) != left.end(); };
-            CHECK(has("nofp") && has("odd") && !has("done") && !has("done.old"));
+            CHECK(has("half-2.0") && has("odd"));
+            CHECK(!has("done") && !has("nofp") && !has("Model-v1.1") && !has("done.old") && !has("done.staging"));
             CHECK(std::is_sorted(left.begin(), left.end()));
         }
         CHECK(foldersLeftOut(managed / "no_such_dir").empty());
-        for (const char* d : {"done", "done.old", "nofp", "odd"}) fs::remove_all(managed / d);
+        for (const char* d : {"done", "done.old", "done.staging", "nofp", "Model-v1.1", "half-2.0", "odd"})
+            fs::remove_all(managed / d);
     }
 
     // A model imported before fingerprints existed keeps its id on re-import.
@@ -922,20 +934,23 @@ void testRegistry(const fs::path& tmp) {
         exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");
         exported("sd_two",   R"({"type":"sd15","capabilities":{}})");
         exported("halfway",  R"({"type":"sd15"})");                 // the export did not end
+        // Imported from the command line: no fingerprint, a '.' in its name.
+        fs::create_directories(lost / "cli-v1.1");
+        std::ofstream(lost / "cli-v1.1" / "model.json") << R"({"type":"sdxl","capabilities":{}})";
         { std::ofstream(lost / "registry.json") << "{ cut"; }
 
         ImportedModelRegistry reg(lost / "registry.json");
         CHECK(reg.unreadable() && reg.list().empty());
-        CHECK(reg.rebuildFromFolders() == std::vector<std::string>({"sd_two", "xl_one"}));
-        CHECK(reg.exists("xl_one") && reg.exists("sd_two") && !reg.exists("halfway"));
+        CHECK(reg.rebuildFromFolders() == std::vector<std::string>({"cli-v1.1", "sd_two", "xl_one"}));
+        CHECK(reg.exists("xl_one") && reg.exists("sd_two") && reg.exists("cli-v1.1") && !reg.exists("halfway"));
         for (const auto& m : reg.list()) {
-            CHECK(m.arch == (m.id == "xl_one" ? "sdxl" : "sd15") && m.name == m.id);
+            CHECK(m.arch == (m.id == "sd_two" ? "sd15" : "sdxl") && m.name == m.id);
             CHECK(!m.importedAt.empty() && m.capabilities.loraCompatible == (m.id != "xl_one"));
         }
         CHECK(slurp(lost / "registry.json.corrupt") == "{ cut");
         // It was saved, with relative paths, and a second call finds nothing new.
         ImportedModelRegistry again(lost / "registry.json");
-        CHECK(!again.unreadable() && again.list().size() == 2 && again.exists("xl_one"));
+        CHECK(!again.unreadable() && again.list().size() == 3 && again.exists("cli-v1.1"));
         CHECK(again.rebuildFromFolders().empty());
         const auto saved = nlohmann::json::parse(std::ifstream(lost / "registry.json"));
         for (const auto& e : saved["models"]) CHECK(e["onnxPath"] == e["id"]);

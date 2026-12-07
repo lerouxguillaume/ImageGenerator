@@ -59,15 +59,22 @@ bool exportFinished(const fs::path& modelDir) {
     return j.is_object() && j.contains("capabilities") && j["capabilities"].is_object();
 }
 
+// A folder that can be a model: not what an import leaves beside one
+// (`<id>.staging`, `<id>.old`). Any other '.' is the model's own: a model
+// imported from the command line keeps its file's name (`NoobAI-XL-v1.1`).
+static bool modelFolder(const fs::directory_entry& entry) {
+    std::error_code ec;
+    if (!entry.is_directory(ec)) return false;
+    const fs::path ext = entry.path().extension();
+    return ext != kStagingSuffix && ext != kReplacedSuffix;
+}
+
 std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {
     std::vector<FinishedExport> out;
     std::error_code ec;
     for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code dirEc;
         const fs::path& dir = it->path();
-        if (!it->is_directory(dirEc) || dir.filename().string().find('.') != std::string::npos)
-            continue;
-        if (!fs::exists(dir / kFingerprintFile, dirEc) || !exportFinished(dir)) continue;
+        if (!modelFolder(*it) || !exportFinished(dir)) continue;
         const nlohmann::json j = readModelJson(dir);
         const auto type = j.find("type");
         if (type == j.end() || !type->is_string()) continue;
@@ -88,7 +95,7 @@ std::vector<std::string> foldersLeftOut(const fs::path& managedDir) {
     for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code dirEc;
         const std::string name = it->path().filename().string();
-        if (!it->is_directory(dirEc) || name.find('.') != std::string::npos) continue;
+        if (!modelFolder(*it)) continue;
         if (!fs::exists(it->path() / "model.json", dirEc)) continue;
         if (std::find(taken.begin(), taken.end(), name) == taken.end()) out.push_back(name);
     }

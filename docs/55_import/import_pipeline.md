@@ -216,12 +216,17 @@ inference check must not be registered.
 - A registry that cannot be read (kept as `.corrupt`, see `ImportedModelRegistry`) or
   that is absent: at start `MenuController` calls
   `ImportedModelRegistry::rebuildFromFolders()`, which registers every folder of
-  `models/imported/` that holds the fingerprint file and a finished export
-  (`import_plan::finishedExports()`), under its folder name, with the type read from
-  `model.json`; one log line each. Models imported before fingerprints existed are not
-  found this way: each folder left out (`import_plan::foldersLeftOut()`: it holds a
-  `model.json` but is not a finished export with its fingerprint) gets one warning line
-  that says to import its file again. This is a repair: with a registry that reads, no folder is ever scanned.
+  `models/imported/` that holds a finished export of an SD 1.5 or SDXL model
+  (`import_plan::finishedExports()`: `model.json` has its `capabilities` block), under
+  its folder name, with the type read from `model.json`; one log line each. The
+  fingerprint file is not asked for: a model imported from the command line
+  (`scripts/import_model.py`) or before fingerprints existed has none. Only the
+  `<id>.staging` and `<id>.old` folders are passed over; any other `.` in a name is the
+  model's own (a command-line import keeps its file's name, `NoobAI-XL-v1.1`; until
+  2026-12-07 any name with a `.` was passed over without a word, QA pass 18 C4). Each
+  folder left out (`import_plan::foldersLeftOut()`: it holds a `model.json` but its
+  export did not end, or its type is neither) gets one warning line that says to import
+  its file again. This is a repair: with a registry that reads, no folder is ever scanned.
 
 A resumed export says so in three places: the dialog's line (replaced at once by the
 next one), the app's log (`Import: Unfinished export of this same file detected -

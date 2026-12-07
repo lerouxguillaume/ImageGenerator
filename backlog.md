@@ -269,6 +269,27 @@ on Windows); the crash at the end of a headless run is under High.
 - The model list rebuilt after a broken `registry.json` leaves out two folders with no
   log line (C4): `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` have a `model.json` but no
   `import_source.json` / `export.log`; the ten others got a "registered again" line.
+  Cause: they were imported from the command line, which keeps the `.` of the file's
+  name, and the rebuild passed over every folder with a `.` (meant for `.staging` and
+  `.old`), without a word. Fixed on 2026-12-07 (`ImportPlan.cpp`): only those two
+  endings are passed over, and a finished export (`capabilities` in `model.json`) is
+  registered again without the fingerprint file; domain tests. Not seen on Windows
+  (`qa.md`).
+- A command-line import (`scripts/import_model.py`) writes no `import_source.json`, so the
+  dialog cannot recognise its export and exports the file again. Looked at on
+  2026-12-07 and left for now (his call), because of the date below. Also, the dialog
+  only looks in the folder it would name itself (`sanitizeId`: a `.` becomes `_`), so a
+  record helps only when the script's output folder has that name.
+  The date the Windows app records is one hour off the file's own date
+  (`~/sd_models/dreamshaperXL_lightningDPMSDE/import_source.json`: 3600 s from the file's
+  date, in the libstdc++ file clock): the MinGW build reads it through the C runtime's
+  `stat`, which shifts by the summer time of the day it reads, not of the file. So the
+  script (Python reads the right date) cannot write a record the app agrees with, and
+  the dialog alone likely sees a file recorded in winter and imported again in summer as
+  another model (a `_2` folder). Not seen; read from that file. What was proposed: a gap
+  of exactly ±3600 s with the same size counts as the same file
+  (`SourceFingerprint::sameSource`); the script writes the record only when there is
+  none, in the app's clock; domain tests and a Python test.
 - SDXL hires 1.1 in Pixel mode took 15.2 s in all against 8.9 in pass 17 (E3), with its
   steps (0.38 / 0.53 s) and decodes (0.36 / 1.31 s) not slower: about 6 s not
   accounted for. Not looked at; `qa-report-18/logs/session_E.log` has the run (a load,
