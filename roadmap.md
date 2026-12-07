@@ -362,6 +362,9 @@ proves nothing):
 
 1. A mode of the harness that makes several runs in one process. Today a headless
    process makes one run, so the slowdown from run to run is only seen in the window.
+   Built on 2026-12-07: `--headless-sequence` and `scripts/golden/sequence.sh`
+   (docs/90_debug/golden_harness.md, "Several runs in one process"), checked on SD 1.5
+   only. Left: the baseline of the three SDXL sequence files over three sessions.
 2. The VAE decoder and encoder built again after a run larger than the family's usual
    size. Aimed at: the decode of every 1024 px image at 7 to 8 s after one run at
    1536 × 1024 (QA pass 16), probably the SDXL extension at 10 s per step. The time to

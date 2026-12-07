@@ -23,7 +23,9 @@
 #include "../prompt/PromptParser.hpp"
 
 #include <atomic>
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -35,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 
@@ -45,10 +48,14 @@ namespace {
 // requests cancellation once the pipeline's cumulative step counter reaches it —
 // exercising the exact SetTerminate() cancel path the GUI uses. Returns false on
 // a genuine error (cancellation is NOT an error: the pipeline swallows it).
+// `progress` and `stage`, when given, are the pipeline's step counter and
+// stage, read by the caller (--headless-sequence times the passes with them).
 bool runOne(const std::string& prompt, const std::string& neg, const std::string& out,
             const GenerationParams& params, const std::string& model,
-            std::optional<int> cancelAt) {
-    std::atomic<int> progressStep{0};
+            std::optional<int> cancelAt,
+            std::atomic<int>* progress = nullptr, std::atomic<GenerationStage>* stage = nullptr) {
+    std::atomic<int> localStep{0};
+    std::atomic<int>& progressStep = progress ? *progress : localStep;
     std::stop_source src;
     std::jthread watcher;
     if (cancelAt) {
@@ -63,7 +70,7 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
     bool ok = true;
     try {
         sd::runPipeline(prompt, neg, out, params, model,
-                        &progressStep, nullptr, src.get_token(), nullptr);
+                        &progressStep, nullptr, src.get_token(), stage);
     } catch (const std::exception& e) {
         Logger::error(std::string("headless-generate failed: ") + e.what());
         std::cerr << "headless-generate failed: " << e.what() << "\n";
@@ -443,35 +450,18 @@ int runDetail(int argc, char** argv) {
     return 0;
 }
 
-} // namespace
+// One generation as the flags of --headless-generate describe it.
+struct GenerateRun {
+    std::string        model, prompt, neg, out;
+    GenerationParams   params;
+    std::optional<int> cancelAfter;   // --cancel-after-steps
+    std::string        fromImageNote; // what --from-image took, for the log
+};
 
-std::optional<int> maybeRunHeadless(int argc, char** argv) try {
-    if (hasFlag(argc, argv, "--headless-upscale"))
-        return runUpscale(argc, argv);
-    if (hasFlag(argc, argv, "--headless-detail"))
-        return runDetail(argc, argv);
-    if (hasFlag(argc, argv, "--headless-canny"))
-        return runCanny(argc, argv);
-    if (hasFlag(argc, argv, "--headless-sheet"))
-        return runSheet(argc, argv);
-    if (hasFlag(argc, argv, "--headless-info"))
-        return runInfo(argc, argv);
-    if (hasFlag(argc, argv, "--headless-recolour"))
-        return runRecolour(argc, argv);
-    if (hasFlag(argc, argv, "--headless-detect"))
-        return runDetect(argc, argv);
-    // --headless-gpu-info: what the app detects of the graphics card's memory.
-    if (hasFlag(argc, argv, "--headless-gpu-info")) {
-        const gpu::GpuMemory m = gpu::readGpuMemory();
-        std::cout << "GPU memory: " << gpu::describe(m) << "\n";
-        if (m.detected)
-            std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
-                      << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
-        return m.detected ? 0 : 1;
-    }
-    if (!hasFlag(argc, argv, "--headless-generate"))
-        return std::nullopt;
-
+// The flags of --headless-generate (also those of one line of a
+// --headless-sequence file). Nothing is loaded or generated; a bad flag throws
+// std::invalid_argument. `defaultOut`: the file written without --out.
+GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // --from-image FILE: the settings of that image are the starting point of
     // the run, as Reuse does in the window; every flag below still applies and
     // wins. Without any other flag the run makes the same image again.
@@ -485,7 +475,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     const std::string model  = modelArg  ? modelArg  : record ? modelFolderOf(*record)   : "models";
     const std::string prompt = promptArg ? promptArg : record ? record->compiledPrompt   : "";
     const std::string neg    = negArg    ? negArg    : record ? record->compiledNegative : "";
-    const char* out = outputArg(argc, argv, "assets/generated/golden.png");
+    const char* out = outputArg(argc, argv, defaultOut);
 
     // seed must be explicit for a golden run — the default -1 would be random.
     // With --from-image, "+N" counts from the image's seed.
@@ -626,6 +616,17 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
     std::optional<int> cancelAfter;
     if (auto v = argValue(argc, argv, "--cancel-after-steps")) cancelAfter = std::atoi(v);
 
+    GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}};
+    if (record)
+        run.fromImageNote = std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
+                          + " (seed " + std::to_string(record->seed) + ")";
+    return run;
+}
+
+// The log lines of a run, written just before it.
+void logGenerate(const GenerateRun& run) {
+    const GenerationParams& p = run.params;
+    const std::optional<int>& cancelAfter = run.cancelAfter;
     Logger::info("=== headless-generate ===");
     // A photo given to a pose or depth ControlNet without the flag that reads
     // it gave an image that follows nothing, without a word (QA passes 15, 16).
@@ -638,10 +639,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
             std::cerr << "warning: " << note << "\n";
         }
     }
-    if (record)
-        Logger::info(std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
-                     + " (seed " + std::to_string(record->seed) + ")");
-    Logger::info(std::string("model=") + model + "  out=" + out
+    if (!run.fromImageNote.empty()) Logger::info(run.fromImageNote);
+    Logger::info(std::string("model=") + run.model + "  out=" + run.out
                  + "  seed=" + std::to_string(p.seed)
                  + "  steps=" + std::to_string(p.numSteps)
                  + "  images=" + std::to_string(p.numImages)
@@ -658,6 +657,232 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
                  + (p.initImagePath.empty()
                         ? std::string()
                         : ("  init=" + p.initImagePath + "  strength=" + std::to_string(p.strength))));
+}
+
+// What one run of a sequence measured. A pass's time per step is taken between
+// its first and its last step (the setup before the first step is left out:
+// the decode and encode of a Pixel hires pass, the upscaler of an Upscaler one).
+struct RunTiming {
+    bool   ok = false;
+    double totalS = 0, loadS = 0, textS = 0, decodeS = 0;
+    int    baseSteps = 0, hiresSteps = 0;
+    double baseSecPerStep = 0, hiresSecPerStep = 0;   // 0: fewer than two steps
+    long long gpuBeforeMb = -1, gpuPeakMb = -1, gpuAfterMb = -1;   // -1: not read
+};
+
+// One run of a sequence, on a thread of its own as a run from the window is
+// (ONNX Runtime keeps some GPU state per thread), timed from its stage and
+// step counter. The card is read before, every 100 ms during, and after.
+RunTiming runTimed(const GenerateRun& run) {
+    using Clock = std::chrono::steady_clock;
+    const auto seconds = [](Clock::duration d) { return std::chrono::duration<double>(d).count(); };
+    const auto usedMb = [] {
+        const gpu::GpuMemory m = gpu::readGpuMemory();
+        return m.detected ? static_cast<long long>(m.usedMb) : -1LL;
+    };
+
+    RunTiming t;
+    t.gpuBeforeMb = t.gpuPeakMb = usedMb();
+    std::atomic<int>             step{0};
+    std::atomic<GenerationStage> stage{GenerationStage::Idle};
+    std::atomic<bool>            done{false};
+    bool                         ok = false;
+
+    const Clock::time_point start = Clock::now();
+    std::jthread worker([&] {
+        ok = runOne(run.prompt, run.neg, run.out, run.params, run.model, std::nullopt, &step, &stage);
+        done.store(true);
+    });
+
+    // The steps of each pass: when its first and its last were seen.
+    struct Pass { int steps = 0; Clock::time_point first, last; };
+    Pass base, hires;
+    Pass* denoising = nullptr;                       // the last denoising pass seen
+    GenerationStage   seenStage = GenerationStage::Idle;
+    Clock::time_point stageSince = start, lastGpuRead = start;
+    int               seenStep  = 0;
+    const auto closeStage = [&](Clock::time_point now) {
+        const double s = seconds(now - stageSince);
+        if (seenStage == GenerationStage::LoadingModel)       t.loadS   += s;
+        else if (seenStage == GenerationStage::EncodingText)  t.textS   += s;
+        else if (seenStage == GenerationStage::DecodingImage) t.decodeS += s;
+        stageSince = now;
+    };
+    while (true) {
+        const bool finished = done.load();
+        const Clock::time_point now = Clock::now();
+        // The steps first, and given to the pass seen at the last look: the
+        // last step of the base pass and the switch to the hires stage can
+        // come within the same millisecond, the first hires step cannot.
+        const int s = step.load();
+        // The counter starts again at 0 for each image of a batch.
+        const int added = s >= seenStep ? s - seenStep : s;
+        if (added > 0 && denoising) {
+            if (denoising->steps == 0) denoising->first = now;
+            denoising->steps += added;
+            denoising->last   = now;
+        }
+        seenStep = s;
+        const GenerationStage st = stage.load();
+        if (st != seenStage) {
+            closeStage(now);
+            seenStage = st;
+            if (st == GenerationStage::Denoising)      denoising = &base;
+            if (st == GenerationStage::HiresDenoising) denoising = &hires;
+        }
+        if (now - lastGpuRead >= std::chrono::milliseconds(100)) {
+            t.gpuPeakMb = std::max(t.gpuPeakMb, usedMb());
+            lastGpuRead = now;
+        }
+        if (finished) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    worker.join();
+    const Clock::time_point end = Clock::now();
+    closeStage(end);
+
+    const auto perStep = [&](const Pass& pass) {
+        return pass.steps >= 2 ? seconds(pass.last - pass.first) / (pass.steps - 1) : 0.0;
+    };
+    t.ok              = ok;
+    t.totalS          = seconds(end - start);
+    t.baseSteps       = base.steps;
+    t.hiresSteps      = hires.steps;
+    t.baseSecPerStep  = perStep(base);
+    t.hiresSecPerStep = perStep(hires);
+    t.gpuAfterMb      = usedMb();
+    t.gpuPeakMb       = std::max(t.gpuPeakMb, t.gpuAfterMb);
+    return t;
+}
+
+// --headless-sequence FILE [--repeat N] [--out-dir DIR]: the runs of FILE one
+// after the other in this one process, the model cache shared, as runs made
+// one after the other in the window (docs/90_debug/golden_harness.md, "Several
+// runs in one process"). One run per line, written with the flags of
+// --headless-generate (quoted as in a shell; a line starting with '#' is a
+// comment). --repeat N: the whole file N times. Without --out on a line its
+// image goes to DIR/r<repeat>_l<line>.png (DIR: assets/generated/sequence).
+// Every line is read before the first run, so a bad one stops nothing midway.
+// For each run one line "SEQ key=value ..." on the standard output.
+// Exit code 1 when a run failed; the runs after it are still made.
+int runSequence(int argc, char** argv) {
+    const char* file = argValue(argc, argv, "--headless-sequence");
+    if (!file) throw std::invalid_argument("--headless-sequence needs a file");
+    int repeat = 1;
+    if (auto v = argValue(argc, argv, "--repeat")) repeat = std::atoi(v);
+    if (repeat < 1) throw std::invalid_argument("--repeat: 1 or more");
+    const std::filesystem::path outDir = argValue(argc, argv, "--out-dir", "assets/generated/sequence");
+
+    std::ifstream in(file);
+    if (!in) throw std::invalid_argument(std::string("--headless-sequence: could not read ") + file);
+
+    struct Line { int number; bool outGiven; GenerateRun run; };
+    std::vector<Line> lines;
+    std::string text;
+    for (int number = 1; std::getline(in, text); ++number) {
+        std::vector<std::string> words;
+        try {
+            words = splitLine(text);
+        } catch (const std::invalid_argument& e) {
+            throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
+        }
+        if (words.empty()) continue;
+        for (const std::string& w : words)
+            if (w.starts_with("--headless-") || w == "--cancel-after-steps" || w == "--then-upscale"
+                || w == "--repeat" || w == "--out-dir")
+                throw std::invalid_argument("line " + std::to_string(number) + ": " + w
+                                            + " is not a flag of a run in a sequence");
+        words.insert(words.begin(), "image_generator");
+        std::vector<char*> args;
+        args.reserve(words.size());
+        for (std::string& w : words) args.push_back(w.data());
+        const int n = static_cast<int>(args.size());
+        try {
+            const bool outGiven = outputArg(n, args.data()) != nullptr;
+            GenerateRun run = parseGenerate(n, args.data(), "");
+            lines.push_back({number, outGiven, std::move(run)});
+        } catch (const std::invalid_argument& e) {
+            throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
+        }
+    }
+    if (lines.empty()) throw std::invalid_argument(std::string("--headless-sequence: no run in ") + file);
+
+    std::error_code ec;
+    std::filesystem::create_directories(outDir, ec);
+    const int total = repeat * static_cast<int>(lines.size());
+    Logger::info("=== headless-sequence === " + std::string(file) + ": " + std::to_string(lines.size())
+                 + " run(s) x " + std::to_string(repeat));
+    std::cout << "headless-sequence: " << file << ", " << lines.size() << " run(s) x " << repeat << "\n";
+
+    bool allOk = true;
+    int  index = 0;
+    for (int r = 1; r <= repeat; ++r) {
+        for (Line& line : lines) {
+            ++index;
+            GenerateRun run = line.run;
+            if (!line.outGiven)
+                run.out = (outDir / ("r" + std::to_string(r) + "_l" + std::to_string(line.number) + ".png")).string();
+            Logger::info("--- sequence run " + std::to_string(index) + "/" + std::to_string(total)
+                         + " (repeat " + std::to_string(r) + ", line " + std::to_string(line.number) + ")");
+            logGenerate(run);
+            const RunTiming t = runTimed(run);
+            allOk = allOk && t.ok;
+
+            char row[512];
+            std::snprintf(row, sizeof row,
+                          "SEQ run=%d repeat=%d line=%d ok=%d total_s=%.2f load_s=%.2f text_s=%.2f "
+                          "base_steps=%d base_s_per_step=%.3f hires_steps=%d hires_s_per_step=%.3f "
+                          "decode_s=%.2f gpu_before_mb=%lld gpu_peak_mb=%lld gpu_after_mb=%lld",
+                          index, r, line.number, t.ok ? 1 : 0, t.totalS, t.loadS, t.textS,
+                          t.baseSteps, t.baseSecPerStep, t.hiresSteps, t.hiresSecPerStep,
+                          t.decodeS, t.gpuBeforeMb, t.gpuPeakMb, t.gpuAfterMb);
+            Logger::info(row);
+            std::cout << row << '\n' << std::flush;   // seen as soon as the run ends
+        }
+    }
+    std::cout << "headless-sequence " << (allOk ? "OK" : "FAILED (a run failed: see the log)") << "\n";
+    return allOk ? 0 : 1;
+}
+
+} // namespace
+
+std::optional<int> maybeRunHeadless(int argc, char** argv) try {
+    if (hasFlag(argc, argv, "--headless-upscale"))
+        return runUpscale(argc, argv);
+    if (hasFlag(argc, argv, "--headless-detail"))
+        return runDetail(argc, argv);
+    if (hasFlag(argc, argv, "--headless-canny"))
+        return runCanny(argc, argv);
+    if (hasFlag(argc, argv, "--headless-sheet"))
+        return runSheet(argc, argv);
+    if (hasFlag(argc, argv, "--headless-info"))
+        return runInfo(argc, argv);
+    if (hasFlag(argc, argv, "--headless-recolour"))
+        return runRecolour(argc, argv);
+    if (hasFlag(argc, argv, "--headless-detect"))
+        return runDetect(argc, argv);
+    if (hasFlag(argc, argv, "--headless-sequence"))
+        return runSequence(argc, argv);
+    // --headless-gpu-info: what the app detects of the graphics card's memory.
+    if (hasFlag(argc, argv, "--headless-gpu-info")) {
+        const gpu::GpuMemory m = gpu::readGpuMemory();
+        std::cout << "GPU memory: " << gpu::describe(m) << "\n";
+        if (m.detected)
+            std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
+                      << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
+        return m.detected ? 0 : 1;
+    }
+    if (!hasFlag(argc, argv, "--headless-generate"))
+        return std::nullopt;
+
+    const GenerateRun run = parseGenerate(argc, argv, "assets/generated/golden.png");
+    logGenerate(run);
+    const std::string&        prompt      = run.prompt;
+    const std::string&        neg         = run.neg;
+    const std::string&        model       = run.model;
+    const std::string&        out         = run.out;
+    const GenerationParams&   p           = run.params;
+    const std::optional<int>& cancelAfter = run.cancelAfter;
 
     // Cancel-restore mode: run a first generation that self-cancels mid-pass
     // (pick N inside the hires pass), then — in the SAME process, sharing the

@@ -184,4 +184,42 @@ inline outpaint::Sides extendOf(std::string_view arg) {
     return sides;
 }
 
+// One line of a --headless-sequence file cut into its words, as a shell would
+// for these cases: words separated by blanks, a word in "double" or 'single'
+// quotes kept whole (an empty "" gives an empty word), a backslash in double
+// quotes or outside quotes keeps the next character as it is. A line that is
+// blank or starts with '#' gives no word. Throws on a quote left open.
+inline std::vector<std::string> splitLine(std::string_view line) {
+    std::vector<std::string> words;
+    std::size_t i = 0;
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (i < line.size() && blank(line[i])) ++i;
+    if (i == line.size() || line[i] == '#') return words;
+    while (i < line.size()) {
+        while (i < line.size() && blank(line[i])) ++i;
+        if (i == line.size()) break;
+        std::string word;
+        while (i < line.size() && !blank(line[i])) {
+            const char c = line[i++];
+            if (c == '\'' || c == '"') {
+                bool closed = false;
+                while (i < line.size()) {
+                    char d = line[i++];
+                    if (d == c) { closed = true; break; }
+                    if (c == '"' && d == '\\' && i < line.size()) d = line[i++];
+                    word += d;
+                }
+                if (!closed)
+                    throw std::invalid_argument("a quote is left open in: " + std::string(line));
+            } else if (c == '\\' && i < line.size()) {
+                word += line[i++];
+            } else {
+                word += c;
+            }
+        }
+        words.push_back(std::move(word));
+    }
+    return words;
+}
+
 } // namespace headless

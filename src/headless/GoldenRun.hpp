@@ -33,6 +33,12 @@ namespace headless {
 // wins. "--seed +N" then counts from the image's seed. The command line
 // itself is in HeadlessArgs.hpp.
 //
+// "--headless-sequence FILE [--repeat N] [--out-dir DIR]" makes the runs of
+// FILE (one per line, the flags of --headless-generate) one after the other in
+// this one process, each on a thread of its own as in the window, and prints a
+// "SEQ key=value ..." line per run: time per step of each pass, decode, load,
+// GPU memory before / peak / after (docs/90_debug/golden_harness.md).
+//
 // "--headless-gpu-info" prints what the app detects of the graphics card's
 // memory (docs/00_overview/gpu_memory.md); exit code 1 when nothing is detected.
 //

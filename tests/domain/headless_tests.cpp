@@ -84,6 +84,24 @@ void testHeadlessArgs() {
         CHECK(std::string(argValue(n, v.data(), "--seed")) == "5");
     }
 
+    // A line of a --headless-sequence file.
+    using Words = std::vector<std::string>;
+    CHECK(splitLine("").empty());
+    CHECK(splitLine("   \t ").empty());
+    CHECK(splitLine("# a comment --seed 1").empty());
+    CHECK(splitLine("  # indented comment").empty());
+    CHECK(splitLine("--seed 1  --steps\t25\r") == Words({"--seed", "1", "--steps", "25"}));
+    CHECK(splitLine("--prompt \"a cat, on a mat\" --neg 'blurry, low'")
+          == Words({"--prompt", "a cat, on a mat", "--neg", "blurry, low"}));
+    CHECK(splitLine("--neg \"\" --seed 2") == Words({"--neg", "", "--seed", "2"}));
+    CHECK(splitLine("--prompt \"say \\\"hi\\\"\"") == Words({"--prompt", "say \"hi\""}));
+    CHECK(splitLine("--prompt 'it\\s'") == Words({"--prompt", "it\\s"}));   // nothing escapes in single quotes
+    CHECK(splitLine("--out a\\ b.png") == Words({"--out", "a b.png"}));
+    CHECK(splitLine("--model models/x\"y z\"w") == Words({"--model", "models/xy zw"}));
+    CHECK(splitLine("--seed 1 # not a comment here") == Words({"--seed", "1", "#", "not", "a", "comment", "here"}));
+    CHECK(throws([] { splitLine("--prompt \"open"); }));
+    CHECK(throws([] { splitLine("--prompt 'open"); }));
+
     // --seed
     CHECK(resolveSeed("42", std::nullopt) == 42);
     CHECK(resolveSeed("-1", std::nullopt) == -1);              // random, as before

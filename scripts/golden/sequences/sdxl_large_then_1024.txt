@@ -1,0 +1,9 @@
+# One run at 1536 x 1024, then three plain runs at 1024 x 1024 (QA pass 16: the
+# decode of every 1024 px image stayed at 6.7 to 8 s after the large run,
+# against 0.6 s before it). The first line is a plain 1024 run for the decode
+# time before. --model: an SDXL folder.
+--model @MODEL@ --prompt "a harbour at dusk, boats, lanterns" --neg "blurry, lowres" --seed 31 --steps 25 --width 1024 --height 1024
+--model @MODEL@ --prompt "a harbour at dusk, boats, lanterns" --neg "blurry, lowres" --seed 31 --steps 25 --width 1536 --height 1024
+--model @MODEL@ --prompt "a harbour at dusk, boats, lanterns" --neg "blurry, lowres" --seed 31 --steps 25 --width 1024 --height 1024
+--model @MODEL@ --prompt "a harbour at dusk, boats, lanterns" --neg "blurry, lowres" --seed 32 --steps 25 --width 1024 --height 1024
+--model @MODEL@ --prompt "a harbour at dusk, boats, lanterns" --neg "blurry, lowres" --seed 33 --steps 25 --width 1024 --height 1024

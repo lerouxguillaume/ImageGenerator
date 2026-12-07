@@ -186,6 +186,65 @@ PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negat
 
 ---
 
+# Several runs in one process: `--headless-sequence`
+
+A headless generation makes one run and exits, so it never shows what a run does to the
+next one in the same app (the GPU memory a session keeps: `backlog.md`, High item;
+`roadmap.md`, "GPU memory: sessions that give back what they took"). This mode makes
+several runs in one process, the model cache shared, as in the window. It changes nothing
+in the pipeline: it only times it.
+
+```bash
+image_generator --headless-sequence FILE [--repeat N] [--out-dir DIR]
+scripts/golden/sequence.sh FILE --model DIR [--sessions N] [--bin PATH] \
+    [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]
+```
+
+- FILE has one run per line, written with the flags of `--headless-generate` and quoted
+  as in a shell (`"..."`, `'...'`, `\`); a blank line or a line starting with `#` is
+  skipped (`headless::splitLine`, in `domain_tests`). `--headless-*`,
+  `--cancel-after-steps`, `--then-upscale`, `--repeat` and `--out-dir` are refused on a
+  line. Every line is read before the first run: a bad one stops the sequence before
+  anything is loaded.
+- `--repeat N` runs the whole file N times. A line without `--out` writes
+  `DIR/r<repeat>_l<line>.png` (DIR: `assets/generated/sequence`).
+- Each run starts on a thread of its own, as a run from the window does (ONNX Runtime
+  keeps some GPU state per thread: the `CUBLAS_STATUS_NOT_INITIALIZED` of QA pass 17).
+- After each run one line on the standard output (and in the log):
+  `SEQ run= repeat= line= ok= total_s= load_s= text_s= base_steps= base_s_per_step=
+  hires_steps= hires_s_per_step= decode_s= gpu_before_mb= gpu_peak_mb= gpu_after_mb=`.
+  The times come from the pipeline's stage and step counter, read every millisecond. A
+  pass's time per step is taken between its first and its last step, so it leaves out
+  what comes before the first step (the decode and encode of a Pixel hires pass, the
+  upscaler of an Upscaler one). `decode_s` is the final decode only. The card is read
+  (NVML, the whole card: Windows' share included under WSL) before, every 100 ms during,
+  and after each run. A failed run gives `ok=0` and the next runs are still made; the
+  exit code is then 1.
+
+`scripts/golden/sequence.sh` runs the file in `--sessions` fresh processes (3 by default:
+one session proves nothing) one after the other, and prints one table of all the runs
+(`OUT/table.tsv`, with each session's output in `OUT/session<k>.txt`). It replaces these
+words in FILE first: `@MODEL@` (`--model`), `@CONTROLNET@` (`--controlnet-dir`, default
+`~/sd_models/controlnet`), `@DETECTORS@` (`--detector-dir`, default
+`build-cuda/detectors`), `@GOLDEN@` (`scripts/golden`). The binary defaults to
+`build-cuda/image_generator` and runs from its own folder.
+
+The files in `scripts/golden/sequences/`:
+
+| File | What it repeats | Time (SDXL: guessed from `backlog.md`, not run yet) |
+|---|---|---|
+| `sd15_smoke.txt` | two short SD 1.5 runs, the second with hires 1.5 | 10 s a session |
+| `sdxl_canny_mid_hires.txt` | the mid canny ControlNet with hires 1.1 (latent), four times | 3 min a session |
+| `sdxl_pose_full.txt` | the full-size pose ControlNet at 1024 px, four times | 4 to 14 min a session |
+| `sdxl_large_then_1024.txt` | a 1024 run, a 1536 × 1024 run, three 1024 runs | 2 min a session |
+
+Checked on 2026-12-07 on the Linux CUDA build with `sd15_smoke.txt` and
+`perfectdeliberate_v5SD15`, one session: 10 base steps at 0.09 s, then 10 + 5 hires steps
+at 0.085 / 0.22 s, the card from 0.4 to 7.3 GB after the first run and 12.2 GB after the
+hires run (decode at 768 px 2.5 s). The SDXL files had not been run yet.
+
+---
+
 # One image against PyTorch: `scripts/golden/pytorch_reference.py`
 
 The harness compares the app with itself. This script compares it with PyTorch: the

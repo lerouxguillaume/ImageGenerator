@@ -18,6 +18,8 @@
 # large/machine-specific golden PNGs stay ignored via scripts/golden/goldens/.gitignore;
 # the committed hashes.txt manifest is what makes goldens verifiable cross-machine.
 !/scripts/golden/golden_harness.sh
+!/scripts/golden/sequence.sh
+!/scripts/golden/sequences/
 !/scripts/golden/compare.py
 !/scripts/golden/detect_compare.py
 !/scripts/golden/detect/
