@@ -98,6 +98,28 @@ Headless, covered by `domain_tests`.
   `kSdxlModelMb` (11500) is still right for the load itself, which peaks before the
   release. Not measured: runs one after the other in the window (the headless mode
   makes one run per process), and Windows.
+- One pool for the sessions (since 2026-12-07, CUDA build): every session of a model
+  (the two text encoders, the UNet on both load paths, the VAE decoder and encoder, the
+  ControlNet) takes its card memory from one pool registered on the model's `Ort::Env`
+  (`SdLoader.cpp`, `loadModels`: `CreateAndRegisterAllocatorV2("CUDAExecutionProvider",
+  MemoryInfo("Cuda", OrtArenaAllocator, 0, OrtMemTypeDefault), {}, ArenaCfg(0, -1, -1,
+  -1))` and `session.use_env_allocators` = 1 on `ctx.session_opts`, which all of them
+  are made from or copied from). Before, each session had a pool of its own that only
+  grew and that it kept: what one freed the others could not use, and the room a large
+  run took stayed with whichever session had taken it (decodes of 5 to 10 s, runs at
+  7 to 12 s per step; the attempts that moved the room between pools without sharing
+  it are in `backlog.md`, High item). Now what one session frees, the next takes: the
+  text encoders' 3.3 GB once released, the decoder's working memory, the UNet's
+  between two runs. The pool does not give memory back to the driver: the card reads
+  what the model's busiest moment took (about 12.2 GB on SDXL) until the model is
+  unloaded, when the pool goes with its `Ort::Env`. A load first unregisters a pool
+  left on the env (ONNX Runtime has one env per process; an upscaler's or detector's
+  `Ort::Env` alive at that moment would have kept the old one). The upscaler and the
+  detectors (`SmallModel`) keep pools of their own. Measured on Linux on 2026-12-07
+  with `--headless-sequence` (docs/90_debug/golden_harness.md), three files of SDXL
+  runs, three sessions each: 283 / 256 / 280 s against 395 / 675 / 1022 s, no run
+  slower; the figures are in `backlog.md`. Not measured: Windows, LoRA, the hires
+  Upscaler and Pixel modes on SDXL, an Edit.
 - When the card overflows on Windows / WSL nothing fails: the memory spills into shared
   memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
   sign to look for.

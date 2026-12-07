@@ -213,6 +213,36 @@ namespace sd {
         } catch (const Ort::Exception& e) {
             Logger::info(std::string("CUDA EP unavailable, falling back to CPU: ") + e.what());
         }
+        // One pool of card memory for all the sessions of this model, as
+        // PyTorch has one per card: what one session frees (the text encoders
+        // once released, the decoder, the UNet between runs) the next one
+        // takes, without going back to the driver. With a pool per session
+        // (ONNX Runtime's default) each kept what it took and they took the
+        // room from each other: decodes of 5 to 10 s, runs that spilled
+        // (backlog.md, High item; docs/00_overview/gpu_memory.md). Every
+        // session below is made from ctx.session_opts or a copy of it, so all
+        // of them use the pool. It lives as long as ctx.env, so as long as
+        // this model is loaded.
+        if (gpuWarmup) {
+            try {
+                Ort::MemoryInfo cudaMemory("Cuda", OrtArenaAllocator, 0, OrtMemTypeDefault);
+                Ort::ArenaCfg   arena(0, -1, -1, -1);   // ONNX Runtime's defaults
+                // ONNX Runtime has one env per process: the pool of a model
+                // unloaded while another Ort::Env (an upscaler's, a detector's)
+                // kept it alive would still be registered, and a second one
+                // refused. Not registered: the call fails, nothing to do.
+                try {
+                    ctx.env.UnregisterAllocator(cudaMemory);
+                } catch (const Ort::Exception&) {   // NOLINT(bugprone-empty-catch)
+                }
+                ctx.env.CreateAndRegisterAllocatorV2("CUDAExecutionProvider", cudaMemory, {}, arena);
+                ctx.session_opts.AddConfigEntry("session.use_env_allocators", "1");
+                Logger::info("CUDA: one memory pool shared by the sessions");
+            } catch (const Ort::Exception& e) {
+                Logger::info(std::string("CUDA: a pool per session (the shared one could not be made: ")
+                             + e.what() + ")");
+            }
+        }
 #else
         Logger::info("EP: CPU");
 #endif

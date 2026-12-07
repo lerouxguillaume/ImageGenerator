@@ -67,6 +67,26 @@ nothing was built for Windows.
    on Linux, or pass 17's A2 again on Windows.
    Expected: the same bytes as before this change.
 
+10. One memory pool for all the sessions of a model (2026-12-07; measured headless on
+   Linux only, `backlog.md` High item). On Windows, in the window, a fresh app:
+   `juggernautXL_ragnarokBy`, the pass 14 sequence (ControlNet, the same + LoRA, an
+   Edit, an inpainting run, then the mid canny ControlNet with hires 1.1).
+   Expected: the log has `CUDA: one memory pool shared by the sessions`; no run slower
+   than its first time; the hires pass of the last run near 0.6 s per step (4.4 s in
+   pass 16), decodes at 1024 px about 2 s or less (5 to 10 s before).
+11. The same app, after 10: a run at a typed 1536 × 1024, then three plain 1024 runs.
+   Expected: the large run about 1.3 s per step (QA pass 16: 0.68 s per step but a
+   10.3 s decode, and every 1024 decode at 6.7 to 8 s after it); the 1024 decodes
+   after it about 2 to 3 s.
+12. The cases the measurement did not cover, each once: hires in Upscaler mode and in
+   Pixel mode on SDXL, a LoRA run, SDXL Detail, an upscale, a change of model and back.
+   Expected: no error, no step or decode slower than in pass 17; after the change of
+   model the log has the pool line again and the card goes down before the new load.
+13. After an out-of-memory error (the J1 sequence of pass 17: SDXL + Lightning LoRA,
+   hires 1.5 in Upscaler mode), the next plain 1024 run.
+   Expected: the model loaded again and the run works (check 5), the pool line again
+   in the log.
+
 ## Not run in QA pass 17
 
 1. A square photo on the CONTROLNET card with the 3:2 size and hires on (SD 1.5, canny,

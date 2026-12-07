@@ -151,6 +151,25 @@ built but not checked yet are in `qa.md`.
   grow back on the next run. With A and this, the conclusion: each session keeps a pool
   of its own and they take the room from each other; moving the room changes who
   spills, not that one does. Next: one pool shared by all the sessions (roadmap step 5).
+  Done on 2026-12-07: one CUDA pool shared by all the sessions of a model
+  (`SdLoader.cpp`; docs/00_overview/gpu_memory.md, "One pool for the sessions"). A
+  probe first, two sessions of the SDXL decoder in one env: the second decode took
+  +4.2 GB with a pool per session, +12 MiB with the shared one. Same three files, 3
+  sessions each, against the baseline:
+  - canny mid + hires: steps unchanged (0.44 / 0.60 s), decode 1.5 to 2.0 s (8.8 to
+    10.6), 20.3 s per run after the first (27.7); 283 s against 395;
+  - pose: 0.56 to 0.58 s per step (1.71 to 1.75; Windows had 0.59), decode 1.5 to 1.8 s
+    (7.8), 16.6 s per run (51.8); 256 s against 675;
+  - 1536 × 1024 at 1.26 to 1.37 s per step, 37 to 39 s (274 s), its decode 5.7 to 7.0 s;
+    the 1024 runs after it 11.5 to 11.9 s with a decode of 2.2 to 2.7 s (13.9 and 4.8);
+    280 s against 1022;
+  - no run slower than the baseline, no drift, the sessions within a few %; model load
+    9 to 11 s (14 to 23). SD 1.5 smoke: the 768 px hires decode 0.39 s (2.5 to 3.2), the
+    card at 10.0 GB at its peak (12.2). Golden `verify` SD 1.5 and SDXL: all exact.
+  What this item still holds: Windows (QA, `qa.md`), the runs in the window (QA's
+  sequence of pass 14), the decodes not back to their best (2.2 to 2.7 s at 1024 px
+  after a 1536 run against 0.6, 1.5 s with a ControlNet, 6 to 7 s at 1536: roadmap step
+  3, the tiled decode), and the Medium items of the same cause to measure again.
 
 ## Medium Priority
 

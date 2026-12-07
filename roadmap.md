@@ -388,7 +388,9 @@ proves nothing):
    what the UNet frees, the decoder takes, without going back to the driver. ONNX
    Runtime 1.24.4 has it (`Env::CreateAndRegisterAllocatorV2` for CUDA,
    `session.use_env_allocators`); every session's loading is concerned, the LoRA path
-   included.
+   included. Built on 2026-12-07 (`backlog.md`, High item): the three SDXL files 1.4 to
+   3.7 times faster, no run slower, goldens exact. Left: Windows, the tiled decode
+   (step 3) for the sizes still slow, the Medium items to measure again.
 
 Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
 12 GB (section below, point 3) is not built before these steps; to see again after
