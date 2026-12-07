@@ -5,15 +5,15 @@ built but not checked yet are in `qa.md`.
 
 ## High Priority
 
-- Every headless run on Windows ends with `[CRASH] SIGSEGV` and exit code 1 (QA pass 18,
-  exe `3af1dbd`, all of sections A and B), after `headless-generate OK`, the image
-  saved, and `ModelManager: releasing 1 cached model(s) on request.`. Pass 17 (`0b7c5d0`)
-  exited 0 at the same line. A script that checks the exit code sees every run fail.
-  Not seen on Linux (the runs of 2026-12-07 end at the same line, exit 0), nor in the
-  logs of the window sessions of the pass. The one change between the two builds at that
-  point: the CUDA pool shared by the sessions, registered on the model's `Ort::Env`
-  (`SdLoader.cpp`), freed with the model. Suspected, from the code only: the order in
-  which the sessions, the pool and the env go on Windows. Not reproduced yet.
+- Every headless run on Windows ended with `[CRASH] SIGSEGV` and exit code 1 (QA pass
+  18, exe `3af1dbd`), after the image was saved, when the model was released; pass 17
+  exited 0, Linux never crashed. The one change at that point: the CUDA pool shared by
+  the sessions, registered on the model's `Ort::Env` and left to it to free. Fixed on
+  2026-12-07: the context frees its sessions, then unregisters the pool itself, before
+  the env goes (`~GenerationContext`, `SdTypes.hpp`). Seen on Windows headless the same
+  day (started through WMI): exit 0, the same image byte for byte, and SD 1.5 → SDXL →
+  SD 1.5 in one process (`--headless-sequence`, two changes of model) exit 0. Left: the
+  window app closed after a change of model (`qa.md`).
 - After an out-of-memory error the app could not generate until it was restarted (QA
   pass 17, J1: `CUBLAS_STATUS_NOT_INITIALIZED` on every later run, a cache hit on a full
   card). Fixed the same night (`5c78ab4`): the model is dropped from the cache after
@@ -271,6 +271,9 @@ on Windows); the crash at the end of a headless run is under High.
 - Switching the model away and back unticks its LoRA (E3); the list is filtered by
   family (decided after pass 14), whether the tick should come back is to decide.
 - The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
+- `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
+  an escape and the path loses its separators ("Filename too long"); `/` works
+  (2026-12-07, seen while checking the crash fix on Windows).
 - Seen with the QA tool, not judged: Escape throws away a typed size; the left
   arrow and right arrow do not move the hires slider.
 

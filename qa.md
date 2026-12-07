@@ -30,6 +30,16 @@ were never seen.
    start. Close the app and start it again; ..." and not ONNX Runtime's text with the
    machine's name.
 
+## The end of a run and of the app (fix after QA pass 18, seen headless only)
+
+1. Headless runs on Windows: the exit code and the end of the log.
+   Expected: exit 0; the log ends with `ModelManager: releasing 1 cached model(s) on
+   request.` and no `[CRASH]` line (pass 18: `[CRASH] SIGSEGV` and exit 1 on every run).
+2. In the window: generate with an SD 1.5 model, change to an SDXL model and generate,
+   change back, then close the app with its `×`.
+   Expected: the log has no `[CRASH]` line; no `image_generator.exe` left in the task
+   list.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

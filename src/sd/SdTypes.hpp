@@ -180,6 +180,35 @@ struct GenerationContext {
         , memory_info(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault))
 #endif
     {}
+
+    // Moved when a loaded model goes into the cache; a moved-from context has a
+    // null env and gives nothing back. Not assigned: an assignment would drop
+    // the pool of the context it replaces without the teardown below.
+    GenerationContext(GenerationContext&&) noexcept            = default;
+    GenerationContext& operator=(GenerationContext&&)          = delete;
+    GenerationContext(const GenerationContext&)                = delete;
+    GenerationContext& operator=(const GenerationContext&)     = delete;
+
+    // The shared CUDA pool is given back here, after every session that takes
+    // from it and before the env goes. Left to the env, every headless run on
+    // Windows ended with a SIGSEGV when the model was released (QA pass 18;
+    // not on Linux).
+    ~GenerationContext() {
+        controlnet.reset();
+        text_encoder   = Ort::Session(nullptr);
+        text_encoder_2 = Ort::Session(nullptr);
+        unet           = Ort::Session(nullptr);
+        cpu_unet       = Ort::Session(nullptr);
+        vae_decoder    = Ort::Session(nullptr);
+        vae_encoder    = Ort::Session(nullptr);
+        if (sharedCudaPool && static_cast<OrtEnv*>(env) != nullptr) {
+            try {
+                Ort::MemoryInfo cudaMemory("Cuda", OrtArenaAllocator, 0, OrtMemTypeDefault);
+                env.UnregisterAllocator(cudaMemory);
+            } catch (...) {   // NOLINT(bugprone-empty-catch): nothing to give back
+            }
+        }
+    }
 };
 
 // ── Loaded model instance ─────────────────────────────────────────────────────
