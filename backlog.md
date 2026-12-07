@@ -110,6 +110,21 @@ built but not checked yet are in `qa.md`.
     memory at the VAE decode in a fresh app (0.6 GB used at start) and headless: a
     587 MB buffer at `/decoder/up_blocks.2/upsamplers.0/conv/Conv`, after a second
     pass of 43.8 s.
+  Baseline with several runs in one process (2026-12-07, `c23e39b`, Linux CUDA,
+  `--headless-sequence`, docs/90_debug/golden_harness.md; `juggernautXL_ragnarokBy`,
+  25 steps, 3 fresh sessions per file, the sessions within a few % of each other):
+  - `sdxl_canny_mid_hires.txt` (mid canny, hires 1.1 latent, 4 runs): first pass 0.42 to
+    0.43 s per step, hires pass 0.58, decode 8.8 to 10.6 s, the same on every run;
+  - `sdxl_pose_full.txt` (full-size pose, 1024 px, 4 runs): 1.71 to 1.75 s per step,
+    decode 7.8 s, the same on every run;
+  - `sdxl_large_then_1024.txt`: a 1024 run (0.36 s per step, decode 0.5 to 0.7 s), then
+    1536 × 1024 (10.8 s per step, 274 s), then three 1024 runs at 0.36 s per step and a
+    decode of 4.8 s each, in all three sessions;
+  - the card is at 12.2 GB from the end of the first run in every file.
+  So, headless: no drift from run to run (the window's 1.8 then 7.9 s per step with the
+  pose ControlNet and the hires pass at 2 s are not seen; they come from the window or
+  from what Windows held on the card); the decode is slow with a ControlNet from the
+  first run; and the decoder keeps what the large run took (QA pass 16) is reproduced.
 
 ## Medium Priority
 

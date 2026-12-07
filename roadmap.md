@@ -364,7 +364,9 @@ proves nothing):
    process makes one run, so the slowdown from run to run is only seen in the window.
    Built on 2026-12-07: `--headless-sequence` and `scripts/golden/sequence.sh`
    (docs/90_debug/golden_harness.md, "Several runs in one process"), checked on SD 1.5
-   only. Left: the baseline of the three SDXL sequence files over three sessions.
+   only. Baseline of the three SDXL files run on 2026-12-07 (`backlog.md`, High item):
+   no drift from run to run headless; the decode is what is slow (8 to 10 s with a
+   ControlNet, 4.8 s at 1024 px after a 1536 × 1024 run against 0.6 before).
 2. The VAE decoder and encoder built again after a run larger than the family's usual
    size. Aimed at: the decode of every 1024 px image at 7 to 8 s after one run at
    1536 × 1024 (QA pass 16), probably the SDXL extension at 10 s per step. The time to
