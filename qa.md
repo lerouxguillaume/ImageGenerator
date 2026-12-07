@@ -40,6 +40,15 @@ were never seen.
    Expected: the log has no `[CRASH]` line; no `image_generator.exe` left in the task
    list.
 
+## The backup of a broken file (fix after QA pass 18, domain tests only)
+
+1. Close the app, copy `config.json` and `config.json.bak`, replace the content of
+   `config.json` by `{ cut`, start, open Generate, open Settings and Save, generate once.
+   Expected: `config.json.bak` is still the good copy of before (the LoRA folder, the
+   LLM, the last model), never the defaults; `config.json.corrupt` holds `{ cut`. The
+   same for `presets.json` (save two presets) and `registry.json` (the rebuild, then an
+   import or a deleted model). Put the files back.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

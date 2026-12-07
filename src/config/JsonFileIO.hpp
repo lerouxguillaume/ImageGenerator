@@ -2,13 +2,50 @@
 
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <type_traits>
 
 namespace JsonFileIO {
+
+// ── A backup held after a repair ─────────────────────────────────────────────
+// After a load that had to repair the file (preserveCorrupt), the `.bak` on
+// disk is the last good copy, and the next saves write what the repair made
+// (defaults, a shorter list). The rotating `.bak` would then be replaced by that
+// at the second save (QA pass 18: two saves when the Generate screen opens).
+// So the `.bak` of a repaired file is held: atomicWrite leaves it alone for the
+// rest of the process. Not released by a clean load: the registry is read again
+// whenever its file changes, so right after the repair's own saves. At the next
+// start the backup rotates again; `.corrupt` still holds the original.
+// releaseBackup is for the tests, which repair the same file several times.
+namespace detail {
+inline std::mutex& heldMutex() { static std::mutex m; return m; }
+inline std::set<std::string>& held() { static std::set<std::string> s; return s; }
+inline std::string heldKey(const std::filesystem::path& path) {
+    std::error_code ec;
+    const auto abs = std::filesystem::absolute(path, ec);
+    return (ec ? path : abs).lexically_normal().string();
+}
+} // namespace detail
+
+inline void holdBackup(const std::filesystem::path& path) {
+    std::lock_guard<std::mutex> lock(detail::heldMutex());
+    detail::held().insert(detail::heldKey(path));
+}
+
+inline void releaseBackup(const std::filesystem::path& path) {
+    std::lock_guard<std::mutex> lock(detail::heldMutex());
+    detail::held().erase(detail::heldKey(path));
+}
+
+inline bool backupHeld(const std::filesystem::path& path) {
+    std::lock_guard<std::mutex> lock(detail::heldMutex());
+    return detail::held().count(detail::heldKey(path)) > 0;
+}
 
 inline void atomicWrite(const std::filesystem::path& path,
                         const nlohmann::json&       json,
@@ -43,7 +80,8 @@ inline void atomicWrite(const std::filesystem::path& path,
             std::ifstream f(path);
             return f && nlohmann::json::accept(f);
         };
-        if (keepBackup && std::filesystem::exists(path) && reads()) {
+        // A held backup (above) is the last good copy: not replaced.
+        if (keepBackup && !backupHeld(path) && std::filesystem::exists(path) && reads()) {
             // Delete any existing backup first: some Windows shared-folder
             // filesystems reject copy_file's overwrite_existing and fail with
             // "File exists", so copy into a guaranteed-absent destination.
@@ -103,11 +141,12 @@ void readField(const nlohmann::json& obj, const char* key, T& out, int& skipped)
     out = it->template get<T>();
 }
 
-// Copies `path` to `<path>.corrupt` (replacing an older copy). Call after a
-// load that dropped anything: the next save rewrites `path` from the in-memory
-// state, and the rotating `.bak` only survives one save. Best-effort; returns
-// false when the copy could not be made.
+// Copies `path` to `<path>.corrupt` (replacing an older copy), and holds its
+// `.bak` (holdBackup). Call after a load that dropped anything: the next saves
+// rewrite `path` from the in-memory state. Best-effort; returns false when the
+// copy could not be made (the backup is held all the same).
 inline bool preserveCorrupt(const std::filesystem::path& path) {
+    holdBackup(path);
     std::filesystem::path dst = path;
     dst += ".corrupt";
     std::error_code ec;

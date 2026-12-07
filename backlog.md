@@ -261,8 +261,11 @@ on Windows); the crash at the end of a headless run is under High.
 
 - `config.json.bak` is lost after a broken `config.json` (C4): the app saves the config
   twice when the Generate screen opens, with no click, so the defaults it loaded
-  replace the good `.bak`; only `config.json.corrupt` keeps the user's settings.
-  `registry.json` and `presets.json` keep their `.bak`.
+  replace the good `.bak`; only `config.json.corrupt` keeps the user's settings. The
+  same for `presets.json` and `registry.json` at a second save. Fixed on 2026-12-07
+  (`JsonFileIO.hpp`): after a repair, the file's `.bak` is held (not replaced) for the
+  rest of the process; domain tests for config and presets. Not seen on Windows
+  (`qa.md`).
 - The model list rebuilt after a broken `registry.json` leaves out two folders with no
   log line (C4): `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` have a `model.json` but no
   `import_source.json` / `export.log`; the ten others got a "registered again" line.

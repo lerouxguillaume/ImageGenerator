@@ -1,6 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "config/AppConfig.hpp"
+#include "config/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "sd/GenerationParams.hpp"
 #include "sd/SdModelConfig.hpp"
@@ -135,17 +136,28 @@ void testAppConfig(const fs::path& tmp) {
     }
 
     // A file that is not JSON at all never becomes the backup: the `.bak` of
-    // the save before stays.
+    // the save before stays, and stays over the saves that follow the repair
+    // (QA pass 18: the app saves twice when the Generate screen opens).
     {
+        JsonFileIO::releaseBackup(path);       // the repairs above held it
         AppConfig good; good.outputDir = "good_one";
         good.save(path);
         good.save(path);                       // .bak = a good file
         const std::string bakPath = path + ".bak";
         const std::string goodBak = slurp(bakPath);
+        CHECK(goodBak.find("good_one") != std::string::npos);
         { std::ofstream(path) << "{ cut"; }
-        AppConfig::load(path).save(path);
+        const AppConfig repaired = AppConfig::load(path);
+        repaired.save(path);
+        CHECK(slurp(bakPath) == goodBak);
+        repaired.save(path);                   // the second save kept it too
+        repaired.save(path);
         CHECK(slurp(bakPath) == goodBak);
         CHECK(slurp(path + ".corrupt") == "{ cut");
+        CHECK(AppConfig::load(path).outputDir == "assets/generated");   // the defaults, read cleanly
+        JsonFileIO::releaseBackup(path);       // a new start: the backup rotates again
+        repaired.save(path);
+        CHECK(slurp(bakPath) != goodBak);
     }
 
     // Unparsable / wrong-shaped file: defaults, no throw, original preserved.
@@ -430,6 +442,28 @@ void testPresets(const fs::path& tmp) {
         pm.updateFromGeneration("p3", g);   // triggers a save
         CHECK(slurp(corrupt) == bad);
         CHECK(PresetManager(path).getAllPresets().size() == 3);
+    }
+
+    // A broken file: the `.bak` of the last good save stays over the saves
+    // that follow the repair.
+    {
+        JsonFileIO::releaseBackup(path);   // the repair above held it
+        {
+            PresetManager pm(path);
+            pm.createFromGeneration(GenerationSettings{}, "Good one");
+            pm.createFromGeneration(GenerationSettings{}, "Good two");   // .bak = a good list
+        }
+        const std::string bakPath = path + ".bak";
+        const std::string goodBak = slurp(bakPath);
+        CHECK(goodBak.find("Good one") != std::string::npos);
+        { std::ofstream(path) << "{ cut"; }
+        PresetManager pm(path);
+        CHECK(pm.getAllPresets().empty());
+        pm.createFromGeneration(GenerationSettings{}, "After");
+        pm.createFromGeneration(GenerationSettings{}, "After two");
+        CHECK(slurp(bakPath) == goodBak);
+        CHECK(slurp(corrupt) == "{ cut");
+        JsonFileIO::releaseBackup(path);
     }
 
     // Unparsable / wrong-shaped file: empty list, no throw, original preserved.
