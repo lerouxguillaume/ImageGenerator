@@ -188,6 +188,14 @@ built but not checked yet are in `qa.md`.
   and does not help the hires passes: not kept. To decide: that option for SD 1.5 only
   (a patch for the two sizes), or sessions giving back what they took (the fix for the
   hires and SDXL cases too, a larger piece of work).
+  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
+  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): 512 × 768 and
+  768 × 512 with canny at 0.20 s per step, decode 0.25 s (fixed). Hires 1.5 from 512
+  with canny, alone in a fresh process: 0.34 s per step in Latent mode (0.9). In the
+  file, after other runs: 3.2 to 3.4 s per step in Pixel and Latent mode, and 768 × 512
+  with hires 1.5 (1152 × 768) ends instead of running out of memory but at 18 to 22 s
+  per step. SDXL, full-size pose at 832 × 1216: 0.85 s per step, decode 1.5 s. Left:
+  what a large run leaves in the pool for the next one (see the item below).
 - A ControlNet at full strength flattens a few-step image (QA pass 15, E5; reproduced on
   Linux CUDA, 2026-12-05): `juggernautXL_ragnarokBy` with the Lightning 4-step LoRA,
   Euler / SGM uniform, 4 steps, `control_sdxl_canny_mid`, `a house`, seed 42. At CFG 1
@@ -224,6 +232,16 @@ built but not checked yet are in `qa.md`.
   item stays until the sessions give memory back (`roadmap.md`), and the warning is to
   loosen or remove then. Not covered by the warning: the same pass with a ControlNet,
   slow from 768 × 768 (the first Medium item), and SDXL.
+  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
+  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): in the
+  file's order, 512 × 768 with hires 1.5 ends at 9.4 s per step (out of memory before),
+  1.25 at 0.24 s per step (4.5); 512 with hires 2 runs out of memory right after it.
+  Alone in a fresh process the hires 2 run ends at 2.35 s per step, decode 0.62 s (7 s
+  per step before). The build from before the pool (`be4e29c`, the same file, one
+  session) fails at the same run, and at the hires 1.5 one too: not new. So a large
+  run leaves the pool full of blocks of its own sizes, and the next run of another
+  shape cannot find room. To try: the pool giving its free memory back to the driver
+  at the end of each run.
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -232,18 +250,30 @@ built but not checked yet are in `qa.md`.
   item, and of the SD 1.5 VAE encoder warmed up at 1024 × 1024 in image_size.md). To
   try: an Edit of a 1536 × 1024 image without an extension (if as slow, it is the size
   of an Edit, not outpainting), and the VAE encoder released before the steps.
+  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
+  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): 1.26
+  s per step (about 10), decode 5.7 s (10.7). The decode is what is left: the tiled
+  decode (roadmap).
 - Large sizes are slow on 12 GB (2026-12-05, same runs): SD 1.5 at 1024 × 1024 is at
   1.6 s per step with a 16 s decode, 1024 × 576 has a 9 s decode, SDXL at 1536 × 1024 a
   10 s decode. They are allowed (the limits are the family's, not the card's).
   Decided 2026-12-06: no warning on the SIZE card for now; it waits for the sessions
   that give memory back and the decode in tiles (`roadmap.md`, "GPU memory: sessions
   that give back what they took"), which should make most of these sizes fast.
+  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
+  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): SD 1.5 at
+  1024 × 1024 1.37 s per step with a 0.65 s decode (1.6 and 16 s); 1024 × 576 a 0.35 s
+  decode (9 s); SDXL at 1536 × 1024 1.26 s per step, decode 5.7 to 7 s (10 s).
 - The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
   Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
   the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it
   was 8 s before the text encoders were released in every run, `2f10aee`). The card is
   at 11.9 GB when it starts: the UNet keeps what it took for the hires size. Not tried:
   giving that memory back before the decode. docs/00_overview/gpu_memory.md.
+  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
+  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): hires pass
+  0.52 s per step, decode 2.3 s without ControlNet (5.9); 1.5 to 2.0 s with the mid one
+  (9.5, the High item's files).
 - `a knight BREAK a castle at night` gives a castle and no knight (QA pass 14, H3):
   three seeds on SD 1.5, one on SDXL. The count and the chunks are right (`6 tokens, 2
   chunks`, "a knight" then "a castle at night"). Looked at on Linux CUDA on 2026-12-05

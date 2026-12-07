@@ -1,0 +1,11 @@
+# backlog.md, first Medium item: SD 1.5 with a canny ControlNet, plain and hires.
+# Figures before the shared pool (2026-12-04/05, fresh processes): 512 x 512 at
+# 0.12 s per step; 512 x 768 and 768 x 512 at 0.9 s per step with a 6 s decode; hires
+# 1.5 from 512 at 2.8 s per step in Pixel mode, 0.9 in Latent; 768 x 512 with hires
+# 1.5 out of memory on Windows (QA pass 16). --model: an SD 1.5 folder.
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 512 --height 512 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 512 --height 768 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 768 --height 512 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 512 --height 512 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.5 --hires-mode pixel
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 512 --height 512 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.5 --hires-mode latent
+--model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 768 --height 512 --controlnet @CONTROLNET@/control_v11p_sd15_canny --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.5 --hires-mode pixel

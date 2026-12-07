@@ -226,7 +226,8 @@ one session proves nothing) one after the other, and prints one table of all the
 (`OUT/table.tsv`, with each session's output in `OUT/session<k>.txt`). It replaces these
 words in FILE first: `@MODEL@` (`--model`), `@CONTROLNET@` (`--controlnet-dir`, default
 `~/sd_models/controlnet`), `@DETECTORS@` (`--detector-dir`, default
-`build-cuda/detectors`), `@GOLDEN@` (`scripts/golden`). The binary defaults to
+`build-cuda/detectors`), `@GOLDEN@` (`scripts/golden`), `@OUT@` (the output folder:
+an image one line makes and a later one reads). The binary defaults to
 `build-cuda/image_generator` and runs from its own folder.
 
 The files in `scripts/golden/sequences/`:
@@ -237,6 +238,9 @@ The files in `scripts/golden/sequences/`:
 | `sdxl_canny_mid_hires.txt` | the mid canny ControlNet with hires 1.1 (latent), four times | 3 min a session |
 | `sdxl_pose_full.txt` | the full-size pose ControlNet at 1024 px, four times | 4 to 14 min a session |
 | `sdxl_large_then_1024.txt` | a 1024 run, a 1536 × 1024 run, three 1024 runs | 2 min a session |
+| `medium_sd15_controlnet.txt` | SD 1.5 with canny: three sizes, hires 1.5 Pixel and Latent, 768 × 512 with hires | 6 min a session |
+| `medium_sd15_sizes.txt` | SD 1.5: non-square bases with hires 1.5 and 1.25, hires 2, 1024 × 1024, 1024 × 576 | 4 min a session |
+| `medium_sdxl.txt` | SDXL: an extension to 1536 × 1024, hires 1.1 Latent, the pose ControlNet at 832 × 1216 | 2 min a session |
 
 Checked on 2026-12-07 on the Linux CUDA build with `sd15_smoke.txt` and
 `perfectdeliberate_v5SD15`, one session: 10 base steps at 0.09 s, then 10 + 5 hires steps

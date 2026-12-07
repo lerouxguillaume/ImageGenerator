@@ -1,0 +1,9 @@
+# backlog.md, Medium items on SDXL. Before the shared pool (fresh processes): an
+# extension of a 1024 x 1024 image by 512 px on the right (1536 x 1024) at about 10 s
+# per step with a 10.7 s decode; hires 1.1 in Latent mode without ControlNet, decode
+# 5.9 s; the full-size pose ControlNet at 832 x 1216 filled the card.
+# The first line makes the image the second one extends. --model: an SDXL folder.
+--model @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 41 --steps 25 --width 1024 --height 1024 --out @OUT@/ext_source.png
+--model @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 41 --steps 25 --init @OUT@/ext_source.png --extend right=512
+--model @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 42 --steps 25 --width 1024 --height 1024 --hires --hires-scale 1.1 --hires-mode latent
+--model @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 832 --height 1216 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@

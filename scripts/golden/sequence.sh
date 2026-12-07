@@ -13,6 +13,7 @@
 #   @CONTROLNET@   --controlnet-dir DIR (default ~/sd_models/controlnet)
 #   @DETECTORS@    --detector-dir DIR   (default: build-cuda/detectors)
 #   @GOLDEN@       this folder (scripts/golden), for its test images
+#   @OUT@          the output folder, for an image one line makes and a later one reads
 # --sessions N (3): the whole file is run in N processes one after the other;
 # one session proves nothing. --repeat N (1): passed to the binary, the file N
 # times in each process.
@@ -60,7 +61,7 @@ OUT="$(cd "$OUT" && pwd)"
 # The file with its words replaced (| as the sed separator: paths have /).
 SEQ="$OUT/sequence.txt"
 sed -e "s|@MODEL@|$MODEL|g" -e "s|@CONTROLNET@|$CONTROLNET|g" \
-    -e "s|@DETECTORS@|$DETECTORS|g" -e "s|@GOLDEN@|$HERE|g" "$FILE" > "$SEQ"
+    -e "s|@DETECTORS@|$DETECTORS|g" -e "s|@GOLDEN@|$HERE|g" -e "s|@OUT@|$OUT|g" "$FILE" > "$SEQ"
 
 # The binary finds models/vocab.json and merges.txt in its working folder.
 cd "$(dirname "$BIN")"
