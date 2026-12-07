@@ -5,187 +5,23 @@ built but not checked yet are in `qa.md`.
 
 ## High Priority
 
-- SDXL overflows the 12 GB card, and a run after the first can be many times slower
-  (QA pass 14, J10, 2026-12-04; looked at on Linux CUDA on 2026-12-05). On Windows:
-  `juggernautXL_ragnarokBy` with the mid-size ControlNet and hires at 1152 px, run after
-  a LoRA run, an Edit and an inpainting run in the same app, took 9.8 s per step in the
-  first pass and 12.1 s in the hires pass (6.9 minutes for one image, no error); the
-  same settings in a freshly started app: 0.43 and 0.61 s per step, the same image.
-  On Linux, in the window (nested display), same model and ControlNet, 25 steps, hires
-  1.1 in latent mode:
-  - QA's sequence (ControlNet, + LoRA, Edit, inpaint, then hires): the four first runs
-    at 0.43 to 0.45 s per step, then the hires pass at 3.59 s per step, against 0.60 as
-    the first run of a fresh app. The base pass stayed normal here.
-  - No LoRA, Edit or inpaint is needed: the same hires run repeated in a fresh app gave
-    0.60, 1.10, 1.43, 1.74 s per step in one session and 0.61, 0.71, 0.75, 0.83 in
-    another with nothing changed (Windows held about 200 MiB of the card the first
-    time, about 90 the second). Two plain runs in between brought it back to 1.08.
-  - Without ControlNet the hires pass is slow every time, 1.6 to 1.9 s per step: the
-    text encoders (about 3.3 GB) stay on the card.
-  - The card reads 11.8 of 12 GB before every run after the first, whatever is loaded,
-    so that reading tells nothing. RAM is not involved.
-  So it is not a leak nor one feature: the sessions keep what they took (ONNX Runtime's
-  default CUDA options, `SdLoader.cpp`), the card is at its limit from the first run,
-  and about a hundred MiB decide whether a pass spills into shared memory. Tried on
-  2026-12-05 and not kept:
-  - pools that grow by what is asked for (`arena_extend_strategy` 1) on all sessions:
-    much worse, base pass 6.7 s per step on a fresh first run;
-  - memory given back after each VAE and text encoder run
-    (`memory.enable_memory_arena_shrinkage`): 0.60, 0.59, 0.60, 0.86 on the repeated
-    hires run and 1.20 without ControlNet, a gain inside the noise between sessions.
-  Done on 2026-12-05 (`2f10aee`): the text encoders are released after the text is
-  encoded in every SDXL run, and a run with the same prompts as the last one loads
-  nothing. Measured headless on Linux, the build of before against the new one, three
-  fresh runs each (docs/00_overview/gpu_memory.md): the hires pass without ControlNet
-  goes from 1.82 to 0.50 s per step, the card from 11.9 to 7.9 GB during the steps of a
-  plain run; a run with a ControlNet does not change (it already released them). Still
-  open, and the reason this item stays: the slowdown of runs made one after the other
-  in the same app (QA's sequence, the repeated hires run with a ControlNet) was not
-  measured again: it needs the window, a headless process makes one run. With the same
-  prompts the encoders are no longer loaded again between those runs; whether that
-  was what pushed the card over is not known.
-  Not tried: a give-back on the UNet and the ControlNet between the two passes, a
-  limit per session, the cuDNN workspace options on all sessions (they may change
-  pixels: goldens). A test has to be repeated over several sessions: one session
-  proves nothing.
-  Measured again in the window on Linux on 2026-12-05 (evening, `3eae7ab`, after the
-  text encoder release), `juggernautXL_ragnarokBy`, 25 steps, the same prompt each time:
-  - the full-size pose ControlNet (`control_sdxl_openpose`), 1024 × 1024, four runs in
-    a row: 1.8 s per step on the first (70 s), then 7.9 s per step on the three others
-    (199 s each). One headless run: 1.7 s per step. This is the worst case seen;
-  - the session stays slow afterwards: the mid canny ControlNet with hires 1.1, run
-    right after, took 5.6 s per step in the first pass and 7.8 s in the second (256 s);
-  - the same mid ControlNet with hires 1.1 in a fresh app, four runs: first pass 0.44 to
-    0.46 s per step, hires pass 2.06, 1.96, 1.96, 1.95 s per step, 42 s per run. So the
-    drift from run to run is gone (the encoders are not loaded again), but the hires
-    pass is at 2 s per step from the first run;
-  - SDXL Detail in the window: 11 s per face against 6 s headless, the decode of each
-    face taking 5.3 s (0.4 s headless);
-  - SD 1.5 is hit too in a long session (several sizes, Edits, one hires run): the card
-    stays at 10 to 12 GB, the hires pass at 768 px took 2.3 s per step (0.22 s fresh)
-    and every 512 × 512 run with a ControlNet 0.95 s per step (29 s per image, 9 s
-    fresh);
-  - the meter read 11.9 GB during the steps of a plain SDXL run at full speed (0.37 s
-    per step, decode 0.4 s), where the headless measurement gave 7.9 GB.
-  QA pass 16 on Windows (2026-12-06, exe `d9dd39e`, RTX 4070 SUPER 12 GB, in the window)
-  gives the same picture, with these figures:
-  - a plain SDXL run: the meter reads 11.7 to 11.8 GB during the steps of the second and
-    third runs, at full speed (0.38 s per step, decode 0.6 s); the 8 GB of the headless
-    measurement is never seen in the window, on Windows either;
-  - late in a long session everything is about ten times slower: SDXL Detail at 116 s per
-    face against 8 s in a fresh app, SD 1.5 with canny at 512 px 1.7 s per step against
-    0.13, the SD 1.5 hires pass at 768 px 2.6 to 3.3 s per step. A restart brings it back;
-  - new: after one run at a typed 1536 × 1024 (0.68 s per step, decode 10.3 s) the VAE
-    decode of every 1024 px image stays at 6.7 to 8 s until the app is closed, against
-    0.6 s before it. So the decoder keeps what it took for the large size;
-  - the mid canny ControlNet with hires 1.1 at the end of the pass 14 sequence: first
-    pass 0.59 s per step, hires pass 4.4 s, 95 s in all, no error;
-  - the full-size pose ControlNet, four runs in a row in a fresh app: 0.59 s per step
-    each, no slowdown (Linux gave 1.8 then 7.9).
-  Decided 2026-12-06: sessions that give back what they took, planned in `roadmap.md`
-  ("GPU memory: sessions that give back what they took"); no patch in the meantime.
-  QA pass 17 on Windows (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, J1 and J4;
-  logs read the same night, `qa-report-17/logs/session7_J1.log`, `session8_J.log`):
-  - after an out-of-memory error the app cannot generate until it is restarted. The
-    sequence: `juggernautXL_ragnarokBy` with the Lightning LoRA, hires 1.5 in Upscaler
-    mode (out of memory in the second pass at 1536 px), then 1.2 in Pixel mode (out of
-    memory), then 1.1, then hires off at 1024 px: both fail in the same second with
-    `CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED`. What the log shows: each of
-    these runs is a cache hit (the same sessions, nothing loaded), the card reads 11.9
-    then 12.0 of 12.0 GB at their start, and the failure is in the UNet's first run.
-    So the UNet's session keeps all it took for the 1536 px try, and nothing is left
-    for what a run needs at its start. Very likely: each generation runs on a new
-    thread, and ONNX Runtime opens its cuBLAS and cuDNN handles once per thread
-    (`cuda_execution_provider.cc:228`, to confirm in its source); they need a little
-    memory and get none. The doc said "the model stays cached and the next run works":
-    not when the failed run filled the card. Built that night, not seen on a card
-    (`qa.md`): the model is dropped from the cache after an out-of-memory error, so
-    that the next run loads it again (15 to 35 s) on an empty card, and the message
-    of a run that cannot start is plain;
-  - not a fault of its own: the report's "the card stays at 11.9 GB after a change of
-    model". The 11.9 GB line of the log is written before the old model is dropped,
-    and the SD 1.5 runs that follow (canny at 768 × 512) fill the card by themselves,
-    as known (first Medium item): 5 s decodes on every run, in a fresh app too;
-  - SD 1.5 with canny at 768 × 512 and hires 1.2 in Pixel mode (896 × 640) runs out of
-    memory at the VAE decode in a fresh app (0.6 GB used at start) and headless: a
-    587 MB buffer at `/decoder/up_blocks.2/upsamplers.0/conv/Conv`, after a second
-    pass of 43.8 s.
-  Baseline with several runs in one process (2026-12-07, `c23e39b`, Linux CUDA,
-  `--headless-sequence`, docs/90_debug/golden_harness.md; `juggernautXL_ragnarokBy`,
-  25 steps, 3 fresh sessions per file, the sessions within a few % of each other):
-  - `sdxl_canny_mid_hires.txt` (mid canny, hires 1.1 latent, 4 runs): first pass 0.42 to
-    0.43 s per step, hires pass 0.58, decode 8.8 to 10.6 s, the same on every run;
-  - `sdxl_pose_full.txt` (full-size pose, 1024 px, 4 runs): 1.71 to 1.75 s per step,
-    decode 7.8 s, the same on every run;
-  - `sdxl_large_then_1024.txt`: a 1024 run (0.36 s per step, decode 0.5 to 0.7 s), then
-    1536 × 1024 (10.8 s per step, 274 s), then three 1024 runs at 0.36 s per step and a
-    decode of 4.8 s each, in all three sessions;
-  - the card is at 12.2 GB from the end of the first run in every file.
-  So, headless: no drift from run to run (the window's 1.8 then 7.9 s per step with the
-  pose ControlNet and the hires pass at 2 s are not seen; they come from the window or
-  from what Windows held on the card); the decode is slow with a ControlNet from the
-  first run; and the decoder keeps what the large run took (QA pass 16) is reproduced.
-  Tried on 2026-12-07 and not kept (step 2 of the roadmap, "A"): the VAE decoder and
-  encoder built for each decode / encode (about 90 to 170 ms) and dropped after it, on
-  CUDA. Same three files, 3 sessions each:
-  - canny mid + hires: decode 10.7 to 11.1 s (8.8 to 10.6 before), steps a little slower;
-  - pose: erratic, 1.75 to 3.36 s per step and a decode of 1.0 to 8.8 s, by session and run;
-  - the 1536 × 1024 run at 1.6 to 1.7 s per step (52 to 57 s, against 274 s), but its
-    decode 13 to 14 s and every 1024 decode after it 8.7 s (4.8 before).
-  The card stays full: the room the decoder gives back goes to whichever session asks
-  next, and the UNet's pool, grown to the large size, keeps it. The session that keeps
-  the most is the UNet's (with the ControlNet when there is one), not the decoder's;
-  rebuilding the decoder only helps once the UNet gives room back.
-  Tried on 2026-12-07 and not kept (roadmap step 4, first part): the UNet and the
-  ControlNet give back their pool's unused memory after the last step of each pass
-  (`memory.enable_memory_arena_shrinkage` on a second run options, about 20 ms). SD 1.5
-  smoke: the 768 px hires decode 0.35 s (2.5 to 3.2 before). SDXL, same three files:
-  - canny mid + hires: run 1 decode 2.1 to 2.8 s (9 to 10 before), then run 2 at 7.1 to
-    8.0 s per step (200 to 236 s), runs 3 and 4 at 0.8 to 1.9 / 1.3 to 2.5 s per step;
-    1124 s for the 3 sessions against 395;
-  - pose: run 2 at 11.2 to 12.1 s per step (about 307 s), runs 3 and 4 at 1.44 to 1.63 s
-    per step with a decode of 1.5 to 3.7 s (1.72 and 7.8 before); 1367 s against 675;
-  - 1024, 1536 × 1024, 1024: the large run unchanged (11.1 to 11.3 s per step), the 1024
-    decodes after it 5.6 to 7.2 s (4.8 before); 1061 s against 1022.
-  What one session gives back the decoder and the ControlNet take, and the UNet cannot
-  grow back on the next run. With A and this, the conclusion: each session keeps a pool
-  of its own and they take the room from each other; moving the room changes who
-  spills, not that one does. Next: one pool shared by all the sessions (roadmap step 5).
-  Done on 2026-12-07: one CUDA pool shared by all the sessions of a model
-  (`SdLoader.cpp`; docs/00_overview/gpu_memory.md, "One pool for the sessions"). A
-  probe first, two sessions of the SDXL decoder in one env: the second decode took
-  +4.2 GB with a pool per session, +12 MiB with the shared one. Same three files, 3
-  sessions each, against the baseline:
-  - canny mid + hires: steps unchanged (0.44 / 0.60 s), decode 1.5 to 2.0 s (8.8 to
-    10.6), 20.3 s per run after the first (27.7); 283 s against 395;
-  - pose: 0.56 to 0.58 s per step (1.71 to 1.75; Windows had 0.59), decode 1.5 to 1.8 s
-    (7.8), 16.6 s per run (51.8); 256 s against 675;
-  - 1536 × 1024 at 1.26 to 1.37 s per step, 37 to 39 s (274 s), its decode 5.7 to 7.0 s;
-    the 1024 runs after it 11.5 to 11.9 s with a decode of 2.2 to 2.7 s (13.9 and 4.8);
-    280 s against 1022;
-  - no run slower than the baseline, no drift, the sessions within a few %; model load
-    9 to 11 s (14 to 23). SD 1.5 smoke: the 768 px hires decode 0.39 s (2.5 to 3.2), the
-    card at 10.0 GB at its peak (12.2). Golden `verify` SD 1.5 and SDXL: all exact.
-  Done on 2026-12-07: the shared pool gives its free memory back to the driver
-  (`memory.enable_memory_arena_shrinkage` = `gpu:0` on the run options) after the last
-  decode of each image and after the VAE encode that starts a hires second pass
-  (`SdVae.hpp`; docs/00_overview/gpu_memory.md). Same three files, 3 sessions each,
-  against the shared pool alone: canny mid + hires 20.8 s per run after the first
-  (20.3, 2 to 3 % slower, the end-of-image give-back); 1536 × 1024 at 0.66 s per step
-  with a 2.4 s decode (1.26 to 1.37 and 5.7 to 7.0), the 1024 decodes after it 0.44 s
-  (2.2 to 2.7); 216 s against 280. Golden `verify` SD 1.5 and SDXL: all exact.
-  Tried on 2026-12-07 and not kept (roadmap step 6): the weights outside the pool
-  (`session.use_device_allocator_for_initializers` = 1 on `ctx.session_opts`), against
-  the give-back above, 3 sessions per file. SD 1.5 sizes: the card 3.5 GB after a run
-  (3.9), the 768 × 1152 second pass 6.15 s per step (6.4 to 6.9), but 1024 × 1024 at
-  1.01 s per step plain and in a hires second pass (0.6). SDXL: steps unchanged, every
-  decode slower (canny mid + hires 2.0 s against 1.56, pose 2.3 to 2.5 against 1.6 to
-  1.8 and 3.9 on the first run, 1536 × 1024 3.8 against 2.4); the card after a run 7.2
-  GB with canny (8.0), 9.4 with pose (9.1). So the weights were not what slowed the
-  768 × 1152 pass, and freeing the text encoders' room changed nothing measurable.
-  What this item still holds: Windows (QA, `qa.md`), the runs in the window (QA's
-  sequence of pass 14), the decode at 1536 px (2.4 s against 0.4 at 1024: roadmap step
-  3, the tiled decode), and the SD 1.5 second passes around 1152 × 768 (Medium items).
+- Every headless run on Windows ends with `[CRASH] SIGSEGV` and exit code 1 (QA pass 18,
+  exe `3af1dbd`, all of sections A and B), after `headless-generate OK`, the image
+  saved, and `ModelManager: releasing 1 cached model(s) on request.`. Pass 17 (`0b7c5d0`)
+  exited 0 at the same line. A script that checks the exit code sees every run fail.
+  Not seen on Linux (the runs of 2026-12-07 end at the same line, exit 0), nor in the
+  logs of the window sessions of the pass. The one change between the two builds at that
+  point: the CUDA pool shared by the sessions, registered on the model's `Ort::Env`
+  (`SdLoader.cpp`), freed with the model. Suspected, from the code only: the order in
+  which the sessions, the pool and the env go on Windows. Not reproduced yet.
+- After an out-of-memory error the app could not generate until it was restarted (QA
+  pass 17, J1: `CUBLAS_STATUS_NOT_INITIALIZED` on every later run, a cache hit on a full
+  card). Fixed the same night (`5c78ab4`): the model is dropped from the cache after
+  such an error and the next run loads it again; a run that cannot start gets a plain
+  message. Not seen working: QA pass 18 could not produce an out-of-memory error on
+  Windows any more (the driver moves the overflow to system memory and the run ends,
+  slowly), even with 11.5 GB of the card held by another program. Its check is in
+  `qa.md`.
 
 ## Medium Priority
 
@@ -216,6 +52,9 @@ built but not checked yet are in `qa.md`.
   Latent mode, decode 0.4 s; 627 s for the file against 1186. Left: 768 × 512 with
   hires 1.5 (1152 × 768) at 11.3 s per step, decode 8.4 s (the item below, the same
   size); the give-back after the hires encode was not run on this file.
+  QA pass 18 on Windows (B4, F1): canny at 768 × 512 with hires 1.2 ends in Pixel mode at
+  0.50 s per step (out of memory in pass 17) and in Latent mode at 1.67 s per step, 75 W
+  (a spill); the square photo at 3:2 with hires 1.2 ends at 0.64 s per step.
 - A ControlNet at full strength flattens a few-step image (QA pass 15, E5; reproduced on
   Linux CUDA, 2026-12-05): `juggernautXL_ragnarokBy` with the Lightning 4-step LoRA,
   Euler / SGM uniform, 4 steps, `control_sdxl_canny_mid`, `a house`, seed 42. At CFG 1
@@ -268,11 +107,12 @@ built but not checked yet are in `qa.md`.
   to 0.62 (a plain 1024 × 1024 run: 0.59), no run out of memory, about 155 s for the
   file against 205. So the slow second passes came from what the decode and the encode
   at the large size left in the pool, not from the UNet at that size.
-  Left: 512 × 768 with hires 1.5 (768 × 1152), the first run of the file, at 6.4 to 6.9
-  s per step with a 9 s decode, where a 1024 × 1024 second pass with more pixels runs
-  at 0.6. The weights outside the pool did not fix it (High item, step 6). Next: that
-  run made twice in one process (`roadmap.md`, GPU memory, before step 7). The warning
-  under the hires slider stays until this case is fixed.
+  Left: 512 × 768 with hires 1.5 (768 × 1152): the first hires pass of a process at that
+  size runs at 6.2 to 7.4 s per step (Linux) and 7.1 to 10.0 (Windows, QA pass 18 B3 and
+  E4), every later one at 0.43 to 0.47, the same image; it is a spill (about 55 W at
+  100 % busy against 190), and neither cuDNN setting changes it
+  (docs/00_overview/gpu_memory.md, last section). It no longer runs out of memory on
+  Windows. The warning under the hires slider stays until this case is fixed.
 - An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
   `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
   for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
@@ -296,19 +136,12 @@ built but not checked yet are in `qa.md`.
   1024 × 1024 1.37 s per step with a 0.65 s decode (1.6 and 16 s); 1024 × 576 a 0.35 s
   decode (9 s); SDXL at 1536 × 1024 1.26 s per step, decode 5.7 to 7 s (10 s).
   With the pool giving its memory back (2026-12-07): SD 1.5 at 1024 × 1024 0.58 to 0.63
-  s per step, decode 0.66 s; SDXL at 1536 × 1024 0.66 s per step, decode 2.4 s. Left:
-  that SDXL decode (the tiled decode, `roadmap.md`), and Windows.
-- The VAE decode of an SDXL hires image still runs with the card full (2026-12-05,
-  Linux CUDA, hires 1.1 in latent mode, 1126 px): 5.9 s without ControlNet, 9.5 s with
-  the mid-size one, where the decode of a plain 1024 px image is now 0.4 to 0.6 s (it
-  was 8 s before the text encoders were released in every run, `2f10aee`). The card is
-  at 11.9 GB when it starts: the UNet keeps what it took for the hires size. Not tried:
-  giving that memory back before the decode. docs/00_overview/gpu_memory.md.
-  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
-  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): hires pass
-  0.52 s per step, decode 2.3 s without ControlNet (5.9); 1.5 to 2.0 s with the mid one
-  (9.5, the High item's files). With the give-back (2026-12-07): 1.5 to 1.7 s with the
-  mid one; without ControlNet not measured again. Left: that case, and Windows.
+  s per step, decode 0.66 s; SDXL at 1536 × 1024 0.66 s per step, decode 2.4 s.
+  QA pass 18 on Windows (E2, a fresh app): the 1024 decodes after the large run at 0.37
+  s (6.7 to 8 in pass 16: fixed). But the typed 1536 × 1024 run itself at 1.74 s per step
+  at 100 W (pass 16: 0.68), decode 6.9 s (10.3): it spills, as the first large pass of a
+  process does on SD 1.5 (the item above), and is slower than before the shared pool.
+  Left: that run, and its decode (the tiled decode, `roadmap.md`).
 - `a knight BREAK a castle at night` gives a castle and no knight (QA pass 14, H3):
   three seeds on SD 1.5, one on SDXL. The count and the chunks are right (`6 tokens, 2
   chunks`, "a knight" then "a castle at night"). Looked at on Linux CUDA on 2026-12-05
@@ -423,14 +256,27 @@ built but not checked yet are in `qa.md`.
   ControlNet), or the edge of a painted mask put back as it was in pass 16 while the
   extensions keep the graded one.
 
+From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
+on Windows); the crash at the end of a headless run is under High.
+
+- `config.json.bak` is lost after a broken `config.json` (C4): the app saves the config
+  twice when the Generate screen opens, with no click, so the defaults it loaded
+  replace the good `.bak`; only `config.json.corrupt` keeps the user's settings.
+  `registry.json` and `presets.json` keep their `.bak`.
+- The model list rebuilt after a broken `registry.json` leaves out two folders with no
+  log line (C4): `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` have a `model.json` but no
+  `import_source.json` / `export.log`; the ten others got a "registered again" line.
+- After the ControlNet is turned on again in a session, its first 6 steps at about
+  830 ms against 450 (E1, run 5).
+- Switching the model away and back unticks its LoRA (E3); the list is filtered by
+  family (decided after pass 14), whether the tick should come back is to decide.
+- The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
+- Seen with the QA tool, not judged: Escape throws away a typed size; the left
+  arrow and right arrow do not move the hires slider.
+
 From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
-on Windows). The fixes written after pass 16 passed, but for the soft edge on a painted
-mask (above) and the points here. Fixed the same night, their checks in `qa.md`: the
-progress bar of an Edit with hires on, the image selected after a cancelled batch, the
-warning under the hires slider (its colour, and SDXL), the `.bak` of a broken file, and
-a plain message for the run that cannot start on a full card. Also fixed (decided
-2026-12-06): the second pass of hires squashed an image that is not square by up to 7 %
-at some scales (768 × 512 at 1.2 stretched to 896 × 640); it is now cut, not stretched.
+on Windows). The fixes written after it were seen in QA pass 18, but for the `.bak` of
+`config.json` (below, pass 18) and the run after an out-of-memory error (High).
 
 - A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
   the same for `config.json` and `presets.json`. A rare repair twice.
@@ -510,13 +356,6 @@ From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
   because the lightness of the area is kept (F1). Whoever types a dark colour does not
   get it. To look at: a way to follow the lightness of the typed colour too (a switch,
   or a part of it), without losing the folds and the light.
-
-From QA pass 15 (2026-12-05, exe `bbf74e8`, `qa-report-15/report.md`); the two larger
-findings are under Medium.
-
-- SDXL decode: 1.0 s at 1024 × 1024 against 0.33 s at the other 1-megapixel sizes
-  (832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768), on Windows, in every square run of
-  the pass. Not looked at. Pass 16 (B17): 1143 ms against 338 ms.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.

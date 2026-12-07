@@ -189,7 +189,7 @@ PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negat
 # Several runs in one process: `--headless-sequence`
 
 A headless generation makes one run and exits, so it never shows what a run does to the
-next one in the same app (the GPU memory a session keeps: `backlog.md`, High item;
+next one in the same app (the GPU memory a session keeps: `backlog.md` at `218c65f`, High item;
 `roadmap.md`, "GPU memory: sessions that give back what they took"). This mode makes
 several runs in one process, the model cache shared, as in the window. It changes nothing
 in the pipeline: it only times it.

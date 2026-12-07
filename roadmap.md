@@ -344,7 +344,7 @@ step, and the earlier it starts the more there is to learn from.
 
 ## GPU memory: sessions that give back what they took (decided 2026-12-06)
 
-The cause behind the High item of `backlog.md` and five of its Medium ones: the CUDA
+The cause behind the GPU memory items of `backlog.md` (High and Medium, closed or trimmed after QA pass 18): the CUDA
 sessions are made with ONNX Runtime's default options (`SdLoader.cpp`), so each keeps a
 pool of the card's memory that only grows. A larger size (a hires pass, a decode at
 1536 px) enlarges the pool and nothing comes back until the session is destroyed; on
@@ -357,19 +357,20 @@ two options tried on 2026-12-05 and not kept (`backlog.md`), a limit per session
 destroying the session, which the app already does for the text encoders, the ControlNet
 and before an upscale.
 
-Built on 2026-12-07 (docs/00_overview/gpu_memory.md; the figures in `backlog.md`, High
-item): the harness mode that makes several runs in one process (`--headless-sequence`,
+Built on 2026-12-07 (docs/00_overview/gpu_memory.md; the figures in `backlog.md` at
+`218c65f`, High item): the harness mode that makes several runs in one process (`--headless-sequence`,
 `scripts/golden/sequence.sh`; step 1), one CUDA pool shared by all the sessions of a
 model (step 5), and that pool giving its free memory back to the driver after the last
 decode of each image and after the encode that starts a hires second pass. Tried and
-not kept, in `backlog.md`: the VAE built again for each decode (step 2), the UNet and
-the ControlNet giving back their own pools after each pass (step 4), the weights
+not kept, in `backlog.md` at `218c65f`, High item: the VAE built again for each decode
+(step 2), the UNet and the ControlNet giving back their own pools after each pass (step 4), the weights
 outside the pool (step 6, `session.use_device_allocator_for_initializers`). Measured and
 not kept (docs/00_overview/gpu_memory.md, last section): the weights out of the graph's
 inputs (step 8), cuDNN's search and scratch settings (steps 9 and 10); the first SD 1.5
-hires pass at 768 × 1152 spills whatever they are. Left: Windows
-(`qa.md`), and the steps below, each measured over several sessions (one session proves
-nothing):
+hires pass at 768 × 1152 spills whatever they are. Seen on Windows in QA pass 18
+(2026-12-07): decodes at 1024 px under 1 s for a whole session, the SDXL hires pass at
+0.62 s per step (4.4 in pass 16), no run slower late than early. Left: the steps below,
+each measured over several sessions (one session proves nothing):
 
 3. A decode in tiles above a size (section "SDXL hires without the 12 GB ceiling"
    below; the upscaler already has tiling rules). It changes pixels near the joins, so

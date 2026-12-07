@@ -219,7 +219,7 @@ namespace sd {
         // takes, without going back to the driver. With a pool per session
         // (ONNX Runtime's default) each kept what it took and they took the
         // room from each other: decodes of 5 to 10 s, runs that spilled
-        // (backlog.md, High item; docs/00_overview/gpu_memory.md). Every
+        // (docs/00_overview/gpu_memory.md). Every
         // session below is made from ctx.session_opts or a copy of it, so all
         // of them use the pool. It lives as long as ctx.env, so as long as
         // this model is loaded.

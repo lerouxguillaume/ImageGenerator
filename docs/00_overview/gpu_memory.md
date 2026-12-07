@@ -108,7 +108,7 @@ Headless, covered by `domain_tests`.
   grew and that it kept: what one freed the others could not use, and the room a large
   run took stayed with whichever session had taken it (decodes of 5 to 10 s, runs at
   7 to 12 s per step; the attempts that moved the room between pools without sharing
-  it are in `backlog.md`, High item). Now what one session frees, the next takes: the
+  it are in `backlog.md` at `218c65f`, High item). Now what one session frees, the next takes: the
   text encoders' 3.3 GB once released, the decoder's working memory, the UNet's
   between two runs. The pool gives its free memory back to the driver twice per image:
   after the last decode (`decodeLatent(..., endOfImage)`) and after the VAE encode that
@@ -125,8 +125,12 @@ Headless, covered by `domain_tests`.
   detectors (`SmallModel`) keep pools of their own. Measured on Linux on 2026-12-07
   with `--headless-sequence` (docs/90_debug/golden_harness.md), three files of SDXL
   runs, three sessions each: 283 / 256 / 280 s against 395 / 675 / 1022 s, no run
-  slower; the figures are in `backlog.md`. Not measured: Windows, LoRA, the hires
-  Upscaler and Pixel modes on SDXL, an Edit.
+  slower; the figures are in `backlog.md` at `218c65f`, High item. Seen on Windows in
+  QA pass 18 (2026-12-07; a LoRA, an Edit, an inpainting run, the hires Upscaler and
+  Pixel modes on SDXL, Detail, Upscale, a change of model): decodes at 1024 px under
+  1 s for a whole session, no run slower late than early. Not fixed by it: the first
+  large pass of a process can still spill (last section; the SDXL 1536 × 1024 run at
+  1.74 s per step on Windows).
 - When the card overflows on Windows / WSL nothing fails: the memory spills into shared
   memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
   sign to look for. The reading alone does not tell a spill: a pass that spills and one
