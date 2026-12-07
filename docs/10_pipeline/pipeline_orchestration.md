@@ -150,6 +150,13 @@ in the image on SD 1.5 and on SDXL. Not measured: what long prompts do to image 
 in general. Each chunk is encoded without knowing the others, and the more text the
 UNet gets, the less each word weighs.
 
+Checked against diffusers on 2026-12-07 (`scripts/golden/pytorch_reference.py`, which
+cuts at `BREAK` as the app does; `perfectdeliberate_v5SD15`, seed 1, 25 steps, CFG 7):
+`a knight BREAK a castle at night` gives the same image as the reference, 0.93 on 255
+apart, 98.6 % of the pixels within 8 (the one-chunk `a knight, a castle at night`: 2.67
+and 90.1 %). Both draw a castle and no knight, where the one-chunk prompt has one: the
+knight lost to `BREAK` (QA pass 14, H3) is the model's, not the joining of the chunks.
+
 The PROMPT card shows the count and the chunks (docs/70_ui/ui_architecture.md).
 
 # Text encoding: the text of the last run is kept

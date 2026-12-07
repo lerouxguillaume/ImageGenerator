@@ -70,6 +70,13 @@ built but not checked yet are in `qa.md`.
   (the reference). Flat there too: a note on the CONTROLNET card when a ControlNet is
   on with few steps and a high strength ("try a strength near 0.5"). A proper house
   there: a fault in the app's run, to look for.
+  Run on 2026-12-07 (`scripts/golden/pytorch_reference_sdxl.py --lora --sampler euler`,
+  the LoRA merged by hand, trailing timesteps 999/749/499/249): at strength 1.0 the
+  reference's four steps follow the app's (final latent −1.67 … 1.69 against −1.68 …
+  1.66, means −0.032 / −0.033; the app at 0.5: −2.02 … 1.82). The reference's decode
+  was not reached (Claude Code stopped the run, the machine short of memory), so no
+  reference image. Very likely flat there too: the card note is what is left, unless
+  the decoded image says otherwise (one reference run at 1.0, about 12 GB, alone).
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
@@ -142,23 +149,6 @@ built but not checked yet are in `qa.md`.
   at 100 W (pass 16: 0.68), decode 6.9 s (10.3): it spills, as the first large pass of a
   process does on SD 1.5 (the item above), and is slower than before the shared pool.
   Left: that run, and its decode (the tiled decode, `roadmap.md`).
-- `a knight BREAK a castle at night` gives a castle and no knight (QA pass 14, H3):
-  three seeds on SD 1.5, one on SDXL. The count and the chunks are right (`6 tokens, 2
-  chunks`, "a knight" then "a castle at night"). Looked at on Linux CUDA on 2026-12-05
-  (`perfectdeliberate_v5SD15`, 25 steps, seeds 1, 2 and 3643773663820964516), knights
-  out of three images: `a knight BREAK a castle at night` 0, `a knight, a castle at
-  night` 2, `a castle at night BREAK a knight` 0, `a castle at night, a knight` 0.
-  The two `BREAK` orders give the same image (0.4 to 1.1 on 255 apart on average): the
-  UNet does not know the order of the chunks. So the knight is fragile in this prompt
-  with or without `BREAK` (it only shows when it comes first in one chunk), and
-  `BREAK` takes away that first place. Nothing points at the cutting or the encoding;
-  what is not known is whether the reference gives the same (no PyTorch or A1111
-  image was made). The check itself was a poor one: a prompt whose two subjects both
-  show without `BREAK`, in either order, would say more.
-  Decided 2026-12-06, not run: one comparison with the reference on SD 1.5, a prompt in
-  two chunks run in diffusers with the chunks encoded apart and put end to end (as
-  A1111 does); the app's image has to match it as a one-chunk prompt does (0.6 on 255).
-  It checks the joining of the chunks for every long prompt, not only this one.
 - An import fails behind an antivirus that scans HTTPS (QA pass 14, C2, Avast): the
   first import of an architecture fetches a small config from huggingface.co
   (`scripts/export_env.py`, `load_single_file_pipeline`; later imports use the local
