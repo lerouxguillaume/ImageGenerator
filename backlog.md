@@ -125,6 +125,17 @@ built but not checked yet are in `qa.md`.
   pose ControlNet and the hires pass at 2 s are not seen; they come from the window or
   from what Windows held on the card); the decode is slow with a ControlNet from the
   first run; and the decoder keeps what the large run took (QA pass 16) is reproduced.
+  Tried on 2026-12-07 and not kept (step 2 of the roadmap, "A"): the VAE decoder and
+  encoder built for each decode / encode (about 90 to 170 ms) and dropped after it, on
+  CUDA. Same three files, 3 sessions each:
+  - canny mid + hires: decode 10.7 to 11.1 s (8.8 to 10.6 before), steps a little slower;
+  - pose: erratic, 1.75 to 3.36 s per step and a decode of 1.0 to 8.8 s, by session and run;
+  - the 1536 × 1024 run at 1.6 to 1.7 s per step (52 to 57 s, against 274 s), but its
+    decode 13 to 14 s and every 1024 decode after it 8.7 s (4.8 before).
+  The card stays full: the room the decoder gives back goes to whichever session asks
+  next, and the UNet's pool, grown to the large size, keeps it. The session that keeps
+  the most is the UNet's (with the ControlNet when there is one), not the decoder's;
+  rebuilding the decoder only helps once the UNet gives room back.
 
 ## Medium Priority
 

@@ -367,6 +367,8 @@ proves nothing):
    only. Baseline of the three SDXL files run on 2026-12-07 (`backlog.md`, High item):
    no drift from run to run headless; the decode is what is slow (8 to 10 s with a
    ControlNet, 4.8 s at 1024 px after a 1536 × 1024 run against 0.6 before).
+   Step 2 as written below (the decoder built again) tried on 2026-12-07 and not kept
+   (`backlog.md`, High item): the room it frees goes to the UNet's pool.
 2. The VAE decoder and encoder built again after a run larger than the family's usual
    size. Aimed at: the decode of every 1024 px image at 7 to 8 s after one run at
    1536 × 1024 (QA pass 16), probably the SDXL extension at 10 s per step. The time to
@@ -377,7 +379,15 @@ proves nothing):
 4. The UNet between the two passes of hires, last and the least sure. Loading a model
    takes 10 to 15 s (docs/20_models/model_cache.md), so building it again only pays when
    the pass would spill; first the give-back option on the UNet alone, which was not
-   tried.
+   tried. Being tried first, on 2026-12-07: the UNet and the ControlNet give back their
+   pool after the last step of each pass (the ControlNet's and the decoder's slow
+   decodes come from the room the UNet keeps).
+5. If 4 is not enough (decided 2026-12-07): one pool of card memory shared by all the
+   sessions, as PyTorch has one per card (why ComfyUI and diffusers do not see this):
+   what the UNet frees, the decoder takes, without going back to the driver. ONNX
+   Runtime 1.24.4 has it (`Env::CreateAndRegisterAllocatorV2` for CUDA,
+   `session.use_env_allocators`); every session's loading is concerned, the LoRA path
+   included.
 
 Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
 12 GB (section below, point 3) is not built before these steps; to see again after
