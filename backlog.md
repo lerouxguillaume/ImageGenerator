@@ -269,6 +269,10 @@ on Windows); the crash at the end of a headless run is under High.
 - The model list rebuilt after a broken `registry.json` leaves out two folders with no
   log line (C4): `NoobAI-XL-v1.1` and `animagine-xl-4.0-opt` have a `model.json` but no
   `import_source.json` / `export.log`; the ten others got a "registered again" line.
+- SDXL hires 1.1 in Pixel mode took 15.2 s in all against 8.9 in pass 17 (E3), with its
+  steps (0.38 / 0.53 s) and decodes (0.36 / 1.31 s) not slower: about 6 s not
+  accounted for. Not looked at; `qa-report-18/logs/session_E.log` has the run (a load,
+  a give-back or the upscaler question's check are the first things to look for).
 - After the ControlNet is turned on again in a session, its first 6 steps at about
   830 ms against 450 (E1, run 5).
 - Switching the model away and back unticks its LoRA (E3); the list is filtered by
