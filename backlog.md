@@ -186,7 +186,6 @@ built but not checked yet are in `qa.md`.
     three-part formula is only tested against the sum written out;
   - a LoCon in the plain form (kernel in `down`), and any SDXL LoCon: no such file yet;
     the translation of the LDM resnet / sampler names has run in the domain tests only.
-  LoHa and LoKr are not applied; the log names them.
   Memory while a LoRA is merged (docs/30_lora/lora_caching.md): the base weights are
   freed before the session is built and the merged tensors are not copied. The SDXL LoRA
   run peaks at 9.5 GB for the app on Linux and at 9.3 GB of working set on Windows (QA
@@ -312,8 +311,6 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
   - with a chooser open, the `×` of the app's window does nothing and says nothing;
   - the Edit card names the fill row "The painted area starts from" or "The added
     part starts from"; after a Clear mask with a side chosen it showed the first;
-  - Info on a hires image made with "Upscaler on the processor" does not say it ran
-    on the processor;
   - the log's paths mix `/` and `\` on Windows;
   - with nothing selected, a file that appears in the output folder becomes the
     selected image (to decide whether that is wanted).
@@ -330,27 +327,11 @@ Windows).
   subject, and its outline is the straight edges of the mask. In the window, noise at
   strength 0.25 leaves raw noise in the area (F1): a low strength with that fill
   cannot work; the card now says so under 0.90 (seen in pass 17).
-- Detail redraws things that are not faces, and a LoRA image's face comes out pale:
-  the windows of a farmhouse were read as a face (score 0.38) and redrawn (I5), and the
-  same image gives "1 person, 5 body joints" to the pose detector (J4); the helmet of
-  pass 14 had 0.51. On an image made with a LoRA at 0.6 the redrawn face is paler,
-  lower in contrast and hazier than the rest, with no seam (I3; the log says the LoRA
-  is applied). On three people one face lost its stubble (I1).
-  Decided 2026-12-06: a face detector of its own with a confidence slider
-  (`roadmap.md`, the detailer); nothing is tuned until then.
-
-## Before a release
-
-- The DirectML build is not supported for now (decided 2026-12-06). Only the CUDA build
-  is tested: no QA pass has run a DirectML build, and it is left out of the passes.
-  `scripts/build-windows.sh` without `--cuda` still makes one, and its code is still
-  edited with the rest, compiled and never run: the processor fallback of the UNet now
-  takes the same input list as the run on the card, and the ControlNet's session uses
-  the UNet's options. Before the app is given to anyone without an NVIDIA card, make
-  that build and run on it: an SD 1.5 generation; one with `--controlnet <folder>
-  --control-image <edges.png>`; a run where the UNet fails on the card, to see the
-  fallback to the processor (docs/10_pipeline/gpu_fallback.md); the window. Known
-  limits: the VAE decoder and the SDXL UNet run on the processor.
+- Detail on a LoRA image gives a pale face: on an image made with a LoRA at 0.6 the
+  redrawn face is paler, lower in contrast and hazier than the rest, with no seam (I3;
+  the log says the LoRA is applied). On three people one face lost its stubble (I1).
+  Things that are not faces being redrawn is the face detector of `roadmap.md` (the
+  detailer).
 
 ## Low Priority
 
@@ -372,10 +353,6 @@ From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
   encoder at 1024 px; a slowdown that ends by itself looks like the Windows driver moving
   memory, which the log cannot show. Not reproduced on Linux (a sequence Edit, inpaint,
   then ControlNet with hires would).
-- Recolour: a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle),
-  because the lightness of the area is kept (F1). Whoever types a dark colour does not
-  get it. To look at: a way to follow the lightness of the typed colour too (a switch,
-  or a part of it), without losing the folds and the light.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
@@ -391,7 +368,5 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
   its edge, but this one is short. The capture has to be looked at.
-- Detailer: on an image of three knights one helmet was taken for a face (score 0.51)
-  and redrawn.
 - Live preview on SDXL: the colours are greyer than the final image (the composition
   is right).

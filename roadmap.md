@@ -66,6 +66,8 @@ Each PNG records what made it; Info shows it and Reuse puts it back
   state next to locked / unlocked.
 - Reuse on an image made with Edit restores prompt and settings only. Re-entering Edit on
   the source image (which may be gone) is a separate piece.
+- Info on a hires image made with "Upscaler on the processor" does not say it ran on
+  the processor (QA pass 17): to record and show.
 - Drop an image on the window; read the `parameters` text of images made by other tools.
 - Gallery search, variations and a job queue would build on the record.
 
@@ -114,6 +116,16 @@ image extended on its sides (docs/10_pipeline/inpainting.md).
      of several GB per family and another export. Costly for what it adds over the
      graded edge and the ControlNet.
 
+## Recolour: what is left
+
+Built: a painted area given a new colour with its lighting kept
+(docs/10_pipeline/recolour.md).
+
+- Following the lightness of the typed colour too. Today the lightness of the area is
+  kept, so a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle,
+  QA pass 16, F1). To find: a switch, or a part of the typed lightness, without losing
+  the folds and the light.
+
 ## Upscaler: what is left
 
 Built: the Upscale button (x2 / x4), the hires mode "Upscaler" and its question,
@@ -137,6 +149,13 @@ Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1
 - Undecided: the settings proposed when a few-step LoRA is ticked (today the user sets
   sampler, schedule, steps and CFG; LCM on another model gives a blur with no warning);
   DPM++ SDE, the sampler some Lightning checkpoints name.
+
+## LoRA formats: what is left
+
+Built: LoRA and LoCon (convolution layers) (docs/30_lora/lora_matching.md,
+lora_key_format.md).
+
+- LoHa and LoKr are not applied; the log names them.
 
 ## Long prompts: what is left
 
@@ -439,6 +458,19 @@ the other sessions, so what is left is the size of that one buffer. Left:
   large image never asks for one attention buffer: removes the ceiling. Step 3 above.
 - Until then: the hires warning already says "slow, may run out of memory" from 1.2 on
   SDXL; a limit or a warning from the memory detected is point 3 of the section above.
+
+## DirectML build: cards that are not NVIDIA (before a release)
+
+The DirectML build is not supported for now (decided 2026-12-06). Only the CUDA build
+is tested: no QA pass has run a DirectML build, and it is left out of the passes.
+`scripts/build-windows.sh` without `--cuda` still makes one, and its code is still
+edited with the rest, compiled and never run: the processor fallback of the UNet now
+takes the same input list as the run on the card, and the ControlNet's session uses
+the UNet's options. Before the app is given to anyone without an NVIDIA card, make
+that build and run on it: an SD 1.5 generation; one with `--controlnet <folder>
+--control-image <edges.png>`; a run where the UNet fails on the card, to see the
+fallback to the processor (docs/10_pipeline/gpu_fallback.md); the window. Known
+limits: the VAE decoder and the SDXL UNet run on the processor.
 
 ## FLUX.2 klein 4B support (undecided, spike first)
 
