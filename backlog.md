@@ -290,12 +290,6 @@ on Windows); the crash at the end of a headless run is under High.
   of exactly ±3600 s with the same size counts as the same file
   (`SourceFingerprint::sameSource`); the script writes the record only when there is
   none, in the app's clock; domain tests and a Python test.
-- SDXL hires 1.1 in Pixel mode took 15.2 s in all against 8.9 in pass 17 (E3), with its
-  steps (0.38 / 0.53 s) and decodes (0.36 / 1.31 s) not slower: about 6 s not
-  accounted for. Not looked at; `qa-report-18/logs/session_E.log` has the run (a load,
-  a give-back or the upscaler question's check are the first things to look for).
-- After the ControlNet is turned on again in a session, its first 6 steps at about
-  830 ms against 450 (E1, run 5).
 - Switching the model away and back unticks its LoRA (E3); the list is filtered by
   family (decided after pass 14), whether the tick should come back is to decide.
 - The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
@@ -311,9 +305,6 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
 
 - A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
   the same for `config.json` and `presets.json`. A rare repair twice.
-- Pose ControlNet, headless, `knight_512.png`: the image has white strips about 15 px
-  wide at its left and right edges, with or without `--control-pose` (B6). Not looked
-  at; pass 16's pose images are to compare.
 - A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
   control image come out as flat bands in the image (dark brown, beige), where canny
   fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws
@@ -383,6 +374,14 @@ From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
   12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
   value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than
   once in that section; to look at again if it is seen by hand.
+- After the ControlNet is turned on again in a session, its first 6 steps at about
+  830 ms against 450, then 450 on their own (QA pass 18, E1 run 5; about 2.3 s once).
+  Read in `qa-report-18/logs/session_E.log` on 2026-12-07: not the ControlNet's fresh
+  load (runs 1 and 2 loaded it too and started at 445 ms), not the text encoders (off
+  the card since run 2). Run 5 came right after an Edit and an inpaint, which ran the VAE
+  encoder at 1024 px; a slowdown that ends by itself looks like the Windows driver moving
+  memory, which the log cannot show. Not reproduced on Linux (a sequence Edit, inpaint,
+  then ControlNet with hires would).
 - Recolour: a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle),
   because the lightness of the area is kept (F1). Whoever types a dark colour does not
   get it. To look at: a way to follow the lightness of the typed colour too (a switch,
