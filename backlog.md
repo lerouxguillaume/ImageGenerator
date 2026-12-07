@@ -136,6 +136,21 @@ built but not checked yet are in `qa.md`.
   next, and the UNet's pool, grown to the large size, keeps it. The session that keeps
   the most is the UNet's (with the ControlNet when there is one), not the decoder's;
   rebuilding the decoder only helps once the UNet gives room back.
+  Tried on 2026-12-07 and not kept (roadmap step 4, first part): the UNet and the
+  ControlNet give back their pool's unused memory after the last step of each pass
+  (`memory.enable_memory_arena_shrinkage` on a second run options, about 20 ms). SD 1.5
+  smoke: the 768 px hires decode 0.35 s (2.5 to 3.2 before). SDXL, same three files:
+  - canny mid + hires: run 1 decode 2.1 to 2.8 s (9 to 10 before), then run 2 at 7.1 to
+    8.0 s per step (200 to 236 s), runs 3 and 4 at 0.8 to 1.9 / 1.3 to 2.5 s per step;
+    1124 s for the 3 sessions against 395;
+  - pose: run 2 at 11.2 to 12.1 s per step (about 307 s), runs 3 and 4 at 1.44 to 1.63 s
+    per step with a decode of 1.5 to 3.7 s (1.72 and 7.8 before); 1367 s against 675;
+  - 1024, 1536 × 1024, 1024: the large run unchanged (11.1 to 11.3 s per step), the 1024
+    decodes after it 5.6 to 7.2 s (4.8 before); 1061 s against 1022.
+  What one session gives back the decoder and the ControlNet take, and the UNet cannot
+  grow back on the next run. With A and this, the conclusion: each session keeps a pool
+  of its own and they take the room from each other; moving the room changes who
+  spills, not that one does. Next: one pool shared by all the sessions (roadmap step 5).
 
 ## Medium Priority
 

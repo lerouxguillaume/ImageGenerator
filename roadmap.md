@@ -379,9 +379,10 @@ proves nothing):
 4. The UNet between the two passes of hires, last and the least sure. Loading a model
    takes 10 to 15 s (docs/20_models/model_cache.md), so building it again only pays when
    the pass would spill; first the give-back option on the UNet alone, which was not
-   tried. Being tried first, on 2026-12-07: the UNet and the ControlNet give back their
-   pool after the last step of each pass (the ControlNet's and the decoder's slow
-   decodes come from the room the UNet keeps).
+   tried. Tried on 2026-12-07 and not kept (`backlog.md`, High item): the UNet and the
+   ControlNet giving back their pool after the last step of each pass; what they give
+   back the other sessions take, and the next run spills (2 to 3 times slower over a
+   sequence).
 5. If 4 is not enough (decided 2026-12-07): one pool of card memory shared by all the
    sessions, as PyTorch has one per card (why ComfyUI and diffusers do not see this):
    what the UNet frees, the decoder takes, without going back to the driver. ONNX
