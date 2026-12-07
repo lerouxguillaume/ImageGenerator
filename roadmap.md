@@ -391,6 +391,54 @@ proves nothing):
    included. Built on 2026-12-07 (`backlog.md`, High item): the three SDXL files 1.4 to
    3.7 times faster, no run slower, goldens exact. Left: Windows, the tiled decode
    (step 3) for the sizes still slow, the Medium items to measure again.
+   Being measured on 2026-12-07: the shared pool giving its free memory back to the
+   driver after the last decode of each image (what a large run cuts the pool into
+   stays for the next run: `backlog.md`, second Medium item).
+
+Then, settings of ONNX Runtime to try (listed 2026-12-07 from its documentation and
+the 1.24.4 headers; decided: in this order, each measured alone against the figures
+of the shared pool with `--headless-sequence`, the ones that can change pixels
+checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
+defaults and the shared pool; the upscaler alone uses the `Heuristic` cuDNN search.
+
+6. The weights outside the pool (`session.use_device_allocator_for_initializers` = 1):
+   the pool then holds only the working memory of the runs, so a large run leaves less
+   cut into it, and the 3.3 GB of the text encoders go back to the card when they are
+   released. No pixel changes. Measured with `medium_sd15_sizes.txt` and the three
+   SDXL files.
+7. The CPU threads of the CUDA sessions not spinning (`session.intra_op.allow_spinning`
+   = 0, or fewer than the 16 threads): they wait busy while the card works. Expected:
+   the same speed, less CPU load and heat, the window and other programs less slowed.
+8. The weights declared as inputs of the graph: the exports keep
+   `keep_initializers_as_inputs=True` (`scripts/export_trace.py`), for the PyTorch
+   names the LoRA lookup uses; ONNX Runtime then does not treat them as constants and
+   warns that this "may prevent some of the graph optimizations" (2857 warnings in an
+   SDXL run with a ControlNet: UNet 1680, text encoders 695, VAE 248, ControlNet 224).
+   They can be taken out of the inputs at load, in the same edit of the graph in memory
+   as the text length and the ControlNet inputs: no re-import. First a probe (the SDXL
+   UNet and VAE timed with and without, as the pool's probe); then LoRA still applied,
+   and the goldens.
+9. The cuDNN search for a convolution's method (`cudnn_conv_algo_search`, default
+   `Exhaustive`): every new size is benchmarked at its first run, which takes time
+   (the first hires or extension run at a size) and large scratch memory (peaks).
+   `Heuristic` (as the upscaler) avoids both, perhaps with slower steps. Can change
+   pixels.
+10. cuDNN's scratch memory (`cudnn_conv_use_max_workspace`, default 1): the fastest
+    methods may take very large buffers; 0 lowers the peaks of the VAE at large sizes,
+    perhaps with slower convolutions. Can change pixels.
+11. The ControlNet's corrections kept on the card: today each step copies them to the
+    CPU and back to the card for the UNet (on SDXL about ten tensors, tens of MB, twice
+    a step). ONNX Runtime's I/O binding keeps them there. A few % on ControlNet runs.
+12. NHWC convolutions (`prefer_nhwc`): better use of the tensor cores in fp16; ONNX
+    Runtime has to be built with them, not confirmed for the 1.24.4 package (a probe).
+    Changes pixels.
+
+A choice, not a setting: a cap on the shared pool (`max_mem`, e.g. the card less 1 GB),
+so that a run too large stops with "out of memory" instead of spilling and crawling, and
+leaves room to Windows. Not recommended (2026-12-07): CUDA graphs (fixed sizes, refused
+with a shared pool), the TensorRT engine (an engine built per size, minutes and disk: a
+project of its own), the two halves of guidance in one UNet run (the exports have a
+batch of 1: a re-import).
 
 Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
 12 GB (section below, point 3) is not built before these steps; to see again after
