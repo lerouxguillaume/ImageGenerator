@@ -129,7 +129,41 @@ Headless, covered by `domain_tests`.
   Upscaler and Pixel modes on SDXL, an Edit.
 - When the card overflows on Windows / WSL nothing fails: the memory spills into shared
   memory and the work crawls (docs/10_pipeline/upscaler.md). A reading above 90 % is the
-  sign to look for.
+  sign to look for. The reading alone does not tell a spill: a pass that spills and one
+  that does not can both read 11.9 GB. The power does: about 180 to 190 W while the
+  card computes, 52 to 62 W at "100 % busy" while it waits on spilled memory
+  (`nvidia-smi --query-gpu=utilization.gpu,memory.used,power.draw -lms 200`).
 - The free memory at the click on Generate is not the free memory during the run: the
   SD model is loaded, or grows, afterwards. A check made before a run has to subtract an
   estimate for what the run itself will take.
+
+## ONNX Runtime settings measured and not kept (Linux, 12 GB card, 2026-12-07)
+
+Measured with `--headless-sequence` against ONNX Runtime's defaults plus the shared
+pool; nothing of them is in the code.
+
+- The weights taken out of the graph's inputs at load (the exports keep them as inputs
+  for the LoRA lookup by name; ONNX Runtime warns this "may prevent some of the graph
+  optimizations"). SDXL UNet and VAE, 3 sessions: the same speed per step (0.36 s at
+  1024) and per decode, the UNet's load 3 to 15 s longer, the app's RAM peak 5.2 GB
+  against 1.8, and the pixels drift (same layout, details moved). The 3328 warnings
+  of an SDXL run are only noise.
+- The 140 copies from the CPU to the card in each SDXL UNet run (ONNX Runtime's
+  "Memcpy nodes" warning): each attention's scale, one number computed from the
+  tensor's shape on the CPU. At most about 4 % of a run on the CPU side, and the card
+  is 97.7 % busy during the steps (sampled every 100 ms): making it a constant would
+  gain nothing. The 1965 other operations placed on the CPU are size arithmetic and
+  copy nothing.
+- cuDNN's search for a convolution's method (`cudnn_conv_algo_search`): its first-run
+  cost is about 0.6 s per size per process at SDXL 1024; not worth saving to disk
+  (ONNX Runtime cannot anyway). `HEURISTIC`, and `cudnn_conv_use_max_workspace` = 0,
+  change nothing on the case below.
+- SD 1.5 hires 1.5 from 512 × 768 (second pass at 768 × 1152): the first hires pass of
+  a process runs at 6.2 to 7.4 s per step, every later one at the same size at 0.43 to
+  0.47 (decode 8.2 to 9.2 s against 3.6 to 4.3), with the same image. The same with a
+  plain image made first, and in Latent mode. The slow pass is a spill (55 W at 100 %
+  busy); the fast one reads the same 11.9 GB at 190 W. At that size the largest
+  attention compares 13,824 positions over 8 heads (about 3 GB per score table in
+  fp16), so the pass needs about the whole card, and where the driver places the
+  pool's blocks the first time decides. No setting tried changes that.
+

@@ -364,7 +364,10 @@ model (step 5), and that pool giving its free memory back to the driver after th
 decode of each image and after the encode that starts a hires second pass. Tried and
 not kept, in `backlog.md`: the VAE built again for each decode (step 2), the UNet and
 the ControlNet giving back their own pools after each pass (step 4), the weights
-outside the pool (step 6, `session.use_device_allocator_for_initializers`). Left: Windows
+outside the pool (step 6, `session.use_device_allocator_for_initializers`). Measured and
+not kept (docs/00_overview/gpu_memory.md, last section): the weights out of the graph's
+inputs (step 8), cuDNN's search and scratch settings (steps 9 and 10); the first SD 1.5
+hires pass at 768 × 1152 spills whatever they are. Left: Windows
 (`qa.md`), and the steps below, each measured over several sessions (one session proves
 nothing):
 
@@ -379,31 +382,9 @@ checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
 defaults, the shared pool and its give-back; the upscaler alone uses the `Heuristic`
 cuDNN search.
 
-Next, before step 7 (proposed 2026-12-07): the SD 1.5 hires 1.5 run from 512 × 768
-(second pass at 768 × 1152, 6.2 to 6.9 s per step, where a 1024 × 1024 second pass runs
-at 0.6) made twice in one process. Fast the second time: cuDNN's first-run search is
-the cause and steps 9 and 10 come first. Slow again: the size itself.
-
 7. The CPU threads of the CUDA sessions not spinning (`session.intra_op.allow_spinning`
    = 0, or fewer than the 16 threads): they wait busy while the card works. Expected:
    the same speed, less CPU load and heat, the window and other programs less slowed.
-8. The weights declared as inputs of the graph: the exports keep
-   `keep_initializers_as_inputs=True` (`scripts/export_trace.py`), for the PyTorch
-   names the LoRA lookup uses; ONNX Runtime then does not treat them as constants and
-   warns that this "may prevent some of the graph optimizations" (2857 warnings in an
-   SDXL run with a ControlNet: UNet 1680, text encoders 695, VAE 248, ControlNet 224).
-   They can be taken out of the inputs at load, in the same edit of the graph in memory
-   as the text length and the ControlNet inputs: no re-import. First a probe (the SDXL
-   UNet and VAE timed with and without, as the pool's probe); then LoRA still applied,
-   and the goldens.
-9. The cuDNN search for a convolution's method (`cudnn_conv_algo_search`, default
-   `Exhaustive`): every new size is benchmarked at its first run, which takes time
-   (the first hires or extension run at a size) and large scratch memory (peaks).
-   `Heuristic` (as the upscaler) avoids both, perhaps with slower steps. Can change
-   pixels.
-10. cuDNN's scratch memory (`cudnn_conv_use_max_workspace`, default 1): the fastest
-    methods may take very large buffers; 0 lowers the peaks of the VAE at large sizes,
-    perhaps with slower convolutions. Can change pixels.
 11. The ControlNet's corrections kept on the card: today each step copies them to the
     CPU and back to the card for the UNet (on SDXL about ten tensors, tens of MB, twice
     a step). ONNX Runtime's I/O binding keeps them there. A few % on ControlNet runs.
