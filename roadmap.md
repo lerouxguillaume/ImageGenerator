@@ -248,6 +248,12 @@ time applies.
 - The face redrawn with the character's block and LoRA only: waits for the block library.
 - A setting for the strength in the window; a "detail every image" switch on a
   generation.
+- A pale face on an image made with a LoRA (QA pass 16, I3 and I1; moved from
+  `backlog.md` on 2026-12-08): on an image made with a LoRA at 0.6 the redrawn face
+  is paler, lower in contrast and hazier than the rest, with no seam, though the log
+  says the LoRA is applied; on three people one face lost its stubble. Cause not
+  looked for. To look at with the face detector above, since nothing of the detailer
+  is tuned until then.
 
 **5. Guidance variants.** Not run. At each step the model predicts with and without the
 prompt, and CFG is how hard the image is pushed from the second to the first; a hard push
@@ -422,6 +428,17 @@ each measured over several sessions (one session proves nothing):
 3. A decode in tiles above a size (section "SDXL hires without the 12 GB ceiling"
    below; the upscaler already has tiling rules). It changes pixels near the joins, so
    only for the sizes that are slow today: the SDXL decode at 1536 px (2.4 s).
+   What waits for it (two items moved from `backlog.md` on 2026-12-08; their history
+   is in `backlog.md` at `ac4bba4`, Medium):
+   - an SDXL extension to 1536 × 1024 (1024 × 1024 and 512 px on a side): 1.26 s per
+     step with the shared pool (about 10 before), the decode 5.7 s (Linux CUDA,
+     2026-12-07);
+   - SDXL at a typed 1536 × 1024: 0.66 s per step and a 2.4 s decode on Linux with the
+     give-back; on Windows in a fresh app 1.74 s per step at 100 W and a 6.9 s decode
+     (QA pass 18, E2; 0.68 in pass 16): the run itself spills, as the first large
+     hires pass of a process does on SD 1.5 (`backlog.md`, the hires item), so the
+     tiles answer the decode only. SD 1.5 at 1024 × 1024 and 1024 × 576 are no
+     longer slow (0.58 to 0.63 s per step, decodes under 1 s).
 
 Then, settings of ONNX Runtime to try (listed 2026-12-07 from its documentation and
 the 1.24.4 headers; decided: in this order, each measured alone against the figures

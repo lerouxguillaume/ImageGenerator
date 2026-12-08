@@ -34,13 +34,10 @@ and the rail was seen to jump: both are in `backlog.md` (the `Edge detail` item,
 
 These are questions of taste, not checks.
 
-1. `qa-report-16/img/sheet_B6.jpg`: whether the noise fill puts a new subject in an
-   empty area well enough (wishlist no. 16). Pass 16 found a visible grain at 0.75 and
-   the subject cut by the mask's straight edges at 0.95 (`backlog.md`).
-2. `qa-report-16/img/F_app_sheet.png`: whether Recolour replaces the three inpainting
+1. `qa-report-16/img/F_app_sheet.png`: whether Recolour replaces the three inpainting
    tries of the wishlist (no. 18). Pass 16 found the folds and the light kept, the
    colour lighter than typed.
-3. `qa-report-17/img/`: the extensions (`B1_sbs.png`, `E1_sbs_lr.png`, `E1_sbs_tb.png`)
+2. `qa-report-17/img/`: the extensions (`B1_sbs.png`, `E1_sbs_lr.png`, `E1_sbs_tb.png`)
    and the painted masks (`A3_edge_zoom.png`, `B4_join_zoom.png`, `E3_zoom.png`) with
    the graded soft edge: whether the extensions are good enough as they are, and how
    bad the painted masks look (`backlog.md`, "The graded soft edge", has a decision

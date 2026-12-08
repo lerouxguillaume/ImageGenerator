@@ -89,35 +89,6 @@ Nothing open (QA pass 19 closed the last two).
   memory out of it anyway. Directions: the cap on the shared pool (`roadmap.md`, GPU
   memory, "a choice, not a setting"), or that driver setting recommended. With it, a
   run that does not fit fails instead (SDXL Lightning hires 1.1 and 1.5 did).
-- An SDXL extension to 1536 × 1024 is at about 10 s per step (2026-12-06, Linux CUDA,
-  `juggernautXL_ragnarokBy`, 1024 × 1024 and 512 px on the right, a fresh process): 188 s
-  for 18 steps, against 0.66 s per step for a plain run at that size; the decode took
-  10.7 s. The image is right. Not measured where the memory goes; very likely the card
-  overflowing once the VAE encoder has run at that size too (the family of the High
-  item, and of the SD 1.5 VAE encoder warmed up at 1024 × 1024 in image_size.md). To
-  try: an Edit of a 1536 × 1024 image without an extension (if as slow, it is the size
-  of an Edit, not outpainting), and the VAE encoder released before the steps.
-  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
-  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): 1.26
-  s per step (about 10), decode 5.7 s (10.7). The decode is what is left: the tiled
-  decode (roadmap).
-- Large sizes are slow on 12 GB (2026-12-05, same runs): SD 1.5 at 1024 × 1024 is at
-  1.6 s per step with a 16 s decode, 1024 × 576 has a 9 s decode, SDXL at 1536 × 1024 a
-  10 s decode. They are allowed (the limits are the family's, not the card's).
-  Decided 2026-12-06: no warning on the SIZE card for now; it waits for the sessions
-  that give memory back and the decode in tiles (`roadmap.md`, "GPU memory: sessions
-  that give back what they took"), which should make most of these sizes fast.
-  Measured again on 2026-12-07 with one memory pool for the sessions (`d6bd10e`,
-  `scripts/golden/sequences/medium_*.txt`, 3 sessions, Linux CUDA): SD 1.5 at
-  1024 × 1024 1.37 s per step with a 0.65 s decode (1.6 and 16 s); 1024 × 576 a 0.35 s
-  decode (9 s); SDXL at 1536 × 1024 1.26 s per step, decode 5.7 to 7 s (10 s).
-  With the pool giving its memory back (2026-12-07): SD 1.5 at 1024 × 1024 0.58 to 0.63
-  s per step, decode 0.66 s; SDXL at 1536 × 1024 0.66 s per step, decode 2.4 s.
-  QA pass 18 on Windows (E2, a fresh app): the 1024 decodes after the large run at 0.37
-  s (6.7 to 8 in pass 16: fixed). But the typed 1536 × 1024 run itself at 1.74 s per step
-  at 100 W (pass 16: 0.68), decode 6.9 s (10.3): it spills, as the first large pass of a
-  process does on SD 1.5 (the item above), and is slower than before the shared pool.
-  Left: that run, and its decode (the tiled decode, `roadmap.md`).
 - An import fails behind an antivirus that scans HTTPS (QA pass 14, C2, Avast): the
   first import of an architecture fetches a small config from huggingface.co
   (`scripts/export_env.py`, `load_single_file_pipeline`; later imports use the local
@@ -223,40 +194,6 @@ step, `\` in a sequence file and `config.json` read from its `.bak` in QA pass 2
   of exactly ±3600 s with the same size counts as the same file
   (`SourceFingerprint::sameSource`); the script writes the record only when there is
   none, in the app's clock; domain tests and a Python test.
-
-From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
-on Windows). The fixes written after it were seen in QA passes 18 to 21.
-
-- A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
-  control image come out as flat bands in the image (dark brown, beige), where canny
-  fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws
-  nothing there. To decide: the photo cropped to the size in place of bars for depth,
-  or the bars filled with the depth of the photo's edge.
-  Decided 2026-12-08: cropped, for depth only, as other tools do by default. Written
-  the same day (`controlnet::cropToShape`, domain tests; the generation data says
-  `depthCrop`, an older image runs again with its bars). Seen in QA pass 20 (B2, F6):
-  no flat band at 768 × 512 and 512 × 768, the preview cut to the shape, canny with its
-  bars. Left: an older image run again was not checked (`qa.md`).
-  A depth map given as it is got bars too. Written on 2026-12-08 (decided the same
-  day): it is cut to the run's shape for a depth ControlNet, in the window and on the
-  command line (`controlnet::givenFor`, domain tests). Seen in QA pass 21 (A5, H1): a
-  square map at 768 × 512 and 512 × 768 cut to the shape, no bars and no flat band,
-  the window's images the same files as the command line's; canny with its bars.
-
-From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
-Windows).
-
-- The fills of a painted area (B6, headless, an apple asked in a square mask): at 0.75
-  a colour gives the subject in that tone; noise gives new content with a visible
-  hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
-  subject, and its outline is the straight edges of the mask. In the window, noise at
-  strength 0.25 leaves raw noise in the area (F1): a low strength with that fill
-  cannot work; the card now says so under 0.90 (seen in pass 17).
-- Detail on a LoRA image gives a pale face: on an image made with a LoRA at 0.6 the
-  redrawn face is paler, lower in contrast and hazier than the rest, with no seam (I3;
-  the log says the LoRA is applied). On three people one face lost its stubble (I1).
-  Things that are not faces being redrawn is the face detector of `roadmap.md` (the
-  detailer).
 
 ## Low Priority
 
