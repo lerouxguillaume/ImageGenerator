@@ -84,6 +84,37 @@ void testHeadlessArgs() {
         CHECK(std::string(argValue(n, v.data(), "--seed")) == "5");
     }
 
+    {
+        // A flag no mode knows is refused and named; before, `--cfg 1` ran at
+        // the default guidance (QA pass 23). Values are not looked at.
+        auto ok = args({"image_generator", "--headless-generate", "--prompt", "a cat", "--guidance", "1",
+                        "--seed", "-1", "--in", "a.png", "b.png"});
+        auto v  = argvOf(ok);
+        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(v.size()), v.data()); }));
+        CHECK(asksHeadless(static_cast<int>(v.size()), v.data()));
+
+        auto bad = args({"image_generator", "--headless-generate", "--prompt", "a cat", "--cfg", "1"});
+        auto w   = argvOf(bad);
+        std::string what;
+        try { requireKnownFlags(static_cast<int>(w.size()), w.data()); }
+        catch (const std::invalid_argument& e) { what = e.what(); }
+        CHECK(what == "unknown flag --cfg");
+
+        // A mode that does not exist, and a flag that is the start of another.
+        auto mode = args({"image_generator", "--headless-generat"});
+        auto m    = argvOf(mode);
+        CHECK(asksHeadless(static_cast<int>(m.size()), m.data()));
+        CHECK(throws([&] { requireKnownFlags(static_cast<int>(m.size()), m.data()); }));
+        auto part = args({"image_generator", "--headless-generate", "--hires-mod", "latent"});
+        auto q    = argvOf(part);
+        CHECK(throws([&] { requireKnownFlags(static_cast<int>(q.size()), q.data()); }));
+
+        // The window's own start is no headless run.
+        auto gui = args({"image_generator", "--debug-frames"});
+        auto g   = argvOf(gui);
+        CHECK(!asksHeadless(static_cast<int>(g.size()), g.data()));
+    }
+
     // A line of a --headless-sequence file.
     using Words = std::vector<std::string>;
     CHECK(splitLine("").empty());

@@ -84,7 +84,8 @@ menu; never during a generation.
 Every feature that makes an image can run without the window. A run prints its log to
 the console and to `Image_generator.log`, and ends with exit code 0 when it worked, 1 on
 an error (the last `ERROR` lines of the log say why). A value flag without its value
-stops the run before anything is loaded.
+stops the run before anything is loaded, and so does a flag that does not exist
+(`unknown flag --cfg`: the flag is `--guidance`).
 
 | Mode | What it does |
 |---|---|

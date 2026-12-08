@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -89,6 +90,52 @@ inline void requireAtMostOnce(int argc, char** argv, std::string_view key, std::
 inline bool hasFlag(int argc, char** argv, std::string_view key) {
     for (int i = 1; i < argc; ++i)
         if (key == argv[i]) return true;
+    return false;
+}
+
+// Every flag a headless mode reads, whatever the mode. A flag added to a mode
+// goes here too: one that is missing is refused at its first use.
+inline constexpr std::string_view kKnownFlags[] = {
+    // the modes
+    "--headless-generate", "--headless-sequence", "--headless-upscale", "--headless-detail",
+    "--headless-detect", "--headless-canny", "--headless-sheet", "--headless-recolour",
+    "--headless-info", "--headless-gpu-info",
+    // the files of a mode
+    "--in", "--input", "--out", "--output", "--out-dir", "--json",
+    // a generation
+    "--model", "--prompt", "--neg", "--from-image", "--seed", "--steps", "--sampler", "--schedule",
+    "--guidance", "--cfg-rescale", "--images", "--contact-sheet", "--width", "--height",
+    "--init", "--strength", "--mask", "--mask-fill", "--mask-feather", "--extend",
+    "--region", "--region-base", "--lora", "--lora-scale", "--lora-dir",
+    "--controlnet", "--control-image", "--control-strength", "--control-canny",
+    "--control-canny-low", "--control-canny-high", "--control-pose", "--control-pose-hands",
+    "--control-depth", "--detector", "--detector-dir",
+    "--hires", "--no-hires", "--hires-scale", "--hires-strength", "--hires-steps", "--hires-mode",
+    "--hires-upscaler", "--hires-upscaler-cpu", "--then-upscale",
+    "--no-generation-data", "--cancel-after-steps", "--repeat", "--save-latent", "--save-cond",
+    // the other modes
+    "--upscaler", "--upscaler-dir", "--scale", "--cell", "--colour", "--chain", "--low", "--high",
+    "--task", "--hands", "--face", "--no-faces", "--max", "--boxes", "--boxes-only",
+};
+
+// Throws on an argument that starts with "--" and is no flag of a headless
+// mode. Before, such a flag was passed over without a word: `--cfg 1` (the flag
+// is --guidance) ran at the default guidance and ended with exit code 0 (QA
+// pass 23). A value never starts with "--" (see argValue), so every such
+// argument is a flag.
+inline void requireKnownFlags(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (!arg.starts_with("--")) continue;
+        if (std::find(std::begin(kKnownFlags), std::end(kKnownFlags), arg) == std::end(kKnownFlags))
+            throw std::invalid_argument("unknown flag " + std::string(arg));
+    }
+}
+
+// True when the command line asks for a headless mode (a --headless-* flag).
+inline bool asksHeadless(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i)
+        if (std::string_view(argv[i]).starts_with("--headless-")) return true;
     return false;
 }
 

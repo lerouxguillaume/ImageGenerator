@@ -42,9 +42,8 @@ From QA pass 23 (2026-12-08, exe `7619970`, `qa-report-23/report.md`).
   The dialog shows `Analyzing file` and a bar that barely moves. The importer sets
   that status (`ModelImporter.cpp`), and the dialog draws the name of the phase in
   its place (`ImportModelModal.cpp`). The feature guide describes the text.
-- An unknown command-line flag is ignored without a word: `--cfg 1` (the flag is
-  `--guidance`) ran at guidance 8 and exited 0 (D5, `img\D5_dsxl_house.log`).
-  Wanted: an error naming the flag and an exit code that is not 0.
+  Written the same day: during that first phase the line above the bar is the
+  importer's own text. Built on Linux, the window not seen (`qa.md`).
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
 pass 21.

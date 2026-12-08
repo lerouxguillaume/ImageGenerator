@@ -25,6 +25,22 @@ not in the scope. What the pass found is in `backlog.md`, "From QA pass 23".
    reports of passes 17 and 18 keep only square depth images, so such an image has to
    be found or made with an older exe. (The rule is in the domain tests.)
 
+## Written after QA pass 23 (Windows)
+
+Built on Linux and seen in no window; not in a Windows exe yet.
+
+1. Import dialog, any model file (a re-import will do), Import.
+   Expected: the line above the bar reads `Analyzing file…`, then `Reading the model
+   file… n %` with n going up to 100 (about 5 s for an SD 1.5 file, 17 s for an SDXL
+   one), then the names of the phases as before (`Setting up Python`, `Exporting
+   ONNX`, …). (In pass 23 it read `Analyzing file` for the whole reading.)
+
+2. A headless run with a flag that does not exist, on Windows: `--headless-generate
+   --prompt "a cat" --cfg 1`.
+   Expected: `headless run, bad command line: unknown flag --cfg` at once, exit code
+   1, nothing loaded. (Seen on Linux on 2026-12-08; the batch of images made again
+   in each pass shows that no flag in use is refused.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

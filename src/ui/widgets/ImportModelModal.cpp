@@ -111,6 +111,11 @@ void ImportModelModal::drawProgressBar(sf::RenderWindow& win, float x, float y, 
         default: break;
     }
     std::string leftCap = phaseName;
+    // The first phase reads the whole file to know it by its content, which takes
+    // seconds: its caption is the importer's own text (`Reading the model file…
+    // n %`), not the phase's name (QA pass 23 never saw it).
+    if (importerState_ == ModelImporter::State::Analyzing && !statusMsg_.empty())
+        leftCap = statusMsg_;
     if (importerState_ == ModelImporter::State::Exporting && exportTotal_ > 0)
         leftCap += "  (" + std::to_string(exportStep_) + "/" + std::to_string(exportTotal_) + ")";
 

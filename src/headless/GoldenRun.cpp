@@ -824,6 +824,7 @@ int runSequence(int argc, char** argv) {
         for (std::string& w : words) args.push_back(w.data());
         const int n = static_cast<int>(args.size());
         try {
+            requireKnownFlags(n, args.data());
             const bool outGiven = outputArg(n, args.data()) != nullptr;
             GenerateRun run = parseGenerate(n, args.data(), "");
             lines.push_back({number, outGiven, std::move(run)});
@@ -873,6 +874,9 @@ int runSequence(int argc, char** argv) {
 } // namespace
 
 std::optional<int> maybeRunHeadless(int argc, char** argv) try {
+    // A flag no mode knows stops the run here, before anything is loaded. A
+    // --headless-* flag that is no mode is caught by it too.
+    if (asksHeadless(argc, argv)) requireKnownFlags(argc, argv);
     if (hasFlag(argc, argv, "--headless-upscale"))
         return runUpscale(argc, argv);
     if (hasFlag(argc, argv, "--headless-detail"))

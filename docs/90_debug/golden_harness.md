@@ -194,6 +194,12 @@ A value flag with no value (last argument, or followed by another `--flag`) stop
 before anything is loaded: `headless-generate: missing value for --neg`, exit code 1.
 PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negative.
 
+A flag that no headless mode knows stops the run the same way: `headless run, bad command
+line: unknown flag --cfg`, exit code 1 (`requireKnownFlags`, `src/headless/HeadlessArgs.hpp`;
+in a sequence file the line's number is given). The list is one for all the modes
+(`kKnownFlags`): a flag of another mode is not refused, and a flag added to a mode has to
+be added to the list. Before 2026-12-08 an unknown flag was passed over without a word.
+
 ---
 
 # Several runs in one process: `--headless-sequence`
