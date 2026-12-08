@@ -26,8 +26,8 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   slightly different images (the same pass), so `PATH` must lead to the cuDNN for
   CUDA 13 only. The LLM library is another matter (`GENAI_VERSION` in
   `scripts/build-windows.sh`, Windows only: the Linux builds have no LLM). It is 0.20.0
-  since 2026-12-08; the app's code compiled against it unchanged, and it has run on no
-  computer yet (`qa.md`). Its `onnxruntime-genai-cuda.dll` imports no CUDA library by
+  since 2026-12-08; the app's code compiled against it unchanged, and QA pass 26 saw
+  Enhance work with it on Windows. Its `onnxruntime-genai-cuda.dll` imports no CUDA library by
   name any more (read from the file), where the 0.12.0 one imported `cudart64_12.dll`;
   that DLL is loaded only for a model whose `genai_config.json` names the CUDA
   provider. The model in use has none (`"provider_options": []`): it runs on the CPU
@@ -35,6 +35,11 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   tried by nobody, on either version.
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
+- OpenCV: the system's package on Linux (4.6.0 on the dev box); on Windows it is
+  compiled from source by `scripts/build-windows.sh` and linked into the exe (core,
+  imgproc, imgcodecs; `OPENCV_VERSION`, 4.14.0 since 2026-12-08, 4.10.0 before). Its
+  own PNG library went from 1.6.43 to 1.6.57 with that change; QA pass 26 made 22
+  images again on Windows and each was the same file as with 4.10.0.
 
 ## ONNX Runtime's telemetry: switched off
 
@@ -59,8 +64,9 @@ The LLM library has the same kind of client since its 0.15.0, on Windows too: th
 `mobile.events.data.microsoft.com/OneCollector/1.0` (read from the file; the 0.12.0
 one has neither). Its switch is the same variable, read before the library starts
 (the project's pull request 2293: a full opt-out for the life of the process, no
-uploader, no event, no identifier kept), so the statement in `main()` covers it. Not
-checked: that no connection is opened while the LLM is loaded and writes (`qa.md`).
+uploader, no event, no identifier kept), so the statement in `main()` covers it. QA
+pass 26 watched the app on Windows from its start to its end, the LLM loaded and
+writing, a minute idle: no connection, and no file kept.
 
 ## Presets
 

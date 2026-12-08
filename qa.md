@@ -37,7 +37,19 @@ to the processor was seen by accident. Not run: the recovery after an out-of-mem
 error (below). Its one finding, an SDXL image on the processor that did not follow the
 prompt, was the pass's own script: the prompt had lost its quotes and the run used its
 first word, `a` (the run's log). What it showed is that a word belonging to no flag was
-passed over without a message; that is written (below).
+passed over without a message.
+
+QA pass 26 (2026-12-08, exe `7f121ef`, report `qa-report-26/report.md`) checked what
+was written after pass 25. All passed and are removed: a word that belongs to no flag
+is refused in about 0.1 s with its message, before anything is loaded, in a sequence
+file too; with the LLM library 0.20.0 Enhance answers twice with a generation between,
+and the app opens no connection from its start to its end (159 samples, the LLM
+loaded, a minute idle) and keeps no file; with OpenCV 4.14.0 the 22 images of pass 25
+made again are the same files, byte for byte (the seven of pass 21, hires in both
+modes, an Edit, an extension, the ControlNets, the detectors' drawings, an upscale,
+Detail, an SDXL image), a JPEG and a PNG with transparency are read. Nothing went to
+`backlog.md`. Seen and left as it is: a headless run without `--guidance` runs at 8,
+the window at 7 (not decided).
 
 ## Left from QA pass 20
 
@@ -54,69 +66,6 @@ passed over without a message; that is written (below).
    after the error.
    Expected: it runs at its normal speed. (Not run in pass 25: the driver setting was
    declined. Pass 19 saw it on 1.24.4.)
-
-## Written after QA pass 25 (Windows)
-
-Built on Linux, in the domain tests; the binary not run, not in a Windows exe yet.
-
-1. A headless run with a prompt that has lost its quotes:
-   `--headless-generate --model … --prompt a stone house by a lake --seed 1`.
-   Expected: it stops at once, before any model is loaded, with `unexpected word
-   "stone" after --prompt a: a value with spaces needs quotes` and exit code 1. The
-   same for a word after a switch (`--hires latent`: `… after --hires, which takes no
-   value`). Still accepted: `--headless-sheet --in a.png b.png c.png`, and
-   `--headless-info FILE`. The command lines of an earlier pass (`batchA1.ps1`) run
-   as before.
-
-## The LLM library 0.20.0 (Windows)
-
-The Windows build goes from ONNX Runtime GenAI 0.12.0 to 0.20.0 (the two
-`onnxruntime-genai*.dll`; the app's code is unchanged). Compiled only: it has run on
-no computer. The new library holds a client that sends usage data to Microsoft unless
-`ORT_DISABLE_TELEMETRY` is set, which the app does at its start
-(docs/00_overview/build_system.md).
-
-1. The app folder after the deploy: `onnxruntime-genai.dll` is 10,316,088 bytes and
-   `onnxruntime-genai-cuda.dll` 5,214,520 bytes.
-   Expected: both, and the app starts in the window with the LLM bar there.
-2. Enhance on a short prompt, then a generation, then Enhance again, as D2 of pass 25.
-   Expected: the two rewrites come as before (about 3 s to load the model, about 10 s
-   to write), the generation between them is sound, no `ERROR` line. If Enhance
-   fails or the bar is absent, the text of the log.
-3. No connection: the process's connections listed every second
-   (`Get-NetTCPConnection -OwningProcess <pid>`, `Get-NetUDPEndpoint`) from the start
-   of the app, through the two Enhance and the generation, to its closing.
-   Expected: none at any time. Any remote address seen, with its port
-   (`mobile.events.data.microsoft.com` would be the library's client).
-4. Nothing kept: no new file or folder under `%LOCALAPPDATA%` and `%APPDATA%` after
-   the session, apart from the app's own (`ImageGenerator`).
-   Expected: none (the client would keep a device identifier).
-
-## OpenCV 4.14.0 (Windows)
-
-The Windows build goes from OpenCV 4.10.0 to 4.14.0 (compiled into the exe: reading
-and writing image files, resizing, the edge detector, drawing). Linux stays on the
-system's 4.6.0. Compiled only: it has run on no computer.
-
-1. The seven images of pass 21 made again with `--from-image` (A1 of pass 25),
-   compared with pass 25's by pixels, not by file.
-   Expected: the same pixels in each (largest difference 0). Say for each whether the
-   file is also the same: a newer PNG library may pack the same pixels another way,
-   which is not a fault. If the pixels differ, the mean and the largest difference.
-2. One of each path that resizes an image, with the command lines of pass 25 and
-   compared with its images by pixels: hires in pixel mode on SD 1.5 (B3), an Edit
-   with a mask (B7), a ControlNet from a photo with the edge detector (`--control-canny`,
-   B5), an extension (B7).
-   Expected: sound images, the same pictures; the pixels the same or nearly (give the
-   mean and the largest difference, and where it sits).
-3. `--headless-canny` on the photo of pass 25, compared with that pass's edge image.
-   Expected: the same pixels.
-4. A contact sheet (`--headless-sheet`, three images) and an upscale
-   (`--headless-upscale`).
-   Expected: the sheet's labels are drawn and readable, the upscaled image is sound.
-5. An image of each kind read from outside, in the window: a JPEG and a PNG as the
-   source of an Edit, a PNG with transparency as a control image.
-   Expected: each is shown and used as before, no `ERROR` line.
 
 ## Not reachable
 
