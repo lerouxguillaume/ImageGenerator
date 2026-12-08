@@ -97,6 +97,12 @@ void testHeadlessArgs() {
     CHECK(splitLine("--prompt \"say \\\"hi\\\"\"") == Words({"--prompt", "say \"hi\""}));
     CHECK(splitLine("--prompt 'it\\s'") == Words({"--prompt", "it\\s"}));   // nothing escapes in single quotes
     CHECK(splitLine("--out a\\ b.png") == Words({"--out", "a b.png"}));
+    // A backslash anywhere else stays: the paths of Windows.
+    CHECK(splitLine(R"(--out C:\Users\me\out.png --model \\server\share\m)")
+          == Words({"--out", R"(C:\Users\me\out.png)", "--model", R"(\\server\share\m)"}));
+    CHECK(splitLine(R"(--out "C:\My Images\a.png" --lora 'D:\l o\x.safetensors')")
+          == Words({"--out", R"(C:\My Images\a.png)", "--lora", R"(D:\l o\x.safetensors)"}));
+    CHECK(splitLine(R"(--prompt it\'s --out C:\a\ b.png)") == Words({"--prompt", "it's", "--out", R"(C:\a b.png)"}));
     CHECK(splitLine("--model models/x\"y z\"w") == Words({"--model", "models/xy zw"}));
     CHECK(splitLine("--seed 1 # not a comment here") == Words({"--seed", "1", "#", "not", "a", "comment", "here"}));
     CHECK(throws([] { splitLine("--prompt \"open"); }));

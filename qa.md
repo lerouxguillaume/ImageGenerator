@@ -114,6 +114,10 @@ them.
    is `config.json.corrupt.2`; the log line names it. The same two files for the
    registry.
 
+3. A `--headless-sequence` file of two lines whose `--model`, `--out` and `--lora` are
+   Windows paths with `\` (one of them in double quotes, with a space in it).
+   Expected: both runs end, the images are at the paths given; no "Filename too long".
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

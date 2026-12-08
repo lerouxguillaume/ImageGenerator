@@ -232,9 +232,13 @@ inline float regionBaseOf(std::string_view arg) {
 
 // One line of a --headless-sequence file cut into its words, as a shell would
 // for these cases: words separated by blanks, a word in "double" or 'single'
-// quotes kept whole (an empty "" gives an empty word), a backslash in double
-// quotes or outside quotes keeps the next character as it is. A line that is
-// blank or starts with '#' gives no word. Throws on a quote left open.
+// quotes kept whole (an empty "" gives an empty word). A backslash is dropped
+// and keeps the next character as it is only before a double quote (in double
+// quotes or outside), and outside quotes before a single quote or a blank;
+// anywhere else it is a character like another, so a Windows path keeps its
+// separators (C:\dir\file, \\server\share). A word in double quotes cannot end with a
+// backslash. A line that is blank or starts with '#' gives no word. Throws on
+// a quote left open.
 inline std::vector<std::string> splitLine(std::string_view line) {
     std::vector<std::string> words;
     std::size_t i = 0;
@@ -252,12 +256,13 @@ inline std::vector<std::string> splitLine(std::string_view line) {
                 while (i < line.size()) {
                     char d = line[i++];
                     if (d == c) { closed = true; break; }
-                    if (c == '"' && d == '\\' && i < line.size()) d = line[i++];
+                    if (c == '"' && d == '\\' && i < line.size() && line[i] == '"') d = line[i++];
                     word += d;
                 }
                 if (!closed)
                     throw std::invalid_argument("a quote is left open in: " + std::string(line));
-            } else if (c == '\\' && i < line.size()) {
+            } else if (c == '\\' && i < line.size()
+                       && (line[i] == '"' || line[i] == '\'' || blank(line[i]))) {
                 word += line[i++];
             } else {
                 word += c;

@@ -261,6 +261,8 @@ rebuilt model list were fixed and seen in QA pass 19.
 - `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
   an escape and the path loses its separators ("Filename too long"); `/` works
   (2026-12-07, seen while checking the crash fix on Windows).
+  Written on 2026-12-08, domain tests only: a `\` is an escape only before a quote or
+  a blank. To see on Windows (`qa.md`).
 - A broken `config.json` loses the last model, the LoRA folder and the LLM: the app starts
   on the defaults (the first model of the list) while `config.json.bak` holds the good
   values (QA pass 19, B2). The app could load the `.bak` when the file is broken, as
