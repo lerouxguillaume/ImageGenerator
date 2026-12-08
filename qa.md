@@ -11,8 +11,83 @@ QA pass 19 (2026-12-07, exe `7aebc69`, report `qa-report-19/report.md` on the sh
 checked the fixes after pass 18 on Windows: the end of a headless run and of the app,
 the backup of a broken file, the rebuilt model list, the app after an out-of-memory
 error (SDXL; SD 1.5 could not be made to run out of memory). All passed and are
-removed. What is below is what no pass can run and what is left to the eye and to the
-hand.
+removed.
+
+The first section is a prompt per region (docs/10_pipeline/regional_prompt.md), built on
+2026-12-08 and seen on Linux only (exe of branch `regional-prompt`, deployed to the
+share the same day). The rest is what no pass can run and what is left to the eye and
+to the hand.
+
+## A prompt per region (Windows)
+
+The texts used on Linux: prompt `forest clearing at dusk, storybook illustration`; an
+elf `an elf woman with long silver hair and a green cloak`; a knight `a knight in black
+armor with a red cape, short dark hair`; a wolf `a grey wolf sitting`.
+
+Command line (`--headless-generate`):
+
+1. SD 1.5, 768 × 512, two regions (`--region "0,0,0.5,1:<elf>" --region
+   "0.5,0,1,1:<wolf>"`), and the same seed with the one prompt "<elf> on the left,
+   <wolf> on the right, <prompt>".
+   Expected: the run ends with exit code 0; the log has two `Region` lines and
+   `Regions: 2, the main prompt alone not run: 3 UNet runs per step`; a step takes about
+   1.5 times the plain one; no visible border between the halves.
+2. The same on SDXL (juggernautXL, 1216 × 832), a few seeds: the panel of the comic-strip
+   tests that failed.
+   Expected: as in 1, and no run out of memory. To report: in how many images both
+   subjects are there, each on its side (on Linux SD 1.5: 4 of 5, often near the middle).
+3. SDXL with the pose ControlNet and a photo of two people, the elf and the knight, with
+   regions and with the one prompt, a few seeds.
+   Expected: with regions each figure keeps its own traits (no armour on the elf, no
+   elf ears or long hair on the knight); a step about 1.5 times the plain one with the
+   same ControlNet. On Linux: 3 of 3 on SD 1.5, one pair on SDXL.
+4. Three regions (`0,0,0.3333,1`, `0.3333,0,0.6667,1`, `0.6667,0,1,1`), and two regions
+   with `--region-base 0.2`.
+   Expected: 4 UNet runs per step in both logs (`the main prompt alone at 0.2` in the
+   second).
+5. Regions with `--hires` on SD 1.5 (scale 1.5).
+   Expected: both passes run with the regions (the `region 1:` / `region 2:` lines in the
+   steps of pass 2 too); no border in the larger image.
+6. An image of check 1 made again with `--from-image <file> --out again.png` and no other
+   flag (plus `--model` if needed).
+   Expected: the same file, byte for byte. `--headless-info <file>` has two `REGION`
+   rows, `left half: …` and `right half: …`.
+7. Bad values: `--region "0,0,0.5,1"` (no text), `--region "0.6,0,0.4,1:a"`, five
+   `--region`, `--region-base 0.2` without a region, `--region-base 1`.
+   Expected: each stops with a message that names the flag, before the model is loaded.
+8. A run without `--region` after all of this, same prompt and seed as an image made
+   with the exe of pass 19, if one is kept.
+   Expected: the same image as before (on Linux the goldens match exactly).
+
+Window:
+
+9. The `REGIONS` card, under `PROMPT`: turn it on, click the three layouts, write two
+   texts in `Left | Right`, Tab from the first to the second.
+   Expected: the small picture is cut as the layout says and a part with a text is lit;
+   `3 passes per step instead of 2` (4 with three columns and three texts); the header
+   has a token count `N / 75 tokens with the prompt`; the cards below move down and the
+   rail scrolls.
+10. Generate with the card on (SD 1.5, then SDXL).
+    Expected: the log has the `Region` lines; Info on the image has its `REGION` rows.
+11. Turn the card off and put it on another layout, select the image, Reuse.
+    Expected: the card is on again with the image's layout and texts; Generate with the
+    seed locked gives the same image.
+12. Reuse on an image of check 4 (three thirds: restored as `3 columns`; with
+    `--region-base`: the note `Regions: the weight of the prompt alone (0.2) is not
+    restored`) and on one made with `--region "0,0,0.4,1:…"`.
+    Expected for the last: the card off and the note `Made with 1 regions that are not a
+    layout of the Regions card: not restored`.
+13. Save a preset with the card on, turn the card off, apply the preset; apply a preset
+    saved before this build.
+    Expected: the card comes back with its layout and texts; the older preset turns it
+    off and the fields keep their texts.
+14. The card on with the prompt in Blocks; with an Edit source and a painted mask; with
+    the CONTROLNET card on.
+    Expected: each runs, with the `Region` lines in the log; nothing else on the rail
+    is greyed out or reset by the card.
+15. One field left empty in `Left | Right`.
+    Expected: `3 passes per step instead of 2` still (the prompt alone takes the empty
+    half); the log says `the main prompt alone at 0.000000 and where no region is`.
 
 ## Not reachable
 
