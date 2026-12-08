@@ -137,7 +137,7 @@ image_generator --headless-generate --model models/imported/<id> --prompt "<text
 | Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red |
 | Seed | `SEED` card | `--seed N` | Unlocked, the window draws a new seed for each run and shows it. Typing a seed locks it. The same seed and settings give the same image |
 | Steps | slider | `--steps N` | 1 to 50 in the window. Below about 10 only a few-step model or LoRA gives a clean image |
-| CFG scale | slider | `--guidance N` | At 1 the negative prompt is not used and a step costs half |
+| CFG scale | slider | `--guidance N` | 7 when the flag is left out, as in the window (8 before 2026-12-08). At 1 the negative prompt is not used and a step costs half |
 | Images | slider | `--images N` | A batch: seeds follow each other |
 | Size | `SIZE` card | `--width`, `--height` | Rounded to multiples of 64 and kept within what the model family takes; the log says so when the size run differs from the one asked. Named sizes: SD 1.5 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448; SDXL 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768. When the model is changed to one of the other family, a named size becomes the size of that name (Portrait stays Portrait) and a typed size goes to the new family's scale with its shape (1536 × 1024 on SDXL becomes 768 × 512 on SD 1.5) |
 | Sampler | buttons | `--sampler dpmpp_2m\|euler\|euler_a\|lcm` | Default DPM++ 2M |

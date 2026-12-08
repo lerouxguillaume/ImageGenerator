@@ -65,7 +65,11 @@ struct GenerationParams {
     int     numSteps             = 20;   // denoising steps (more = better quality, slower)
     Sampler       sampler        = Sampler::DpmPp2M;       // the step formula (docs/10_pipeline/scheduler.md)
     NoiseSchedule schedule       = NoiseSchedule::Karras;  // how the noise levels are spread
-    float   guidanceScale        = 8.0f; // CFG scale: how strongly the prompt steers the output (7–12 typical)
+    // CFG scale: how strongly the prompt steers the output (7–12 typical). The
+    // default is what a headless run gets without --guidance; it is the window's
+    // own default (AppConfig::defaultGuidanceScale). It was 8 until QA pass 26: a
+    // headless run then differed from the same run made in the window.
+    float   guidanceScale        = 7.0f;
     float   negativeGuidanceScale = 0.0f; // Negative prompt CFG scale; 0 = same as guidanceScale (standard CFG)
     float   cfgRescale           = 0.0f; // CFG rescale factor (0 = off, 0.7 typical); reduces oversaturation at high guidance
     int     numImages            = 1;    // Number of images to generate sequentially in one pipeline run
