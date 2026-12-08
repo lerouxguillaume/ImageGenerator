@@ -64,7 +64,7 @@ std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& 
 
 // ── Constructor ───────────────────────────────────────────────────────────────
 
-MenuController::MenuController(const AppConfig& config)
+MenuController::MenuController(AppConfig& config)
     : config_(config)
     , importer_(platform::executableDir() / "scripts", managedModelsDir(), localDataDir())
     , registry_(registryPathAfterCleanup(config))
@@ -189,10 +189,12 @@ void MenuController::handleModalActions() {
         // import's progress too). A click with the dialog open is dropped.
         modal_.browseRequested = false;
         // On the folder of the file in the field, else of the last one chosen
-        // here; the first time, where the system opens it.
-        fileDialog_.start([startDir = platform::dialogStartFolder(
-                               modal_.filePath.empty() ? lastPickedFile_ : modal_.filePath,
-                               platform::executableDir())] {
+        // here, else the one of the session before (config.json); with none of
+        // them, where the system opens it.
+        const std::string& near = !modal_.filePath.empty()  ? modal_.filePath
+                                : !lastPickedFile_.empty()  ? lastPickedFile_
+                                                            : config_.importDir;
+        fileDialog_.start([startDir = platform::dialogStartFolder(near, platform::executableDir())] {
             return platform::pickFile("Select safetensors model",
                                       {"Safetensors files", {"*.safetensors"}}, startDir);
         });
@@ -201,6 +203,13 @@ void MenuController::handleModalActions() {
     if (const auto picked = fileDialog_.poll(); picked && !picked->empty()) {
         modal_.filePath = *picked;
         lastPickedFile_ = *picked;
+        // Kept for the next start. Saved now: nothing else on this screen
+        // writes config.json.
+        const std::string folder = std::filesystem::path(*picked).parent_path().string();
+        if (!folder.empty() && folder != config_.importDir) {
+            config_.importDir = folder;
+            config_.save(platform::appPath("config.json"));
+        }
         // The header only, no tensor data: what the file is shows at once in
         // the dialog, before Import (a LoRA is named before it is refused).
         modal_.pickedInspection = SafetensorsInspector::inspect(*picked);

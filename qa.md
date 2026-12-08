@@ -75,6 +75,13 @@ Seen in the domain tests only. They need an exe built with them.
    SDXL; 1280 × 768 `Custom` on SDXL; 640 × 640 kept between two SD 1.5 models. A
    named size follows its name as before (Portrait to Portrait).
 
+8. Import dialog: Browse to a file in a folder, close the dialog and the app; start the
+   app, use the control image chooser on another folder or not at all, then Browse in
+   the import dialog.
+   Expected: the import chooser opens on the folder of the file chosen in the session
+   before; `config.json` has `importDir` with that folder. (In pass 20 it opened on
+   the last folder of the control image chooser.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

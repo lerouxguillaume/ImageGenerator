@@ -374,9 +374,20 @@ From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
   control image chooser of the session before (G2): the import chooser has no folder
   of its own until it is used, and Windows gives the app's last one. In a session each
   chooser keeps its own.
+  Written on 2026-12-08: the folder of the file chosen is kept in `config.json`
+  (`importDir`, saved when a file is chosen) and the first Browse of a session opens
+  there; the config's read and write in the domain tests, the window not seen
+  (`qa.md`).
 - CONTROLNET card: once, with the rail scrolled to the bottom and the few-steps note
-  just gone, the top of the `Edge detail` label was under the `Photo: detect its edges`
-  button (F1, `shots\F1_steps9.png`).
+  just gone, the top of the `Edge detail` label was cut (F1, `shots\F1_steps9.png`).
+  Looked at on 2026-12-08, the shot enlarged beside `F1_steps8.png`: the label is not
+  under the button (the same gap as at 8 steps); the top one or two rows of pixels of
+  its letters are missing, and `40%` on the same line is whole. Not the layout (the
+  label is 7 px under the button at any scroll), not a text between two pixels (drawn
+  on whole pixels), not the rail's clipped view (whole numbers). Cause not found. Very
+  likely one fault with two items of pass 14 below, a row of pixels of some glyphs lost
+  at some positions: the underscore of the MODEL row, the clipped "a knight" chip. To
+  find it: the app in a window at such a position, a session of its own.
 
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
@@ -399,13 +410,15 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - Info: the MODEL row loses its underscore (`perfectdeliberate  v5SD15`) at some
   positions, seen with a NEGATIVE block above it in a 1920 x 1009 window (B2); the
   LORA row of the same column is right. Texts are already drawn on whole pixels (the
-  fix after pass 13), so that was not the cause. Cause not found.
+  fix after pass 13), so that was not the cause. Cause not found. (The same fault as
+  the `Edge detail` label of pass 20 above, very likely.)
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.
 - ControlNet card: the edge preview is very noisy on fur or carpet (E1).
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
-  its edge, but this one is short. The capture has to be looked at.
+  its edge, but this one is short. The capture has to be looked at. (Possibly the same
+  fault as the `Edge detail` label of pass 20 above.)
 - Live preview on SDXL: the colours are greyer than the final image (the composition
   is right).

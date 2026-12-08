@@ -40,6 +40,7 @@ void testAppConfig(const fs::path& tmp) {
                          "control_v11p_sd15_canny", "control_sdxl_pose"};
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
+        c.importDir   = R"(C:\My Files\safetensors)";
         ModelDefaults md;
         md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
         md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
@@ -58,6 +59,9 @@ void testAppConfig(const fs::path& tmp) {
         CHECK(AppConfig{}.controlCard == AppConfig::ControlCard{});
         CHECK(r.defaultNumSteps == 31 && r.defaultGuidanceScale == 5.5f);
         CHECK(r.lastModelId == "anything-v5_1a2b3c");
+        // The import chooser's folder; none kept: no key, and empty when read.
+        CHECK(r.importDir == R"(C:\My Files\safetensors)");
+        CHECK(AppConfig{}.importDir.empty());
         CHECK(r.modelConfigs.size() == 2);
         const auto it = r.modelConfigs.find("model_a");
         CHECK(it != r.modelConfigs.end());

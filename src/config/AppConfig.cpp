@@ -24,6 +24,7 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
     readField(j, "controlnetDir",        cfg.controlnetDir,        skipped);
     readField(j, "detectorDir",          cfg.detectorDir,          skipped);
     readField(j, "lastModelId",          cfg.lastModelId,          skipped);
+    readField(j, "importDir",            cfg.importDir,            skipped);
     readField(j, "promptBlocks",         cfg.promptBlocks,         skipped);
     readField(j, "defaultNumSteps",      cfg.defaultNumSteps,      skipped);
     readField(j, "defaultGuidanceScale", cfg.defaultGuidanceScale, skipped);
@@ -140,6 +141,7 @@ void AppConfig::save(const std::string& configPath) const {
             j["controlCard"]["idSdxl"] = controlCard.idSdxl;
         }
         if (!lastModelId.empty()) j["lastModelId"] = lastModelId;
+        if (!importDir.empty()) j["importDir"] = importDir;
         if (promptBlocks) j["promptBlocks"] = true;
         j["defaultNumSteps"]       = defaultNumSteps;
         j["defaultGuidanceScale"]  = defaultGuidanceScale;

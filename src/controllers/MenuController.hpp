@@ -16,8 +16,9 @@ enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator };
 
 class MenuController {
 public:
-    // `config` is the app's (read for the ControlNet folder); it outlives this.
-    explicit MenuController(const AppConfig& config);
+    // `config` is the app's (read for the ControlNet folder, written for the
+    // folder of the import chooser); it outlives this.
+    explicit MenuController(AppConfig& config);
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
                      MenuView& screen, AppScreen& appScreen);
@@ -38,7 +39,7 @@ private:
     // as they are after that.
     static std::filesystem::path registryPathAfterCleanup(const AppConfig& config);
 
-    const AppConfig&      config_;
+    AppConfig&            config_;
     MenuPresenter         presenter_;
     ModelImporter         importer_;
     ImportedModelRegistry registry_;
@@ -47,7 +48,8 @@ private:
     // The file chooser of the import dialog, off the UI thread.
     DialogTask<std::string> fileDialog_;
     // The last file chosen here, for the session: the chooser opens on its
-    // folder again, not on the one another chooser of the app used last.
+    // folder again, not on the one another chooser of the app used last. At
+    // the first Browse of a session: the folder kept in config.json.
     std::string             lastPickedFile_;
     bool                  registeredThisRun_ = false;  // registry updated for the current import
 };

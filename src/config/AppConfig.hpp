@@ -61,6 +61,12 @@ struct AppConfig {
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;
 
+    // The folder of the last file chosen in the import dialog, so the first
+    // Browse after a start opens there (QA pass 20, G2: with none, Windows gave
+    // the last folder of another chooser of the app). Empty: where the system
+    // opens it.
+    std::string importDir;
+
     // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
     // field per block). docs/85_prompt/prompt_dsl.md
     bool promptBlocks = false;
