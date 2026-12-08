@@ -373,12 +373,15 @@ the switch is on, a ControlNet of the model's family is chosen and an image is g
 (`SettingsPanel::controlActive()`). With the switch on and no image, the run is a plain
 one.
 
-**Kept across restarts.** `config.json`, block `controlCard` (`on`, `id`, `image`,
-`method`, `edgeDetail`, `strength`): written when the card changes (not while a
-slider is dragged), read once at start. An image that is no longer there is not put
-back. The ControlNet is kept by id, one choice per family (`controlWantedId_[2]`):
-going to a model of the other family and back keeps each. `config.json` holds the one
-of the family in use when it was written.
+**Kept across restarts.** `config.json`, block `controlCard` (`on`, `id`, `idSd15`,
+`idSdxl`, `image`, `method`, `edgeDetail`, `strength`): written when the card changes
+(not while a slider is dragged), read once at start. An image that is no longer there
+is not put back. The ControlNet is kept by id, one choice per family
+(`controlWantedId_[2]`): going to a model of the other family and back keeps each, and
+so does a restart: `idSd15` and `idSdxl` hold the two choices, `id` the one of the
+family in use when the file was written. A file from before 2026-12-08 has `id` only:
+it is read as the choice of both families (the one that has no such ControlNet goes to
+its first). The image, the method and the strength are one for both families.
 
 `method` is `canny` (the edges of the image are detected), `pose` (the pose of the
 people in it is detected, body only), `depth` (its depth is estimated) or `none` (the

@@ -1149,6 +1149,10 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         if (card.image.empty() || !std::filesystem::is_regular_file(card.image, ec)) card.image.clear();
         sp.controlOn = config.controlCard.on;
         putOnControlCard(sp, card);
+        // Each family comes back on its own ControlNet, whichever model the
+        // app starts on.
+        controlWantedId_[0] = config.controlCard.idSd15;
+        controlWantedId_[1] = config.controlCard.idSdxl;
     }
 
     // One choice per family: going to a model of the other family and back
@@ -1173,7 +1177,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     // Kept across restarts, written when it changes; not while a slider is
     // being dragged (one write per mouse move).
     {
-        AppConfig::ControlCard now{sp.controlOn, sp.controlCardSettings()};
+        AppConfig::ControlCard now{sp.controlOn, sp.controlCardSettings(), controlWantedId_[0], controlWantedId_[1]};
         now.settings.id = wanted;   // kept even when no ControlNet of this family is listed
         if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
             config.controlCard = now;

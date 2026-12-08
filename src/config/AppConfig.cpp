@@ -55,6 +55,9 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
         else {
             readField(*cc, "on", cfg.controlCard.on, skipped);
             controlnet::cardFromJson(*cc, cfg.controlCard.settings, skipped);
+            cfg.controlCard.idSd15 = cfg.controlCard.idSdxl = cfg.controlCard.settings.id;
+            readField(*cc, "idSd15", cfg.controlCard.idSd15, skipped);
+            readField(*cc, "idSdxl", cfg.controlCard.idSdxl, skipped);
         }
     }
     if (const auto pe = j.find("promptEnhancer"); pe != j.end()) {
@@ -128,6 +131,8 @@ void AppConfig::save(const std::string& configPath) const {
         if (!(controlCard == ControlCard{})) {
             j["controlCard"]       = controlnet::cardToJson(controlCard.settings);
             j["controlCard"]["on"] = controlCard.on;
+            j["controlCard"]["idSd15"] = controlCard.idSd15;
+            j["controlCard"]["idSdxl"] = controlCard.idSdxl;
         }
         if (!lastModelId.empty()) j["lastModelId"] = lastModelId;
         if (promptBlocks) j["promptBlocks"] = true;

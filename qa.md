@@ -124,6 +124,15 @@ them.
    at 4 and 8 steps, gone at 9, gone at 0.5, back at 0.55; the cards below move by one
    line and nothing overlaps (also with hires on, where its own line comes under it).
 
+5. Window, with two ControlNets or more installed for each family: on an SD 1.5 model
+   choose the second ControlNet of the `Type` list, go to an SDXL model and choose its
+   second one, close the app. Start it (it comes back on the SDXL model), look at
+   `Type`, go to the SD 1.5 model, look at `Type`. Close, start again, and do the same
+   once more.
+   Expected: each family is on the ControlNet chosen for it, at both starts;
+   `config.json` has `idSd15` and `idSdxl` in `controlCard`. (In pass 16 the SD 1.5
+   model went to its first ControlNet, which then replaced the SDXL choice.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

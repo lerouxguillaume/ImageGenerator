@@ -330,6 +330,8 @@ From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
   pass started on an SDXL model with the canny ControlNet saved, chose an SD 1.5 model,
   and the card went to the first SD 1.5 one (depth), which then replaced the SDXL
   choice in `config.json`. In a session each family keeps its own.
+  Written on 2026-12-08, domain tests of `config.json` only: the file keeps one id per
+  family (`idSd15`, `idSdxl`). Not seen in a window (`qa.md`).
 - The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
   12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
   value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than

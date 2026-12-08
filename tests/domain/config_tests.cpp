@@ -36,7 +36,8 @@ void testAppConfig(const fs::path& tmp) {
         c.upscalerDir = "my upscalers"; c.upscalerId = "anime_x4";
         c.controlnetDir = "my controlnets";
         c.controlCard = {true, {"control_v11p_sd15_canny", "out/photo.png",
-                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}}};
+                                controlnet::ImageMethod::AsGiven, 0.25f, 1.5f, {}},
+                         "control_v11p_sd15_canny", "control_sdxl_pose"};
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         ModelDefaults md;
@@ -81,6 +82,21 @@ void testAppConfig(const fs::path& tmp) {
             old.save(path);
             CHECK(slurp(path).find("\"loras\"") == std::string::npos);
             CHECK(slurp(path).find("\"qualityBoosters\"") != std::string::npos);
+        }
+
+        // The CONTROLNET card keeps one ControlNet per family; a file from
+        // before it did has `id` only, which is then the choice of both.
+        {
+            auto j = nlohmann::json::parse(slurp(path));
+            CHECK(j["controlCard"].value("idSd15", "") == "control_v11p_sd15_canny");
+            CHECK(j["controlCard"].value("idSdxl", "") == "control_sdxl_pose");
+            j["controlCard"].erase("idSd15");
+            j["controlCard"].erase("idSdxl");
+            { std::ofstream(path) << j.dump(2); }
+            const AppConfig old = AppConfig::load(path);
+            CHECK(!fs::exists(corrupt) && old.controlCard.settings.id == "control_v11p_sd15_canny");
+            CHECK(old.controlCard.idSd15 == "control_v11p_sd15_canny" && old.controlCard.idSdxl == "control_v11p_sd15_canny");
+            c.save(path);
         }
 
         // The file says which version of the format it is; a file with another
