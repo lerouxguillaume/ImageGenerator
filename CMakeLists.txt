@@ -76,6 +76,7 @@ set(DOMAIN_SOURCES
     src/ui/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
     src/import/ImportPlan.cpp
+    src/import/Sha256.cpp
     src/import/PythonEnvManager.cpp
     src/import/Subprocess.cpp
     src/platform/ZenityCommand.cpp

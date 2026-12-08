@@ -44,6 +44,33 @@ def detect_arch(model_file: str) -> str:
         return "unknown"
 
 
+# ── The record of the source file ─────────────────────────────────────────────
+
+def write_source_record(model_file: str, output_dir: str) -> None:
+    """`import_source.json`: which file this folder was exported from (its size
+    and SHA-256), so that the app's import dialog recognises the file and does
+    not export it again. The app writes the record itself before it starts
+    this script: one that is there is left as it is. `mtime` is for information
+    (the app compares the hash)."""
+    path = os.path.join(output_dir, "import_source.json")
+    if os.path.exists(path):
+        return
+    import hashlib
+    digest = hashlib.sha256()
+    with open(model_file, "rb") as f:
+        for chunk in iter(lambda: f.read(8 << 20), b""):
+            digest.update(chunk)
+    record = {
+        "size": os.path.getsize(model_file),
+        "mtime": int(os.path.getmtime(model_file)),
+        "path": os.path.abspath(model_file),
+        "sha256": digest.hexdigest(),
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2)
+    print(f"Source record written: {record['sha256']}", flush=True)
+
+
 # ── Output validation ─────────────────────────────────────────────────────────
 
 SD15_REQUIRED = ["text_encoder.onnx", "unet.onnx", "vae_decoder.onnx", "vae_encoder.onnx", "model.json"]
@@ -467,6 +494,7 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
             sys.exit(1)
 
     os.makedirs(output_dir, exist_ok=True)
+    write_source_record(model_file, output_dir)
 
     t0 = time.time()
     if arch == "sd15":
@@ -537,6 +565,7 @@ def run_controlnet_import(model_file: str, output_dir: str, resume: bool = False
 
     print("PROGRESS:analyzing", flush=True)
     os.makedirs(output_dir, exist_ok=True)
+    write_source_record(model_file, output_dir)
 
     t0 = time.time()
     print("PROGRESS:exporting_controlnet", flush=True)

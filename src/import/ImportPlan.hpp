@@ -14,20 +14,31 @@
 namespace import_plan {
 
 // Identifies the checkpoint an output directory was exported from. Two imports
-// are "the same model" when size and mtime match; the path is informational, so
-// moving the checkpoint to another folder does not make it a different model.
+// are "the same model" when the size and the SHA-256 of the file match: the
+// name, the folder and the date of the file do not count, so a checkpoint that
+// was moved, copied or renamed is still the same model. The date used to
+// decide, and the Windows build reads it one hour off across a change of
+// summer time: the same file could be imported again as another model.
+// A record written before the hash existed has none: for it, and for a
+// fingerprint that was not hashed (fingerprintOf() alone), size and mtime
+// decide as they did.
 struct SourceFingerprint {
     std::uintmax_t size  = 0;
-    std::int64_t   mtime = 0;   // seconds, filesystem clock
+    std::int64_t   mtime = 0;   // seconds, filesystem clock; decides only without a hash
     std::string    path;        // as given at import time; not compared
+    std::string    sha256;      // 64 lowercase hex characters; empty = not known
 
     bool sameSource(const SourceFingerprint& o) const {
-        return size == o.size && mtime == o.mtime;
+        if (size != o.size) return false;
+        if (!sha256.empty() && !o.sha256.empty()) return sha256 == o.sha256;
+        return mtime == o.mtime;
     }
 };
 
 inline constexpr const char* kFingerprintFile = "import_source.json";
 
+// Size, date and path: the file is not read, `sha256` is left empty (the
+// importer fills it with sha256::ofFile(), on its own thread).
 // Throws std::filesystem::filesystem_error if the source cannot be stat'ed.
 SourceFingerprint fingerprintOf(const std::filesystem::path& source);
 
@@ -116,6 +127,14 @@ struct Plan {
 };
 
 // Decide the id / directory / mode for importing `source` into `managedDir`.
+//
+// First, when the source's hash is known: a folder of `managedDir`, whatever
+// its name, whose record has that size and hash IS this checkpoint, and is the
+// one taken (Resume / Reimport / AlreadyExported as in the "fingerprint
+// matches" rows). That is how a model imported from the command line into a
+// folder of another name (`NoobAI-XL-v1.1`, where the dialog would name it
+// `NoobAI-XL-v1_1`) is found. Several such folders: the first by name.
+// Otherwise, by the name the file gives:
 //
 //   <id>/ absent                         → Fresh
 //   fingerprint matches, no model.json   → Resume

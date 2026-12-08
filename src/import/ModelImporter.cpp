@@ -1,6 +1,7 @@
 #include "ModelImporter.hpp"
 
 #include "ImportPlan.hpp"
+#include "Sha256.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
 #include "Subprocess.hpp"
@@ -296,7 +297,29 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     // The id is only the sanitized file stem, so an existing directory is reused
     // only when its recorded source fingerprint says it is this same checkpoint
     // (see ImportPlan.hpp for the full table).
-    const import_plan::SourceFingerprint sourceFp = import_plan::fingerprintOf(path);
+    import_plan::SourceFingerprint sourceFp = import_plan::fingerprintOf(path);
+    // The file's SHA-256 is what says "this same checkpoint": the whole file is
+    // read once, here on the import's thread. Cancel stops it.
+    {
+        const auto started = std::chrono::steady_clock::now();
+        setStatus("Reading the model file\xe2\x80\xa6");
+        int shown = -1;
+        const auto hash = sha256::ofFile(path, [&](std::uintmax_t done, std::uintmax_t total) {
+            const int percent = total > 0 ? static_cast<int>(done * 100 / total) : 0;
+            if (percent != shown) {
+                shown = percent;
+                setStatus("Reading the model file\xe2\x80\xa6 " + std::to_string(percent) + " %");
+            }
+            return !cancelRequested_;
+        });
+        if (!hash) { endRun(State::Cancelled); return; }
+        sourceFp.sha256 = *hash;
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - started).count();
+        appendLog("SHA-256: " + sourceFp.sha256);
+        Logger::info("Import: SHA-256 " + sourceFp.sha256 + " of " + std::to_string(sourceFp.size)
+                     + " bytes read in " + std::to_string(ms) + " ms");
+    }
     // A ControlNet goes to the ControlNet folder under its own rules: always
     // through a staging directory, the same name replaced.
     const import_plan::Plan plan = isControlNet

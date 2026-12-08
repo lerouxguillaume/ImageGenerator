@@ -176,11 +176,32 @@ names with the same first 80 characters, and same-named files from different fol
 only when it is known to belong to the same checkpoint.
 
 Before any component is written, the importer records the source in
-`<id>/import_source.json` (`size`, `mtime`, and the `path` for information). Two
-imports are the same model when **size and mtime** match; the path is not compared,
-so moving the checkpoint does not make it a different model.
+`<id>/import_source.json` (`size`, `sha256`, and `mtime` and `path` for information).
+Two imports are the same model when the **size and the SHA-256** of the file match:
+its name, folder and date do not count, so a checkpoint that was moved, copied or
+renamed is still the same model. The hash is the one other tools and model sites show
+for a file.
 
-`import_plan::planImport()` then decides:
+- The importer reads the whole file once at the start of each import, on its own
+  thread (`sha256::ofFile`, `src/import/Sha256.{hpp,cpp}`): the dialog shows `Reading
+  the model file… n %`, Cancel stops it, and the app's log has an `Import: SHA-256 …
+  read in … ms` line.
+- A record written before 2026-12-08 has no `sha256`. For it, size and `mtime` decide
+  as they did; it gets its hash the next time that model is imported. The date was
+  dropped as the rule because the Windows build reads it one hour off across a change
+  of summer time (it goes through the C runtime's `stat`): the same file picked in
+  another season was another model, with a `_2` folder.
+- `scripts/import_model.py` run by hand writes the same record when the output folder
+  has none (`write_source_record`); started by the app it finds the app's and leaves
+  it. Its `mtime` is in another clock than the app's and is never compared.
+
+`import_plan::planImport()` then decides. First, by the hash: a folder of
+`models/imported/`, **whatever its name**, whose record has the source's size and hash
+is this checkpoint and is the one taken, with the result of the "fingerprint matches"
+rows below (several such folders: the first by name; `<id>.staging` and `<id>.old`
+are never looked at). That is how a model exported from the command line into
+`NoobAI-XL-v1.1` is found when the dialog would name it `NoobAI-XL-v1_1`. Otherwise,
+by the name the file gives:
 
 | State of `models/imported/<id>/` | Result |
 |---|---|
@@ -317,7 +338,7 @@ use. The plan (`planControlNetImport()`) is in `domain_tests`.
 Staging is what keeps a half-made folder out of the card: `controlnet::scan()` lists
 every folder with a usable `controlnet.json`, and leaves out `<id>.staging` and
 `<id>.old`. A staging folder left by an earlier attempt on the same file (size and
-mtime, as for a model) is resumed within the session; the ones left at app start are
+hash, as for a model) is resumed within the session; the ones left at app start are
 deleted (`removeStagingDirs(config.controlnetDir)`).
 
 The whole cleanup at start (`MenuController::registryPathAfterCleanup()`: `<id>.old` put
@@ -625,7 +646,7 @@ models/
       vae_decoder.onnx[.data]
       vae_encoder.onnx[.data]
       <component>.onnx.complete    (export finished for that component; gates --resume)
-      import_source.json           (source checkpoint fingerprint: size, mtime, path)
+      import_source.json           (source checkpoint fingerprint: size, sha256, mtime, path)
       model.json                   (includes capabilities block)
 
 <config.controlnetDir>/            (default: controlnets/)

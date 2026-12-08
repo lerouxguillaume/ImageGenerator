@@ -23,6 +23,7 @@ int main(int argc, char** argv) {
         testScheduler();
         testSafetensors(tmp);
         testImportPlan(tmp);
+        testSourceHash(tmp);
         testImporterEndState(tmp);
         testWindowsQuoting();
 #ifndef _WIN32

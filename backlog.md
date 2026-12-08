@@ -194,6 +194,16 @@ step, `\` in a sequence file and `config.json` read from its `.bak` in QA pass 2
   of exactly ±3600 s with the same size counts as the same file
   (`SourceFingerprint::sameSource`); the script writes the record only when there is
   none, in the app's clock; domain tests and a Python test.
+  Decided 2026-12-08: not the one-hour rule; the file is identified by its content,
+  as other tools do. Written the same day: the record has the file's SHA-256
+  (`src/import/Sha256.{hpp,cpp}`), read once at the start of each import on the
+  import's thread; with a hash on both sides, size and hash decide and the date is
+  not looked at; a record of before keeps size and date until its model is imported
+  again; the plan first looks for the hash in every model folder, so a folder of
+  another name is found; the script writes the record when there is none
+  (docs/55_import/import_pipeline.md). Domain tests and Python tests; built on
+  Linux, no import run, the time the hash takes on a real file not measured
+  (`qa.md`).
 
 ## Low Priority
 

@@ -4,6 +4,7 @@
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
 #include "import/PythonEnvManager.hpp"
+#include "import/Sha256.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <atomic>
@@ -58,6 +59,198 @@ void testRegistryOrder(const fs::path& tmp) {
     const auto saved = nlohmann::json::parse(std::ifstream(dir / "registry.json"));
     for (const auto& e : saved["models"])
         if (e["id"] == "undatedA") CHECK(e["importedAt"] == stampedAt);
+}
+
+// ── The hash of a source file, and what it decides in the import plan ─────────
+void testSourceHash(const fs::path& tmp) {
+    using namespace import_plan;
+    // Published values (FIPS 180-4 examples): nothing, one block, two blocks,
+    // a million bytes.
+    CHECK(sha256::ofBytes("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    CHECK(sha256::ofBytes("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    CHECK(sha256::ofBytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+          == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    const std::string million(1000000, 'a');
+    CHECK(sha256::ofBytes(million) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    // Fed in pieces of any size: the same value.
+    {
+        sha256::Hasher pieces;
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(million.data());
+        for (std::size_t at = 0, step = 1; at < million.size(); at += step, step = step % 131 + 1)
+            pieces.update(bytes + at, std::min(step, million.size() - at));
+        CHECK(pieces.hex() == sha256::ofBytes(million));
+    }
+
+    const fs::path managed = tmp / "hash_managed";
+    const fs::path srcDir  = tmp / "hash_src";
+    fs::create_directories(managed);
+    fs::create_directories(srcDir);
+    const auto writeFile = [](const fs::path& p, const std::string& body) {
+        std::ofstream(p, std::ios::binary) << body;
+    };
+    // A file larger than one read (4 MiB): the same value as its bytes; the
+    // progress ends on the whole size; a stop gives nothing.
+    {
+        const std::string body = std::string(5u << 20, 'x') + "tail";
+        const fs::path big = srcDir / "big.bin";
+        writeFile(big, body);
+        std::uintmax_t last = 0, total = 0;
+        int calls = 0;
+        const auto hash = sha256::ofFile(big, [&](std::uintmax_t done, std::uintmax_t all) {
+            last = done; total = all; ++calls;
+            return true;
+        });
+        CHECK(hash && *hash == sha256::ofBytes(body));
+        CHECK(calls == 2 && last == body.size() && total == body.size());
+        CHECK(!sha256::ofFile(big, [](std::uintmax_t, std::uintmax_t) { return false; }));
+        CHECK(sha256::ofFile(big) == hash);
+        bool threw = false;
+        try { sha256::ofFile(srcDir / "absent.bin"); } catch (const std::runtime_error&) { threw = true; }
+        CHECK(threw);
+        fs::remove(big);
+    }
+
+    // The fingerprint as the importer makes it: stat, then the hash.
+    const auto hashed = [](const fs::path& src) {
+        SourceFingerprint fp = fingerprintOf(src);
+        fp.sha256 = *sha256::ofFile(src);
+        return fp;
+    };
+    const fs::path a = srcDir / "model.safetensors";
+    const fs::path b = srcDir / "twin.safetensors";      // the same size, other bytes
+    writeFile(a, "AAAAAAAA");
+    writeFile(b, "BBBBBBBB");
+    fs::last_write_time(b, fs::last_write_time(a));     // and the same date
+    const SourceFingerprint fa = hashed(a), fb = hashed(b);
+
+    // With a hash on both sides the date does not count, in either direction.
+    {
+        SourceFingerprint later = fa;
+        later.mtime += 3600;                             // the hour of summer time
+        CHECK(fa.sameSource(later) && later.sameSource(fa));
+        CHECK(fa.mtime == fb.mtime && fa.size == fb.size && !fa.sameSource(fb));
+        SourceFingerprint longer = fa;
+        longer.size += 1;
+        CHECK(!fa.sameSource(longer));
+    }
+    // A side without a hash (a record of before, a fingerprint not hashed):
+    // size and date, as before.
+    {
+        SourceFingerprint old = fa;
+        old.sha256.clear();
+        CHECK(old.sameSource(fa) && fa.sameSource(old));
+        CHECK(old.sameSource(fb));                       // what the date alone cannot tell
+        old.mtime += 3600;
+        CHECK(!old.sameSource(fa) && !fa.sameSource(old));
+    }
+    // The record: the hash is kept; an old record reads back without one and
+    // is written back without the key.
+    {
+        const fs::path dir = managed / "roundtrip";
+        fs::create_directories(dir);
+        writeFingerprint(dir, fa);
+        const auto back = readFingerprint(dir);
+        CHECK(back && back->sha256 == fa.sha256 && back->size == fa.size && back->mtime == fa.mtime);
+        writeFile(dir / kFingerprintFile, R"({"size": 8, "mtime": 5, "path": "x"})");
+        const auto old = readFingerprint(dir);
+        CHECK(old && old->sha256.empty() && old->size == 8 && old->mtime == 5);
+        writeFingerprint(dir, *old);
+        std::ifstream f(dir / kFingerprintFile);
+        const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(text.find("sha256") == std::string::npos);
+        // A hash that is not a text: read as absent, the record still usable.
+        writeFile(dir / kFingerprintFile, R"({"size": 8, "mtime": 5, "sha256": 12})");
+        CHECK(readFingerprint(dir) && readFingerprint(dir)->sha256.empty());
+        fs::remove_all(dir);
+    }
+
+    const auto plan = [&](const fs::path& src, const SourceFingerprint& fp,
+                          const std::vector<std::string>& reg = {}) {
+        return planImport(managed, src, fp, reg);
+    };
+    const auto finished = [&](const fs::path& dir) {
+        writeFile(dir / "model.json", R"({"type": "sd15", "capabilities": {}})");
+    };
+
+    // The same file with another date: the same model, no `_2` (on Windows the
+    // date read moves by an hour across a change of summer time).
+    fs::create_directories(managed / "model");
+    writeFingerprint(managed / "model", fa);
+    finished(managed / "model");
+    {
+        SourceFingerprint summer = fa;
+        summer.mtime += 3600;
+        const Plan p = plan(a, summer, {"model"});
+        CHECK(p.id == "model" && p.mode == Mode::Reimport);
+        // Without the hash, as before this rule: another model.
+        summer.sha256.clear();
+        CHECK(plan(a, summer, {"model"}).id == "model_2");
+    }
+    // A file of the same name, size and date with other bytes is another model.
+    {
+        fs::create_directories(srcDir / "elsewhere");
+        const fs::path other = srcDir / "elsewhere" / "model.safetensors";
+        writeFile(other, "CCCCCCCC");
+        fs::last_write_time(other, fs::last_write_time(a));
+        const Plan p = plan(other, hashed(other), {"model"});
+        CHECK(p.id == "model_2" && p.mode == Mode::Fresh);
+    }
+
+    // A model exported from the command line into a folder of another name
+    // (a '.' the dialog would turn into '_'), with the script's record: found
+    // by its hash. Not in the registry: registered as it is, not exported.
+    const fs::path cli = srcDir / "Noob-XL-v1.1.safetensors";
+    writeFile(cli, "command line import");
+    const SourceFingerprint fc = hashed(cli);
+    {
+        const fs::path dir = managed / "Noob-XL-v1.1";
+        fs::create_directories(dir);
+        SourceFingerprint script = fc;
+        script.mtime = 1234;                             // the script's clock is not the app's
+        writeFingerprint(dir, script);
+        finished(dir);
+        CHECK(sanitizeId(cli.stem().string()) == "Noob-XL-v1_1");
+        const Plan unlisted = plan(cli, fc);
+        CHECK(unlisted.id == "Noob-XL-v1.1" && unlisted.mode == Mode::AlreadyExported);
+        CHECK(unlisted.outDir == dir && unlisted.exportDir == dir);
+        // In the registry: a re-import of that model, in a staging folder beside it.
+        const Plan listed = plan(cli, fc, {"Noob-XL-v1.1"});
+        CHECK(listed.id == "Noob-XL-v1.1" && listed.mode == Mode::Reimport);
+        CHECK(listed.exportDir == managed / "Noob-XL-v1.1.staging");
+        // Renamed since: still found.
+        const fs::path renamed = srcDir / "renamed.safetensors";
+        fs::copy_file(cli, renamed);
+        CHECK(plan(renamed, hashed(renamed)).id == "Noob-XL-v1.1");
+        // Without the hash nothing is searched: the name decides, as before.
+        CHECK(plan(cli, fingerprintOf(cli)).id == "Noob-XL-v1_1");
+    }
+    // The folders an import leaves beside a model are not models: a staging
+    // folder with this hash is not the one taken.
+    {
+        const fs::path solo = srcDir / "solo.safetensors";
+        writeFile(solo, "only in staging");
+        const SourceFingerprint fs_ = hashed(solo);
+        fs::create_directories(managed / "zzz.staging");
+        writeFingerprint(managed / "zzz.staging", fs_);
+        fs::create_directories(managed / "zzz.old");
+        writeFingerprint(managed / "zzz.old", fs_);
+        const Plan p = plan(solo, fs_);
+        CHECK(p.id == "solo" && p.mode == Mode::Fresh);
+    }
+    // Two folders of the same checkpoint: the first by name. An unfinished one
+    // found by its hash is resumed.
+    {
+        const fs::path twice = srcDir / "twice.safetensors";
+        writeFile(twice, "two folders");
+        const SourceFingerprint ft = hashed(twice);
+        fs::create_directories(managed / "copy_b");
+        writeFingerprint(managed / "copy_b", ft);
+        finished(managed / "copy_b");
+        fs::create_directories(managed / "copy_a");
+        writeFingerprint(managed / "copy_a", ft);
+        const Plan p = plan(twice, ft);
+        CHECK(p.id == "copy_a" && p.mode == Mode::Resume && p.resume);
+    }
 }
 
 // ── Import plan: model id, resume and collision rules ─────────────────────────
@@ -955,7 +1148,7 @@ void testRegistry(const fs::path& tmp) {
         const fs::path lost = tmp / "lost_registry";
         const auto exported = [&](const std::string& id, const std::string& modelJson) {
             fs::create_directories(lost / id);
-            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors"});
+            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors", {}});
             std::ofstream(lost / id / "model.json") << modelJson;
         };
         exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");

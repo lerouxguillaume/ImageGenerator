@@ -185,5 +185,38 @@ class VerifierReport(unittest.TestCase):
                           "unet": "fail", "vae_decoder": "not_run"})
 
 
+class SourceRecord(Dir):
+    """`import_source.json` of a command-line import: what the app's import
+    dialog reads to recognise the file (ImportPlan.hpp, SourceFingerprint)."""
+
+    def test_written_with_the_size_and_the_hash_of_the_file(self):
+        source = os.path.join(self.dir, "model.safetensors")
+        with open(source, "wb") as f:
+            f.write(b"abc")
+        out = os.path.join(self.dir, "out")
+        os.makedirs(out)
+        im.write_source_record(source, out)
+        with open(os.path.join(out, "import_source.json"), encoding="utf-8") as f:
+            record = json.load(f)
+        # The published SHA-256 of "abc", as the app's own test has it.
+        self.assertEqual(record["sha256"],
+                         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        self.assertEqual(record["size"], 3)
+        self.assertIsInstance(record["mtime"], int)
+        self.assertEqual(record["path"], os.path.abspath(source))
+
+    def test_a_record_that_is_there_is_left_as_it_is(self):
+        # The app writes it before it starts the script.
+        source = os.path.join(self.dir, "model.safetensors")
+        with open(source, "wb") as f:
+            f.write(b"abc")
+        path = os.path.join(self.dir, "import_source.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"size": 3, "mtime": 7, "path": "from the app"}')
+        im.write_source_record(source, self.dir)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"size": 3, "mtime": 7, "path": "from the app"})
+
+
 if __name__ == "__main__":
     unittest.main()

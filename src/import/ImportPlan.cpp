@@ -29,6 +29,9 @@ std::optional<SourceFingerprint> readFingerprint(const fs::path& modelDir) {
         fp.size  = j.at("size").get<std::uintmax_t>();
         fp.mtime = j.at("mtime").get<std::int64_t>();
         fp.path  = j.value("path", std::string{});
+        // Absent in a record written before the hash existed.
+        if (const auto it = j.find("sha256"); it != j.end() && it->is_string())
+            fp.sha256 = it->get<std::string>();
         return fp;
     } catch (...) {
         return std::nullopt;   // absent, truncated or wrong-typed: unknown origin
@@ -41,6 +44,7 @@ void writeFingerprint(const fs::path& modelDir, const SourceFingerprint& fp) {
     j["size"]  = fp.size;
     j["mtime"] = fp.mtime;
     j["path"]  = fp.path;
+    if (!fp.sha256.empty()) j["sha256"] = fp.sha256;
     std::ofstream f(path, std::ios::trunc);
     f << j.dump(2);
     f.flush();
@@ -151,6 +155,36 @@ Plan planImport(const fs::path& managedDir,
         return plan;
     };
 
+    // A folder whose record says it was exported from this same checkpoint.
+    const auto sameCheckpoint = [&](Plan plan) {
+        std::error_code ec;
+        const bool complete   = fs::exists(plan.outDir / "model.json", ec);
+        const bool registered = std::find(registeredIds.begin(), registeredIds.end(), plan.id)
+                                != registeredIds.end();
+        plan.mode = !complete                                     ? Mode::Resume
+                  : !registered && exportFinished(plan.outDir)    ? Mode::AlreadyExported
+                  :                                                 Mode::Reimport;
+        return finish(plan);
+    };
+
+    // By the hash, whatever the folder's name (see the header).
+    if (!sourceFp.sha256.empty()) {
+        std::vector<std::string> ids;
+        std::error_code ec;
+        for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!modelFolder(*it)) continue;
+            const auto existing = readFingerprint(it->path());
+            if (existing && existing->size == sourceFp.size && existing->sha256 == sourceFp.sha256)
+                ids.push_back(it->path().filename().string());
+        }
+        if (!ids.empty()) {
+            Plan plan;
+            plan.id     = *std::min_element(ids.begin(), ids.end());
+            plan.outDir = managedDir / plan.id;
+            return sameCheckpoint(plan);
+        }
+    }
+
     for (int n = 1; n < 10000; ++n) {
         Plan plan;
         plan.id     = n == 1 ? base : base + "_" + std::to_string(n);
@@ -165,12 +199,7 @@ Plan planImport(const fs::path& managedDir,
 
         if (const auto existing = readFingerprint(plan.outDir)) {
             if (!existing->sameSource(sourceFp)) continue;   // someone else's directory
-            const bool registered = std::find(registeredIds.begin(), registeredIds.end(), plan.id)
-                                    != registeredIds.end();
-            plan.mode = !complete                                     ? Mode::Resume
-                      : !registered && exportFinished(plan.outDir)    ? Mode::AlreadyExported
-                      :                                                 Mode::Reimport;
-            return finish(plan);
+            return sameCheckpoint(plan);
         }
 
         // No fingerprint: only the base id may be claimed (see the header).

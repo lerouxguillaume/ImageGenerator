@@ -94,6 +94,7 @@ void testZenityCommand();
 void testDialogStartFolder(const fs::path& tmp);
 void testThumbnailQueue();
 void testImportPlan(const fs::path& tmp);
+void testSourceHash(const fs::path& tmp);
 void testWindowsQuoting();
 void testSubprocessCancel();
 void testPythonEnvReady(const fs::path& tmp);

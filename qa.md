@@ -60,6 +60,33 @@ Built on Linux and seen in no window; not in a Windows exe yet.
    last screen row the app draws on and the rows of the button; put the setting
    back. (`backlog.md`, the `Edge detail` item.)
 
+3. Import dialog, a model file not imported yet (SD 1.5, then SDXL).
+   Expected: the import starts on `Reading the model file… n %` and goes on as
+   before; `import_source.json` of the model has a `sha256` of 64 characters, the
+   same as `Get-FileHash -Algorithm SHA256` gives for the file (in lowercase); the
+   app's log has an `Import: SHA-256 … read in … ms` line.
+   To report: that line for each file (the time is not known yet), and whether Cancel
+   during the reading ends the import at once and leaves no folder.
+
+4. The same file picked again after its date was changed (`(Get-Item file).LastWriteTime
+   = (Get-Item file).LastWriteTime.AddHours(1)`), and a copy of it under another name
+   in another folder.
+   Expected: both are the same model: a re-import under the same id, no `<id>_2`
+   folder, one entry in the model list.
+
+5. A model imported before this exe (its `import_source.json` has no `sha256`), its
+   file picked again with its date unchanged.
+   Expected: a re-import under the same id, and the record has a `sha256` afterwards.
+
+6. `scripts\import_model.py --input <file> --output models\imported\<a name with a
+   '.'>` run by hand with the app closed (a file not imported yet); then the app
+   started and the same file picked in the import dialog.
+   Expected: the script prints `Source record written: …` and the folder has an
+   `import_source.json` with `sha256`; in the dialog the import ends at once on
+   `already exported, added to the model list` under the script's folder name, and
+   nothing is exported again. A ControlNet file run by hand with `--kind controlnet`
+   gets the record too.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
