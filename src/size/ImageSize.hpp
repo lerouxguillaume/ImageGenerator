@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <optional>
 #include "../enum/enums.hpp"
 
 // Headless rules of the size of a generated image: which sizes a model family
@@ -52,8 +53,16 @@ int namedIndex(Size size, ModelType type);
 
 // A size kept across a change of model: one that is a named size of the other
 // family becomes the size of that name in this one (512 x 768 on SDXL would be
-// a quarter of the image the model was trained for). Any other size is kept.
-Size fitFamily(Size size, ModelType type);
+// a quarter of the image the model was trained for). A size without a name:
+// - `from` known (the model changed by hand) and another family: scaled by the
+//   two families' own sides (half from SDXL to SD 1.5, double the other way),
+//   its shape kept, to a size that can be run: 1536 x 1024 becomes 768 x 512;
+// - `from` known and the same family: kept, whatever it is;
+// - `from` not known (a preset, Reuse): kept when the family can run it, else
+//   brought inside the family's limits with its shape, as an Edit's size is
+//   (forSource). (QA pass 20, F5: 1536 x 1024 kept on SD 1.5 was cut side by
+//   side to 1024 x 1024.)
+Size fitFamily(Size size, ModelType type, std::optional<ModelType> from = std::nullopt);
 
 // The size of an Edit: the source's own when it can be run as it is, else the
 // nearest size that can, with the source's ratio.

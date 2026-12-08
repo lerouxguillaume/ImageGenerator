@@ -57,10 +57,12 @@ static ModelType modelTypeFromArch(const std::string& arch) {
 }
 
 // A size that came with another model (a change of model by hand, a preset,
-// Reuse): one of the other family's named sizes becomes this family's.
-static void fitSizeToModel(SettingsPanel& sp) {
+// Reuse): one of the other family's named sizes becomes this family's, and a
+// size without a name follows imagesize::fitFamily. `from`: the family of the
+// model of before, when the change was made by hand.
+static void fitSizeToModel(SettingsPanel& sp, std::optional<ModelType> from = std::nullopt) {
     auto& gp = sp.generationParams;
-    const imagesize::Size s = imagesize::fitFamily({gp.width, gp.height}, sp.currentModelType());
+    const imagesize::Size s = imagesize::fitFamily({gp.width, gp.height}, sp.currentModelType(), from);
     gp.width  = s.w;
     gp.height = s.h;
 }
@@ -1754,13 +1756,18 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         applyModelDefaults(view, /*applyPromptDefaults=*/seedPrompts);
         if (sp.currentModel() != nullptr || !seedPrompts)
             promptsInitialized_ = true;
+        // The family of the model of before, known on a change by hand only
+        // (not at the first open, nor after the list was read again).
+        const std::optional<ModelType> familyBefore =
+            viewInitialized ? std::optional<ModelType>(cachedModelType_) : std::nullopt;
         lastModelIdx     = sp.selectedModelIdx;
         viewInitialized  = true;
         cachedModelType_ = sp.currentModelType();
         dslDirty_        = true;
-        // Portrait on SD 1.5 stays Portrait on SDXL.
+        // Portrait on SD 1.5 stays Portrait on SDXL; a typed size goes to the
+        // new family's scale.
         sp.cancelSizeFields();
-        fitSizeToModel(sp);
+        fitSizeToModel(sp, familyBefore);
         refreshGallery(view);
     }
 

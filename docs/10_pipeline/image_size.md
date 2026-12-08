@@ -54,7 +54,18 @@ trained at. The window shows them by their ratio.
 
 A size kept across a change of model (by hand, a preset, Reuse) follows its name:
 Portrait on SD 1.5 becomes Portrait on SDXL (`imagesize::fitFamily`). A size that has no
-name is kept as it is.
+name (since 2026-12-08; before, it was kept as it was, and 1536 × 1024 on SD 1.5 was cut
+side by side to 1024 × 1024, QA pass 20):
+
+- the model changed by hand to the other family: the size goes to the new family's
+  scale, half from SDXL to SD 1.5 and double the other way, with its shape, to a size
+  that can be run: 1536 × 1024 becomes 768 × 512, 640 × 384 becomes 1280 × 768, 640 × 640
+  becomes 1216 × 1216 (1280 × 1280 is over SDXL's pixels). Back again does not give the
+  typed size when it landed on a named one (Landscape goes to 1216 × 832);
+- the model changed by hand within a family: nothing moves;
+- a preset or Reuse, where the family the size came from is not known: kept when the
+  model can run it, else brought inside the family's limits with its shape, as an
+  Edit's size is (`forSource`): 1536 × 1024 becomes 1024 × 704 on SD 1.5.
 
 ---
 

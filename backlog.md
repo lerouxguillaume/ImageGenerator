@@ -290,7 +290,12 @@ on Windows but one check).
   third`, `middle third`, `right third`; the Info column has the same rows. To see on
   Windows (`qa.md`).
 - From an SDXL model at a typed 1536 × 1024 to an SD 1.5 model, the size stays at
-  1024 × 1024 "Custom" (F5), not a size of SD 1.5. Not read in the code.
+  1024 × 1024 "Custom" (F5), not a size of SD 1.5. Read on 2026-12-08: a size without a
+  name was kept on purpose, then cut side by side to what SD 1.5 can run.
+  Written the same day (`imagesize::fitFamily`, domain tests; the window not seen,
+  `qa.md`): on a change of family by hand such a size goes to the new family's scale
+  with its shape (768 × 512 here); from a preset or Reuse it is kept when it can be
+  run, else brought inside the limits with its shape (docs/10_pipeline/image_size.md).
 
 From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
 on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the

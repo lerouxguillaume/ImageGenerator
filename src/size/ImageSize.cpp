@@ -71,13 +71,22 @@ int namedIndex(Size size, ModelType type) {
     return -1;
 }
 
-Size fitFamily(Size size, ModelType type) {
+Size fitFamily(Size size, ModelType type, std::optional<ModelType> from) {
     if (size.w <= 0 || size.h <= 0) return size;
+    if (from && *from == type) return size;
     if (namedIndex(size, type) >= 0) return size;
     const auto& theirs = named(otherFamily(type));
     for (int i = 0; i < kNamedCount; ++i)
         if (theirs[static_cast<size_t>(i)].size == size) return named(type)[static_cast<size_t>(i)].size;
-    return size;
+    const Limits lim = limits(type);
+    if (from) {
+        // The same image at this family's scale.
+        const double k = static_cast<double>(lim.native) / limits(*from).native;
+        return forSource(static_cast<int>(std::lround(size.w * k)), static_cast<int>(std::lround(size.h * k)), type);
+    }
+    const bool runs = size.w >= lim.minSide && size.h >= lim.minSide && size.w <= lim.maxSide
+                   && size.h <= lim.maxSide && size.pixels() <= lim.maxPixels;
+    return runs ? size : forSource(size.w, size.h, type);
 }
 
 Size forSource(int sourceW, int sourceH, ModelType type) {

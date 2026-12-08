@@ -73,6 +73,24 @@ void testImageSize() {
     CHECK((fitFamily({832, 1216}, xl) == Size{832, 1216}));
     CHECK((fitFamily({640, 640}, xl) == Size{640, 640}));
     CHECK((fitFamily({0, 0}, xl) == Size{0, 0}));
+    // A size without a name, the family of before not known (a preset, Reuse):
+    // kept when it can be run, else brought inside with its shape (QA pass 20,
+    // F5: 1536 x 1024 on SD 1.5 was cut to 1024 x 1024).
+    CHECK((fitFamily({1536, 1024}, sd) == forSource(1536, 1024, sd)));
+    CHECK((fitFamily({1536, 1024}, sd) == Size{1024, 704}));
+    CHECK((fitFamily({1536, 1024}, xl) == Size{1536, 1024}));
+    CHECK((fitFamily({600, 500}, sd) == Size{600, 500}));          // run at 576 x 512, kept as typed
+    CHECK((fitFamily({320, 320}, xl) == Size{512, 512}));          // under SDXL's smallest side
+    // The model changed by hand to the other family: the same image at the
+    // new family's scale.
+    CHECK((fitFamily({1536, 1024}, sd, xl) == Size{768, 512}));
+    CHECK((fitFamily({640, 640}, xl, sd) == Size{1216, 1216}));    // 1280 x 1280 is over SDXL's pixels
+    CHECK((fitFamily({640, 384}, xl, sd) == Size{1280, 768}));
+    CHECK((fitFamily({1280, 768}, sd, xl) == Size{640, 384}));
+    CHECK((fitFamily({512, 768}, xl, sd) == Size{832, 1216}));     // a named size still follows its name
+    // By hand to a model of the same family: nothing moves.
+    CHECK((fitFamily({640, 640}, sd, sd) == Size{640, 640}));
+    CHECK((fitFamily({1024, 1024}, sd, sd) == Size{1024, 1024}));  // SDXL's Square by its numbers, typed on SD 1.5
 
     // An Edit: the source's size when it can be run, else its ratio.
     CHECK((forSource(512, 768, sd) == Size{512, 768}));

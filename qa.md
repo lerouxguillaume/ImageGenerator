@@ -68,6 +68,13 @@ Seen in the domain tests only. They need an exe built with them.
    the prompt alone at 0.2`; the `CONTROL` row of the depth image ends with `, cut to
    the image's shape`, and that of a canny image does not.
 
+7. Window, the SIZE card: on an SDXL model type 1536 × 1024, choose an SD 1.5 model,
+   then the SDXL model again. On an SD 1.5 model type 640 × 384, choose an SDXL model.
+   On an SD 1.5 model type 640 × 640 and choose another SD 1.5 model.
+   Expected: 768 × 512 (`Landscape`) on SD 1.5, then 1216 × 832 (`Landscape`) back on
+   SDXL; 1280 × 768 `Custom` on SDXL; 640 × 640 kept between two SD 1.5 models. A
+   named size follows its name as before (Portrait to Portrait).
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
