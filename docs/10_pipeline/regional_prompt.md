@@ -5,7 +5,7 @@ right. With one prompt the traits of one go to the other, or one of the two is m
 (the comic-strip tests, `roadmap.md`). Here each region of the image has its own text.
 
 State on 2026-12-08: an experiment, from the command line only. The rules are in
-`domain_tests`; seventeen images were made on SD 1.5 (Linux CUDA), none on SDXL. What was
+`domain_tests`; seventeen images were made on SD 1.5 and two on SDXL (Linux CUDA). What was
 seen and what is left to see are at the end. Nothing in the window, nothing in the
 generation data.
 
@@ -158,8 +158,25 @@ visible border. Small misses with regions: the armour is steel and not black, an
 elf's dress has a red panel at one seed. A pose only describes people: the wolf cannot
 be placed this way.
 
+### SDXL, with a pose ControlNet
+
+`juggernautXL_ragnarokBy`, 1216 x 832, 20 steps, CFG 6, `control_sdxl_openpose`, the
+same photo and the same two texts, seed 3 only: one image each way.
+
+| | One prompt | Two regions |
+|---|---|---|
+| The elf | silver hair and green cloak, with a black breastplate, a steel shoulder piece and arm pieces | silver hair, green cloak and dress, leather bracers, no armour |
+| The knight | a man with short dark hair, dark armour, red cape | black armour and red cape, seen from behind with a helmet on |
+| Per step | 0.54 s | 0.81 s |
+
+SDXL mixes the two less than SD 1.5 with one prompt; the regions take away what was
+left (the elf's armour). No visible border. The step is 1.5 times the plain one here too,
+so nothing went past the card's memory with the full-size pose ControlNet run three
+times a step. The knight from behind: one seed, not known whether it is chance.
+
 ## To see
 
-- SDXL: the panel that failed (the elf on the left, the wolf on the right,
-  juggernautXL), and two people with a pose, a few seeds.
+- SDXL without a pose: the panel that failed (the elf on the left, the wolf on the
+  right, juggernautXL), a few seeds.
+- More than two regions; regions with a hires pass; anything on Windows.
 - Regions that do not touch (a band of the main prompt alone between them).
