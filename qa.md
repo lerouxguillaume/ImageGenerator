@@ -23,7 +23,11 @@ but for what is below; an image without regions is the same file as in pass 19 (
 
 ## Fixes after QA pass 20 (Windows)
 
-Seen in the domain tests only. They need an exe built with them.
+Seen in the domain tests only. They are in the Windows exe built from branch
+`regional-prompt` at `28bdcd4` (27,150,605 bytes, built on 2026-12-08, in
+`build-windows/`; not on the share yet when this was written) and in QA prompt 21
+(`image-generation-qa-prompt-21.md` on the share), with the old sightings of the
+section after this one.
 
 1. With the app closed and a `config.json.bak` beside it, cut `config.json` in the
    middle; start the app, change nothing, close it; start it again.

@@ -126,7 +126,7 @@ image_generator --headless-generate --model models/imported/<id> --prompt "<text
 | Steps | slider | `--steps N` | 1 to 50 in the window. Below about 10 only a few-step model or LoRA gives a clean image |
 | CFG scale | slider | `--guidance N` | At 1 the negative prompt is not used and a step costs half |
 | Images | slider | `--images N` | A batch: seeds follow each other |
-| Size | `SIZE` card | `--width`, `--height` | Rounded to multiples of 64 and kept within what the model family takes; the log says so when the size run differs from the one asked. Named sizes: SD 1.5 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448; SDXL 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768 |
+| Size | `SIZE` card | `--width`, `--height` | Rounded to multiples of 64 and kept within what the model family takes; the log says so when the size run differs from the one asked. Named sizes: SD 1.5 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448; SDXL 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768. When the model is changed to one of the other family, a named size becomes the size of that name (Portrait stays Portrait) and a typed size goes to the new family's scale with its shape (1536 × 1024 on SDXL becomes 768 × 512 on SD 1.5) |
 | Sampler | buttons | `--sampler dpmpp_2m\|euler\|euler_a\|lcm` | Default DPM++ 2M |
 | Schedule | buttons | `--schedule karras\|normal\|sgm_uniform` | Default Karras |
 
@@ -280,7 +280,9 @@ has its own text; the prompt says what is common (the place, the light, the styl
 **Window.** The **REGIONS** card, under the prompt: turn it on, choose **Left | Right**,
 **3 columns** or **Top | Bottom**, and write what is drawn in each part. A part left
 empty follows the prompt alone. The card says what a step costs: one more pass per
-text, so two regions take about one and a half times as long.
+text, so two regions take about one and a half times as long. When the layout is
+changed the texts follow their part: Left and Right stay Left and Right from three
+columns to two (the middle text is put aside and comes back with three columns).
 
 **Command line.** On `--headless-generate`: `--region "left,top,right,bottom:text"`,
 once per region, the four numbers in fractions of the image (`0,0,0.5,1` is the left
@@ -381,7 +383,9 @@ Docs: `60_llm/llm_overview.md`.
 # Importing a model or a ControlNet
 
 Window only: **Import Model** on the first screen, **Browse** to a `.safetensors`
-checkpoint (or a ControlNet file), Import. The first import sets up a Python
+checkpoint (or a ControlNet file), Import. As soon as the file is chosen the Arch row
+says what it is (`SD 1.5  ·  F16`, `ControlNet  ·  …`; a LoRA is not imported here, it
+goes in the LoRA folder). The first import sets up a Python
 environment by itself, which takes a while and needs the network. An SD 1.5 model takes
 about a minute and a half, an SDXL model about four. The dialog stays open during an
 import; Cancel stops it, and importing the same file again resumes.
