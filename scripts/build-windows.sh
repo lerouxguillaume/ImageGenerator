@@ -29,6 +29,8 @@ ONNX_CUDA="13"
 ONNX_DML_VERSION="1.24.4"
 OPENCV_VERSION="4.10.0"
 GENAI_VERSION="0.20.0"
+# Header-only; a fixed version, so that a new checkout builds with the same file.
+JSON_VERSION="3.12.0"
 
 mkdir -p "$DEPS_DIR" "$BUILD_DIR" "$INSTALL_DIR"
 
@@ -127,9 +129,9 @@ fi
 # ── nlohmann/json (header-only) ───────────────────────────────────────────────
 JSON_DIR="$DEPS_DIR/nlohmann_json"
 if [ ! -f "$JSON_DIR/include/nlohmann/json.hpp" ]; then
-    echo "Downloading nlohmann/json..."
+    echo "Downloading nlohmann/json $JSON_VERSION..."
     mkdir -p "$JSON_DIR/include/nlohmann"
-    wget -q "https://github.com/nlohmann/json/releases/latest/download/json.hpp" -O "$JSON_DIR/include/nlohmann/json.hpp"
+    wget -q "https://github.com/nlohmann/json/releases/download/v${JSON_VERSION}/json.hpp" -O "$JSON_DIR/include/nlohmann/json.hpp"
 fi
 if [ ! -f "$JSON_DIR/nlohmann_jsonConfig.cmake" ]; then
     cat > "$JSON_DIR/nlohmann_jsonConfig.cmake" <<'EOF'
@@ -137,19 +139,6 @@ add_library(nlohmann_json::nlohmann_json INTERFACE IMPORTED)
 set_target_properties(nlohmann_json::nlohmann_json PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/include")
 EOF
-fi
-
-# ── SQLite3 (amalgamation) ────────────────────────────────────────────────────
-SQLITE_DIR="$DEPS_DIR/sqlite3"
-if [ ! -f "$SQLITE_DIR/sqlite3.h" ]; then
-    echo "Downloading SQLite3..."
-    mkdir -p "$SQLITE_DIR"
-    wget -q "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip" -O "$DEPS_DIR/sqlite.zip"
-    unzip -q "$DEPS_DIR/sqlite.zip" -d "$DEPS_DIR/sqlite_tmp"
-    cp "$DEPS_DIR"/sqlite_tmp/*/sqlite3.{c,h} "$SQLITE_DIR/"
-    rm -rf "$DEPS_DIR/sqlite_tmp" "$DEPS_DIR/sqlite.zip"
-    x86_64-w64-mingw32-gcc-posix -O2 -c "$SQLITE_DIR/sqlite3.c" -o "$SQLITE_DIR/sqlite3.o"
-    x86_64-w64-mingw32-ar rcs "$SQLITE_DIR/libsqlite3.a" "$SQLITE_DIR/sqlite3.o"
 fi
 
 # ── OpenCV ────────────────────────────────────────────────────────────────────
@@ -247,7 +236,6 @@ cmake -S . -B "$BUILD_DIR" \
     -DONNXRUNTIME_ROOT="$ONNX_DIR" \
     -DOpenCV_DIR="$OPENCV_CMAKE_DIR" \
     -Dnlohmann_json_DIR="$JSON_DIR" \
-    -DSQLITE3_ROOT="$SQLITE_DIR" \
     $ONNX_CMAKE_FLAG \
     $GENAI_CMAKE_FLAG
 
