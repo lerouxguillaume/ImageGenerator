@@ -14,9 +14,12 @@ error (SDXL; SD 1.5 could not be made to run out of memory). All passed and are
 removed.
 
 The first section is a prompt per region (docs/10_pipeline/regional_prompt.md), built on
-2026-12-08 and seen on Linux only (exe of branch `regional-prompt`, deployed to the
-share the same day). The rest is what no pass can run and what is left to the eye and
-to the hand.
+2026-12-08 and seen on Linux only; the second, the small fixes written the same day,
+seen in the domain tests only. Both are in the exe of branch `regional-prompt` at
+`6931f6d` (27,140,405 bytes), on the share since 2026-12-08 12:12 with its
+`FEATURES.md`, and in QA prompt 20 (`image-generation-qa-prompt-20.md` on the share,
+with `qa-20-inputs/two_people.png` for the pose checks). The rest is what no pass can
+run and what is left to the eye and to the hand.
 
 ## A prompt per region (Windows)
 
@@ -88,8 +91,7 @@ Window:
 15. One field left empty in `Left | Right`.
     Expected: `3 passes per step instead of 2` still (the prompt alone takes the empty
     half); the log says `the main prompt alone at 0.000000 and where no region is`.
-16. Detail on an image of check 3 (window button, or `--headless-detail`). Needs an exe
-    built after the one deployed on 2026-12-08, as does the wording of check 12.
+16. Detail on an image of check 3 (window button, or `--headless-detail`).
     Expected: one log line per face, `Detail: face … is in the region left half: redrawn
     with its text`; each face keeps the traits of its own figure.
 
