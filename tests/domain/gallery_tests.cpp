@@ -93,6 +93,18 @@ void testGallery(const fs::path& tmp) {
     CHECK(gallery::findSelection(entries, (out / "scan.jpeg").string()) == 2);
     CHECK(gallery::findSelection(entries, "gone.png") == 0);
     CHECK(gallery::findSelection(std::vector<gallery::ImageEntry>{}, "x") == -1);
+    // After the folder is read again: the image shown stays, nothing selected
+    // stays nothing (a file from outside does not take the view), but for the
+    // first read of the folder, which shows the newest.
+    {
+        using gallery::selectionAfterRefresh;
+        const std::string shown = (out / "scan.jpeg").string();
+        CHECK(selectionAfterRefresh(entries, shown, false) == 2 && selectionAfterRefresh(entries, shown, true) == 2);
+        CHECK(selectionAfterRefresh(entries, "", false) == -1);
+        CHECK(selectionAfterRefresh(entries, "", true) == 0);
+        CHECK(selectionAfterRefresh(entries, "gone.png", false) == 0);   // the image shown was deleted
+        CHECK(selectionAfterRefresh(std::vector<gallery::ImageEntry>{}, "", true) == -1);
+    }
     if (entries.size() == 4) {
         CHECK(gallery::neighbourPath(entries, 2) == entries[1].path);   // previous (newer) first
         CHECK(gallery::neighbourPath(entries, 0) == entries[1].path);   // no previous: the next

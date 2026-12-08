@@ -328,7 +328,11 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
     (`qa.md`);
   - the log's paths mix `/` and `\` on Windows;
   - with nothing selected, a file that appears in the output folder becomes the
-    selected image (to decide whether that is wanted).
+    selected image (to decide whether that is wanted). Decided 2026-12-08: it does
+    not. Written the same day (`gallery::selectionAfterRefresh`, domain tests; the
+    window not seen): nothing selected stays so when the folder is read again, the
+    start still shows the newest image, and a run that fails with nothing written
+    comes back on the image shown before it, not on the newest (`qa.md`).
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
 Windows).

@@ -138,6 +138,9 @@ private:
     bool                             controlNetsDirty_ = true;
     // Set on the way to the menu: the gallery is read again on the way back.
     bool                             galleryStale_     = false;
+    // False until the output folder has been read once (and again after the
+    // folder is changed in the settings): that read shows the newest image.
+    bool                             galleryRead_      = false;
     bool                             viewInitialized = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
     int                              lastModelIdx     = -1;

@@ -58,6 +58,19 @@ int findSelection(const Items& items, const std::string& target) {
     return items.empty() ? -1 : 0;
 }
 
+// The selection once the folder has been read again. `target` is the image to
+// come back on (the one shown, or the one a run just made); "" = nothing was
+// selected. Nothing selected stays so (-1): a file that lands in the folder
+// from outside does not take the view (QA pass 17; decided 2026-12-08), nor
+// does a change of model. The first read of a folder (`firstLoad`: the app's
+// start, another output folder) shows its newest image. A target that is no
+// longer there falls to the newest, as in findSelection.
+template <class Items>
+int selectionAfterRefresh(const Items& items, const std::string& target, bool firstLoad) {
+    if (target.empty() && !firstLoad) return -1;
+    return findSelection(items, target);
+}
+
 // Path to select once the item at `index` is deleted: the previous (newer) item
 // if there is one, else the next, else "".
 template <class Items>

@@ -273,8 +273,10 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
         view.llmBar.promptEnhancerAvailable = false;
         startLlmLoad(newLlmDir);   // an empty folder cancels a load that is waiting
     }
-    if (config.outputDir != previousOutputDir)
+    if (config.outputDir != previousOutputDir) {
+        galleryRead_ = false;   // another folder: its newest image is shown
         refreshGallery(view);
+    }
 }
 
 // ── Prompt helpers ────────────────────────────────────────────────────────────
@@ -420,7 +422,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     parkLlm();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
 
-    reselectOnFailure_.clear();
+    // A run that fails or is stopped with nothing written comes back on the
+    // image shown before it (on nothing when nothing was selected).
+    reselectOnFailure_ = rp.displayedImagePath;
     rp.generating = true;
     rp.generationDone.store(false);
     rp.cancelToken.store(false);
@@ -1298,7 +1302,8 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
 
     const std::string target =
         preferredSelection.empty() ? rp.displayedImagePath : preferredSelection;
-    const int selected = gallery::findSelection(rp.gallery, target);
+    const int selected = gallery::selectionAfterRefresh(rp.gallery, target, /*firstLoad=*/!galleryRead_);
+    galleryRead_ = true;
 
     selectGalleryImage(view, selected);
 }
@@ -1963,9 +1968,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // (A failed or cancelled upscale goes back to its source image.)
         // A generation stopped part-way shows the last image it wrote: without
         // it the image of before stayed selected, the sheet of another batch
-        // for one. With none written, as before: the selection does not move.
-        if (!succeeded && reselectOnFailure_.empty() && !batchBasePath_.empty())
-            reselectOnFailure_ = gallery::lastWrittenBatchImage(batchBasePath_, batchTotal_);
+        // for one. With none written: the image shown before the run.
+        if (!succeeded && !batchBasePath_.empty()) {
+            const std::string written = gallery::lastWrittenBatchImage(batchBasePath_, batchTotal_);
+            if (!written.empty()) reselectOnFailure_ = written;
+        }
         batchBasePath_.clear();
         refreshGallery(view, succeeded ? rp.lastImagePath : reselectOnFailure_);
         reselectOnFailure_.clear();

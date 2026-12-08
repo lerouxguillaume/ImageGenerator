@@ -189,6 +189,17 @@ them.
     pass 17 made with depth and bars, run again with `--from-image` and no other flag:
     the same file as then. Canny and pose with the same photo: black bars as before.
 
+14. Window: start the app and open the Generate screen (the newest image is shown).
+    Press the `×` of the image; make an image from the command line with a second
+    instance, or copy a PNG into the output folder. Then select an image and do it
+    again. Then, with nothing selected: change the model, and go to the menu and back.
+    Expected: with nothing selected the new file comes in the grid and nothing is
+    selected still (the counter reads `N images`); with an image selected it stays
+    selected; the model change and the menu leave nothing selected. Generate in the
+    window: the new image is selected and shown, as before. Generate and Cancel before
+    the first image is written, once with an image selected and once with none:
+    the image of before is shown again, and nothing in the second case.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
