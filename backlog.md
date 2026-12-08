@@ -33,60 +33,18 @@ Nothing open (QA pass 19 closed the last two).
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
 
-From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
-on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the
-rebuilt model list were fixed and seen in QA pass 19; the LoRA ticks, the hires slider
-step, `\` in a sequence file and `config.json` read from its `.bak` in QA pass 20.
-
-- A command-line import (`scripts/import_model.py`) writes no `import_source.json`, so the
-  dialog cannot recognise its export and exports the file again. Looked at on
-  2026-12-07 and left for now (his call), because of the date below. Also, the dialog
-  only looks in the folder it would name itself (`sanitizeId`: a `.` becomes `_`), so a
-  record helps only when the script's output folder has that name.
-  The date the Windows app records is one hour off the file's own date
-  (`~/sd_models/dreamshaperXL_lightningDPMSDE/import_source.json`: 3600 s from the file's
-  date, in the libstdc++ file clock): the MinGW build reads it through the C runtime's
-  `stat`, which shifts by the summer time of the day it reads, not of the file. So the
-  script (Python reads the right date) cannot write a record the app agrees with, and
-  the dialog alone likely sees a file recorded in winter and imported again in summer as
-  another model (a `_2` folder). Not seen; read from that file. What was proposed: a gap
-  of exactly ±3600 s with the same size counts as the same file
-  (`SourceFingerprint::sameSource`); the script writes the record only when there is
-  none, in the app's clock; domain tests and a Python test.
-  Decided 2026-12-08: not the one-hour rule; the file is identified by its content,
-  as other tools do. Written the same day: the record has the file's SHA-256
-  (`src/import/Sha256.{hpp,cpp}`), read once at the start of each import on the
-  import's thread; with a hash on both sides, size and hash decide and the date is
-  not looked at; a record of before keeps size and date until its model is imported
-  again; the plan first looks for the hash in every model folder, so a folder of
-  another name is found; the script writes the record when there is none
-  (docs/55_import/import_pipeline.md). Domain tests and Python tests; built on
-  Linux, no import run, the time the hash takes on a real file not measured
-  (`qa.md`).
-
 ## Low Priority
 
-From QA pass 22 (2026-12-08, exe `f98e882`, `qa-report-22/report.md`, "Anything else
-seen").
+From QA pass 23 (2026-12-08, exe `7619970`, `qa-report-23/report.md`).
 
-- CONTROLNET card, the rail at the bottom: a click on Type that reaches the depth
-  ControlNet (from openpose) moved the rail without any drag; the card was drawn about
-  190 screen rows lower after the click (C2: the Type row from about row 285 to about
-  row 475). It moved by about as much when another control image was chosen. The rail
-  was dragged back after each click, so whether the click back to canny moves it too
-  is not known. Not the known move of one line for the few-steps note.
-  Read on 2026-12-08: when what the preview depends on changes, the old preview was
-  dropped before the new one was asked for, so the card was 188 px shorter (the
-  preview's 180 and its gap of 8) until it came; the rail, at its bottom, was pulled
-  up to the new end and stayed there once the card had its height back. Any change
-  of the preview does it, the click back to canny too; the click on Type between an
-  edge and a depth ControlNet only since `39a61fc` (the cut is part of the preview's
-  key), another image chosen since the preview exists.
-  Written the same day: the card keeps the preview's place, empty, with `Detecting
-  pose...` or `Estimating depth...` in it, until the new preview is there
-  (`SettingsPanel::awaitControlPreview`); it still gets shorter when no preview comes
-  (`No pose found in this image`). No test (the rail is the window's), built on
-  Linux, the window not seen (`qa.md`).
+- Import dialog: the reading of the file at the start of an import is never shown as
+  `Reading the model file… n %` (D1 to D5, D7; 5.3 s for 2.1 GB, 16.9 s for 6.9 GB).
+  The dialog shows `Analyzing file` and a bar that barely moves. The importer sets
+  that status (`ModelImporter.cpp`), and the dialog draws the name of the phase in
+  its place (`ImportModelModal.cpp`). The feature guide describes the text.
+- An unknown command-line flag is ignored without a word: `--cfg 1` (the flag is
+  `--guidance`) ran at guidance 8 and exited 0 (D5, `img\D5_dsxl_house.log`).
+  Wanted: an error naming the flag and an exit code that is not 0.
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
 pass 21.
@@ -160,3 +118,14 @@ pass 21.
   the button 22 rows high means the rows are lost after the app (then the driver's
   "Vulkan/OpenGL present method" tried in the same pass); a row missing in it means
   inside the app or SFML.
+  QA pass 23 (2026-12-08, exe `7619970`, C2 to C4) read the saved frames: the rows
+  are lost after the app. Maximized, the app's own frame is 1920 × 1009 with the
+  `Other image...` button 22 rows high in it (frame rows 494 to 515), and the screen
+  shows 1006 of those rows, pixel for pixel over all 1920 columns: frame rows 168,
+  505 and 842 are not on the screen (one every 337 rows; screen rows 191, 526, 861),
+  and the three rows under the drawing are dark. Not maximized (1280 × 800), all 800
+  rows of the frame are on the screen. So neither the app nor SFML loses them: what
+  puts the finished frame of a maximized window on the screen does (the driver or
+  Windows; which of the two is not shown). The driver's "Vulkan/OpenGL present
+  method" was not tried and is not in the scope (his call, 2026-12-08). Nothing
+  left to fix in the app's drawing; nothing planned.

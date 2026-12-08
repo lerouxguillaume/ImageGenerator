@@ -362,8 +362,43 @@ the right), given with `--control-depth` (`control_v11f1p_sd15_depth`) or
 - Per step: 0.54 s with two regions, 0.63 s with the depth too, 0.43 s with one prompt
   and the depth. The card peaked at 12.1 GB with the depth, no step slower.
 
+## Read (2026-12-08): what others found on this method
+
+From web search summaries; the papers themselves were not opened, and each number comes
+from its paper's own setup.
+
+- The method here (the predicted noise mixed per latent cell, one UNet run per region)
+  is MultiDiffusion's, and the "Latent" mode of the A1111 Regional Prompter.
+- It places little. On COCO 2014 (mAP at IoU 0.3, arXiv 2304.03373, table 3):
+  MultiDiffusion 22.3, Stable Diffusion with no control 19.2, GLIGEN (trained with
+  boxes) 62.8.
+- A missing or fused subject is a known failure of the layout methods that train
+  nothing (LoCo, arXiv 2311.12342); one report shows MultiDiffusion letting one
+  subject take the whole image. The same as the missing elf and the wolf with human
+  legs above.
+- MultiDiffusion's authors added a "bootstrapping" phase for it (arXiv 2302.08113,
+  section 4.2): in the first 20 % of the steps each region's run sees its subject on a
+  plain background, so the subject starts inside its mask. Not built here. No
+  measurement of what it gains was found.
+- The attention layers mix features across the image, so traits pass between subjects
+  that look alike whatever the regions (ECCV 2024, paper 02245).
+- The Regional Prompter's README names its attention mode as the one to use normally,
+  and its latent mode as slower and of use to keep LoRAs apart.
+- Not found: a count of how often a subject is missing with three regions.
+
+So what the regions can be said to do: keep the traits of one subject off the other.
+Not: place the subjects. The run above says the same.
+
 ## To see
 
+- The bootstrapping phase of MultiDiffusion (above): no re-export, a change to what
+  each region's run is given in the first steps.
+- A subject drawn in its place in a second run: the scene first, then an Edit with a
+  mask where the subject goes and its text as the prompt. The mask gives the place and
+  the rest of the image is not redrawn. Not run; what is not known is how often a
+  model that is not an inpainting model draws a whole subject in an empty area. Its
+  fallback: the subject of another image laid there roughly, then redrawn (the app
+  has nothing to cut a subject out of its background).
 - A rough picture made by hand as the control image (grey shapes where each subject
   goes) instead of the depth of a finished image: whether it places the subjects and
   leaves their shape, their pose and the rest of the scene to the text (`roadmap.md`,

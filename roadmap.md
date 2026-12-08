@@ -214,7 +214,12 @@ the model still chooses where it draws. In the order to take them:
    1 of 5 at 1024 x 576. A base weight of 0.2 changes nothing, 0.4 loses a subject
    more often; regions that do not touch do not place better (both subjects in 1 of
    5). Nothing to change in the weights came out of it; why a subject is missing or
-   merged was not looked into, and what point 1 finds comes first.
+   merged was not looked into, and what point 1 finds comes first. Read the same day
+   (the doc, "what others found on this method"): the method is known to place
+   little and to lose or fuse subjects; its authors' answer is a "bootstrapping"
+   phase in the first steps, not built here. Two things to try came out of it, in
+   the doc's "To see": that phase, and a subject drawn in its place by a second run
+   with a mask.
 3. **The card.** Not in the window: the weight of the prompt alone, parts of unequal
    size, painted regions. Not built at all: a weight per region, a negative prompt per
    region.
@@ -257,10 +262,7 @@ Tells how much each level buys, and whether the text block alone is ever enough.
 **3. A LoRA from picked images.** Not run. The route to a character of one's own:
 generate many images from the character block, pick about twenty that look like the same
 person, train a LoRA on them. The character becomes a card: LoRA, trigger word,
-description block. To find out: does the training fit in 12 GB (SD 1.5, then SDXL), how
-long it takes, and whether a LoRA trained on generated images holds the face. Python,
-through the import venv; training is new ground for this project, and one heavy run at a
-time applies.
+description block. It is step 1 of "Training a LoRA" below, which holds the plan.
 
 **4. Detailer.** Built for faces: a Detail button on a finished image and
 `--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs
@@ -306,6 +308,77 @@ Related, not experiments of this group:
 - The new models may do this natively: FLUX.2 klein is said to take reference images and
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
+
+## Training a LoRA (planned 2026-12-08, nothing run, nothing built)
+
+A LoRA trained from images chosen in the app: a character first, then an outfit or an
+object, then a style. The steps are in the order they depend on each other. The memory
+and time figures are what is usual for these trainers, not measured here.
+
+What does not depend on any choice:
+
+- Training reads the original `.safetensors`, not the app's ONNX export.
+  `import_source.json` records where it was.
+- Training needs a CUDA PyTorch. The import's environment has a CPU one.
+- The result is a Kohya-format file, plain LoRA or LoCon: what `LoraInjector` applies.
+  LoHa and LoKr are not applied, so they are not trained. DoRA: not checked.
+- The card is shared with Windows, and one heavy run at a time applies.
+
+**1. The experiment.** No app code. To find out: does the training fit in 12 GB, how
+long it takes, and whether a LoRA trained on generated images holds the face.
+
+- The images: a character block written for it, many images generated in the app, about
+  twenty picked by eye. Which character and which model: not chosen yet. The captions
+  come from the generation data of each PNG, with a trigger word added by a small script.
+- The trainer: kohya `sd-scripts` as it is, in a throwaway environment on the Linux box.
+  It is the reference: if the result is bad, the cause is the images or the settings.
+  Its torch and Python requirements have not been read yet.
+- SD 1.5 first (512, UNet only; expected to fit easily, 10 to 20 minutes), then SDXL
+  (1024, UNet only, latents and text embeddings cached, batch 1; expected to be tight
+  on 12 GB, about an hour).
+- Judged with the consistency ladder (experiment 2 of the character group above): the
+  same character in five scenes at fixed seeds, with the text block only and with the
+  LoRA, and the share of layers matched in the app's log.
+- Not settled by it: training the text encoders, a style, a Windows install.
+
+**2. A CUDA Python environment, by a switch** (decided 2026-12-08). One environment
+with two states. The light one is today's and stays the default. The CUDA one is the
+same environment with the CUDA build of the same torch version, `onnxruntime-gpu` in
+place of `onnxruntime`, and what training needs: a second requirements file installed
+on top of the first, through `PythonEnvManager` (its signature then covers both files).
+
+- In the window: the Train dialog says training needs it, with the size of the download
+  (about 2.5 GB), and offers to install it; Settings shows the state, with the same
+  button and one to go back to the light state. Offered on an NVIDIA card only.
+- The import uses whichever state is there. In the CUDA state `verify_model.py` runs
+  its fp16 UNet check, which is skipped today, so an import is checked in full.
+- To find out first: which CUDA builds exist for the pinned torch and how pip swaps one
+  build of a version for the other; whether `onnxruntime-gpu` finds its CUDA libraries
+  inside the environment on Windows; whether the exports are the same files in the CUDA
+  state (one SD 1.5 and one SDXL import on Windows, hashes compared with today's). If
+  they are not, the import keeps a light environment of its own and there are two.
+
+**3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
+`diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
+step 1 on the same images. Our own loop and not `sd-scripts`, because that one brings
+its own pins, which the import's cannot follow, and a second environment with them.
+New packages only (perhaps `peft`); no pin changes.
+
+**4. The Train dialog.** The images are the ones marked in the gallery (the marks of the
+contact sheet); a name, a trigger word, the model; presets for a character, an outfit
+or object (15 to 30 images, same chain, other captions) and a style (50 to 200 images,
+captions of the content, no trigger word). The app gives back its loaded model before
+the training starts (`sd::withLoadedModelsReleased()`). The file goes to the LoRA
+folder with its trigger word in the header, for the character card and for the trigger
+words of `ideas.md`.
+
+**5. Later: a slider LoRA.** Trained from a pair of prompts ("flat light" / "dramatic
+light") and no images, used as a slider in the window. Another training method, which
+`sd-scripts` does not do; an experiment of its own once the chain works.
+
+Not part of this: upgrading the pinned Python packages. Training does not need it, and
+each changed pin means validating the exports again. It would be forced only if the
+pinned torch has no CUDA build that suits the card.
 
 ## Revisit the LLM prompt enhancer
 
