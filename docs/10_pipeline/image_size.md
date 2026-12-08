@@ -184,7 +184,11 @@ ControlNet at 768 × 448 (0.19 s per step). The SD 1.5 and SDXL goldens match ex
   Pixel and in Latent mode; at 1.25 (640 × 960) it works at 4.5 s per step. The square
   base at scale 2 (1024 × 1024) works at 7 s per step. A plain run at 1024 × 1024 is at
   1.6 s per step: the second pass is slower than a run at its size from the start, the
-  memory taken by the base pass is not reused (`backlog.md`). The line under the scale
+  memory taken by the base pass is not reused. Those are the figures of 2026-12-05;
+  since the shared pool and its give-back (2026-12-07) these passes end, and only the
+  first large one of a process is slow, a spill the driver chooses
+  (docs/00_overview/gpu_memory.md; `roadmap.md`, "GPU memory: sessions that give back
+  what they took"). The line under the scale
   slider warns of these sizes (above); nothing stops the run.
 - SDXL: hires on a base that is not square, a ControlNet at such a size, and an Edit at
   the source's size were not run.

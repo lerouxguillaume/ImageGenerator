@@ -116,7 +116,7 @@ Headless, covered by `domain_tests`.
   carry run options with only `memory.enable_memory_arena_shrinkage` = `gpu:0` (still
   not `ctx.run_opts`: a cancel does not reach the VAE); `ctx.sharedCudaPool` says the
   pool exists. Without it, the blocks a large run cut the pool into stayed for the next
-  run and its second pass spilled (`backlog.md`, Medium items). What the pool cannot
+  run and its second pass spilled (`backlog.md` at `92a54cf`, Medium items). What the pool cannot
   give back is what is in use, the weights first: the card reads about 3.9 GB after an
   SD 1.5 run, and up to the card's size during one. The pool goes with its `Ort::Env`
   when the model is unloaded. A load first unregisters a pool
@@ -137,6 +137,17 @@ Headless, covered by `domain_tests`.
   that does not can both read 11.9 GB. The power does: about 180 to 190 W while the
   card computes, 52 to 62 W at "100 % busy" while it waits on spilled memory
   (`nvidia-smi --query-gpu=utilization.gpu,memory.used,power.draw -lms 200`).
+- The spill is the driver's choice, not a lack of room (QA pass 19, 2026-12-07,
+  Windows, 12 GB): with "CUDA - Sysmem Fallback Policy" set to "Prefer No Sysmem
+  Fallback" for the exe in the NVIDIA Control Panel, the first SD 1.5 hires pass of a
+  fresh app at 768 × 1152 ran at 0.98 s per step (7 to 10 with the driver's default),
+  and canny at 768 × 512 with hires 1.5 at 1.76; neither ran out of memory. With it a
+  run that does not fit fails with "Out of GPU memory" instead (SDXL Lightning hires
+  1.1 and 1.5 did; the app recovers). Decided 2026-12-08: that setting is what the
+  app recommends (the feature guide, "When something goes wrong"), as NVIDIA and the
+  other Stable Diffusion tools do; the app does not cap its own memory (a cap on the
+  shared pool stays an experiment in `roadmap.md`: the pass needs about the whole
+  card, and a cap could make it fail where it only crawled).
 - The free memory at the click on Generate is not the free memory during the run: the
   SD model is loaded, or grows, afterwards. A check made before a run has to subtract an
   estimate for what the run itself will take.

@@ -270,8 +270,11 @@ set there for a measurement, one at a time and together; the code was not kept.
 - The three together: as the first one alone, SDXL included (10.7 s).
 
 Not tried: the first option for SD 1.5 only, releasing memory between the two passes
-(sessions giving back what they took), which of the two networks is the slow one. In
-`backlog.md`.
+(sessions giving back what they took), which of the two networks is the slow one.
+Since then (2026-12-07) the sessions share one pool that gives its memory back, and
+these runs are no longer slow but for the first large pass of a process, which is the
+driver's spill: docs/00_overview/gpu_memory.md, and `roadmap.md`, "GPU memory: sessions
+that give back what they took".
 
 Not checked: Windows, the DirectML and CPU builds, the CPU fallback of the UNet with
 corrections, a ControlNet other than canny.
@@ -317,7 +320,8 @@ Measured on the Linux CUDA box (12 GB, `juggernautXL_ragnarokBy`, 1024 px, 20 st
 
 The full one fits on this box with nothing to spare; a card that Windows also uses has
 less room, and an overflow shows as slow steps, not as an error. The mid one leaves
-2 GB. (The decode is fast only when the card is not full: `backlog.md`.)
+2 GB. (The decode is fast only when the card is not full:
+docs/00_overview/gpu_memory.md.)
 
 Checked (same box, same model):
 

@@ -457,7 +457,7 @@ each measured over several sessions (one session proves nothing):
    - SDXL at a typed 1536 × 1024: 0.66 s per step and a 2.4 s decode on Linux with the
      give-back; on Windows in a fresh app 1.74 s per step at 100 W and a 6.9 s decode
      (QA pass 18, E2; 0.68 in pass 16): the run itself spills, as the first large
-     hires pass of a process does on SD 1.5 (`backlog.md`, the hires item), so the
+     hires pass of a process does on SD 1.5 (the cap on the shared pool, below), so the
      tiles answer the decode only. SD 1.5 at 1024 × 1024 and 1024 × 576 are no
      longer slow (0.58 to 0.63 s per step, decodes under 1 s).
 
@@ -480,7 +480,16 @@ cuDNN search.
 
 A choice, not a setting: a cap on the shared pool (`max_mem`, e.g. the card less 1 GB),
 so that a run too large stops with "out of memory" instead of spilling and crawling, and
-leaves room to Windows. Not recommended (2026-12-07): CUDA graphs (fixed sizes, refused
+leaves room to Windows. Not built: decided 2026-12-08, the app recommends the driver's
+"Prefer No Sysmem Fallback" for the exe instead (docs/00_overview/gpu_memory.md, the
+feature guide), which QA pass 19 measured; the cap is to try only if that proves not
+enough. What it would be for (the two hires items moved from `backlog.md` that day;
+their history and every figure are in `backlog.md` at `92a54cf`, Medium): with the
+driver's default the first large pass of a process spills though it fits: SD 1.5
+hires 1.5 from 512 × 768 (768 × 1152) at 6.2 to 7.4 s per step on Linux and 7.1 to 10
+on Windows, every later one at 0.43 to 0.47; with canny, 768 × 512 with hires 1.5 at
+11.3 s per step on Linux, and hires 1.2 in Latent mode at 1.67 on Windows; SDXL typed
+at 1536 × 1024 at 1.74 on Windows. The line under the hires slider still warns of it. Not recommended (2026-12-07): CUDA graphs (fixed sizes, refused
 with a shared pool), the TensorRT engine (an engine built per size, minutes and disk: a
 project of its own), the two halves of guidance in one UNet run (the exports have a
 batch of 1: a re-import).

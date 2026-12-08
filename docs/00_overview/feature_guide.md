@@ -162,6 +162,10 @@ when the card's memory is short.
 
 On a 12 GB card SDXL hires fits up to about ×1.125.
 
+The first large second pass after the app starts can be ten times slower than the
+next ones (SD 1.5 at 768 × 1152: 7 to 10 s per step, then about 0.45), with the same
+image: see "A run that crawls on an NVIDIA card" under "When something goes wrong".
+
 Docs: `10_pipeline/upscaler.md`, `image_size.md`.
 
 # Editing an image (img2img)
@@ -390,6 +394,14 @@ environment by itself, which takes a while and needs the network. An SD 1.5 mode
 about a minute and a half, an SDXL model about four. The dialog stays open during an
 import; Cancel stops it, and importing the same file again resumes.
 
+An import starts by reading the whole file (`Reading the model file… n %`): the file
+is known by its content, so the same file under another name, in another folder or
+with another date is the same model, imported again under the same id, and a file of
+the same name with other content is another model (`<id>_2`). A model exported with
+`scripts/import_model.py` is recognised the same way when its file is picked in the
+dialog. A model imported before 2026-12-08 is known by its size and date until it is
+imported again.
+
 A model lands in `models/imported/<id>/` and in the list of the Generate screen; a
 ControlNet in `controlnets/<id>/`. When an import fails, the reason is in the dialog
 and the whole output in `python_env_setup.log` of the app's local data folder
@@ -406,6 +418,18 @@ Docs: `55_import/import_pipeline.md`.
 - A run that suddenly takes several seconds per step has filled the graphics card's
   memory (the meter in the top bar is red). Close what else uses the card, or use a
   smaller size.
+- A run that crawls on an NVIDIA card (Windows). When a run needs about the whole
+  card, the NVIDIA driver may move part of it into the computer's ordinary memory
+  rather than refuse; the run then goes on several times slower (the card reads
+  "100 % busy" and draws a third of its usual power). It happens most on the first
+  large run after the app starts: a hires second pass on SD 1.5 from 768 × 768 pixels
+  up, with or without a ControlNet, or SDXL at 1536 × 1024. The driver has a setting
+  for it: NVIDIA Control Panel, "Manage 3D settings", "Program Settings", add
+  `image_generator.exe`, set **CUDA - Sysmem Fallback Policy** to **Prefer No Sysmem
+  Fallback**, and start the app again. Measured on a 12 GB card: the SD 1.5 second
+  pass at 768 × 1152 went from 7 to 10 s per step to about 1. The other side of that
+  setting: a run that really does not fit then stops with "Out of GPU memory" instead
+  of crawling to its end; the app goes on, and a smaller size or scale passes.
 - "This model cannot redraw an image": the model has no VAE encoder; Edit, inpainting,
   outpainting and Detail need one.
 - A button that is greyed has its reason written next to it.
