@@ -28,7 +28,7 @@ ONNX_CUDA="13"
 # it was built with. DirectML is not a supported build for now.
 ONNX_DML_VERSION="1.24.4"
 OPENCV_VERSION="4.10.0"
-GENAI_VERSION="0.12.0"
+GENAI_VERSION="0.20.0"
 
 mkdir -p "$DEPS_DIR" "$BUILD_DIR" "$INSTALL_DIR"
 

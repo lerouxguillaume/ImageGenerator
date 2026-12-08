@@ -68,6 +68,30 @@ Built on Linux, in the domain tests; the binary not run, not in a Windows exe ye
    `--headless-info FILE`. The command lines of an earlier pass (`batchA1.ps1`) run
    as before.
 
+## The LLM library 0.20.0 (Windows)
+
+The Windows build goes from ONNX Runtime GenAI 0.12.0 to 0.20.0 (the two
+`onnxruntime-genai*.dll`; the app's code is unchanged). Compiled only: it has run on
+no computer. The new library holds a client that sends usage data to Microsoft unless
+`ORT_DISABLE_TELEMETRY` is set, which the app does at its start
+(docs/00_overview/build_system.md).
+
+1. The app folder after the deploy: `onnxruntime-genai.dll` is 10,316,088 bytes and
+   `onnxruntime-genai-cuda.dll` 5,214,520 bytes.
+   Expected: both, and the app starts in the window with the LLM bar there.
+2. Enhance on a short prompt, then a generation, then Enhance again, as D2 of pass 25.
+   Expected: the two rewrites come as before (about 3 s to load the model, about 10 s
+   to write), the generation between them is sound, no `ERROR` line. If Enhance
+   fails or the bar is absent, the text of the log.
+3. No connection: the process's connections listed every second
+   (`Get-NetTCPConnection -OwningProcess <pid>`, `Get-NetUDPEndpoint`) from the start
+   of the app, through the two Enhance and the generation, to its closing.
+   Expected: none at any time. Any remote address seen, with its port
+   (`mobile.events.data.microsoft.com` would be the library's client).
+4. Nothing kept: no new file or folder under `%LOCALAPPDATA%` and `%APPDATA%` after
+   the session, apart from the app's own (`ImageGenerator`).
+   Expected: none (the client would keep a device identifier).
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

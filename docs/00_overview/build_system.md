@@ -24,12 +24,15 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   for CUDA 13 have the same file names (`cudnn64_9.dll`, …): with only a cuDNN for
   CUDA 12.9 on `PATH` the CUDA 13 provider loaded it without an error and gave
   slightly different images (the same pass), so `PATH` must lead to the cuDNN for
-  CUDA 13 only. The LLM library 0.12.0 is another matter: its
-  `onnxruntime-genai-cuda.dll` imports `cudart64_12.dll`, but that DLL is loaded only
-  for a model whose `genai_config.json` names the CUDA provider. The model in use has
-  none (`"provider_options": []`): it runs on the CPU and loads nothing of CUDA (QA
-  pass 25), so Enhance needs a CUDA 12 runtime beside CUDA 13 only for a model set up
-  for CUDA, which nobody has tried.
+  CUDA 13 only. The LLM library is another matter (`GENAI_VERSION` in
+  `scripts/build-windows.sh`, Windows only: the Linux builds have no LLM). It is 0.20.0
+  since 2026-12-08; the app's code compiled against it unchanged, and it has run on no
+  computer yet (`qa.md`). Its `onnxruntime-genai-cuda.dll` imports no CUDA library by
+  name any more (read from the file), where the 0.12.0 one imported `cudart64_12.dll`;
+  that DLL is loaded only for a model whose `genai_config.json` names the CUDA
+  provider. The model in use has none (`"provider_options": []`): it runs on the CPU
+  and loads nothing of CUDA (QA pass 25, on 0.12.0). A model set up for CUDA has been
+  tried by nobody, on either version.
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
 
@@ -47,8 +50,17 @@ to the C runtime's copy. The Windows package is not the same: its `onnxruntime.d
 name of the variable, no import of a network library; read from the file, 2026-12-08)
 and keeps the Windows trace provider the 1.24.4 one already had, which Windows itself
 collects or not. Not checked: that no connection is opened (to see once on each system
-by watching the process, `qa.md`), and what the Python `onnxruntime` of the import
-environment does (1.25.1, before that change).
+by watching the process, `qa.md`; QA pass 25 saw none on Windows, headless and in the
+window), and what the Python `onnxruntime` of the import environment does (1.25.1,
+before that change).
+
+The LLM library has the same kind of client since its 0.15.0, on Windows too: the
+0.20.0 `onnxruntime-genai.dll` imports `WINHTTP.dll` and holds the address
+`mobile.events.data.microsoft.com/OneCollector/1.0` (read from the file; the 0.12.0
+one has neither). Its switch is the same variable, read before the library starts
+(the project's pull request 2293: a full opt-out for the life of the process, no
+uploader, no event, no identifier kept), so the statement in `main()` covers it. Not
+checked: that no connection is opened while the LLM is loaded and writes (`qa.md`).
 
 ## Presets
 

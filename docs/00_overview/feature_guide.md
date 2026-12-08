@@ -16,8 +16,7 @@ cuDNN 9 for CUDA 13 installed). `PATH` must lead to the cuDNN for CUDA 13 only: 
 cuDNN for CUDA 12 has the same file names, is loaded without a word when it comes
 first, and gives slightly different images. The prompt enhancer runs on the processor
 when its model's `genai_config.json` names no provider (the usual model) and then needs
-nothing of CUDA; a model set up for CUDA needs the runtime of CUDA 12,
-`cudart64_12.dll`. If the CUDA libraries are not found the app still runs, on the
+nothing of CUDA; a model set up for CUDA has been tried by nobody. If the CUDA libraries are not found the app still runs, on the
 processor and about twenty times slower: the log then has an `ERROR` line `CUDA EP
 unavailable, falling back to CPU` with the reason, and `Session EP : CPU`. On the
 processor an SD 1.5 model gives a correct image (about 4 s a step); an SDXL model
