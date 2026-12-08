@@ -328,14 +328,24 @@ What does not depend on any choice:
 long it takes, and whether a LoRA trained on generated images holds the face.
 
 - The images: a character block written for it, many images generated in the app, about
-  twenty picked by eye. Which character and which model: not chosen yet. The captions
+  twenty picked by eye. The model is Animagine XL 4.0 (chosen 2026-12-08), for the
+  images and for the training; the character is chosen too, outside this file. The captions
   come from the generation data of each PNG, with a trigger word added by a small script.
 - The trainer: kohya `sd-scripts` as it is, in a throwaway environment on the Linux box.
   It is the reference: if the result is bad, the cause is the images or the settings.
-  Its torch and Python requirements have not been read yet.
-- SD 1.5 first (512, UNet only; expected to fit easily, 10 to 20 minutes), then SDXL
-  (1024, UNet only, latents and text embeddings cached, batch 1; expected to be tight
-  on 12 GB, about an hour).
+  Read from its pages on 2026-12-08 (version 0.13.1): Python 3.10 recommended, 3.11
+  and 3.12 "will work but not tested"; torch 2.6.0 or later, not in its requirements
+  file, tested with 2.6.0 on CUDA 12.4; its own pins (diffusers 0.40.0, transformers
+  5.17.0, accelerate 1.15.0) are not the import's. It takes a single SDXL
+  `.safetensors` file and writes a `.safetensors` LoRA (`networks.lora`, `conv_dim`
+  for LoCon). Its pages give no figure for the card's memory or the system's: a short
+  run of a few steps reads both peaks before a full training. For low memory it names
+  `--cache_latents`, `--cache_text_encoder_outputs` (with `--network_train_unet_only`),
+  `--gradient_checkpointing`, `--mixed_precision bf16`, `--sdpa`, and `AdamW8bit` or
+  Adafactor with `--fused_backward_pass`. Its block-swap page was not read.
+- SDXL only (decided 2026-12-08): 1024, UNet only, latents and text embeddings cached,
+  batch 1; expected to be tight on 12 GB, about an hour. SD 1.5 is not part of the
+  experiment.
 - Judged with the consistency ladder (experiment 2 of the character group above): the
   same character in five scenes at fixed seeds, with the text block only and with the
   LoRA, and the share of layers matched in the app's log.
@@ -376,9 +386,11 @@ words of `ideas.md`.
 light") and no images, used as a slider in the window. Another training method, which
 `sd-scripts` does not do; an experiment of its own once the chain works.
 
-Not part of this: upgrading the pinned Python packages. Training does not need it, and
-each changed pin means validating the exports again. It would be forced only if the
-pinned torch has no CUDA build that suits the card.
+The pinned Python packages were brought up on 2026-12-08, apart from this plan (torch
+2.15.0, diffusers 0.43.0, transformers 5.27.0; docs/55_import/import_pipeline.md).
+Training asks for no further pin change: each changed pin means validating the exports
+again. One would be forced only if torch 2.15.0 has no CUDA build that suits the card,
+which is the first thing step 2 has to find out.
 
 ## Revisit the LLM prompt enhancer
 
