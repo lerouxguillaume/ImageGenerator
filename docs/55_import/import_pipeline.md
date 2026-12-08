@@ -426,7 +426,8 @@ generation asked for a folder that is not there fails at once with `Model folder
 A file that cannot be read (not JSON, or without a `models` list) gives an empty list,
 `unreadable()` true and one error line in the log. The file is first copied to
 `registry.json.corrupt` (`JsonFileIO::preserveCorrupt`, as for `config.json` and
-`presets.json`): the next `add()` writes a registry from the empty list, and the `.bak`
+`presets.json`; `registry.json.corrupt.2` and so on when a copy of an earlier repair is
+there): the next `add()` writes a registry from the empty list, and the `.bak`
 of that write only survives one save. A file that is not JSON at all is not copied to
 `.bak` by that write: the `.bak` of the save before, a good list, stays. A file that is absent is a first start: nothing is
 kept and nothing is logged.

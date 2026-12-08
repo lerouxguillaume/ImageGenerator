@@ -153,7 +153,19 @@ void testAppConfig(const fs::path& tmp) {
         repaired.save(path);                   // the second save kept it too
         repaired.save(path);
         CHECK(slurp(bakPath) == goodBak);
-        CHECK(slurp(path + ".corrupt") == "{ cut");
+        // The copy of the repair before stays (QA pass 17, I4): this one is the
+        // second. The same broken file read again makes no third.
+        CHECK(slurp(corrupt).find("keep_me") != std::string::npos);
+        CHECK(slurp(path + ".corrupt.2") == "{ cut");
+        { std::ofstream(path) << "{ cut"; }
+        (void)AppConfig::load(path);
+        CHECK(!fs::exists(path + ".corrupt.3"));
+        { std::ofstream(path) << "{ cut again"; }
+        (void)AppConfig::load(path);
+        CHECK(slurp(path + ".corrupt.2") == "{ cut" && slurp(path + ".corrupt.3") == "{ cut again");
+        fs::remove(path + ".corrupt.2");
+        fs::remove(path + ".corrupt.3");
+        repaired.save(path);                   // a whole file again
         // The broken file was read back from that `.bak` (QA pass 19), and the
         // saves wrote its values to config.json again.
         CHECK(repaired.outputDir == "good_one");
@@ -494,6 +506,7 @@ void testPresets(const fs::path& tmp) {
         const std::string goodBak = slurp(bakPath);
         CHECK(goodBak.find("Good one") != std::string::npos);
         { std::ofstream(path) << "{ cut"; }
+        fs::remove(corrupt);
         PresetManager pm(path);
         CHECK(pm.getAllPresets().empty());
         pm.createFromGeneration(GenerationSettings{}, "After");

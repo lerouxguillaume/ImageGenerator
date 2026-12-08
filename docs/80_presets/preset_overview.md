@@ -64,7 +64,9 @@ both built on `JsonFileIO::readField`):
 - whenever anything was dropped, the original file is first copied to
   `presets.json.corrupt` (`config.json.corrupt` for the config), because the next save
   rewrites the file from memory and the rotating `.bak` only survives one save. The reason
-  is logged at error level. A file that is not JSON at all is never copied to `.bak`
+  is logged at error level. The copy of an earlier repair is not replaced: the next one
+  is `.corrupt.2`, then `.corrupt.3` (`JsonFileIO::preserveCorrupt`; a broken file read
+  twice with no save between is copied once). A file that is not JSON at all is never copied to `.bak`
   (`JsonFileIO::atomicWrite`): the `.bak` of the save before stays, as the last good copy.
 - `config.json` only: a file that is not a JSON object is read from `config.json.bak`
   when that one is (`AppConfig::load`; the log says "values taken from"), and the next

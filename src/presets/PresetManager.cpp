@@ -145,11 +145,11 @@ void PresetManager::load() {
 
     if (unusable || skipped > 0) {
         // The next save() rewrites the file from presets_, so keep the original.
-        const bool kept = JsonFileIO::preserveCorrupt(filePath_);
+        const std::string kept = JsonFileIO::preserveCorrupt(filePath_);
         Logger::error(std::string("presets.json: ")
                       + (unusable ? "not a valid JSON array — starting with empty preset list"
                                   : std::to_string(skipped) + " invalid value(s) ignored")
-                      + (kept ? "; original kept as " + filePath_ + ".corrupt" : ""));
+                      + (kept.empty() ? "" : "; original kept as " + kept));
     }
     Logger::info("Loaded " + std::to_string(presets_.size()) + " preset(s) from " + filePath_);
 }

@@ -887,7 +887,9 @@ void testRegistry(const fs::path& tmp) {
         ImportedModelRegistry reg(regPath);
         CHECK(reg.list().empty() && reg.unreadable());
     }));
-    CHECK(slurp(corrupt) == "[1, 2, 3]");
+    // The copy of the repair before is not replaced (QA pass 17, I4).
+    CHECK(slurp(corrupt) == truncated);
+    CHECK(slurp(corrupt.string() + ".2") == "[1, 2, 3]");
     // No file at all is a first start: nothing unreadable, nothing kept.
     fs::remove(regPath);
     fs::remove(corrupt);

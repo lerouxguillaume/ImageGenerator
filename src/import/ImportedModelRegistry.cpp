@@ -201,10 +201,10 @@ void ImportedModelRegistry::load() {
         // and the rotating `.bak` survives one save only: keep the original,
         // as config.json and presets.json do. It is the list of every model.
         unreadable_ = true;
-        const bool kept = JsonFileIO::preserveCorrupt(registryPath_);
+        const std::string kept = JsonFileIO::preserveCorrupt(registryPath_);
         Logger::error("ImportedModelRegistry: " + registryPath_.string() + " " + why
                       + " - no model is listed"
-                      + (kept ? "; original kept as " + registryPath_.string() + ".corrupt" : ""));
+                      + (kept.empty() ? "" : "; original kept as " + kept));
         return;
     }
 

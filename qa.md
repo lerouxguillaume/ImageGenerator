@@ -107,6 +107,13 @@ them.
    those values. (The values are those of the save before the last one: a change made
    in the last seconds of the session before may be missing.)
 
+2. Right after check 1 (a `config.json.corrupt` is there), close the app, break
+   `config.json` again in another way (other bytes), start the app. The same with
+   `models/imported/registry.json` broken twice.
+   Expected: `config.json.corrupt` is still the file of check 1 and the new broken file
+   is `config.json.corrupt.2`; the log line names it. The same two files for the
+   registry.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

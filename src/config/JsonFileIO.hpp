@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -141,19 +143,39 @@ void readField(const nlohmann::json& obj, const char* key, T& out, int& skipped)
     out = it->template get<T>();
 }
 
-// Copies `path` to `<path>.corrupt` (replacing an older copy), and holds its
-// `.bak` (holdBackup). Call after a load that dropped anything: the next saves
-// rewrite `path` from the in-memory state. Best-effort; returns false when the
-// copy could not be made (the backup is held all the same).
-inline bool preserveCorrupt(const std::filesystem::path& path) {
+namespace detail {
+inline bool sameBytes(const std::filesystem::path& a, const std::filesystem::path& b) {
+    std::error_code ea, eb;
+    if (std::filesystem::file_size(a, ea) != std::filesystem::file_size(b, eb) || ea || eb) return false;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    if (!fa || !fb) return false;
+    return std::equal(std::istreambuf_iterator<char>(fa), std::istreambuf_iterator<char>(),
+                      std::istreambuf_iterator<char>(fb), std::istreambuf_iterator<char>());
+}
+} // namespace detail
+
+// Copies `path` to `<path>.corrupt`, and holds its `.bak` (holdBackup). Call
+// after a load that dropped anything: the next saves rewrite `path` from the
+// in-memory state. The copy of an earlier repair is not replaced (QA pass 17):
+// the new one is `<path>.corrupt.2`, then `.3`... unless the last copy already
+// holds these very bytes (a broken file read at two starts with no save
+// between). Best-effort; returns the copy's path, "" when it could not be made
+// (the backup is held all the same).
+inline std::string preserveCorrupt(const std::filesystem::path& path) {
     holdBackup(path);
-    std::filesystem::path dst = path;
-    dst += ".corrupt";
+    const auto name = [&path](int n) {
+        std::filesystem::path p = path;
+        p += n == 1 ? std::string(".corrupt") : ".corrupt." + std::to_string(n);
+        return p;
+    };
     std::error_code ec;
-    std::filesystem::remove(dst, ec);   // see atomicWrite: no overwrite on some shares
+    int n = 1;
+    while (std::filesystem::exists(name(n), ec)) ++n;
+    if (n > 1 && detail::sameBytes(path, name(n - 1))) return name(n - 1).string();
+    const std::filesystem::path dst = name(n);
     ec.clear();
     std::filesystem::copy_file(path, dst, ec);
-    return !ec;
+    return ec ? std::string() : dst.string();
 }
 
 } // namespace JsonFileIO

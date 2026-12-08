@@ -276,6 +276,8 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
 
 - A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
   the same for `config.json` and `presets.json`. A rare repair twice.
+  Written on 2026-12-08, domain tests only: the next copies are `.corrupt.2`,
+  `.corrupt.3`. To see on Windows (`qa.md`).
 - A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
   control image come out as flat bands in the image (dark brown, beige), where canny
   fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws

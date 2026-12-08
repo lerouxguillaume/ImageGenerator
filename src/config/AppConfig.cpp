@@ -100,12 +100,12 @@ AppConfig AppConfig::load(const std::string& configPath) {
     if (unusable || skipped > 0) {
         // The next save() rewrites the file from this in-memory state, so keep
         // the user's original around.
-        const bool kept = JsonFileIO::preserveCorrupt(configPath);
+        const std::string kept = JsonFileIO::preserveCorrupt(configPath);
         Logger::error(std::string("config.json: ")
                       + (fromBackup ? "not a valid JSON object — values taken from " + configPath + ".bak"
                          : unusable ? "not a valid JSON object — using defaults"
                                     : std::to_string(skipped) + " wrong-typed value(s) ignored (defaults used for those)")
-                      + (kept ? "; original kept as " + configPath + ".corrupt" : ""));
+                      + (kept.empty() ? "" : "; original kept as " + kept));
     }
     if (!unusable || fromBackup)
         Logger::info("Config loaded: outputDir=" + cfg.outputDir);
