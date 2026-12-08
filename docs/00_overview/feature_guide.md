@@ -12,10 +12,16 @@ and SDXL). Nothing is sent anywhere. Python is needed to import a model, not to
 generate.
 
 The supported build uses an NVIDIA graphics card through CUDA (CUDA Toolkit 13 and
-cuDNN 9 for CUDA 13 installed; the prompt enhancer also needs the runtime of CUDA 12,
-`cudart64_12.dll`). If the CUDA libraries are not found the app still runs, on the
+cuDNN 9 for CUDA 13 installed). `PATH` must lead to the cuDNN for CUDA 13 only: a
+cuDNN for CUDA 12 has the same file names, is loaded without a word when it comes
+first, and gives slightly different images. The prompt enhancer runs on the processor
+when its model's `genai_config.json` names no provider (the usual model) and then needs
+nothing of CUDA; a model set up for CUDA needs the runtime of CUDA 12,
+`cudart64_12.dll`. If the CUDA libraries are not found the app still runs, on the
 processor and about twenty times slower: the log then has an `ERROR` line `CUDA EP
-unavailable, falling back to CPU` with the reason, and `Session EP : CPU`. A DirectML
+unavailable, falling back to CPU` with the reason, and `Session EP : CPU`. On the
+processor an SD 1.5 model gives a correct image; an SDXL model gives an image that
+does not follow the prompt (a fault, in the backlog). A DirectML
 build, for other cards, can be made but is not supported for now: it is not tested.
 
 ---
@@ -86,7 +92,8 @@ menu; never during a generation.
 
 Every feature that makes an image can run without the window. A run prints its log to
 the console and to `Image_generator.log`, and ends with exit code 0 when it worked, 1 on
-an error (the last `ERROR` lines of the log say why). A value flag without its value
+an error (the last `ERROR` lines of the log say why). `--headless-detail` alone has a
+third one, 2, when it found nothing to redraw and wrote no file. A value flag without its value
 stops the run before anything is loaded, and so does a flag that does not exist
 (`unknown flag --cfg`: the flag is `--guidance`).
 

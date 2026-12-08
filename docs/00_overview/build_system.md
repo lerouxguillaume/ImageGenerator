@@ -18,9 +18,18 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   (docs/90_debug/golden_harness.md). The `gpu_cuda12` package of 1.32.0 needs a CUDA 12
   runtime newer than 12.4 (its documentation says 12.8): on 12.4 its provider does not
   load on Windows (error 127, four `cudaLibrary*` functions missing in
-  `cudart64_12.dll`) and the app runs on the CPU (QA pass 24). The LLM library 0.12.0
-  is another matter: its `onnxruntime-genai-cuda.dll` imports `cudart64_12.dll`, so
-  Enhance needs a CUDA 12 runtime on the machine beside CUDA 13.
+  `cudart64_12.dll`) and the app runs on the CPU (QA pass 24). Seen on Windows in QA
+  pass 25 (CUDA 13.5, cuDNN 9.29): all sessions on CUDA, the steps as fast as on
+  1.24.4, the models loaded about twice as fast. The cuDNN for CUDA 12 and the one
+  for CUDA 13 have the same file names (`cudnn64_9.dll`, …): with only a cuDNN for
+  CUDA 12.9 on `PATH` the CUDA 13 provider loaded it without an error and gave
+  slightly different images (the same pass), so `PATH` must lead to the cuDNN for
+  CUDA 13 only. The LLM library 0.12.0 is another matter: its
+  `onnxruntime-genai-cuda.dll` imports `cudart64_12.dll`, but that DLL is loaded only
+  for a model whose `genai_config.json` names the CUDA provider. The model in use has
+  none (`"provider_options": []`): it runs on the CPU and loads nothing of CUDA (QA
+  pass 25), so Enhance needs a CUDA 12 runtime beside CUDA 13 only for a model set up
+  for CUDA, which nobody has tried.
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
 

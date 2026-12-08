@@ -22,8 +22,19 @@ first check: the CUDA 12 package of ONNX Runtime 1.32.0 did not load on the test
 computer's CUDA 12.4 and every model ran on the processor
 (docs/00_overview/build_system.md). It saw an unknown command-line flag refused on
 Windows (removed from here) and no connection during one SD 1.5 run on the processor.
-The build then went to CUDA 13; everything else of that pass is still below, for pass
-25.
+The build then went to CUDA 13.
+
+QA pass 25 (2026-12-08, exe `1d56a6a`, report `qa-report-25/report.md`; CUDA 13.5 and
+cuDNN 9.29 on the test computer) ran that pass again on the card. All passed and are
+removed: the three sessions on CUDA at 81.7 ms a step for SD 1.5, the seven images of
+pass 21 the same pictures (mean difference 0.35 to 0.93 on 255) and the same files
+when made twice, the steps as fast as in pass 23 and the models loaded about twice as
+fast, the peaks of the card 4557 and 11837 MiB, every thing that runs a model, the
+LLM, an import and its model, no connection headless or in the window, and the
+reading of the file shown as `Reading the model file… n %` (it starts at once, so
+`Analyzing file…` is never seen, and the last value seen is 94 %). The loud fallback
+to the processor was seen by accident. Not run: the recovery after an out-of-memory
+error (below). What the pass found is in `backlog.md`, "From QA pass 25".
 
 ## Left from QA pass 20
 
@@ -33,81 +44,13 @@ The build then went to CUDA 13; everything else of that pass is still below, for
    reports of passes 17 and 18 keep only square depth images, so such an image has to
    be found or made with an older exe. (The rule is in the domain tests.)
 
-## Written after QA pass 23 (Windows)
+## Left from QA pass 25
 
-Built on Linux and seen in no window; not in a Windows exe yet.
-
-1. Import dialog, any model file (a re-import will do), Import.
-   Expected: the line above the bar reads `Analyzing file…`, then `Reading the model
-   file… n %` with n going up to 100 (about 5 s for an SD 1.5 file, 17 s for an SDXL
-   one), then the names of the phases as before (`Setting up Python`, `Exporting
-   ONNX`, …). (In pass 23 it read `Analyzing file` for the whole reading.)
-
-## ONNX Runtime 1.32.0 on CUDA 13 (Windows)
-
-The Windows CUDA build goes from ONNX Runtime 1.24.4 to 1.32.0 and from CUDA 12 to
-CUDA 13 (the `gpu_cuda13` package; the LLM library still 0.12.0, built for CUDA 12). The
-computer needs the CUDA Toolkit 13 and cuDNN 9 for CUDA 13, and still the CUDA 12
-runtime for the LLM. On Linux: the goldens captured again from 1.32.0, every image
-differs a little from 1.24.4's (docs/90_debug/golden_harness.md, "The runtime
-changed"), and the CUDA 13 build gives the same files as the CUDA 12 one. Nothing of it
-seen on Windows with the card in use.
-
-0. The card is in use: one plain headless image.
-   Expected: the log has `EP: CUDA (unet=GPU, vae=GPU, text_encoders=GPU)` and
-   `Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA`, no `ERROR` line, a
-   step of SD 1.5 at 512 px takes about 0.2 s. When the CUDA libraries are not found
-   (seen by nobody yet; on a computer without CUDA 13, or with the CUDA 13 folders
-   taken off `PATH` for one run): an `ERROR` line `CUDA EP unavailable, falling back
-   to CPU (check the CUDA Toolkit and cuDNN this build needs): …`, then
-   `Session EP       : CPU (the CUDA provider did not load)`, and the image still
-   comes, slowly.
-
-1. The app folder after the deploy: `onnxruntime.dll`, `onnxruntime_providers_cuda.dll`
-   and `onnxruntime_providers_shared.dll` are version 1.32.0 (file properties).
-   Expected: all three, and the app starts, headless and in the window.
-
-2. The seven images of pass 21 made again with `--from-image` (A1 of passes 22 and 23).
-   Expected: **not** the same files any more: each is the same picture as its source
-   (composition, colours), with a mean difference of a few units on 255 (on Linux 1 to
-   4 on SD 1.5, up to 13 on SDXL); none black, grey or noisy; exit code 0. Made a second
-   time, each is the same file as the first time.
-
-3. Speed and memory against the logs of pass 23, for the same seven runs: the time per
-   step, the `unet loaded in` and `All models loaded in` lines, the peak of the card.
-   Expected: no slower and no higher (on Linux: the same steps, the same peak, the
-   models loaded faster).
-
-4. Each thing that runs a model, once, headless: a LoRA on SD 1.5 and on SDXL, hires
-   (latent and pixel), a ControlNet of each kind (edges, pose, depth) on SD 1.5 and one
-   on SDXL, a prompt per region, an Edit with a mask, an extension, `--headless-detect`
-   (pose and depth), `--headless-upscale`, `--headless-detail`.
-   Expected: each ends with exit code 0 and a sound image; no `ERROR` and no new
-   warning in the log.
-
-5. The LLM in the window: Enhance on a short prompt, then a generation, then Enhance
-   again.
-   Expected: the rewrite comes as before (the LLM library is 0.12.0, built for CUDA
-   12, on a 1.32.0 runtime built for CUDA 13: not tried anywhere). If the LLM bar is absent or Enhance fails, the text of
-   the log.
-
-6. No connection to Microsoft. ONNX Runtime 1.32.0 sends usage data by default on
-   Linux; the app switches it off at its start (`ORT_DISABLE_TELEMETRY`). The Windows
-   library has no such client in its file (docs/00_overview/build_system.md), so this
-   is a check that nothing is sent, not of a known fault. While the app runs (headless
-   through a generation, and in the window for two minutes with one generation), list
-   the process's connections every second (`Get-NetTCPConnection -OwningProcess <pid>`).
-   Expected: none at any time. Any remote address seen, with its port. (Pass 24: none
-   during one SD 1.5 run on the processor; the DNS cache of that computer cannot be
-   read, so that way of checking is out.)
-
-7. An import in the window (a re-import), then an image with the model it made.
-   Expected: the import ends as before and the model loads on the new runtime. (The
-   import's own Python `onnxruntime` is unchanged, 1.25.1.)
-
-8. The recovery after an out-of-memory error, as in pass 19 (SDXL, the driver's Sysmem
-   Fallback off by the user's hand): the next plain run after the error.
-   Expected: it runs at its normal speed.
+1. The recovery after an out-of-memory error on ONNX Runtime 1.32.0, as in pass 19
+   (SDXL, the driver's Sysmem Fallback off by the user's hand): the next plain run
+   after the error.
+   Expected: it runs at its normal speed. (Not run in pass 25: the driver setting was
+   declined. Pass 19 saw it on 1.24.4.)
 
 ## Not reachable
 
