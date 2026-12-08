@@ -266,8 +266,13 @@ expected").
 - CONTROLNET card, a depth ControlNet with "Already a control image" (H1): the preview
   kept the image chosen before under another ControlNet, whole with black bars, until
   another image was chosen; a depth map chosen then was cut to the run's shape as it
-  should be. The preview looks not to be made again when the ControlNet's kind
-  changes; the code not read, the run with the stale preview not made.
+  should be. Read on 2026-12-08: the preview is made again only when its key changes,
+  and for an image given as it is the key had the file and the size, not whether the
+  image is cut; the run builds its own spec from the card, so it should have used the
+  cut image (not made in the pass).
+  Written the same day: the cut is part of the key (`ImageGeneratorController.cpp`),
+  no test (the key is the controller's; the rule of the cut is in the domain tests);
+  built on Linux, the window not seen (`qa.md`).
 - SIZE card (G1): right after 1536 × 1024 was typed on an SDXL model, the height field
   still with the focus, the label read `Square`
   (`shots\G1_sdxl_1536x1024_square.jpg`); it was right once the field was left.

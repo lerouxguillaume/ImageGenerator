@@ -25,8 +25,8 @@ app was not tried after a reboot of the computer). What it found wrong is in
 
 ## Written after QA pass 21 (Windows)
 
-Built on Linux only (the Windows part of the code has not been compiled yet); not in a
-Windows exe.
+Built on Linux only (the Windows part of item 1's code has not been compiled yet); not
+in a Windows exe.
 
 1. Start the app (it opens maximized), open the Generate screen, close it. Then start
    it again, un-maximize the window, drag a border to another size, maximize it again.
@@ -38,6 +38,15 @@ Windows exe.
    on (pass 21: rows 23 to 1028, with three dark rows under them). The fix of the row
    of pixels lost at three heights of the window (`backlog.md`, the `Edge detail`
    item) depends on which of these sizes differ.
+
+2. CONTROLNET card on an SD 1.5 model at 768 × 512, a square image, the button on
+   "Already a control image", the Type on the canny ControlNet; then click Type until
+   the depth ControlNet, and on until canny is back. Do not choose another image.
+   Expected: with canny the preview is the whole image with black bars; with depth
+   it changes at once to the image cut to the run's shape, no bars; back on canny the
+   bars are back. Generate with depth right after the change: no flat band in the
+   image. (In pass 21 the preview kept its bars under the depth ControlNet until
+   another image was chosen.)
 
 ## Not reachable
 

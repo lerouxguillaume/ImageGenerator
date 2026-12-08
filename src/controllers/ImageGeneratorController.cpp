@@ -1255,10 +1255,15 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
     const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
     const bool  depth = std::holds_alternative<controlnet::DepthOf>(spec);
+    // An image given as it is: cut to the run's shape or with bars, by the kind
+    // of the ControlNet. That is part of the key (QA pass 21, H1: from an edge
+    // ControlNet to a depth one the preview kept its bars until another image
+    // was chosen).
+    const auto* given = std::get_if<controlnet::AsGiven>(&spec);
     const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
         + (canny ? "|edges " + std::to_string(canny->high)
            : pose || depth ? "|" + controlnet::recordName(spec) + " " + controlnet::detectorOf(spec)
-                           : "|as given");
+                           : given && given->crop ? "|as given, cut" : "|as given");
     if (key == controlPreviewKey_) return;
     // A pose or depth needs a detector, and waits for the end of a generation:
     // the detector would take the CPU from it. The key is left as it was, so
