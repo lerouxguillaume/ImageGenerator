@@ -106,6 +106,11 @@ void testHeadlessArgs() {
     CHECK(splitLine("--model models/x\"y z\"w") == Words({"--model", "models/xy zw"}));
     CHECK(splitLine("--seed 1 # not a comment here") == Words({"--seed", "1", "#", "not", "a", "comment", "here"}));
     CHECK(throws([] { splitLine("--prompt \"open"); }));
+    // The byte order mark a Windows tool puts at the start of a file (QA pass
+    // 20, B1): not a part of the first word.
+    CHECK(splitLine("\xEF\xBB\xBF--model m --seed 1") == Words({"--model", "m", "--seed", "1"}));
+    CHECK(splitLine("\xEF\xBB\xBF# a comment").empty());
+    CHECK(splitLine("\xEF\xBB\xBF").empty());
     CHECK(throws([] { splitLine("--prompt 'open"); }));
 
     // --seed

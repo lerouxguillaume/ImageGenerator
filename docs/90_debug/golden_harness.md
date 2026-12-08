@@ -205,7 +205,8 @@ scripts/golden/sequence.sh FILE --model DIR [--sessions N] [--bin PATH] \
   and outside quotes before a `'` or a blank: anywhere else it stays, so a Windows path
   is written as it is (`C:\dir\a.png`, `"C:\My Images\a.png"`; a word in double quotes
   cannot end with `\`). A blank line or a line starting with `#` is
-  skipped (`headless::splitLine`, in `domain_tests`). `--headless-*`,
+  skipped, and so is the byte order mark a Windows tool puts at the start of the file
+  (`headless::splitLine`, in `domain_tests`). `--headless-*`,
   `--cancel-after-steps`, `--then-upscale`, `--repeat` and `--out-dir` are refused on a
   line. Every line is read before the first run: a bad one stops the sequence before
   anything is loaded.

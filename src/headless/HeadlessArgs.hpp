@@ -238,9 +238,13 @@ inline float regionBaseOf(std::string_view arg) {
 // anywhere else it is a character like another, so a Windows path keeps its
 // separators (C:\dir\file, \\server\share). A word in double quotes cannot end with a
 // backslash. A line that is blank or starts with '#' gives no word. Throws on
-// a quote left open.
+// a quote left open. A UTF-8 byte order mark at the start of the line is
+// skipped: the first line of a file written by a Windows tool has one, and it
+// made the first word an unknown flag, ignored without a message (QA pass 20,
+// B1: the `--model` of line 1).
 inline std::vector<std::string> splitLine(std::string_view line) {
     std::vector<std::string> words;
+    if (line.starts_with("\xEF\xBB\xBF")) line.remove_prefix(3);
     std::size_t i = 0;
     const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     while (i < line.size() && blank(line[i])) ++i;

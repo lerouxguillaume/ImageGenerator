@@ -251,7 +251,9 @@ on Windows but one check).
 - A `--headless-sequence` file that starts with a UTF-8 BOM (B1): the first option of
   line 1 (`--model`) is ignored without a message and the run fails on `model file not
   found: models\text_encoder.onnx`. PowerShell's `Set-Content -Encoding utf8` writes
-  one. To write: a leading BOM skipped.
+  one.
+  Written on 2026-12-08, domain tests only: the mark at the start of a line is
+  skipped (`splitLine`). To see on Windows (`qa.md`).
 - The Arch row of the import dialog is filled only once Import runs (G3): until then
   it reads `Auto-detected from file on import` for any file, so the LoRA line written
   on 2026-12-08 shows after the refusal, not at Browse. To look at: the file's header

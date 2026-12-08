@@ -37,6 +37,12 @@ Seen in the domain tests only. They need an exe built with them.
    `.bak` is unchanged; the second start has no such line and makes no new `.corrupt`
    file. (In pass 20 the file stayed broken and the line came at every start.)
 
+2. A `--headless-sequence` file of two lines written with PowerShell's `Set-Content
+   -Encoding utf8` (it starts with a byte order mark), line 1 with a `--model`
+   (`qa-report-20/B1_sequence_bom.txt` is one).
+   Expected: both runs end, line 1 with its own model; no `model file not found:
+   models\text_encoder.onnx`.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
