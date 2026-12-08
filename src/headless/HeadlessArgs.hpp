@@ -93,42 +93,105 @@ inline bool hasFlag(int argc, char** argv, std::string_view key) {
     return false;
 }
 
-// Every flag a headless mode reads, whatever the mode. A flag added to a mode
-// goes here too: one that is missing is refused at its first use.
-inline constexpr std::string_view kKnownFlags[] = {
-    // the modes
-    "--headless-generate", "--headless-sequence", "--headless-upscale", "--headless-detail",
-    "--headless-detect", "--headless-canny", "--headless-sheet", "--headless-recolour",
-    "--headless-info", "--headless-gpu-info",
-    // the files of a mode
-    "--in", "--input", "--out", "--output", "--out-dir", "--json",
-    // a generation
-    "--model", "--prompt", "--neg", "--from-image", "--seed", "--steps", "--sampler", "--schedule",
-    "--guidance", "--cfg-rescale", "--images", "--contact-sheet", "--width", "--height",
-    "--init", "--strength", "--mask", "--mask-fill", "--mask-feather", "--extend",
-    "--region", "--region-base", "--lora", "--lora-scale", "--lora-dir",
-    "--controlnet", "--control-image", "--control-strength", "--control-canny",
-    "--control-canny-low", "--control-canny-high", "--control-pose", "--control-pose-hands",
-    "--control-depth", "--detector", "--detector-dir",
-    "--hires", "--no-hires", "--hires-scale", "--hires-strength", "--hires-steps", "--hires-mode",
-    "--hires-upscaler", "--hires-upscaler-cpu", "--then-upscale",
-    "--no-generation-data", "--cancel-after-steps", "--repeat", "--save-latent", "--save-cond",
-    // the other modes
-    "--upscaler", "--upscaler-dir", "--scale", "--cell", "--colour", "--chain", "--low", "--high",
-    "--task", "--hands", "--face", "--no-faces", "--max", "--boxes", "--boxes-only",
+// How many values follow a flag on the command line.
+enum class FlagValues {
+    None,      // a switch: --hires
+    One,       // --prompt "a cat"
+    Optional,  // --headless-info [FILE]
+    Many,      // --in a.png b.png c.png
 };
 
-// Throws on an argument that starts with "--" and is no flag of a headless
-// mode. Before, such a flag was passed over without a word: `--cfg 1` (the flag
-// is --guidance) ran at the default guidance and ended with exit code 0 (QA
-// pass 23). A value never starts with "--" (see argValue), so every such
-// argument is a flag.
+struct KnownFlag {
+    std::string_view name;
+    FlagValues       values;
+};
+
+// Every flag a headless mode reads, whatever the mode, with the number of
+// values it takes. A flag added to a mode goes here too: one that is missing
+// is refused at its first use.
+inline constexpr KnownFlag kKnownFlags[] = {
+    // the modes
+    {"--headless-generate", FlagValues::None}, {"--headless-sequence", FlagValues::One},
+    {"--headless-upscale", FlagValues::None},  {"--headless-detail", FlagValues::None},
+    {"--headless-detect", FlagValues::None},   {"--headless-canny", FlagValues::None},
+    {"--headless-sheet", FlagValues::None},    {"--headless-recolour", FlagValues::None},
+    {"--headless-info", FlagValues::Optional}, {"--headless-gpu-info", FlagValues::None},
+    // the files of a mode
+    {"--in", FlagValues::Many},  {"--input", FlagValues::Many},
+    {"--out", FlagValues::One},  {"--output", FlagValues::One},
+    {"--out-dir", FlagValues::One}, {"--json", FlagValues::One},
+    // a generation
+    {"--model", FlagValues::One},       {"--prompt", FlagValues::One},
+    {"--neg", FlagValues::One},         {"--from-image", FlagValues::One},
+    {"--seed", FlagValues::One},        {"--steps", FlagValues::One},
+    {"--sampler", FlagValues::One},     {"--schedule", FlagValues::One},
+    {"--guidance", FlagValues::One},    {"--cfg-rescale", FlagValues::One},
+    {"--images", FlagValues::One},      {"--contact-sheet", FlagValues::None},
+    {"--width", FlagValues::One},       {"--height", FlagValues::One},
+    {"--init", FlagValues::One},        {"--strength", FlagValues::One},
+    {"--mask", FlagValues::One},        {"--mask-fill", FlagValues::One},
+    {"--mask-feather", FlagValues::One}, {"--extend", FlagValues::One},
+    {"--region", FlagValues::One},      {"--region-base", FlagValues::One},
+    {"--lora", FlagValues::One},        {"--lora-scale", FlagValues::One},
+    {"--lora-dir", FlagValues::One},
+    {"--controlnet", FlagValues::One},        {"--control-image", FlagValues::One},
+    {"--control-strength", FlagValues::One},  {"--control-canny", FlagValues::None},
+    {"--control-canny-low", FlagValues::One}, {"--control-canny-high", FlagValues::One},
+    {"--control-pose", FlagValues::None},     {"--control-pose-hands", FlagValues::None},
+    {"--control-depth", FlagValues::None},
+    {"--detector", FlagValues::One},          {"--detector-dir", FlagValues::One},
+    {"--hires", FlagValues::None},            {"--no-hires", FlagValues::None},
+    {"--hires-scale", FlagValues::One},       {"--hires-strength", FlagValues::One},
+    {"--hires-steps", FlagValues::One},       {"--hires-mode", FlagValues::One},
+    {"--hires-upscaler", FlagValues::One},    {"--hires-upscaler-cpu", FlagValues::None},
+    {"--then-upscale", FlagValues::One},
+    {"--no-generation-data", FlagValues::None}, {"--cancel-after-steps", FlagValues::One},
+    {"--repeat", FlagValues::One},
+    {"--save-latent", FlagValues::One},       {"--save-cond", FlagValues::One},
+    // the other modes
+    {"--upscaler", FlagValues::One}, {"--upscaler-dir", FlagValues::One},
+    {"--scale", FlagValues::One},    {"--cell", FlagValues::One},
+    {"--colour", FlagValues::One},   {"--chain", FlagValues::None},
+    {"--low", FlagValues::One},      {"--high", FlagValues::One},
+    {"--task", FlagValues::One},     {"--hands", FlagValues::None},
+    {"--face", FlagValues::None},    {"--no-faces", FlagValues::None},
+    {"--max", FlagValues::One},      {"--boxes", FlagValues::One},
+    {"--boxes-only", FlagValues::None},
+};
+
+// Throws on an argument that is no part of a headless command line, before
+// anything is loaded:
+// - one that starts with "--" and is no flag of a headless mode. Before, such a
+//   flag was passed over without a word: `--cfg 1` (the flag is --guidance) ran
+//   at the default guidance and ended with exit code 0 (QA pass 23). A value
+//   never starts with "--" (see argValue), so every such argument is a flag;
+// - a word that is the value of no flag. Before, it was passed over too: a
+//   prompt that lost its quotes on the way (`--prompt a stone house by a lake`)
+//   ran with the prompt "a" and the image was taken for a fault of the model
+//   (QA pass 25).
+// A flag without its value is not this function's matter: argValue says so
+// when the flag is read.
 inline void requireKnownFlags(int argc, char** argv) {
+    const KnownFlag* flag   = nullptr;   // the flag the words are read after
+    int              values = 0;         // how many it has got so far
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (!arg.starts_with("--")) continue;
-        if (std::find(std::begin(kKnownFlags), std::end(kKnownFlags), arg) == std::end(kKnownFlags))
-            throw std::invalid_argument("unknown flag " + std::string(arg));
+        if (arg.starts_with("--")) {
+            const auto it = std::find_if(std::begin(kKnownFlags), std::end(kKnownFlags),
+                                         [&](const KnownFlag& k) { return k.name == arg; });
+            if (it == std::end(kKnownFlags)) throw std::invalid_argument("unknown flag " + std::string(arg));
+            flag   = it;
+            values = 0;
+            continue;
+        }
+        const std::string word = "unexpected word \"" + std::string(arg) + "\"";
+        if (!flag) throw std::invalid_argument(word + ": it follows no flag");
+        if (flag->values == FlagValues::None)
+            throw std::invalid_argument(word + " after " + std::string(flag->name) + ", which takes no value");
+        if (flag->values != FlagValues::Many && values >= 1)
+            throw std::invalid_argument(word + " after " + std::string(flag->name) + " " + argv[i - 1]
+                                        + ": a value with spaces needs quotes");
+        ++values;
     }
 }
 

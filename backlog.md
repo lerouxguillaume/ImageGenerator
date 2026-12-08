@@ -33,19 +33,6 @@ Nothing open (QA pass 19 closed the last two).
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
 
-From QA pass 25 (2026-12-08, exe `1d56a6a`, `qa-report-25/report.md`).
-
-- SDXL on the processor gives an image that does not follow the prompt (QA pass 25,
-  "Unexpected" 2, `qa-report-25/tmp/cpu_fallback/`; exe `1d56a6a`). Seen once, by
-  accident, with the CUDA libraries off `PATH`: the fallback itself worked (the
-  `ERROR` line, `Session EP : CPU`), and `a stone house by a lake` gave a portrait of
-  a woman, no house, no lake, in 644 s (25 s a step). The log has `cosine_sim=0.996386`
-  between the prompt and the empty prompt and the warning `cond/uncond embeddings
-  nearly identical`; on the card the same run has 0.980441 and no warning. SD 1.5 on
-  the processor was correct in pass 24. Cause not looked for; a guess, not checked:
-  the fp16 text encoders of SDXL on the CPU provider. The simple way out: refuse an
-  SDXL run when the CUDA provider did not load, with an error that says so.
-
 ## Low Priority
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in

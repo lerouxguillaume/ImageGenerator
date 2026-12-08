@@ -230,6 +230,15 @@ in a sequence file the line's number is given). The list is one for all the mode
 (`kKnownFlags`): a flag of another mode is not refused, and a flag added to a mode has to
 be added to the list. Before 2026-12-08 an unknown flag was passed over without a word.
 
+A word that is the value of no flag stops the run too, by the same function: `headless
+run, bad command line: unexpected word "stone" after --prompt a: a value with spaces
+needs quotes`. The list gives for each flag how many values it takes (`FlagValues`:
+none for a switch such as `--hires`, one, one or none for `--headless-info`, several
+for `--in` / `--input`), and a word beyond that number, or before any flag, is refused.
+Before, such a word was passed over: in QA pass 25 a script lost the quotes of
+`--prompt "a stone house by a lake"`, the run used the prompt `a`, and its image (a
+portrait) was first taken for a fault of SDXL on the CPU.
+
 ---
 
 # Several runs in one process: `--headless-sequence`

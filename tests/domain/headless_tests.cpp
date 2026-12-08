@@ -109,6 +109,32 @@ void testHeadlessArgs() {
         auto q    = argvOf(part);
         CHECK(throws([&] { requireKnownFlags(static_cast<int>(q.size()), q.data()); }));
 
+        // A word that is the value of no flag is refused and named; before, a
+        // prompt without its quotes ran with its first word (QA pass 25).
+        const auto refusal = [&](std::initializer_list<const char*> line) {
+            auto words = args(std::vector<std::string>(line.begin(), line.end()));
+            auto ptrs  = argvOf(words);
+            try { requireKnownFlags(static_cast<int>(ptrs.size()), ptrs.data()); }
+            catch (const std::invalid_argument& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        CHECK(refusal({"image_generator", "--headless-generate", "--prompt", "a", "stone", "house", "--seed", "1"})
+              == "unexpected word \"stone\" after --prompt a: a value with spaces needs quotes");
+        CHECK(refusal({"image_generator", "--headless-generate", "--hires", "latent"})
+              == "unexpected word \"latent\" after --hires, which takes no value");
+        CHECK(refusal({"image_generator", "cat.png", "--headless-info"})
+              == "unexpected word \"cat.png\": it follows no flag");
+        CHECK(refusal({"image_generator", "--headless-generate", "--region", "0,0,1,1:a", "0,0,1,1:b"}) != "");
+        // What stays allowed: several files after --in, the file after
+        // --headless-info or none, an empty value, a negative number, and a
+        // flag without its value (argValue refuses that one when it is read).
+        CHECK(refusal({"image_generator", "--headless-sheet", "--in", "a.png", "b.png", "c.png", "--out", "s.png"}) == "");
+        CHECK(refusal({"image_generator", "--headless-info", "a.png", "--chain"}) == "");
+        CHECK(refusal({"image_generator", "--headless-info", "--in", "a.png"}) == "");
+        CHECK(refusal({"image_generator", "--headless-info", "a.png", "b.png"}) != "");
+        CHECK(refusal({"image_generator", "--headless-generate", "--neg", "", "--seed", "-1"}) == "");
+        CHECK(refusal({"image_generator", "--headless-generate", "--prompt", "--seed", "5"}) == "");
+
         // The window's own start is no headless run.
         auto gui = args({"image_generator", "--debug-frames"});
         auto g   = argvOf(gui);

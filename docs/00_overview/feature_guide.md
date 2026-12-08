@@ -20,8 +20,8 @@ nothing of CUDA; a model set up for CUDA needs the runtime of CUDA 12,
 `cudart64_12.dll`. If the CUDA libraries are not found the app still runs, on the
 processor and about twenty times slower: the log then has an `ERROR` line `CUDA EP
 unavailable, falling back to CPU` with the reason, and `Session EP : CPU`. On the
-processor an SD 1.5 model gives a correct image; an SDXL model gives an image that
-does not follow the prompt (a fault, in the backlog). A DirectML
+processor an SD 1.5 model gives a correct image (about 4 s a step); an SDXL model
+takes about 25 s a step and nobody has looked at its image for a full prompt. A DirectML
 build, for other cards, can be made but is not supported for now: it is not tested.
 
 ---
@@ -95,7 +95,10 @@ the console and to `Image_generator.log`, and ends with exit code 0 when it work
 an error (the last `ERROR` lines of the log say why). `--headless-detail` alone has a
 third one, 2, when it found nothing to redraw and wrote no file. A value flag without its value
 stops the run before anything is loaded, and so does a flag that does not exist
-(`unknown flag --cfg`: the flag is `--guidance`).
+(`unknown flag --cfg`: the flag is `--guidance`), and so does a word that is the value
+of no flag (`unexpected word "stone" after --prompt a: a value with spaces needs
+quotes`): a prompt of several words goes between quotes, and the script that starts
+the app must keep them.
 
 | Mode | What it does |
 |---|---|

@@ -34,7 +34,10 @@ LLM, an import and its model, no connection headless or in the window, and the
 reading of the file shown as `Reading the model file… n %` (it starts at once, so
 `Analyzing file…` is never seen, and the last value seen is 94 %). The loud fallback
 to the processor was seen by accident. Not run: the recovery after an out-of-memory
-error (below). What the pass found is in `backlog.md`, "From QA pass 25".
+error (below). Its one finding, an SDXL image on the processor that did not follow the
+prompt, was the pass's own script: the prompt had lost its quotes and the run used its
+first word, `a` (the run's log). What it showed is that a word belonging to no flag was
+passed over without a message; that is written (below).
 
 ## Left from QA pass 20
 
@@ -51,6 +54,19 @@ error (below). What the pass found is in `backlog.md`, "From QA pass 25".
    after the error.
    Expected: it runs at its normal speed. (Not run in pass 25: the driver setting was
    declined. Pass 19 saw it on 1.24.4.)
+
+## Written after QA pass 25 (Windows)
+
+Built on Linux, in the domain tests; the binary not run, not in a Windows exe yet.
+
+1. A headless run with a prompt that has lost its quotes:
+   `--headless-generate --model … --prompt a stone house by a lake --seed 1`.
+   Expected: it stops at once, before any model is loaded, with `unexpected word
+   "stone" after --prompt a: a value with spaces needs quotes` and exit code 1. The
+   same for a word after a switch (`--hires latent`: `… after --hires, which takes no
+   value`). Still accepted: `--headless-sheet --in a.png b.png c.png`, and
+   `--headless-info FILE`. The command lines of an earlier pass (`batchA1.ps1`) run
+   as before.
 
 ## Not reachable
 
