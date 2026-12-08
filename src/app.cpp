@@ -17,6 +17,7 @@
 #  define WIN32_LEAN_AND_MEAN
 #  define NOMINMAX               // keep std::max/std::min (used below) usable
 #  include <windows.h>
+#  include <SFML/OpenGL.hpp>     // the card's name, for --debug-frames
 #endif
 
 static constexpr unsigned MIN_WIN_W = 700u;
@@ -87,15 +88,54 @@ static void logWindowSizesIfChanged(const sf::RenderWindow& win) {
     Logger::info(line);
 }
 
-App::App()
+// --debug-frames (QA pass 22: maximized on Windows, every size the app knows
+// is 1920 x 1009 and its drawing is still shown in 1006 rows of the screen).
+// The frame as the app drew it, read back from the window's own buffer just
+// before it is handed to the system, saved beside the log: all its rows there
+// means they are lost after the app, a row missing means before.
+static void saveDrawnFrame(const sf::RenderWindow& win) {
+    static int count = 0;
+    const sf::Vector2u size = win.getSize();
+    sf::Texture frame;
+    if (size.x == 0 || size.y == 0 || !frame.create(size.x, size.y)) {
+        Logger::error("Debug frame: no texture of " + std::to_string(size.x) + " x " + std::to_string(size.y));
+        return;
+    }
+    frame.update(win);
+    const sf::Image   image = frame.copyToImage();
+    const std::string file  = "Image_generator.frame_" + std::to_string(++count) + ".png";
+    if (image.saveToFile(file))
+        Logger::info("Debug frame: " + file + ", " + std::to_string(image.getSize().x) + " x "
+                     + std::to_string(image.getSize().y) + ", window " + std::to_string(size.x) + " x "
+                     + std::to_string(size.y));
+    else
+        Logger::error("Debug frame: " + file + " not written");
+}
+
+App::App(bool debugFrames)
     : config(AppConfig::load(platform::appPath("config.json")))
     , win(sf::VideoMode(Theme::instance().metrics().windowWidth,
                         Theme::instance().metrics().windowHeight),
           "Image generator", sf::Style::Close | sf::Style::Resize)
     , menuController(config)
     , imageGenController(config)
+    , debugFrames_(debugFrames)
 {
     Logger::info("app constructor");
+    if (debugFrames_) {
+        const sf::ContextSettings gl = win.getSettings();
+        std::string line = "Debug frames: F12 saves the frame as drawn; OpenGL "
+                         + std::to_string(gl.majorVersion) + "." + std::to_string(gl.minorVersion);
+#ifdef _WIN32
+        // Which card draws the window (it need not be the one that runs the models).
+        const auto text = [](GLenum name) {
+            const GLubyte* s = glGetString(name);
+            return s ? std::string(reinterpret_cast<const char*>(s)) : std::string("?");
+        };
+        line += ", drawn by " + text(GL_RENDERER) + " (" + text(GL_VENDOR) + ", " + text(GL_VERSION) + ")";
+#endif
+        Logger::info(line);
+    }
     win.setFramerateLimit(60);
 
     const sf::Image icon = Logo::makeIconImage(128);
@@ -116,6 +156,7 @@ void App::run() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
     };
     AppScreen shown = screen;
+    bool saveFrame = false;
     while (win.isOpen()) {
         sf::Event e;
         win.clear(Theme::instance().colors().bg);
@@ -131,6 +172,10 @@ void App::run() {
 
         while (win.pollEvent(e)) {
             ui::modifiers::track(e);   // Shift state for Shift+click in the text fields
+            if (debugFrames_ && e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::F12) {
+                saveFrame = true;
+                continue;
+            }
             if (e.type == sf::Event::Resized) {
                 const unsigned w = std::max(e.size.width,  MIN_WIN_W);
                 const unsigned h = std::max(e.size.height, MIN_WIN_H);
@@ -156,6 +201,7 @@ void App::run() {
             menuController.renderOverlay(win);
         }
 
+        if (saveFrame) { saveFrame = false; saveDrawnFrame(win); }
         win.display();
         const auto drawn = Clock::now();
         if (ms(frameStart, drawn) >= 1000)

@@ -41,6 +41,25 @@ Built on Linux and seen in no window; not in a Windows exe yet.
    (the card is shorter then, and the rail may move). (In pass 22 a click on Type
    that reached depth, or another image chosen, drew the card about 190 rows lower.)
 
+2. Start the app with `--debug-frames` (it opens maximized). CONTROLNET card on, canny,
+   an image chosen, the rail placed so that the `Other image...` button crosses the
+   middle of the window (screen row 526; pass 22, B4). Press F12, then capture the
+   screen without moving anything. Un-maximize, and do both again.
+   Expected: the log has a `Debug frames:` line at the start, with the card that
+   draws the window, and a `Debug frame:` line at each F12; a file
+   `Image_generator.frame_<n>.png` is beside the log each time. Without the flag F12
+   does nothing and no file is written.
+   To report: the `Debug frames:` and `Debug frame:` lines, copied whole; the size of
+   each saved frame; the rows of the button, counted as in pass 22, in the saved
+   frame and in the capture of the screen, maximized and not; whether the saved
+   frame of the maximized window has the app's bottom band on its last rows.
+   Then, only if the saved frame of the maximized window is 1920 × 1009 with the
+   button 22 rows high: in the NVIDIA control panel, for this exe, set
+   "Vulkan/OpenGL present method" to the value it does not have (`Prefer native` or
+   `Prefer layered on DXGI Swapchain`), start the app again, count the first and
+   last screen row the app draws on and the rows of the button; put the setting
+   back. (`backlog.md`, the `Edge detail` item.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

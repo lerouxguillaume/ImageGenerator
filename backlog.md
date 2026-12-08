@@ -281,5 +281,13 @@ pass 21.
   whole. So the app draws 1009 rows with the right sizes and they are shown in 1006
   after its view and viewport; where is not known (suspected and not shown: how the
   finished frame of a maximized window is put on the screen, by the driver or by
-  Windows). Proposed next: the app saves its own frame, maximized, to see whether
-  all 1009 rows are in it.
+  Windows).
+  Written the same day, built on Linux only (its Windows part, the card's name, not
+  compiled): started with `--debug-frames`, the app writes at its start which card
+  draws the window, and F12 saves the frame as the app drew it, read back from the
+  window's own buffer before it is handed to the system
+  (`Image_generator.frame_<n>.png` beside the log, a `Debug frame:` line; `app.cpp`).
+  To read in the next Windows pass (`qa.md`): all 1009 rows in the saved frame and
+  the button 22 rows high means the rows are lost after the app (then the driver's
+  "Vulkan/OpenGL present method" tried in the same pass); a row missing in it means
+  inside the app or SFML.

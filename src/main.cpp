@@ -10,6 +10,7 @@
 #include <onnxruntime_cxx_api.h>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -116,7 +117,11 @@ int main(int argc, char** argv) {
 #endif
 
     try {
-        App app;
+        // --debug-frames: F12 saves the frame as the app drew it (app.cpp).
+        bool debugFrames = false;
+        for (int i = 1; i < argc; ++i)
+            if (std::string_view(argv[i]) == "--debug-frames") debugFrames = true;
+        App app(debugFrames);
         app.run();
     }
     catch (const Ort::Exception& e) {

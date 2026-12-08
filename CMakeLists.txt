@@ -257,7 +257,8 @@ if(WIN32)
     # shell32: SHBrowseForFolder / SHGetPathFromIDList
     # ole32:   CoInitialize / CoUninitialize / CoTaskMemFree
     # comdlg32: GetOpenFileName (file picker for import modal)
-    target_link_libraries(image_generator shell32 ole32 comdlg32)
+    # opengl32: glGetString (the card that draws the window, --debug-frames)
+    target_link_libraries(image_generator shell32 ole32 comdlg32 opengl32)
 endif()
 
 # Copy default config.json next to the binary only when none exists there yet,
