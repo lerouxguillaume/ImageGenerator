@@ -69,9 +69,10 @@ both built on `JsonFileIO::readField`):
   twice with no save between is copied once). A file that is not JSON at all is never copied to `.bak`
   (`JsonFileIO::atomicWrite`): the `.bak` of the save before stays, as the last good copy.
 - `config.json` only: a file that is not a JSON object is read from `config.json.bak`
-  when that one is (`AppConfig::load`; the log says "values taken from"), and the next
-  save writes those values to `config.json` again. They are the values of the save
-  before the last one. A wrong-typed value does not send the load to the `.bak`: it
+  when that one is (`AppConfig::load`; the log says "values taken from"), and those
+  values are written to `config.json` at once (until 2026-12-08 at the next save only:
+  with no setting changed the file stayed broken and was repaired at every start, QA
+  pass 20). They are the values of the save before the last one. A wrong-typed value does not send the load to the `.bak`: it
   costs that value. With no usable `.bak`: the defaults.
 
 `applyPresetToSettings` is implemented in `src/presets/PresetApply.cpp`, apart from

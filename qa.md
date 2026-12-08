@@ -25,6 +25,18 @@ but for what is below; an image without regions is the same file as in pass 19 (
    (auto-detected)`. Not seen in pass 20: the row is filled only once Import runs
    (`backlog.md`), and the pass ran no import.
 
+## Fixes after QA pass 20 (Windows)
+
+Seen in the domain tests only. They need an exe built with them.
+
+1. With the app closed and a `config.json.bak` beside it, cut `config.json` in the
+   middle; start the app, change nothing, close it; start it again.
+   Expected: at the first start the log has `config.json: not a valid JSON object —
+   values taken from …config.json.bak; original kept as …config.json.corrupt`, and
+   `config.json` is a whole file with those values while the app is still open; the
+   `.bak` is unchanged; the second start has no such line and makes no new `.corrupt`
+   file. (In pass 20 the file stayed broken and the line came at every start.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

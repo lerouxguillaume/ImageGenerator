@@ -88,8 +88,8 @@ AppConfig AppConfig::load(const std::string& configPath) {
 
     // A file that cannot be read at all: the values of the save before it,
     // which atomicWrite keeps as `.bak` (QA pass 19: the last model, the LoRA
-    // folder and the LLM were lost while the backup held them). The next save
-    // writes them back to config.json; the `.bak` is held by preserveCorrupt.
+    // folder and the LLM were lost while the backup held them). They are
+    // written back to config.json below; the `.bak` is held by preserveCorrupt.
     bool fromBackup = false;
     if (unusable) {
         AppConfig backup;
@@ -109,6 +109,11 @@ AppConfig AppConfig::load(const std::string& configPath) {
                          : unusable ? "not a valid JSON object — using defaults"
                                     : std::to_string(skipped) + " wrong-typed value(s) ignored (defaults used for those)")
                       + (kept.empty() ? "" : "; original kept as " + kept));
+        // Written back now, not at "the next save": without a change of setting
+        // there is none, the file stayed broken after closing and this error
+        // came at every start (QA pass 20, E1). The broken file is in `.corrupt`
+        // and never becomes the `.bak` (atomicWrite).
+        if (fromBackup) cfg.save(configPath);
     }
     if (!unusable || fromBackup)
         Logger::info("Config loaded: outputDir=" + cfg.outputDir);

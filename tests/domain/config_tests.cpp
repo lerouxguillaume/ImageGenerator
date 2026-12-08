@@ -164,6 +164,15 @@ void testAppConfig(const fs::path& tmp) {
         CHECK(goodBak.find("good_one") != std::string::npos);
         { std::ofstream(path) << "{ cut"; }
         const AppConfig repaired = AppConfig::load(path);
+        // Read from the `.bak` and written back at once: with no save after it
+        // the file stayed broken and the next start repaired it again (QA pass
+        // 20, E1). The `.bak` is not touched by that write.
+        CHECK(slurp(path).find("good_one") != std::string::npos);
+        CHECK(slurp(bakPath) == goodBak);
+        {
+            const AppConfig again = AppConfig::load(path);   // a clean read: no new copy
+            CHECK(again.outputDir == "good_one" && !fs::exists(path + ".corrupt.3"));
+        }
         repaired.save(path);
         CHECK(slurp(bakPath) == goodBak);
         repaired.save(path);                   // the second save kept it too

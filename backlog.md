@@ -240,13 +240,14 @@ Nothing open (QA pass 19 closed the last two).
   extensions keep the graded one.
 
 From QA pass 20 (2026-12-08, exe `6931f6d`, `qa-report-20/report.md`, all sections run
-on Windows but one check). Nothing written for these yet.
+on Windows but one check).
 
 - A broken `config.json` read from its `.bak` stays broken on the disk (E1): the values
   come back (model, LoRA folder, LLM), but nothing saves the file unless a setting
   changes, so after closing it is still the broken one and the ERROR line comes at
-  every start. `AppConfig::load` counts on "the next save". To write: a save right
-  after such a read.
+  every start. `AppConfig::load` counted on "the next save".
+  Written on 2026-12-08, domain tests only: the values are saved right after such a
+  read. To see on Windows (`qa.md`).
 - A `--headless-sequence` file that starts with a UTF-8 BOM (B1): the first option of
   line 1 (`--model`) is ignored without a message and the run fails on `model file not
   found: models\text_encoder.onnx`. PowerShell's `Set-Content -Encoding utf8` writes
