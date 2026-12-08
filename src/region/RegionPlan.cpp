@@ -29,7 +29,7 @@ bool blankText(const std::string& s) {
 void check(const std::vector<Region>& regions, float base) {
     if (regions.empty()) return;
     if (static_cast<int>(regions.size()) > kMaxRegions)
-        throw std::invalid_argument("regions: " + std::to_string(regions.size()) + " given, "
+        throw std::invalid_argument(std::to_string(regions.size()) + " regions given, "
                                     + std::to_string(kMaxRegions) + " at most");
     for (const Region& r : regions) {
         const bool finite = std::isfinite(r.x0) && std::isfinite(r.y0) && std::isfinite(r.x1) && std::isfinite(r.y1);
@@ -37,7 +37,7 @@ void check(const std::vector<Region>& regions, float base) {
             throw std::invalid_argument("region " + describe(r) + ": the rectangle is in fractions of the image, 0 to 1");
         if (r.x1 - r.x0 < kMinSide || r.y1 - r.y0 < kMinSide)
             throw std::invalid_argument("region " + describe(r) + ": each side is at least " + number(kMinSide)
-                                        + " of the image's (left before right, top before bottom)");
+                                        + " of the image (left before right, top before bottom)");
         if (blankText(r.text))
             throw std::invalid_argument("region " + describe(r) + ": no text");
     }
@@ -143,6 +143,11 @@ std::string place(const Region& r) {
     if (is(0.5f, 0.0f, 1.0f, 1.0f)) return "right half";
     if (is(0.0f, 0.0f, 1.0f, 0.5f)) return "top half";
     if (is(0.0f, 0.5f, 1.0f, 1.0f)) return "bottom half";
+    // The three columns of the REGIONS card.
+    const float third = 1.0f / 3.0f;
+    if (is(0.0f, 0.0f, third, 1.0f))         return "left third";
+    if (is(third, 0.0f, 2.0f * third, 1.0f)) return "middle third";
+    if (is(2.0f * third, 0.0f, 1.0f, 1.0f))  return "right third";
     const auto percent = [](float v) { return std::to_string(static_cast<int>(std::lround(v * 100.0f))); };
     return percent(r.x0) + " to " + percent(r.x1) + " % across, " + percent(r.y0) + " to " + percent(r.y1)
          + " % down";

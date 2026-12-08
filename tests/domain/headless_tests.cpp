@@ -113,6 +113,20 @@ void testHeadlessArgs() {
     CHECK(splitLine("\xEF\xBB\xBF").empty());
     CHECK(throws([] { splitLine("--prompt 'open"); }));
 
+    // The regions of a command line: a bad one is said with the flag's name.
+    {
+        const auto message = [](const std::vector<region::Region>& regions) -> std::string {
+            try { checkRegions(regions, 0.0f); } catch (const std::invalid_argument& e) { return e.what(); }
+            return {};
+        };
+        const region::Region ok{0.0f, 0.0f, 0.5f, 1.0f, "a"};
+        CHECK(message({ok}).empty() && message({}).empty());
+        CHECK(message({ok, ok, ok, ok, ok}) == "--region: 5 regions given, 4 at most");
+        const std::string inverted = message({region::Region{0.6f, 0.0f, 0.4f, 1.0f, "a"}});
+        CHECK(inverted.starts_with("--region: region left 0.6 to 0.4"));
+        CHECK(inverted.ends_with("of the image (left before right, top before bottom)"));
+    }
+
     // --seed
     CHECK(resolveSeed("42", std::nullopt) == 42);
     CHECK(resolveSeed("-1", std::nullopt) == -1);              // random, as before

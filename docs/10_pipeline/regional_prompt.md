@@ -110,8 +110,11 @@ rectangles as run, the texts as given) and `regionBase`.
 
 - **Info column and `--headless-info`**: one `REGION` row per region, under the prompt:
   where it is (`region::place`: `left half`, `right half`, `top half`, `bottom half`,
-  `whole image`, else `25 to 75 % across, 0 to 50 % down`), then its text. The weight
-  of the prompt alone is said on the first row.
+  `left third`, `middle third`, `right third`, `whole image`, else `25 to 75 % across,
+  0 to 50 % down`), then its text. The weight of the prompt alone, when there is one,
+  has a row of its own after them: `everywhere: the prompt alone at 0.2` (until
+  2026-12-08 it was written on the first region's row, and the three columns read as
+  percentages).
 - **`--from-image`** takes the regions and the base of the image (`sd::applyRecord`).
   A `--region` on the command line replaces all of them; `--region-base` alone changes
   the base only.

@@ -70,7 +70,8 @@ The record (`gallery::GenerationRecord`):
   `depthCrop: true` (a photo of another shape was cut to the run's; absent in images of
   before 2026-12-08, made with black bars and run again that way) (all absent when the image was
   given as a control image; in the code they are one `controlnet::ImageSpec`,
-  read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`. In the
+  read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`
+  (`<name>, strength 1, depth of photo.png, cut to the image's shape` with `depthCrop`). In the
   `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the
   card on with it when the ControlNet is installed and the image is found
   (docs/10_pipeline/controlnet.md, "The window").

@@ -271,14 +271,24 @@ on Windows but one check).
 - Two messages for a bad `--region` do not name the flag (A7): `region left 0.6 to
   0.4, top 0 to 1: a: each side is at least 0.05 of the image's (…)`, which also stops
   on "the image's", and `regions: 5 given, 4 at most`.
+  Written on 2026-12-08, domain tests only: `--region: region left 0.6 to 0.4, … of the
+  image (left before right, top before bottom)` and `--region: 5 regions given, 4 at
+  most` (`headless::checkRegions`). To see on Windows (`qa.md`).
 - `--headless-info` does not say that a depth photo was cut to the run's shape (B2):
   the CONTROL row reads `control_v11f1p_sd15_depth, strength 1, depth of
   knight_512.png` while the PNG has `"depthCrop":true`. The Info column of the window
   was not looked at.
+  Written on 2026-12-08, domain tests only: the row ends with `, cut to the image's
+  shape`, in `--headless-info` and in the Info column (the same rows); an image of
+  before, with bars, reads as it did. To see on Windows (`qa.md`).
 - `--headless-info` on an image with regions (A6): the weight of `--region-base` is
   written on the first region's row (`left half (the prompt alone at 0.2): …`), though
   it is the whole image's; three columns read `0 to 33 % across, 0 to 100 % down`, not
   left, middle, right.
+  Written on 2026-12-08, domain tests only: the weight has a row of its own after the
+  regions (`everywhere: the prompt alone at 0.2`) and the three columns read `left
+  third`, `middle third`, `right third`; the Info column has the same rows. To see on
+  Windows (`qa.md`).
 - From an SDXL model at a typed 1536 × 1024 to an SD 1.5 model, the size stays at
   1024 × 1024 "Custom" (F5), not a size of SD 1.5. Not read in the code.
 

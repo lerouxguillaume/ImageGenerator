@@ -119,7 +119,8 @@ the bars of a square photo on a 3:2 size came out as flat bands, dark brown or b
 (QA pass 17, J3). The depth is estimated on the whole photo and the part of the map
 that has the run's shape is kept, centred (`controlnet::cropToShape()`, in
 `domain_tests`): a square photo on 768 × 512 loses a sixth of its height at the top and
-at the bottom. The generation data says so (`depthCrop: true`); an image made before
+at the bottom. The generation data says so (`depthCrop: true`, and `, cut to the
+image's shape` at the end of the `CONTROL` row of Info and `--headless-info`); an image made before
 has no such key and is run again with its bars (`DepthOf::bars`), so `--from-image`
 gives the same file as before, while Reuse in the window sets the card, which crops.
 The card's preview shows the cut image. Not done: a depth map given as it is

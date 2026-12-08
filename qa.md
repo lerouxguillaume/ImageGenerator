@@ -55,6 +55,19 @@ Seen in the domain tests only. They need an exe built with them.
    `Left` and `Right` with `Middle` empty. Generate after the first click: the log's
    `Region 2` line has the knight's text.
 
+5. Command line, bad regions: `--region "0.6,0,0.4,1:a"` and five `--region`.
+   Expected: each stops before the model is loaded, with `--region: region left 0.6 to
+   0.4, top 0 to 1: a: each side is at least 0.05 of the image (left before right, top
+   before bottom)` and `--region: 5 regions given, 4 at most`.
+
+6. `--headless-info` and the Info column on images of pass 20 (`qa20_A4_three.png`,
+   `qa20_A4_base02.png` in the output folder) and on a new image made with a depth
+   ControlNet from a photo.
+   Expected: three `REGION` rows `left third: …`, `middle third: …`, `right third: …`;
+   for the second image `left half: …`, `right half: …` and a third row `everywhere:
+   the prompt alone at 0.2`; the `CONTROL` row of the depth image ends with `, cut to
+   the image's shape`, and that of a canny image does not.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

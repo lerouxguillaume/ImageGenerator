@@ -230,6 +230,16 @@ inline float regionBaseOf(std::string_view arg) {
     return value;
 }
 
+// region::check for the regions of a command line: the message names the flag
+// (QA pass 20, A7: "regions: 5 given, 4 at most" did not say which one).
+inline void checkRegions(const std::vector<region::Region>& regions, float base) {
+    try {
+        region::check(regions, base);
+    } catch (const std::invalid_argument& e) {
+        throw std::invalid_argument(std::string("--region: ") + e.what());
+    }
+}
+
 // One line of a --headless-sequence file cut into its words, as a shell would
 // for these cases: words separated by blanks, a word in "double" or 'single'
 // quotes kept whole (an empty "" gives an empty word). A backslash is dropped

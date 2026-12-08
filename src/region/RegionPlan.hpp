@@ -76,7 +76,8 @@ Region rounded(Region region);
 float  rounded(float base);
 
 // Where a region is, in words: "left half", "right half", "top half", "bottom
-// half", "whole image", else "25 to 75 % across, 0 to 50 % down". For the Info
+// half", "left third", "middle third", "right third" (the three columns of the
+// card), "whole image", else "25 to 75 % across, 0 to 50 % down". For the Info
 // column.
 std::string place(const Region& region);
 

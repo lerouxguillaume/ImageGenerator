@@ -130,6 +130,13 @@ void testRegionPlan(const fs::path& tmp) {
     CHECK(region::place(Region{0.0f, 0.5f, 1.0f, 1.0f, "a"}) == "bottom half");
     CHECK(region::place(Region{0.0f, 0.0f, 1.0f, 1.0f, "a"}) == "whole image");
     CHECK(region::place(Region{0.25f, 0.0f, 0.75f, 0.5f, "a"}) == "25 to 75 % across, 0 to 50 % down");
+    // The three columns of the card, as the command line writes them too.
+    CHECK(region::place(Region{0.0f, 0.0f, 0.3333f, 1.0f, "a"}) == "left third");
+    CHECK(region::place(Region{0.3333f, 0.0f, 0.6667f, 1.0f, "a"}) == "middle third");
+    CHECK(region::place(Region{0.6667f, 0.0f, 1.0f, 1.0f, "a"}) == "right third");
+    for (const Region& part : region::fromCard({region::Layout::Columns3, {"a", "b", "c"}}))
+        CHECK(region::place(part).ends_with(" third"));
+    CHECK(region::place(Region{0.0f, 0.0f, 0.3333f, 0.5f, "a"}) == "0 to 33 % across, 0 to 50 % down");
 
     // Four decimals: what the generation data keeps, and what a run uses.
     CHECK((region::rounded(left) == left));
@@ -162,9 +169,17 @@ void testRegionPlan(const fs::path& tmp) {
         std::vector<std::string> rows;
         for (const auto& row : gallery::summarize(r, true))
             if (row.label == "REGION") rows.push_back(row.value);
+        // The weight of the prompt alone has its own row, after the regions.
+        CHECK(rows.size() == 3);
+        CHECK(rows.size() == 3 && rows[0] == "left half: an elf");
+        CHECK(rows.size() == 3 && rows[1] == "middle third: a lantern: lit");
+        CHECK(rows.size() == 3 && rows[2] == "everywhere: the prompt alone at 0.2");
+        r.regionBase = 0.0f;
+        rows.clear();
+        for (const auto& row : gallery::summarize(r, true))
+            if (row.label == "REGION") rows.push_back(row.value);
         CHECK(rows.size() == 2);
-        CHECK(rows.size() == 2 && rows[0] == "left half (the prompt alone at 0.2): an elf");
-        CHECK(rows.size() == 2 && rows[1] == "33 to 67 % across, 0 to 100 % down: a lantern: lit");
+        r.regionBase = 0.2f;
 
         // The region of a point, for the detailer: the one that holds it, the
         // smallest when several do, none outside them all.

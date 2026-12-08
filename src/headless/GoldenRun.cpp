@@ -526,7 +526,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
         if (p.regions.empty()) throw std::invalid_argument("--region-base: there is no --region");
         p.regionBase = regionBaseOf(v);
     }
-    region::check(p.regions, p.regionBase);
+    checkRegions(p.regions, p.regionBase);
 
     addLoras(argc, argv, record, p);
 

@@ -143,12 +143,12 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     const std::string negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
     rows.push_back({"PROMPT", positive.empty() ? "(empty)" : positive, true});
     // A prompt per region: where each is, then its text. The weight of the
-    // prompt alone, when it has one, is said with the first.
-    for (std::size_t i = 0; i < r.regions.size(); ++i)
-        rows.push_back({"REGION", region::place(r.regions[i])
-                                      + (i == 0 && r.regionBase > 0.0f
-                                             ? " (the prompt alone at " + number(r.regionBase) + ")" : "")
-                                      + ": " + r.regions[i].text, true});
+    // prompt alone, when it has one, is the whole image's: a row of its own
+    // after them (QA pass 20, A6: it was written on the first region's row).
+    for (const region::Region& region : r.regions)
+        rows.push_back({"REGION", region::place(region) + ": " + region.text, true});
+    if (!r.regions.empty() && r.regionBase > 0.0f)
+        rows.push_back({"REGION", "everywhere: the prompt alone at " + number(r.regionBase), true});
     if (!negative.empty()) rows.push_back({"NEGATIVE", negative, true});
 
     std::string model = !r.modelName.empty() ? r.modelName : r.modelId;
@@ -192,9 +192,14 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
                                              ? ", soft edge " + std::to_string(r.img2img.feather) + " px" : "")});
     if (r.control.enabled) {
         const std::string& name = !r.control.modelName.empty() ? r.control.modelName : r.control.model;
+        // A photo's depth is cut to the run's shape since 2026-12-08; an image
+        // of before had black bars and says nothing (QA pass 20, B2: the row
+        // did not tell the two apart).
+        const auto* depth = std::get_if<controlnet::DepthOf>(&r.control.image);
         rows.push_back({"CONTROL", name + ", strength " + number(r.control.strength)
                                       + ", " + controlnet::sourcePhrase(r.control.image)
-                                      + r.control.source});
+                                      + r.control.source
+                                      + (depth && !depth->bars ? ", cut to the image's shape" : "")});
     }
     if (r.upscale.enabled) {
         const std::string& name = !r.upscale.modelName.empty() ? r.upscale.modelName : r.upscale.model;

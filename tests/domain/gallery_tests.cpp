@@ -368,6 +368,13 @@ void testImageMetadata(const fs::path& tmp) {
             CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {"da"}}).controlOtherDetector);
             bool depthRow = false;
             for (const auto& r : gallery::summarize(controlled, true))
+                if (r.label == "CONTROL")
+                    depthRow = r.value == "canny, strength 0.8, depth of photo.png, cut to the image's shape";
+            CHECK(depthRow);
+            // An image of before 2026-12-08 (black bars): the row as it was.
+            controlled.control.image = controlnet::DepthOf{"da", true};
+            depthRow = false;
+            for (const auto& r : gallery::summarize(controlled, true))
                 if (r.label == "CONTROL") depthRow = r.value == "canny, strength 0.8, depth of photo.png";
             CHECK(depthRow);
             controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
