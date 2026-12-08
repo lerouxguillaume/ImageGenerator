@@ -93,6 +93,18 @@ void testImageSize() {
     CHECK(hiresScaleAllowed({1024, 1024}, 2.0f, sd) == 2.0f);
     CHECK(hiresScaleAllowed({1536, 1536}, 0.5f, xl) == 1.0f);
 
+    // The scale slider: steps of 0.05, its end a whole step, the end of the
+    // track the end itself.
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+    CHECK(near(hiresSliderMax(2.0f), 2.0f) && near(hiresSliderMax(1.5f), 1.5f));
+    CHECK(near(hiresSliderMax(large), 1.20f) && near(hiresSliderMax(1.27f), 1.25f));
+    CHECK(near(hiresSliderMax(1.0f), 1.05f) && near(hiresSliderMax(1.04f), 1.05f));
+    CHECK(near(hiresSliderScale(0.0f, 2.0f), 1.0f) && near(hiresSliderScale(1.0f, 2.0f), 2.0f));
+    CHECK(near(hiresSliderScale(0.25f, 2.0f), 1.25f) && near(hiresSliderScale(0.26f, 2.0f), 1.25f));
+    CHECK(near(hiresSliderScale(0.28f, 2.0f), 1.30f) && near(hiresSliderScale(0.75f, 2.0f), 1.75f));
+    CHECK(near(hiresSliderScale(0.5f, 1.5f), 1.25f) && near(hiresSliderScale(0.5f, 1.2f), 1.10f));
+    CHECK(near(hiresSliderScale(-1.0f, 2.0f), 1.0f) && near(hiresSliderScale(3.0f, 1.2f), 1.2f));
+
     // The size of the second pass: multiples of 64, always above the base.
     CHECK((hiresPassSize({512, 512}, 2.0f, sd) == Size{1024, 1024}));
     CHECK((hiresPassSize({512, 768}, 1.5f, sd) == Size{768, 1152}));

@@ -151,7 +151,7 @@ Docs: `30_lora/lora_overview.md`.
 
 A second pass at a larger size, for more detail than the model's own size gives.
 
-**Window.** The `HIRES FIX` switch, then scale, strength and mode. A line under the
+**Window.** The `HIRES FIX` switch, then scale (by steps of 0.05), strength and mode. A line under the
 scale gives the size of the second pass, and warns when that size is known to be slow
 on the card (SD 1.5, 12 GB or less). **Upscaler** mode
 enlarges with an upscaler model between the two passes; it may ask a question first

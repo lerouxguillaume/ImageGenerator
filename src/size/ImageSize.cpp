@@ -102,6 +102,18 @@ float hiresScaleAllowed(Size base, float scale, ModelType type) {
     return std::max(std::min(scale, ceiling), 1.0f);
 }
 
+float hiresSliderMax(float allowed) {
+    const float steps = std::floor((allowed - 1.0f) / kHiresScaleStep + 1e-3f);
+    return 1.0f + std::max(steps, 1.0f) * kHiresScaleStep;
+}
+
+float hiresSliderScale(float position, float sliderMax) {
+    const float t   = std::min(std::max(position, 0.0f), 1.0f);
+    const float raw = 1.0f + t * (sliderMax - 1.0f);
+    if (raw >= sliderMax - 1e-4f) return sliderMax;
+    return 1.0f + std::round((raw - 1.0f) / kHiresScaleStep) * kHiresScaleStep;
+}
+
 namespace {
 // The nearest multiple of kStep, strictly above the base's side. kStep for
 // both families: it gives a latent that can be halved three times, which

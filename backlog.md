@@ -265,6 +265,9 @@ rebuilt model list were fixed and seen in QA pass 19.
   the other family is kept and does not count until a model of its family is back
   (`qa.md`).
 - The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
+  Decided 2026-12-08: steps of 0.05, as in other tools (1.25 and 1.75 by hand; 1.125
+  still by Reuse only). Written the same day, the rule in the domain tests, the window
+  not seen (`qa.md`).
 - `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
   an escape and the path loses its separators ("Filename too long"); `/` works
   (2026-12-07, seen while checking the crash fix on Windows).

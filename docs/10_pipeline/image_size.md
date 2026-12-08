@@ -100,6 +100,12 @@ ControlNet's image for that pass (`setControlImage`). A base and a pass of the s
 shape, a square one for instance, go through the plain resize as before, pixel for
 pixel.
 
+The scale slider moves by 0.05 (`imagesize::kHiresScaleStep`, `hiresSliderScale`; 0.1
+until 2026-12-08, which left 1.25 out of reach), from 1 to 2 on SD 1.5 and on SDXL to
+what the base allows, brought down to a whole step (`hiresSliderMax`: 1.22 gives
+1.20). The sides of the second pass go to multiples of 64, so on a small base two
+neighbouring positions can give the same size; the line below says which.
+
 Under the scale slider a line gives the size of the second pass (`Second pass: 768 ×
 768`). It becomes a warning, `768 × 1152: slow, may run out of memory`, where the pass
 was measured slow or out of memory (`imagesize::hiresPassSlow`), on a detected card of

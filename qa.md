@@ -173,6 +173,13 @@ them.
     both starts. (Pass 17 saw "(no models …)" for 20 to 35 s; these lines are there to
     find where the time goes.)
 
+12. Window, `HIRES FIX` on: drag the scale slider slowly from one end to the other, on
+    an SD 1.5 model and on an SDXL model at 1024 × 1024 and at a typed 1536 × 1024.
+    Expected: the value moves by 0.05 and reads with two decimals (`1.25×`, `1.50×`);
+    it ends at `2.00×` on SD 1.5, `1.50×` on SDXL at 1024 × 1024 and `1.20×` at
+    1536 × 1024; the `Second pass:` line follows (two neighbouring positions may give
+    the same size). A run at 1.25 from 512 × 768 has `640 × 960` in its log.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

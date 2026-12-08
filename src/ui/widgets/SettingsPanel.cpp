@@ -204,9 +204,8 @@ imagesize::Size SettingsPanel::runSize() const {
 
 float SettingsPanel::hiresScaleMax() const {
     if (currentModelType() != ModelType::SDXL) return 2.0f;
-    // Whole steps of the slider only: 1.22 allowed gives 1.2.
-    const float allowed = imagesize::hiresScaleAllowed(runSize(), kSdxlMaxHiresScale, ModelType::SDXL);
-    return std::max(1.1f, std::floor(allowed * 10.f + 1e-3f) / 10.f);
+    // Whole steps of the slider only: 1.22 allowed gives 1.20.
+    return imagesize::hiresSliderMax(imagesize::hiresScaleAllowed(runSize(), kSdxlMaxHiresScale, ModelType::SDXL));
 }
 
 void SettingsPanel::commitSizeFields() {
@@ -983,10 +982,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             float hy = inner + 24.f + 8.f + 14.f;
             const float shownScale = std::min(hires.scale, scaleMax);
             hiresScaleSliderTrack_ = {cinX, hy, cinW, sliderH};
-            // One decimal, or the three of a value between two steps (a scale put
-            // back by Reuse from an image made headless, such as 1.125).
-            const bool wholeStep = std::abs(shownScale * 10.f - std::round(shownScale * 10.f)) < 1e-3f;
-            char scBuf[16]; std::snprintf(scBuf, sizeof(scBuf), wholeStep ? "%.1f\xc3\x97" : "%.3f\xc3\x97", shownScale);
+            // Two decimals (the slider's steps of 0.05), or the three of a value
+            // between two steps (a scale put back by Reuse from an image made
+            // headless, such as 1.125).
+            const bool wholeStep = std::abs(shownScale * 20.f - std::round(shownScale * 20.f)) < 1e-3f;
+            char scBuf[16]; std::snprintf(scBuf, sizeof(scBuf), wholeStep ? "%.2f\xc3\x97" : "%.3f\xc3\x97", shownScale);
             drawSlider(win, font, hiresScaleSliderTrack_,
                        std::clamp((shownScale - 1.0f) / (scaleMax - 1.0f), 0.f, 1.f), "Hires scale", scBuf);
             hy += 34.f;
@@ -1753,11 +1753,9 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
     } else if (draggingSlider_ == DraggingSlider::HiresScale) {
         const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
         // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
-        const float scaleMax = hiresScaleMax();
-        const float raw = 1.0f + t * (scaleMax - 1.0f);
-        // Steps of 0.1; the end of the track gives the maximum itself, also if
-        // it is ever a value between two steps.
-        generationParams.hires.scale = raw >= scaleMax - 1e-4f ? scaleMax : std::round(raw / 0.1f) * 0.1f;
+        // Steps of 0.05 (imagesize::kHiresScaleStep); the end of the track
+        // gives the maximum itself.
+        generationParams.hires.scale = imagesize::hiresSliderScale(t, hiresScaleMax());
     } else if (draggingSlider_ == DraggingSlider::HiresStrength) {
         const float t = std::clamp((mouseX - hiresStrengthSliderTrack_.left) / hiresStrengthSliderTrack_.width, 0.f, 1.f);
         const float raw = 0.3f + t * 0.4f;                 // 0.3–0.7

@@ -64,6 +64,15 @@ Size forSource(int sourceW, int sourceH, ModelType type);
 // has none. Never below 1.
 float hiresScaleAllowed(Size base, float scale, ModelType type);
 
+// The hires scale slider: it moves by kHiresScaleStep (0.05, as elsewhere;
+// 0.1 until 2026-12-08, which left 1.25 out of reach). The end of the slider is
+// `allowed` brought down to a whole step (1.22 gives 1.20), never under one
+// step above 1. A position on the track is the nearest step, and the end of
+// the track the end value itself.
+inline constexpr float kHiresScaleStep = 0.05f;
+float hiresSliderMax(float allowed);
+float hiresSliderScale(float position, float sliderMax);   // position: 0 to 1 along the track
+
 // Hires: the size of the second pass on a base of this size, the scale first
 // brought to what hiresScaleAllowed gives. Each side goes to the nearest
 // multiple of kStep and is always above the base's (a scale of 1.01 still
