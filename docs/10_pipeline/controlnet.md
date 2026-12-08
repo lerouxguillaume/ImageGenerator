@@ -360,6 +360,13 @@ name without the common prefix (`control_v11p_sd15_canny` is shown as `canny`).
   when the image, the size, the switch or the detail changes. The panel does not use
   OpenCV. An image that cannot be read is dropped, with a note in the action bar.
 - With hires on, a line says that hires with ControlNet can be slow.
+- With 8 steps or fewer and a strength above 0.5, a line under the strength slider says
+  "Few steps: try a strength near 0.5" (`controlnet::fewStepsNote`, in `domain_tests`).
+  A few-step run with a strong ControlNet comes out flat and grey: SDXL with the
+  Lightning 4-step LoRA and canny gave an even surface at 1.0, a grey house at 0.75 and
+  a normal one at 0.5 (2026-12-05), and a PyTorch reference's four steps follow the
+  app's at 1.0 (its image was not decoded). The two limits come from that one case; 8
+  is there for LCM runs, which were not measured. The command line says nothing.
 
 **The run.** `launchGeneration` sets `params.control = sp.controlConfig()`: off unless
 the switch is on, a ControlNet of the model's family is chosen and an image is given

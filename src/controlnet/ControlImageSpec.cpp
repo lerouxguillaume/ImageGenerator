@@ -130,6 +130,12 @@ std::string asGivenWarning(Reads reads, const ImageSpec& spec) {
     return {};
 }
 
+std::string fewStepsNote(int steps, float strength) {
+    // The slider moves by 0.05: 0.5 itself is not "above".
+    if (steps > kFewSteps || strength < kFewStepsStrength + 0.01f) return {};
+    return "Few steps: try a strength near 0.5";
+}
+
 std::vector<ImageMethod> methodsFor(Reads reads) {
     switch (reads) {
         case Reads::Edges:   return {ImageMethod::Canny, ImageMethod::AsGiven};

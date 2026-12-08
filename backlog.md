@@ -61,6 +61,9 @@ Nothing open (QA pass 19 closed the last two).
   was not reached (Claude Code stopped the run, the machine short of memory), so no
   reference image. Very likely flat there too: the card note is what is left, unless
   the decoded image says otherwise (one reference run at 1.0, about 12 GB, alone).
+  Written on 2026-12-08: the card's note, at 8 steps or fewer with a strength above
+  0.5 ("Few steps: try a strength near 0.5"; `controlnet::fewStepsNote`). Not seen in a
+  window yet (`qa.md`). The reference image is still not decoded.
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE

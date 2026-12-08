@@ -90,6 +90,11 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(asGivenWarning(Reads::Edges, AsGiven{}).empty() && asGivenWarning(Reads::Unknown, AsGiven{}).empty());
         CHECK(asGivenWarning(Reads::Pose, PoseOf{}).empty() && asGivenWarning(Reads::Depth, DepthOf{}).empty());
 
+        // Few steps with a strong ControlNet: a word on the card.
+        CHECK(!fewStepsNote(4, 1.0f).empty() && !fewStepsNote(8, 0.55f).empty() && !fewStepsNote(1, 2.0f).empty());
+        CHECK(fewStepsNote(4, 0.5f).empty() && fewStepsNote(4, 0.25f).empty());
+        CHECK(fewStepsNote(9, 1.0f).empty() && fewStepsNote(25, 2.0f).empty());
+
         // The button's choices for each kind, and the click.
         using M = ImageMethod;
         CHECK((methodsFor(Reads::Edges) == std::vector<M>{M::Canny, M::AsGiven}));

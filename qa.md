@@ -118,6 +118,12 @@ them.
    Windows paths with `\` (one of them in double quotes, with a space in it).
    Expected: both runs end, the images are at the paths given; no "Filename too long".
 
+4. Window: the `CONTROLNET` card on with an image, the strength at 1.0; move Steps to 4,
+   to 8, to 9; then Steps at 4 and the strength to 0.5 and to 0.55.
+   Expected: the line `Few steps: try a strength near 0.5` is under the strength slider
+   at 4 and 8 steps, gone at 9, gone at 0.5, back at 0.55; the cards below move by one
+   line and nothing overlaps (also with hires on, where its own line comes under it).
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

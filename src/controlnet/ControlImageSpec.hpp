@@ -113,6 +113,14 @@ Reads readsFromName(const std::string& id);
 // nothing to say: edges, an unknown kind, or a method that makes the image.
 std::string asGivenWarning(Reads reads, const ImageSpec& spec);
 
+// A run of few steps with a strong ControlNet comes out flat and grey (seen on
+// SDXL with the Lightning 4-step LoRA: flat at 1.0, grey at 0.75, right at
+// 0.5; docs/10_pipeline/controlnet.md). What the CONTROLNET card says then,
+// "" otherwise: at kFewSteps steps or fewer and a strength above kFewStepsStrength.
+inline constexpr int   kFewSteps         = 8;
+inline constexpr float kFewStepsStrength = 0.5f;
+std::string fewStepsNote(int steps, float strength);
+
 // The choices the card's method button goes through for a ControlNet of this
 // kind, in order. "Already a control image" is always the last. The photo
 // method of another kind is not offered: its control image would be one the

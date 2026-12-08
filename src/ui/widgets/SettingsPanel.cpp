@@ -1065,6 +1065,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool hasImage  = !controlImagePath.empty();
         const bool preview   = on && hasImage && controlPreviewSet_;
         const bool hiresNote = on && generationParams.hires.enabled;
+        const std::string fewStepsNote = on ? controlnet::fewStepsNote(generationParams.numSteps, controlStrength)
+                                            : std::string();
         const bool detectEdges = controlMethod == controlnet::ImageMethod::Canny;
         const bool detectPose  = controlMethod == controlnet::ImageMethod::Pose;
         const bool detectDepth = controlMethod == controlnet::ImageMethod::Depth;
@@ -1086,6 +1088,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             + (previewNote.empty() ? 0.f : 20.f)
             + (preview ? previewH + 8.f : 0.f)
             + 14.f + 34.f                              // strength
+            + (fewStepsNote.empty() ? 0.f : 18.f)
             + (hiresNote ? 18.f : 0.f);
         const float top   = y;
         const float inner = drawCard(top, cardH, "CONTROLNET");
@@ -1197,6 +1200,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                        std::clamp(controlStrength / kControlStrengthMax, 0.f, 1.f), "Control strength", sbuf);
             cy += 20.f;
 
+            if (!fewStepsNote.empty()) {
+                drawText(win, font, fitText(font, fewStepsNote, cinW, 10), colors.muted, cinX, cy + 2.f, 10);
+                cy += 18.f;
+            }
             if (hiresNote)
                 drawText(win, font, fitText(font, "Hires with ControlNet can be slow at large sizes", cinW, 10),
                          colors.muted, cinX, cy + 2.f, 10);
