@@ -123,6 +123,13 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(methodForNet(Reads::Depth, M::AsGiven) == M::AsGiven && methodForNet(Reads::Unknown, M::Depth) == M::Depth);
 
         // An image of another shape than the run keeps its shape, with bars.
+        // The part of an image that has the box's shape (a depth photo).
+        CHECK((cropToShape(1000, 1000, 768, 512) == Placement{0, 166, 1000, 667}));   // square in Wide: top and bottom cut
+        CHECK((cropToShape(1000, 1000, 512, 768) == Placement{166, 0, 667, 1000}));   // square in Portrait: the sides
+        CHECK((cropToShape(1500, 1000, 512, 512) == Placement{250, 0, 1000, 1000}));
+        CHECK((cropToShape(2048, 3072, 512, 768) == Placement{0, 0, 2048, 3072}));    // the same shape: whole
+        CHECK((cropToShape(832, 1216, 512, 768) == Placement{0, 0, 832, 1216}) == (fitInside(832, 1216, 512, 768).h == 768));
+        CHECK((cropToShape(0, 0, 10, 10) == Placement{0, 0, 1, 1}));
         CHECK((fitInside(512, 512, 512, 512) == Placement{0, 0, 512, 512}));
         CHECK((fitInside(2048, 3072, 512, 768) == Placement{0, 0, 512, 768}));       // the same shape, larger
         CHECK((fitInside(1000, 1000, 768, 512) == Placement{128, 0, 512, 512}));     // square in Wide: bars left and right
@@ -166,9 +173,15 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(depthBack == depthCard && skipped == 0);
         block = json::object();
         writeRecordFields(block, DepthOf{"da"});
-        CHECK(block.size() == 2 && block.at("preprocess") == "depth" && block.at("detector") == "da");
-        CHECK((readRecordFields(block) == ImageSpec{DepthOf{"da"}}));
-        CHECK((readRecordFields(json::parse(R"({"preprocess": "depth"})")) == ImageSpec{DepthOf{}}));
+        // A photo of another shape is cut to the run's, and the record says so;
+        // an image made before had black bars, and is read back that way.
+        CHECK(block.size() == 3 && block.at("preprocess") == "depth" && block.at("detector") == "da"
+              && block.at("depthCrop") == true);
+        CHECK((readRecordFields(block) == ImageSpec{DepthOf{"da"}}) && !DepthOf{}.bars);
+        CHECK((readRecordFields(json::parse(R"({"preprocess": "depth"})")) == ImageSpec{DepthOf{"", true}}));
+        block = json::object();
+        writeRecordFields(block, DepthOf{"da", true});
+        CHECK(block.size() == 2 && (readRecordFields(block) == ImageSpec{DepthOf{"da", true}}));
     }
 
     const CardSettings wild = clamped({"id", "img", ImageMethod::Canny, 3.0f, -1.0f, {}});

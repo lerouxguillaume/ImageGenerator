@@ -23,7 +23,9 @@ inline constexpr int kCannyHigh = controlnet::kCannyHigh;
 // `spec` has to name its detector (resolveControlSpec).
 // An image of another shape than w x h is never stretched: it keeps its shape,
 // centred, with black bars on two sides (controlnet::fitInside; for AsGiven the
-// bars are added at the image's own size, controlnet::padToShape).
+// bars are added at the image's own size, controlnet::padToShape). Depth is the
+// exception: the part of the map that has the run's shape is kept, centred
+// (controlnet::cropToShape), unless the spec asks for the bars of before.
 // Returns an empty image when `tools.stopToken` asked to stop during a
 // detection. Throws std::runtime_error on an empty image or a size under 1, a
 // detector that cannot be used, or a photo in which no body joint is seen (the

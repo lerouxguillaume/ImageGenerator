@@ -295,6 +295,10 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
   fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws
   nothing there. To decide: the photo cropped to the size in place of bars for depth,
   or the bars filled with the depth of the photo's edge.
+  Decided 2026-12-08: cropped, for depth only, as other tools do by default. Written
+  the same day (`controlnet::cropToShape`, domain tests; the generation data says
+  `depthCrop`, an older image runs again with its bars). No image made with it yet
+  (`qa.md`). A depth map given as it is still gets bars.
 - Small, each seen once:
   - right after a start the Generate screen shows "(no models — import one from the
     menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.

@@ -180,6 +180,15 @@ them.
     1536 × 1024; the `Second pass:` line follows (two neighbouring positions may give
     the same size). A run at 1.25 from 512 × 768 has `640 × 960` in its log.
 
+13. A depth ControlNet with a square photo, at 768 × 512 and at 512 × 768, in the
+    window (the card's button on "Photo: estimate its depth") and with
+    `--control-depth`; the same seed as J3 of pass 17 if its files are kept.
+    Expected: the card's preview shows the photo's depth cut to the image's shape (the
+    top and bottom gone at 768 × 512, the sides at 512 × 768), no black bars; the image
+    has no flat band on its sides; `--headless-info` on it has `depthCrop`. An image of
+    pass 17 made with depth and bars, run again with `--from-image` and no other flag:
+    the same file as then. Canny and pose with the same photo: black bars as before.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

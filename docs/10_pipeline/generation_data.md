@@ -66,7 +66,9 @@ The record (`gallery::GenerationRecord`):
   the two thresholds `cannyLow` / `cannyHigh`, or when its pose was detected
   `preprocess: "pose"` with `detector` (the detector's id; `poseDetector` in images of
   the first hours of 2026-12-05, still read) and `poseHands: true` when the hands were
-  drawn, or when its depth was estimated `preprocess: "depth"` with `detector` (all absent when the image was
+  drawn, or when its depth was estimated `preprocess: "depth"` with `detector` and
+  `depthCrop: true` (a photo of another shape was cut to the run's; absent in images of
+  before 2026-12-08, made with black bars and run again that way) (all absent when the image was
   given as a control image; in the code they are one `controlnet::ImageSpec`,
   read and written in `src/controlnet/ControlJson.cpp`). In the Info column: the row `CONTROL`. In the
   `parameters` text: `ControlNet: <name>, ControlNet strength: <s>`. Reuse turns the

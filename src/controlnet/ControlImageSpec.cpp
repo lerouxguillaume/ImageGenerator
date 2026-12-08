@@ -188,6 +188,22 @@ Placement fitInside(int srcW, int srcH, int boxW, int boxH) {
     return p;
 }
 
+Placement cropToShape(int srcW, int srcH, int boxW, int boxH) {
+    srcW = std::max(1, srcW); srcH = std::max(1, srcH);
+    boxW = std::max(1, boxW); boxH = std::max(1, boxH);
+    Placement p{0, 0, srcW, srcH};
+    const Placement fit = fitInside(srcW, srcH, boxW, boxH);
+    if (fit.w == boxW && fit.h == boxH) return p;
+    const auto scaled = [](long long a, long long b, long long by) {   // a * b / by, rounded
+        return static_cast<int>((a * b + by / 2) / by);
+    };
+    if (fit.h < boxH) p.w = std::clamp(scaled(srcH, boxW, boxH), 1, srcW);   // wider than the box: the sides are cut
+    else              p.h = std::clamp(scaled(srcW, boxH, boxW), 1, srcH);   // taller: the top and the bottom
+    p.x = (srcW - p.w) / 2;
+    p.y = (srcH - p.h) / 2;
+    return p;
+}
+
 Padding padToShape(int srcW, int srcH, int boxW, int boxH) {
     srcW = std::max(1, srcW); srcH = std::max(1, srcH);
     boxW = std::max(1, boxW); boxH = std::max(1, boxH);

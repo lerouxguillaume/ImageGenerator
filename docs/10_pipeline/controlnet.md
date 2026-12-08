@@ -111,8 +111,20 @@ stretched nor cropped: it keeps its shape, centred, with black bars on two sides
 (`drawControlImage()`; the rule is the headless `controlnet::fitInside()`, and
 `padToShape()` for an image given as it is, which keeps its own pixels). The control
 image is made at the size the photo fits in (a pose is detected in the whole photo) and
-laid on black, which every kind reads as nothing there: no line, no body, far away. A
+laid on black, which edges and a pose read as nothing there: no line, no body. A
 difference of one pixel after rounding is not a shape: no bar.
+
+Depth is the exception (2026-12-08): black is "far away" for a depth ControlNet, and
+the bars of a square photo on a 3:2 size came out as flat bands, dark brown or beige
+(QA pass 17, J3). The depth is estimated on the whole photo and the part of the map
+that has the run's shape is kept, centred (`controlnet::cropToShape()`, in
+`domain_tests`): a square photo on 768 × 512 loses a sixth of its height at the top and
+at the bottom. The generation data says so (`depthCrop: true`); an image made before
+has no such key and is run again with its bars (`DepthOf::bars`), so `--from-image`
+gives the same file as before, while Reuse in the window sets the card, which crops.
+The card's preview shows the cut image. Not done: a depth map given as it is
+("Already a control image") of another shape still gets bars. Not seen in an image
+yet: the crop was checked in the domain tests only.
 
 Since 2026-12-05 the run makes the control image at its start, before the model is
 loaded (`runPipeline`, after the size of the run is known); `prepareControl()` receives

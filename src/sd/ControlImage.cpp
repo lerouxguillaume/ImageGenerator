@@ -94,13 +94,29 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
             options.hands = how.hands;
             return drawPose(detect::layoutPose(*pose, fit.w, fit.h, options), fit.w, fit.h);
         },
-        [&](const controlnet::DepthOf&) -> cv::Mat {
+        [&](const controlnet::DepthOf& how) -> cv::Mat {
             const auto* depth = std::get_if<detect::DepthMap>(&detected);
             if (depth == nullptr) throw std::runtime_error("makeControlImage: no depth was estimated for this image");
-            return drawDepth(*depth, fit.w, fit.h);
+            if (how.bars) return drawDepth(*depth, fit.w, fit.h);
+            // The part of the map that has the run's shape, at the run's size:
+            // no bars, which a depth ControlNet reads as far away and draws as
+            // flat bands. The depth is that of the whole photo, cut afterwards.
+            const controlnet::Placement part = controlnet::cropToShape(depth->width, depth->height, w, h);
+            if (part.w == depth->width && part.h == depth->height) return drawDepth(*depth, w, h);
+            detect::DepthMap cut;
+            cut.width  = part.w;
+            cut.height = part.h;
+            cut.nearness.reserve(static_cast<std::size_t>(part.w) * static_cast<std::size_t>(part.h));
+            for (int y = 0; y < part.h; ++y) {
+                const auto row = depth->nearness.begin()
+                    + static_cast<std::ptrdiff_t>(part.y + y) * depth->width + part.x;
+                cut.nearness.insert(cut.nearness.end(), row, row + part.w);
+            }
+            return drawDepth(cut, w, h);
         },
     }, spec);
     if (whole || std::holds_alternative<controlnet::AsGiven>(spec)) return made;
+    if (made.cols == w && made.rows == h) return made;   // depth: cut to the shape, no bars
     cv::Mat canvas = cv::Mat::zeros(h, w, made.type());
     made.copyTo(canvas(cv::Rect(fit.x, fit.y, fit.w, fit.h)));
     return canvas;
@@ -140,7 +156,7 @@ controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, cons
         resolved.detector = found->id;
         return resolved;
     }
-    return controlnet::DepthOf{found->id};
+    return controlnet::DepthOf{found->id, depth->bars};
 }
 
 cv::Mat drawPose(const detect::PoseDrawing& drawing, int w, int h) {

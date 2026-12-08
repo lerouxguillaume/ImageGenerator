@@ -45,6 +45,8 @@ void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
     }
     if (const auto* depth = std::get_if<DepthOf>(&spec)) {
         if (!depth->detector.empty()) block["detector"] = depth->detector;
+        // Absent in an image made before 2026-12-08: black bars then.
+        if (!depth->bars) block["depthCrop"] = true;
     }
 }
 
@@ -70,7 +72,10 @@ ImageSpec readRecordFields(const nlohmann::json& block) {
         if (const auto v = block.find("poseHands"); v != block.end() && v->is_boolean()) pose.hands = v->get<bool>();
         return pose;
     }
-    if (p->get<std::string>() == recordName(DepthOf{})) return DepthOf{detector()};
+    if (p->get<std::string>() == recordName(DepthOf{})) {
+        const auto crop = block.find("depthCrop");
+        return DepthOf{detector(), !(crop != block.end() && crop->is_boolean() && crop->get<bool>())};
+    }
     return AsGiven{};
 }
 

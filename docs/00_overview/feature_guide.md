@@ -240,7 +240,8 @@ Each needs a ControlNet of that kind, imported for the model's family.
 strength. The button under the preview says what is made of the photo, following the
 ControlNet: "Photo: detect its edges", "Photo: detect the pose", "Photo: estimate its
 depth"; a click switches to "Already a control image" (the file is used as it is). A
-photo of another shape than the run is shown whole, with black bars. With a few-step
+photo of another shape than the run is shown whole, with black bars; for depth it is
+cut to the run's shape instead, centred (bars would read as "far away"). With a few-step
 model or LoRA (8 steps or fewer) a strong ControlNet gives a flat, grey image: the card
 then says to try a strength near 0.5.
 

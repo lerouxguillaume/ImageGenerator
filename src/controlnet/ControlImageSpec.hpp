@@ -45,8 +45,13 @@ struct PoseOf {
 // A photo: how near each part of it is, estimated and drawn in greys, white
 // for the nearest (sd::detectDepth, sd::drawDepth). `detector` is the id of a
 // depth detector; empty as for PoseOf.
+// A photo of another shape than the run is cut to the run's shape, centred
+// (cropToShape): black bars mean "far away" to a depth ControlNet, which drew
+// them as flat bands (QA pass 17, J3; decided 2026-12-08). `bars` is the way
+// of before, kept for an image made then and run again from its data.
 struct DepthOf {
     std::string detector;
+    bool        bars = false;
     bool operator==(const DepthOf&) const = default;
 };
 
@@ -154,6 +159,11 @@ struct Placement {
     bool operator==(const Placement&) const = default;
 };
 Placement fitInside(int srcW, int srcH, int boxW, int boxH);
+
+// The part of an image of srcW x srcH that has the shape of a box of boxW x
+// boxH: as large as fits, centred, in the image's own pixels (what is outside
+// is cut). An image of the box's shape (as fitInside reads it) is taken whole.
+Placement cropToShape(int srcW, int srcH, int boxW, int boxH);
 
 // The same for an image that keeps its own pixels (a control image given as it
 // is): the canvas of the box's shape that holds it whole, and where it goes in
