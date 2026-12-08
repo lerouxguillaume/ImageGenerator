@@ -85,7 +85,7 @@ cmake --build build -j$(nproc)
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release \
       -DUSE_CUDA=ON \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda13-1.32.0
 cmake --build build -j$(nproc)
 ```
 
