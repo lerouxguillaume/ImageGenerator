@@ -322,22 +322,30 @@ pass 21.
   pixels, the rail's clipped area in whole numbers). Which size is off is not known:
   SFML's size of the maximized window, the view, or the surface Windows shows. Not
   seen on Linux, where the Xephyr window had its asked size.
-  Written the same day, not built: a `Window sizes:` line in the log at the start and
+  Written the same day, built on Linux only: a `Window sizes:` line in the log at the start and
   at each change (SFML's size, the view, the viewport, and on Windows the client
   area, the window, the work area, the dpi, maximized or not; `app.cpp`). To read in
   the log of the next Windows pass; the fix depends on which two differ.
+  The underscore of the Info column's MODEL row (QA pass 14, B2: `perfectdeliberate
+  v5SD15` at some positions, with a NEGATIVE block above it) is the same fault, read
+  on 2026-12-08 from `qa-report-14/shots/B3_1.3.png`: the row's letters are on screen
+  rows 182 to 189, the `p` has one row of descender where the font has two, and the
+  underscore's row, 191, is not drawn. That capture has the app on rows 23 to 1028
+  with three dark rows under it too, so the fault was there on 2026-12-04. Its own
+  item is folded into this one.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
 
-- Info: the MODEL row loses its underscore (`perfectdeliberate  v5SD15`) at some
-  positions, seen with a NEGATIVE block above it in a 1920 x 1009 window (B2); the
-  LORA row of the same column is right. Texts are already drawn on whole pixels (the
-  fix after pass 13), so that was not the cause. Cause not found. (Likely the row of
-  pixels lost at three heights of the window, the `Edge detail` item above: an
-  underscore is one row high.)
-- The "a knight" chip under the Classic field was clipped (B3). Not explained: the
-  chips are kept to two rows on purpose and a chip wider than the card is drawn past
-  its edge, but this one is short. The capture has to be looked at. (Possibly the row
-  of pixels lost at three heights of the window, the `Edge detail` item above; not
-  checked on its capture.)
+- The "a knight" chip under the Classic field was clipped (B3): the box ended on the
+  last letter, with no room on the right.
+  Read on 2026-12-08 from `qa-report-14/shots/B3_1.3.png` and from a capture of pass 21
+  (`qa-report-21/shots/H2_q00.png`, exe `28bdcd4`: the chip `a knight standing in a
+  castle hall` ends inside `hall`): not the row of pixels lost in the maximized window
+  (the item above). The boxes were measured with a text set to size 10 for the
+  compiled line under the field and not set back, the labels drawn at size 11: a tenth
+  too narrow, on any model that shows the compiled line (SD 1.5), on Linux as well.
+  The label with `×` looked right because its sign was measured as two characters.
+  Written the same day: the size set back before the chips are drawn, the labels
+  measured as UTF-8 (`SettingsPanel.cpp`); no test, built on Linux, the window not
+  seen (`qa.md`).

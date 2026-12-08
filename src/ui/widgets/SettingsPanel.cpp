@@ -390,7 +390,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             chipRows = 1;
             float cxp = cinX;
             for (const auto& c : chips) {
-                measure.setString(c.label);
+                // As UTF-8, as the label is drawn: read byte by byte, the sign of
+                // a weight counted as two characters and its box was too wide.
+                measure.setString(sf::String::fromUtf8(c.label.begin(), c.label.end()));
                 const float cw = measure.getLocalBounds().width + chipPadX * 2.f;
                 if (cxp + cw > cinX + cinW && cxp > cinX) {
                     if (++chipRows > 2) { chipRows = 2; break; }
@@ -477,8 +479,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         if (!blocksMode && chipRows > 0) {
             float cx = cinX, cy = iy + 6.f; int rows = 1;
+            // The size of the labels again: the compiled line above set the
+            // measuring text to its own, smaller one, and each box came out a
+            // tenth narrower than its label (QA pass 14, B3; seen again in the
+            // captures of pass 21).
+            measure.setCharacterSize(11);
             for (const auto& chip : chips) {
-                measure.setString(chip.label);
+                measure.setString(sf::String::fromUtf8(chip.label.begin(), chip.label.end()));
                 const float cw = measure.getLocalBounds().width + chipPadX * 2.f;
                 if (cx + cw > cinX + cinW && cx > cinX) {
                     cy += chipStep; cx = cinX;

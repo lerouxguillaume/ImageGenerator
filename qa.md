@@ -57,6 +57,13 @@ in a Windows exe.
    pass 21 the name read `Square` beside a typed 1536 × 1024 until the field was
    left.)
 
+4. PROMPT card in Classic on an SD 1.5 model: type `a knight standing in a castle
+   hall, (castle:1.3), night`; then the same on an SDXL model.
+   Expected: each chip under the field has its whole label inside its box, with the
+   same space on the right as on the left, the long one and `castle 1.3×` included;
+   the same on both models. (In passes 14 and 21 the box of a chip on SD 1.5 ended
+   inside its label: `a knight standing in a castle ha` in the box, `ll` outside.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
