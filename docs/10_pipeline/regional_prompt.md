@@ -5,7 +5,7 @@ right. With one prompt the traits of one go to the other, or one of the two is m
 (the comic-strip tests, `roadmap.md`). Here each region of the image has its own text.
 
 State on 2026-12-08: an experiment, from the command line only. The rules are in
-`domain_tests`; eleven images were made on SD 1.5 (Linux CUDA), none on SDXL. What was
+`domain_tests`; seventeen images were made on SD 1.5 (Linux CUDA), none on SDXL. What was
 seen and what is left to see are at the end. Nothing in the window, nothing in the
 generation data.
 
@@ -138,10 +138,28 @@ green cloak`, the right half `a grey wolf sitting`. One image per seed.
   middle, the two are drawn close to the border, and at seed 3 the left half stays
   empty. No elf with a wolf's fur or wolf in elf's clothes with the region's text first.
 
+### With a pose ControlNet
+
+The same model, size and settings, `control_v11p_sd15_openpose` with `--control-pose` on
+a photo of two people side by side (the knight of `scripts/golden/detect/` pasted
+twice), seeds 3 to 5. The left half `an elf woman with long silver hair and a green
+cloak`, the right half `a knight in black armor with a red cape, short dark hair`;
+against the one prompt "<elf> on the left, <knight> on the right, <main prompt>".
+
+| | One prompt | Two regions |
+|---|---|---|
+| The elf | in plate armour in all three, a red cape in one | green cloak and dress, silver hair, no armour, in all three |
+| The knight | a long-haired woman in all three, with elf ears in two | a man with short dark hair, armour, red cape, no elf ears, in all three |
+| Per step | 193 ms | 288 ms |
+
+The pose puts each figure in its half and the regions give each its text: the traits
+stay with their character in 3 of 3, where the one prompt mixes them in 3 of 3. No
+visible border. Small misses with regions: the armour is steel and not black, and the
+elf's dress has a red panel at one seed. A pose only describes people: the wolf cannot
+be placed this way.
+
 ## To see
 
 - SDXL: the panel that failed (the elf on the left, the wolf on the right,
-  juggernautXL), a few seeds, on Windows.
-- A pose ControlNet with the regions: the pose puts each figure in its place, the
-  regions give each its text. The usual pairing elsewhere; not run here.
+  juggernautXL), and two people with a pose, a few seeds.
 - Regions that do not touch (a band of the main prompt alone between them).
