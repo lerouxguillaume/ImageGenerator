@@ -94,7 +94,6 @@ def prepare_libraries_for_export(arch: str) -> None:
     preparation step. Each patch is idempotent so this is safe to call multiple times.
     """
     _patch_hf_hub_symlink_fallback()   # Windows: symlink → copy fallback in HF hub cache
-    patch_clip_text_model_compat()     # transformers version compat for CLIPTextModel
     patch_clip_for_tracing()           # tracing-safe create_causal_mask
     if arch == "sdxl":
         patch_fp32_upcasts_for_tracing()  # eliminate fp32 upcasts in timestep embedding + FP32SiLU
@@ -151,30 +150,29 @@ def patch_clip_for_tracing() -> None:
     _clip_mod.create_causal_mask = _safe_causal_mask
 
 
-def patch_clip_text_model_compat() -> None:
-    """Restore the CLIPTextModel.text_model alias expected by diffusers loaders.
+class _NestedTextModel(torch.nn.Module):
+    """A flattened CLIPTextModel put back under a `text_model` attribute."""
+    def __init__(self, text_model: torch.nn.Module):
+        super().__init__()
+        self.text_model = text_model
 
-    Some transformers builds expose CLIPTextModel as the text model directly
-    rather than as a wrapper with a nested .text_model module. diffusers'
-    single-file loader still probes .text_model while constructing SD1.x
-    checkpoints, so provide a compatibility property that returns the nested
-    module when present and the instance itself otherwise.
+    def forward(self, *args, **kwargs):
+        return self.text_model(*args, **kwargs)
+
+
+def with_text_model_names(text_encoder: torch.nn.Module) -> torch.nn.Module:
+    """Give a CLIP text encoder the weight names every export has had.
+
+    transformers 5.6 and later flattened CLIPTextModel: its weights are named
+    `embeddings...` where they were `text_model.embeddings...`. The names end up
+    in the exported graph and in the LoRA base-weights file, and the app matches
+    a LoRA's `lora_te_text_model_...` keys against them. A flattened encoder is
+    wrapped so its weights are again under `text_model.`; one that still has the
+    nested module is returned as it is.
     """
-    try:
-        import transformers.models.clip.modeling_clip as _clip_mod
-    except ImportError:
-        return
-
-    def _text_model(self):
-        return self._modules.get("text_model", self)
-
-    for cls_name in ("CLIPTextModel", "CLIPTextModelWithProjection"):
-        cls = getattr(_clip_mod, cls_name, None)
-        if cls is None:
-            continue
-        current = getattr(cls, "text_model", None)
-        if not isinstance(current, property):
-            cls.text_model = property(_text_model)
+    if "text_model" in text_encoder._modules:
+        return text_encoder
+    return _NestedTextModel(text_encoder)
 
 
 def patch_fp32_upcasts_for_tracing() -> None:

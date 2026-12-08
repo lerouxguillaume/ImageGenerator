@@ -70,7 +70,7 @@ the window at 7 (not decided).
 ## The Python packages of an import (Windows)
 
 The packages an import runs on were changed (`scripts/requirements_import.txt`: torch
-2.11.0 to 2.15.0, diffusers 0.34.0 to 0.39.0, transformers 4.46.3 to 4.57.6,
+2.11.0 to 2.15.0, diffusers 0.34.0 to 0.43.0, transformers 4.46.3 to 5.27.0,
 onnxscript, onnx_ir, onnxruntime 1.25.1 to 1.32.0, safetensors, accelerate), and
 Python 3.10 is no longer accepted (3.11 or 3.12). On Linux one SD 1.5 checkpoint
 exported with them gives the same weight files and the same images as before
@@ -85,7 +85,8 @@ ControlNet. Models already imported are not touched.
 2. That re-import's result against the folder it replaced (copy the old folder
    aside first): each file of the model, old and new, by SHA-256.
    Expected: the weight files (`*.onnx.data`, `*_weights.safetensors`) are the same
-   files; the `.onnx` graphs may differ. Then three images with the same command
+   files, the text encoder's too (transformers 5 names its weights otherwise and the
+   export puts the old names back); the `.onnx` graphs may differ. Then three images with the same command
    lines as before the re-import (a plain one, one with a LoRA, one with a
    ControlNet).
    Expected: the same files as before, and the same `layer(s) patched` counts.
@@ -93,7 +94,10 @@ ControlNet. Models already imported are not touched.
    minutes): the files by SHA-256, then a plain image, one with a LoRA, hires, one
    with a ControlNet, against the same runs made before the re-import.
    Expected: sound images, the same pictures. Whether they are the same files is
-   not known (SDXL was not tried on Linux): give the pixel difference if not.
+   not known (SDXL was not tried on Linux): give the pixel difference if not. The
+   `layer(s) patched` counts of the LoRA run are the same for both text encoders
+   and the UNet; a lower count for a text encoder means its weights lost their
+   `text_model.` names.
 4. A ControlNet file imported in the dialog (one that is already there, into a copy
    of the folder or after moving the old one aside), then an image with it.
    Expected: the import ends, the image follows its control image as with the old

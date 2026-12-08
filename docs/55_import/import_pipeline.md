@@ -672,8 +672,8 @@ Required packages (installed automatically into the managed venv):
 
 ```
 torch==2.15.0
-diffusers==0.39.0
-transformers==4.57.6
+diffusers==0.43.0
+transformers==5.27.0
 onnx==1.23.2
 onnxscript==0.7.2
 onnx_ir==1.2.0
@@ -708,13 +708,35 @@ goldens of an SD 1.5 model stay valid. Not seen on Linux: an SDXL export (it doe
 fit in that computer's memory), a ControlNet import, the import through the dialog
 (`qa.md`).
 
-Why not the latest of everything: with diffusers 0.43.0 and transformers 5.27.0 the
-import stops at the text encoder, `text_encoder has 196 meta tensor parameter(s)`
-(the check of `export_env.py`: the single-file loader gives a CLIP model without
-weights; cause not looked for). transformers 4.57.6 is the last of its line and needs
-`huggingface-hub` under 1.0, while diffusers 0.40 and later need it at 1.23 or more:
-diffusers 0.39.0 is the newest that goes with it. Going further means making the
-export scripts load CLIP with transformers 5.
+diffusers and transformers were first set to 0.39.0 and 4.57.6 (the last
+transformers 4; it needs `huggingface-hub` under 1.0, which diffusers 0.40 and later
+do not accept), because with 0.43.0 and 5.27.0 the import stopped at the text encoder:
+`text_encoder has 196 meta tensor parameter(s)`, the check of `export_env.py`. The
+cause was a patch of the export scripts themselves. transformers 5.6 and later
+flattened `CLIPTextModel` (no nested `text_model`; its weights are named
+`embeddings...` where they were `text_model.embeddings...`), and diffusers handles
+that: it looks for a `text_model` attribute and removes the prefix from the
+checkpoint's keys when there is none. `patch_clip_text_model_compat()` added that
+attribute to the class, so diffusers kept the prefix, no key matched and no weight was
+loaded. The patch is removed; with 0.39.0 and 4.57.6 the export without it is the same
+files as with it.
+
+A flattened text encoder would give the exported graph and the LoRA base-weights file
+names without `text_model.`, and the app matches a LoRA's `lora_te_text_model_...`
+keys against those names (the import's own `LoRA base weights usable` count does not
+see it: it compares the export's two files with each other). So the text encoder
+wrappers of both export scripts pass the model through `with_text_model_names()`
+(`export_env.py`), which puts a flattened model back under a `text_model` attribute
+and leaves any other as it is. Seen on Linux with the same SD 1.5 checkpoint and
+diffusers 0.43.0 + transformers 5.27.0 (huggingface-hub 2.6.0 and tokenizers 0.23.3
+chosen by pip): every file is the same as the 0.39.0 + 4.57.6 export's except
+`text_encoder.onnx`, whose inputs, outputs and weight names are the same and whose
+graph is built otherwise (1178 nodes for 1196); the golden harness's six images, the
+LoRA case included, are the goldens' files. The twelve images above were made with
+0.39.0 + 4.57.6, and of them only the harness's were made again. Not seen with this
+set: an environment built from the pins file alone (the trial one was brought up in
+place), and as before SDXL, whose two text encoder wrappers were changed the same way
+and never run.
 
 The Python `onnxruntime` sends usage data to Microsoft by default since 1.31 (Linux
 package; docs/00_overview/build_system.md). `export_console.py` (imported first by

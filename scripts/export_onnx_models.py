@@ -25,6 +25,7 @@ from export_env import (
     check_model_file,
     load_single_file_pipeline,
     prepare_libraries_for_export,
+    with_text_model_names,
 )
 from export_policy import SD15ExportPolicy
 from export_common import (
@@ -49,15 +50,12 @@ class CLIPTextEncoderClipSkip2(torch.nn.Module):
     gave every image a brownish, painting-like look."""
     def __init__(self, text_encoder):
         super().__init__()
-        self.text_encoder = text_encoder
+        self.text_encoder = with_text_model_names(text_encoder)
 
     def forward(self, input_ids):
         out = self.text_encoder(input_ids, output_hidden_states=True)
         hidden = out.hidden_states[-2]
-
-        # transformers >= 4.47 flattened CLIPTextModel; text_model may not exist
-        _tm = getattr(self.text_encoder, "text_model", self.text_encoder)
-        hidden_norm = _tm.final_layer_norm(hidden)
+        hidden_norm = self.text_encoder.text_model.final_layer_norm(hidden)
 
         # Return both: normalized output (for UNet) and latent (for LoRA)
         return hidden_norm, hidden

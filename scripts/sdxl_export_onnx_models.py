@@ -44,6 +44,7 @@ from export_env import (
     disable_attention_upcasting,
     load_single_file_pipeline,
     prepare_libraries_for_export,
+    with_text_model_names,
 )
 from export_policy import SDXLExportPolicy
 from export_common import (
@@ -67,7 +68,7 @@ class CLIPL_Wrapper(torch.nn.Module):
     """CLIP-L: returns penultimate hidden state [batch, 77, 768]."""
     def __init__(self, text_encoder):
         super().__init__()
-        self.text_encoder = text_encoder
+        self.text_encoder = with_text_model_names(text_encoder)
 
     def forward(self, input_ids):
         out = self.text_encoder(input_ids, output_hidden_states=True)
@@ -79,7 +80,7 @@ class OpenCLIPG_Wrapper(torch.nn.Module):
     and pooled text embeds [batch, 1280]."""
     def __init__(self, text_encoder):
         super().__init__()
-        self.text_encoder = text_encoder
+        self.text_encoder = with_text_model_names(text_encoder)
 
     def forward(self, input_ids):
         out = self.text_encoder(input_ids, output_hidden_states=True)

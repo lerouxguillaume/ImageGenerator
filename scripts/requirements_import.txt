@@ -10,13 +10,13 @@
 # onnx_ir 0.2.1, onnxruntime 1.25.1, accelerate 1.13.0). It needs Python 3.11 or
 # 3.12 (torch and accelerate have no 3.10 version any more).
 torch==2.15.0
-# Not 0.40 or later: those need huggingface-hub 1.23+, and transformers 4 needs it
-# under 1.0.
-diffusers==0.39.0
-# The last transformers 4. Not 5: with diffusers 0.43.0 and transformers 5.27.0
-# the single-file loader gives a CLIP text encoder without weights ("196 meta
-# tensor parameter(s)", the check in export_env.py) and the import stops there.
-transformers==4.57.6
+diffusers==0.43.0
+# transformers 5.6 and later name the CLIP text encoder's weights without
+# "text_model."; the export puts it back (with_text_model_names in export_env.py),
+# so the files keep the names a LoRA is matched against. On Linux an SD 1.5
+# checkpoint exported with these two gives the files of diffusers 0.39.0 +
+# transformers 4.57.6 except the text encoder's graph, and the same images.
+transformers==5.27.0
 # Not 1.21.0: on Windows it drops a trailing 0x1A byte of a tensor in the weight file.
 onnx==1.23.2
 onnxscript==0.7.2
