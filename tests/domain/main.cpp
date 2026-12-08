@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
         testThumbnailQueue();
         testDialogTask();
         testZenityCommand();
+        testDialogStartFolder(tmp);
         testEnhancementApply();
         testLlmAnswer();
         testTextEditBuffer();

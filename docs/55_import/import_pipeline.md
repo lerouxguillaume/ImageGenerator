@@ -338,7 +338,8 @@ its own sentence. An SDXL ControlNet is traced in fp32 like the others: the full
 one (2.5 GB in fp16) needs about 12 GB of memory for two minutes.
 
 The dialog shows `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)` in the Arch row once
-the file is analysed, and a list of four steps. The export is one component, so the bar
+the file is analysed, and a list of four steps. (For a LoRA file the row says `LoRA  ·
+not imported here (put it in the LoRA folder)`, and Import refuses it.) The export is one component, so the bar
 does not show `1/1` (it would be full from the start): it stays at the middle of the
 export step with the moving band.
 

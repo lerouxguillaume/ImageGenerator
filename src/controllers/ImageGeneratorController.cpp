@@ -1405,7 +1405,9 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 // A browse already open keeps its target: this click is dropped.
                 if (!folderDialog_.open()) {
                     browseTarget = m.browseTarget;
-                    folderDialog_.start([startPath = m.browseField(browseTarget)->text()] {
+                    // The chooser opens on the field's folder, as the app reads it.
+                    folderDialog_.start([startPath = platform::dialogStartFolder(
+                                             m.browseField(browseTarget)->text(), platform::executableDir())] {
                         return platform::pickFolder(startPath);
                     });
                 }

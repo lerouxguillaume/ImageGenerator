@@ -717,8 +717,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 extendSliderTrack_ = {};
             }
             if (maskFillRow) {
-                drawText(win, font, fitText(font, maskToolOn || maskPainted ? "The painted area starts from"
-                                                                            : "The added part starts from",
+                // What there is to fill: with a side chosen and nothing painted
+                // (the tool may still be on, after Clear mask), the added part.
+                drawText(win, font, fitText(font, extending && !maskPainted ? "The added part starts from"
+                                                                            : "The painted area starts from",
                                             cinW, 10),
                          colors.muted, cinX, my, 10);
                 my += 16.f;

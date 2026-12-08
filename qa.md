@@ -133,6 +133,22 @@ them.
    `config.json` has `idSd15` and `idSdxl` in `controlCard`. (In pass 16 the SD 1.5
    model went to its first ControlNet, which then replaced the SDXL choice.)
 
+6. Window, Settings: click the folder button of each folder field (output, LoRA, and
+   the others), with the fields as they are (`loras`, `assets/generated`), then with a
+   full path typed in one, then with a folder that does not exist.
+   Expected: the chooser opens on the field's folder (under the app's folder for the
+   short names), selected and visible, not at the root of the tree; for the folder
+   that does not exist, on the nearest folder above it that does.
+7. Import dialog: Browse to a LoRA `.safetensors`.
+   Expected: the Arch row says `LoRA  ·  not imported here (put it in the LoRA folder)`,
+   in the grey of a note, and no `SD 1.5 · F16 (auto-detected)`; Import still refuses
+   it. A model file and a ControlNet file show their row as before.
+8. Edit an image, Paint mask, paint a stroke, choose a side to extend, Clear mask (the
+   brush stays on).
+   Expected: the fill row reads "The painted area starts from" while the stroke is
+   there and "The added part starts from" after Clear mask; with no side chosen and
+   the brush on, "The painted area starts from".
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

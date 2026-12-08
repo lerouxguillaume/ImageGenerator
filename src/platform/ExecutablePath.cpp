@@ -60,6 +60,17 @@ std::string absoluteFrom(const std::string& configured, const std::filesystem::p
     return (base / path).lexically_normal().generic_string();
 }
 
+std::string dialogStartFolder(const std::string& configured, const std::filesystem::path& base) {
+    if (configured.empty()) return {};
+    std::filesystem::path folder(absoluteFrom(configured, base));
+    std::error_code ec;
+    for (std::filesystem::path at = folder; !at.empty(); at = at.parent_path()) {
+        if (std::filesystem::is_directory(at, ec)) { folder = at; break; }
+        if (at == at.parent_path()) break;   // the root: nothing above
+    }
+    return folder.make_preferred().string();
+}
+
 std::string appPath(const std::string& configured) {
     return absoluteFrom(configured, executableDir());
 }

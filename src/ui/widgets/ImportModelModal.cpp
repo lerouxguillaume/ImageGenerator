@@ -354,7 +354,11 @@ void ImportModelModal::render(sf::RenderWindow& win) {
     const bool familyKnown =
         inspection_.valid
         && inspection_.architecture != SafetensorsInfo::Architecture::Unknown;
-    const bool archDetected = familyKnown || isControlNet;
+    // A LoRA is not imported: said here, before Import refuses it (QA pass 17
+    // saw "SD 1.5 · F16 (auto-detected)" for one, as for a model).
+    const bool isLora =
+        inspection_.valid && inspection_.modelType == SafetensorsInfo::ModelType::LoRA;
+    const bool archDetected = (familyKnown || isControlNet) && !isLora;
     // "ControlNet  ·  SD 1.5  ·  F16": what the file is comes first, as it
     // decides where the import goes (the ControlNet folder, not the models).
     std::string archText = "Auto-detected from file on import";
@@ -363,6 +367,8 @@ void ImportModelModal::render(sf::RenderWindow& win) {
         if (isControlNet) archText = "ControlNet  ·  ";
         if (familyKnown)  archText += std::string(inspection_.architectureName()) + "  ·  ";
         archText += inspection_.dtype + "   (auto-detected)";
+    } else if (isLora) {
+        archText = "LoRA  ·  not imported here (put it in the LoRA folder)";
     }
     Helpers::drawText(win, font, archText,
                       archDetected ? colors.goldLt : colors.muted,

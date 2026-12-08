@@ -159,6 +159,9 @@ What asks the OS for something outside the pipeline is in one place:
   startDir)`. Windows: the system dialogs, wide strings. Linux: `zenity`, started
   through `Subprocess` with an argument vector, never a shell line (a folder name with a
   quote is one argument like any other). Both calls block until the chooser is closed.
+  The folder chooser of a settings field starts on `platform::dialogStartFolder` of the
+  field (`ExecutablePath`, in `domain_tests`): the folder as the app reads it, absolute,
+  with the system's separators, or the nearest existing folder above it.
   On Windows the choosers are dialogs of the app's window (`setDialogOwner`, called
   once by `App`): they stay above it and it takes no click until they are closed, while
   it goes on drawing. Without an owner a click on the app left the chooser behind it.

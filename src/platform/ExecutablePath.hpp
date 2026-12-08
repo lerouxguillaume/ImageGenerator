@@ -20,4 +20,11 @@ std::string absoluteFrom(const std::string& configured, const std::filesystem::p
 // until it closes, and the app goes on running meanwhile (QA pass 16, L1).
 std::string appPath(const std::string& configured);
 
+// Where a folder chooser opens for a folder field of the settings: the field's
+// folder as an absolute path (from `base` when relative), or the nearest folder
+// above it that exists when it does not; with the separators of the system
+// (the Windows chooser selects nothing for "loras" or a path with '/': QA pass
+// 17 saw it open at the root of the tree). Empty stays empty.
+std::string dialogStartFolder(const std::string& configured, const std::filesystem::path& base);
+
 } // namespace platform

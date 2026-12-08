@@ -121,7 +121,9 @@ on a model that takes other sizes (`SettingsPanel::extendAvailable`).
   chosen side: `extendAmount`), a line with the size before and after (`512 × 512 →
   768 × 512`, with "(the most this model takes)" when less than asked fits), a line of
   help ("The prompt says what goes in the added part"), then the fill buttons and the
-  Soft edge slider of a painted mask, under "The added part starts from".
+  Soft edge slider of a painted mask, under "The added part starts from" (that line
+  when a side is chosen and nothing is painted, the brush on or not; "The painted area
+  starts from" as soon as something is painted).
 - The primary button reads **Outpaint**; the SIZE card reads `768 × 512, the source
   image extended`; the progress bar spans the base pass only, as with a mask.
 - The sides belong to the Edit source, like the mask: another source, or leaving Edit,

@@ -2,10 +2,12 @@
 
 #include "controllers/DialogTask.hpp"
 #include "managers/Logger.hpp"
+#include "platform/ExecutablePath.hpp"
 #include "platform/ZenityCommand.hpp"
 
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -97,6 +99,26 @@ void testZenityCommand() {
     // Closed without a choice: nothing that exists.
     CHECK(chosenPath({}, exists).empty());
     CHECK(chosenPath({"(zenity:42): Gtk-WARNING **: cannot open display"}, exists).empty());
+}
+
+// Where the folder chooser of a settings field opens.
+void testDialogStartFolder(const fs::path& tmp) {
+    using platform::dialogStartFolder;
+    const fs::path base = tmp / "start_folder";
+    fs::create_directories(base / "loras" / "sdxl");
+    const auto native = [](fs::path p) { return p.make_preferred().string(); };
+
+    CHECK(dialogStartFolder("", base).empty());
+    // A relative field is taken from the app's folder; an absolute one as it is.
+    CHECK(dialogStartFolder("loras", base) == native(base / "loras"));
+    CHECK(dialogStartFolder("loras/sdxl", base) == native(base / "loras" / "sdxl"));
+    CHECK(dialogStartFolder((base / "loras").string(), tmp / "elsewhere") == native(base / "loras"));
+    // A folder that is not there yet: the nearest one above it that is.
+    CHECK(dialogStartFolder("loras/new/deeper", base) == native(base / "loras"));
+    CHECK(dialogStartFolder("assets/generated", base) == native(base));
+    // A file where a folder is expected: its folder.
+    { std::ofstream(base / "loras" / "a.safetensors") << "x"; }
+    CHECK(dialogStartFolder("loras/a.safetensors", base) == native(base / "loras"));
 }
 
 // The line a signal handler writes: in the log file, after what the stream

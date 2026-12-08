@@ -294,12 +294,19 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
   - at the narrowest and lowest window the Info rows are cut after STEPS; the QA
     tool's wheel reaches nothing, so whether they scroll there was not seen;
   - the folder chooser of Settings opens at the root of the tree, not on the folder
-    of the field; the file choosers share one last folder;
+    of the field; the file choosers share one last folder. Written on 2026-12-08 for
+    the folder chooser: it is given the field's folder as an absolute path with the
+    system's separators (very likely why Windows selected nothing: the fields hold
+    `loras`, `assets/generated`). To see on Windows (`qa.md`); the file choosers'
+    shared folder is as before;
   - a LoRA file given to the import dialog shows "SD 1.5 · F16 (auto-detected)"
-    before it is refused ("LoRA adapters are not supported in this import flow");
+    before it is refused ("LoRA adapters are not supported in this import flow").
+    Written on 2026-12-08: the row says it is a LoRA and where it goes (`qa.md`);
   - with a chooser open, the `×` of the app's window does nothing and says nothing;
   - the Edit card names the fill row "The painted area starts from" or "The added
-    part starts from"; after a Clear mask with a side chosen it showed the first;
+    part starts from"; after a Clear mask with a side chosen it showed the first.
+    Written on 2026-12-08: the brush left on no longer decides, what is painted does
+    (`qa.md`);
   - the log's paths mix `/` and `\` on Windows;
   - with nothing selected, a file that appears in the output folder becomes the
     selected image (to decide whether that is wanted).
