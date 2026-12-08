@@ -1679,7 +1679,12 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (modelsDirty) {
         const std::string previousId = sp.currentModel() ? sp.currentModel()->id : std::string{};
         sp.models.clear();
+        const auto readStart = std::chrono::steady_clock::now();
         ImportedModelRegistry reg(importedRegistryPath());
+        Logger::info("Model list read in "
+                     + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now() - readStart).count())
+                     + " ms");
         sp.unavailableModels.clear();
         for (const auto& gone : reg.missing())
             sp.unavailableModels.push_back(gone.name);
