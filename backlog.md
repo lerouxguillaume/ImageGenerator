@@ -62,8 +62,8 @@ Nothing open (QA pass 19 closed the last two).
   reference image. Very likely flat there too: the card note is what is left, unless
   the decoded image says otherwise (one reference run at 1.0, about 12 GB, alone).
   Written on 2026-12-08: the card's note, at 8 steps or fewer with a strength above
-  0.5 ("Few steps: try a strength near 0.5"; `controlnet::fewStepsNote`). Not seen in a
-  window yet (`qa.md`). The reference image is still not decoded.
+  0.5 ("Few steps: try a strength near 0.5"; `controlnet::fewStepsNote`), seen in the
+  window in QA pass 20 (F1). The reference image is still not decoded.
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
@@ -239,9 +239,43 @@ Nothing open (QA pass 19 closed the last two).
   ControlNet), or the edge of a painted mask put back as it was in pass 16 while the
   extensions keep the graded one.
 
+From QA pass 20 (2026-12-08, exe `6931f6d`, `qa-report-20/report.md`, all sections run
+on Windows but one check). Nothing written for these yet.
+
+- A broken `config.json` read from its `.bak` stays broken on the disk (E1): the values
+  come back (model, LoRA folder, LLM), but nothing saves the file unless a setting
+  changes, so after closing it is still the broken one and the ERROR line comes at
+  every start. `AppConfig::load` counts on "the next save". To write: a save right
+  after such a read.
+- A `--headless-sequence` file that starts with a UTF-8 BOM (B1): the first option of
+  line 1 (`--model`) is ignored without a message and the run fails on `model file not
+  found: models\text_encoder.onnx`. PowerShell's `Set-Content -Encoding utf8` writes
+  one. To write: a leading BOM skipped.
+- The Arch row of the import dialog is filled only once Import runs (G3): until then
+  it reads `Auto-detected from file on import` for any file, so the LoRA line written
+  on 2026-12-08 shows after the refusal, not at Browse. To look at: the file's header
+  read at Browse.
+- The REGIONS card (D1): from `3 columns` back to `Left | Right`, Right takes the
+  Middle text and the Right text is dropped (Left and Right kept would be expected);
+  the chosen layout button looks like the two others.
+- Two messages for a bad `--region` do not name the flag (A7): `region left 0.6 to
+  0.4, top 0 to 1: a: each side is at least 0.05 of the image's (…)`, which also stops
+  on "the image's", and `regions: 5 given, 4 at most`.
+- `--headless-info` does not say that a depth photo was cut to the run's shape (B2):
+  the CONTROL row reads `control_v11f1p_sd15_depth, strength 1, depth of
+  knight_512.png` while the PNG has `"depthCrop":true`. The Info column of the window
+  was not looked at.
+- `--headless-info` on an image with regions (A6): the weight of `--region-base` is
+  written on the first region's row (`left half (the prompt alone at 0.2): …`), though
+  it is the whole image's; three columns read `0 to 33 % across, 0 to 100 % down`, not
+  left, middle, right.
+- From an SDXL model at a typed 1536 × 1024 to an SD 1.5 model, the size stays at
+  1024 × 1024 "Custom" (F5), not a size of SD 1.5. Not read in the code.
+
 From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
 on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the
-rebuilt model list were fixed and seen in QA pass 19.
+rebuilt model list were fixed and seen in QA pass 19; the LoRA ticks, the hires slider
+step, `\` in a sequence file and `config.json` read from its `.bak` in QA pass 20.
 
 - A command-line import (`scripts/import_model.py`) writes no `import_source.json`, so the
   dialog cannot recognise its export and exports the file again. Looked at on
@@ -258,36 +292,10 @@ rebuilt model list were fixed and seen in QA pass 19.
   of exactly ±3600 s with the same size counts as the same file
   (`SourceFingerprint::sameSource`); the script writes the record only when there is
   none, in the app's clock; domain tests and a Python test.
-- Switching the model away and back unticks its LoRA (E3); the list is filtered by
-  family (decided after pass 14), whether the tick should come back is to decide.
-  Decided 2026-12-08: it comes back, for the session. Written the same day (the rule
-  of what a run takes in the domain tests, the window not seen): a tick on a LoRA of
-  the other family is kept and does not count until a model of its family is back
-  (`qa.md`).
-- The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
-  Decided 2026-12-08: steps of 0.05, as in other tools (1.25 and 1.75 by hand; 1.125
-  still by Reuse only). Written the same day, the rule in the domain tests, the window
-  not seen (`qa.md`).
-- `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
-  an escape and the path loses its separators ("Filename too long"); `/` works
-  (2026-12-07, seen while checking the crash fix on Windows).
-  Written on 2026-12-08, domain tests only: a `\` is an escape only before a quote or
-  a blank. To see on Windows (`qa.md`).
-- A broken `config.json` loses the last model, the LoRA folder and the LLM: the app starts
-  on the defaults (the first model of the list) while `config.json.bak` holds the good
-  values (QA pass 19, B2). The app could load the `.bak` when the file is broken, as
-  many apps do.
-  Written on 2026-12-08, domain tests only: a file that is not JSON is read from its
-  `.bak` (`AppConfig::load`). To see on Windows (`qa.md`).
 
 From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
-on Windows). The fixes written after it were seen in QA pass 18, but for the `.bak` of
-`config.json` (below, pass 18) and the run after an out-of-memory error (High).
+on Windows). The fixes written after it were seen in QA passes 18 to 20.
 
-- A `registry.json.corrupt` of an earlier repair is overwritten by the next one (I4);
-  the same for `config.json` and `presets.json`. A rare repair twice.
-  Written on 2026-12-08, domain tests only: the next copies are `.corrupt.2`,
-  `.corrupt.3`. To see on Windows (`qa.md`).
 - A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
   control image come out as flat bands in the image (dark brown, beige), where canny
   fills them with scene (J3). Black is "far" for a depth ControlNet, so it draws
@@ -295,8 +303,10 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
   or the bars filled with the depth of the photo's edge.
   Decided 2026-12-08: cropped, for depth only, as other tools do by default. Written
   the same day (`controlnet::cropToShape`, domain tests; the generation data says
-  `depthCrop`, an older image runs again with its bars). No image made with it yet
-  (`qa.md`). A depth map given as it is still gets bars.
+  `depthCrop`, an older image runs again with its bars). Seen in QA pass 20 (B2, F6):
+  no flat band at 768 × 512 and 512 × 768, the preview cut to the shape, canny with its
+  bars. Left: a depth map given as it is still gets bars (not decided); an older image
+  run again was not checked (`qa.md`).
 - Small, each seen once:
   - right after a start the Generate screen shows "(no models — import one from the
     menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.
@@ -305,32 +315,13 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
     drawn once, empty, before the first `update()` that fills it. Where that
     `update()` waits was not found by reading. The log now says when a screen opens,
     how long the model list took, and where the time of any frame of a second or more
-    went (`Slow frame: … ms (update …, events …, draw …)`, `app.cpp`): the cause is to
-    read in the next pass's log (`qa.md`);
+    went (`Slow frame: … ms (update …, events …, draw …)`, `app.cpp`). QA pass 20,
+    two starts: the list about 1 s after the click, `Model list read in 2 ms`, no
+    `Slow frame:` line in any log. Not reproduced, cause unknown;
   - at the narrowest and lowest window the Info rows are cut after STEPS; the QA
     tool's wheel reaches nothing, so whether they scroll there was not seen;
-  - the folder chooser of Settings opens at the root of the tree, not on the folder
-    of the field; the file choosers share one last folder. Written on 2026-12-08 for
-    the folder chooser: it is given the field's folder as an absolute path with the
-    system's separators (very likely why Windows selected nothing: the fields hold
-    `loras`, `assets/generated`). To see on Windows (`qa.md`); the file choosers'
-    shared folder: written the same day too, each chooser starts on a folder of its
-    own (`qa.md`);
-  - a LoRA file given to the import dialog shows "SD 1.5 · F16 (auto-detected)"
-    before it is refused ("LoRA adapters are not supported in this import flow").
-    Written on 2026-12-08: the row says it is a LoRA and where it goes (`qa.md`);
   - with a chooser open, the `×` of the app's window does nothing and says nothing;
-  - the Edit card names the fill row "The painted area starts from" or "The added
-    part starts from"; after a Clear mask with a side chosen it showed the first.
-    Written on 2026-12-08: the brush left on no longer decides, what is painted does
-    (`qa.md`);
-  - the log's paths mix `/` and `\` on Windows;
-  - with nothing selected, a file that appears in the output folder becomes the
-    selected image (to decide whether that is wanted). Decided 2026-12-08: it does
-    not. Written the same day (`gallery::selectionAfterRefresh`, domain tests; the
-    window not seen): nothing selected stays so when the folder is read again, the
-    start still shows the newest image, and a run that fails with nothing written
-    comes back on the image shown before it, not on the newest (`qa.md`).
+  - the log's paths mix `/` and `\` on Windows.
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
 Windows).
@@ -352,14 +343,18 @@ Windows).
 
 ## Low Priority
 
+From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
+
+- The first Browse of the import dialog after a start opens on the last folder of the
+  control image chooser of the session before (G2): the import chooser has no folder
+  of its own until it is used, and Windows gives the app's last one. In a session each
+  chooser keeps its own.
+- CONTROLNET card: once, with the rail scrolled to the bottom and the few-steps note
+  just gone, the top of the `Edge detail` label was under the `Photo: detect its edges`
+  button (F1, `shots\F1_steps9.png`).
+
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
-- The CONTROLNET card keeps one ControlNet over a restart, not one per family (C7): the
-  pass started on an SDXL model with the canny ControlNet saved, chose an SD 1.5 model,
-  and the card went to the first SD 1.5 one (depth), which then replaced the SDXL
-  choice in `config.json`. In a session each family keeps its own.
-  Written on 2026-12-08, domain tests of `config.json` only: the file keeps one id per
-  family (`idSd15`, `idSdxl`). Not seen in a window (`qa.md`).
 - The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
   12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
   value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than

@@ -255,9 +255,37 @@ left (the elf's armour). No visible border. The step is 1.5 times the plain one 
 so nothing went past the card's memory with the full-size pose ControlNet run three
 times a step. The knight from behind: one seed, not known whether it is chance.
 
+## Seen on Windows (QA pass 20, 2026-12-08, exe `6931f6d`, 12 GB)
+
+The texts of the sections above, the wolf as `a grey wolf sitting`; headless and from the
+`REGIONS` card (`qa-report-20/report.md` on the share).
+
+- **A run without regions is unchanged**: four images of QA pass 19 made again are the
+  same files.
+- **Time**: 1.5 times the plain step with two regions, on SD 1.5 (199 to 202 ms against
+  133) and on SDXL at 1216 x 832 (530 to 534 ms against 353 to 355); the same with a
+  pose ControlNet (SDXL 805 ms against 540, SD 1.5 295 against 195). Three regions, or
+  two with a base weight: 267 ms on SD 1.5. No run out of memory.
+- **Without a pose, both subjects each on its side**: SD 1.5, 3 of 5 with regions (the
+  elf missing in two) against 1 of 5 with one prompt; SDXL (juggernautXL, the panel of
+  the comic-strip tests), 3 of 3 against 1 of 3, the two near the middle and touching.
+  No visible border.
+- **With a pose** (elf and knight, three seeds each): the traits stay with their figure
+  in 3 of 3 on SDXL and 3 of 3 on SD 1.5, and are mixed in all six with one prompt.
+- **Three regions, and two with `--region-base 0.2`**, seed 1 only: the subjects are
+  merged in both (a wolf-man in the knight's cape; a wolf with human legs), no elf.
+- **With a hires pass** (SD 1.5, scale 1.5): the regions run in both passes, no border
+  in the larger image.
+- **From the card**: the same image as the headless run, pixel for pixel (SD 1.5, and
+  with the pose ControlNet); Reuse, presets, Blocks, an Edit with a mask and the
+  detailer behave as written above.
+- What it found wrong is small and in `backlog.md` ("From QA pass 20"): the texts when
+  the layout changes, the chosen layout button, two messages, two rows of
+  `--headless-info`.
+
 ## To see
 
-- SDXL without a pose: the panel that failed (the elf on the left, the wolf on the
-  right, juggernautXL), a few seeds.
-- More than two regions; regions with a hires pass; anything on Windows.
 - Regions that do not touch (a band of the main prompt alone between them).
+- Three regions and a base weight on more than one seed.
+- Regions with a depth or an edge ControlNet, to place what a pose cannot (`roadmap.md`,
+  "A prompt per region: what is left").

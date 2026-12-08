@@ -167,6 +167,31 @@ weight per word.
 - If wanted: more than three chunks (longer texts have not been run), showing on the
   card where a chunk ends.
 
+## A prompt per region: what is left
+
+Built on SD 1.5 and SDXL, headless and in the `REGIONS` card, and seen on Windows in QA
+pass 20 (docs/10_pipeline/regional_prompt.md). The regions say which text counts where;
+the model still chooses where it draws. In the order to take them:
+
+1. **Placing what is not a person.** With a pose the traits stay with their figure (6
+   of 6 in the pass); without one both subjects are each on their side in 3 of 5 on
+   SD 1.5 and 3 of 3 on SDXL, close to the middle, and a pose cannot place a wolf. To
+   try first, with nothing to build: regions with a depth or an edge ControlNet (a
+   rough picture of the scene), a few seeds, against the same regions alone.
+2. **Three regions and the weight of the prompt alone**: one seed each in the pass, the
+   subjects merged in both. To run on more seeds before anything is changed; regions
+   that do not touch were never run.
+3. **The card.** Not in the window: the weight of the prompt alone, parts of unequal
+   size, painted regions. Not built at all: a weight per region, a negative prompt per
+   region.
+4. **The time.** A region is one more UNet run per step (1.5 times the plain step with
+   two, 2 times with three). The other known method mixes the texts inside the UNet's
+   attention in a single run; here it means a new export of every model, and whether it
+   places better was not measured. Not before 1 and 2 say what is missing.
+5. **A LoRA per region** (a character LoRA on each side): not possible as LoRAs are
+   applied today, merged into the weights for the whole image. It belongs with the
+   reusable character below.
+
 ## Experiments: a reusable character, placed in different scenes
 
 Goal (Guillaume, 2026-12-04): build a character once, reuse it, put it in different
@@ -232,8 +257,9 @@ SD 1.5 and SDXL. If yes, CFG stops being a setting to worry about.
 
 Related, not experiments of this group:
 
-- Two characters in one scene: traits bleed from one to the other. The usual answer is a
-  prompt per region of the image (asked for by the comic-strip tests, last section).
+- Two characters in one scene: traits bleed from one to the other. Built: a prompt per
+  region of the image (docs/10_pipeline/regional_prompt.md), which keeps them apart
+  when a pose places the figures.
 - A reference image instead of a LoRA (IP-Adapter family): one image, no training, but a
   re-export of every model. The expensive route here. The comic-strip wishlist ranks it
   first (last section).
@@ -341,8 +367,8 @@ Blockers, in the order they would be done:
 
 Not blockers of the agent, but they decide how good the scenario feels, and no agent
 fixes them: "the same cat" in a new action is the reusable character (a reference image
-or a character LoRA, above), "a cat and a mouse" is the prompt per region (last
-section). An instruction model (the FLUX.2 klein spike below) would do "make it anime"
+or a character LoRA, above), "a cat and a mouse" is the prompt per region (built,
+docs/10_pipeline/regional_prompt.md). An instruction model (the FLUX.2 klein spike below) would do "make it anime"
 directly and make the agent thinner.
 
 **The user's preferences.** Asked at the same time: can it learn what the user likes.
@@ -618,9 +644,6 @@ re-rolled, fixed by inpainting, upscaled and lettered). The list of what was mis
 is by the time each feature would have saved. Below is what is not built yet; nothing
 is designed, nothing is decided.
 
-- **A prompt per region of the image** (its no. 3). Two subjects in one frame, the elf
-  on the left and the wolf on the right: the wolf is missing from one panel, and "like
-  an umbrella" gave real umbrellas in another.
 - **Comic layouts** (no. 9): panel templates. The sizes that are not square are built
   (docs/10_pipeline/image_size.md).
 - **A mask from a click or a word** (no. 10), e.g. "armor": a segmentation model. Five
@@ -635,5 +658,6 @@ is designed, nothing is decided.
   two inpainting passes for one outfit), a character LoRA trained from about 10 good
   panels its no. 7, the hand repair a part of its no. 6 (a third arm in one version).
 
-Its suggested order, for what is left: IP-Adapter first, then the prompt per region,
-then the rest.
+Its suggested order, for what is left: IP-Adapter first, then the rest (the prompt per
+region, its no. 3 and second in that order, is built:
+docs/10_pipeline/regional_prompt.md).
