@@ -15,43 +15,6 @@ Nothing open (QA pass 19 closed the last two).
   cache), the request fails with CERTIFICATE_VERIFY_FAILED and the dialog says "Export
   failed (exit 1) ... Can't load config for ..." after 36 s. The same would happen with
   no network. Idea: ship those config files with the app so that no import goes online.
-- The app's SDXL image is far from PyTorch's (2026-12-04): 11.8 on 255 on average,
-  53 % of the pixels within 8, for `juggernautXL_ragnarokBy` at 10 steps, where SD 1.5
-  gives 0.6 and 99 %. It is the same picture with other colours and details. The
-  latents of the steps stay close (means equal to 0.002), which points at what follows
-  them (the fp16 VAE decode) or at fp16 drift in the UNet; neither was looked at. The
-  reference is `scripts/golden/pytorch_reference_sdxl.py`, itself new and checked
-  against nothing else. docs/10_pipeline/controlnet.md, "SDXL".
-  Decided 2026-12-06, not started: locate the gap, after the reference run of the
-  few-step ControlNet item (it uses the same script). The final latent of the app
-  decoded by the reference, and the reverse: the pair that matches names the half at
-  fault. First, read-only: which VAE decoder an import ends up with, and whether the
-  harness can save and load that latent.
-  Run on 2026-12-08 (Linux CUDA, 10 steps, guidance 7, seed 5, 1024 × 1024, "a
-  lighthouse on a rocky coast at sunset, waves, dramatic clouds"; `--save-latent` on
-  the harness and on the reference script, `--load-latent` on the script). The
-  decoder is not the cause, though an import gives SDXL an fp16 decoder where SD 1.5
-  has an fp32 one and the reference decodes in fp32: the app's latent decoded by the
-  reference's VAE is the app's image (0.54 on 255, 100 % of the pixels within 8).
-  The latents differ: against the reference's, a difference of 0.095 rms for a
-  spread of 0.97 (9.8 %), correlation 0.995, the same means per channel; the images
-  6.64 on 255, 73.3 % within 8 (the figure depends on the image: 11.8 was another
-  prompt). The difference is there after the first step (the latent's range
-  [-36.82, 39.28] in the app, [-36.94, 39.16] in the reference) and grows. So it is
-  made before the decode: the text encoders (this local model is an old export,
-  with the mask input fed with ones), the fp16 UNet, or the pooled text and the
-  size ids. Next: the embeddings the UNet is given, compared value by value (a light
-  run); if they are the same, the UNet. The reference run ended this time: 285 s, a
-  peak of 12.5 GB, 3.5 GB of RAM left.
-  The embeddings are the same (`--save-cond` on both sides, the same day): the
-  prompt's and the negative's differ from the reference's by 0.02 % of their rms
-  (CLIP-L 0.01 %, OpenCLIP-G 0.04 %, no token above 0.13 %), the pooled ones by
-  0.02 %. So neither text encoder, nor the mask input fed with ones. What is left is
-  the fp16 UNet: the noise, the sampler and the schedule are those of SD 1.5, which
-  matches, and both sides print the same noise levels. Not known yet: rounding in
-  fp16, which guidance 7 multiplies and ten steps compound (nothing to fix then), or
-  a fault of the exported UNet. Next: one UNet call measured alone, with `--steps 1`
-  at guidance 1 and at 7 (the saved latent is then the UNet's own prediction).
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
   (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,

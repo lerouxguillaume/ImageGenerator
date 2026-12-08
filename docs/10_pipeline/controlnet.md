@@ -339,8 +339,12 @@ Checked (same box, same model):
   the pixels within 8. Without ControlNet the same comparison gives 11.8 and 53 %. So
   the app with a ControlNet is as close to PyTorch as the app without one, as on
   SD 1.5; but the app's SDXL images are much further from PyTorch than its SD 1.5 ones
-  (0.6), with or without ControlNet, and that gap is not explained (`backlog.md`).
+  (0.6), with or without ControlNet.
   The latents of the steps stay close (step 10: mean 0.2167 against 0.2159).
+  Located on 2026-12-08 (docs/90_debug/golden_harness.md, last section): the gap is
+  the rounding of the fp16 UNet, multiplied by the guidance and the first noise
+  level and compounded over the steps; neither the fp16 VAE decoder nor the text
+  encoders, and no fault of the export was found.
 
 Not checked: the card in the window on an SDXL model, the import of an SDXL ControlNet
 through the dialog (the export script was run directly), `--control-canny`, img2img

@@ -276,6 +276,36 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
   and comparison, the two text encoders, 1024 px): about 12 GB of memory and 5 minutes
   for 10 steps, to run alone under a memory watchdog. Its first results, far from the
   app's image with and without ControlNet, are in docs/10_pipeline/controlnet.md, "SDXL".
+- Why the app's SDXL image is far from PyTorch's (located on 2026-12-08, Linux CUDA,
+  `juggernautXL_ragnarokBy`, seed 5, guidance 7, "a lighthouse on a rocky coast at
+  sunset, waves, dramatic clouds"; the script's flags below are local, the file is not
+  tracked). At 10 steps the images differ by 6.64 on 255 (73.3 % of the pixels within
+  8; 11.8 for the prompt of 2026-12-04), and each part was measured alone:
+  - the VAE decoder (fp16 in the app, fp32 in the reference): the app's latent
+    (`--save-latent`) decoded by the reference's VAE (`--load-latent`) is the app's
+    image, 0.54 on 255, 100 % within 8. Not the cause;
+  - the text encoders: the embeddings the UNet is given (`--save-cond` on both sides)
+    differ by 0.02 % of their rms, the pooled ones too, no token above 0.13 %. Not
+    the cause, on an old export with the mask input fed with ones;
+  - the UNet, one call alone (`--steps 1`: the saved latent is then the UNet's own
+    prediction, and its difference divided by the noise level, 14.61, is the error
+    of the predicted noise, whose size is about 1): 0.00043 rms at guidance 1 and
+    0.00274 at guidance 7 (6.4 times more). The error is the same in the four
+    channels, has no offset and no shape in space (0.28 of it is left after a 2 × 2
+    average; 0.25 for white noise, 1 for a smooth error): the rounding of fp16, not
+    a wrong layer or constant.
+
+  So the gap is made in the UNet and grows by plain arithmetic: guidance 7 is
+  "7 times one prediction less 6 times the other", the first step multiplies the
+  prediction by its noise level (0.27 % of the noise becomes about 2 % of the first
+  denoised latent), and each later step starts from a latent a little different. At
+  the end the latents are 9.8 % apart (correlation 0.995): the same picture with
+  other details. Nothing to fix on a 12 GB card: an fp32 UNet is 10 GB of weights.
+  Not shown: an fp32 UNet in the app (the direct proof), and why SD 1.5, whose UNet
+  is fp16 too, is ten times closer (0.6); its UNet is a third of the size with far
+  fewer attention layers, which is a likely reason and not a measured one. The heavy
+  reference runs ended with the UNet dropped before the decode: 285 s and a peak of
+  12.5 GB for 10 steps, about a minute and 13 GB for one step.
 - `--sampler euler [--schedule normal|karras]`: the steps are then taken by diffusers'
   own Euler scheduler in place of the app's sampler written out, a check of the app's
   Euler and of its two schedules against another implementation
