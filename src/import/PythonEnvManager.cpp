@@ -134,12 +134,12 @@ static bool isSupportedPython(const std::vector<std::string>& command) {
 }
 
 bool PythonEnvManager::supportedVersion(int major, int minor) {
-    // 3.10 to 3.12 on every platform. The pinned packages were checked with
-    // 3.12; from 3.13 the matching tokenizers range has no wheels on Windows and
-    // the dependency resolution can leave the CLIP weights on the meta device.
-    // Linux accepted 3.13+ for a while: nothing was ever exported with it, and
-    // the message shown when no Python is found already said 3.10 to 3.12.
-    return major == 3 && minor >= 10 && minor <= 12;
+    // 3.11 and 3.12 on every platform. The pinned packages were checked with
+    // 3.12; torch and accelerate of that set have no 3.10 version (3.10 was
+    // accepted until the pins of 2026-12-08). From 3.13 nothing was ever
+    // exported: the matching tokenizers range had no wheels on Windows and the
+    // dependency resolution could leave the CLIP weights on the meta device.
+    return major == 3 && minor >= 11 && minor <= 12;
 }
 
 #ifdef _WIN32
@@ -185,7 +185,7 @@ std::vector<std::string> PythonEnvManager::findSystemPython() {
         }
     }
 
-    static const std::array<const char*, 4> pyVersions{"-3.12", "-3.11", "-3.10", ""};
+    static const std::array<const char*, 3> pyVersions{"-3.12", "-3.11", ""};
     std::vector<std::vector<std::string>> pyCommands;
     pyCommands.push_back({"py"});
     for (const auto& pyPath : whereAll("py")) {
@@ -270,8 +270,8 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     const std::vector<std::string> sysPython = findSystemPython();
     if (sysPython.empty()) {
         log("ERROR:Supported Python not found.");
-        log("Install Python 3.10, 3.11, or 3.12 from https://www.python.org/downloads/");
-        log("Python 3.13+ is not supported by this export environment yet.");
+        log("Install Python 3.11 or 3.12 from https://www.python.org/downloads/");
+        log("Python 3.10 and older, and 3.13+, are not supported by this export environment.");
         log("(Do NOT use the Microsoft Store version — it cannot be used from this app.)");
         return false;
     }

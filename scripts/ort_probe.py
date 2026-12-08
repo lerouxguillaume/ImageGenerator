@@ -12,7 +12,13 @@ pure helpers) can be imported on a host without ORT installed.
 """
 from __future__ import annotations
 
+import os
+
 import numpy as np
+
+# Before onnxruntime is imported (it is imported lazily below): no usage data
+# sent to Microsoft (see export_console.py).
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 # ORT tensor-type string -> numpy dtype. ORT has no numpy bf16, so bf16 is fed as
 # fp32 (accepted). Anything unlisted resolves to fp32 via np_dtype().

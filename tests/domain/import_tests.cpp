@@ -787,8 +787,8 @@ void testPythonEnvReady(const fs::path& tmp) {
     CHECK(env.pythonPath() == py);
 
     // The system Pythons a venv is built from: the same on every platform.
-    CHECK(PythonEnvManager::supportedVersion(3, 10) && PythonEnvManager::supportedVersion(3, 12));
-    CHECK(!PythonEnvManager::supportedVersion(3, 9) && !PythonEnvManager::supportedVersion(3, 13));
+    CHECK(PythonEnvManager::supportedVersion(3, 11) && PythonEnvManager::supportedVersion(3, 12));
+    CHECK(!PythonEnvManager::supportedVersion(3, 10) && !PythonEnvManager::supportedVersion(3, 13));
     CHECK(!PythonEnvManager::supportedVersion(2, 7) && !PythonEnvManager::supportedVersion(4, 11));
 
     const auto fakePython = [&](const char* body) {

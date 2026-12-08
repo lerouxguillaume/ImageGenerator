@@ -63,7 +63,7 @@ The full-UNet key is tested first: a full checkpoint that also carries LoRA keys
 
 Manages a dedicated Python virtual environment. On first use it:
 
-1. Locates a supported system Python (`3.10` / `3.11` / `3.12`; `py -3.12/-3.11/-3.10` is tried on Windows)
+1. Locates a supported system Python (`3.11` / `3.12`; `py -3.12/-3.11` is tried on Windows)
 2. Resolves the executable path and logs the selected command
 3. Runs `python -m venv <venvDir>` (`--clear` when rebuilding a broken venv, see below)
 4. Upgrades pip
@@ -663,7 +663,7 @@ models/
 
 Python is **not** required at runtime. It is only required when running the import pipeline.
 
-- **Supported version**: Python 3.10, 3.11, or 3.12
+- **Supported version**: Python 3.11 or 3.12 (3.10 was accepted until the pins of 2026-12-08: torch and accelerate of that set have no 3.10 version)
 - **Unsupported**: Python 3.13+; newer dependency resolution can leave CLIP weights on the PyTorch `meta` device during export. The bound is the same on every platform (`PythonEnvManager::supportedVersion()`); until 2026-12-06 the Linux build accepted 3.13 and later.
 - **Must be on system PATH** (`python` / `python3` / `py`)
 - The venv and all packages are managed automatically after Python is installed
@@ -671,16 +671,16 @@ Python is **not** required at runtime. It is only required when running the impo
 Required packages (installed automatically into the managed venv):
 
 ```
-torch==2.11.0
-diffusers==0.34.0
-transformers==4.46.3
+torch==2.15.0
+diffusers==0.39.0
+transformers==4.57.6
 onnx==1.23.2
-onnxscript==0.7.0
-onnx_ir==0.2.1
+onnxscript==0.7.2
+onnx_ir==1.2.0
 onnxconverter-common==1.16.0
-onnxruntime==1.25.1
-safetensors==0.8.0rc0
-accelerate==1.13.0
+onnxruntime==1.32.0
+safetensors==0.8.0
+accelerate==1.16.0
 ```
 
 The versions are **pinned exactly** to the set the registered exports were made and
@@ -691,9 +691,36 @@ different image for the same seed (QA pass 4, F3). `onnx_ir` is a dependency of
 converts the SD 1.5 UNet to fp16 after its fp32 export
 (docs/50_export/export_overview.md). `onnx` is 1.23.2 and must not go back to
 1.21.0: that version damages the weight files it writes on Windows (same doc). numpy, protobuf and
-huggingface_hub are left to pip: the numpy of that set needs Python 3.11+. Wheels for
-the pinned set on Python 3.10 / 3.11 have not been checked. Changing the file changes
-the requirements signature, so the next import updates the venv in place.
+huggingface_hub are left to pip. The set has run on Python 3.12 only; 3.11 is accepted
+and has not been tried. Changing the file changes the requirements signature, so the
+next import updates the venv in place.
+
+The set dates from 2026-12-08. Before it: torch 2.11.0, diffusers 0.34.0, transformers
+4.46.3, onnxscript 0.7.0, onnx_ir 0.2.1, onnxruntime 1.25.1, safetensors 0.8.0rc0,
+accelerate 1.13.0. What was seen when it changed, on Linux with one SD 1.5 checkpoint
+(`perfectdeliberate_v5SD15`, the command-line script, torch on the CPU): the export
+takes the same time (86 s); every weight file (`*.onnx.data`,
+`*_weights.safetensors`) is the same file as before and only the four `.onnx` graphs
+differ; twelve images made with both exports on the card are the same files (the
+harness's five cases with a LoRA, a ControlNet, hires in both modes, an Edit with a
+mask, a prompt per region, a prompt of two chunks), with the same LoRA counts. So the
+goldens of an SD 1.5 model stay valid. Not seen on Linux: an SDXL export (it does not
+fit in that computer's memory), a ControlNet import, the import through the dialog
+(`qa.md`).
+
+Why not the latest of everything: with diffusers 0.43.0 and transformers 5.27.0 the
+import stops at the text encoder, `text_encoder has 196 meta tensor parameter(s)`
+(the check of `export_env.py`: the single-file loader gives a CLIP model without
+weights; cause not looked for). transformers 4.57.6 is the last of its line and needs
+`huggingface-hub` under 1.0, while diffusers 0.40 and later need it at 1.23 or more:
+diffusers 0.39.0 is the newest that goes with it. Going further means making the
+export scripts load CLIP with transformers 5.
+
+The Python `onnxruntime` sends usage data to Microsoft by default since 1.31 (Linux
+package; docs/00_overview/build_system.md). `export_console.py` (imported first by
+every export module) and `ort_probe.py` (the check scripts) set
+`ORT_DISABLE_TELEMETRY=1` before the library is loaded; an import started by the app
+also inherits the variable from the app.
 
 ---
 

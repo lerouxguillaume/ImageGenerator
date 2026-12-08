@@ -67,6 +67,48 @@ the window at 7 (not decided).
    Expected: it runs at its normal speed. (Not run in pass 25: the driver setting was
    declined. Pass 19 saw it on 1.24.4.)
 
+## The Python packages of an import (Windows)
+
+The packages an import runs on were changed (`scripts/requirements_import.txt`: torch
+2.11.0 to 2.15.0, diffusers 0.34.0 to 0.39.0, transformers 4.46.3 to 4.57.6,
+onnxscript, onnx_ir, onnxruntime 1.25.1 to 1.32.0, safetensors, accelerate), and
+Python 3.10 is no longer accepted (3.11 or 3.12). On Linux one SD 1.5 checkpoint
+exported with them gives the same weight files and the same images as before
+(docs/55_import/import_pipeline.md). Not seen: the dialog, Windows, SDXL, a
+ControlNet. Models already imported are not touched.
+
+1. The first import after the deploy, in the dialog (an SD 1.5 file that is already
+   imported: a re-import).
+   Expected: the dialog says the Python environment is set up again (`Setting up
+   Python`, a few minutes of downloads), then the import runs to its end as before.
+   `python_env_setup.log` ends without an error. Give the time of each phase.
+2. That re-import's result against the folder it replaced (copy the old folder
+   aside first): each file of the model, old and new, by SHA-256.
+   Expected: the weight files (`*.onnx.data`, `*_weights.safetensors`) are the same
+   files; the `.onnx` graphs may differ. Then three images with the same command
+   lines as before the re-import (a plain one, one with a LoRA, one with a
+   ControlNet).
+   Expected: the same files as before, and the same `layer(s) patched` counts.
+3. The same for an SDXL file (a re-import of `juggernautXL_ragnarokBy`, 3 to 4
+   minutes): the files by SHA-256, then a plain image, one with a LoRA, hires, one
+   with a ControlNet, against the same runs made before the re-import.
+   Expected: sound images, the same pictures. Whether they are the same files is
+   not known (SDXL was not tried on Linux): give the pixel difference if not.
+4. A ControlNet file imported in the dialog (one that is already there, into a copy
+   of the folder or after moving the old one aside), then an image with it.
+   Expected: the import ends, the image follows its control image as with the old
+   folder (the same file, or the pixel difference).
+5. No connection to Microsoft during an import: the connections of the app and of
+   its Python child processes listed every second during check 1's export and
+   verification (after the downloads of the setup, which do go to the network:
+   pypi.org, files.pythonhosted.org, download.pytorch.org, and huggingface.co for a
+   config on a first import).
+   Expected: none to `mobile.events.data.microsoft.com`, and none at all during the
+   export and the verification of a re-import.
+6. A computer with only Python 3.10 cannot be tried here; the text shown when no
+   supported Python is found reads `Install Python 3.11 or 3.12 …` (seen only if
+   one can make the app not find its Python).
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
