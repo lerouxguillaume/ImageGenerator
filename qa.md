@@ -93,6 +93,20 @@ Window:
     Expected: one log line per face, `Detail: face … is in the region left half: redrawn
     with its text`; each face keeps the traits of its own figure.
 
+## Small fixes of 2026-12-08 (Windows)
+
+Written after pass 19, seen in the domain tests only. They need the exe built with
+them.
+
+1. With the app closed and a `config.json` that has a model, a LoRA folder and the LLM
+   set (and a `config.json.bak` beside it), empty `config.json` or cut it in the middle;
+   start the app.
+   Expected: the app comes back on the same model, LoRA folder and LLM; the log has
+   `config.json: not a valid JSON object — values taken from …config.json.bak; original
+   kept as …config.json.corrupt`; after closing, `config.json` is a whole file with
+   those values. (The values are those of the save before the last one: a change made
+   in the last seconds of the session before may be missing.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

@@ -71,9 +71,10 @@ struct AppConfig {
     PromptEnhancerConfig promptEnhancer;
 
     // Load from configPath. Absent file → defaults. A wrong-typed value costs only
-    // that field (it keeps its default); an unparsable file → defaults. In both
-    // failure cases the original is first copied to <configPath>.corrupt, because
-    // the next save() rewrites the file.
+    // that field (it keeps its default); an unparsable file → the values of
+    // <configPath>.bak (the save before the last), or the defaults when that one
+    // cannot be read either. In both failure cases the original is first copied
+    // to <configPath>.corrupt, because the next save() rewrites the file.
     static AppConfig load(const std::string& configPath = "config.json");
 
     // Persist current values to configPath.

@@ -66,6 +66,11 @@ both built on `JsonFileIO::readField`):
   rewrites the file from memory and the rotating `.bak` only survives one save. The reason
   is logged at error level. A file that is not JSON at all is never copied to `.bak`
   (`JsonFileIO::atomicWrite`): the `.bak` of the save before stays, as the last good copy.
+- `config.json` only: a file that is not a JSON object is read from `config.json.bak`
+  when that one is (`AppConfig::load`; the log says "values taken from"), and the next
+  save writes those values to `config.json` again. They are the values of the save
+  before the last one. A wrong-typed value does not send the load to the `.bak`: it
+  costs that value. With no usable `.bak`: the defaults.
 
 `applyPresetToSettings` is implemented in `src/presets/PresetApply.cpp`, apart from
 `PresetManager.cpp`, so the load/save logic has no UI dependency and is built into

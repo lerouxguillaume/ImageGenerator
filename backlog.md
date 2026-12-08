@@ -265,6 +265,8 @@ rebuilt model list were fixed and seen in QA pass 19.
   on the defaults (the first model of the list) while `config.json.bak` holds the good
   values (QA pass 19, B2). The app could load the `.bak` when the file is broken, as
   many apps do.
+  Written on 2026-12-08, domain tests only: a file that is not JSON is read from its
+  `.bak` (`AppConfig::load`). To see on Windows (`qa.md`).
 - Seen with the QA tool, not judged: Escape throws away a typed size; the left
   arrow and right arrow do not move the hires slider.
 

@@ -154,13 +154,50 @@ void testAppConfig(const fs::path& tmp) {
         repaired.save(path);
         CHECK(slurp(bakPath) == goodBak);
         CHECK(slurp(path + ".corrupt") == "{ cut");
-        CHECK(AppConfig::load(path).outputDir == "assets/generated");   // the defaults, read cleanly
+        // The broken file was read back from that `.bak` (QA pass 19), and the
+        // saves wrote its values to config.json again.
+        CHECK(repaired.outputDir == "good_one");
+        CHECK(AppConfig::load(path).outputDir == "good_one");
         JsonFileIO::releaseBackup(path);       // a new start: the backup rotates again
-        repaired.save(path);
+        AppConfig later = repaired;            // the same values as the backup until here
+        later.outputDir = "later_one";
+        later.save(path);
+        later.save(path);
         CHECK(slurp(bakPath) != goodBak);
     }
 
-    // Unparsable / wrong-shaped file: defaults, no throw, original preserved.
+    // A broken file with a good `.bak`: every value of the `.bak`, not only
+    // the output folder; a wrong-typed value in the file itself is not a reason
+    // to go to the `.bak` (it costs that value only, above).
+    {
+        JsonFileIO::releaseBackup(path);
+        AppConfig good;
+        good.loraBaseDir = "my loras"; good.lastModelId = "model_b_99";
+        good.promptEnhancer.enabled = true; good.promptEnhancer.modelDir = "llm/phi";
+        good.modelConfigs["model_b_99"].numSteps = 9;
+        good.save(path);
+        good.save(path);                       // .bak = these values
+        { std::ofstream(path) << ""; }         // emptied
+        fs::remove(corrupt);
+        const AppConfig back = AppConfig::load(path);
+        CHECK(back.loraBaseDir == "my loras" && back.lastModelId == "model_b_99");
+        CHECK(back.promptEnhancer.enabled && back.promptEnhancer.modelDir == "llm/phi");
+        CHECK(back.modelConfigs.count("model_b_99") == 1);
+        CHECK(fs::exists(corrupt) && slurp(corrupt).empty());
+
+        { std::ofstream(path) << R"({"outputDir": "typed", "loraBaseDir": 7})"; }
+        const AppConfig partly = AppConfig::load(path);
+        CHECK(partly.outputDir == "typed" && partly.loraBaseDir == "loras" && partly.lastModelId.empty());
+
+        // A `.bak` that is broken too: the defaults.
+        { std::ofstream(path) << "{ cut"; }
+        { std::ofstream(path + ".bak") << "[1, 2]"; }
+        CHECK(AppConfig::load(path).loraBaseDir == "loras");
+    }
+
+    // Unparsable / wrong-shaped file with no backup: defaults, no throw,
+    // original preserved.
+    fs::remove(path + ".bak");
     for (const char* garbage : {R"({"outputDir": "x", )", "[1, 2]", ""}) {
         { std::ofstream(path) << garbage; }
         fs::remove(corrupt);
