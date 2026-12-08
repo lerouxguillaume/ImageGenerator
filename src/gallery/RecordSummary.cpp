@@ -196,10 +196,12 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         // of before had black bars and says nothing (QA pass 20, B2: the row
         // did not tell the two apart).
         const auto* depth = std::get_if<controlnet::DepthOf>(&r.control.image);
+        const auto* given = std::get_if<controlnet::AsGiven>(&r.control.image);
         rows.push_back({"CONTROL", name + ", strength " + number(r.control.strength)
                                       + ", " + controlnet::sourcePhrase(r.control.image)
                                       + r.control.source
-                                      + (depth && !depth->bars ? ", cut to the image's shape" : "")});
+                                      + ((depth && !depth->bars) || (given && given->crop)
+                                             ? ", cut to the image's shape" : "")});
     }
     if (r.upscale.enabled) {
         const std::string& name = !r.upscale.modelName.empty() ? r.upscale.modelName : r.upscale.model;

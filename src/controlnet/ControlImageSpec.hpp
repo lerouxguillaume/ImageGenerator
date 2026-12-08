@@ -19,7 +19,12 @@ inline constexpr int kCannyHigh = 200;
 // alternative here, and one more case wherever an ImageSpec is visited.
 
 // Nothing: the image is already a control image (edges, a depth map...).
+// `crop`: an image of another shape than the run is cut to the run's shape,
+// centred (cropToShape), in place of black bars. Set for a depth ControlNet
+// (givenFor): the bars are "far away" to it, as for a photo's depth below
+// (decided 2026-12-08). An image made before has none and keeps its bars.
 struct AsGiven {
+    bool crop = false;
     bool operator==(const AsGiven&) const = default;
 };
 
@@ -117,6 +122,13 @@ Reads readsFromName(const std::string& id);
 // window the card's button says what is done with the image). "" when there is
 // nothing to say: edges, an unknown kind, or a method that makes the image.
 std::string asGivenWarning(Reads reads, const ImageSpec& spec);
+
+// The spec of a new run with a ControlNet of this kind: an image given as it is
+// is cut to the run's shape for a depth ControlNet, and gets bars for the
+// others (edges and a pose are drawn on black, which says nothing to them). A
+// spec that makes the image is returned as it is. Not for a spec read from an
+// image's generation data, which says how that image was made.
+ImageSpec givenFor(Reads reads, ImageSpec spec);
 
 // A run of few steps with a strong ControlNet comes out flat and grey (seen on
 // SDXL with the Lightning 4-step LoRA: flat at 1.0, grey at 0.75, right at

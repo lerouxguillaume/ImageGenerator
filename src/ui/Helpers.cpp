@@ -157,7 +157,7 @@ float drawWrapped(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     auto flush = [&]() {
         if (line.empty()) return;
         t.setString(toSfString(line));
-        t.setPosition(x, y + totalH);
+        t.setPosition(std::round(x), std::round(y + totalH));   // whole pixels, as drawText
         rt.draw(t);
         totalH += lineH;
         line.clear();

@@ -377,6 +377,14 @@ void testImageMetadata(const fs::path& tmp) {
             for (const auto& r : gallery::summarize(controlled, true))
                 if (r.label == "CONTROL") depthRow = r.value == "canny, strength 0.8, depth of photo.png";
             CHECK(depthRow);
+            // A depth map given as it is and cut to the shape says so too; with bars, nothing.
+            for (const bool crop : {true, false}) {
+                controlled.control.image = controlnet::AsGiven{crop};
+                std::string row;
+                for (const auto& r : gallery::summarize(controlled, true))
+                    if (r.label == "CONTROL") row = r.value;
+                CHECK(row == std::string("canny, strength 0.8, photo.png") + (crop ? ", cut to the image's shape" : ""));
+            }
             controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
             CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {}}).controlOtherDetector);
         }

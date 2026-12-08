@@ -82,6 +82,21 @@ Seen in the domain tests only. They need an exe built with them.
    before; `config.json` has `importDir` with that folder. (In pass 20 it opened on
    the last folder of the control image chooser.)
 
+9. A depth map (a grey image, not a photo) of another shape than the run, given as it
+   is to a depth ControlNet: a square one at 768 × 512 and at 512 × 768, in the window
+   (the card's button on "Already a control image") and with `--control-image` alone.
+   The same image with a canny ControlNet.
+   Expected: with the depth ControlNet the preview and the run use the map cut to the
+   run's shape, no black bars and no flat band in the image; `--headless-info` ends
+   the `CONTROL` row with `, cut to the image's shape`. With canny: bars as before.
+
+10. Window: the labels of the buttons of the rail (`Other image...`, the samplers, the
+    layouts of the REGIONS card) while the rail is dragged slowly by its scrollbar.
+    Expected: no label changes height or loses a line of pixels from one position to
+    the next. (On Linux a label had 9 rows of pixels or 10 by position; they are now
+    drawn on whole pixels.) To report: whether the `Edge detail` label of pass 20
+    (`shots\F1_steps9.png`) is seen cut again.
+
 ## Old sightings to see again (Windows)
 
 Each was seen once in an earlier pass and is an item of `backlog.md`. To report for

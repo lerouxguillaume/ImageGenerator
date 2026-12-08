@@ -305,8 +305,10 @@ on Windows). The fixes written after it were seen in QA passes 18 to 20.
   the same day (`controlnet::cropToShape`, domain tests; the generation data says
   `depthCrop`, an older image runs again with its bars). Seen in QA pass 20 (B2, F6):
   no flat band at 768 × 512 and 512 × 768, the preview cut to the shape, canny with its
-  bars. Left: a depth map given as it is still gets bars (not decided); an older image
-  run again was not checked (`qa.md`).
+  bars. Left: an older image run again was not checked (`qa.md`).
+  A depth map given as it is got bars too. Written on 2026-12-08 (decided the same
+  day): it is cut to the run's shape for a depth ControlNet, in the window and on the
+  command line (`controlnet::givenFor`, domain tests; no image made with it, `qa.md`).
 - Seen once:
   - right after a start the Generate screen shows "(no models — import one from the
     menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.
@@ -353,10 +355,16 @@ From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
   under the button (the same gap as at 8 steps); the top one or two rows of pixels of
   its letters are missing, and `40%` on the same line is whole. Not the layout (the
   label is 7 px under the button at any scroll), not a text between two pixels (drawn
-  on whole pixels), not the rail's clipped view (whole numbers). Cause not found. Very
-  likely one fault with two items of pass 14 below, a row of pixels of some glyphs lost
-  at some positions: the underscore of the MODEL row, the clipped "a knight" chip. To
-  find it: the app in a window at such a position, a session of its own.
+  on whole pixels), not the rail's clipped view (whole numbers). Cause not found.
+  A session on Linux the same day (Xephyr at 1920 × 1009, the rail's scrollbar dragged
+  pixel by pixel over 40 positions, the rows of each text line counted): the label kept
+  its height at every position, not reproduced (another font than on Windows). What
+  the session did find: the label of a button was not drawn on whole pixels
+  (`Buttons.cpp`) and had 9 rows of pixels at four positions in five, 10 at the fifth;
+  rounded since, 9 at all 40. The two items of pass 14 below (the underscore of the
+  MODEL row, the "a knight" chip) may be the same kind of fault; neither is drawn by a
+  button, and the text fields still place their text between pixels
+  (`SingleLineTextField.cpp`, not looked at further).
 
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
@@ -375,8 +383,8 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - Info: the MODEL row loses its underscore (`perfectdeliberate  v5SD15`) at some
   positions, seen with a NEGATIVE block above it in a 1920 x 1009 window (B2); the
   LORA row of the same column is right. Texts are already drawn on whole pixels (the
-  fix after pass 13), so that was not the cause. Cause not found. (The same fault as
-  the `Edge detail` label of pass 20 above, very likely.)
+  fix after pass 13), so that was not the cause. Cause not found. (Possibly the same
+  kind of fault as the `Edge detail` label of pass 20 above.)
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.

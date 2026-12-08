@@ -123,9 +123,15 @@ at the bottom. The generation data says so (`depthCrop: true`, and `, cut to the
 image's shape` at the end of the `CONTROL` row of Info and `--headless-info`); an image made before
 has no such key and is run again with its bars (`DepthOf::bars`), so `--from-image`
 gives the same file as before, while Reuse in the window sets the card, which crops.
-The card's preview shows the cut image. Not done: a depth map given as it is
-("Already a control image") of another shape still gets bars. Not seen in an image
-yet: the crop was checked in the domain tests only.
+The card's preview shows the cut image. Seen on Windows in QA pass 20 (no flat band).
+
+A depth map given as it is ("Already a control image", or `--control-image` without
+`--control-depth`) to a depth ControlNet is cut the same way since 2026-12-08, in its
+own pixels (`AsGiven::crop`, set by `controlnet::givenFor` from the ControlNet's kind,
+which is read from its folder name; in `domain_tests`). The generation data has the
+same `depthCrop: true`, without `preprocess`; an image made before has none and runs
+again with its bars. An image given as it is to an edges or pose ControlNet, or to one
+whose name does not say its kind, keeps its bars. Not seen in an image yet.
 
 Since 2026-12-05 the run makes the control image at its start, before the model is
 loaded (`runPipeline`, after the size of the run is known); `prepareControl()` receives

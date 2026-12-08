@@ -35,6 +35,9 @@ void cardFromJson(const nlohmann::json& j, CardSettings& card, int& skipped) {
 void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
     const std::string name = recordName(spec);
     if (!name.empty()) block["preprocess"] = name;
+    // A depth map given as it is and cut to the run's shape: the same key as
+    // for a photo's depth, without "preprocess".
+    if (const auto* given = std::get_if<AsGiven>(&spec); given && given->crop) block["depthCrop"] = true;
     if (const auto* canny = std::get_if<CannyEdges>(&spec)) {
         block["cannyLow"]  = canny->low;
         block["cannyHigh"] = canny->high;
@@ -52,7 +55,11 @@ void writeRecordFields(nlohmann::json& block, const ImageSpec& spec) {
 
 ImageSpec readRecordFields(const nlohmann::json& block) {
     const auto p = block.find("preprocess");
-    if (p == block.end() || !p->is_string()) return AsGiven{};
+    const auto cropped = [&] {
+        const auto crop = block.find("depthCrop");
+        return crop != block.end() && crop->is_boolean() && crop->get<bool>();
+    };
+    if (p == block.end() || !p->is_string()) return AsGiven{cropped()};
     const auto detector = [&] {
         const auto v = block.find("detector");
         return v != block.end() && v->is_string() ? v->get<std::string>() : std::string();
@@ -73,8 +80,7 @@ ImageSpec readRecordFields(const nlohmann::json& block) {
         return pose;
     }
     if (p->get<std::string>() == recordName(DepthOf{})) {
-        const auto crop = block.find("depthCrop");
-        return DepthOf{detector(), !(crop != block.end() && crop->is_boolean() && crop->get<bool>())};
+        return DepthOf{detector(), !cropped()};
     }
     return AsGiven{};
 }

@@ -80,9 +80,14 @@ float detailFromCanny(const CannyEdges& canny) {
     return std::clamp((300.f - static_cast<float>(canny.high)) / 250.f, 0.0f, 1.0f);
 }
 
+ImageSpec givenFor(Reads reads, ImageSpec spec) {
+    if (auto* given = std::get_if<AsGiven>(&spec)) given->crop = reads == Reads::Depth;
+    return spec;
+}
+
 ImageSpec imageSpec(const CardSettings& card) {
     switch (card.method) {
-        case ImageMethod::AsGiven: return AsGiven{};
+        case ImageMethod::AsGiven: return givenFor(readsFromName(card.id), AsGiven{});
         case ImageMethod::Canny:   return cannyFromDetail(card.edgeDetail);
         case ImageMethod::Pose:    return PoseOf{card.detector, false};
         case ImageMethod::Depth:   return DepthOf{card.detector};

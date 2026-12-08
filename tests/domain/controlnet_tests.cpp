@@ -39,6 +39,31 @@ void testControlImageSpec(const fs::path& tmp) {
     CHECK((imageSpec(card) == ImageSpec{CannyEdges{50, 100}}));
     card.method = ImageMethod::AsGiven;
     CHECK(imageSpec(card) == ImageSpec{AsGiven{}});
+    // A control image given as it is: cut to the run's shape for a depth
+    // ControlNet, bars for the others (decided 2026-12-08, as a photo's depth).
+    {
+        CardSettings given = card;
+        given.id = "control_v11f1p_sd15_depth";
+        CHECK(imageSpec(given) == ImageSpec{AsGiven{true}});
+        given.id = "control_v11p_sd15_canny";
+        CHECK(imageSpec(given) == ImageSpec{AsGiven{false}});
+        given.id = "control_sdxl_openpose";
+        CHECK(imageSpec(given) == ImageSpec{AsGiven{false}});
+        CHECK(givenFor(Reads::Depth, AsGiven{}) == ImageSpec{AsGiven{true}});
+        CHECK(givenFor(Reads::Unknown, AsGiven{true}) == ImageSpec{AsGiven{false}});
+        CHECK(givenFor(Reads::Depth, CannyEdges{}) == ImageSpec{CannyEdges{}});      // a made image: as it is
+        CHECK((givenFor(Reads::Depth, DepthOf{"da", true}) == ImageSpec{DepthOf{"da", true}}));
+        // In the generation data: the key of a photo's depth, without "preprocess";
+        // an image of before has none and reads as bars.
+        nlohmann::json block = nlohmann::json::object();
+        writeRecordFields(block, ImageSpec{AsGiven{true}});
+        CHECK(block.value("depthCrop", false) && !block.contains("preprocess"));
+        CHECK(readRecordFields(block) == ImageSpec{AsGiven{true}});
+        CHECK(readRecordFields(nlohmann::json::object()) == ImageSpec{AsGiven{false}});
+        nlohmann::json plain = nlohmann::json::object();
+        writeRecordFields(plain, ImageSpec{AsGiven{}});
+        CHECK(!plain.contains("depthCrop"));
+    }
 
     // A record's image put back on the card (Reuse).
     applyImageSpec(CannyEdges{100, 200}, card);

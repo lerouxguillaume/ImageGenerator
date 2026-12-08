@@ -1,5 +1,7 @@
 #include "Buttons.hpp"
 
+#include <cmath>
+
 #include <SFML/Graphics/Text.hpp>
 
 #include "Helpers.hpp"
@@ -27,7 +29,10 @@ void drawButton(sf::RenderTarget& rt, sf::FloatRect r, const std::string& label,
     t.setFont(font); t.setString(sf::String::fromUtf8(label.begin(), label.end())); t.setCharacterSize(sz);
     t.setFillColor(disabled ? colors.muted : tc);
     t.setStyle(sf::Text::Bold);
-    t.setPosition(r.left + (r.width  - t.getLocalBounds().width)  / 2.f,
-                  r.top  + (r.height - t.getLocalBounds().height) / 2.f - 2.f);
+    // Whole pixels, as Helpers::drawText: centred between two pixels, the label
+    // lost a row of pixels at most positions of a scrolled rail (seen on
+    // 2026-12-08: 9 rows for 10 at four scroll positions in five).
+    t.setPosition(std::round(r.left + (r.width  - t.getLocalBounds().width)  / 2.f),
+                  std::round(r.top  + (r.height - t.getLocalBounds().height) / 2.f - 2.f));
     rt.draw(t);
 }

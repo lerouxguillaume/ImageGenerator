@@ -576,6 +576,12 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
+    // A control image given as it is to a depth ControlNet is cut to the run's
+    // shape (no bars). Not for the ControlNet run of --from-image: that image
+    // says how it was made, with bars before 2026-12-08.
+    if (!(record && record->control.enabled) && !p.control.modelDir.empty())
+        p.control.image = controlnet::givenFor(
+            controlnet::readsFromName(std::filesystem::path(p.control.modelDir).filename().string()), p.control.image);
     // --from-image of an image made with a ControlNet: the ControlNet is looked
     // for by its id in the app's ControlNet folder; its image has to be given.
     if (record && record->control.enabled) {

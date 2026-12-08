@@ -78,7 +78,14 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
     const controlnet::Placement fit = controlnet::fitInside(given.cols, given.rows, w, h);
     const bool whole = fit.w == w && fit.h == h;
     cv::Mat made = std::visit(Overloaded{
-        [&](const controlnet::AsGiven&) -> cv::Mat {
+        [&](const controlnet::AsGiven& how) -> cv::Mat {
+            // For a depth ControlNet: the part of the image that has the run's
+            // shape, in its own pixels, no bars.
+            if (how.crop) {
+                const controlnet::Placement part = controlnet::cropToShape(given.cols, given.rows, w, h);
+                if (part.w == given.cols && part.h == given.rows) return given;
+                return given(cv::Rect(part.x, part.y, part.w, part.h)).clone();
+            }
             // Kept at its own size: the bars are added around it.
             const controlnet::Padding pad = controlnet::padToShape(given.cols, given.rows, w, h);
             if (pad.canvasW == given.cols && pad.canvasH == given.rows) return given;
