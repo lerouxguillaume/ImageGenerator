@@ -41,6 +41,57 @@ Built on Linux and seen in no window; not in a Windows exe yet.
    1, nothing loaded. (Seen on Linux on 2026-12-08; the batch of images made again
    in each pass shows that no flag in use is refused.)
 
+## ONNX Runtime 1.32.0 (Windows)
+
+The Windows CUDA build goes from ONNX Runtime 1.24.4 to 1.32.0 (CUDA 12 still, the LLM
+library still 0.12.0). On Linux: the goldens captured again, every image differs a
+little from 1.24.4's (docs/90_debug/golden_harness.md, "The runtime changed"). Nothing
+of it seen on Windows.
+
+1. The app folder after the deploy: `onnxruntime.dll`, `onnxruntime_providers_cuda.dll`
+   and `onnxruntime_providers_shared.dll` are version 1.32.0 (file properties).
+   Expected: all three, and the app starts, headless and in the window.
+
+2. The seven images of pass 21 made again with `--from-image` (A1 of passes 22 and 23).
+   Expected: **not** the same files any more: each is the same picture as its source
+   (composition, colours), with a mean difference of a few units on 255 (on Linux 1 to
+   4 on SD 1.5, up to 13 on SDXL); none black, grey or noisy; exit code 0. Made a second
+   time, each is the same file as the first time.
+
+3. Speed and memory against the logs of pass 23, for the same seven runs: the time per
+   step, the `unet loaded in` and `All models loaded in` lines, the peak of the card.
+   Expected: no slower and no higher (on Linux: the same steps, the same peak, the
+   models loaded faster).
+
+4. Each thing that runs a model, once, headless: a LoRA on SD 1.5 and on SDXL, hires
+   (latent and pixel), a ControlNet of each kind (edges, pose, depth) on SD 1.5 and one
+   on SDXL, a prompt per region, an Edit with a mask, an extension, `--headless-detect`
+   (pose and depth), `--headless-upscale`, `--headless-detail`.
+   Expected: each ends with exit code 0 and a sound image; no `ERROR` and no new
+   warning in the log.
+
+5. The LLM in the window: Enhance on a short prompt, then a generation, then Enhance
+   again.
+   Expected: the rewrite comes as before (the LLM library is 0.12.0 on a 1.32.0
+   runtime: not tried anywhere). If the LLM bar is absent or Enhance fails, the text of
+   the log.
+
+6. No connection to Microsoft. ONNX Runtime 1.32.0 sends usage data by default on
+   Linux; the app switches it off at its start (`ORT_DISABLE_TELEMETRY`). The Windows
+   library has no such client in its file (docs/00_overview/build_system.md), so this
+   is a check that nothing is sent, not of a known fault. While the app runs (headless
+   through a generation, and in the window for two minutes with one generation), list
+   the process's connections every second (`Get-NetTCPConnection -OwningProcess <pid>`).
+   Expected: none at any time. Any remote address seen, with its port.
+
+7. An import in the window (a re-import), then an image with the model it made.
+   Expected: the import ends as before and the model loads on the new runtime. (The
+   import's own Python `onnxruntime` is unchanged, 1.25.1.)
+
+8. The recovery after an out-of-memory error, as in pass 19 (SDXL, the driver's Sysmem
+   Fallback off by the user's hand): the next plain run after the error.
+   Expected: it runs at its normal speed.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

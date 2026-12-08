@@ -34,7 +34,7 @@ cmake --build build
 
 # CPU + CUDA (Linux)
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0
 cmake --build build
 
 # Run

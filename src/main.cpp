@@ -5,6 +5,7 @@
 #include "sd/SdPipeline.hpp"
 
 #include <csignal>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <onnxruntime_cxx_api.h>
@@ -82,9 +83,25 @@ struct ConsoleUtf8 {
 };
 #endif
 
+// ONNX Runtime's official builds send usage data to Microsoft by default since
+// 1.31 (its Privacy.md). This variable, set before the runtime is first used,
+// keeps the uploader, the events and the device identifier from being created
+// for the whole process. The app is local: it is always set, and a value the
+// user had is replaced. On Windows both the process's variables and the C
+// runtime's copy are written, since the runtime DLL may read either.
+void disableOrtTelemetry() {
+#if defined(_WIN32)
+    SetEnvironmentVariableA("ORT_DISABLE_TELEMETRY", "1");
+    _putenv_s("ORT_DISABLE_TELEMETRY", "1");
+#else
+    setenv("ORT_DISABLE_TELEMETRY", "1", 1);
+#endif
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+    disableOrtTelemetry();
 #if defined(_WIN32)
     const ConsoleUtf8 consoleUtf8;
 #endif

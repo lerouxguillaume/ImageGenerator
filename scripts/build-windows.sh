@@ -20,7 +20,10 @@ BUILD_DIR="$(pwd)/build-windows"
 INSTALL_DIR="$(pwd)/dist-windows"
 
 SFML_VERSION="2.6.1"
-ONNX_VERSION="1.24.4"
+ONNX_VERSION="1.32.0"
+# The DirectML package (NuGet) has no 1.32.0: that build stays on the last version
+# it was built with. DirectML is not a supported build for now.
+ONNX_DML_VERSION="1.24.4"
 OPENCV_VERSION="4.10.0"
 GENAI_VERSION="0.12.0"
 
@@ -65,17 +68,18 @@ if $USE_CUDA_BUILD; then
     # The CUDA package includes onnxruntime.dll, onnxruntime_providers_cuda.dll,
     # and onnxruntime_providers_shared.dll. It does NOT bundle the CUDA runtime
     # (cudart64_*.dll etc.) — those must come from the CUDA toolkit on the target
-    # machine (CUDA 12.x recommended).
+    # machine (CUDA 12.x: since 1.27 the package is named gpu_cuda12, beside a
+    # gpu_cuda13 one).
     ONNX_DIR="$DEPS_DIR/onnxruntime-cuda-$ONNX_VERSION"
     if [ ! -d "$ONNX_DIR" ]; then
         echo "Downloading ONNX Runtime $ONNX_VERSION (CUDA) from GitHub..."
-        wget -q "https://github.com/microsoft/onnxruntime/releases/download/v${ONNX_VERSION}/onnxruntime-win-x64-gpu-${ONNX_VERSION}.zip" \
+        wget -q "https://github.com/microsoft/onnxruntime/releases/download/v${ONNX_VERSION}/onnxruntime-win-x64-gpu_cuda12-${ONNX_VERSION}.zip" \
              -O "$DEPS_DIR/onnx-cuda.zip"
         TMP="$DEPS_DIR/onnx-cuda-tmp"
         unzip -q "$DEPS_DIR/onnx-cuda.zip" -d "$TMP"
         rm "$DEPS_DIR/onnx-cuda.zip"
 
-        # GitHub release layout: onnxruntime-win-x64-gpu-X.Y.Z/{include,lib}/
+        # GitHub release layout: onnxruntime-win-x64-gpu_cuda12-X.Y.Z/{include,lib}/
         EXTRACTED=$(find "$TMP" -maxdepth 1 -mindepth 1 -type d | head -1)
         mkdir -p "$ONNX_DIR"
         cp -r "$EXTRACTED/." "$ONNX_DIR/"
@@ -94,10 +98,10 @@ else
     # The .nupkg is a zip; extract and normalize into a layout CMake expects:
     #   include/  ← build/native/include/
     #   lib/      ← onnxruntime.lib + all DLLs
-    ONNX_DIR="$DEPS_DIR/onnxruntime-dml-$ONNX_VERSION"
+    ONNX_DIR="$DEPS_DIR/onnxruntime-dml-$ONNX_DML_VERSION"
     if [ ! -d "$ONNX_DIR" ]; then
-        echo "Downloading ONNX Runtime $ONNX_VERSION (DirectML) from NuGet..."
-        wget -q "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/${ONNX_VERSION}" \
+        echo "Downloading ONNX Runtime $ONNX_DML_VERSION (DirectML) from NuGet..."
+        wget -q "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/${ONNX_DML_VERSION}" \
              -O "$DEPS_DIR/onnx-dml.nupkg"
         TMP="$DEPS_DIR/onnx-dml-tmp"
         unzip -q "$DEPS_DIR/onnx-dml.nupkg" -d "$TMP"

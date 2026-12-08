@@ -644,7 +644,8 @@ is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
   (e.g. `hlhc/FLUX.2-klein-4B-onnx`, `-int4`, `julienkay/FLUX.2-klein-4B-onnx`); measure peak
   VRAM and s/image. Open questions: is int8 `MatMulNBits` fast on CUDA vs fp16; does
   load-encoder → release → load-transformer work; is an ORT upgrade needed (one export pins
-  1.30, we build against 1.24.4). Also: does the 4B version take reference images
+  1.30; the Linux builds are on 1.32.0 since 2026-12-08, the Windows build still on
+  1.24.4). Also: does the 4B version take reference images
   (a character put in a new scene, see the experiments above), and do the exports keep
   that input.
 - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.

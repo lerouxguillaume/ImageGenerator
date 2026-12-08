@@ -61,9 +61,11 @@ delegates to `compare.py` for a documented per-pixel tolerance.
 
 # Where the committed goldens come from
 
-The two committed manifests were captured on 2026-12-03 from the Linux CUDA build under
-WSL2 (RTX 4070, ONNX Runtime 1.24.4, CUDA 12.9, cuDNN 9). On that setup `determinism`
-passes for both models, so the compare mode is `exact`.
+The two committed manifests were captured on 2026-12-08 from the Linux CUDA build under
+WSL2 (RTX 4070 SUPER, ONNX Runtime 1.32.0, CUDA 12.9, cuDNN 9). On that setup
+`determinism` passes, so the compare mode is `exact`. **A manifest belongs to one
+version of ONNX Runtime**: a build against another version gives other bytes on every
+combo (see "The runtime changed" below).
 
 | Model (`--model`) | Type | LoRA used for `c5` (`--lora`) | A `verify` takes about |
 |---|---|---|---|
@@ -78,6 +80,9 @@ removed (docs/10_pipeline/pipeline_orchestration.md): a build from before that c
 gives other bytes on every combo.
 The SDXL manifest was captured once more after the second text encoder's padding
 token was corrected (id 0).
+Both manifests were captured again when the Linux builds went from ONNX Runtime 1.24.4
+to 1.32.0 (2026-12-08); the images of the 1.24.4 manifests are kept on the dev box in
+`~/sd_models/goldens_ort_1.24.4/`.
 The models and LoRAs are not in the repository; on the dev box they are in `~/sd_models/`
 and `~/sd_models/lora/`. A manifest only means something for its own model and LoRA file.
 `hires-repro` and `cancel-restore` pass on the SD 1.5 model at the default hires scale
@@ -90,9 +95,32 @@ point and the native follow-up matches `c1`.
 Most of the SDXL time is the LoRA combo: merging the LoRA into the UNet on the CPU takes
 about three minutes.
 
+## The runtime changed: 1.24.4 to 1.32.0 (2026-12-08)
+
+Measured on the same commit, the two runtimes side by side, the five combos of each model
+(no code changed but the telemetry switch, docs/00_overview/build_system.md):
+
+| | 1.24.4 | 1.32.0 |
+|---|---|---|
+| SD 1.5 against the 1.24.4 goldens | the same bytes, 6 of 6 | all differ: 1.2 to 3.8 on 255 (mean), 3 to 13 % of the pixels off by more than 8 |
+| SDXL against the 1.24.4 goldens | the same bytes, 6 of 6 | all differ: 1.3 to 12.9 on 255, 2 to 51 % of the pixels off by more than 8 |
+| Time per step, SD 1.5 / SDXL | 92 ms / 359 ms | 89 ms / 359 ms |
+| Peak of the card, SD 1.5 / SDXL | 4.7 GB / 11.84 GB | 4.7 GB / 11.87 GB |
+| Peak of the app's memory, SDXL with a LoRA | 9.45 GB | 9.47 GB |
+
+The images are the same pictures (composition, colours); fur and bark are drawn
+differently, which is the 12 on 255 of the SDXL fox. The two runs part at the first UNet
+call (the fourth digit of the latent's mean after step 1) and the difference compounds.
+Against PyTorch (`pytorch_reference.py`, the SD 1.5 fox of `c1`, 12 steps): 1.24.4 is at
+1.89 on 255 (96.8 % of the pixels within 8), 1.32.0 at 1.21 (98.8 %). One image, one
+model; SDXL was not compared. With 1.32.0 `verify`, `hires-repro` and `cancel-restore`
+pass on both models (SDXL at `--hires-scale 1.125`). The UNet of SDXL loaded in 2.5 s
+against 10.9 s, not measured cleanly (1.32.0 ran second, the files already read once).
+Not run with 1.32.0: a ControlNet, the regions, the detectors, the upscaler.
+
 ```bash
 cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0
 cmake --build build-cuda
 scripts/golden/golden_harness.sh verify \
     --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15 \

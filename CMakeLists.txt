@@ -22,15 +22,15 @@ if(NOT DEFINED ONNXRUNTIME_ROOT)
     elseif(APPLE)
         set(ONNXRUNTIME_ROOT "/opt/onnxruntime" CACHE PATH "ONNX Runtime root directory")
     elseif(USE_CUDA)
-        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4" CACHE PATH "ONNX Runtime root directory")
+        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0" CACHE PATH "ONNX Runtime root directory")
     else()
-        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-1.24.4" CACHE PATH "ONNX Runtime root directory")
+        set(ONNXRUNTIME_ROOT "$ENV{HOME}/libs/onnxruntime/onnxruntime-linux-x64-1.32.0" CACHE PATH "ONNX Runtime root directory")
     endif()
 endif()
 if(NOT EXISTS "${ONNXRUNTIME_ROOT}/include")
     message(FATAL_ERROR
         "ONNX Runtime not found in ${ONNXRUNTIME_ROOT} (no include/ folder there).\n"
-        "Unpack a release of ONNX Runtime 1.24.4 and give its folder: -DONNXRUNTIME_ROOT=/path/to/onnxruntime-...\n"
+        "Unpack a release of ONNX Runtime 1.32.0 and give its folder: -DONNXRUNTIME_ROOT=/path/to/onnxruntime-...\n"
         "(docs/00_overview/build_system.md)")
 endif()
 # On Windows the import library is onnxruntime.lib; set it directly to avoid
@@ -41,7 +41,11 @@ if(WIN32)
         message(FATAL_ERROR "ONNX Runtime import library not found: ${ONNXRUNTIME_LIB}")
     endif()
 else()
-    find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib REQUIRED)
+    # Looked for again at each configure, and only in ONNXRUNTIME_ROOT: a cached
+    # result kept a build folder on the library of the previous root after
+    # ONNXRUNTIME_ROOT had changed (the new headers with the old library).
+    unset(ONNXRUNTIME_LIB CACHE)
+    find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
 endif()
 
 # Sources are globbed on purpose: no list to maintain. The price: every .cpp

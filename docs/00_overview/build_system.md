@@ -5,11 +5,31 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
 ## Path variables
 
 - `ONNXRUNTIME_ROOT` — ONNX Runtime root. On Linux the default is
-  `$HOME/libs/onnxruntime/onnxruntime-linux-x64-1.24.4` (`...-x64-gpu-1.24.4` with
-  `USE_CUDA=ON`); give `-DONNXRUNTIME_ROOT=` for another place. A folder without
-  `include/` stops the configure with a message that says so.
+  `$HOME/libs/onnxruntime/onnxruntime-linux-x64-1.32.0` (`...-x64-gpu_cuda12-1.32.0`
+  with `USE_CUDA=ON`: since 1.27 the CUDA package carries the CUDA version in its name,
+  and there is a `gpu_cuda13` one beside it); give `-DONNXRUNTIME_ROOT=` for another
+  place. A folder without `include/` stops the configure with a message that says so.
+  The Linux builds use 1.32.0 since 2026-12-08; the Windows build is still on 1.24.4
+  (`ONNX_VERSION` in `scripts/build-windows.sh`), and the code compiles against both.
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
+
+## ONNX Runtime's telemetry: switched off
+
+The official builds of ONNX Runtime send usage data to Microsoft by default since 1.31
+(the package's own `Privacy.md`: a telemetry client with its own HTTP code, the address
+`mobile.events.data.microsoft.com`, a device identifier kept between runs). The 1.24.4
+library for Linux has none of it. `main()` sets `ORT_DISABLE_TELEMETRY=1` as its first
+statement (`disableOrtTelemetry` in `src/main.cpp`), before anything of the runtime is
+used; that file says the uploader, the events and the identifier are then not created
+for the life of the process. On Windows the variable is written both to the process and
+to the C runtime's copy. The Windows package is not the same: its `onnxruntime.dll`
+(`onnxruntime-win-x64-gpu_cuda12-1.32.0`) has none of that client (no such address, no
+name of the variable, no import of a network library; read from the file, 2026-12-08)
+and keeps the Windows trace provider the 1.24.4 one already had, which Windows itself
+collects or not. Not checked: that no connection is opened (to see once on each system
+by watching the process, `qa.md`), and what the Python `onnxruntime` of the import
+environment does (1.25.1, before that change).
 
 ## Presets
 

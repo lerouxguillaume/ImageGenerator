@@ -76,7 +76,7 @@ sudo apt install libsfml-dev libopencv-dev nlohmann-json3-dev
 
 # Download ONNX Runtime CPU build and unpack to ~/libs/onnxruntime/
 cmake -B build -DCMAKE_BUILD_TYPE=Release \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-1.24.4
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-1.32.0
 cmake --build build -j$(nproc)
 ```
 
@@ -85,7 +85,7 @@ cmake --build build -j$(nproc)
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release \
       -DUSE_CUDA=ON \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu-1.24.4
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0
 cmake --build build -j$(nproc)
 ```
 
