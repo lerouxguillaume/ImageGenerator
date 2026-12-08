@@ -478,7 +478,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     request.seedLocked = sp.seedLocked && !sp.seedField.empty();
     request.seedText   = sp.seedField.text();
     request.freshSeed  = sd::randomSeed();
-    request.loras      = jobbuilder::tickedLoras(sp.availableLoras, sp.loraSelected, sp.loraScales);
+    request.loras      = jobbuilder::tickedLoras(sp.availableLoras, sp.loraSelected, sp.loraScales,
+                                                 sp.lorasShown());
     // Upscaler mode: the upscaler chosen above and where it runs.
     request.hiresUpscaler = hiresUpscaler;
     request.upscalerOnCpu = route == HiresUpscalerRoute::Cpu;
@@ -1099,7 +1100,10 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         putOnControlCard(sp, card);
     }
 
-    sp.loraSelected.assign(sp.availableLoras.size(), false);
+    // The image's LoRAs replace the ticks of its family; the other family's
+    // stay for a model of theirs (the model is the image's by now).
+    for (std::size_t i = 0; i < sp.loraSelected.size(); ++i)
+        if (sp.loraShown(i)) sp.loraSelected[i] = false;
     for (const auto& lora : plan.loras) {
         const auto i = static_cast<std::size_t>(lora.index);
         if (i >= sp.loraSelected.size() || i >= sp.loraScales.size() || i >= sp.loraScaleFields.size())
@@ -1851,10 +1855,6 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         controlNetsDirty_ = true;
         lorasDirty = false;
     }
-    // A LoRA of the other family is not in the list: its tick goes with it, on
-    // whatever changed the model (the list, a preset, Reuse).
-    sp.untickHiddenLoras();
-
     // The ControlNets: also when the folder itself changes, which is what an
     // import from the window does when it moves the finished ControlNet in
     // (docs/55_import/import_pipeline.md). The card keeps its ControlNet by id.

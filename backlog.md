@@ -260,6 +260,10 @@ rebuilt model list were fixed and seen in QA pass 19.
   none, in the app's clock; domain tests and a Python test.
 - Switching the model away and back unticks its LoRA (E3); the list is filtered by
   family (decided after pass 14), whether the tick should come back is to decide.
+  Decided 2026-12-08: it comes back, for the session. Written the same day (the rule
+  of what a run takes in the domain tests, the window not seen): a tick on a LoRA of
+  the other family is kept and does not count until a model of its family is back
+  (`qa.md`).
 - The hires slider moves by 0.1: 1.125 is reached only by Reuse (C3).
 - `--headless-sequence` files cannot hold Windows paths with `\`: the parser takes it as
   an escape and the path loses its separators ("Filename too long"); `/` works

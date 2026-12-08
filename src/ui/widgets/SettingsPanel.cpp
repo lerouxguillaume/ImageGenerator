@@ -331,7 +331,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         const float ly = inner + 38.f;
         if (currentModelLoraCompatible()) {
-            const int numSel = static_cast<int>(std::count(loraSelected.begin(), loraSelected.end(), true));
+            const int numSel = tickedLoraCount();
             btnLoraPanel_ = {cinX, ly, 150.f, 26.f};
             drawButton(win, btnLoraPanel_, "LoRA (" + std::to_string(numSel) + ")",
                        colors.surfaceInset, showLoraPanel ? colors.goldLt : colors.text, false, 12, font);

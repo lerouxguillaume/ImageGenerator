@@ -139,7 +139,8 @@ Docs: `10_pipeline/pipeline_orchestration.md`, `image_size.md`, `scheduler.md`,
 # LoRA
 
 **Window.** The LoRA button of the model card: tick files, set a strength for each. The
-list shows the files of the model's family only.
+list shows the files of the model's family only. Going to a model of the other family
+and back gives the ticks and strengths back (until the app is closed).
 
 **Command line.** `--lora <file.safetensors> [--lora-scale N]`. One LoRA per run: a
 second `--lora` stops the run.

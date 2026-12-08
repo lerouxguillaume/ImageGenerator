@@ -185,10 +185,20 @@ public:
         if (i >= loraFamilies.size() || loraFamilies[i] == kLoraFamilyUnknown || !currentModel()) return true;
         return (loraFamilies[i] == kLoraFamilySdxl) == (currentModelType() == ModelType::SDXL);
     }
-    // Unticks the LoRAs the list does not show (the model's family changed).
-    void untickHiddenLoras() {
+    // A tick on a LoRA the list does not show (the other family's) is kept:
+    // it comes back with a model of its family, for the session. It does not
+    // count meanwhile: the run takes the shown ones (jobbuilder::tickedLoras)
+    // and the button counts them.
+    std::vector<bool> lorasShown() const {
+        std::vector<bool> shown(availableLoras.size());
+        for (size_t i = 0; i < shown.size(); ++i) shown[i] = loraShown(i);
+        return shown;
+    }
+    int tickedLoraCount() const {
+        int n = 0;
         for (size_t i = 0; i < loraSelected.size(); ++i)
-            if (loraSelected[i] && !loraShown(i)) loraSelected[i] = false;
+            if (loraSelected[i] && loraShown(i)) ++n;
+        return n;
     }
     // loraScales[i] is the value of loraScaleFields[i], kept in step on every
     // edit (an empty or lone "." field counts as 0). Build the fields with

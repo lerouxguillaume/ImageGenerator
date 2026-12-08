@@ -149,6 +149,15 @@ them.
    there and "The added part starts from" after Clear mask; with no side chosen and
    the brush on, "The painted area starts from".
 
+9. Window: on an SD 1.5 model tick two LoRAs and set a strength on one; go to an SDXL
+   model; tick one SDXL LoRA; generate; go back to the SD 1.5 model; generate.
+   Expected: on SDXL the button reads `LoRA (1)` and the run's log has the SDXL LoRA
+   only; back on SD 1.5 the button reads `LoRA (2)`, the two ticks and the strength
+   are there, and the run's log has those two only. After a Settings save (the folder
+   is scanned again) every tick is gone, as before. Reuse on an SD 1.5 image made
+   without a LoRA, with an SDXL LoRA ticked earlier: the SD 1.5 ticks go, the SDXL one
+   is there again on an SDXL model.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

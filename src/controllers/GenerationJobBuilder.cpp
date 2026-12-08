@@ -21,10 +21,11 @@ Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh) 
 
 std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
                                    const std::vector<bool>&        selected,
-                                   const std::vector<float>&       scales) {
+                                   const std::vector<float>&       scales,
+                                   const std::vector<bool>&        shown) {
     std::vector<LoraEntry> out;
     for (std::size_t i = 0; i < available.size(); ++i) {
-        if (i < selected.size() && selected[i])
+        if (i < selected.size() && selected[i] && (i >= shown.size() || shown[i]))
             out.push_back({available[i], i < scales.size() ? scales[i] : 1.0f});
     }
     return out;

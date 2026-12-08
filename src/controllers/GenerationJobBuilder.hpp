@@ -29,10 +29,14 @@ struct Seed {
 Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh);
 
 // The LoRAs ticked in the list, each with its strength (1 when the list of
-// strengths is shorter). A tick past the end of `available` is ignored.
+// strengths is shorter). A tick past the end of `available` is ignored, and so
+// is a tick on a file the list does not show (`shown`: the LoRAs of the other
+// family keep their ticks for when a model of that family is selected again;
+// a file past the end of `shown` counts as shown).
 std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
                                    const std::vector<bool>&        selected,
-                                   const std::vector<float>&       scales);
+                                   const std::vector<float>&       scales,
+                                   const std::vector<bool>&        shown = {});
 
 struct Request {
     // The prompts as the text encoder gets them, and as typed (for the image's data).
