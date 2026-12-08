@@ -165,6 +165,14 @@ them.
     on the folder of the card's image; the import chooser opens again on its own
     folder; neither opens on the folder the other used.
 
+11. Start the app, wait for the menu, open the Generate screen; note how long the model
+    list takes to appear. Do it twice (a first start after a reboot if possible, and a
+    second one).
+    To report, not a pass or fail: the log lines from `Generate screen opened` to the
+    first `Slow frame:` line after it, with `Model list read in … ms` between them, for
+    both starts. (Pass 17 saw "(no models …)" for 20 to 35 s; these lines are there to
+    find where the time goes.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

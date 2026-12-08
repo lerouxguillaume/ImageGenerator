@@ -294,7 +294,14 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
   or the bars filled with the depth of the photo's edge.
 - Small, each seen once:
   - right after a start the Generate screen shows "(no models — import one from the
-    menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come;
+    menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.
+    Read on 2026-12-08: the pass's log has nothing between the LLM ready and the
+    model list, 28 s later; the list itself is a few small files, and the screen is
+    drawn once, empty, before the first `update()` that fills it. Where that
+    `update()` waits was not found by reading. The log now says when a screen opens,
+    how long the model list took, and where the time of any frame of a second or more
+    went (`Slow frame: … ms (update …, events …, draw …)`, `app.cpp`): the cause is to
+    read in the next pass's log (`qa.md`);
   - at the narrowest and lowest window the Info rows are cut after STEPS; the QA
     tool's wheel reaches nothing, so whether they scroll there was not seen;
   - the folder chooser of Settings opens at the root of the tree, not on the folder
