@@ -406,7 +406,9 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
                                                      bool                    img2imgOn,
                                                      bool                    inpaintOn,
                                                      const controlnet::ImageSpec& controlSpec,
-                                                     const outpaint::Sides&  added) {
+                                                     const outpaint::Sides&  added,
+                                                     const std::vector<region::Region>& regions,
+                                                     float                   regionBase) {
     if (!params.source) return std::nullopt;
     std::optional<gallery::GenerationRecord> record;
     {
@@ -426,6 +428,8 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         record->cfgRescale       = params.cfgRescale;
         record->width            = cfg.image_w;
         record->height           = cfg.image_h;
+        record->regions          = regions;
+        record->regionBase       = regionBase;
         for (const auto& lora : params.loras)
             record->loras.push_back(
                 {std::filesystem::path(lora.path).filename().string(), lora.scale});
@@ -760,8 +764,13 @@ static void runPipelineImpl(const std::string& prompt,
     // run with its own text followed by the prompt. Checked here, before the
     // model is loaded. Not for a run on an image in memory (the detailer
     // redraws one face with the image's prompt).
-    const std::vector<region::Region> regions = memory ? std::vector<region::Region>{} : params.regions;
-    region::check(regions, params.regionBase);
+    // The numbers as the generation data keeps them: the image is then made
+    // again from its data exactly.
+    std::vector<region::Region> regions;
+    if (!memory)
+        for (const region::Region& r : params.regions) regions.push_back(region::rounded(r));
+    const float regionBase = regions.empty() ? 0.0f : region::rounded(params.regionBase);
+    region::check(regions, regionBase);
     std::vector<std::string> regionTexts;
     for (std::size_t i = 0; i < regions.size(); ++i) {
         regionTexts.push_back(region::textOf(prompt, regions[i]));
@@ -840,7 +849,7 @@ static void runPipelineImpl(const std::string& prompt,
     }
     if (!regions.empty()) {
         cond.region_areas = regions;
-        cond.region_base  = params.regionBase;
+        cond.region_base  = regionBase;
         setRegionWeights(basePass, cond);
         // What a step costs: the negative prompt's run (none at guidance 1),
         // one per region, and the main prompt's where it has a weight.
@@ -849,7 +858,7 @@ static void runPipelineImpl(const std::string& prompt,
                         + (uncondRuns ? 1 : 0);
         Logger::info("Regions: " + std::to_string(regions.size()) + ", "
                      + (basePass.region_weights.restUsed
-                            ? "the main prompt alone at " + std::to_string(params.regionBase)
+                            ? "the main prompt alone at " + std::to_string(regionBase)
                               + " and where no region is"
                             : std::string("the main prompt alone not run"))
                      + ": " + std::to_string(runs) + " UNet runs per step");
@@ -953,7 +962,7 @@ static void runPipelineImpl(const std::string& prompt,
 
             const auto record = buildRecord(params, cfg, prompt, neg_prompt, imgSeed, num_steps, hires,
                                             ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on,
-                                            controlSpec, added);
+                                            controlSpec, added, regions, regionBase);
             // Multi-image runs write <stem>_N<ext> for every image.
             const ImageJob job{imgSeed,
                                memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),

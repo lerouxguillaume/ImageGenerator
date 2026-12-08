@@ -62,6 +62,17 @@ int softCells(int latentW, int latentH);
 //   the image, `restUsed` is false and that run is not made.
 Weights weights(const std::vector<Region>& regions, int latentW, int latentH, float base);
 
+// The rectangle with its numbers rounded to four decimals, and the same for a
+// base weight: what the generation data keeps of a number. A run uses the
+// rounded values, so the image is made again from its data exactly.
+Region rounded(Region region);
+float  rounded(float base);
+
+// Where a region is, in words: "left half", "right half", "top half", "bottom
+// half", "whole image", else "25 to 75 % across, 0 to 50 % down". For the Info
+// column.
+std::string place(const Region& region);
+
 // "left 0 to 0.5, top 0 to 1: an elf", for the log.
 std::string describe(const Region& region);
 

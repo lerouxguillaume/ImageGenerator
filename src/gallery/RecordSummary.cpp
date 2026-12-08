@@ -88,6 +88,9 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         if (!missing.empty()) plan.notes.push_back("LoRA not found: " + missing);
     }
 
+    if (!r.regions.empty())
+        plan.notes.push_back("Made with a prompt per region (" + std::to_string(r.regions.size())
+                             + "): not available here yet, the image will differ");
     if (r.img2img.enabled)
         plan.notes.push_back(r.img2img.inpaint
             ? "Inpainted from " + r.img2img.source + ": the source and the mask are not restored"
@@ -129,6 +132,13 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     const std::string positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
     const std::string negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
     rows.push_back({"PROMPT", positive.empty() ? "(empty)" : positive, true});
+    // A prompt per region: where each is, then its text. The weight of the
+    // prompt alone, when it has one, is said with the first.
+    for (std::size_t i = 0; i < r.regions.size(); ++i)
+        rows.push_back({"REGION", region::place(r.regions[i])
+                                      + (i == 0 && r.regionBase > 0.0f
+                                             ? " (the prompt alone at " + number(r.regionBase) + ")" : "")
+                                      + ": " + r.regions[i].text, true});
     if (!negative.empty()) rows.push_back({"NEGATIVE", negative, true});
 
     std::string model = !r.modelName.empty() ? r.modelName : r.modelId;

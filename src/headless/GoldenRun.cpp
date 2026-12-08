@@ -514,9 +514,14 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // "left,top,right,bottom:text", once per region; each is run with its text
     // followed by --prompt. --region-base W: the weight of --prompt alone over
     // the whole image.
-    for (const std::string& v : argValues(argc, argv, {"--region"})) p.regions.push_back(regionOf(v));
-    if (argCount(argc, argv, "--region") != static_cast<int>(p.regions.size()))
-        throw std::invalid_argument("--region: one region per flag (--region A --region B)");
+    // With --from-image: the regions given take the place of all the image's.
+    {
+        std::vector<region::Region> given;
+        for (const std::string& v : argValues(argc, argv, {"--region"})) given.push_back(regionOf(v));
+        if (argCount(argc, argv, "--region") != static_cast<int>(given.size()))
+            throw std::invalid_argument("--region: one region per flag (--region A --region B)");
+        if (!given.empty()) p.regions = std::move(given);
+    }
     if (auto v = argValue(argc, argv, "--region-base")) {
         if (p.regions.empty()) throw std::invalid_argument("--region-base: there is no --region");
         p.regionBase = regionBaseOf(v);

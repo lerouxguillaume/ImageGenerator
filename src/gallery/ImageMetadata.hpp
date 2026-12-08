@@ -1,6 +1,7 @@
 #pragma once
 #include "../outpaint/OutpaintPlan.hpp"
 #include "../prompt/Prompt.hpp"
+#include "../region/RegionPlan.hpp"
 #include "../controlnet/ControlImageSpec.hpp"
 
 #include <cstdint>
@@ -89,6 +90,12 @@ struct GenerationRecord {
         std::string mask;           // inpainting: file name of the mask, when it came from a file
         outpaint::Sides extend;     // outpainting: pixels added on each side of the source, as run
     } img2img;
+
+    // A prompt per region (docs/10_pipeline/regional_prompt.md): the regions
+    // as run, their texts as given (the prompt above is the main one), and the
+    // weight of the main prompt alone. Empty: one prompt for the image.
+    std::vector<region::Region> regions;
+    float                       regionBase = 0.0f;
 
     // ControlNet: the image followed a control image.
     struct Control {

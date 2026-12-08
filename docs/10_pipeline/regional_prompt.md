@@ -6,8 +6,8 @@ right. With one prompt the traits of one go to the other, or one of the two is m
 
 State on 2026-12-08: an experiment, from the command line only. The rules are in
 `domain_tests`; seventeen images were made on SD 1.5 and two on SDXL (Linux CUDA). What was
-seen and what is left to see are at the end. Nothing in the window, nothing in the
-generation data.
+seen and what is left to see are at the end. The regions are in the generation data;
+nothing in the window.
 
 ## The method
 
@@ -67,7 +67,8 @@ No image library and no model in this file.
 ## In the pipeline
 
 - `GenerationParams::regions` and `regionBase`. A run on an image in memory (the
-  detailer) ignores them.
+  detailer) ignores them. The numbers are rounded to four decimals before anything
+  else (`region::rounded`): the run uses what the generation data keeps.
 - `runPipelineImpl` (`SdPipeline.cpp`) checks them before the load and logs one
   `Region i: left 0 to 0.5, top 0 to 1: <text>` line each, then, after the text:
   `Regions: 2, the main prompt alone not run: 3 UNet runs per step`.
@@ -101,10 +102,28 @@ On `--headless-generate` (and a line of `--headless-sequence`):
 - `--region-base W`: the weight of `--prompt` alone over the whole image, 0 (default) to
   0.9 (`headless::regionBaseOf`). Needs a `--region`.
 
+## Generation data
+
+Since 2026-12-08 (docs/10_pipeline/generation_data.md): the record has `regions` (the
+rectangles as run, the texts as given) and `regionBase`.
+
+- **Info column and `--headless-info`**: one `REGION` row per region, under the prompt:
+  where it is (`region::place`: `left half`, `right half`, `top half`, `bottom half`,
+  `whole image`, else `25 to 75 % across, 0 to 50 % down`), then its text. The weight
+  of the prompt alone is said on the first row.
+- **`--from-image`** takes the regions and the base of the image (`sd::applyRecord`).
+  A `--region` on the command line replaces all of them; `--region-base` alone changes
+  the base only.
+- **Reuse** in the window cannot set regions: it says `Made with a prompt per region
+  (2): not available here yet, the image will differ` with its other notes.
+- An upscale, a detail and a recolour copy the record of their source, regions
+  included.
+
+Seen (SD 1.5, Linux CUDA): an image made with two regions at `0.4567891` and a base of
+0.15, then made again with `--from-image` alone: the two files are the same bytes.
+
 ## Not built
 
-- The generation data: the PNG records the prompt and not the regions, so Reuse and
-  `--from-image` make the image without them.
 - The window; presets; the job builder.
 - The detailer on such an image redraws a face with the main prompt, not the text of the
   region the face is in.

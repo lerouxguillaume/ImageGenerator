@@ -1,7 +1,10 @@
 #include "TestSupport.hpp"
 
+#include "gallery/ImageMetadata.hpp"
+#include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "region/RegionPlan.hpp"
+#include "sd/RecordParams.hpp"
 #include "sd/TextReuse.hpp"
 
 #include <cmath>
@@ -118,6 +121,60 @@ void testRegionPlan() {
     }
 
     CHECK(region::describe(left) == "left 0 to 0.5, top 0 to 1: an elf");
+
+    // Where a region is, in words.
+    CHECK(region::place(left) == "left half" && region::place(right) == "right half");
+    CHECK(region::place(Region{0.0f, 0.0f, 1.0f, 0.5f, "a"}) == "top half");
+    CHECK(region::place(Region{0.0f, 0.5f, 1.0f, 1.0f, "a"}) == "bottom half");
+    CHECK(region::place(Region{0.0f, 0.0f, 1.0f, 1.0f, "a"}) == "whole image");
+    CHECK(region::place(Region{0.25f, 0.0f, 0.75f, 0.5f, "a"}) == "25 to 75 % across, 0 to 50 % down");
+
+    // Four decimals: what the generation data keeps, and what a run uses.
+    CHECK((region::rounded(left) == left));
+    CHECK(region::rounded(1.0f / 3.0f) == 0.3333f);
+    CHECK((region::rounded(Region{1.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f, "a"}) == Region{0.3333f, 0.0f, 0.6667f, 1.0f, "a"}));
+
+    // In the generation data: written only for a run with regions, read back
+    // as run, shown in the Info column, given again to a run made from the
+    // image, and said by Reuse, which cannot set them.
+    {
+        gallery::GenerationRecord r;
+        r.compiledPrompt = "a forest";
+        CHECK(gallery::recordToJson(r).find("region") == std::string::npos);
+        CHECK(gallery::recordToParametersText(r).find("Regions") == std::string::npos);
+        CHECK(gallery::planReuse(r, {}, 0, {}).notes.size() == 1);        // the model only
+
+        const Region third{1.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f, "a lantern: lit"};
+        r.regions    = {left, region::rounded(third)};
+        r.regionBase = 0.2f;
+        const auto back = gallery::recordFromJson(gallery::recordToJson(r));
+        CHECK(back && back->regions == r.regions && back->regionBase == 0.2f);
+        CHECK(gallery::recordToParametersText(r).find(", Regions: 2") != std::string::npos);
+
+        GenerationParams p;
+        sd::applyRecord(*back, p);
+        CHECK(p.regions == r.regions && p.regionBase == 0.2f);
+        sd::applyRecord(gallery::GenerationRecord{}, p);                  // an image without: none
+        CHECK(p.regions.empty() && p.regionBase == 0.0f);
+
+        std::vector<std::string> rows;
+        for (const auto& row : gallery::summarize(r, true))
+            if (row.label == "REGION") rows.push_back(row.value);
+        CHECK(rows.size() == 2);
+        CHECK(rows.size() == 2 && rows[0] == "left half (the prompt alone at 0.2): an elf");
+        CHECK(rows.size() == 2 && rows[1] == "33 to 67 % across, 0 to 100 % down: a lantern: lit");
+
+        const auto plan = gallery::planReuse(r, {}, 0, {});
+        CHECK(plan.notes.size() == 2
+              && plan.notes.back() == "Made with a prompt per region (2): not available here yet, the image will differ");
+
+        // No base: no key. Regions that cannot be run (a hand-made file): none.
+        r.regionBase = 0.0f;
+        CHECK(gallery::recordToJson(r).find("regionBase") == std::string::npos);
+        const auto broken = gallery::recordFromJson(
+            R"({"version":1,"regions":[{"left":0.6,"top":0,"right":0.4,"bottom":1,"text":"a"}],"regionBase":0.2})");
+        CHECK(broken && broken->regions.empty() && broken->regionBase == 0.0f);
+    }
 
     // On the command line.
     CHECK((headless::regionOf("0,0,0.5,1:an elf") == left));

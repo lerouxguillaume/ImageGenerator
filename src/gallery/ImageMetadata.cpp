@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <type_traits>
 
@@ -200,6 +201,13 @@ std::string recordToJson(const GenerationRecord& r) {
     if (r.img2img.enabled && r.img2img.extend.any())
         j["img2img"]["extend"] = {{"left", r.img2img.extend.left},   {"top", r.img2img.extend.top},
                                   {"right", r.img2img.extend.right}, {"bottom", r.img2img.extend.bottom}};
+    if (!r.regions.empty()) {
+        j["regions"] = nlohmann::json::array();
+        for (const region::Region& g : r.regions)
+            j["regions"].push_back({{"left", tidy(g.x0)},  {"top", tidy(g.y0)},
+                                    {"right", tidy(g.x1)}, {"bottom", tidy(g.y1)}, {"text", g.text}});
+        if (r.regionBase > 0.0f) j["regionBase"] = tidy(r.regionBase);
+    }
     if (r.control.enabled) {
         j["controlnet"] = {{"model", r.control.model},   {"name", r.control.modelName},
                            {"source", r.control.source}, {"strength", tidy(r.control.strength)}};
@@ -286,6 +294,26 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
             for (int* v : {&s.left, &s.top, &s.right, &s.bottom}) *v = std::clamp(*v, 0, outpaint::kMaxExtend);
         }
     }
+    if (const auto gs = j.find("regions"); gs != j.end() && gs->is_array()) {
+        for (const auto& e : *gs) {
+            if (!e.is_object()) continue;
+            region::Region g;
+            readField(e, "left", g.x0);
+            readField(e, "top", g.y0);
+            readField(e, "right", g.x1);
+            readField(e, "bottom", g.y1);
+            readField(e, "text", g.text);
+            r.regions.push_back(std::move(g));
+        }
+        readField(j, "regionBase", r.regionBase);
+        // Another build's or a hand-made file's values: only what can be run.
+        try {
+            region::check(r.regions, r.regionBase);
+        } catch (const std::exception&) {
+            r.regions.clear();
+            r.regionBase = 0.0f;
+        }
+    }
     if (const auto c = j.find("controlnet"); c != j.end() && c->is_object()) {
         r.control.enabled = true;
         readField(*c, "model", r.control.model);
@@ -355,6 +383,8 @@ std::string recordToParametersText(const GenerationRecord& r) {
     } else if (r.img2img.enabled) {
         text += ", Denoising strength: " + shortNumber(r.img2img.strength);
     }
+    // No other tool makes the regions again: only that there were some.
+    if (!r.regions.empty()) text += ", Regions: " + std::to_string(r.regions.size());
     if (r.control.enabled) {
         std::string name = !r.control.modelName.empty() ? r.control.modelName : r.control.model;
         for (char& ch : name) if (ch == ',') ch = ' ';

@@ -110,6 +110,33 @@ Weights weights(const std::vector<Region>& regions, int latentW, int latentH, fl
     return out;
 }
 
+float rounded(float v) {
+    return static_cast<float>(std::round(static_cast<double>(v) * 10000.0) / 10000.0);
+}
+
+Region rounded(Region r) {
+    r.x0 = rounded(r.x0);
+    r.y0 = rounded(r.y0);
+    r.x1 = rounded(r.x1);
+    r.y1 = rounded(r.y1);
+    return r;
+}
+
+std::string place(const Region& r) {
+    const auto is = [&](float x0, float y0, float x1, float y1) {
+        const auto same = [](float a, float b) { return std::fabs(a - b) < 0.005f; };
+        return same(r.x0, x0) && same(r.y0, y0) && same(r.x1, x1) && same(r.y1, y1);
+    };
+    if (is(0.0f, 0.0f, 1.0f, 1.0f)) return "whole image";
+    if (is(0.0f, 0.0f, 0.5f, 1.0f)) return "left half";
+    if (is(0.5f, 0.0f, 1.0f, 1.0f)) return "right half";
+    if (is(0.0f, 0.0f, 1.0f, 0.5f)) return "top half";
+    if (is(0.0f, 0.5f, 1.0f, 1.0f)) return "bottom half";
+    const auto percent = [](float v) { return std::to_string(static_cast<int>(std::lround(v * 100.0f))); };
+    return percent(r.x0) + " to " + percent(r.x1) + " % across, " + percent(r.y0) + " to " + percent(r.y1)
+         + " % down";
+}
+
 std::string describe(const Region& r) {
     return "left " + number(r.x0) + " to " + number(r.x1) + ", top " + number(r.y0) + " to " + number(r.y1)
          + ": " + r.text;

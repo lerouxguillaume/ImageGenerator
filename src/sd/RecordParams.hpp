@@ -46,6 +46,9 @@ inline void applyRecord(const gallery::GenerationRecord& r, GenerationParams& p)
         p.extend = r.img2img.extend;
         p.width = p.height = 0;
     }
+    // A prompt per region: the regions as they were run.
+    p.regions    = r.regions;
+    p.regionBase = r.regions.empty() ? 0.0f : r.regionBase;
     if (r.control.enabled) {
         p.control.strength = r.control.strength;
         p.control.image    = controlnet::withDefaults(r.control.image);
