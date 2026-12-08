@@ -18,10 +18,7 @@ class App {
     MenuController        menuController;
     ImageGeneratorController imageGenController;
 
-    // --debug-frames: F12 saves the frame as the app drew it (see app.cpp).
-    bool                  debugFrames_ = false;
-
 public:
-    explicit App(bool debugFrames = false);
+    App();
     void run();
 };

@@ -128,3 +128,18 @@ pass 21.
   Windows; which of the two is not shown). The driver's "Vulkan/OpenGL present
   method" was not tried and is not in the scope (his call, 2026-12-08). Nothing
   left to fix in the app's drawing; nothing planned.
+  The window code read the same day (`app.cpp`): a 1280 × 800 window made by SFML,
+  maximized at once by one call of Windows (`ShowWindow`, before the first frame),
+  the view set to the new size at the resize event, then clear, draw and hand over
+  at each frame. No scaling, no buffer of its own, nothing that could resample; no
+  1006 or 1012 in the app or in the sizes of the log. What squeezes a whole 1009-row
+  frame into 1006 rows is after it: the driver, Windows, or SFML's hand-over (SFML
+  2.6.1 is a prebuilt library on Windows, its code is not in the repo). Not known
+  either: whether the monitor shows it. Every measurement is from the QA tool's
+  screen captures, and the fault was first seen in captures (pass 14), not by eye;
+  three black rows right above the taskbar, the window maximized, would say it is
+  on the screen. Not tried from the app's side (guesses): maximizing after the
+  first frames, a size nudge after maximizing, a window made at the full size.
+  Left there (his call, 2026-12-08). The tools written for it are removed from the
+  app the same day: the `Window sizes:` line and `--debug-frames` with F12 (in git
+  at `7e1356f` and before, should the item be taken up again).
