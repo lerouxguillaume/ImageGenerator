@@ -1089,6 +1089,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const bool on        = installed && controlOn;
         const bool hasImage  = !controlImagePath.empty();
         const bool preview   = on && hasImage && controlPreviewSet_;
+        // The preview's place, kept while one is being made (awaitControlPreview).
+        const bool previewFrame = preview || (on && hasImage && controlPreviewPending_);
         const bool hiresNote = on && generationParams.hires.enabled;
         const std::string fewStepsNote = on ? controlnet::fewStepsNote(generationParams.numSteps, controlStrength)
                                             : std::string();
@@ -1101,7 +1103,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const std::string previewNote = !on ? std::string()
             : detectPose && poseDetectors.empty()   ? std::string("No pose detector installed")
             : detectDepth && depthDetectors.empty() ? std::string("No depth detector installed")
-            : hasImage && !preview ? controlPreviewNote : std::string();
+            : hasImage && !previewFrame ? controlPreviewNote : std::string();
         const float previewH = 180.f;
         const float cardH = !on ? 32.f + 24.f + 8.f
             : 32.f + 24.f + 8.f                       // switch
@@ -1111,7 +1113,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             + (detectEdges ? 34.f : 0.f)               // edge detail
             + (detectorRow ? 30.f : 0.f)               // pose or depth detector
             + (previewNote.empty() ? 0.f : 20.f)
-            + (preview ? previewH + 8.f : 0.f)
+            + (previewFrame ? previewH + 8.f : 0.f)
             + 14.f + 34.f                              // strength
             + (fewStepsNote.empty() ? 0.f : 18.f)
             + (hiresNote ? 18.f : 0.f);
@@ -1202,11 +1204,20 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
 
             // What the model will follow.
-            if (preview) {
+            if (previewFrame) {
                 sf::RectangleShape frame({cinW, previewH});
                 frame.setPosition(cinX, cy);
                 frame.setFillColor(colors.surfaceInset);
                 win.draw(frame);
+            }
+            if (previewFrame && !preview) {
+                // Being made: what is coming, in its place.
+                if (!controlPreviewNote.empty())
+                    drawText(win, font, fitText(font, controlPreviewNote, cinW - 16.f, 11), colors.muted,
+                             cinX + 8.f, cy + 8.f, 11);
+                cy += previewH + 8.f;
+            }
+            if (preview) {
                 const sf::Vector2u size = controlPreviewTex_.getSize();
                 const float scale = std::min(cinW / static_cast<float>(size.x),
                                              previewH / static_cast<float>(size.y));
@@ -1969,7 +1980,8 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
 // ── ControlNet ────────────────────────────────────────────────────────────────
 
 void SettingsPanel::setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h) {
-    controlPreviewSet_ = false;
+    controlPreviewSet_     = false;
+    controlPreviewPending_ = false;
     if (!rgba || w == 0 || h == 0 || !controlPreviewTex_.create(w, h)) return;
     controlPreviewTex_.update(rgba);
     controlPreviewTex_.setSmooth(true);
@@ -1979,7 +1991,13 @@ void SettingsPanel::setControlPreview(const sf::Uint8* rgba, unsigned w, unsigne
 }
 
 void SettingsPanel::clearControlPreview() {
-    controlPreviewSet_ = false;
+    controlPreviewSet_     = false;
+    controlPreviewPending_ = false;
+}
+
+void SettingsPanel::awaitControlPreview() {
+    controlPreviewSet_     = false;
+    controlPreviewPending_ = true;
 }
 
 ControlConfig SettingsPanel::controlConfig() const {

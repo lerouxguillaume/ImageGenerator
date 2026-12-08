@@ -24,6 +24,23 @@ and the rail was seen to jump: both are in `backlog.md` (the `Edge detail` item,
    reports of passes 17 and 18 keep only square depth images, so such an image has to
    be found or made with an older exe. (The rule is in the domain tests.)
 
+## Written after QA pass 22 (Windows)
+
+Built on Linux and seen in no window; not in a Windows exe yet.
+
+1. CONTROLNET card on an SD 1.5 model at 768 × 512, a square image, the button on
+   "Already a control image", the Type on the canny ControlNet; drag the rail to its
+   bottom. Click Type until the depth ControlNet, and on until canny is back; then
+   choose another control image; then set the button on the pose method with a photo
+   of a person.
+   Expected: the rail does not move at any of these: the Type row stays on the same
+   screen rows, and so do the cards under the CONTROLNET card. While a pose or a
+   depth is being made the preview's place is an empty frame with `Detecting pose...`
+   or `Estimating depth...` in it, then the preview. With a photo where no pose is
+   found the frame goes and `No pose found in this image` is on a line of its own
+   (the card is shorter then, and the rail may move). (In pass 22 a click on Type
+   that reached depth, or another image chosen, drew the card about 190 rows lower.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

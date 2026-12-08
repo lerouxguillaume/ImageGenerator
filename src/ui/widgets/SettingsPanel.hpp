@@ -330,6 +330,11 @@ public:
     // card. The controller makes it again when the image or the edge settings change.
     void setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h);
     void clearControlPreview();
+    // A preview has been asked for and is not there yet: the card keeps the
+    // preview's place, empty, until setControlPreview or clearControlPreview.
+    // A card shorter for those frames pulled a rail scrolled to its bottom up
+    // by the preview's height, and it stayed there (QA pass 22).
+    void awaitControlPreview();
     // True when a run started now would use the ControlNet.
     bool controlActive() const {
         return controlOn && !controlImagePath.empty()
@@ -420,6 +425,7 @@ private:
     sf::FloatRect controlStrengthSliderTrack_;
     sf::Texture   controlPreviewTex_;
     bool          controlPreviewSet_ = false;
+    bool          controlPreviewPending_ = false;
     sf::FloatRect seedField_;
     sf::FloatRect btnContactSheet_;   // toggle row under Images: a batch also writes its contact sheet
     sf::FloatRect btnSeedLock_;   // lock toggle row (reuse seed vs random each run)

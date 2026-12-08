@@ -1271,7 +1271,8 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     if ((pose || depth) && sp.controlDetectorChoices().empty()) { sp.clearControlPreview(); return; }
     if ((pose || depth) && sp.generateBusy) return;
     controlPreviewKey_ = key;
-    sp.clearControlPreview();
+    // The card keeps the preview's place until the new one is there.
+    sp.awaitControlPreview();
     sp.controlPreviewNote = pose ? "Detecting pose..." : depth ? "Estimating depth..." : "";
     controlPreview_.request({key, sp.controlImagePath, spec, w, h, platform::appPath(config.detectorDir)});
 }

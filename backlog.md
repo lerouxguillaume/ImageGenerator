@@ -205,8 +205,19 @@ seen").
   190 screen rows lower after the click (C2: the Type row from about row 285 to about
   row 475). It moved by about as much when another control image was chosen. The rail
   was dragged back after each click, so whether the click back to canny moves it too
-  is not known. Not the known move of one line for the few-steps note. Cause not
-  looked for.
+  is not known. Not the known move of one line for the few-steps note.
+  Read on 2026-12-08: when what the preview depends on changes, the old preview was
+  dropped before the new one was asked for, so the card was 188 px shorter (the
+  preview's 180 and its gap of 8) until it came; the rail, at its bottom, was pulled
+  up to the new end and stayed there once the card had its height back. Any change
+  of the preview does it, the click back to canny too; the click on Type between an
+  edge and a depth ControlNet only since `39a61fc` (the cut is part of the preview's
+  key), another image chosen since the preview exists.
+  Written the same day: the card keeps the preview's place, empty, with `Detecting
+  pose...` or `Estimating depth...` in it, until the new preview is there
+  (`SettingsPanel::awaitControlPreview`); it still gets shorter when no preview comes
+  (`No pose found in this image`). No test (the rail is the window's), built on
+  Linux, the window not seen (`qa.md`).
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
 pass 21.
