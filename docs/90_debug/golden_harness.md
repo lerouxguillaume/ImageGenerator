@@ -62,7 +62,9 @@ delegates to `compare.py` for a documented per-pixel tolerance.
 # Where the committed goldens come from
 
 The two committed manifests were captured on 2026-12-08 from the Linux CUDA build under
-WSL2 (RTX 4070 SUPER, ONNX Runtime 1.32.0, CUDA 12.9, cuDNN 9). On that setup
+WSL2 (RTX 4070 SUPER, ONNX Runtime 1.32.0, CUDA 12.9, cuDNN 9). The build went to the
+`gpu_cuda13` package on CUDA 13.5.1 the same day: `verify` passes on both models in exact
+mode, so the CUDA line changes no byte and the manifests stand. On that setup
 `determinism` passes, so the compare mode is `exact`. **A manifest belongs to one
 version of ONNX Runtime**: a build against another version gives other bytes on every
 combo (see "The runtime changed" below).
@@ -120,7 +122,7 @@ Not run with 1.32.0: a ControlNet, the regions, the detectors, the upscaler.
 
 ```bash
 cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda12-1.32.0
+      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda13-1.32.0
 cmake --build build-cuda
 scripts/golden/golden_harness.sh verify \
     --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15 \

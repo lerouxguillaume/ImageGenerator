@@ -211,7 +211,11 @@ namespace sd {
             gpuWarmup = true;
             Logger::info("EP: CUDA (unet=GPU, vae=GPU, text_encoders=GPU)");
         } catch (const Ort::Exception& e) {
-            Logger::info(std::string("CUDA EP unavailable, falling back to CPU: ") + e.what());
+            // An error, not a note: the app then runs every model on the CPU,
+            // about twenty times slower, and nothing else tells the user why
+            // (QA pass 24: a CUDA runtime too old for the provider).
+            Logger::error(std::string("CUDA EP unavailable, falling back to CPU "
+                                      "(check the CUDA Toolkit and cuDNN this build needs): ") + e.what());
         }
         // One pool of card memory for all the sessions of this model, as
         // PyTorch has one per card: what one session frees (the text encoders
@@ -588,7 +592,11 @@ namespace sd {
             : "not loaded"));
         Logger::info("Latent shape     : [1, 4, " + std::to_string(latent_h) + ", " + std::to_string(latent_w) + "]");
 #ifdef USE_CUDA
-        Logger::info("Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA");
+        // What was loaded, not what the build can do: gpuWarmup is only set
+        // once the CUDA provider was added to the session options.
+        Logger::info(gpuWarmup
+            ? "Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA"
+            : "Session EP       : CPU (the CUDA provider did not load)");
 #elif defined(USE_DML)
         Logger::info("Session EP       : text_encoder=CPU  unet="
                      + std::string((cfg.type == ModelType::SDXL) ? "CPU" : "DML") + "  vae=CPU");

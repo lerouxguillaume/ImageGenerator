@@ -11,9 +11,12 @@ The app generates images on the computer itself with Stable Diffusion models (SD
 and SDXL). Nothing is sent anywhere. Python is needed to import a model, not to
 generate.
 
-The supported build uses an NVIDIA graphics card through CUDA (CUDA 12 and cuDNN 9
-installed). A DirectML build, for other cards, can be made but is not supported for now:
-it is not tested.
+The supported build uses an NVIDIA graphics card through CUDA (CUDA Toolkit 13 and
+cuDNN 9 for CUDA 13 installed; the prompt enhancer also needs the runtime of CUDA 12,
+`cudart64_12.dll`). If the CUDA libraries are not found the app still runs, on the
+processor and about twenty times slower: the log then has an `ERROR` line `CUDA EP
+unavailable, falling back to CPU` with the reason, and `Session EP : CPU`. A DirectML
+build, for other cards, can be made but is not supported for now: it is not tested.
 
 ---
 

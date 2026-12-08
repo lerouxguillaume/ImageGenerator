@@ -5,12 +5,22 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
 ## Path variables
 
 - `ONNXRUNTIME_ROOT` — ONNX Runtime root. On Linux the default is
-  `$HOME/libs/onnxruntime/onnxruntime-linux-x64-1.32.0` (`...-x64-gpu_cuda12-1.32.0`
-  with `USE_CUDA=ON`: since 1.27 the CUDA package carries the CUDA version in its name,
-  and there is a `gpu_cuda13` one beside it); give `-DONNXRUNTIME_ROOT=` for another
+  `$HOME/libs/onnxruntime/onnxruntime-linux-x64-1.32.0` (`...-x64-gpu_cuda13-1.32.0`
+  with `USE_CUDA=ON`: since 1.27 the CUDA package carries the CUDA line in its name,
+  `gpu_cuda12` or `gpu_cuda13`); give `-DONNXRUNTIME_ROOT=` for another
   place. A folder without `include/` stops the configure with a message that says so.
-  The Linux builds use 1.32.0 since 2026-12-08; the Windows build is still on 1.24.4
-  (`ONNX_VERSION` in `scripts/build-windows.sh`), and the code compiles against both.
+  The Linux and Windows builds use 1.32.0 (`ONNX_VERSION` in
+  `scripts/build-windows.sh`).
+- The CUDA line is 13 since 2026-12-08 (`ONNX_CUDA` in `scripts/build-windows.sh`, the
+  default root in `CMakeLists.txt`): the machine that runs the app needs the CUDA
+  Toolkit 13 and cuDNN 9 for CUDA 13. On the dev box: CUDA 13.5.1 and cuDNN 9.29, where
+  both models give the same bytes as the `gpu_cuda12` package gave on CUDA 12.9
+  (docs/90_debug/golden_harness.md). The `gpu_cuda12` package of 1.32.0 needs a CUDA 12
+  runtime newer than 12.4 (its documentation says 12.8): on 12.4 its provider does not
+  load on Windows (error 127, four `cudaLibrary*` functions missing in
+  `cudart64_12.dll`) and the app runs on the CPU (QA pass 24). The LLM library 0.12.0
+  is another matter: its `onnxruntime-genai-cuda.dll` imports `cudart64_12.dll`, so
+  Enhance needs a CUDA 12 runtime on the machine beside CUDA 13.
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
 
@@ -24,7 +34,7 @@ statement (`disableOrtTelemetry` in `src/main.cpp`), before anything of the runt
 used; that file says the uploader, the events and the identifier are then not created
 for the life of the process. On Windows the variable is written both to the process and
 to the C runtime's copy. The Windows package is not the same: its `onnxruntime.dll`
-(`onnxruntime-win-x64-gpu_cuda12-1.32.0`) has none of that client (no such address, no
+(`onnxruntime-win-x64-gpu_cuda12-1.32.0`, and the `gpu_cuda13` one read the same way) has none of that client (no such address, no
 name of the variable, no import of a network library; read from the file, 2026-12-08)
 and keeps the Windows trace provider the 1.24.4 one already had, which Windows itself
 collects or not. Not checked: that no connection is opened (to see once on each system

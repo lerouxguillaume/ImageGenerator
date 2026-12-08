@@ -21,6 +21,9 @@ INSTALL_DIR="$(pwd)/dist-windows"
 
 SFML_VERSION="2.6.1"
 ONNX_VERSION="1.32.0"
+# The CUDA line of the ONNX Runtime package (gpu_cuda12 or gpu_cuda13 in its name):
+# the target machine needs the CUDA Toolkit and the cuDNN of that line.
+ONNX_CUDA="13"
 # The DirectML package (NuGet) has no 1.32.0: that build stays on the last version
 # it was built with. DirectML is not a supported build for now.
 ONNX_DML_VERSION="1.24.4"
@@ -68,18 +71,19 @@ if $USE_CUDA_BUILD; then
     # The CUDA package includes onnxruntime.dll, onnxruntime_providers_cuda.dll,
     # and onnxruntime_providers_shared.dll. It does NOT bundle the CUDA runtime
     # (cudart64_*.dll etc.) — those must come from the CUDA toolkit on the target
-    # machine (CUDA 12.x: since 1.27 the package is named gpu_cuda12, beside a
-    # gpu_cuda13 one).
-    ONNX_DIR="$DEPS_DIR/onnxruntime-cuda-$ONNX_VERSION"
+    # machine (since 1.27 the package carries the CUDA line in its name:
+    # gpu_cuda12 or gpu_cuda13; the folder is named after both, so a change of
+    # line never reuses the other one's DLLs).
+    ONNX_DIR="$DEPS_DIR/onnxruntime-cuda${ONNX_CUDA}-$ONNX_VERSION"
     if [ ! -d "$ONNX_DIR" ]; then
-        echo "Downloading ONNX Runtime $ONNX_VERSION (CUDA) from GitHub..."
-        wget -q "https://github.com/microsoft/onnxruntime/releases/download/v${ONNX_VERSION}/onnxruntime-win-x64-gpu_cuda12-${ONNX_VERSION}.zip" \
+        echo "Downloading ONNX Runtime $ONNX_VERSION (CUDA $ONNX_CUDA) from GitHub..."
+        wget -q "https://github.com/microsoft/onnxruntime/releases/download/v${ONNX_VERSION}/onnxruntime-win-x64-gpu_cuda${ONNX_CUDA}-${ONNX_VERSION}.zip" \
              -O "$DEPS_DIR/onnx-cuda.zip"
         TMP="$DEPS_DIR/onnx-cuda-tmp"
         unzip -q "$DEPS_DIR/onnx-cuda.zip" -d "$TMP"
         rm "$DEPS_DIR/onnx-cuda.zip"
 
-        # GitHub release layout: onnxruntime-win-x64-gpu_cuda12-X.Y.Z/{include,lib}/
+        # GitHub release layout: onnxruntime-win-x64-gpu_cuda<line>-X.Y.Z/{include,lib}/
         EXTRACTED=$(find "$TMP" -maxdepth 1 -mindepth 1 -type d | head -1)
         mkdir -p "$ONNX_DIR"
         cp -r "$EXTRACTED/." "$ONNX_DIR/"
@@ -269,9 +273,9 @@ echo "  Release zip  : $ZIP_OUT"
 
 if $USE_CUDA_BUILD; then
     echo ""
-    echo "NOTE: CUDA build requires CUDA 12.x and cuDNN 9.x on the target machine."
-    echo "      1. CUDA Toolkit 12.x: https://developer.nvidia.com/cuda-downloads"
-    echo "      2. cuDNN 9.x for CUDA 12: https://developer.nvidia.com/cudnn"
+    echo "NOTE: CUDA build requires CUDA $ONNX_CUDA.x and cuDNN 9.x on the target machine."
+    echo "      1. CUDA Toolkit $ONNX_CUDA.x: https://developer.nvidia.com/cuda-downloads"
+    echo "      2. cuDNN 9.x for CUDA $ONNX_CUDA: https://developer.nvidia.com/cudnn"
     echo "         Required DLLs (must be in PATH or next to the .exe):"
     echo "           cudnn64_9.dll, cudnn_ops64_9.dll, cudnn_cnn64_9.dll,"
     echo "           cudnn_adv64_9.dll, cudnn_graph64_9.dll"
