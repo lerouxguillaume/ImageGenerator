@@ -46,6 +46,36 @@ namespace sd {
 
 namespace {
 
+// Debug dumps (`--save-latent`, `--save-cond`): empty = off.
+std::string g_debugLatentPath;
+std::string g_debugCondPath;
+
+// A NumPy .npy file (version 1.0): float32, little-endian, of the given shape
+// (its values must multiply to the count).
+void writeNpy(const std::string& path, const std::vector<float>& values, const std::vector<std::size_t>& shape) {
+    std::size_t count = 1;
+    std::string dims;
+    for (const std::size_t d : shape) { count *= d; dims += std::to_string(d) + ", "; }
+    if (values.empty() || count != values.size()) {
+        Logger::error("Not saved: " + path + ": " + std::to_string(values.size()) + " values for (" + dims + ")");
+        return;
+    }
+    std::string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + dims + "), }";
+    while ((10 + header.size() + 1) % 64 != 0) header.push_back(' ');
+    header.push_back('\n');
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    const char magic[8] = {'\x93', 'N', 'U', 'M', 'P', 'Y', 1, 0};
+    const unsigned char length[2] = {static_cast<unsigned char>(header.size() & 0xff),
+                                     static_cast<unsigned char>(header.size() >> 8)};
+    out.write(magic, 8);
+    out.write(reinterpret_cast<const char*>(length), 2);
+    out.write(header.data(), static_cast<std::streamsize>(header.size()));
+    out.write(reinterpret_cast<const char*>(values.data()),
+              static_cast<std::streamsize>(values.size() * sizeof(float)));
+    if (out) Logger::info("Saved: " + path + " (" + dims + ")");
+    else     Logger::error("Not saved: cannot write " + path);
+}
+
 // Offset added to a per-image seed to source the img2img base-pass noise. The
 // usual source image is this app's own txt2img output, and reusing its seed
 // (seed lock on) adds back the exact noise that image was denoised from: the
@@ -293,6 +323,17 @@ void logEmbeddingStats(const Conditioning& cond) {
     Logger::info("Embeddings: cond_rms=" + std::to_string(rms(cond.text_embed))
                  + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
                  + "  cosine_sim=" + std::to_string(sim));
+    if (!g_debugCondPath.empty()) {
+        // What the UNet is given for the text: the prompt's and the negative's
+        // embeddings, and on SDXL their pooled outputs.
+        const std::vector<std::size_t> shape(cond.embed_shape.begin(), cond.embed_shape.end());
+        writeNpy(g_debugCondPath + ".cond.npy", cond.text_embed, shape);
+        writeNpy(g_debugCondPath + ".uncond.npy", cond.uncond_embed, shape);
+        if (!cond.text_embeds_pool.empty()) {
+            writeNpy(g_debugCondPath + ".pool.npy", cond.text_embeds_pool, {1, cond.text_embeds_pool.size()});
+            writeNpy(g_debugCondPath + ".unpool.npy", cond.uncond_embeds_pool, {1, cond.uncond_embeds_pool.size()});
+        }
+    }
     if (sim > 0.99f) {
         Logger::warn("cond/uncond embeddings nearly identical"
                      " — CFG will have minimal effect; check prompt and negative prompt");
@@ -639,34 +680,8 @@ struct ImageJob {
     cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
 };
 
-static std::string g_debugLatentPath;
 void setDebugLatentPath(std::string path) { g_debugLatentPath = std::move(path); }
-
-// A NumPy .npy file (version 1.0): float32, little-endian, shape (1, 4, h, w).
-static void writeLatentNpy(const std::string& path, const Latent& latent) {
-    const std::size_t count = static_cast<std::size_t>(latent.w) * static_cast<std::size_t>(latent.h);
-    if (count == 0 || latent.data.size() % count != 0) {
-        Logger::error("Latent not saved: " + std::to_string(latent.data.size()) + " values for "
-                      + std::to_string(latent.w) + " x " + std::to_string(latent.h));
-        return;
-    }
-    std::string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (1, "
-                       + std::to_string(latent.data.size() / count) + ", " + std::to_string(latent.h) + ", "
-                       + std::to_string(latent.w) + "), }";
-    while ((10 + header.size() + 1) % 64 != 0) header.push_back(' ');
-    header.push_back('\n');
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    const char magic[8] = {'\x93', 'N', 'U', 'M', 'P', 'Y', 1, 0};
-    const unsigned char length[2] = {static_cast<unsigned char>(header.size() & 0xff),
-                                     static_cast<unsigned char>(header.size() >> 8)};
-    out.write(magic, 8);
-    out.write(reinterpret_cast<const char*>(length), 2);
-    out.write(header.data(), static_cast<std::streamsize>(header.size()));
-    out.write(reinterpret_cast<const char*>(latent.data.data()),
-              static_cast<std::streamsize>(latent.data.size() * sizeof(float)));
-    if (out) Logger::info("Latent saved: " + path + ", " + std::to_string(latent.w) + " x " + std::to_string(latent.h));
-    else     Logger::error("Latent not saved: cannot write " + path);
-}
+void setDebugCondPath(std::string path)   { g_debugCondPath = std::move(path); }
 
 static bool generateOneImage(GenerationContext&         ctx,
                              const Conditioning&        cond,
@@ -710,7 +725,10 @@ static bool generateOneImage(GenerationContext&         ctx,
         if (latent.empty() || hooks.cancelled()) return false;
     }
 
-    if (!g_debugLatentPath.empty()) writeLatentNpy(g_debugLatentPath, latent);
+    if (!g_debugLatentPath.empty() && latent.w > 0 && latent.h > 0)
+        writeNpy(g_debugLatentPath, latent.data,
+                 {1, latent.data.size() / (static_cast<std::size_t>(latent.w) * static_cast<std::size_t>(latent.h)),
+                  static_cast<std::size_t>(latent.h), static_cast<std::size_t>(latent.w)});
 
     // ── decode ──
     hooks.setStage(GenerationStage::DecodingImage);

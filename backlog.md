@@ -43,6 +43,15 @@ Nothing open (QA pass 19 closed the last two).
   size ids. Next: the embeddings the UNet is given, compared value by value (a light
   run); if they are the same, the UNet. The reference run ended this time: 285 s, a
   peak of 12.5 GB, 3.5 GB of RAM left.
+  The embeddings are the same (`--save-cond` on both sides, the same day): the
+  prompt's and the negative's differ from the reference's by 0.02 % of their rms
+  (CLIP-L 0.01 %, OpenCLIP-G 0.04 %, no token above 0.13 %), the pooled ones by
+  0.02 %. So neither text encoder, nor the mask input fed with ones. What is left is
+  the fp16 UNet: the noise, the sampler and the schedule are those of SD 1.5, which
+  matches, and both sides print the same noise levels. Not known yet: rounding in
+  fp16, which guidance 7 multiplies and ten steps compound (nothing to fix then), or
+  a fault of the exported UNet. Next: one UNet call measured alone, with `--steps 1`
+  at guidance 1 and at 7 (the saved latent is then the UNet's own prediction).
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
   (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,

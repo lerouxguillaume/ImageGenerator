@@ -64,5 +64,9 @@ void withLoadedModelsReleased(const std::function<void()>& action);
 // factor). For comparing the app's latent with a reference's value by value,
 // and decoding it elsewhere (docs/90_debug/golden_harness.md). Empty = off.
 void setDebugLatentPath(std::string path);
+// Debug (`--save-cond PREFIX`): what the UNet is given for the text, as NumPy
+// arrays: PREFIX.cond.npy and PREFIX.uncond.npy (1, 77, dim), and on SDXL
+// PREFIX.pool.npy and PREFIX.unpool.npy (1, 1280). Empty = off.
+void setDebugCondPath(std::string path);
 
 } // namespace sd

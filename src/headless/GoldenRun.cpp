@@ -493,6 +493,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
     // Debug: the latent the image is decoded from, as a NumPy file (SdPipeline.hpp).
     if (auto v = argValue(argc, argv, "--save-latent")) sd::setDebugLatentPath(v);
+    if (auto v = argValue(argc, argv, "--save-cond"))   sd::setDebugCondPath(v);
     if (auto v = argValue(argc, argv, "--width"))       p.width         = std::atoi(v);
     if (auto v = argValue(argc, argv, "--height"))      p.height        = std::atoi(v);
     if (auto v = argValue(argc, argv, "--init"))        p.initImagePath = v;

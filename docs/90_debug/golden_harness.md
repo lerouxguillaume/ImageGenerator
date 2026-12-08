@@ -170,7 +170,11 @@ what is added (outpainting). No golden uses them.
 NumPy file: float32, shape (1, 4, h, w), in the sampler's scale, before the VAE's
 scaling factor (`sd::setDebugLatentPath`, `SdPipeline.cpp`). It is what locates a gap
 with PyTorch: the reference script has the same flag, and `--load-latent FILE`, which
-decodes a given latent with its fp32 VAE alone (last section).
+decodes a given latent with its fp32 VAE alone (last section). `--save-cond PREFIX`
+(debug) writes what the UNet is given for the text: `PREFIX.cond.npy` and
+`PREFIX.uncond.npy` (1, 77, dim), and on SDXL `PREFIX.pool.npy` and
+`PREFIX.unpool.npy` (1, 1280); the reference script's `--save-cond` writes the same
+four and stops before the UNet (a light run).
 
 `--contact-sheet` with `--images` above 1 also writes the images side by side in
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
