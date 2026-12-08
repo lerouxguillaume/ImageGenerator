@@ -197,13 +197,24 @@ pass 20 (docs/10_pipeline/regional_prompt.md). The regions say which text counts
 the model still chooses where it draws. In the order to take them:
 
 1. **Placing what is not a person.** With a pose the traits stay with their figure (6
-   of 6 in the pass); without one both subjects are each on their side in 3 of 5 on
-   SD 1.5 and 3 of 3 on SDXL, close to the middle, and a pose cannot place a wolf. To
-   try first, with nothing to build: regions with a depth or an edge ControlNet (a
-   rough picture of the scene), a few seeds, against the same regions alone.
-2. **Three regions and the weight of the prompt alone**: one seed each in the pass, the
-   subjects merged in both. To run on more seeds before anything is changed; regions
-   that do not touch were never run.
+   of 6 in the pass), and a pose cannot place a wolf. Run on 2026-12-08 (the doc,
+   "more seeds, three regions, a depth or an edge ControlNet"): with the depth or the
+   edges of an image that has the layout, an elf and a wolf are in their place at
+   every seed (SD 1.5 15 of 15, SDXL 3 of 3), where the regions alone give both in 5
+   of 7 and 2 of 3; and the regions keep the traits of one off the other, which the
+   depth with one prompt does not (a leak in 1 of 5 on SD 1.5, 2 of 3 on SDXL). But
+   the picture came from a finished image and wins over the text: its shapes, its
+   poses and its trees are kept, a knight asked on the depth of a cloaked elf is a
+   cloaked figure. To try next, with nothing to build: a rough picture made by hand
+   (grey shapes where each subject goes) as the depth image. If it places the
+   subjects and leaves the rest to the text, what to build is a way to sketch where
+   things go on the card.
+2. **Three regions and the weight of the prompt alone**: run on five seeds each on
+   SD 1.5 the same day. Three regions: all three subjects in 0 of 5 at 768 x 512 and
+   1 of 5 at 1024 x 576. A base weight of 0.2 changes nothing, 0.4 loses a subject
+   more often; regions that do not touch do not place better (both subjects in 1 of
+   5). Nothing to change in the weights came out of it; why a subject is missing or
+   merged was not looked into, and what point 1 finds comes first.
 3. **The card.** Not in the window: the weight of the prompt alone, parts of unequal
    size, painted regions. Not built at all: a weight per region, a negative prompt per
    region.

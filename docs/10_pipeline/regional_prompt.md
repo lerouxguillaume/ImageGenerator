@@ -289,9 +289,84 @@ The texts of the sections above, the wolf as `a grey wolf sitting`; headless and
   the layout changes, the chosen layout button, two messages, two rows of
   `--headless-info`.
 
+## Seen (2026-12-08, Linux CUDA): more seeds, three regions, a depth or an edge ControlNet
+
+67 images, one per seed, counted by eye. The texts of the sections above (the elf, the
+wolf as `a grey wolf sitting`, the knight), no negative prompt. The images and their
+contact sheets are not in the repo (`~/sd_models/experiments/regions_2026-12-08/`, the
+sheets also in `region-experiments/` on the share).
+
+### SD 1.5 without a ControlNet
+
+`perfectdeliberate_v5SD15`, 768 x 512, 25 steps, CFG 7.
+
+| Regions | Base | Seeds | Seen |
+|---|---|---|---|
+| elf left half, wolf right half | 0 | 1 to 7 | both subjects in 5 of 7, each clearly on its side in 3; no elf at seeds 1 and 3 |
+| the same | 0.2 | 1 to 5 | nearly the same images as base 0: both in 3 of 5 |
+| the same | 0.4 | 1 to 5 | worse: both in 2 of 5, the wolf small or half hidden |
+| elf at 0 to 0.4, wolf at 0.6 to 1 | 0 | 1 to 5 | both in 1 of 5, well apart in that one; a man with a wolf's head at another seed, no elf in three |
+| elf, knight, wolf in thirds | 0 | 1 to 5 | all three in 0 of 5: the elf never appears and the left third stays empty; a wolf in the knight's cape in two |
+| the same thirds at 1024 x 576 | 0 | 1 to 5 | all three in 1 of 5, in their order in that one |
+
+- Seeds 3 to 7 of the first row are the images of the table further up.
+- The base weight does not bring a missing subject back, and at 0.4 it loses one more.
+- Regions that do not touch do not place better: the band between them is not what
+  keeps the subjects at the middle.
+- Three regions fail at both sizes: the thirds being narrow (256 px at 768) is not the
+  whole cause.
+- A wolf with human legs, or a man with a wolf's head, comes back in every row. Not
+  looked into ("sitting" read as a person's pose is a guess).
+- Per step: 0.20 s with two regions, 0.26 s with three or with two and a base, 0.45 s
+  with three at 1024 x 576.
+
+### SD 1.5 with a depth or an edge ControlNet
+
+The control image is the image of seed 5 above (the elf on the left, a standing wolf on
+the right), given with `--control-depth` (`control_v11f1p_sd15_depth`) or
+`--control-canny` (`control_v11p_sd15_canny`). Seeds 3 to 7; seed 5 is the source's own.
+
+| | Text | Seen |
+|---|---|---|
+| depth, strength 1 | one prompt ("elf on the left, wolf on the right, ...") | elf and wolf in their place in 5 of 5; the wolf wears a green scarf in one |
+| depth, strength 1 | two regions | in their place in 5 of 5, nothing of one on the other |
+| depth, strength 0.5 | two regions | the same, 5 of 5 |
+| canny, strength 1 | two regions | the same, 5 of 5 |
+
+- The picture places what the regions alone do not: seed 3, which has no elf without
+  it, has both with it.
+- The picture wins over the text: the wolf stands, as in the source, though its text
+  says `sitting`. With the same depth and other texts (the knight on the left, `a white
+  tiger sitting` on the right, seeds 3 to 5, regions or one prompt): a white tiger in
+  6 of 6, standing, some with a wolf's muzzle; the knight is a figure in a red hooded
+  cloak, no armour, in 6 of 6. The depth of a cloaked figure gives a cloaked figure.
+- The depth or the edges of a finished image fix the whole scene, the trees included:
+  the seeds differ by the light and little else, at strength 0.5 too.
+- Per step: 0.29 s with two regions and either ControlNet, 0.20 s with one prompt.
+
+### SDXL with the mid-size depth ControlNet
+
+`juggernautXL_ragnarokBy`, 1216 x 832, 20 steps, CFG 6, seeds 1 to 3,
+`control_sdxl_depth_mid` with the depth of the seed 2 image of the first row.
+
+| | Seen |
+|---|---|
+| two regions alone | both in 2 of 3, touching at the middle; at seed 3 the elf and a tail |
+| two regions and the depth | both in 3 of 3, where the source has them, nothing of one on the other |
+| one prompt and the depth | both in 3 of 3; the wolf has long silver hair in two |
+
+- The regions keep what the depth alone does not: the traits of one subject off the
+  other (SD 1.5 one image of five, SDXL two of three).
+- The source had the two at the middle, so this shows a layout kept, not two subjects
+  moved apart.
+- Per step: 0.54 s with two regions, 0.63 s with the depth too, 0.43 s with one prompt
+  and the depth. The card peaked at 12.1 GB with the depth, no step slower.
+
 ## To see
 
-- Regions that do not touch (a band of the main prompt alone between them).
-- Three regions and a base weight on more than one seed.
-- Regions with a depth or an edge ControlNet, to place what a pose cannot (`roadmap.md`,
+- A rough picture made by hand as the control image (grey shapes where each subject
+  goes) instead of the depth of a finished image: whether it places the subjects and
+  leaves their shape, their pose and the rest of the scene to the text (`roadmap.md`,
   "A prompt per region: what is left").
+- Why a subject is missing or merged with regions alone (the elf with three regions,
+  the wolf with human legs): not looked into.
