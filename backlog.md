@@ -279,8 +279,6 @@ rebuilt model list were fixed and seen in QA pass 19.
   many apps do.
   Written on 2026-12-08, domain tests only: a file that is not JSON is read from its
   `.bak` (`AppConfig::load`). To see on Windows (`qa.md`).
-- Seen with the QA tool, not judged: Escape throws away a typed size; the left
-  arrow and right arrow do not move the hires slider.
 
 From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
 on Windows). The fixes written after it were seen in QA pass 18, but for the `.bak` of

@@ -593,6 +593,21 @@ Experiments, in order, each looked at before the next:
 Further out, same pieces: the LLM writes a short story as a series of captions and each
 caption becomes the prompt of its image.
 
+## Sliders: a typed value beside each (decided 2026-12-08, nothing designed)
+
+A slider is moved with the mouse only: no slider takes the keyboard (QA pass 18 tried
+the arrows on the hires scale), and a value between two steps cannot be set by hand
+(a hires scale of 1.125 comes back by Reuse only). Decided: no arrow keys on a slider
+(it would need a focus for each, a visible ring and a Tab order through the rail);
+a field beside the slider where the value is typed, as the size, the seed and a
+LoRA's strength already have, and as other tools pair each slider with a number.
+
+- To decide when it is taken up: every slider or the ones where a precise value
+  matters (hires scale, Edit strength, control strength, CFG); whether a typed value
+  may fall between two steps of the slider.
+- Escape in such a field puts the value of before back, as in the size fields (kept
+  as it is, 2026-12-08: Escape cancels an edit).
+
 ## From the comic-strip tests (wishlist of 2026-12-05)
 
 Four comic strips were made on Windows with the headless CLI (robot gardener and elf
