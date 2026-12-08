@@ -201,6 +201,9 @@ void MenuController::handleModalActions() {
     if (const auto picked = fileDialog_.poll(); picked && !picked->empty()) {
         modal_.filePath = *picked;
         lastPickedFile_ = *picked;
+        // The header only, no tensor data: what the file is shows at once in
+        // the dialog, before Import (a LoRA is named before it is refused).
+        modal_.pickedInspection = SafetensorsInspector::inspect(*picked);
         // A new file after a finished run: clear that run's result from the
         // dialog (no-op while an import is running).
         importer_.reset();

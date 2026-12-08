@@ -20,10 +20,6 @@ but for what is below; an image without regions is the same file as in pass 19 (
    Expected: the same file as then, with its bars. Not run in pass 20: the reports of
    passes 17 and 18 keep only square depth images, so such an image has to be found or
    made with an older exe. (The rule is in the domain tests.)
-2. Import dialog: the Arch row for a model file and for a ControlNet file.
-   Expected: `SD 1.5  ·  F16   (auto-detected)` and `ControlNet  ·  SD 1.5  ·  F16
-   (auto-detected)`. Not seen in pass 20: the row is filled only once Import runs
-   (`backlog.md`), and the pass ran no import.
 
 ## Fixes after QA pass 20 (Windows)
 
@@ -42,6 +38,14 @@ Seen in the domain tests only. They need an exe built with them.
    (`qa-report-20/B1_sequence_bom.txt` is one).
    Expected: both runs end, line 1 with its own model; no `model file not found:
    models\text_encoder.onnx`.
+
+3. Import dialog: Browse to a model file (SD 1.5, then SDXL), to a ControlNet file, to a
+   LoRA file; press nothing else.
+   Expected: right after the chooser closes the Arch row reads `SD 1.5  ·  F16
+   (auto-detected)` (or `SDXL  ·  …`), `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)`
+   with a list of four steps, and for the LoRA `LoRA  ·  not imported here (put it in
+   the LoRA folder)` in the grey of a note; Import still refuses the LoRA. To report:
+   whether the window stops for a moment when a large SDXL file is chosen.
 
 ## Not reachable
 

@@ -105,6 +105,31 @@ void testImportPlan(const fs::path& tmp) {
     CHECK(statusLine({"[3/5  UNet]", "  Saved unet.onnx  (12 MB)"}) == "  Saved unet.onnx  (12 MB)");
     CHECK(statusLine({"a.py:1: UserWarning: x", "  src"}).empty());
 
+    // The dialog's Arch row, from the file's header (read at Browse: QA pass 20, G3).
+    {
+        using Info = SafetensorsInfo;
+        const auto info = [](Info::ModelType t, Info::Architecture a, bool valid = true) {
+            Info i; i.modelType = t; i.architecture = a; i.dtype = "F16"; i.valid = valid;
+            return i;
+        };
+        const std::string dot = "  \xc2\xb7  ";
+        const ArchRow model = archRow(info(Info::ModelType::Checkpoint, Info::Architecture::SD15));
+        CHECK(model.detected && model.text == "SD 1.5" + dot + "F16   (auto-detected)");
+        const ArchRow control = archRow(info(Info::ModelType::ControlNet, Info::Architecture::SDXL));
+        CHECK(control.detected && control.text == "ControlNet" + dot + "SDXL" + dot + "F16   (auto-detected)");
+        // A ControlNet of a family not told: still named as one.
+        CHECK(archRow(info(Info::ModelType::ControlNet, Info::Architecture::Unknown)).text
+              == "ControlNet" + dot + "F16   (auto-detected)");
+        // A LoRA: a note, whatever its family, never the line of a model.
+        const ArchRow lora = archRow(info(Info::ModelType::LoRA, Info::Architecture::SD15));
+        CHECK(!lora.detected && lora.text == "LoRA" + dot + "not imported here (put it in the LoRA folder)");
+        // No file yet, a file that could not be read, a family not told.
+        const std::string standing = "Auto-detected from file on import";
+        CHECK(!archRow(Info{}).detected && archRow(Info{}).text == standing);
+        CHECK(archRow(info(Info::ModelType::Checkpoint, Info::Architecture::SD15, false)).text == standing);
+        CHECK(archRow(info(Info::ModelType::Checkpoint, Info::Architecture::Unknown)).text == standing);
+    }
+
     const fs::path a = srcDir / "my model.safetensors";
     const fs::path b = srcDir / "my_model.safetensors";        // same id, other content
     writeFile(a, "AAAA");

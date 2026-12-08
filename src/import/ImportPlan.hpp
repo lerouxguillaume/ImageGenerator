@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "SafetensorsInspector.hpp"
+
 namespace import_plan {
 
 // Identifies the checkpoint an output directory was exported from. Two imports
@@ -237,5 +239,17 @@ std::string runHeader(const std::string& dateTime,
 // (`  if dim % default_overall_up_factor != 0:`), and the export prints dozens.
 // Empty when there is no other line.
 std::string statusLine(const std::vector<std::string>& outputLines);
+
+// The Arch row of the import dialog for what the file's header says. What the
+// file is comes first, as it decides where the import goes (the ControlNet
+// folder, not the models): `SD 1.5  ·  F16   (auto-detected)`, `ControlNet  ·
+// SD 1.5  ·  F16   (auto-detected)`. A LoRA is not imported: the row says so and
+// where it goes, as a note (`detected` false). Nothing known (no file yet, a
+// file that could not be read, an unknown family): the row's standing text.
+struct ArchRow {
+    std::string text;
+    bool        detected = false;   // drawn as a value; false: as a note
+};
+ArchRow archRow(const SafetensorsInfo& info);
 
 } // namespace import_plan

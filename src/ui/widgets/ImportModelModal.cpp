@@ -25,6 +25,8 @@ void ImportModelModal::syncFrom(const ModelImporter& importer) {
     importerState_ = importer.getState();
     statusMsg_     = importer.getStatusMsg();
     inspection_    = importer.getInspectionResult();
+    // Before an import has analysed the file: what its header said at Browse.
+    if (!inspection_.valid) inspection_ = pickedInspection;
     verifyChecks_  = importer.getVerifyChecks();
     elapsed_       = importer.getElapsedSeconds();
     stoppedPhase_  = importer.getStoppedPhase();
@@ -349,29 +351,12 @@ void ImportModelModal::render(sf::RenderWindow& win) {
     const sf::FloatRect archField = {mX + pad + labelW, curY, fieldW + 76.f, rowH};
     Helpers::drawRect(win, archField, colors.surfaceInset, colors.border, 1.f);
 
-    const bool isControlNet =
-        inspection_.valid && inspection_.modelType == SafetensorsInfo::ModelType::ControlNet;
-    const bool familyKnown =
-        inspection_.valid
-        && inspection_.architecture != SafetensorsInfo::Architecture::Unknown;
-    // A LoRA is not imported: said here, before Import refuses it (QA pass 17
-    // saw "SD 1.5 · F16 (auto-detected)" for one, as for a model).
-    const bool isLora =
-        inspection_.valid && inspection_.modelType == SafetensorsInfo::ModelType::LoRA;
-    const bool archDetected = (familyKnown || isControlNet) && !isLora;
-    // "ControlNet  ·  SD 1.5  ·  F16": what the file is comes first, as it
-    // decides where the import goes (the ControlNet folder, not the models).
-    std::string archText = "Auto-detected from file on import";
-    if (archDetected) {
-        archText.clear();
-        if (isControlNet) archText = "ControlNet  ·  ";
-        if (familyKnown)  archText += std::string(inspection_.architectureName()) + "  ·  ";
-        archText += inspection_.dtype + "   (auto-detected)";
-    } else if (isLora) {
-        archText = "LoRA  ·  not imported here (put it in the LoRA folder)";
-    }
-    Helpers::drawText(win, font, archText,
-                      archDetected ? colors.goldLt : colors.muted,
+    // What the file is, from its header: read when the file is chosen, then by
+    // the import itself (import_plan::archRow; QA pass 20, G3: the row was
+    // empty until Import ran, so a LoRA was named only once it was refused).
+    const import_plan::ArchRow arch = import_plan::archRow(inspection_);
+    Helpers::drawText(win, font, arch.text,
+                      arch.detected ? colors.goldLt : colors.muted,
                       archField.left + 8.f, curY + 9.f, type.sectionTitle, false);
 
     curY += rowH + 16.f;

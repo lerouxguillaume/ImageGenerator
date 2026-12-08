@@ -16,6 +16,9 @@ public:
 
     // ── Input state (written by controller) ──────────────────────────────────
     std::string           filePath;         // set by controller after file-picker
+    // The header of that file, read by the controller when it is chosen: the
+    // Arch row and the list of steps show it until an import analyses the file.
+    SafetensorsInfo       pickedInspection;
 
     // ── Render / event ───────────────────────────────────────────────────────
 

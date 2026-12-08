@@ -338,7 +338,7 @@ its own sentence. An SDXL ControlNet is traced in fp32 like the others: the full
 one (2.5 GB in fp16) needs about 12 GB of memory for two minutes.
 
 The dialog shows `ControlNet  ·  SD 1.5  ·  F16   (auto-detected)` in the Arch row once
-the file is analysed, and a list of four steps. (For a LoRA file the row says `LoRA  ·
+the file is chosen, and a list of four steps. (For a LoRA file the row says `LoRA  ·
 not imported here (put it in the LoRA folder)`, and Import refuses it.) The export is one component, so the bar
 does not show `1/1` (it would be full from the start): it stays at the middle of the
 export step with the moving band.
@@ -451,8 +451,8 @@ Overlay modal following the `SettingsModal` action-flag pattern.
 
 | Control | Behaviour |
 |---|---|
-| Browse button | Sets `browseRequested` flag; controller calls the OS file picker and writes back `filePath` |
-| Arch row | Read-only: the architecture is detected from the file |
+| Browse button | Sets `browseRequested` flag; controller calls the OS file picker and writes back `filePath`, and `pickedInspection`: the file's header read at once (`SafetensorsInspector::inspect`, no tensor data, on the window's thread) |
+| Arch row | Read-only: what the file is, from its header, as soon as it is chosen and then from the import's own analysis (`import_plan::archRow`, in `domain_tests`; until 2026-12-08 the row stayed on `Auto-detected from file on import` until Import ran). A file whose header cannot be read keeps that text, and Import says why |
 | Import button | Sets `importRequested` when a file is selected and no import is running, also after a finished, failed or cancelled one |
 | Cancel button | Sets `cancelRequested` while import is running |
 | Close button | Sets `closeRequested`; ignored while import is running. During an import it is drawn disabled, with "The dialog stays open during an import. Cancel to stop it." left of the buttons |

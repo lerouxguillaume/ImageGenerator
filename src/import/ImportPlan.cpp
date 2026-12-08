@@ -322,4 +322,16 @@ std::string statusLine(const std::vector<std::string>& outputLines) {
     return {};
 }
 
+ArchRow archRow(const SafetensorsInfo& info) {
+    if (info.valid && info.modelType == SafetensorsInfo::ModelType::LoRA)
+        return {"LoRA  \xc2\xb7  not imported here (put it in the LoRA folder)", false};
+    const bool isControlNet = info.valid && info.modelType == SafetensorsInfo::ModelType::ControlNet;
+    const bool familyKnown  = info.valid && info.architecture != SafetensorsInfo::Architecture::Unknown;
+    if (!familyKnown && !isControlNet) return {"Auto-detected from file on import", false};
+    std::string text;
+    if (isControlNet) text = "ControlNet  \xc2\xb7  ";
+    if (familyKnown)  text += std::string(info.architectureName()) + "  \xc2\xb7  ";
+    return {text + info.dtype + "   (auto-detected)", true};
+}
+
 } // namespace import_plan

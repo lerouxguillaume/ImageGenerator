@@ -256,8 +256,11 @@ on Windows but one check).
   skipped (`splitLine`). To see on Windows (`qa.md`).
 - The Arch row of the import dialog is filled only once Import runs (G3): until then
   it reads `Auto-detected from file on import` for any file, so the LoRA line written
-  on 2026-12-08 shows after the refusal, not at Browse. To look at: the file's header
-  read at Browse.
+  on 2026-12-08 shows after the refusal, not at Browse.
+  Written on 2026-12-08: the header is read when the file is chosen (the controller,
+  on the window's thread; not timed on a large file) and the row shows it at once; the
+  row's text in the domain tests (`import_plan::archRow`), the window not seen
+  (`qa.md`).
 - The REGIONS card (D1): from `3 columns` back to `Left | Right`, Right takes the
   Middle text and the Right text is dropped (Left and Right kept would be expected);
   the chosen layout button looks like the two others.
