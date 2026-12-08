@@ -55,10 +55,13 @@ static std::string chunkLabel(const Plan& plan, std::size_t i) {
 }
 
 PromptPlans planPrompts(const ClipTokenizer& tokenizer, const std::string& prompt,
-                        const std::string& negative, const GenerationContext& ctx) {
+                        const std::string& negative, const GenerationContext& ctx,
+                        const std::vector<std::string>& regionTexts) {
     const int maxChunks = ctx.unetTextLengthFree ? prompt_chunks::kMaxChunks : 1;
     PromptPlans plans{prompt_chunks::plan(tokenizer, prompt, maxChunks),
-                      prompt_chunks::plan(tokenizer, negative, maxChunks)};
+                      prompt_chunks::plan(tokenizer, negative, maxChunks), {}};
+    for (const std::string& text : regionTexts)
+        plans.regions.push_back(prompt_chunks::plan(tokenizer, text, maxChunks));
     const auto report = [&](const char* which, const Plan& p) {
         if (p.dropped > 0)
             // One chunk: CLIP reads 75 tokens (77 with begin and end) and a longer
@@ -73,9 +76,14 @@ PromptPlans planPrompts(const ClipTokenizer& tokenizer, const std::string& promp
     };
     report("Prompt", plans.positive);
     report("Negative prompt", plans.negative);
-    const std::size_t n = std::max(plans.positive.chunks.size(), plans.negative.chunks.size());
+    std::size_t n = std::max(plans.positive.chunks.size(), plans.negative.chunks.size());
+    for (std::size_t i = 0; i < plans.regions.size(); ++i) {
+        report(("Region " + std::to_string(i + 1)).c_str(), plans.regions[i]);
+        n = std::max(n, plans.regions[i].chunks.size());
+    }
     prompt_chunks::padTo(plans.positive, n);
     prompt_chunks::padTo(plans.negative, n);
+    for (prompt_chunks::Plan& r : plans.regions) prompt_chunks::padTo(r, n);
     return plans;
 }
 

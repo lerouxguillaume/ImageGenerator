@@ -29,8 +29,14 @@ std::vector<float> encodeTextSDXL(const prompt_chunks::Plan& plan,
 // The two prompts cut for this model (three chunks at most when the UNet takes
 // a text of any length, one otherwise) and given the same number of chunks:
 // the UNet step uses one text shape for both. Logs what is cut off.
-struct PromptPlans { prompt_chunks::Plan positive, negative; };
+// `regionTexts`: the texts of a run with a prompt per region (region::textOf),
+// cut the same way and given that same number of chunks.
+struct PromptPlans {
+    prompt_chunks::Plan              positive, negative;
+    std::vector<prompt_chunks::Plan> regions;
+};
 PromptPlans planPrompts(const ClipTokenizer& tokenizer, const std::string& prompt,
-                        const std::string& negative, const GenerationContext& ctx);
+                        const std::string& negative, const GenerationContext& ctx,
+                        const std::vector<std::string>& regionTexts = {});
 
 } // namespace sd

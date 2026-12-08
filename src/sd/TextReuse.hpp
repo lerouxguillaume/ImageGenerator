@@ -10,9 +10,17 @@
 // text encoders with their LoRAs, the number of chunks its UNet takes). The
 // model cache keeps one GenerationContext per model folder and LoRA set and a
 // re-import clears it, so text kept in the context can only be asked for again
-// with the model that encoded it: the two prompts are the whole key.
+// with the model that encoded it: the two prompts are the whole key, with the
+// texts of the regions when the run has a prompt per region
+// (docs/10_pipeline/regional_prompt.md).
 
 namespace sd {
+
+// The encoded text of one region: the shape of the prompt's own.
+struct RegionText {
+    std::vector<float> embed;   // [1, seq_len, dim]
+    std::vector<float> pool;    // SDXL pooled; empty on SD 1.5
+};
 
 struct KeptText {
     bool                 valid = false;
@@ -20,9 +28,16 @@ struct KeptText {
     std::vector<float>   text_embed, uncond_embed;
     std::vector<int64_t> embed_shape;                          // [1, seq_len, dim]
     std::vector<float>   text_embeds_pool, uncond_embeds_pool; // SDXL pooled; empty on SD 1.5
+    // A prompt per region: the texts the regions were encoded from (region::textOf),
+    // in their order, and what they gave. Empty for a plain run.
+    std::vector<std::string> regionTexts;
+    std::vector<RegionText>  regions;
 
-    bool matches(const std::string& p, const std::string& n) const {
-        return valid && prompt == p && negative == n;
+    // The same number of chunks is given to every text of a run, so the same
+    // two prompts with other regions are not the same encoded text.
+    bool matches(const std::string& p, const std::string& n,
+                 const std::vector<std::string>& r = {}) const {
+        return valid && prompt == p && negative == n && regionTexts == r;
     }
 };
 
@@ -49,9 +64,10 @@ struct TextStep {
 };
 
 inline TextStep planTextStep(const KeptText& kept, const std::string& prompt,
-                             const std::string& negative, const TextStepState& s) {
+                             const std::string& negative, const TextStepState& s,
+                             const std::vector<std::string>& regionTexts = {}) {
     TextStep step;
-    step.reuse   = kept.matches(prompt, negative);
+    step.reuse   = kept.matches(prompt, negative, regionTexts);
     step.reload  = !step.reuse && s.encodersReleased;
     step.release = s.sdxl && (s.encodersOnCard || s.controlRuns);
     return step;

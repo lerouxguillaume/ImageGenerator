@@ -116,6 +116,7 @@ set(DOMAIN_SOURCES
     src/recolour/Recolour.cpp
     src/inpaint/MaskCanvas.cpp
     src/outpaint/OutpaintPlan.cpp
+    src/region/RegionPlan.cpp
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
@@ -349,6 +350,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         tests/domain/prompt_tests.cpp
         tests/domain/sampling_tests.cpp
         tests/domain/inpaint_tests.cpp
+        tests/domain/region_tests.cpp
         tests/domain/headless_tests.cpp
         tests/domain/job_tests.cpp
         tests/domain/lora_tests.cpp

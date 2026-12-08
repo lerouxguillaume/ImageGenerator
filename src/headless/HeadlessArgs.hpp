@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -182,6 +183,51 @@ inline outpaint::Sides extendOf(std::string_view arg) {
         (which == 0 ? sides.left : which == 1 ? sides.top : which == 2 ? sides.right : sides.bottom) = value;
     }
     return sides;
+}
+
+// One number of --region / --region-base: all of `text`, nothing after it.
+inline bool fractionOf(std::string_view text, float& out) {
+    const std::string copy(text);
+    if (copy.empty() || copy.front() == ' ' || copy.front() == '\t') return false;
+    char* end = nullptr;
+    out = std::strtof(copy.c_str(), &end);
+    return end == copy.c_str() + copy.size();
+}
+
+// One value of --region: a rectangle in fractions of the image and the text of
+// what is drawn there, as "left,top,right,bottom:text" ("0,0,0.5,1:an elf" is
+// the left half). The text is everything after the first colon. The rectangle
+// itself is checked with the others (region::check). Throws on anything else.
+inline region::Region regionOf(std::string_view arg) {
+    const auto bad = [&] {
+        return std::invalid_argument("--region: left,top,right,bottom:text with the four numbers in fractions "
+                                     "of the image (0,0,0.5,1:an elf is the left half), not " + std::string(arg));
+    };
+    const auto colon = arg.find(':');
+    if (colon == std::string_view::npos) throw bad();
+    std::string_view numbers = arg.substr(0, colon);
+    region::Region r;
+    r.text = std::string(arg.substr(colon + 1));
+    while (!r.text.empty() && r.text.front() == ' ') r.text.erase(r.text.begin());
+    while (!r.text.empty() && r.text.back() == ' ')  r.text.pop_back();
+    if (r.text.empty()) throw bad();
+    float* const fields[4] = {&r.x0, &r.y0, &r.x1, &r.y1};
+    for (int i = 0; i < 4; ++i) {
+        const auto comma = numbers.find(',');
+        if ((comma == std::string_view::npos) != (i == 3)) throw bad();   // four numbers, no more
+        if (!fractionOf(numbers.substr(0, comma), *fields[i])) throw bad();
+        numbers = comma == std::string_view::npos ? std::string_view{} : numbers.substr(comma + 1);
+    }
+    return r;
+}
+
+// The value of --region-base: the weight of the prompt alone over the whole
+// image, 0 to region::kMaxBase. Throws on anything else.
+inline float regionBaseOf(std::string_view arg) {
+    float value = 0.0f;
+    if (!fractionOf(arg, value) || !(value >= 0.0f) || value > region::kMaxBase)
+        throw std::invalid_argument("--region-base: a weight from 0 to 0.9, not " + std::string(arg));
+    return value;
 }
 
 // One line of a --headless-sequence file cut into its words, as a shell would

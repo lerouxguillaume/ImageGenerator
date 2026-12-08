@@ -7,6 +7,7 @@
 #include "../enum/enums.hpp"
 #include "SdModelConfig.hpp"
 #include "TextReuse.hpp"
+#include "../region/RegionPlan.hpp"
 
 namespace sd {
 
@@ -53,6 +54,14 @@ struct Conditioning {
 
     // The ControlNet's image and strength; null = the run has no ControlNet.
     std::shared_ptr<const ControlSource> control;
+
+    // A prompt per region (docs/10_pipeline/regional_prompt.md): the encoded
+    // text of each region, where each is, and the weight of the main prompt
+    // alone. Empty = one text for the whole image. `text_embed` stays the main
+    // prompt's.
+    std::vector<RegionText>     regions;
+    std::vector<region::Region> region_areas;
+    float                       region_base = 0.0f;
 };
 
 // ── One denoising pass ────────────────────────────────────────────────────────
@@ -66,6 +75,9 @@ struct PassGeometry {
     // ControlNet: the control image at this pass's size, [1, 3, latentH*8,
     // latentW*8] RGB in [0, 1] (setControlImage). Empty = no ControlNet.
     std::vector<float> control_image;
+    // A prompt per region: the weight of each region's run in each cell of
+    // this grid (setRegionWeights, SdUNet.hpp). No map = no regions.
+    region::Weights    region_weights;
 
     int latentSize() const { return 4 * latentW * latentH; }
 };

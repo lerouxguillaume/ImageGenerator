@@ -14,11 +14,13 @@
 #include "SdScheduler.hpp"
 #include "SdSampler.hpp"
 #include "SdTextEncoder.hpp"
+#include "SdUNet.hpp"
 #include "SdVae.hpp"
 #include "ClipTokenizer.hpp"
 #include "../managers/Logger.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../outpaint/OutpaintPlan.hpp"
+#include "../region/RegionPlan.hpp"
 #include "../sheet/ContactSheet.hpp"
 #include "../size/ImageSize.hpp"
 #include <mutex>
@@ -219,6 +221,7 @@ void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const 
 
 // Both prompts encoded into `cond`.
 void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
+                   const std::vector<std::string>& regionTexts,
                    const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond) {
     // vocab/merges live under models/ next to the executable. Resolve against the
     // executable dir (not cwd) — cwd is not reliably the executable dir on every
@@ -228,23 +231,32 @@ void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
                             (modelsDir / "merges.txt").string());
     // Both prompts cut into chunks of 77 tokens, the same number for the two
     // (docs/10_pipeline/pipeline_orchestration.md).
-    const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx);
+    // The texts of the regions too: every text of the run has one shape.
+    const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx, regionTexts);
+    cond.regions.assign(regionTexts.size(), {});
     if (cfg.type == ModelType::SDXL) {
         cond.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, cond.embed_shape, cond.text_embeds_pool);
         cond.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, cond.embed_shape, cond.uncond_embeds_pool);
+        for (std::size_t i = 0; i < regionTexts.size(); ++i)
+            cond.regions[i].embed = encodeTextSDXL(plans.regions[i], regionTexts[i], ctx, cond.embed_shape,
+                                                   cond.regions[i].pool);
     } else {
         cond.text_embed   = encodeText(plans.positive, prompt,     ctx, cond.embed_shape);
         cond.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, cond.embed_shape);
+        for (std::size_t i = 0; i < regionTexts.size(); ++i)
+            cond.regions[i].embed = encodeText(plans.regions[i], regionTexts[i], ctx, cond.embed_shape);
     }
 }
 
 // The encoded text of a run, kept with the loaded model and taken back by a
 // run with the same two prompts (TextReuse.hpp). Copies: a few MB at most.
 void keepText(KeptText& kept, const std::string& prompt, const std::string& neg_prompt,
-              const Conditioning& cond) {
+              const std::vector<std::string>& regionTexts, const Conditioning& cond) {
     kept.valid              = false;   // stays so if a copy throws
     kept.prompt             = prompt;
     kept.negative           = neg_prompt;
+    kept.regionTexts        = regionTexts;
+    kept.regions            = cond.regions;
     kept.text_embed         = cond.text_embed;
     kept.uncond_embed       = cond.uncond_embed;
     kept.embed_shape        = cond.embed_shape;
@@ -259,6 +271,7 @@ void takeKeptText(const KeptText& kept, Conditioning& cond) {
     cond.embed_shape        = kept.embed_shape;
     cond.text_embeds_pool   = kept.text_embeds_pool;
     cond.uncond_embeds_pool = kept.uncond_embeds_pool;
+    cond.regions            = kept.regions;
 }
 
 void logEmbeddingStats(const Conditioning& cond) {
@@ -743,6 +756,18 @@ static void runPipelineImpl(const std::string& prompt,
     Logger::info("Prompt: " + prompt);
     Logger::info("Neg:    " + neg_prompt);
 
+    // A prompt per region (docs/10_pipeline/regional_prompt.md): each region is
+    // run with its own text followed by the prompt. Checked here, before the
+    // model is loaded. Not for a run on an image in memory (the detailer
+    // redraws one face with the image's prompt).
+    const std::vector<region::Region> regions = memory ? std::vector<region::Region>{} : params.regions;
+    region::check(regions, params.regionBase);
+    std::vector<std::string> regionTexts;
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+        regionTexts.push_back(region::textOf(prompt, regions[i]));
+        Logger::info("Region " + std::to_string(i + 1) + ": " + region::describe(regions[i]));
+    }
+
     // At strength 0 a ControlNet's corrections are all zero: the image is the
     // plain one, so the ControlNet is not loaded or run at all.
     const bool controlRuns = params.control.enabled() && params.control.strength > 0.0f;
@@ -782,7 +807,7 @@ static void runPipelineImpl(const std::string& prompt,
                                 ? params.negativeGuidanceScale
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
-    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}};
+    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}, {}};
     // What this run does about its text (TextReuse.hpp): the same two prompts
     // as the last run with this model are not encoded again, and on SDXL the
     // text encoders (about 3.3 GB on the card, used for a fraction of a
@@ -790,7 +815,7 @@ static void runPipelineImpl(const std::string& prompt,
     const bool     isSdxl   = cfg.type == ModelType::SDXL;
     const TextStep textStep = planTextStep(
         ctx.keptText, prompt, neg_prompt,
-        {ctx.textEncodersReleased, isSdxl, ctx.textEncodersOnGpu, controlRuns});
+        {ctx.textEncodersReleased, isSdxl, ctx.textEncodersOnGpu, controlRuns}, regionTexts);
     // A new text and the encoders released by an earlier run: they are loaded
     // again. The ControlNet of that run goes first: the two do not fit on a
     // 12 GB card together with the SDXL UNet.
@@ -809,9 +834,25 @@ static void runPipelineImpl(const std::string& prompt,
         takeKeptText(ctx.keptText, cond);
         Logger::info("Text: the same prompts as the last run, not encoded again");
     } else {
-        encodePrompts(prompt, neg_prompt, cfg, ctx, cond);
-        keepText(ctx.keptText, prompt, neg_prompt, cond);
+        encodePrompts(prompt, neg_prompt, regionTexts, cfg, ctx, cond);
+        keepText(ctx.keptText, prompt, neg_prompt, regionTexts, cond);
         Logger::info("Text encoding total: " + fmtMs(tEncode));
+    }
+    if (!regions.empty()) {
+        cond.region_areas = regions;
+        cond.region_base  = params.regionBase;
+        setRegionWeights(basePass, cond);
+        // What a step costs: the negative prompt's run (none at guidance 1),
+        // one per region, and the main prompt's where it has a weight.
+        const bool uncondRuns = !(cond.guidance_scale == 1.0f && cond.neg_guidance_scale == 1.0f);
+        const int  runs = static_cast<int>(regions.size()) + (basePass.region_weights.restUsed ? 1 : 0)
+                        + (uncondRuns ? 1 : 0);
+        Logger::info("Regions: " + std::to_string(regions.size()) + ", "
+                     + (basePass.region_weights.restUsed
+                            ? "the main prompt alone at " + std::to_string(params.regionBase)
+                              + " and where no region is"
+                            : std::string("the main prompt alone not run"))
+                     + ": " + std::to_string(runs) + " UNet runs per step");
     }
     if (isSdxl)
         basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);

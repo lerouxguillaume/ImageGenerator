@@ -19,9 +19,17 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                  const PassGeometry& pass,
                                  GenerationContext& ctx);
 
+// A prompt per region: the weight of each region's run in each cell of the
+// pass's latent grid (region::weights). Leaves `pass` as it is when the run
+// has no regions. Called once per pass, like setControlImage.
+void setRegionWeights(PassGeometry& pass, const Conditioning& cond);
+
 // Two batch=1 passes with CFG blending:
 //   eps = eps_uncond + guidance_scale * (eps_cond - eps_uncond)
 // Two separate passes (not batch=2) keep static batch size 1, required for DML.
+// With a prompt per region the conditional side is one pass per region (and
+// one for the main prompt alone where it has a weight), mixed per latent cell
+// before the blend (docs/10_pipeline/regional_prompt.md).
 std::vector<float> runUNetCFG(const std::vector<float>& x_t,
                               float sigma,
                               const std::vector<float>& alphas_cumprod,

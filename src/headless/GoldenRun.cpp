@@ -510,6 +510,18 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // Outpainting: the source extended, the added band drawn by the run
     // ("left=256,right=128"; docs/10_pipeline/inpainting.md). Needs --init.
     if (auto v = argValue(argc, argv, "--extend"))       p.extend      = extendOf(v);
+    // A prompt per region (docs/10_pipeline/regional_prompt.md): --region
+    // "left,top,right,bottom:text", once per region; each is run with its text
+    // followed by --prompt. --region-base W: the weight of --prompt alone over
+    // the whole image.
+    for (const std::string& v : argValues(argc, argv, {"--region"})) p.regions.push_back(regionOf(v));
+    if (argCount(argc, argv, "--region") != static_cast<int>(p.regions.size()))
+        throw std::invalid_argument("--region: one region per flag (--region A --region B)");
+    if (auto v = argValue(argc, argv, "--region-base")) {
+        if (p.regions.empty()) throw std::invalid_argument("--region-base: there is no --region");
+        p.regionBase = regionBaseOf(v);
+    }
+    region::check(p.regions, p.regionBase);
 
     addLoras(argc, argv, record, p);
 

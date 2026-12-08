@@ -1,0 +1,68 @@
+#pragma once
+#include <string>
+#include <vector>
+
+// A prompt per region of the image (docs/10_pipeline/regional_prompt.md). At
+// each step the UNet is run once per region, on the whole latent with that
+// region's text, and the results are mixed per latent cell. Here the rules:
+// what a region is, the text it is run with, and the weight of each run in
+// each cell. No image library and no model, so domain_tests covers it.
+namespace region {
+
+// A rectangle in fractions of the image (0 = left / top, 1 = right / bottom)
+// and the text of what is drawn there. Fractions: the base pass and the hires
+// pass each make their weights at their own latent size.
+struct Region {
+    float       x0 = 0.0f, y0 = 0.0f, x1 = 1.0f, y1 = 1.0f;
+    std::string text;
+    bool operator==(const Region&) const = default;
+};
+
+// Each region is one more UNet run per step.
+inline constexpr int   kMaxRegions = 4;
+// The smallest side of a region, as a fraction of the image's.
+inline constexpr float kMinSide    = 0.05f;
+// The most the run with the main prompt alone can weigh: at 1 the regions
+// would do nothing.
+inline constexpr float kMaxBase    = 0.9f;
+
+// Throws std::invalid_argument when the regions cannot be run: more than
+// kMaxRegions, a rectangle outside the image or under kMinSide on a side, a
+// region without text, a base weight outside [0, kMaxBase]. No region at all
+// is fine (a plain run), then the base weight is not looked at.
+void check(const std::vector<Region>& regions, float base);
+
+// The text a region is run with: the region's own, then the main prompt
+// ("an elf" + "forest at dusk, storybook illustration" = "an elf, forest at
+// dusk, storybook illustration"). What is drawn there comes first: CLIP gives
+// the start of a text the most weight. The region's text alone when the main
+// prompt is empty.
+std::string textOf(const std::string& mainPrompt, const Region& region);
+
+// The weight of each run in each latent cell (row by row, latentW x latentH
+// values per map). In every cell the weights add up to 1.
+struct Weights {
+    std::vector<std::vector<float>> regions;   // one map per region, in their order
+    std::vector<float>              rest;      // the run with the main prompt alone
+    bool                            restUsed = false;   // some cell of `rest` is above 0
+};
+
+// The width of the soft border between two regions, in latent cells: a
+// sixteenth of the shorter side, 2 at least (4 cells at 512 px, 8 at 1024).
+int softCells(int latentW, int latentH);
+
+// - A region weighs 1 inside its rectangle and 0 outside, with a soft border
+//   of softCells() centred on each of its edges. An edge on the image's own
+//   border is not softened.
+// - Where regions overlap, each gets its share of the cell.
+// - What no region covers goes to the main prompt alone (`rest`).
+// - `base` (0 to kMaxBase) is given to the main prompt alone in every cell,
+//   the regions sharing what is left: it holds the image together, at the
+//   price of one more UNet run per step. With base 0 and regions that cover
+//   the image, `restUsed` is false and that run is not made.
+Weights weights(const std::vector<Region>& regions, int latentW, int latentH, float base);
+
+// "left 0 to 0.5, top 0 to 1: an elf", for the log.
+std::string describe(const Region& region);
+
+} // namespace region

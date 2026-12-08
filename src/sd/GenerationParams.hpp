@@ -13,6 +13,7 @@
 #include "../upscale/UpscalePlan.hpp"     // for UpscalerInfo
 #include "../controlnet/ControlImageSpec.hpp"   // for ImageSpec
 #include "../outpaint/OutpaintPlan.hpp"         // for Sides
+#include "../region/RegionPlan.hpp"             // for Region
 
 // ── Hires-fix configuration ───────────────────────────────────────────────────
 // "Hires fix": after the base pass at native resolution, run a second
@@ -91,6 +92,13 @@ struct GenerationParams {
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert
     ControlConfig control;               // ControlNet; modelDir empty → inert
+    // A prompt per region of the image (docs/10_pipeline/regional_prompt.md):
+    // each region is run with its own text followed by the prompt, one more
+    // UNet run per step each. Empty = the prompt for the whole image.
+    std::vector<region::Region> regions;
+    // The weight of the prompt alone over the whole image, 0 to
+    // region::kMaxBase; above 0 it is one more UNet run per step.
+    float       regionBase       = 0.0f;
     // What the caller knows about the run (prompt as typed, model id and name).
     // When set, each saved PNG carries its generation data
     // (gallery/ImageMetadata.hpp); when not, the files carry none. Not an input

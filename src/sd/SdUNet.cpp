@@ -5,6 +5,7 @@
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
 #include "SdControlNet.hpp"
+#include <stdexcept>
 #include <string>
 
 namespace sd {
@@ -93,6 +94,46 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     }
 }
 
+void setRegionWeights(PassGeometry& pass, const Conditioning& cond) {
+    if (cond.regions.empty()) return;
+    pass.region_weights = region::weights(cond.region_areas, pass.latentW, pass.latentH, cond.region_base);
+}
+
+// The conditional side of a step. One run with the prompt; with a prompt per
+// region, one run per region on the whole latent, each with its own text, and
+// the results mixed per latent cell by the pass's weights (they add up to 1 in
+// every cell). The main prompt alone is run only where it has a weight.
+static std::vector<float> runCond(const std::vector<float>& x_t, int t, const Conditioning& cond,
+                                  const PassGeometry& pass, GenerationContext& ctx) {
+    if (cond.regions.empty())
+        return runUNetSingle(x_t, t, cond.text_embed, cond.embed_shape, cond.text_embeds_pool, cond, pass, ctx);
+
+    const region::Weights& weights = pass.region_weights;
+    if (weights.regions.size() != cond.regions.size())
+        throw std::logic_error("regions: the pass has no weights for them (setRegionWeights)");
+    const std::size_t cells = static_cast<std::size_t>(pass.latentW) * static_cast<std::size_t>(pass.latentH);
+    std::vector<float> mixed(static_cast<std::size_t>(pass.latentSize()), 0.0f);
+    // The latent is [1, 4, H, W]: the same map for each of the four channels.
+    const auto add = [&](const std::vector<float>& eps, const std::vector<float>& map) {
+        for (std::size_t c = 0; c < 4; ++c)
+            for (std::size_t i = 0; i < cells; ++i)
+                mixed[c * cells + i] += map[i] * eps[c * cells + i];
+    };
+    if (weights.restUsed) {
+        auto tMain = Clock::now();
+        add(runUNetSingle(x_t, t, cond.text_embed, cond.embed_shape, cond.text_embeds_pool, cond, pass, ctx),
+            weights.rest);
+        Logger::info("  main prompt: " + fmtMs(tMain));
+    }
+    for (std::size_t r = 0; r < cond.regions.size(); ++r) {
+        auto tRegion = Clock::now();
+        add(runUNetSingle(x_t, t, cond.regions[r].embed, cond.embed_shape, cond.regions[r].pool, cond, pass, ctx),
+            weights.regions[r]);
+        Logger::info("  region " + std::to_string(r + 1) + ": " + fmtMs(tRegion));
+    }
+    return mixed;
+}
+
 std::vector<float> runUNetCFG(const std::vector<float>& x_t,
                               float sigma,
                               const std::vector<float>& alphas_cumprod,
@@ -108,7 +149,7 @@ std::vector<float> runUNetCFG(const std::vector<float>& x_t,
     if (cond.guidance_scale == 1.0f && cond.neg_guidance_scale == 1.0f) {
         Logger::info("  UNet t=" + std::to_string(t) + "  (cond only: guidance 1)");
         auto tOnly = Clock::now();
-        auto eps   = runUNetSingle(x_t, t, cond.text_embed, cond.embed_shape, cond.text_embeds_pool, cond, pass, ctx);
+        auto eps   = runCond(x_t, t, cond, pass, ctx);
         Logger::info("  cond:   " + fmtMs(tOnly));
         return eps;
     }
@@ -117,7 +158,7 @@ std::vector<float> runUNetCFG(const std::vector<float>& x_t,
     auto u_eps   = runUNetSingle(x_t, t, cond.uncond_embed, cond.embed_shape, cond.uncond_embeds_pool, cond, pass, ctx);
     Logger::info("  uncond: " + fmtMs(tUncond) + "  (cond)");
     auto tCond   = Clock::now();
-    auto c_eps   = runUNetSingle(x_t, t, cond.text_embed,   cond.embed_shape, cond.text_embeds_pool,   cond, pass, ctx);
+    auto c_eps   = runCond(x_t, t, cond, pass, ctx);
     Logger::info("  cond:   " + fmtMs(tCond));
 
     // CFG blend — optionally use a separate scale for the negative direction.

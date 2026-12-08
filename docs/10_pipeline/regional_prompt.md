@@ -1,0 +1,147 @@
+# A prompt per region
+
+Two subjects in one image, each in its place: the elf on the left, the wolf on the
+right. With one prompt the traits of one go to the other, or one of the two is missing
+(the comic-strip tests, `roadmap.md`). Here each region of the image has its own text.
+
+State on 2026-12-08: an experiment, from the command line only. The rules are in
+`domain_tests`; eleven images were made on SD 1.5 (Linux CUDA), none on SDXL. What was
+seen and what is left to see are at the end. Nothing in the window, nothing in the
+generation data.
+
+## The method
+
+No re-export and no change to the models: the UNet is run as it always is, more often.
+At each step (`runCond`, `src/sd/SdUNet.cpp`):
+
+1. the negative prompt's run, as without regions (none at guidance 1);
+2. one run per region, on the **whole** latent, with that region's text;
+3. one more run with the main prompt alone, only where it has a weight (below);
+4. the results of 2 and 3 are mixed per latent cell by the weights of the pass, which add
+   up to 1 in every cell. The mix takes the place of the conditional result: the CFG
+   blend and the rescale (cfg_guidance.md) then apply as they do without regions.
+
+The runs follow one another at batch 1, as the two of a plain step do: no more memory on
+the card, more time. A step makes 2 runs without regions, 3 with two regions, 4 with two
+regions and a base weight. A ControlNet runs inside each UNet run (controlnet.md), so it
+is run as often.
+
+A run without regions takes the path it always took: the same calls, the same log lines.
+
+Known limit of the method: each region's run draws its subject over the whole image and
+only the mix keeps it in its place. A subject can be cut at the border between two
+regions, and the image can come apart into two pictures. The base weight is the usual
+answer. The other known method masks the cross-attention inside the UNet: one run, but a
+re-export of every model. Not built.
+
+**LoRAs are not per region.** They are merged into the UNet's weights at load
+(docs/30_lora/lora_overview.md): every LoRA of the run acts in every region. The
+regions separate the trigger words, not the LoRAs.
+
+## The rules (`src/region/RegionPlan.{hpp,cpp}`, domain-tested)
+
+No image library and no model in this file.
+
+- **A region** (`region::Region`): a rectangle in fractions of the image (0 = left / top,
+  1 = right / bottom) and a text. Fractions, so that the base pass and the hires pass
+  each make their weights at their own latent size.
+- **What can be run** (`check`): 4 regions at most (`kMaxRegions`), each inside the image
+  and at least 0.05 of it on each side, each with a text; a base weight from 0 to 0.9
+  (`kMaxBase`). Anything else is an error before the model is loaded.
+- **The text of a region** (`textOf`): the region's own text, then the main prompt, joined
+  by a comma. So the main prompt says what is common (the place, the light, the style)
+  and a region what is drawn there, which comes first. The negative prompt is one for
+  the image.
+- **The weights** (`weights`), one map per region and one for the main prompt alone, on
+  the latent grid of the pass:
+  - a region weighs 1 inside its rectangle and 0 outside, with a soft border centred on
+    each edge: `softCells`, a sixteenth of the grid's shorter side (4 cells at 512 px,
+    8 at 1024). An edge on the image's own border is not softened;
+  - where regions overlap, each gets its share of the cell;
+  - what no region covers goes to the main prompt alone;
+  - the base weight is given to the main prompt alone in every cell, the regions sharing
+    what is left.
+  With base 0 and regions that cover the image the main prompt alone has no weight
+  anywhere and its run is not made (`restUsed`).
+
+## In the pipeline
+
+- `GenerationParams::regions` and `regionBase`. A run on an image in memory (the
+  detailer) ignores them.
+- `runPipelineImpl` (`SdPipeline.cpp`) checks them before the load and logs one
+  `Region i: left 0 to 0.5, top 0 to 1: <text>` line each, then, after the text:
+  `Regions: 2, the main prompt alone not run: 3 UNet runs per step`.
+- **Text.** `planPrompts` cuts every text of the run (the two prompts and the regions')
+  and gives them all the same number of chunks: the UNet step has one text shape. On
+  SDXL each region has its own pooled vector; all are encoded before the text encoders
+  leave the card. The kept text of the last run (pipeline_orchestration.md) has the
+  regions' texts in its key and keeps what they gave: the same two prompts with other
+  region texts are encoded again; other rectangles with the same texts are not.
+- **Per pass.** `Conditioning` carries the encoded regions, the rectangles and the base;
+  `setRegionWeights()` (`SdUNet.cpp`) makes the weights of a pass in its
+  `PassGeometry`, for the base pass and for the hires pass (`SdHires.cpp`), next to
+  `setControlImage()`.
+- Inpainting and img2img are not concerned: they act on the latent after the step.
+- In the log of a step: `main prompt: … ms` when it runs, `region i: … ms` each, then the
+  `cond:` line with the total.
+
+## Command line
+
+On `--headless-generate` (and a line of `--headless-sequence`):
+
+```
+--prompt "forest clearing at dusk, storybook illustration" \
+--region "0,0,0.5,1:an elf woman with silver hair, green cloak" \
+--region "0.5,0,1,1:a grey wolf sitting" \
+--region-base 0.2
+```
+
+- `--region "left,top,right,bottom:text"`, once per region (`headless::regionOf`). The
+  text is everything after the first colon.
+- `--region-base W`: the weight of `--prompt` alone over the whole image, 0 (default) to
+  0.9 (`headless::regionBaseOf`). Needs a `--region`.
+
+## Not built
+
+- The generation data: the PNG records the prompt and not the regions, so Reuse and
+  `--from-image` make the image without them.
+- The window; presets; the job builder.
+- The detailer on such an image redraws a face with the main prompt, not the text of the
+  region the face is in.
+
+## Seen (2026-12-08, Linux CUDA, SD 1.5)
+
+`perfectdeliberate_v5SD15`, 768 x 512, 25 steps, CFG 7, the main prompt `forest clearing
+at dusk, storybook illustration`, the left half `an elf woman with silver hair and a
+green cloak`, the right half `a grey wolf sitting`. One image per seed.
+
+- **A run without regions is unchanged**: the SD 1.5 goldens match exactly (`c1` to `c4`).
+- **Time**: 133 ms per step plain, 199 ms with two regions, 262 ms with two regions and
+  a base weight: 1.5 and 2 times, the count of UNet runs.
+- **The plain prompt** ("… on the left, … on the right", seed 3): two elves and no wolf.
+- **The border** between the two halves is not visible in any image: one forest, one
+  light.
+- **The subjects**, seeds 3 to 7 at base 0, with the two orders of a region's text:
+
+  | Seed | Main prompt first | Region's text first (kept) |
+  |---|---|---|
+  | 3 | wolf on the right, no elf | wolf on the right, no elf |
+  | 4 | elf on the left, two wolves on the right | elf on the left, wolf on the right |
+  | 5 | elf on the left, wolf on the right | elf on the left, wolf on the right |
+  | 6 | one figure: a wolf in the green cloak | elf and wolf, side by side at the middle |
+  | 7 | a small elf against a large wolf, at the middle | elf left of the middle, a small animal at the middle |
+
+  Both subjects apart in 3 of 5, then in 4 of 5: five seeds do not tell the two orders
+  apart for sure. The region's text first is kept: it never did worse.
+- **Base 0.2** (seed 3, main prompt first): the same image as base 0, still no elf.
+- What goes wrong is the place more than the traits: with a subject on each side of the
+  middle, the two are drawn close to the border, and at seed 3 the left half stays
+  empty. No elf with a wolf's fur or wolf in elf's clothes with the region's text first.
+
+## To see
+
+- SDXL: the panel that failed (the elf on the left, the wolf on the right,
+  juggernautXL), a few seeds, on Windows.
+- A pose ControlNet with the regions: the pose puts each figure in its place, the
+  regions give each its text. The usual pairing elsewhere; not run here.
+- Regions that do not touch (a band of the main prompt alone between them).
