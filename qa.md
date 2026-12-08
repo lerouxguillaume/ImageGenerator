@@ -92,6 +92,32 @@ no computer. The new library holds a client that sends usage data to Microsoft u
    the session, apart from the app's own (`ImageGenerator`).
    Expected: none (the client would keep a device identifier).
 
+## OpenCV 4.14.0 (Windows)
+
+The Windows build goes from OpenCV 4.10.0 to 4.14.0 (compiled into the exe: reading
+and writing image files, resizing, the edge detector, drawing). Linux stays on the
+system's 4.6.0. Compiled only: it has run on no computer.
+
+1. The seven images of pass 21 made again with `--from-image` (A1 of pass 25),
+   compared with pass 25's by pixels, not by file.
+   Expected: the same pixels in each (largest difference 0). Say for each whether the
+   file is also the same: a newer PNG library may pack the same pixels another way,
+   which is not a fault. If the pixels differ, the mean and the largest difference.
+2. One of each path that resizes an image, with the command lines of pass 25 and
+   compared with its images by pixels: hires in pixel mode on SD 1.5 (B3), an Edit
+   with a mask (B7), a ControlNet from a photo with the edge detector (`--control-canny`,
+   B5), an extension (B7).
+   Expected: sound images, the same pictures; the pixels the same or nearly (give the
+   mean and the largest difference, and where it sits).
+3. `--headless-canny` on the photo of pass 25, compared with that pass's edge image.
+   Expected: the same pixels.
+4. A contact sheet (`--headless-sheet`, three images) and an upscale
+   (`--headless-upscale`).
+   Expected: the sheet's labels are drawn and readable, the upscaled image is sound.
+5. An image of each kind read from outside, in the window: a JPEG and a PNG as the
+   source of an Edit, a PNG with transparency as a control image.
+   Expected: each is shown and used as before, no `ERROR` line.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

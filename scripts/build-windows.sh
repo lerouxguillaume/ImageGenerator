@@ -27,7 +27,7 @@ ONNX_CUDA="13"
 # The DirectML package (NuGet) has no 1.32.0: that build stays on the last version
 # it was built with. DirectML is not a supported build for now.
 ONNX_DML_VERSION="1.24.4"
-OPENCV_VERSION="4.10.0"
+OPENCV_VERSION="4.14.0"
 GENAI_VERSION="0.20.0"
 # Header-only; a fixed version, so that a new checkout builds with the same file.
 JSON_VERSION="3.12.0"
