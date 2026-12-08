@@ -58,4 +58,11 @@ bool inferenceFailureSeen();
 // stay in use, and on Windows a directory with an open file cannot be renamed.
 void withLoadedModelsReleased(const std::function<void()>& action);
 
+// Debug (`--headless-generate --save-latent FILE`): the latent each image is
+// decoded from is also written to FILE as a NumPy array, float32, shape
+// (1, 4, h, w), in the scale the sampler works in (before the VAE's scaling
+// factor). For comparing the app's latent with a reference's value by value,
+// and decoding it elsewhere (docs/90_debug/golden_harness.md). Empty = off.
+void setDebugLatentPath(std::string path);
+
 } // namespace sd

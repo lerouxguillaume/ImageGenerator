@@ -23,6 +23,7 @@
 #include "../region/RegionPlan.hpp"
 #include "../sheet/ContactSheet.hpp"
 #include "../size/ImageSize.hpp"
+#include <fstream>
 #include <mutex>
 #include <filesystem>
 #include <algorithm>
@@ -638,6 +639,35 @@ struct ImageJob {
     cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
 };
 
+static std::string g_debugLatentPath;
+void setDebugLatentPath(std::string path) { g_debugLatentPath = std::move(path); }
+
+// A NumPy .npy file (version 1.0): float32, little-endian, shape (1, 4, h, w).
+static void writeLatentNpy(const std::string& path, const Latent& latent) {
+    const std::size_t count = static_cast<std::size_t>(latent.w) * static_cast<std::size_t>(latent.h);
+    if (count == 0 || latent.data.size() % count != 0) {
+        Logger::error("Latent not saved: " + std::to_string(latent.data.size()) + " values for "
+                      + std::to_string(latent.w) + " x " + std::to_string(latent.h));
+        return;
+    }
+    std::string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (1, "
+                       + std::to_string(latent.data.size() / count) + ", " + std::to_string(latent.h) + ", "
+                       + std::to_string(latent.w) + "), }";
+    while ((10 + header.size() + 1) % 64 != 0) header.push_back(' ');
+    header.push_back('\n');
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    const char magic[8] = {'\x93', 'N', 'U', 'M', 'P', 'Y', 1, 0};
+    const unsigned char length[2] = {static_cast<unsigned char>(header.size() & 0xff),
+                                     static_cast<unsigned char>(header.size() >> 8)};
+    out.write(magic, 8);
+    out.write(reinterpret_cast<const char*>(length), 2);
+    out.write(header.data(), static_cast<std::streamsize>(header.size()));
+    out.write(reinterpret_cast<const char*>(latent.data.data()),
+              static_cast<std::streamsize>(latent.data.size() * sizeof(float)));
+    if (out) Logger::info("Latent saved: " + path + ", " + std::to_string(latent.w) + " x " + std::to_string(latent.h));
+    else     Logger::error("Latent not saved: cannot write " + path);
+}
+
 static bool generateOneImage(GenerationContext&         ctx,
                              const Conditioning&        cond,
                              const PassGeometry&        basePass,
@@ -679,6 +709,8 @@ static bool generateOneImage(GenerationContext&         ctx,
         latent = pass(std::move(latent), ctx);
         if (latent.empty() || hooks.cancelled()) return false;
     }
+
+    if (!g_debugLatentPath.empty()) writeLatentNpy(g_debugLatentPath, latent);
 
     // ── decode ──
     hooks.setStage(GenerationStage::DecodingImage);

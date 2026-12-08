@@ -166,6 +166,12 @@ text chunk, which is what keeps them comparable byte for byte with the goldens.
 there, and `--extend left=256,right=128`, which extends the `--init` image and draws
 what is added (outpainting). No golden uses them.
 
+`--save-latent FILE` (debug) also writes the latent the image is decoded from, as a
+NumPy file: float32, shape (1, 4, h, w), in the sampler's scale, before the VAE's
+scaling factor (`sd::setDebugLatentPath`, `SdPipeline.cpp`). It is what locates a gap
+with PyTorch: the reference script has the same flag, and `--load-latent FILE`, which
+decodes a given latent with its fp32 VAE alone (last section).
+
 `--contact-sheet` with `--images` above 1 also writes the images side by side in
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
 from any images (docs/10_pipeline/contact_sheet.md).
