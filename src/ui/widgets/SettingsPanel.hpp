@@ -161,6 +161,10 @@ public:
     // Takes what the fields hold as the size (as the family can run it) and
     // gives up their focus. A field that holds no number keeps its old value.
     void commitSizeFields();
+    // The size the two fields would give if they were taken now (what Enter
+    // does): an empty or unreadable field keeps the size in effect, and the
+    // result is one the model can run.
+    imagesize::Size typedSize() const;
     // Gives up the focus and forgets what was typed.
     void cancelSizeFields() { sizeFieldActive = 0; }
     // Set by the controller: the size of the Edit source (0 = not known).

@@ -48,6 +48,15 @@ in a Windows exe.
    image. (In pass 21 the preview kept its bars under the depth ControlNet until
    another image was chosen.)
 
+3. SIZE card on an SDXL model at 1024 × 1024: click the width field, type 1536, press
+   Tab (the height field has the focus, 1024 in it); look at the card; press Enter.
+   Then click the width field, type 1216, Tab, type 832, look, press Escape.
+   Expected: before Enter the name reads `Custom` and no ratio button is lit, and the
+   same after Enter; with 1216 × 832 typed the name reads `Landscape` and `3:2` is lit
+   before any Enter, and after Escape the card is back to 1536 × 1024 `Custom`. (In
+   pass 21 the name read `Square` beside a typed 1536 × 1024 until the field was
+   left.)
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

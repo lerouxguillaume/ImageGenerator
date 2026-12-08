@@ -276,6 +276,12 @@ expected").
 - SIZE card (G1): right after 1536 × 1024 was typed on an SDXL model, the height field
   still with the focus, the label read `Square`
   (`shots\G1_sdxl_1536x1024_square.jpg`); it was right once the field was left.
+  Read on 2026-12-08: the typed values are taken at Enter, at Tab after the height or
+  at a click elsewhere, and until then the name and the lit ratio were those of the
+  size still in effect (1024 × 1024).
+  Written the same day: while a field is typed in, the name and the lit ratio are
+  those of what the fields would give (`SettingsPanel::typedSize`, the rule Enter
+  uses); no test, built on Linux, the window not seen (`qa.md`).
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
 pass 21.

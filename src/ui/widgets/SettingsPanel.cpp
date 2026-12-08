@@ -217,16 +217,20 @@ float SettingsPanel::hiresScaleMax() const {
     return imagesize::hiresSliderMax(imagesize::hiresScaleAllowed(runSize(), kSdxlMaxHiresScale, ModelType::SDXL));
 }
 
-void SettingsPanel::commitSizeFields() {
-    if (sizeFieldActive == 0) return;
-    sizeFieldActive = 0;
+imagesize::Size SettingsPanel::typedSize() const {
     const ModelType type = currentModelType();
     const imagesize::Size now = imagesize::effective({generationParams.width, generationParams.height}, type);
     auto typed = [](const SingleLineTextField& f, int fallback) {
         try { const int v = std::stoi(f.text()); return v > 0 ? v : fallback; }
         catch (const std::exception&) { return fallback; }
     };
-    const imagesize::Size s = imagesize::snap({typed(sizeWField, now.w), typed(sizeHField, now.h)}, type);
+    return imagesize::snap({typed(sizeWField, now.w), typed(sizeHField, now.h)}, type);
+}
+
+void SettingsPanel::commitSizeFields() {
+    if (sizeFieldActive == 0) return;
+    const imagesize::Size s = typedSize();
+    sizeFieldActive = 0;
     generationParams.width  = s.w;
     generationParams.height = s.h;
 }
@@ -870,7 +874,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         } else {
             static const char* const kRatio[imagesize::kNamedCount] = {"1:1", "2:3", "3:2", "9:16", "16:9"};
             const auto& sizes  = imagesize::named(type);
-            const int   picked = imagesize::namedIndex(size, type);
+            // The lit ratio and the name: of the size in effect, and while a
+            // field is being typed in, of what the fields would give (QA pass
+            // 21, G1: `Square` beside a typed 1536 x 1024 until Enter).
+            const int   picked = imagesize::namedIndex(sizeFieldActive != 0 ? typedSize() : size, type);
             const float gap    = 6.f;
             const float bw     = (cinW - gap * (imagesize::kNamedCount - 1)) / imagesize::kNamedCount;
             for (int i = 0; i < imagesize::kNamedCount; ++i) {
