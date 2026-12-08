@@ -74,6 +74,15 @@ void SettingsPanel::setRegionsOn(bool on) {
 }
 
 void SettingsPanel::setRegionLayout(region::Layout layout) {
+    // The texts follow their part, not their place (region::withLayout): only
+    // the fields whose text changes are written, the others keep their caret.
+    const region::Card before = regionCard();
+    const region::Card after  = region::withLayout(before, layout);
+    for (std::size_t i = 0; i < regionAreas.size(); ++i)
+        if (after.texts[i] != before.texts[i]) {
+            regionAreas[i].setText(after.texts[i]);
+            regionAreas[i].setActive(false);
+        }
     regionLayout = layout;
     // A field the layout does not show cannot keep the focus.
     for (std::size_t i = static_cast<std::size_t>(region::partCount(layout)); i < regionAreas.size(); ++i)

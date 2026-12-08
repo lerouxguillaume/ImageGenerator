@@ -214,6 +214,12 @@ std::vector<Region> fromCard(const Card& card) {
     return regions;
 }
 
+Card withLayout(Card card, Layout layout) {
+    if (partCount(card.layout) != partCount(layout)) std::swap(card.texts[1], card.texts[2]);
+    card.layout = layout;
+    return card;
+}
+
 std::optional<Card> cardOf(const std::vector<Region>& regions) {
     if (regions.empty()) return std::nullopt;
     for (Layout layout : kLayouts) {

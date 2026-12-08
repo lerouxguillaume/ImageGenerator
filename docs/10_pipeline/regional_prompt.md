@@ -136,9 +136,12 @@ Blocks). A switch, `A text for each part of the image`; off, the card is that ro
   one for the prompt alone when a part is empty), or `No text yet: a run without
   regions`; and `An empty field: the prompt alone there`.
 - **One field per part**, two lines, named `Left`, `Middle`, `Right`, `Top`, `Bottom`.
-  They come after the prompt fields in the Tab order. The texts are kept by position
-  when the layout changes: the second field is `Right`, then `Middle`, then `Bottom`;
-  the third is only shown with three columns and keeps its text meanwhile.
+  They come after the prompt fields in the Tab order. When the layout changes the texts
+  follow their part (`region::withLayout`, domain-tested): a layout of two parts shows
+  the first and the last text, so `Right` stays the right text from three columns to
+  two and back, and `Left | Right` becomes `Top | Bottom` as it is; the middle text is
+  put aside, not shown, and comes back with three columns. (Until 2026-12-08 they were
+  kept by position: the middle text came under `Right`.)
 - **Token count** in the header, as the `PROMPT` card has its own: that of the longest
   region text with the prompt after it (`19 / 75 tokens with the prompt`, the chunks
   when there are several, red when the end is not read).

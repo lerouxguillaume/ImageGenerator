@@ -47,6 +47,14 @@ Seen in the domain tests only. They need an exe built with them.
    the LoRA folder)` in the grey of a note; Import still refuses the LoRA. To report:
    whether the window stops for a moment when a large SDXL file is chosen.
 
+4. `REGIONS` card: `3 columns` with three texts (elf, wolf, knight); click `Left |
+   Right`, then `Top | Bottom`, then `3 columns`. Then `Left | Right` with two texts
+   on a card that never had a third, and `3 columns`.
+   Expected: `Left | Right` has the elf and the knight, `Top | Bottom` the same two,
+   `3 columns` the three texts as typed; in the second case the two texts come under
+   `Left` and `Right` with `Middle` empty. Generate after the first click: the log's
+   `Region 2` line has the knight's text.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

@@ -236,6 +236,22 @@ void testRegionPlan(const fs::path& tmp) {
         CHECK(region::fromCard({Layout::Columns2, {" ", ""}}).empty());
         CHECK(region::fromCard({Layout::Columns2, {"", "", "only the third"}}).empty());
 
+        // Another layout chosen on the card: two parts are the first and the
+        // last text, the middle one is put aside and comes back (QA pass 20, D1).
+        {
+            const Card three{Layout::Columns3, {"an elf", "a wolf", "a knight"}};
+            const Card two = region::withLayout(three, Layout::Columns2);
+            CHECK((two == Card{Layout::Columns2, {"an elf", "a knight", "a wolf"}}));
+            CHECK(region::fromCard(two).size() == 2 && region::fromCard(two)[1].text == "a knight");
+            CHECK(region::withLayout(two, Layout::Columns3) == three);
+            CHECK((region::withLayout(three, Layout::Rows2) == Card{Layout::Rows2, {"an elf", "a knight", "a wolf"}}));
+            CHECK((region::withLayout(two, Layout::Rows2) == Card{Layout::Rows2, {"an elf", "a knight", "a wolf"}}));
+            CHECK(region::withLayout(three, Layout::Columns3) == three);
+            // Two texts to three columns: the right one stays on the right.
+            CHECK((region::withLayout(Card{Layout::Columns2, {"an elf", "a wolf"}}, Layout::Columns3)
+                   == Card{Layout::Columns3, {"an elf", "", "a wolf"}}));
+        }
+
         // Back from regions to the card.
         for (const Card& card : {Card{Layout::Columns2, {"an elf", "a wolf"}}, Card{Layout::Columns3, {"a", "b", "c"}},
                                  Card{Layout::Rows2, {"a sky", "a sea"}}, Card{Layout::Columns3, {"", "b", ""}},

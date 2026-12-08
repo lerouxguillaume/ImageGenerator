@@ -105,6 +105,14 @@ struct Card {
     bool operator==(const Card&) const = default;
 };
 
+// The card when the user chooses another layout: a layout of two parts shows
+// the first and the last text, the middle one is the text put aside (third
+// place, not shown) and comes back with three columns. So `Right` stays the
+// right text from two columns to three and back, and `Left | Right` gives `Top |
+// Bottom` as it is. (QA pass 20, D1: kept by position, the middle text came
+// under `Right` and the right one was hidden.)
+Card withLayout(Card card, Layout layout);
+
 // The regions of a card: one per part with a text, in the order of the parts.
 // A part left empty gives no region: it goes to the main prompt alone. So a
 // card without any text gives none, a plain run.

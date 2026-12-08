@@ -262,8 +262,12 @@ on Windows but one check).
   row's text in the domain tests (`import_plan::archRow`), the window not seen
   (`qa.md`).
 - The REGIONS card (D1): from `3 columns` back to `Left | Right`, Right takes the
-  Middle text and the Right text is dropped (Left and Right kept would be expected);
-  the chosen layout button looks like the two others.
+  Middle text and the Right text is hidden until three columns are back (Left and
+  Right kept would be expected).
+  Written on 2026-12-08: a layout of two parts shows the first and the last text, the
+  middle one is put aside and comes back (`region::withLayout`, domain tests; the
+  window not seen, `qa.md`). The chosen layout button, which the pass found like the
+  two others, is lit in gold text as every chosen button of the app is: left as it is.
 - Two messages for a bad `--region` do not name the flag (A7): `region left 0.6 to
   0.4, top 0 to 1: a: each side is at least 0.05 of the image's (…)`, which also stops
   on "the image's", and `regions: 5 given, 4 at most`.
