@@ -43,7 +43,41 @@ std::vector<MultiLineTextArea*> SettingsPanel::promptAreas() {
     if (blocksMode) for (auto& a : blockAreas) areas.push_back(&a);
     else            areas.push_back(&positiveArea);
     areas.push_back(&negativeArea);
+    // The REGIONS card is under the PROMPT card: its fields come after.
+    if (regionsOn)
+        for (int i = 0; i < region::partCount(regionLayout); ++i)
+            areas.push_back(&regionAreas[static_cast<std::size_t>(i)]);
     return areas;
+}
+
+// ── Regions ───────────────────────────────────────────────────────────────────
+
+region::Card SettingsPanel::regionCard() const {
+    region::Card card;
+    card.layout = regionLayout;
+    for (std::size_t i = 0; i < regionAreas.size(); ++i) card.texts[i] = regionAreas[i].getText();
+    return card;
+}
+
+void SettingsPanel::setRegionCard(const region::Card& card) {
+    for (std::size_t i = 0; i < regionAreas.size(); ++i) {
+        regionAreas[i].setText(card.texts[i]);
+        regionAreas[i].setActive(false);
+    }
+    regionLayout = card.layout;
+    regionsOn    = true;
+}
+
+void SettingsPanel::setRegionsOn(bool on) {
+    regionsOn = on;
+    if (!on) for (auto& a : regionAreas) a.setActive(false);
+}
+
+void SettingsPanel::setRegionLayout(region::Layout layout) {
+    regionLayout = layout;
+    // A field the layout does not show cannot keep the focus.
+    for (std::size_t i = static_cast<std::size_t>(region::partCount(layout)); i < regionAreas.size(); ++i)
+        regionAreas[i].setActive(false);
 }
 
 std::string SettingsPanel::positiveText() const {
@@ -107,14 +141,16 @@ void SettingsPanel::setBlocksMode(bool on) {
 
 bool SettingsPanel::promptFieldActive() const {
     if (positiveArea.isActive() || negativeArea.isActive()) return true;
-    return std::any_of(blockAreas.begin(), blockAreas.end(),
-                       [](const MultiLineTextArea& a) { return a.isActive(); });
+    const auto active = [](const MultiLineTextArea& a) { return a.isActive(); };
+    return std::any_of(blockAreas.begin(), blockAreas.end(), active)
+        || std::any_of(regionAreas.begin(), regionAreas.end(), active);
 }
 
 void SettingsPanel::clearPromptFocus() {
     positiveArea.setActive(false);
     negativeArea.setActive(false);
     for (auto& a : blockAreas) a.setActive(false);
+    for (auto& a : regionAreas) a.setActive(false);
 }
 
 // ── Draw helpers ──────────────────────────────────────────────────────────────
@@ -449,6 +485,103 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         negativeArea.setTextColor(colors.muted);
         negativeArea.render(win, font);
         iy += fieldH_sm;
+
+        y = top + cardH + cardGap;
+    }
+
+    // ── Regions card (a prompt per part of the image) ─────────────────────────
+    {
+        const int parts = region::partCount(regionLayout);
+        constexpr float regionFieldH = 46.f, regionStep = 16.f + regionFieldH + 6.f;
+        constexpr float layoutH = 26.f, diagramH = 52.f;
+        const float cardH = regionsOn
+            ? 32.f + 24.f + 8.f + layoutH + 10.f + diagramH + 10.f
+              + static_cast<float>(parts) * regionStep + 16.f + 8.f
+            : 32.f + 24.f + 8.f;
+        const float top   = y;
+        const float inner = drawCard(top, cardH, "REGIONS");
+
+        // Whole row is the hit target; switch pill sits on the left.
+        btnRegionsToggle_ = {cinX, inner, cinW, 22.f};
+        drawSwitch({cinX, inner, 38.f, 21.f}, regionsOn, true);
+        drawText(win, font, "A text for each part of the image", colors.text, cinX + 48.f, inner + 4.f, 12);
+
+        // A field that is not shown keeps no rect: clicks and the wheel cannot reach it.
+        for (auto& a : regionAreas) a.setRect({});
+        btnRegionLayout_ = {};
+
+        if (regionsOn) {
+            // Header: the token count of the longest region text with the
+            // prompt after it, as the PROMPT card shows its own.
+            if (regionTokens >= 0) {
+                const bool over = regionDropped > 0;
+                const std::string n = std::to_string(regionTokens);
+                const std::string label =
+                      over             ? n + " tokens: the end of the text is not read"
+                    : regionChunks > 1 ? n + " tokens, " + std::to_string(regionChunks) + " chunks"
+                                       : n + " / " + std::to_string(kPromptTokenLimit) + " tokens with the prompt";
+                drawText(win, font, label, over ? colors.red : colors.muted, cinX + 66.f, top + 11.f, 10);
+            }
+
+            float ry = inner + 24.f + 8.f;
+
+            // The layouts, the one in use lit.
+            const float bw = (cinW - 4.f * static_cast<float>(region::kLayouts.size() - 1))
+                           / static_cast<float>(region::kLayouts.size());
+            for (std::size_t i = 0; i < region::kLayouts.size(); ++i) {
+                btnRegionLayout_[i] = {cinX + static_cast<float>(i) * (bw + 4.f), ry, bw, layoutH};
+                drawButton(win, btnRegionLayout_[i], region::layoutLabel(region::kLayouts[i]), colors.surfaceInset,
+                           region::kLayouts[i] == regionLayout ? colors.goldLt : colors.text, false, 11, font);
+            }
+            ry += layoutH + 10.f;
+
+            // The image in small, cut as the layout cuts it: a part with a text
+            // is lit, an empty one is left to the prompt alone.
+            const region::Card card = regionCard();
+            const imagesize::Size size = runSize();
+            const float aspect = size.w > 0 && size.h > 0
+                ? static_cast<float>(size.w) / static_cast<float>(size.h) : 1.f;
+            const float dw = std::clamp(diagramH * aspect, 40.f, 130.f);
+            int filled = 0;
+            for (int part = 0; part < parts; ++part) {
+                const bool has = !region::fromCard({regionLayout, {card.texts[static_cast<std::size_t>(part)]}}).empty();
+                if (has) ++filled;
+                const float a = static_cast<float>(part) / static_cast<float>(parts);
+                const float b = static_cast<float>(part + 1) / static_cast<float>(parts);
+                const sf::FloatRect box = regionLayout == region::Layout::Rows2
+                    ? sf::FloatRect{cinX, ry + a * diagramH, dw, (b - a) * diagramH}
+                    : sf::FloatRect{cinX + a * dw, ry, (b - a) * dw, diagramH};
+                drawRect(win, box, has ? colors.panel : colors.surfaceInset,
+                         has ? colors.borderHi : colors.border, 1.f);
+                // The first letter of the part's name: a narrow image has no room for more.
+                drawText(win, font, std::string(1, region::partLabel(regionLayout, part)[0]),
+                         has ? colors.goldLt : colors.muted, box.left + 4.f, box.top + 3.f, 10);
+            }
+            // What a step costs: the negative prompt's pass (none at CFG 1), one
+            // per text, one for the prompt alone when a part is empty.
+            const bool uncond = !(generationParams.guidanceScale == 1.0f
+                                  && (generationParams.negativeGuidanceScale <= 0.0f
+                                      || generationParams.negativeGuidanceScale == 1.0f));
+            const int  plain  = 1 + (uncond ? 1 : 0);
+            const int  passes = filled + (filled < parts ? 1 : 0) + (uncond ? 1 : 0);
+            const float tx = cinX + dw + 12.f;
+            drawText(win, font,
+                     filled == 0 ? std::string("No text yet: a run without regions")
+                                 : std::to_string(passes) + " passes per step instead of " + std::to_string(plain),
+                     colors.text, tx, ry + 8.f, 11);
+            drawText(win, font, "An empty field: the prompt alone there", colors.muted, tx, ry + 28.f, 10);
+            ry += diagramH + 10.f;
+
+            for (int part = 0; part < parts; ++part) {
+                MultiLineTextArea& area = regionAreas[static_cast<std::size_t>(part)];
+                drawText(win, font, region::partLabel(regionLayout, part), colors.muted, cinX, ry, 11);
+                ry += 16.f;
+                area.setRect({cinX, ry, cinW, regionFieldH});
+                area.render(win, font);
+                ry += regionFieldH + 6.f;
+            }
+            drawText(win, font, "The prompt above is added after each text", colors.muted, cinX, ry, 10);
+        }
 
         y = top + cardH + cardGap;
     }
@@ -1496,6 +1629,11 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     // Prompt form: Classic | Blocks
     if (btnPromptClassic_.contains(pos)) { setBlocksMode(false); return true; }
     if (btnPromptBlocks_.contains(pos))  { setBlocksMode(true);  return true; }
+
+    // Regions: the switch, then the layouts.
+    if (btnRegionsToggle_.contains(pos)) { setRegionsOn(!regionsOn); return true; }
+    for (std::size_t i = 0; i < btnRegionLayout_.size(); ++i)
+        if (btnRegionLayout_[i].contains(pos)) { setRegionLayout(region::kLayouts[i]); return true; }
 
     // Text field focus
     for (MultiLineTextArea* area : promptAreas()) {

@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -72,6 +74,40 @@ float  rounded(float base);
 // half", "whole image", else "25 to 75 % across, 0 to 50 % down". For the Info
 // column.
 std::string place(const Region& region);
+
+// ── The layouts of the window ─────────────────────────────────────────────────
+// The REGIONS card does not take rectangles: it offers a few ways to cut the
+// image into equal parts, with one text field per part.
+enum class Layout { Columns2, Columns3, Rows2 };
+inline constexpr std::array<Layout, 3> kLayouts = {Layout::Columns2, Layout::Columns3, Layout::Rows2};
+// The most parts a layout has: the card holds that many texts.
+inline constexpr int kMaxParts = 3;
+
+int         partCount(Layout layout);
+// "Left | Right", "3 columns", "Top | Bottom": the button of a layout.
+const char* layoutLabel(Layout layout);
+// "Left", "Middle", "Right", "Top", "Bottom": the label of a part's field.
+const char* partLabel(Layout layout, int part);
+// "columns2", "columns3", "rows2": as a preset keeps a layout.
+const char*           layoutId(Layout layout);
+std::optional<Layout> layoutFromId(const std::string& id);
+
+// What the card holds: a layout and the text of each of its parts (those past
+// the layout's count are kept but not used).
+struct Card {
+    Layout                             layout = Layout::Columns2;
+    std::array<std::string, kMaxParts> texts;
+    bool operator==(const Card&) const = default;
+};
+
+// The regions of a card: one per part with a text, in the order of the parts.
+// A part left empty gives no region: it goes to the main prompt alone. So a
+// card without any text gives none, a plain run.
+std::vector<Region> fromCard(const Card& card);
+
+// The card that gives these regions, when they are the parts of one layout
+// (each region a different part); none for other rectangles, or no region.
+std::optional<Card> cardOf(const std::vector<Region>& regions);
 
 // "left 0 to 0.5, top 0 to 1: an elf", for the log.
 std::string describe(const Region& region);

@@ -7,6 +7,7 @@
 #include "../../sd/GenerationParams.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
 #include "../../prompt/PromptBlocks.hpp"
+#include "../../region/RegionPlan.hpp"
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "../../size/ImageSize.hpp"
@@ -57,6 +58,30 @@ public:
     int  promptChunks  = 1;
     int  promptDropped = 0;
     static constexpr int kPromptTokenLimit = 75;
+
+    // ── A prompt per region (docs/10_pipeline/regional_prompt.md) ─────────────
+    // The REGIONS card, under the PROMPT card: a switch, a layout that cuts the
+    // image into two or three equal parts, and one text field per part. The
+    // prompt above stays the main one, in either of its forms. A field of a
+    // part the layout does not have keeps its text and is not shown.
+    bool           regionsOn    = false;
+    region::Layout regionLayout = region::Layout::Columns2;
+    std::array<MultiLineTextArea, region::kMaxParts> regionAreas;
+    // The layout and the texts as typed.
+    region::Card regionCard() const;
+    // Puts a layout and its texts on the card and turns it on (preset, Reuse).
+    void setRegionCard(const region::Card& card);
+    // Off: the fields lose the focus and keep their texts.
+    void setRegionsOn(bool on);
+    void setRegionLayout(region::Layout layout);
+    // True when a run started now would have regions: on, with a text.
+    bool regionsActive() const { return regionsOn && !region::fromCard(regionCard()).empty(); }
+    // Tokens of the longest region text with the prompt after it, as the text
+    // encoder gets it (set by the controller, like promptTokens; -1 = not known
+    // or no region text).
+    int  regionTokens  = -1;
+    int  regionChunks  = 1;
+    int  regionDropped = 0;
 
     // ── Generation parameters ─────────────────────────────────────────────────
     GenerationParams generationParams;
@@ -328,6 +353,8 @@ private:
     sf::FloatRect btnModelDropdown_;
     sf::FloatRect btnPromptClassic_;        // PROMPT card header: Classic | Blocks
     sf::FloatRect btnPromptBlocks_;
+    sf::FloatRect btnRegionsToggle_;        // REGIONS card: the switch row
+    std::array<sf::FloatRect, region::kLayouts.size()> btnRegionLayout_{};
     // Classic text the blocks were joined into when Blocks was last left.
     std::string   blocksJoinedAtSwitch_;
     // The prompt fields of the current form, in Tab order.

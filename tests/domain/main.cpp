@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         testInpaintMask();
         testMaskFill();
         testOutpaintPlan();
-        testRegionPlan();
+        testRegionPlan(tmp);
         testSheetLayout();
         testRecordHistory();
         testRecolour();

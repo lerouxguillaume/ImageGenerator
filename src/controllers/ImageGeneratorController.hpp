@@ -146,6 +146,7 @@ private:
     std::string                      maskSourcePath_;
     std::string                      lastPositiveText_;
     std::string                      lastNegativeText_;
+    std::string                      lastRegionKey_;   // the REGIONS card, for its token count
     bool                             dslDirty_        = true;
     // For the token count of the PROMPT card; loaded at the first count.
     std::unique_ptr<ClipTokenizer>   promptTokenizer_;

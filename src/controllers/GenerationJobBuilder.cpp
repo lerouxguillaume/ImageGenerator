@@ -46,6 +46,10 @@ Built build(const Request& request) {
     params.control             = request.control;
     params.control.detectorDir = request.detectorDir;
 
+    // A prompt per region: the card's, or none.
+    params.regions    = request.regionsOn ? region::fromCard(request.regionCard) : std::vector<region::Region>{};
+    params.regionBase = 0.0f;
+
     // An extension belongs to an Edit, on a model that takes other sizes.
     if (!edit || !request.capabilities.hiresCapable || !request.capabilities.pixelHiresCapable)
         params.extend = {};

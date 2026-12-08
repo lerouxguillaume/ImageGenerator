@@ -97,7 +97,7 @@ Key facts:
 → docs/10_pipeline/live_preview.md (live preview: the image forming at each step, made from the latent without the VAE; the slot between the generation thread and `ResultPanel`)
 → docs/10_pipeline/image_size.md (image size: what a model can run, the rule and the limits, the named sizes, the size of an Edit, the SIZE card, what was measured on 12 GB)
 → docs/10_pipeline/inpainting.md (mask rules, what happens at each step and at the end, `--mask`; extending an image, the headless `src/outpaint/` rule, `--extend`)
-→ docs/10_pipeline/regional_prompt.md (a prompt per region: one UNet run per region at each step, mixed per latent cell; the headless `src/region/` rules, `--region`; an experiment, command line only)
+→ docs/10_pipeline/regional_prompt.md (a prompt per region: one UNet run per region at each step, mixed per latent cell; the headless `src/region/` rules and layouts, `--region`, the REGIONS card, what was seen on SD 1.5 and SDXL)
 → docs/10_pipeline/controlnet.md (ControlNet: the inputs added to the UNet at load, the ControlNet's session, the run at each step, the headless flags, the CONTROLNET card, SDXL and its memory rule)
 → docs/10_pipeline/detection.md (detectors: the folder and `detector.json`, the headless `src/detect/` rules, running a pose or a depth detector on the CPU, the skeleton drawing, `--headless-detect`, the harness's `detect` mode)
 → docs/10_pipeline/upscaler.md (image upscaler: files, description, tiling rules, running the model, the Upscale button, the hires mode "Upscaler" and its question, `--headless-upscale`)

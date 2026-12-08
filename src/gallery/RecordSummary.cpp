@@ -88,9 +88,17 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         if (!missing.empty()) plan.notes.push_back("LoRA not found: " + missing);
     }
 
-    if (!r.regions.empty())
-        plan.notes.push_back("Made with a prompt per region (" + std::to_string(r.regions.size())
-                             + "): not available here yet, the image will differ");
+    // A prompt per region: the card takes the parts of its layouts only, and
+    // has no weight for the prompt alone.
+    if (!r.regions.empty()) {
+        plan.regions = region::cardOf(r.regions);
+        if (!plan.regions)
+            plan.notes.push_back("Made with " + std::to_string(r.regions.size())
+                                 + " regions that are not a layout of the Regions card: not restored");
+        else if (r.regionBase > 0.0f)
+            plan.notes.push_back("Regions: the weight of the prompt alone (" + number(r.regionBase)
+                                 + ") is not restored");
+    }
     if (r.img2img.enabled)
         plan.notes.push_back(r.img2img.inpaint
             ? "Inpainted from " + r.img2img.source + ": the source and the mask are not restored"

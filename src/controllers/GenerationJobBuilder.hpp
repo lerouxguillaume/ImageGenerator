@@ -8,6 +8,7 @@
 #include "../enum/enums.hpp"
 #include "../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "../prompt/Prompt.hpp"
+#include "../region/RegionPlan.hpp"
 #include "../upscale/UpscalePlan.hpp"
 
 #include <cstdint>
@@ -54,6 +55,11 @@ struct Request {
     ControlConfig control;
     std::string   detectorDir;
 
+    // The REGIONS card: whether it is on, and its layout with the texts of its
+    // parts as the text encoder gets them.
+    bool         regionsOn = false;
+    region::Card regionCard;
+
     // The mask painted on the Edit source; null when nothing is painted.
     const std::vector<std::uint8_t>* maskGrey = nullptr;
     int maskW = 0;
@@ -83,6 +89,9 @@ struct Built {
 // - mask: only with an Edit source;
 // - extension (outpainting): only with an Edit source, on a model whose UNet
 //   and VAE encoder take other sizes;
+// - regions: those of the card when it is on, one per part with a text (a card
+//   without any text is a plain run); none when it is off. The weight of the
+//   prompt alone is not set from the window: 0;
 // - LoRAs: none on a model that cannot take them;
 // - hires: Pixel and Upscaler become Latent on a model whose VAE encoder has a
 //   fixed size (the request is then stale state or a preset, the window does

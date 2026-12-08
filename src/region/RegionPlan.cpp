@@ -137,6 +137,92 @@ std::string place(const Region& r) {
          + " % down";
 }
 
+// ── The layouts of the window ─────────────────────────────────────────────────
+
+namespace {
+
+// The rectangle of a part, without a text.
+Region partRect(Layout layout, int part) {
+    const float n = static_cast<float>(partCount(layout));
+    const float a = rounded(static_cast<float>(part) / n);
+    const float b = rounded(static_cast<float>(part + 1) / n);
+    return layout == Layout::Rows2 ? Region{0.0f, a, 1.0f, b, {}} : Region{a, 0.0f, b, 1.0f, {}};
+}
+
+bool sameRect(const Region& a, const Region& b) {
+    const auto same = [](float x, float y) { return std::fabs(x - y) < 0.005f; };
+    return same(a.x0, b.x0) && same(a.y0, b.y0) && same(a.x1, b.x1) && same(a.y1, b.y1);
+}
+
+} // namespace
+
+int partCount(Layout layout) { return layout == Layout::Columns3 ? 3 : 2; }
+
+const char* layoutLabel(Layout layout) {
+    switch (layout) {
+        case Layout::Columns2: return "Left | Right";
+        case Layout::Columns3: return "3 columns";
+        case Layout::Rows2:    return "Top | Bottom";
+    }
+    return "";
+}
+
+const char* partLabel(Layout layout, int part) {
+    switch (layout) {
+        case Layout::Columns2: return part == 0 ? "Left" : "Right";
+        case Layout::Columns3: return part == 0 ? "Left" : part == 1 ? "Middle" : "Right";
+        case Layout::Rows2:    return part == 0 ? "Top" : "Bottom";
+    }
+    return "";
+}
+
+const char* layoutId(Layout layout) {
+    switch (layout) {
+        case Layout::Columns2: return "columns2";
+        case Layout::Columns3: return "columns3";
+        case Layout::Rows2:    return "rows2";
+    }
+    return "";
+}
+
+std::optional<Layout> layoutFromId(const std::string& id) {
+    for (Layout layout : kLayouts)
+        if (id == layoutId(layout)) return layout;
+    return std::nullopt;
+}
+
+std::vector<Region> fromCard(const Card& card) {
+    std::vector<Region> regions;
+    for (int part = 0; part < partCount(card.layout); ++part) {
+        const std::string& text = card.texts[static_cast<std::size_t>(part)];
+        if (blankText(text)) continue;
+        Region r = partRect(card.layout, part);
+        r.text = text;
+        regions.push_back(std::move(r));
+    }
+    return regions;
+}
+
+std::optional<Card> cardOf(const std::vector<Region>& regions) {
+    if (regions.empty()) return std::nullopt;
+    for (Layout layout : kLayouts) {
+        Card card;
+        card.layout = layout;
+        std::array<bool, kMaxParts> taken{};
+        bool fits = true;
+        for (const Region& r : regions) {
+            int found = -1;
+            for (int part = 0; part < partCount(layout) && found < 0; ++part)
+                if (!taken[static_cast<std::size_t>(part)] && sameRect(r, partRect(layout, part))) found = part;
+            if (found < 0) { fits = false; break; }
+            taken[static_cast<std::size_t>(found)] = true;
+            card.texts[static_cast<std::size_t>(found)] = r.text;
+        }
+        if (fits) return card;
+    }
+    return std::nullopt;
+}
+
 std::string describe(const Region& r) {
     return "left " + number(r.x0) + " to " + number(r.x1) + ", top " + number(r.y0) + " to " + number(r.y1)
          + ": " + r.text;

@@ -1,8 +1,10 @@
 #include "TestSupport.hpp"
 
+#include "controllers/GenerationJobBuilder.hpp"
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
+#include "presets/PresetManager.hpp"
 #include "region/RegionPlan.hpp"
 #include "sd/RecordParams.hpp"
 #include "sd/TextReuse.hpp"
@@ -14,7 +16,7 @@
 
 // A prompt per region: the rectangles, the text of a region, the weight of each
 // run in each latent cell (docs/10_pipeline/regional_prompt.md).
-void testRegionPlan() {
+void testRegionPlan(const fs::path& tmp) {
     using region::Region;
     using region::Weights;
 
@@ -164,9 +166,20 @@ void testRegionPlan() {
         CHECK(rows.size() == 2 && rows[0] == "left half (the prompt alone at 0.2): an elf");
         CHECK(rows.size() == 2 && rows[1] == "33 to 67 % across, 0 to 100 % down: a lantern: lit");
 
+        // Reuse: these two are not the parts of one layout of the card.
         const auto plan = gallery::planReuse(r, {}, 0, {});
-        CHECK(plan.notes.size() == 2
-              && plan.notes.back() == "Made with a prompt per region (2): not available here yet, the image will differ");
+        CHECK(!plan.regions && plan.notes.size() == 2
+              && plan.notes.back() == "Made with 2 regions that are not a layout of the Regions card: not restored");
+        // The two halves are: the card comes back, and the weight of the
+        // prompt alone, which the card does not have, is said.
+        r.regions = {right, left};
+        const auto halves = gallery::planReuse(r, {}, 0, {});
+        CHECK(halves.regions && halves.regions->layout == region::Layout::Columns2
+              && halves.regions->texts[0] == "an elf" && halves.regions->texts[1] == "a wolf");
+        CHECK(halves.notes.size() == 2 && halves.notes.back() == "Regions: the weight of the prompt alone (0.2) is not restored");
+        r.regionBase = 0.0f;
+        CHECK(gallery::planReuse(r, {}, 0, {}).notes.size() == 1);
+        r.regions = {left, region::rounded(third)};
 
         // No base: no key. Regions that cannot be run (a hand-made file): none.
         r.regionBase = 0.0f;
@@ -174,6 +187,59 @@ void testRegionPlan() {
         const auto broken = gallery::recordFromJson(
             R"({"version":1,"regions":[{"left":0.6,"top":0,"right":0.4,"bottom":1,"text":"a"}],"regionBase":0.2})");
         CHECK(broken && broken->regions.empty() && broken->regionBase == 0.0f);
+    }
+
+    // The layouts of the REGIONS card.
+    {
+        using region::Card;
+        using region::Layout;
+        CHECK(region::partCount(Layout::Columns2) == 2 && region::partCount(Layout::Columns3) == 3
+              && region::partCount(Layout::Rows2) == 2);
+        CHECK(std::string(region::partLabel(Layout::Columns3, 1)) == "Middle"
+              && std::string(region::partLabel(Layout::Rows2, 1)) == "Bottom"
+              && std::string(region::partLabel(Layout::Columns2, 1)) == "Right");
+        for (Layout layout : region::kLayouts)
+            CHECK(region::layoutFromId(region::layoutId(layout)) == layout);
+        CHECK(!region::layoutFromId("") && !region::layoutFromId("grid"));
+
+        // One region per part with a text, in the order of the parts.
+        CHECK((region::fromCard({Layout::Columns2, {"an elf", "a wolf", "kept, not used"}})
+               == std::vector<Region>{left, right}));
+        CHECK((region::fromCard({Layout::Rows2, {"a sky", "a sea"}})
+               == std::vector<Region>{{0.0f, 0.0f, 1.0f, 0.5f, "a sky"}, {0.0f, 0.5f, 1.0f, 1.0f, "a sea"}}));
+        const auto thirds = region::fromCard({Layout::Columns3, {"a", "b", "c"}});
+        CHECK(thirds.size() == 3 && thirds[0].x1 == 0.3333f && thirds[1].x0 == 0.3333f
+              && thirds[1].x1 == 0.6667f && thirds[2].x1 == 1.0f);
+        region::check(thirds, 0.0f);
+        // A part left empty gives no region; no text at all, none.
+        CHECK((region::fromCard({Layout::Columns2, {"", "a wolf"}}) == std::vector<Region>{right}));
+        CHECK(region::fromCard({Layout::Columns2, {" ", ""}}).empty());
+        CHECK(region::fromCard({Layout::Columns2, {"", "", "only the third"}}).empty());
+
+        // Back from regions to the card.
+        for (const Card& card : {Card{Layout::Columns2, {"an elf", "a wolf"}}, Card{Layout::Columns3, {"a", "b", "c"}},
+                                 Card{Layout::Rows2, {"a sky", "a sea"}}, Card{Layout::Columns3, {"", "b", ""}},
+                                 Card{Layout::Columns2, {"", "a wolf"}}})
+            CHECK(region::cardOf(region::fromCard(card)) == card);
+        CHECK((region::cardOf({right, left}) == Card{Layout::Columns2, {"an elf", "a wolf"}}));   // any order
+        CHECK(!region::cardOf({}));
+        CHECK(!region::cardOf({left, left}));                                   // the same part twice
+        CHECK(!region::cardOf({left, Region{0.0f, 0.5f, 1.0f, 1.0f, "a"}}));    // parts of two layouts
+        CHECK(!region::cardOf({Region{0.0f, 0.0f, 0.4f, 1.0f, "a"}}));          // no layout's part
+
+        // The job: the card's regions when it is on, none when it is off, and
+        // never a weight for the prompt alone.
+        jobbuilder::Request request;
+        request.regionCard       = {Layout::Columns2, {"an elf", "a wolf"}};
+        request.panel.regions    = {right};       // stale state: not the card's
+        request.panel.regionBase = 0.3f;
+        CHECK(jobbuilder::build(request).job.params.regions.empty());
+        CHECK(jobbuilder::build(request).job.params.regionBase == 0.0f);
+        request.regionsOn = true;
+        CHECK((jobbuilder::build(request).job.params.regions == std::vector<Region>{left, right}));
+        CHECK(jobbuilder::build(request).job.params.regionBase == 0.0f);
+        request.regionCard.texts = {"", "", ""};
+        CHECK(jobbuilder::build(request).job.params.regions.empty());
     }
 
     // On the command line.
@@ -205,5 +271,30 @@ void testRegionPlan() {
         const sd::TextStepState state{false, false, false, false};
         CHECK(sd::planTextStep(kept, "a forest", "blurry", state, kept.regionTexts).reuse);
         CHECK(!sd::planTextStep(kept, "a forest", "blurry", state).reuse);
+    }
+
+    // In a preset: the card when it was on, with its texts; a preset saved
+    // without it has none.
+    {
+        const std::string path = (tmp / "region_presets.json").string();
+        std::string withId, withoutId;
+        {
+            PresetManager pm(path);
+            GenerationSettings g;
+            g.dsl.subject = Token{"forest", 1.0f};
+            withoutId = pm.createFromGeneration(g, "plain").id;
+            g.regions = {true, {region::Layout::Columns3, {"an elf, (silver hair:1.3)", "", "a wolf"}}};
+            withId = pm.createFromGeneration(g, "three").id;
+        }
+        PresetManager pm(path);
+        const auto all = pm.getAllPresets();
+        CHECK(all.size() == 2);
+        for (const Preset& p : all) {
+            if (p.id == withoutId) CHECK(!p.regions.enabled);
+            if (p.id == withId)
+                CHECK(p.regions.enabled && p.regions.card.layout == region::Layout::Columns3
+                      && p.regions.card.texts[0] == "an elf, (silver hair:1.3)"
+                      && p.regions.card.texts[1].empty() && p.regions.card.texts[2] == "a wolf");
+        }
     }
 }

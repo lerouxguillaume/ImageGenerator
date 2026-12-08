@@ -266,6 +266,31 @@ Pose and depth need their detector in `detectors/` (`dwpose`,
 
 Docs: `10_pipeline/controlnet.md`, `detection.md`.
 
+# A prompt per region
+
+Two subjects in one image, each with its own description: with one prompt the traits of
+one often go to the other (the elf gets the knight's armour). Here each part of the image
+has its own text; the prompt says what is common (the place, the light, the style).
+
+**Window.** The **REGIONS** card, under the prompt: turn it on, choose **Left | Right**,
+**3 columns** or **Top | Bottom**, and write what is drawn in each part. A part left
+empty follows the prompt alone. The card says what a step costs: one more pass per
+text, so two regions take about one and a half times as long.
+
+**Command line.** On `--headless-generate`: `--region "left,top,right,bottom:text"`,
+once per region, the four numbers in fractions of the image (`0,0,0.5,1` is the left
+half), four regions at most. `--region-base 0.2` gives the prompt alone a weight over
+the whole image, for one more pass per step.
+
+Good to know:
+
+- It works best with a pose ControlNet that puts each figure in its part. Without one,
+  the subjects tend to be drawn near the middle, and one may be missing.
+- LoRAs act on the whole image, whatever the region.
+- Seen on Linux only so far, mostly on SD 1.5.
+
+Docs: `10_pipeline/regional_prompt.md`.
+
 # Upscale
 
 An image enlarged four times (or two) by an upscaler model.
@@ -313,7 +338,8 @@ Docs: `10_pipeline/contact_sheet.md`.
 # What an image remembers
 
 Each PNG made by the app holds its own generation data: prompts, seed, steps, sampler,
-size, model, LoRAs, hires, the source of an Edit, the ControlNet, an upscale or a detail.
+size, model, LoRAs, hires, the regions of a prompt per region, the source of an Edit, the
+ControlNet, an upscale or a detail.
 
 **Window.** **Info** shows it in a column (its `×`, or the Info button again, closes
 it), and under it `HISTORY`: the images this one was made from, step by step. **Reuse** puts the settings back in the rail; Generate
@@ -333,7 +359,7 @@ Docs: `10_pipeline/generation_data.md`.
 
 # Presets
 
-A preset keeps the settings of the rail (model, prompt, sampling, hires, ControlNet)
+A preset keeps the settings of the rail (model, prompt, regions, sampling, hires, ControlNet)
 under a name. Window only: **Save** in the top bar, and the list beside it to apply
 one.
 

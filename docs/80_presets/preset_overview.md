@@ -23,6 +23,7 @@ Plain data struct persisted to `presets.json`:
 | `width` | `int` | Output width in pixels; 0 = model default |
 | `height` | `int` | Output height in pixels; 0 = model default |
 | `control` | `PresetControl` | The CONTROLNET card, only when it was on with an image (`enabled`), as a `controlnet::CardSettings` (`settings`); JSON block `controlnet` (`id`, `image`, `method`, `edgeDetail`, `strength`, and `detector` when a pose detector was chosen; `detectEdges` in files written before 2026-12-05 is still read), absent otherwise. A preset without it turns the card off when applied (docs/10_pipeline/controlnet.md, "The window") |
+| `regions` | `PresetRegions` | The REGIONS card, only when it was on with a text (`enabled`), as a `region::Card` (`card`); JSON block `regions`: `layout` (`columns2`, `columns3`, `rows2`) and `texts`, one prompt per part in the shape of `dsl` (positive side only), absent otherwise. A layout that is not known is dropped and counted as one skipped value. A preset without it turns the card off when applied (docs/10_pipeline/regional_prompt.md, "The window") |
 | `createdAt` | `uint64_t` | Unix seconds at creation |
 
 Raw `basePrompt`/`negativePrompt` strings are gone. The `Prompt` DSL (`src/prompt/Prompt.hpp`)

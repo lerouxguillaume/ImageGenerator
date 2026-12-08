@@ -4,6 +4,7 @@
 #include "../enum/enums.hpp"
 #include "../prompt/Prompt.hpp"
 #include "../controlnet/ControlImageSpec.hpp"
+#include "../region/RegionPlan.hpp"
 
 // The CONTROLNET card saved with a preset: only when it was on with an image.
 // A preset without it leaves the card alone when applied.
@@ -11,6 +12,14 @@ struct PresetControl {
     bool                     enabled = false;
     controlnet::CardSettings settings;
     bool operator==(const PresetControl&) const = default;
+};
+
+// The REGIONS card saved with a preset: only when it was on with a text. The
+// texts belong to the prompt, so a preset without it turns the card off.
+struct PresetRegions {
+    bool         enabled = false;
+    region::Card card;
+    bool operator==(const PresetRegions&) const = default;
 };
 
 struct Preset {
@@ -25,6 +34,7 @@ struct Preset {
     int         width     = 0;
     int         height    = 0;
     PresetControl control;
+    PresetRegions regions;
     uint64_t    createdAt = 0; // Unix seconds
 };
 
@@ -40,5 +50,6 @@ struct GenerationSettings {
     int         width  = 0;
     int         height = 0;
     PresetControl control;
+    PresetRegions regions;
     std::string presetId; // empty if no preset is active
 };

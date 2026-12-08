@@ -12,6 +12,10 @@ void applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
     // them, else the one classic field (neutral SDXL text, no model boosters;
     // the compiler re-applies the correct model at generation time).
     panel.setPrompt(preset.dsl);
+    // The REGIONS card: the preset's, or off (its texts belong to the prompt it
+    // was saved with; the fields keep what they held).
+    if (preset.regions.enabled) panel.setRegionCard(preset.regions.card);
+    else                        panel.setRegionsOn(false);
 
     panel.generationParams.numSteps      = preset.steps;
     panel.generationParams.guidanceScale = preset.cfg;

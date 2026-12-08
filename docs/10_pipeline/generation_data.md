@@ -55,8 +55,9 @@ The record (`gallery::GenerationRecord`):
   decimals, as run) and `text` (as given: `prompt` and `compiled.positive` are the main
   prompt). `regionBase` beside it when the main prompt alone had a weight. In the Info
   column: one `REGION` row each, `left half: <text>`. In the `parameters` text:
-  `Regions: <count>` only, no other tool makes them again. Reuse cannot set them yet
-  and says so.
+  `Regions: <count>` only, no other tool makes them again. Reuse turns the `REGIONS` card on with
+  them when they are the parts of one of its layouts, and says so when they are not
+  (regional_prompt.md, "The window").
 - `recolour`, only on a file made by Recolour (recolour.md): `source` (file name) and
   `colour` (six hex digits); the rest is the source's data, copied.
 - `controlnet`, only when a ControlNet was used: `model` (its folder name), `name` (as

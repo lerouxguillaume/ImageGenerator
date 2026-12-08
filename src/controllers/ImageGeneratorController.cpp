@@ -79,8 +79,18 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     gs.height  = sp.generationParams.height;
     // The CONTROLNET card, only when it is on with an image.
     if (sp.controlActive()) gs.control = {true, sp.controlCardSettings()};
+    // The REGIONS card, only when it is on with a text.
+    if (sp.regionsActive()) gs.regions = {true, sp.regionCard()};
     gs.presetId = sp.activePresetId;
     return gs;
+}
+
+// The REGIONS card with its texts as the text encoder gets them: each one
+// parsed and compiled like the prompt (weights written one way).
+static region::Card compiledRegionCard(const SettingsPanel& sp, ModelType type) {
+    region::Card card = sp.regionCard();
+    for (std::string& text : card.texts) text = PromptCompiler::compile(PromptParser::parse(text), type);
+    return card;
 }
 
 
@@ -454,6 +464,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // ControlNet: off unless the card is on with a ControlNet and an image.
     request.control        = sp.controlConfig();
     request.detectorDir    = platform::appPath(config.detectorDir);
+    // A prompt per region: the REGIONS card.
+    request.regionsOn      = sp.regionsOn;
+    request.regionCard     = compiledRegionCard(sp, selected->type);
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (!rp.maskCanvas.empty()) {
         request.maskGrey = &rp.maskCanvas.grey();
@@ -1067,6 +1080,10 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     // The image's model may not be installed: its size on the model selected.
     sp.cancelSizeFields();
     fitSizeToModel(sp);
+
+    // Regions: the card on with the record's, or off. Off keeps its texts.
+    if (plan.regions) sp.setRegionCard(*plan.regions);
+    else              sp.setRegionsOn(false);
 
     // ControlNet: on with the record's, or off (Generate then gives the image
     // of a record made without one). Off keeps the card's values.
@@ -2013,9 +2030,17 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // positive text is the blocks joined when the prompt is in blocks.
     const std::string  posText = sp.positiveText();
     const std::string& negText = sp.negativeArea.getText();
-    if (dslDirty_ || posText != lastPositiveText_ || negText != lastNegativeText_) {
+    // The REGIONS card as one text: its count follows it and the prompt.
+    std::string regionKey;
+    if (sp.regionsOn) {
+        const region::Card card = sp.regionCard();
+        regionKey = region::layoutId(card.layout);
+        for (const std::string& text : card.texts) regionKey += '\n' + text;
+    }
+    if (dslDirty_ || posText != lastPositiveText_ || negText != lastNegativeText_ || regionKey != lastRegionKey_) {
         lastPositiveText_ = posText;
         lastNegativeText_ = negText;
+        lastRegionKey_    = regionKey;
         dslDirty_         = false;
 
         sp.currentDsl = sp.promptDsl();
@@ -2035,6 +2060,17 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             sp.promptTokens = st.tokens; sp.promptChunks = st.chunks; sp.promptDropped = st.dropped;
         } else {
             sp.promptTokens = -1;
+        }
+
+        // The REGIONS card: the longest of its texts as the text encoder gets
+        // it, the prompt after it (region::textOf).
+        sp.regionTokens = -1;
+        if (const ClipTokenizer* tok = promptTokenizer(); tok && sp.regionsOn) {
+            for (const region::Region& r : region::fromCard(compiledRegionCard(sp, cachedModelType_))) {
+                const auto st = prompt_tokens::stats(*tok, region::textOf(compiled, r), prompt_chunks::kMaxChunks);
+                if (st.tokens <= sp.regionTokens) continue;
+                sp.regionTokens = st.tokens; sp.regionChunks = st.chunks; sp.regionDropped = st.dropped;
+            }
         }
     }
 }

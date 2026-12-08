@@ -1,6 +1,7 @@
 #pragma once
 #include "ImageMetadata.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,10 @@ struct ReusePlan {
     // The record's pose or depth detector is not installed: the card takes
     // the first one installed in its place (an empty id).
     bool        controlOtherDetector = false;
+    // A prompt per region: the REGIONS card that gives the record's regions,
+    // when they are the parts of one of its layouts. The card is turned on
+    // with it; without it the card is turned off.
+    std::optional<region::Card> regions;
     // One sentence per thing that could not be restored; empty when all was.
     std::vector<std::string> notes;
 };

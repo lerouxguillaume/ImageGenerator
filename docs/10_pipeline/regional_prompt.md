@@ -4,10 +4,11 @@ Two subjects in one image, each in its place: the elf on the left, the wolf on t
 right. With one prompt the traits of one go to the other, or one of the two is missing
 (the comic-strip tests, `roadmap.md`). Here each region of the image has its own text.
 
-State on 2026-12-08: an experiment, from the command line only. The rules are in
-`domain_tests`; seventeen images were made on SD 1.5 and two on SDXL (Linux CUDA). What was
-seen and what is left to see are at the end. The regions are in the generation data;
-nothing in the window.
+State on 2026-12-08: built on the command line and in the window (the `REGIONS` card),
+and kept in the generation data and in presets. The rules are in `domain_tests`; some
+twenty images were made on SD 1.5 and two on SDXL (Linux CUDA), the card seen working
+once in the window on Linux. Nothing was run on Windows. What was seen and what is left
+to see are at the end.
 
 ## The method
 
@@ -114,17 +115,66 @@ rectangles as run, the texts as given) and `regionBase`.
 - **`--from-image`** takes the regions and the base of the image (`sd::applyRecord`).
   A `--region` on the command line replaces all of them; `--region-base` alone changes
   the base only.
-- **Reuse** in the window cannot set regions: it says `Made with a prompt per region
-  (2): not available here yet, the image will differ` with its other notes.
+- **Reuse** in the window: see "The window" below.
 - An upscale, a detail and a recolour copy the record of their source, regions
   included.
 
 Seen (SD 1.5, Linux CUDA): an image made with two regions at `0.4567891` and a base of
 0.15, then made again with `--from-image` alone: the two files are the same bytes.
 
+## The window: the `REGIONS` card
+
+Under the `PROMPT` card, which stays the main prompt in either of its forms (Classic or
+Blocks). A switch, `A text for each part of the image`; off, the card is that row.
+
+- **Layout**: three buttons, `Left | Right`, `3 columns`, `Top | Bottom`: the image cut
+  into two or three equal parts (`region::Layout`, `region::kLayouts`). No rectangles
+  and no painted regions in the window.
+- **A small picture of the image**, in the shape of the run's size, cut as the layout
+  cuts it, each part with the first letter of its name; a part with a text is lit.
+  Beside it: `3 passes per step instead of 2` (the negative prompt's pass, one per text,
+  one for the prompt alone when a part is empty), or `No text yet: a run without
+  regions`; and `An empty field: the prompt alone there`.
+- **One field per part**, two lines, named `Left`, `Middle`, `Right`, `Top`, `Bottom`.
+  They come after the prompt fields in the Tab order. The texts are kept by position
+  when the layout changes: the second field is `Right`, then `Middle`, then `Bottom`;
+  the third is only shown with three columns and keeps its text meanwhile.
+- **Token count** in the header, as the `PROMPT` card has its own: that of the longest
+  region text with the prompt after it (`19 / 75 tokens with the prompt`, the chunks
+  when there are several, red when the end is not read).
+
+The rules are headless (`src/region/`, `domain_tests`):
+
+- `region::Card` is what the card holds, a layout and its texts. `fromCard()` gives the
+  regions: one per part with a text. A part left empty gives none, so its place goes to
+  the main prompt alone; a card without any text is a plain run. `cardOf()` goes back
+  from regions to the card when they are the parts of one layout.
+- `jobbuilder::build` takes the card's regions when the switch is on and none when it is
+  off; the weight of the prompt alone (`--region-base`) is not in the window and is 0.
+- Each text is parsed and compiled like the prompt before the run
+  (`compiledRegionCard`, `ImageGeneratorController.cpp`), so weights `(text:1.3)` are
+  written one way.
+- The card works with an Edit, a mask, an extension, a hires pass and a ControlNet:
+  nothing is turned off for it.
+- **Reuse** (`gallery::planReuse`, `ReusePlan::regions`): an image whose regions are the
+  parts of a layout turns the card on with that layout and the texts; an image without
+  regions turns it off. Regions that are no layout's parts (made from the command line)
+  are not restored, and Reuse says `Made with 2 regions that are not a layout of the
+  Regions card: not restored`; a weight of the prompt alone, `Regions: the weight of
+  the prompt alone (0.2) is not restored`.
+- **Presets** keep the card when it is on with a text (docs/80_presets/preset_overview.md);
+  a preset without it turns the card off, the fields keeping what they held.
+- The card starts off at each launch: nothing of it is in `config.json`.
+
+Seen in the window (Linux, through Xephyr, SD 1.5 at 768 x 512): the card turned on, the
+three layouts, two texts typed with Tab between them, the count and the passes; a
+generation (the log has the two `Region` lines and `3 UNet runs per step`); Info with
+its two `REGION` rows; Reuse giving the card back after it was turned off and put on
+another layout; a preset saved and applied the same way.
+
 ## Not built
 
-- The window; presets; the job builder.
+- In the window: the weight of the prompt alone, parts of unequal size, painted regions.
 - The detailer on such an image redraws a face with the main prompt, not the text of the
   region the face is in.
 

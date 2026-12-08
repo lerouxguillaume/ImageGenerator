@@ -3,7 +3,9 @@
 #include "../config/JsonFileIO.hpp"
 #include "../controlnet/ControlJson.hpp"
 #include "../managers/Logger.hpp"
+#include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptJson.hpp"
+#include "../prompt/PromptParser.hpp"
 #include <chrono>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -51,6 +53,13 @@ static nlohmann::json presetToJson(const Preset& p) {
     j["height"]    = p.height;
     j["createdAt"] = p.createdAt;
     if (p.control.enabled) j["controlnet"] = controlnet::cardToJson(p.control.settings);
+    // The REGIONS card: its layout, and the text of each part as a prompt of
+    // its own (the same shape as "dsl", positive side only).
+    if (p.regions.enabled) {
+        nlohmann::json texts = nlohmann::json::array();
+        for (const std::string& text : p.regions.card.texts) texts.push_back(PromptParser::parse(text));
+        j["regions"] = {{"layout", region::layoutId(p.regions.card.layout)}, {"texts", std::move(texts)}};
+    }
     return j;
 }
 
@@ -83,6 +92,26 @@ static Preset presetFromJson(const nlohmann::json& j, int& skipped) {
     }
     if (const auto d = j.find("dsl"); d != j.end())
         skipped += promptFromJsonLenient(*d, p.dsl);
+    // A layout that is not known, or texts that are not a list: no regions.
+    if (const auto g = j.find("regions"); g != j.end()) {
+        std::string layoutName;
+        if (g->is_object()) readField(*g, "layout", layoutName, skipped);
+        const auto layout = region::layoutFromId(layoutName);
+        const auto texts  = g->is_object() ? g->find("texts") : g->end();
+        if (!layout || texts == g->end() || !texts->is_array()) {
+            ++skipped;
+        } else {
+            p.regions.enabled     = true;
+            p.regions.card.layout = *layout;
+            std::size_t i = 0;
+            for (const auto& t : *texts) {
+                if (i >= p.regions.card.texts.size()) break;
+                Prompt text;
+                skipped += promptFromJsonLenient(t, text);
+                p.regions.card.texts[i++] = PromptCompiler::compile(text, ModelType::SDXL);
+            }
+        }
+    }
     return p;
 }
 
@@ -150,6 +179,7 @@ Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const 
     p.width     = gen.width;
     p.height    = gen.height;
     p.control   = gen.control;
+    p.regions   = gen.regions;
     p.createdAt = nowSeconds();
     presets_.push_back(p);
     ++revision_;
@@ -169,6 +199,7 @@ void PresetManager::updateFromGeneration(const std::string& presetId, const Gene
             p.width   = gen.width;
             p.height  = gen.height;
             p.control = gen.control;
+            p.regions = gen.regions;
             // id, name, createdAt intentionally preserved
             ++revision_;
             save();
