@@ -103,8 +103,9 @@ These are questions of taste, not checks.
 2. `qa-report-17/img/`: the extensions (`B1_sbs.png`, `E1_sbs_lr.png`, `E1_sbs_tb.png`)
    and the painted masks (`A3_edge_zoom.png`, `B4_join_zoom.png`, `E3_zoom.png`) with
    the graded soft edge: whether the extensions are good enough as they are, and how
-   bad the painted masks look (`backlog.md`, "The graded soft edge", has a decision
-   waiting).
+   bad the painted masks look (decided 2026-12-08: the graded edge stays for both;
+   what is wrong waits for the inpainting ControlNet, `roadmap.md`, "Inpainting and
+   outpainting: what is left").
 
 ## Left to the hand
 

@@ -104,14 +104,35 @@ image extended on its sides (docs/10_pipeline/inpainting.md).
   amount per side.
 - Known limit of the method: seams and weaker coherence than a real inpainting model at
   high denoise; at high strength the new content does not always continue what is next
-  to it (`backlog.md`, "The graded soft edge").
+  to it (level 1 of the join below).
 - The join. Three levels were laid out after QA pass 16; the first, a graded soft edge,
   is built. The two others are for later, in this order:
   1. An inpainting ControlNet: a ControlNet that is given the kept pixels and the mask,
      so the model knows what it continues. The app already imports and runs ControlNets
      and it works with any checkpoint. SD 1.5 first (`control_v11p_sd15_inpaint`); on
      SDXL there is no one reference file (to survey), and the memory is the obstacle:
-     an extension to 1536 × 1024 is at 10 s per step without a ControlNet (`backlog.md`).
+     an extension to 1536 × 1024 is at 1.26 s per step without a ControlNet, with a
+     5.7 s decode (section "GPU memory: sessions that give back what they took").
+     What it should fix (two items moved from `backlog.md` on 2026-12-08, when the
+     graded edge was kept for painted masks too rather than the edge of QA pass 16
+     put back for them: that edge had the same cuts at the default width, and two
+     rules would have changed the images made since; their history, with the runs
+     of 2026-12-06 and QA pass 17, is in `backlog.md` at `7294fbe`, Medium):
+     - a painted mask: at the default soft edge (8 px) a straight cut through hair
+       or a pot rim, a mast half see-through, a smeared sleeve (QA passes 16 and 17,
+       A3, B4); at 32 px a rim that fades out along the mask's edge, where pass 16
+       had a whole pot (the one case the graded edge made worse); in the window a
+       lighter rectangle with straight edges inside the mask (E3), and a dark smudge
+       along the top with a mask and a side at once (E2);
+     - an extension on SD 1.5: on the left the table ends at the join and other
+       furniture starts beside it; on the right the wall changes tone along a
+       straight line at the join; at the bottom a garment ends on a straight line
+       (E1). The new part starts its own scene instead of continuing;
+     - a plain area (QA pass 14, J10 and H7): painting over sky leaves a hazy patch
+       with visible bands or a soft rectangle where the strokes were, and what the
+       prompt asks for may not appear; replacing an object blends well (F4, F10);
+     - the asked object not followed ("a small green rowing boat": a boat of another
+       colour each time).
   2. An inpainting UNet (9 input channels: the image, the mask, the kept pixels): the
      best continuation, but a model of its own. To keep the style of a checkpoint the
      import would merge "inpainting minus base" into it, which needs two more downloads

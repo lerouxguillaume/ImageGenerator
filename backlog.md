@@ -95,9 +95,6 @@ Nothing open (QA pass 19 closed the last two).
   cache), the request fails with CERTIFICATE_VERIFY_FAILED and the dialog says "Export
   failed (exit 1) ... Can't load config for ..." after 36 s. The same would happen with
   no network. Idea: ship those config files with the app so that no import goes online.
-- Inpainting a plain area (QA pass 14, J10 and H7): painting over sky leaves a hazy
-  patch with visible bands or a soft rectangle where the strokes were, and what the
-  prompt asks for may not appear. Replacing an object (F4, F10) blends well.
 - The app's SDXL image is far from PyTorch's (2026-12-04): 11.8 on 255 on average,
   53 % of the pixels within 8, for `juggernautXL_ragnarokBy` at 10 steps, where SD 1.5
   gives 0.6 and 99 %. It is the same picture with other colours and details. The
@@ -127,52 +124,6 @@ Nothing open (QA pass 19 closed the last two).
   stays at about 9.3 GB once the merged tensors are released; on Windows the same run
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
-
-- The graded soft edge, run headless on Linux CUDA on 2026-12-06 with the sources,
-  masks, prompts and seeds of QA pass 16 (B1, B4, B5, B6, and D5 as a headless run),
-  compared with the images of the pass. Better: the object drawn across the join is
-  whole where it was ghosted (the vase of B1 right is now a stack of books, the lemons
-  of the SDXL extension are solid); less of the source changes (the changed band goes
-  from 38-41 px to 28-31 px on SD 1.5 and from 54 to 42 px on SDXL, the mean difference
-  on the source part from 0.4-1.7 to 0.2-1.5). As before: `--mask-feather 0` (0.15 on
-  255 from the Windows file), the same run twice (same file). What is not right:
-  - SD 1.5, extension on the left (256 px, and 256 left with 128 right): the table
-    ends exactly at the join and another piece of furniture starts beside it. The new
-    part does not continue the scene, it starts its own. In the pass the table went on
-    for a while with a ghosted book on it. Two images, one seed;
-  - SD 1.5, extension on the right, with or without a mask: the wall changes tone
-    along a straight vertical line at the join (it reads as a corner of the room).
-    The pass 16 image had it too; D5 named it. SDXL has a faint lighter band there;
-  - SD 1.5, bottom: the table top of the source fades into the wall where the new
-    table under it is narrower (in the pass too);
-  - SD 1.5, a painted mask with `--mask-feather 32`, "a small potted cactus": the
-    saucer is cut along the straight lower edge of the mask and smeared under it, with
-    DPM++ 2M and with Euler / Normal; Euler a gives a whole pot. The pass 16 image had
-    a whole pot with a faded lower edge: not better here;
-  - the fills at 0.75 are as in the pass (no apple with "original", a square patch
-    with "surroundings" and with a colour, the hatched grain with noise); at 0.95 the
-    four give a round apple, no longer cut square, on a small plate or plank.
-  Also seen: SDXL with the Lightning LoRA, 4 steps, a painted mask, strength 0.9,
-  feather 32 gave a clean image (an agave in a blue pot), where the default edge had
-  given flat grey on 2026-12-05 (that item is out: QA pass 21 drew the area 6 times
-  of 6, default edge and 32 px).
-  That run peaked at 10.7 GB for the app, 4.4 GiB of RAM left.
-  The sheets are not kept in the repository.
-  QA pass 17 on Windows (2026-12-06, headless and in the window, `qa-report-17/img/`)
-  saw the same: no ghost at the join of any extension (SD 1.5 and SDXL), the source
-  changed over 30 to 35 px along the join only. And the same faults: the table ending
-  at the join on the left, the straight change of tone in the wall on the right, and
-  in the window a bottom extension where the sweater ends on a straight line and
-  another garment starts (E1). On a painted mask it is not better than pass 16, and
-  worse at 32 px: the default edge (8 px) leaves a straight cut through hair and a pot
-  rim, a mast half see-through at the edge of the area and a smeared sleeve (A3, B4);
-  32 px adds a rim that fades out along the mask's edge, where pass 16 had a whole
-  pot; in the window the quay inside the mask comes out as a lighter rectangle with
-  straight edges (E3), and with a mask and a side at once the area has a dark smudge
-  along its top (E2). The asked object ("a small green rowing boat") was a boat of
-  another colour each time. To decide: the next level in `roadmap.md` (an inpainting
-  ControlNet), or the edge of a painted mask put back as it was in pass 16 while the
-  extensions keep the graded one.
 
 From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
 on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the
