@@ -7,13 +7,14 @@ happen. An item is removed once it has been checked; what a check finds wrong go
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
 
-QA pass 21 (2026-12-08, exe `28bdcd4` of branch `regional-prompt`, report
-`qa-report-21/report.md` on the share) checked the fixes written after pass 20 and five
-old sightings on Windows, headless and in the window. The fixes passed and are removed;
-an image without a new option is the same file as in passes 19 and 20 (7 of 7). None of
-the five sightings was seen again and their items left `backlog.md` (the start of the
-app was not tried after a reboot of the computer). What it found wrong is in
-`backlog.md`, "From QA pass 21", with the `Edge detail` label of pass 20, seen again.
+QA pass 22 (2026-12-08, exe `f98e882` of `main`, report `qa-report-22/report.md` on the
+share) checked on Windows what was written after pass 21: the preview of a control
+image following the ControlNet's kind, the SIZE card's name following what is typed,
+the chips' boxes and the `Window sizes:` line of the log. All passed and are removed;
+seven images of pass 21 made again are the same files (7 of 7). The row of pixels lost
+at three heights of the maximized window is still there, measured and not explained,
+and the rail was seen to jump: both are in `backlog.md` (the `Edge detail` item, and
+"From QA pass 22").
 
 ## Left from QA pass 20
 
@@ -22,47 +23,6 @@ app was not tried after a reboot of the computer). What it found wrong is in
    Expected: the same file as then, with its bars. Not run in passes 20 and 21: the
    reports of passes 17 and 18 keep only square depth images, so such an image has to
    be found or made with an older exe. (The rule is in the domain tests.)
-
-## Written after QA pass 21 (Windows)
-
-Built on Linux only (the Windows part of item 1's code has not been compiled yet); not
-in a Windows exe.
-
-1. Start the app (it opens maximized), open the Generate screen, close it. Then start
-   it again, un-maximize the window, drag a border to another size, maximize it again.
-   Expected: the log has a `Window sizes:` line at the start and one more at each
-   change, with `SFML`, `view`, `viewport`, `client area`, `window`, `work area`, `dpi`
-   and `maximized` or `not maximized`.
-   To report: every such line, copied whole; and for the maximized window, from a
-   full-size capture of the screen, the first and the last screen row the app draws
-   on (pass 21: rows 23 to 1028, with three dark rows under them). The fix of the row
-   of pixels lost at three heights of the window (`backlog.md`, the `Edge detail`
-   item) depends on which of these sizes differ.
-
-2. CONTROLNET card on an SD 1.5 model at 768 × 512, a square image, the button on
-   "Already a control image", the Type on the canny ControlNet; then click Type until
-   the depth ControlNet, and on until canny is back. Do not choose another image.
-   Expected: with canny the preview is the whole image with black bars; with depth
-   it changes at once to the image cut to the run's shape, no bars; back on canny the
-   bars are back. Generate with depth right after the change: no flat band in the
-   image. (In pass 21 the preview kept its bars under the depth ControlNet until
-   another image was chosen.)
-
-3. SIZE card on an SDXL model at 1024 × 1024: click the width field, type 1536, press
-   Tab (the height field has the focus, 1024 in it); look at the card; press Enter.
-   Then click the width field, type 1216, Tab, type 832, look, press Escape.
-   Expected: before Enter the name reads `Custom` and no ratio button is lit, and the
-   same after Enter; with 1216 × 832 typed the name reads `Landscape` and `3:2` is lit
-   before any Enter, and after Escape the card is back to 1536 × 1024 `Custom`. (In
-   pass 21 the name read `Square` beside a typed 1536 × 1024 until the field was
-   left.)
-
-4. PROMPT card in Classic on an SD 1.5 model: type `a knight standing in a castle
-   hall, (castle:1.3), night`; then the same on an SDXL model.
-   Expected: each chip under the field has its whole label inside its box, with the
-   same space on the right as on the left, the long one and `castle 1.3×` included;
-   the same on both models. (In passes 14 and 21 the box of a chip on SD 1.5 ended
-   inside its label: `a knight standing in a castle ha` in the box, `ll` outside.)
 
 ## Not reachable
 

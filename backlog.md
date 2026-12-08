@@ -260,28 +260,16 @@ Windows).
 
 ## Low Priority
 
-From QA pass 21 (2026-12-08, exe `28bdcd4`, `qa-report-21/report.md`, "Things not
-expected").
+From QA pass 22 (2026-12-08, exe `f98e882`, `qa-report-22/report.md`, "Anything else
+seen").
 
-- CONTROLNET card, a depth ControlNet with "Already a control image" (H1): the preview
-  kept the image chosen before under another ControlNet, whole with black bars, until
-  another image was chosen; a depth map chosen then was cut to the run's shape as it
-  should be. Read on 2026-12-08: the preview is made again only when its key changes,
-  and for an image given as it is the key had the file and the size, not whether the
-  image is cut; the run builds its own spec from the card, so it should have used the
-  cut image (not made in the pass).
-  Written the same day: the cut is part of the key (`ImageGeneratorController.cpp`),
-  no test (the key is the controller's; the rule of the cut is in the domain tests);
-  built on Linux, the window not seen (`qa.md`).
-- SIZE card (G1): right after 1536 × 1024 was typed on an SDXL model, the height field
-  still with the focus, the label read `Square`
-  (`shots\G1_sdxl_1536x1024_square.jpg`); it was right once the field was left.
-  Read on 2026-12-08: the typed values are taken at Enter, at Tab after the height or
-  at a click elsewhere, and until then the name and the lit ratio were those of the
-  size still in effect (1024 × 1024).
-  Written the same day: while a field is typed in, the name and the lit ratio are
-  those of what the fields would give (`SettingsPanel::typedSize`, the rule Enter
-  uses); no test, built on Linux, the window not seen (`qa.md`).
+- CONTROLNET card, the rail at the bottom: a click on Type that reaches the depth
+  ControlNet (from openpose) moved the rail without any drag; the card was drawn about
+  190 screen rows lower after the click (C2: the Type row from about row 285 to about
+  row 475). It moved by about as much when another control image was chosen. The rail
+  was dragged back after each click, so whether the click back to canny moves it too
+  is not known. Not the known move of one line for the few-steps note. Cause not
+  looked for.
 
 From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
 pass 21.
@@ -333,19 +321,17 @@ pass 21.
   underscore's row, 191, is not drawn. That capture has the app on rows 23 to 1028
   with three dark rows under it too, so the fault was there on 2026-12-04. Its own
   item is folded into this one.
-
-From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
-`qa-report-14/report.md`.
-
-- The "a knight" chip under the Classic field was clipped (B3): the box ended on the
-  last letter, with no room on the right.
-  Read on 2026-12-08 from `qa-report-14/shots/B3_1.3.png` and from a capture of pass 21
-  (`qa-report-21/shots/H2_q00.png`, exe `28bdcd4`: the chip `a knight standing in a
-  castle hall` ends inside `hall`): not the row of pixels lost in the maximized window
-  (the item above). The boxes were measured with a text set to size 10 for the
-  compiled line under the field and not set back, the labels drawn at size 11: a tenth
-  too narrow, on any model that shows the compiled line (SD 1.5), on Linux as well.
-  The label with `×` looked right because its sign was measured as two characters.
-  Written the same day: the size set back before the chips are drawn, the labels
-  measured as UTF-8 (`SettingsPanel.cpp`); no test, built on Linux, the window not
-  seen (`qa.md`).
+  QA pass 22 (2026-12-08, exe `f98e882`, B1 to B5) read the sizes: none differs.
+  Maximized, the log line gives SFML, view, viewport and client area all 1920 × 1009
+  (window 1936 × 1048 at -8,-8, work area 1920 × 1032, dpi 96), and Windows read from
+  outside the app gives the same client area, on screen rows 23 to 1031. The drawing
+  still fills rows 23 to 1028 only, with three dark rows under it (1029 to 1031,
+  `#130B08`, not the app's colour); the `Other image...` button is 21 rows across
+  screen row 526 and 22 rows 40 rows above it; the label has no top row. Not
+  maximized (1280 × 800, then 1280 × 760 after a drag), nothing is lost: every client
+  row is drawn, the button is 22 rows at the middle and away from it, the label is
+  whole. So the app draws 1009 rows with the right sizes and they are shown in 1006
+  after its view and viewport; where is not known (suspected and not shown: how the
+  finished frame of a maximized window is put on the screen, by the driver or by
+  Windows). Proposed next: the app saves its own frame, maximized, to see whether
+  all 1009 rows are in it.
