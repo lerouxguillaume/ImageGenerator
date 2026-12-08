@@ -39,31 +39,6 @@ Nothing open (QA pass 19 closed the last two).
   QA pass 18 on Windows (B4, F1): canny at 768 × 512 with hires 1.2 ends in Pixel mode at
   0.50 s per step (out of memory in pass 17) and in Latent mode at 1.67 s per step, 75 W
   (a spill); the square photo at 3:2 with hires 1.2 ends at 0.64 s per step.
-- A ControlNet at full strength flattens a few-step image (QA pass 15, E5; reproduced on
-  Linux CUDA, 2026-12-05): `juggernautXL_ragnarokBy` with the Lightning 4-step LoRA,
-  Euler / SGM uniform, 4 steps, `control_sdxl_canny_mid`, `a house`, seed 42. At CFG 1
-  and strength 1.0 the image is an even textured surface with the lines barely embossed
-  (final latent within ±1.7, against ±2.6 without ControlNet); at 0.75 a house in grey
-  sepia; at 0.5 a normal house in colour. CFG 2 at strength 1.0 gives a grey house, and
-  the full-size `control_sdxl_canny` a flat beige with the lines only. So the one UNet
-  run per step feeds the ControlNet correctly (0.5 is right) and the strength is what
-  flattens. Not checked: what a reference implementation gives at strength 1.0 with
-  this LoRA, the pose and depth ControlNets, the Lightning model without the LoRA, the
-  LCM LoRA on SD 1.5 (QA's canny run there gave a house "like flat paper"). To decide
-  Decided 2026-12-06, not run: first the same case in diffusers at strength 1.0 and 0.5
-  (the reference). Flat there too: a note on the CONTROLNET card when a ControlNet is
-  on with few steps and a high strength ("try a strength near 0.5"). A proper house
-  there: a fault in the app's run, to look for.
-  Run on 2026-12-07 (`scripts/golden/pytorch_reference_sdxl.py --lora --sampler euler`,
-  the LoRA merged by hand, trailing timesteps 999/749/499/249): at strength 1.0 the
-  reference's four steps follow the app's (final latent −1.67 … 1.69 against −1.68 …
-  1.66, means −0.032 / −0.033; the app at 0.5: −2.02 … 1.82). The reference's decode
-  was not reached (Claude Code stopped the run, the machine short of memory), so no
-  reference image. Very likely flat there too: the card note is what is left, unless
-  the decoded image says otherwise (one reference run at 1.0, about 12 GB, alone).
-  Written on 2026-12-08: the card's note, at 8 steps or fewer with a strength above
-  0.5 ("Few steps: try a strength near 0.5"; `controlnet::fewStepsNote`), seen in the
-  window in QA pass 20 (F1). The reference image is still not decoded.
 - Hires on a base that is not square runs out of GPU memory on SD 1.5 (2026-12-05,
   Linux CUDA, 12 GB, found with the image sizes): Portrait (512 × 768) at scale 1.5
   gives a second pass at 768 × 1152 that runs at 9 s per step and then fails at the VAE
@@ -332,7 +307,7 @@ on Windows). The fixes written after it were seen in QA passes 18 to 20.
   no flat band at 768 × 512 and 512 × 768, the preview cut to the shape, canny with its
   bars. Left: a depth map given as it is still gets bars (not decided); an older image
   run again was not checked (`qa.md`).
-- Small, each seen once:
+- Seen once:
   - right after a start the Generate screen shows "(no models — import one from the
     menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.
     Read on 2026-12-08: the pass's log has nothing between the LLM ready and the
@@ -342,18 +317,12 @@ on Windows). The fixes written after it were seen in QA passes 18 to 20.
     how long the model list took, and where the time of any frame of a second or more
     went (`Slow frame: … ms (update …, events …, draw …)`, `app.cpp`). QA pass 20,
     two starts: the list about 1 s after the click, `Model list read in 2 ms`, no
-    `Slow frame:` line in any log. Not reproduced, cause unknown;
-  - at the narrowest and lowest window the Info rows are cut after STEPS; the QA
-    tool's wheel reaches nothing, so whether they scroll there was not seen;
-  - with a chooser open, the `×` of the app's window does nothing and says nothing;
-  - the log's paths mix `/` and `\` on Windows.
+    `Slow frame:` line in any log. Not reproduced, cause unknown; to see again in the
+    next pass (`qa.md`, "Old sightings").
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
 Windows).
 
-- The model list rebuilt from the folders after a broken `registry.json` loses its dates
-  and its order (M7): every `importedAt` is set to the day of the rebuild and the list
-  comes back in alphabetical order. A rare repair.
 - The fills of a painted area (B6, headless, an apple asked in a square mask): at 0.75
   a colour gives the subject in that tone; noise gives new content with a visible
   hatched grain; "surroundings" leaves a square patch. At 0.95 the four fills give the
@@ -391,10 +360,6 @@ From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
 
 From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
 
-- The Edit strength slider read 0.55 while the log said `strength=0.500000` and step
-  12 of 25 (K2). Not explained by the code: the slider's text and the run take the same
-  value, and 0.55 would start at step 11. The QA tool's clicks moved sliders more than
-  once in that section; to look at again if it is seen by hand.
 - After the ControlNet is turned on again in a session, its first 6 steps at about
   830 ms against 450, then 450 on their own (QA pass 18, E1 run 5; about 2.3 s once).
   Read in `qa-report-18/logs/session_E.log` on 2026-12-07: not the ControlNet's fresh
@@ -415,10 +380,7 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
   it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
   prompt without it has no such subject either. One prompt only.
-- ControlNet card: the edge preview is very noisy on fur or carpet (E1).
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
   its edge, but this one is short. The capture has to be looked at. (Possibly the same
   fault as the `Edge detail` label of pass 20 above.)
-- Live preview on SDXL: the colours are greyer than the final image (the composition
-  is right).

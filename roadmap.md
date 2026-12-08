@@ -53,6 +53,8 @@ out wrong.
 Built with a fixed matrix per family, no model (docs/10_pipeline/live_preview.md).
 
 - If wanted: a tiny VAE (TAESD) for a sharper picture.
+- On SDXL the colours of the preview are greyer than the final image, the composition
+  is right (QA pass 14): the fixed matrix of that family to look at, or TAESD above.
 - The frames kept as a process animation: with "Animated output" below.
 
 ## Generation data: what is left

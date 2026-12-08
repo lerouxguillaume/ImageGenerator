@@ -82,6 +82,41 @@ Seen in the domain tests only. They need an exe built with them.
    before; `config.json` has `importDir` with that folder. (In pass 20 it opened on
    the last folder of the control image chooser.)
 
+## Old sightings to see again (Windows)
+
+Each was seen once in an earlier pass and is an item of `backlog.md`. To report for
+each: seen again or not, on how many tries. An item not seen again leaves the backlog.
+
+1. The Lightning LoRA with a painted mask (2026-12-05, flat grey in the painted area):
+   `juggernautXL_ragnarokBy` with `sdxl_lightning_4step_lora`, Euler, SGM uniform, 4
+   steps, CFG 1, an Edit of a 1024 × 1024 image with a painted mask, strength 0.9, the
+   default fill and the default soft edge; three seeds, headless (`--mask`) or in the
+   window. The same with `--mask-feather 32`.
+   To report: flat grey or a drawn area, for each. (With 32 px one run was clean on
+   Linux on 2026-12-06.)
+2. Hires with an SDXL ControlNet (pass 14, J10: the subject see-through, green and red
+   lines along the edges): `control_sdxl_canny_mid` with a photo of a cat, hires to
+   1152 px, once with the prompt of then, `a lighthouse on a cliff at sunset, photo`,
+   and once with a prompt that agrees with the photo (`a cat, photo`); the same two
+   without hires, same seeds.
+   To report: whether the see-through subject and the coloured lines come with hires
+   only, and with the prompt that disagrees only.
+3. A LoRA with a long prompt on SD 1.5 (pass 14, H6: the goblin of the goblin LoRA not
+   visible with an 83-token prompt, visible with a 12-token one): the same LoRA and
+   strength with a short prompt, with a prompt of about 80 tokens that names the
+   subject first, and with one that names it last; three seeds each.
+   To report: in how many images the LoRA's subject shows, for each prompt.
+4. The first steps after the ControlNet is turned on again (pass 18, E1 run 5: six
+   steps at about 830 ms against 450): in one session, a run with the CONTROLNET card
+   on, the card off, an Edit and an inpaint of a 1024 px image, the card on again and
+   a run; three times.
+   To report: the step times of the first ten steps of the last run, each time.
+5. The Generate screen right after a start (pass 17: "(no models …)" for 20 to 35 s;
+   pass 20: about 1 s, twice): the first start after a reboot of the computer, and one
+   with the LLM turned on in Settings and one with it off.
+   To report: the time until the model list shows, and the log from `Generate screen
+   opened` to the first `Slow frame:` line, if there is one.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to
