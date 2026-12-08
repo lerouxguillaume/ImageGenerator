@@ -75,7 +75,7 @@ Window:
 12. Reuse on an image of check 4 (three thirds: restored as `3 columns`; with
     `--region-base`: the note `Regions: the weight of the prompt alone (0.2) is not
     restored`) and on one made with `--region "0,0,0.4,1:…"`.
-    Expected for the last: the card off and the note `Made with 1 regions that are not a
+    Expected for the last: the card off and the note `Made with 1 region that is not a
     layout of the Regions card: not restored`.
 13. Save a preset with the card on, turn the card off, apply the preset; apply a preset
     saved before this build.
@@ -88,6 +88,10 @@ Window:
 15. One field left empty in `Left | Right`.
     Expected: `3 passes per step instead of 2` still (the prompt alone takes the empty
     half); the log says `the main prompt alone at 0.000000 and where no region is`.
+16. Detail on an image of check 3 (window button, or `--headless-detail`). Needs an exe
+    built after the one deployed on 2026-12-08, as does the wording of check 12.
+    Expected: one log line per face, `Detail: face … is in the region left half: redrawn
+    with its text`; each face keeps the traits of its own figure.
 
 ## Not reachable
 

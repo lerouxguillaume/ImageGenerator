@@ -160,8 +160,10 @@ square, a face near the edge, SDXL in the window, Windows.
 - Hands: the boxes are not dependable on drawn characters and the gain is
   small on photos. Headless only (`--hands`).
 - The window has no setting for the strength.
-- The prompt of a redraw is the whole image's. At a high strength the model may
-  draw more than a face in the area.
+- The prompt of a redraw is the whole image's (on an image made with a prompt per
+  region: the text of the region the face is in, then the image's;
+  regional_prompt.md, "The detailer on such an image"). At a high strength the model
+  may draw more than a face in the area.
 - The enlarged area is a plain resize: the redraw starts from a blurred face.
 
 ## Rules

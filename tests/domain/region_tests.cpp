@@ -166,6 +166,26 @@ void testRegionPlan(const fs::path& tmp) {
         CHECK(rows.size() == 2 && rows[0] == "left half (the prompt alone at 0.2): an elf");
         CHECK(rows.size() == 2 && rows[1] == "33 to 67 % across, 0 to 100 % down: a lantern: lit");
 
+        // The region of a point, for the detailer: the one that holds it, the
+        // smallest when several do, none outside them all.
+        {
+            const region::Region half{0.0f, 0.0f, 0.5f, 1.0f, "an elf"};
+            const region::Region corner{0.0f, 0.0f, 0.3f, 0.3f, "a bird"};
+            const std::vector<region::Region> both{half, corner};
+            const region::Region* at = region::regionAt(both, 0.4f, 0.5f);
+            CHECK(at && at->text == "an elf");
+            at = region::regionAt(both, 0.1f, 0.1f);
+            CHECK(at && at->text == "a bird");
+            CHECK(region::regionAt(both, 0.8f, 0.5f) == nullptr);
+            CHECK(region::regionAt({}, 0.5f, 0.5f) == nullptr);
+            // One region that is no layout's part: the note in the singular.
+            gallery::GenerationRecord one;
+            one.regions = {corner};
+            const auto notes = gallery::planReuse(one, {}, 0, {}).notes;
+            CHECK(!notes.empty()
+                  && notes.back() == "Made with 1 region that is not a layout of the Regions card: not restored");
+        }
+
         // Reuse: these two are not the parts of one layout of the card.
         const auto plan = gallery::planReuse(r, {}, 0, {});
         CHECK(!plan.regions && plan.notes.size() == 2

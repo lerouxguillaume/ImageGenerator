@@ -41,6 +41,11 @@ void check(const std::vector<Region>& regions, float base);
 // prompt is empty.
 std::string textOf(const std::string& mainPrompt, const Region& region);
 
+// The region a point of the image is in (fractions of the image), nullptr when
+// it is in none: the smallest of those that hold it, the first of equal ones.
+// What the detailer asks for the centre of a face.
+const Region* regionAt(const std::vector<Region>& regions, float x, float y);
+
 // The weight of each run in each latent cell (row by row, latentW x latentH
 // values per map). In every cell the weights add up to 1.
 struct Weights {

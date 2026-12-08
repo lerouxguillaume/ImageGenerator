@@ -172,11 +172,23 @@ generation (the log has the two `Region` lines and `3 UNet runs per step`); Info
 its two `REGION` rows; Reuse giving the card back after it was turned off and put on
 another layout; a preset saved and applied the same way.
 
+## The detailer on such an image
+
+A face is redrawn with the text of the region its centre is in, then the main prompt
+(`region::regionAt`, `region::textOf`; `Detailer.cpp`): the smallest region when several
+hold the point, the main prompt alone when none does. The redraw itself is one plain
+run, not a run per region. The log says `Detail: face 1 is in the region left half:
+redrawn with its text`. The regions come from the image's generation data, in the window
+and with `--headless-detail`.
+
+Seen once (SD 1.5, Linux CUDA, the elf and the knight with the pose ControlNet, 768 x
+512): two faces found, each said to be in its half and redrawn with its text; the elf
+keeps her silver hair and pointed ear, the knight his short dark hair.
+
 ## Not built
 
 - In the window: the weight of the prompt alone, parts of unequal size, painted regions.
-- The detailer on such an image redraws a face with the main prompt, not the text of the
-  region the face is in.
+- A weight per region; a negative prompt per region.
 
 ## Seen (2026-12-08, Linux CUDA, SD 1.5)
 

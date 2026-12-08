@@ -93,8 +93,10 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     if (!r.regions.empty()) {
         plan.regions = region::cardOf(r.regions);
         if (!plan.regions)
-            plan.notes.push_back("Made with " + std::to_string(r.regions.size())
-                                 + " regions that are not a layout of the Regions card: not restored");
+            plan.notes.push_back(r.regions.size() == 1
+                ? std::string("Made with 1 region that is not a layout of the Regions card: not restored")
+                : "Made with " + std::to_string(r.regions.size())
+                      + " regions that are not a layout of the Regions card: not restored");
         else if (r.regionBase > 0.0f)
             plan.notes.push_back("Regions: the weight of the prompt alone (" + number(r.regionBase)
                                  + ") is not restored");

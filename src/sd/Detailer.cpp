@@ -7,6 +7,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../managers/Logger.hpp"
+#include "../region/RegionPlan.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -111,6 +112,11 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHoo
     params.numImages     = 1;
     params.hires         = {};
     params.control       = {};
+    // A prompt per region: each redraw is one run with the text of the region
+    // its face is in, not a run per region.
+    const std::vector<region::Region> imageRegions = std::move(params.regions);
+    params.regions.clear();
+    params.regionBase    = 0.0f;
     params.source.reset();                       // the redraws write no file and no data
 
     // How many will be redrawn, for the progress shown.
@@ -152,7 +158,13 @@ DetailOutcome detailFile(const DetailRequest& request, const RunHooks& callerHoo
         const cv::Mat maskMat(runH, runW, CV_8UC1, runMask.data());
 
         params.seed = request.params.seed >= 0 ? request.params.seed + static_cast<std::int64_t>(i) : -1;
-        const cv::Mat redrawn = runPipelineOnImage(request.prompt, request.negativePrompt, params,
+        const float centreX = (region.box.x0 + region.box.x1) * 0.5f / static_cast<float>(src.cols);
+        const float centreY = (region.box.y0 + region.box.y1) * 0.5f / static_cast<float>(src.rows);
+        const region::Region* own = region::regionAt(imageRegions, centreX, centreY);
+        const std::string prompt = own ? region::textOf(request.prompt, *own) : request.prompt;
+        if (own) Logger::info("Detail: " + describe(region) + " is in the region " + region::place(*own)
+                              + ": redrawn with its text");
+        const cv::Mat redrawn = runPipelineOnImage(prompt, request.negativePrompt, params,
                                                    request.modelDir, enlarged, maskMat, hooks);
         if (redrawn.empty()) { outcome.stopped = true; return outcome; }
 

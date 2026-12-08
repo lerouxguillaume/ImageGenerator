@@ -46,6 +46,17 @@ void check(const std::vector<Region>& regions, float base) {
                                     + ", not " + number(base));
 }
 
+const Region* regionAt(const std::vector<Region>& regions, float x, float y) {
+    const Region* found = nullptr;
+    float foundArea = 0.0f;
+    for (const Region& r : regions) {
+        if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+        const float area = (r.x1 - r.x0) * (r.y1 - r.y0);
+        if (!found || area < foundArea) { found = &r; foundArea = area; }
+    }
+    return found;
+}
+
 std::string textOf(const std::string& mainPrompt, const Region& region) {
     // The main prompt without the blanks and commas around it.
     const auto skipped = [](char c) { return c == ',' || std::isspace(static_cast<unsigned char>(c)) != 0; };
