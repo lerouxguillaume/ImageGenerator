@@ -158,6 +158,13 @@ them.
    without a LoRA, with an SDXL LoRA ticked earlier: the SD 1.5 ticks go, the SDXL one
    is there again on an SDXL model.
 
+10. Window: in the import dialog Browse to a file in one folder (and Cancel the
+    dialog); on the Generate screen, `Choose image...` of the CONTROLNET card with no
+    image on the card, pick an image in another folder; open each chooser again.
+    Expected: the control image chooser opens on the output folder the first time, then
+    on the folder of the card's image; the import chooser opens again on its own
+    folder; neither opens on the folder the other used.
+
 ## Not reachable
 
 1. "Browse" of the import dialog during a generation cannot be reached (the way back to

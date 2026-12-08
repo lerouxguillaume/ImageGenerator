@@ -188,9 +188,11 @@ void MenuController::handleModalActions() {
         // The dialog runs on its own thread, so this window keeps drawing (an
         // import's progress too). A click with the dialog open is dropped.
         modal_.browseRequested = false;
-        fileDialog_.start([startDir = modal_.filePath.empty()
-                               ? std::string{}
-                               : std::filesystem::path(modal_.filePath).parent_path().string()] {
+        // On the folder of the file in the field, else of the last one chosen
+        // here; the first time, where the system opens it.
+        fileDialog_.start([startDir = platform::dialogStartFolder(
+                               modal_.filePath.empty() ? lastPickedFile_ : modal_.filePath,
+                               platform::executableDir())] {
             return platform::pickFile("Select safetensors model",
                                       {"Safetensors files", {"*.safetensors"}}, startDir);
         });
@@ -198,6 +200,7 @@ void MenuController::handleModalActions() {
     }
     if (const auto picked = fileDialog_.poll(); picked && !picked->empty()) {
         modal_.filePath = *picked;
+        lastPickedFile_ = *picked;
         // A new file after a finished run: clear that run's result from the
         // dialog (no-op while an import is running).
         importer_.reset();

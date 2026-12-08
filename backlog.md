@@ -302,7 +302,8 @@ on Windows). The fixes written after it were seen in QA pass 18, but for the `.b
     the folder chooser: it is given the field's folder as an absolute path with the
     system's separators (very likely why Windows selected nothing: the fields hold
     `loras`, `assets/generated`). To see on Windows (`qa.md`); the file choosers'
-    shared folder is as before;
+    shared folder: written the same day too, each chooser starts on a folder of its
+    own (`qa.md`);
   - a LoRA file given to the import dialog shows "SD 1.5 · F16 (auto-detected)"
     before it is refused ("LoRA adapters are not supported in this import flow").
     Written on 2026-12-08: the row says it is a LoRA and where it goes (`qa.md`);

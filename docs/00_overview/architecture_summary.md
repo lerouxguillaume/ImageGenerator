@@ -161,7 +161,11 @@ What asks the OS for something outside the pipeline is in one place:
   quote is one argument like any other). Both calls block until the chooser is closed.
   The folder chooser of a settings field starts on `platform::dialogStartFolder` of the
   field (`ExecutablePath`, in `domain_tests`): the folder as the app reads it, absolute,
-  with the system's separators, or the nearest existing folder above it.
+  with the system's separators, or the nearest existing folder above it. The two file
+  choosers start the same way, each on a folder of its own: the import dialog on the
+  folder of the file in its field or of its last pick, the control image on the folder
+  of the card's image, of its last pick, or the output folder (with no start folder
+  Windows opens the one any chooser of the app used last).
   On Windows the choosers are dialogs of the app's window (`setDialogOwner`, called
   once by `App`): they stay above it and it takes no click until they are closed, while
   it goes on drawing. Without an owner a click on the app left the chooser behind it.

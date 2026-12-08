@@ -46,5 +46,8 @@ private:
     bool                  showModal_ = false;
     // The file chooser of the import dialog, off the UI thread.
     DialogTask<std::string> fileDialog_;
+    // The last file chosen here, for the session: the chooser opens on its
+    // folder again, not on the one another chooser of the app used last.
+    std::string             lastPickedFile_;
     bool                  registeredThisRun_ = false;  // registry updated for the current import
 };

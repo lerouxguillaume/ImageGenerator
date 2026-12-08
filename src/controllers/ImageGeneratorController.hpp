@@ -192,6 +192,9 @@ private:
     // the image of the CONTROLNET card.
     DialogTask<std::string> folderDialog_;
     DialogTask<std::string> imageDialog_;
+    // The last control image chosen with the dialog, for the session (the
+    // chooser opens on its folder again).
+    std::string             lastControlPick_;
     // Field of the settings dialog the running browse fills in.
     SettingsModal::BrowseTarget browseTarget = SettingsModal::BrowseTarget::None;
 

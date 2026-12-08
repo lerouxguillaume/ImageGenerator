@@ -1196,12 +1196,20 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         // and live preview, go on while it is open. A click with the dialog
         // already open is dropped.
         sp.controlChooseRequested = false;
-        imageDialog_.start([] {
+        // On the folder of the card's image, else of the last one chosen here,
+        // else the output folder: not where another chooser of the app was.
+        const std::string& near = !sp.controlImagePath.empty() ? sp.controlImagePath
+                                : !lastControlPick_.empty()    ? lastControlPick_
+                                :                                config.outputDir;
+        imageDialog_.start([startDir = platform::dialogStartFolder(near, platform::executableDir())] {
             return platform::pickFile("Select the control image",
-                                      {"Images", {"*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"}}, {});
+                                      {"Images", {"*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"}}, startDir);
         });
     }
-    if (const auto file = imageDialog_.poll(); file && !file->empty()) sp.controlImagePath = *file;
+    if (const auto file = imageDialog_.poll(); file && !file->empty()) {
+        sp.controlImagePath = *file;
+        lastControlPick_    = *file;
+    }
     if (sp.controlUseSelectedRequested) {
         sp.controlUseSelectedRequested = false;
         if (!selected.empty()) sp.controlImagePath = selected;
