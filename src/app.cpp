@@ -8,7 +8,9 @@
 #include "ui/Logo.hpp"
 #include "ui/ModifierState.hpp"
 
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <string>
 
 #ifdef _WIN32
@@ -32,6 +34,57 @@ static void maximizeWindow(sf::RenderWindow& win) {
     win.setPosition({0, 0});
     win.setSize({dm.width, dm.height});
 #endif
+}
+
+// The window's sizes, written to the log each time one of them changes (QA pass
+// 21: on Windows, maximized, 1009 rows of drawing were shown in 1006 rows of
+// the screen and three rows of pixels were lost, at one sixth, half and five
+// sixths of the height; which size is off is not known). What SFML reports and
+// the view are what the app draws with; on Windows the client area, the
+// window, the monitor's work area and the dpi come from the system itself.
+static void logWindowSizesIfChanged(const sf::RenderWindow& win) {
+    static std::array<long, 16> last{};
+    static bool                 first = true;
+    std::array<long, 16> now{};
+    const sf::Vector2u size = win.getSize();
+    const sf::Vector2f view = win.getView().getSize();
+    const sf::IntRect  port = win.getViewport(win.getView());
+    now[0] = static_cast<long>(size.x);       now[1] = static_cast<long>(size.y);
+    now[2] = std::lround(view.x * 100.f);     now[3] = std::lround(view.y * 100.f);
+    now[4] = port.width;                      now[5] = port.height;
+#ifdef _WIN32
+    const HWND handle = win.getSystemHandle();
+    RECT client{}, outer{};
+    GetClientRect(handle, &client);
+    GetWindowRect(handle, &outer);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    GetMonitorInfo(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor);
+    const HDC dc  = GetDC(handle);
+    const int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSY) : 0;
+    if (dc) ReleaseDC(handle, dc);
+    now[6]  = client.right - client.left;     now[7]  = client.bottom - client.top;
+    now[8]  = outer.left;                     now[9]  = outer.top;
+    now[10] = outer.right - outer.left;       now[11] = outer.bottom - outer.top;
+    now[12] = monitor.rcWork.right - monitor.rcWork.left;
+    now[13] = monitor.rcWork.bottom - monitor.rcWork.top;
+    now[14] = dpi;                            now[15] = IsZoomed(handle) ? 1 : 0;
+#endif
+    if (!first && now == last) return;
+    first = false;
+    last  = now;
+    const auto by = [](long w, long h) { return std::to_string(w) + " x " + std::to_string(h); };
+    std::string line = "Window sizes: SFML " + by(now[0], now[1])
+                     + ", view " + by(now[2] / 100, now[3] / 100)
+                     + ", viewport " + by(now[4], now[5]);
+#ifdef _WIN32
+    line += ", client area " + by(now[6], now[7])
+          + ", window " + by(now[10], now[11]) + " at " + std::to_string(now[8]) + "," + std::to_string(now[9])
+          + ", work area " + by(now[12], now[13])
+          + ", dpi " + std::to_string(now[14])
+          + (now[15] ? ", maximized" : ", not maximized");
+#endif
+    Logger::info(line);
 }
 
 App::App()
@@ -93,6 +146,7 @@ void App::run() {
             else
                 menuController.handleEvent(e, win, menuScreen, screen);
         }
+        logWindowSizesIfChanged(win);
 
         const auto handled = Clock::now();
         if (screen == AppScreen::ImageGenerator)

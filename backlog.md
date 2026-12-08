@@ -124,12 +124,6 @@ Nothing open (QA pass 19 closed the last two).
   cache), the request fails with CERTIFICATE_VERIFY_FAILED and the dialog says "Export
   failed (exit 1) ... Can't load config for ..." after 36 s. The same would happen with
   no network. Idea: ship those config files with the app so that no import goes online.
-- Hires with an SDXL ControlNet (QA pass 14, J10): with a prompt that names something
-  else than the control image (a lighthouse on the outline of a cat), the hires pass at
-  1152 px turns the subject into a see-through shape with green and red lines along the
-  edges; the image without hires, same seed, has a solid subject (and already some red
-  lines). The hires pass enlarges the edge image, it does not detect the edges again.
-  One image only; not tried with a prompt that agrees with the control image.
 - Inpainting a plain area (QA pass 14, J10 and H7): painting over sky leaves a hazy
   patch with visible bands or a soft rectangle where the strokes were, and what the
   prompt asks for may not appear. Replacing an object (F4, F10) blends well.
@@ -163,12 +157,6 @@ Nothing open (QA pass 19 closed the last two).
   peaks at 19.4 GB of private bytes and takes 123 s against about 50 s on Linux, 61 s of
   it loading the UNet with the LoRA.
 
-- The Lightning LoRA with a painted mask fills the area with flat grey (2026-12-05,
-  headless, `juggernautXL_ragnarokBy` + `sdxl_lightning_4step_lora`, Euler, SGM
-  uniform, 4 steps, CFG 1, strength 0.9, default fill). The same LoRA with an Edit, with
-  hires or alone gives a clean image; the LCM LoRA on SD 1.5 with a mask too. Not
-  looked at: more steps, another strength, "surroundings".
-
 - The graded soft edge, run headless on Linux CUDA on 2026-12-06 with the sources,
   masks, prompts and seeds of QA pass 16 (B1, B4, B5, B6, and D5 as a headless run),
   compared with the images of the pass. Better: the object drawn across the join is
@@ -194,8 +182,9 @@ Nothing open (QA pass 19 closed the last two).
     with "surroundings" and with a colour, the hatched grain with noise); at 0.95 the
     four give a round apple, no longer cut square, on a small plate or plank.
   Also seen: SDXL with the Lightning LoRA, 4 steps, a painted mask, strength 0.9,
-  feather 32 gave a clean image (an agave in a blue pot), where the item above found
-  flat grey with the default edge on 2026-12-05; the default edge was not run again.
+  feather 32 gave a clean image (an agave in a blue pot), where the default edge had
+  given flat grey on 2026-12-05 (that item is out: QA pass 21 drew the area 6 times
+  of 6, default edge and 32 px).
   That run peaked at 10.7 GB for the app, 4.4 GiB of RAM left.
   The sheets are not kept in the repository.
   QA pass 17 on Windows (2026-12-06, headless and in the window, `qa-report-17/img/`)
@@ -213,64 +202,6 @@ Nothing open (QA pass 19 closed the last two).
   another colour each time. To decide: the next level in `roadmap.md` (an inpainting
   ControlNet), or the edge of a painted mask put back as it was in pass 16 while the
   extensions keep the graded one.
-
-From QA pass 20 (2026-12-08, exe `6931f6d`, `qa-report-20/report.md`, all sections run
-on Windows but one check).
-
-- A broken `config.json` read from its `.bak` stays broken on the disk (E1): the values
-  come back (model, LoRA folder, LLM), but nothing saves the file unless a setting
-  changes, so after closing it is still the broken one and the ERROR line comes at
-  every start. `AppConfig::load` counted on "the next save".
-  Written on 2026-12-08, domain tests only: the values are saved right after such a
-  read. To see on Windows (`qa.md`).
-- A `--headless-sequence` file that starts with a UTF-8 BOM (B1): the first option of
-  line 1 (`--model`) is ignored without a message and the run fails on `model file not
-  found: models\text_encoder.onnx`. PowerShell's `Set-Content -Encoding utf8` writes
-  one.
-  Written on 2026-12-08, domain tests only: the mark at the start of a line is
-  skipped (`splitLine`). To see on Windows (`qa.md`).
-- The Arch row of the import dialog is filled only once Import runs (G3): until then
-  it reads `Auto-detected from file on import` for any file, so the LoRA line written
-  on 2026-12-08 shows after the refusal, not at Browse.
-  Written on 2026-12-08: the header is read when the file is chosen (the controller,
-  on the window's thread; not timed on a large file) and the row shows it at once; the
-  row's text in the domain tests (`import_plan::archRow`), the window not seen
-  (`qa.md`).
-- The REGIONS card (D1): from `3 columns` back to `Left | Right`, Right takes the
-  Middle text and the Right text is hidden until three columns are back (Left and
-  Right kept would be expected).
-  Written on 2026-12-08: a layout of two parts shows the first and the last text, the
-  middle one is put aside and comes back (`region::withLayout`, domain tests; the
-  window not seen, `qa.md`). The chosen layout button, which the pass found like the
-  two others, is lit in gold text as every chosen button of the app is: left as it is.
-- Two messages for a bad `--region` do not name the flag (A7): `region left 0.6 to
-  0.4, top 0 to 1: a: each side is at least 0.05 of the image's (…)`, which also stops
-  on "the image's", and `regions: 5 given, 4 at most`.
-  Written on 2026-12-08, domain tests only: `--region: region left 0.6 to 0.4, … of the
-  image (left before right, top before bottom)` and `--region: 5 regions given, 4 at
-  most` (`headless::checkRegions`). To see on Windows (`qa.md`).
-- `--headless-info` does not say that a depth photo was cut to the run's shape (B2):
-  the CONTROL row reads `control_v11f1p_sd15_depth, strength 1, depth of
-  knight_512.png` while the PNG has `"depthCrop":true`. The Info column of the window
-  was not looked at.
-  Written on 2026-12-08, domain tests only: the row ends with `, cut to the image's
-  shape`, in `--headless-info` and in the Info column (the same rows); an image of
-  before, with bars, reads as it did. To see on Windows (`qa.md`).
-- `--headless-info` on an image with regions (A6): the weight of `--region-base` is
-  written on the first region's row (`left half (the prompt alone at 0.2): …`), though
-  it is the whole image's; three columns read `0 to 33 % across, 0 to 100 % down`, not
-  left, middle, right.
-  Written on 2026-12-08, domain tests only: the weight has a row of its own after the
-  regions (`everywhere: the prompt alone at 0.2`) and the three columns read `left
-  third`, `middle third`, `right third`; the Info column has the same rows. To see on
-  Windows (`qa.md`).
-- From an SDXL model at a typed 1536 × 1024 to an SD 1.5 model, the size stays at
-  1024 × 1024 "Custom" (F5), not a size of SD 1.5. Read on 2026-12-08: a size without a
-  name was kept on purpose, then cut side by side to what SD 1.5 can run.
-  Written the same day (`imagesize::fitFamily`, domain tests; the window not seen,
-  `qa.md`): on a change of family by hand such a size goes to the new family's scale
-  with its shape (768 × 512 here); from a preset or Reuse it is kept when it can be
-  run, else brought inside the limits with its shape (docs/10_pipeline/image_size.md).
 
 From QA pass 18 (2026-12-07, exe `3af1dbd`, `qa-report-18/report.md`, all sections run
 on Windows). Its crash at the end of a headless run, the `.bak` of a broken file and the
@@ -294,7 +225,7 @@ step, `\` in a sequence file and `config.json` read from its `.bak` in QA pass 2
   none, in the app's clock; domain tests and a Python test.
 
 From QA pass 17 (2026-12-06, exe `0b7c5d0`, `qa-report-17/report.md`, all sections run
-on Windows). The fixes written after it were seen in QA passes 18 to 20.
+on Windows). The fixes written after it were seen in QA passes 18 to 21.
 
 - A depth ControlNet with a square photo on a 3:2 or 2:3 size: the black bars of the
   control image come out as flat bands in the image (dark brown, beige), where canny
@@ -308,19 +239,9 @@ on Windows). The fixes written after it were seen in QA passes 18 to 20.
   bars. Left: an older image run again was not checked (`qa.md`).
   A depth map given as it is got bars too. Written on 2026-12-08 (decided the same
   day): it is cut to the run's shape for a depth ControlNet, in the window and on the
-  command line (`controlnet::givenFor`, domain tests; no image made with it, `qa.md`).
-- Seen once:
-  - right after a start the Generate screen shows "(no models — import one from the
-    menu)" and "GPU memory: not detected" for 20 to 35 s, then the models come.
-    Read on 2026-12-08: the pass's log has nothing between the LLM ready and the
-    model list, 28 s later; the list itself is a few small files, and the screen is
-    drawn once, empty, before the first `update()` that fills it. Where that
-    `update()` waits was not found by reading. The log now says when a screen opens,
-    how long the model list took, and where the time of any frame of a second or more
-    went (`Slow frame: … ms (update …, events …, draw …)`, `app.cpp`). QA pass 20,
-    two starts: the list about 1 s after the click, `Model list read in 2 ms`, no
-    `Slow frame:` line in any log. Not reproduced, cause unknown; to see again in the
-    next pass (`qa.md`, "Old sightings").
+  command line (`controlnet::givenFor`, domain tests). Seen in QA pass 21 (A5, H1): a
+  square map at 768 × 512 and 512 × 768 cut to the shape, no bars and no flat band,
+  the window's images the same files as the command line's; canny with its bars.
 
 From QA pass 16 (2026-12-06, exe `d9dd39e`, `qa-report-16/report.md`, all sections run on
 Windows).
@@ -339,16 +260,21 @@ Windows).
 
 ## Low Priority
 
-From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
+From QA pass 21 (2026-12-08, exe `28bdcd4`, `qa-report-21/report.md`, "Things not
+expected").
 
-- The first Browse of the import dialog after a start opens on the last folder of the
-  control image chooser of the session before (G2): the import chooser has no folder
-  of its own until it is used, and Windows gives the app's last one. In a session each
-  chooser keeps its own.
-  Written on 2026-12-08: the folder of the file chosen is kept in `config.json`
-  (`importDir`, saved when a file is chosen) and the first Browse of a session opens
-  there; the config's read and write in the domain tests, the window not seen
-  (`qa.md`).
+- CONTROLNET card, a depth ControlNet with "Already a control image" (H1): the preview
+  kept the image chosen before under another ControlNet, whole with black bars, until
+  another image was chosen; a depth map chosen then was cut to the run's shape as it
+  should be. The preview looks not to be made again when the ControlNet's kind
+  changes; the code not read, the run with the stale preview not made.
+- SIZE card (G1): right after 1536 × 1024 was typed on an SDXL model, the height field
+  still with the focus, the label read `Square`
+  (`shots\G1_sdxl_1536x1024_square.jpg`); it was right once the field was left.
+
+From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected"), seen again in
+pass 21.
+
 - CONTROLNET card: once, with the rail scrolled to the bottom and the few-steps note
   just gone, the top of the `Edge detail` label was cut (F1, `shots\F1_steps9.png`).
   Looked at on 2026-12-08, the shot enlarged beside `F1_steps8.png`: the label is not
@@ -365,17 +291,30 @@ From QA pass 20 (2026-12-08, `qa-report-20/report.md`, "Unexpected").
   MODEL row, the "a knight" chip) may be the same kind of fault; neither is drawn by a
   button, and the text fields still place their text between pixels
   (`SingleLineTextField.cpp`, not looked at further).
-
-From QA pass 16 (2026-12-06, `qa-report-16/report.md`, "Unexpected").
-
-- After the ControlNet is turned on again in a session, its first 6 steps at about
-  830 ms against 450, then 450 on their own (QA pass 18, E1 run 5; about 2.3 s once).
-  Read in `qa-report-18/logs/session_E.log` on 2026-12-07: not the ControlNet's fresh
-  load (runs 1 and 2 loaded it too and started at 445 ms), not the text encoders (off
-  the card since run 2). Run 5 came right after an Edit and an inpaint, which ran the VAE
-  encoder at 1024 px; a slowdown that ends by itself looks like the Windows driver moving
-  memory, which the log cannot show. Not reproduced on Linux (a sequence Edit, inpaint,
-  then ControlNet with hires would).
+  QA pass 21 (2026-12-08, exe `28bdcd4`, H2) saw it again, and each time: with the
+  card's method on `Photo: detect its edges` and the rail dragged down, the label
+  loses its top row of pixels (the top bar of the E, the dot of the i) at the two
+  lowest positions of ten (`shots\H2_q08.png`, `H2_q09.png`; whole at q03 to q07), and
+  in 6 captures of 6 with the rail at the bottom and Steps moved between 8 and 9
+  (`shots\H2_steps_edgedetail.png`).
+  Read the same day from the pixels of those captures (1920 × 1080, the window
+  maximized): it is not the label. The app draws 1009 rows and they are shown in 1006
+  rows of the screen (rows 23 to 1028; the three rows under them, above the taskbar,
+  are dark and not the app's), so three rows of the drawing are lost, at one sixth,
+  half and five sixths of the height: screen rows near 191, 526 and 861. Whatever is
+  drawn on one of them loses a row: the label and its `40%` at 526 (the line above
+  said `40%` was whole: its digits hide the loss), the `Other image...` button 21
+  rows high in place of 22 where it crosses 526 (`H2_q07.png`, `H2_p07.png`), the
+  schedule buttons one row short across 191 (`H2_p08.png`), the method button across
+  861 (`H2_q03.png`). At the bottom of the rail the label's top row falls on row 526,
+  which is why it was seen there. The drawing code is not at fault (texts on whole
+  pixels, the rail's clipped area in whole numbers). Which size is off is not known:
+  SFML's size of the maximized window, the view, or the surface Windows shows. Not
+  seen on Linux, where the Xephyr window had its asked size.
+  Written the same day, not built: a `Window sizes:` line in the log at the start and
+  at each change (SFML's size, the view, the viewport, and on Windows the client
+  area, the window, the work area, the dpi, maximized or not; `app.cpp`). To read in
+  the log of the next Windows pass; the fix depends on which two differ.
 
 From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 `qa-report-14/report.md`.
@@ -383,12 +322,11 @@ From QA pass 14 (2026-12-04); the report's own list is "Unexpected" in
 - Info: the MODEL row loses its underscore (`perfectdeliberate  v5SD15`) at some
   positions, seen with a NEGATIVE block above it in a 1920 x 1009 window (B2); the
   LORA row of the same column is right. Texts are already drawn on whole pixels (the
-  fix after pass 13), so that was not the cause. Cause not found. (Possibly the same
-  kind of fault as the `Edge detail` label of pass 20 above.)
-- With a LoRA and an 83-token prompt on SD 1.5 the LoRA's subject did not show, where
-  it shows with a short prompt (H6). The LoRA is applied (the image changes); the same
-  prompt without it has no such subject either. One prompt only.
+  fix after pass 13), so that was not the cause. Cause not found. (Likely the row of
+  pixels lost at three heights of the window, the `Edge detail` item above: an
+  underscore is one row high.)
 - The "a knight" chip under the Classic field was clipped (B3). Not explained: the
   chips are kept to two rows on purpose and a chip wider than the card is drawn past
-  its edge, but this one is short. The capture has to be looked at. (Possibly the same
-  fault as the `Edge detail` label of pass 20 above.)
+  its edge, but this one is short. The capture has to be looked at. (Possibly the row
+  of pixels lost at three heights of the window, the `Edge detail` item above; not
+  checked on its capture.)
