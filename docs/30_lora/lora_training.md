@@ -3,9 +3,10 @@
 A LoRA trained on a folder of images, for an SDXL checkpoint. A script, run by hand. The app does not start it from a window yet: the headless
 parts that will (the dataset's rules, the checks before a training and the runner
 `LoraTrainer`, in `src/train/`) are written and have only run a stand-in Python; the
-Train screen is step 4 of `roadmap.md`, "Training a LoRA". Its first part is built
-(2026-12-09): it shows a dataset, read-only (docs/70_ui/ui_architecture.md, "Train
-screen").
+Train screen is step 4 of `roadmap.md`, "Training a LoRA". Its first two parts are built
+(2026-12-09): a dataset is opened, images are copied in from the output folder, captions
+are written and images ticked out (docs/70_ui/ui_architecture.md, "Train screen"); the
+training itself is not started from it yet.
 
 **State on 2026-12-09: run once on Windows**, on one dataset with the default settings
 (see "What was measured"). Nothing else was tried.

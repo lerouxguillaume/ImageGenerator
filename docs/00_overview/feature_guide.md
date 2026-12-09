@@ -162,15 +162,27 @@ second `--lora` stops the run.
 
 Docs: `30_lora/lora_overview.md`.
 
-**Training one, in the window (first part only).** **Train a LoRA** on the first screen
-opens the Train screen. Today it shows a dataset and nothing more: **Open a folder...**
-takes any folder of images with a `.txt` caption beside each (not the output folder
-itself), and the screen lists its images with the start of each caption. An image
-without a caption is greyed and marked `No caption`, and the line above the images
-counts those that would not be used. The folders opened last are listed on the left
-and the last one comes back when the screen is opened again. Nothing is written into
-the folder. Adding images, writing captions and starting a training from this screen
-are not there yet: a training is started from the command line (`--headless-train`).
+**Preparing a training in the window.** **Train a LoRA** on the first screen opens the
+Train screen, where a dataset is put together: a folder of images with a `.txt` caption
+beside each.
+- **Open a folder...** takes any folder (a new, empty one too), but not the output
+  folder itself. The folders opened last are listed on the left and the last one comes
+  back with the screen.
+- **Add images...** shows the output folder's images; tick some and **Add N images**
+  copies them into the dataset (the originals stay). The caption of the first one copied
+  then opens.
+- A click on an image opens its caption: the image shown large, a field to write in,
+  and the number of tokens under it (the training reads the first 75, and puts the
+  trigger word first). **Start from the image's prompt** fills the field with the prompt
+  the image was made with, to correct: a prompt says what was asked, not what came out.
+  The caption is saved when you leave the image by a button; Escape leaves without
+  saving. **Next without** goes to the next image that has no caption.
+- An image without a caption is greyed, marked `No caption` and not used; the line above
+  the images counts them. The tick in an image's corner takes it out of the trainings or
+  back in. Nothing here deletes an image file.
+
+Starting the training from this screen is not there yet: a training is started from the
+command line (`--headless-train --dataset <that folder>`).
 
 # Hires fix
 

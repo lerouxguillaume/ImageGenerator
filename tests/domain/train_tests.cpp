@@ -216,6 +216,22 @@ void testTrainScreen(const fs::path& tmp) {
     CHECK((gridVisible(l, 7, 0.f, 5000.f) == GridRange{0, 7}));
     CHECK((gridVisible(l, 0, 0.f, 500.f) == GridRange{}) && (gridVisible(l, 7, 0.f, 0.f) == GridRange{}));
 
+    // The image under a point: its square and its label, not the gaps.
+    CHECK(gridCellAt(l, 7, 0.f, 0.f) == 0 && gridCellAt(l, 7, 149.f, 185.f) == 0);
+    CHECK(gridCellAt(l, 7, 155.f, 10.f) == kNoCell && gridCellAt(l, 7, 10.f, 190.f) == kNoCell);
+    CHECK(gridCellAt(l, 7, 160.f, 10.f) == 1 && gridCellAt(l, 7, 330.f, rowStep + 5.f) == 5);
+    CHECK(gridCellAt(l, 7, 5.f, 2 * rowStep + 5.f) == 6 && gridCellAt(l, 7, 165.f, 2 * rowStep + 5.f) == kNoCell);
+    CHECK(gridCellAt(l, 7, 490.f, 10.f) == kNoCell && gridCellAt(l, 7, -1.f, 10.f) == kNoCell);
+    CHECK(gridCellAt(l, 0, 5.f, 5.f) == kNoCell);
+    // The tick box is inside the square, in its top right corner.
+    const GridBox tick = gridTickBox(gridBox(l, 1));
+    CHECK(tick.x > 160.f + 75.f && tick.x + tick.w < 310.f && tick.y > 0.f && tick.y + tick.h < 75.f);
+
+    // Under the caption field.
+    CHECK(tokensLine(0) == "0 of 75 tokens" && tokensLine(75) == "75 of 75 tokens");
+    CHECK(tokensLine(76) == "76 of 75 tokens: the training reads the first 75");
+    CHECK(!tokensOver(75) && tokensOver(76));
+
     // The line of counts: never silent about what is not used.
     CHECK(countsLine(readDataset(mira)) == "No image in this folder (.png, .jpg, .jpeg, .webp)");
     put(mira / "01.png", "x");
@@ -227,6 +243,13 @@ void testTrainScreen(const fs::path& tmp) {
     CHECK(countsLine(readDataset(mira)) == "3 images: 2 used, 1 without a caption (not used)");
     CHECK(setLeftOut(mira, "03.jpg", true));
     CHECK(countsLine(readDataset(mira)) == "3 images: 1 used, 1 without a caption (not used), 1 taken out");
+    // The next image without a caption, going round; none other: kNoCell.
+    {
+        const Dataset d = readDataset(mira);   // 01 with, 02 without, 03 with
+        CHECK(nextWithoutCaption(d, 0) == 1 && nextWithoutCaption(d, 2) == 1);
+        CHECK(nextWithoutCaption(d, 1) == kNoCell);
+        CHECK(nextWithoutCaption(Dataset{}, 0) == kNoCell);
+    }
     // An image without a caption that is also ticked out is counted once.
     CHECK(setLeftOut(mira, "02.png", true));
     CHECK(countsLine(readDataset(mira)) == "3 images: 1 used, 1 without a caption (not used), 1 taken out");

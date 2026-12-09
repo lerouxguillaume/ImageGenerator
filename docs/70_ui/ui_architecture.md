@@ -18,7 +18,7 @@ The application has three top-level screens (`AppScreen`, switched in `App::run(
 
 - `MenuView` — launcher with `Generate Images`, `Import Model` and `Train a LoRA`
 - `ImageGeneratorView` — the single generate/edit workspace
-- `TrainView` — the Train screen: a dataset of a LoRA training, shown (see "Train screen")
+- `TrainView` — the Train screen: the dataset of a LoRA training, its images and captions (see "Train screen")
 
 There is one `ImageGeneratorView` + `ImageGeneratorController`. It is **txt2img by default**; attaching an optional input image (via the **Edit** button on a result) turns the same screen into **img2img** — a strength slider and an "Editing: `<file>`" banner appear, and the primary button relabels to **Edit Image**. Clearing the input image (the `×` on the banner) returns to plain generation.
 
@@ -281,15 +281,30 @@ Panels are not required to inherit Widget — they follow the same interface pat
 
 # Train screen
 
-`TrainView` (`src/views/`) + `TrainController` (`src/controllers/`), reached by `Train a LoRA` on the menu; `< Back` or Escape returns to it. The plan of the whole screen is `roadmap.md`, "Training a LoRA", step 4. **What is built is its first part: it shows a dataset and writes nothing into its folder.** No image can be added, no caption edited, no training started from it yet.
+`TrainView` (`src/views/`) + `TrainController` (`src/controllers/`), reached by `Train a LoRA` on the menu. The plan of the whole screen is `roadmap.md`, "Training a LoRA", step 4. **What is built: a dataset is opened, images are copied into it from the output folder, captions are written, an image is ticked out. No training can be started from it yet** (the settings, the checks and the run are the third part).
 
-- **A dataset is any folder** the user chooses with `Open a folder...` (`platform::pickFolder` through a `DialogTask`), except the output folder itself, which is refused with a line saying why (`train::openRefusal`); a folder inside the output folder is accepted. A folder is read by `train::readDataset` (the images of the folder itself, each with its `.txt` caption and its tick of `dataset.json`).
+The view has three pages under one bar (`TrainView::Mode`); the controller routes a click to the page shown.
+
+**Dataset page**
+- **A dataset is any folder** the user chooses with `Open a folder...` (`platform::pickFolder` through a `DialogTask`), except the output folder itself, which is refused with a line saying why (`train::openRefusal`); a folder inside the output folder is accepted. Opening writes nothing into the folder. A folder is read by `train::readDataset` (the images of the folder itself, each with its `.txt` caption and its tick of `dataset.json`).
 - **Datasets opened last**: the left column, the newest first, six at most (`train::withRecent`), kept in `config.json` as `trainDatasets` and saved when a folder is opened. Entering the screen opens the first of them again when its folder is still there; a row whose folder is gone stays and says so when clicked. With a dataset already open, entering reads its folder again and keeps the thumbnails; `Refresh` reads it again and decodes them again.
-- **The grid**: squares of 150 px with the file name and the start of the caption under each, as many columns as fit (`train::gridLayout` / `gridBox`), scrolled with the wheel. An image without a caption is greyed and marked `No caption`; one taken out by a tick of `dataset.json` is greyed and marked `Taken out`. The line above the grid counts them (`train::countsLine`: "23 images: 20 used, 2 without a caption (not used), 1 taken out"), in the warning colour when an image is not used.
-- **Thumbnails** are decoded on a `gallery::WorkQueue` (`ui::loadThumbnail`, shared with the gallery), only for the rows in view (`train::gridVisible`), so a folder of hundreds of images costs what is looked at. SFML does not read WebP: such an image has its cell, name and caption, and `No preview`.
-- The rules (which folder opens, the list, the grid, the counts) are the headless `src/train/TrainScreen.{hpp,cpp}`, tested in `domain_tests` (`testTrainScreen`). The view only draws what the controller puts in it and exposes its rectangles (`btnBack`, `btnOpen`, `btnRefresh`, `recentRects`, `gridRegion`).
+- **The grid**: squares of 150 px with the file name and the start of the caption under each, as many columns as fit (`train::gridLayout` / `gridBox`), scrolled with the wheel. An image without a caption is greyed and marked `No caption`; it has no tick box (it cannot be selected). An image with a caption has a tick box in its corner (`train::gridTickBox`): a click in it takes the image out of the trainings or back in (`train::setLeftOut`, `dataset.json` only; no file is deleted), and an image taken out is greyed and marked `Taken out`. A click elsewhere on an image opens its caption. The line above the grid counts them (`train::countsLine`: "23 images: 20 used, 2 without a caption (not used), 1 taken out"), in the warning colour when an image is not used.
 
-Checked on Linux only (2026-12-09, in a nested display): the menu button, the grid on a dataset of 23 then 53 images, the three states of an image, the scroll, a folder that is gone, an empty folder, the way back. Not checked: the folder chooser from this screen (it does not show in the nested display), anything on Windows, a WebP file, a window narrower than about 900 px.
+**Add images page** (`Add images...`, with a dataset open)
+- The output folder's images (`gallery::scan`, the newest first) as the same grid, where a click anywhere on an image ticks it. An image whose file name is already in the dataset is greyed, marked `In the dataset` and cannot be ticked.
+- `Add N images` copies the ticked ones with `train::addImage` (the original is not touched; a name already taken gets `_2`), then opens the caption of the first image copied. `Cancel`, `< Dataset` or Escape leaves without copying. An image that could not be copied is counted in a red line with the first reason.
+
+**Caption page** (a click on an image, or after an add)
+- The image shown whole on the left (decoded on its own one-worker `gallery::WorkQueue`), the caption in a `MultiLineTextArea` on the right, focused when the page opens.
+- Under the field the exact token count of the app's tokenizer (`prompt_tokens::count` on the caption as the training reads it, `train::tokensLine`): "12 of 75 tokens", and in the warning colour past 75 ("92 of 75 tokens: the training reads the first 75"). The trigger word, which the training puts first, is not in this count; the page says so.
+- `Start from the image's prompt` puts the prompt the file records in the field (`gallery::readRecord`, then the text `gallery::planReuse` gives the Reuse button), as one undoable edit. The button is disabled, and says so, when the file records none. The prompt is never taken without this click.
+- `< Previous`, `Next >`, `Next without >` (the next image without a caption, going round: `train::nextWithoutCaption`), `Save and go back` and `< Dataset` all write the caption first when it changed (`train::writeCaption`; an emptied field leaves the image without a caption). Escape leaves the field, then the page, without writing.
+
+**Shared**
+- **Thumbnails** are decoded on a `gallery::WorkQueue` (`ui::loadThumbnail`, shared with the gallery), only for the rows in view (`train::gridVisible`), so a folder of hundreds of images costs what is looked at. SFML does not read WebP: such an image has its cell, name and caption, and `No preview`.
+- The rules (which folder opens, the list, the grid, the image under a point, the counts, the token line) are the headless `src/train/TrainScreen.{hpp,cpp}`, tested in `domain_tests` (`testTrainScreen`); the writes are `src/train/TrainDataset`. The view only draws what the controller puts in it and exposes its rectangles.
+
+Checked on Linux only (2026-12-09, in a nested display): the grid on 23 then 53 images, the scroll, a folder that is gone, an empty folder; three images ticked and copied from an output folder of eight, the caption filled from the recorded prompt (92 tokens, warned) and saved by `Next without`, a caption typed and saved, a change dropped by Escape, an image ticked out (`dataset.json`), the images already copied marked on the add page. Not checked: the folder chooser from this screen (it does not show in the nested display), anything on Windows, a WebP file, accented text in a caption, a window narrower than about 900 px, an output folder of hundreds of images.
 
 ---
 

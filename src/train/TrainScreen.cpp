@@ -1,5 +1,7 @@
 #include "TrainScreen.hpp"
 
+#include "TrainChecks.hpp"   // kCaptionTokens
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -96,6 +98,41 @@ GridRange gridVisible(const GridLayout& layout, std::size_t count, float scroll,
     r.last  = std::min(count, endRow * columns);
     if (r.last < r.first) r.last = r.first;
     return r;
+}
+
+std::size_t gridCellAt(const GridLayout& layout, std::size_t count, float x, float y) {
+    if (x < 0.f || y < 0.f || count == 0) return kNoCell;
+    const float colStep = kGridCell + kGridGap;
+    const float rowStep = kGridCell + kGridLabel + kGridGap;
+    const std::size_t column = static_cast<std::size_t>(x / colStep);
+    const std::size_t row    = static_cast<std::size_t>(y / rowStep);
+    if (column >= static_cast<std::size_t>(std::max(1, layout.columns))) return kNoCell;
+    if (x - static_cast<float>(column) * colStep >= kGridCell) return kNoCell;               // the gap beside
+    if (y - static_cast<float>(row) * rowStep >= kGridCell + kGridLabel) return kNoCell;     // the gap under
+    const std::size_t index = row * static_cast<std::size_t>(std::max(1, layout.columns)) + column;
+    return index < count ? index : kNoCell;
+}
+
+GridBox gridTickBox(const GridBox& cell) {
+    constexpr float side = 22.f, inset = 5.f;
+    return {cell.x + cell.w - side - inset, cell.y + inset, side, side};
+}
+
+std::string tokensLine(int tokens) {
+    std::string line = std::to_string(tokens) + " of " + std::to_string(kCaptionTokens) + " tokens";
+    if (tokensOver(tokens)) line += ": the training reads the first " + std::to_string(kCaptionTokens);
+    return line;
+}
+
+bool tokensOver(int tokens) { return tokens > kCaptionTokens; }
+
+std::size_t nextWithoutCaption(const Dataset& dataset, std::size_t from) {
+    const std::size_t n = dataset.images.size();
+    for (std::size_t step = 1; step < n; ++step) {
+        const std::size_t i = (from + step) % n;
+        if (!dataset.images[i].hasCaption()) return i;
+    }
+    return kNoCell;
 }
 
 std::string countsLine(const Dataset& dataset) {

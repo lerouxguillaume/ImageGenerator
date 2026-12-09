@@ -68,6 +68,26 @@ struct GridRange {
 };
 GridRange gridVisible(const GridLayout& layout, std::size_t count, float scroll, float viewHeight);
 
+// The image under a point given from the grid's top left corner, the scroll
+// added: its square or its label strip. kNoCell in a gap or past the last one.
+inline constexpr std::size_t kNoCell = static_cast<std::size_t>(-1);
+std::size_t gridCellAt(const GridLayout& layout, std::size_t count, float x, float y);
+
+// The tick box of an image, in the top right corner of its square: a click in
+// it ticks, a click elsewhere on the image opens it.
+GridBox gridTickBox(const GridBox& cell);
+
+// ── The caption editor ───────────────────────────────────────────────────────
+
+// Under the caption field: "12 of 75 tokens", and past the 75 the training
+// reads (kCaptionTokens) "82 of 75 tokens: the training reads the first 75".
+std::string tokensLine(int tokens);
+bool        tokensOver(int tokens);
+
+// The next image without a caption after `from`, going round to the start;
+// kNoCell when no other image lacks one.
+std::size_t nextWithoutCaption(const Dataset& dataset, std::size_t from);
+
 // ── What the screen says of a dataset ────────────────────────────────────────
 
 // "23 images: 21 used, 2 without a caption (not used)", with ", 1 taken out"

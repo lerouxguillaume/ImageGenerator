@@ -1,19 +1,27 @@
 #pragma once
+#include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
+#include <vector>
 #include <SFML/Graphics.hpp>
 
 #include "../config/AppConfig.hpp"
+#include "../gallery/OutputGallery.hpp"
 #include "../gallery/WorkQueue.hpp"
+#include "../sd/ClipTokenizer.hpp"
 #include "../train/TrainDataset.hpp"
 #include "../views/TrainView.hpp"
 #include "DialogTask.hpp"
 #include "MenuController.hpp"   // AppScreen
 
 // The Train screen's events and state: which dataset is open, the datasets
-// opened last (config.json), the thumbnails of the images in view. This first
-// part only shows a dataset: nothing here writes into its folder.
-// The rules are headless (src/train/TrainScreen.hpp); the drawing is TrainView.
+// opened last (config.json), the thumbnails of the images in view, the images
+// ticked in the output folder to copy in, the caption being written.
+// What it writes into a dataset's folder goes through src/train/TrainDataset
+// (addImage, writeCaption, setLeftOut): copies, caption files, dataset.json;
+// it deletes nothing. The rules are headless (src/train/TrainScreen.hpp); the
+// drawing is TrainView.
 class TrainController {
 public:
     // `config` is the app's (the output folder is read, `trainDatasets` written);
@@ -30,7 +38,14 @@ public:
     void handleEvent(const sf::Event& event, sf::RenderWindow& win, TrainView& view, AppScreen& appScreen);
 
 private:
-    void handleClick(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
+    void clickDataset(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
+    void clickPicker(sf::Vector2f pos, TrainView& view);
+    void clickEditor(sf::Vector2f pos, TrainView& view);
+    // The image of the page's grid under `pos` (train::kNoCell: none), and
+    // whether the point is in its tick box.
+    std::size_t cellAt(sf::Vector2f pos, const TrainView& view, float scroll, std::size_t count,
+                       bool* inTick = nullptr) const;
+
     // Opens `folder` and puts it first in the list, or says in `view.message`
     // why not (the dataset that was open stays).
     void open(const std::string& folder, TrainView& view);
@@ -38,13 +53,42 @@ private:
     // name is still there keeps the one it has.
     void reload(TrainView& view, bool keepThumbnails);
     void syncRecent(TrainView& view) const;
+
+    // The picker: the output folder read, nothing ticked.
+    void openPicker(TrainView& view);
+    // Copies the ticked images into the dataset, then opens the caption of
+    // the first one copied.
+    void addTicked(TrainView& view);
+
+    // The editor on image `index` of the dataset.
+    void openEditor(std::size_t index, TrainView& view);
+    // Writes the caption when it was changed. false (and a message) when the
+    // file cannot be written: the editor stays on the image.
+    bool saveCaption(TrainView& view);
+    // Saves, then goes to `index`, or back to the dataset with train::kNoCell.
+    void leaveEditor(std::size_t index, TrainView& view);
+    void updateEditor(TrainView& view);
+
     void queueVisibleThumbnails(TrainView& view);
     void takeThumbnails(TrainView& view);
+    const ClipTokenizer* tokenizer();
 
     AppConfig&              config_;
     std::string             openFolder_;   // as chosen; empty: no dataset open
     train::Dataset          dataset_;
     DialogTask<std::string> folderDialog_;
-    // Keyed by the image's path: a result for a dataset that was left is dropped.
+    // Keyed by the image's path: a result for a list that was left is dropped.
     gallery::WorkQueue<std::string, sf::Image> thumbQueue_;
+
+    std::vector<gallery::ImageEntry> pickerEntries_;   // as view.pickerItems
+
+    std::size_t editorIndex_ = train::kNoCell;         // in dataset_.images
+    std::string editorLoaded_;                          // the caption as it is in the file
+    std::string editorPrompt_;                          // the prompt the file records; empty: none
+    std::string editorCounted_;                         // the text of the last token count
+    bool        editorCountedOnce_ = false;
+    gallery::WorkQueue<std::string, sf::Image> imageQueue_{1};   // the editor's image, whole
+
+    std::unique_ptr<ClipTokenizer> tokenizer_;
+    bool                           tokenizerFailed_ = false;
 };

@@ -677,7 +677,10 @@ In this order:
       greyed, the counts). Built 2026-12-09 (docs/70_ui/ui_architecture.md, "Train
       screen"); seen on Linux in a nested display, not on Windows.
    2. Adding from the output folder through a grid to tick, the caption editor, ticking
-      an image out.
+      an image out. Built 2026-12-09, seen on Linux in a nested display, not on Windows.
+      After an add the caption of the first image copied opens, and "Next without" goes
+      from one image without a caption to the next. The token count under the field
+      does not include the trigger word (it is a setting of the third part).
    3. The settings with the length, the checks, the run and its stop.
 3. Adding files from outside; the sheet of the epochs and "Try it".
 
