@@ -628,9 +628,21 @@ used for it.
   - a LoRA of that name already there.
   The number of steps and an estimate of the time are always shown (23 images: 2,300
   steps, 33 minutes on the 12 GB card).
-- **The settings**: a name, a trigger word, the model, and a preset (a character, an
-  outfit or object, a style without a trigger word). Rank, learning rate, repeats and
-  epochs are the preset's; not shown in the first version.
+- **The settings**: a name, a trigger word, the model, a preset (a character, an
+  outfit or object, a style without a trigger word) and a length. Rank, learning rate
+  and the number of epochs are the preset's; not shown in the first version.
+- **The length** (decided 2026-12-09): a target number of steps, about 2,300 by
+  default, the one length that was run. Today the length only follows the number of
+  images (images x 10 repeats x 10 epochs: 2,300 steps for 23 images, 10,000 and over
+  two hours for 100), and the screen could only warn. The app works the repeats out
+  of the target, so that images x repeats x 10 epochs lands near it: the epochs stay
+  whole and evenly spaced, and the sheet of the epochs still has ten files to compare.
+  It is what users of training tools do by hand. The rule goes with the checks
+  (`src/train/TrainChecks`, which give the steps and the time) and the runner
+  (`--repeats`). Not known: whether 2,300 steps suit 10 images or 100; the setting
+  lets the user choose, it does not make the choice a good one. The command line's
+  `--max-steps` is not this: it cuts a run in the middle of an epoch and leaves the
+  later epochs unwritten, for a trial of a minute only; the window does not have it.
 - **The run**: a headless `LoraTrainer` built like `ModelImporter`. It takes the Python
   environment's lock (an import or a change of the packages waits), gives back the
   app's loaded models (`sd::withLoadedModelsReleased()`) and the LLM, starts the script
