@@ -117,7 +117,10 @@ inline constexpr KnownFlag kKnownFlags[] = {
     {"--headless-detect", FlagValues::None},   {"--headless-canny", FlagValues::None},
     {"--headless-sheet", FlagValues::None},    {"--headless-recolour", FlagValues::None},
     {"--headless-info", FlagValues::Optional}, {"--headless-gpu-info", FlagValues::None},
-    {"--headless-python-env", FlagValues::One},
+    {"--headless-python-env", FlagValues::One}, {"--headless-train", FlagValues::None},
+    // a training
+    {"--dataset", FlagValues::One}, {"--name", FlagValues::One}, {"--trigger", FlagValues::One},
+    {"--preset", FlagValues::One},  {"--check-only", FlagValues::None},
     // the files of a mode
     {"--in", FlagValues::Many},  {"--input", FlagValues::Many},
     {"--out", FlagValues::One},  {"--output", FlagValues::One},

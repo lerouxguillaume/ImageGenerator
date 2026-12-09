@@ -111,6 +111,7 @@ the app must keep them.
 | `--headless-canny` | makes the edge image of a photo |
 | `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
 | `--headless-python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
+| `--headless-train` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`). It first prints its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Never run for real yet |
 
 The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
 `--output`). Giving both names of one flag stops the run.

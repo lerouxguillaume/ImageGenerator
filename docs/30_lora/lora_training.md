@@ -19,6 +19,59 @@ It needs the CUDA state of the import's Python environment
 (docs/55_import/import_pipeline.md, "The two states") and an NVIDIA card. No package
 beyond that state: no `peft`, no `bitsandbytes`.
 
+## From the app's command line (`--headless-train`)
+
+```
+image_generator --headless-train --dataset DIR --model ID --name NAME
+                [--trigger WORD] [--preset character|outfit]
+                [--lora-dir DIR] [--check-only]
+```
+
+The same training through the app's own code (`src/headless/HeadlessTrain.cpp`), as
+the Train screen will run it:
+
+1. `--model` is the id of a model of the app's list; its original `.safetensors` is
+   the one `import_source.json` names in the model's folder.
+2. The dataset is read (`src/train/TrainDataset`: the images of the folder itself,
+   the caption beside each, the images ticked out in `dataset.json`), and the checks
+   are run (`src/train/TrainChecks`) with the card's memory, the system memory, the
+   LoRA folder's disk and the app's count of tokens. Each is printed:
+   `CANNOT START: …` or `WARNING: …`, then the steps and about how long.
+3. With a `CANNOT START` line it ends there, exit code 1. Warnings do not stop it:
+   nobody is there to answer. `--check-only` ends after the checks, exit code 0, and
+   makes no file.
+4. The runner (`src/train/LoraTrainer`) starts the script with `--image-list` (the
+   images the checks kept) and the preset's numbers, and the phases, a step line every
+   50 steps and each saved file are printed. It ends on `headless-train OK: <file>` or
+   `headless-train FAILED: <reason>` (exit code 1).
+
+The files of a run, for `--name mira`:
+
+| | |
+|---|---|
+| `<LoRA folder>\mira_epochs\` | what the script writes: `mira-000001.safetensors`… (each epoch but the last), `mira.safetensors` (the last), `images.txt` (the images trained on), `train.log` (the script's whole output) |
+| `<LoRA folder>\mira.safetensors` | the LoRA the app lists: a copy of the last epoch, made only when the run has ended well. A run that fails or is stopped leaves a LoRA of that name as it was |
+
+The LoRA folder is the app's (`loras` beside the exe) unless `--lora-dir` names
+another. The presets `character` and `outfit` have the same numbers today (those of
+"What it does" below); a style is not offered.
+
+What cannot be passed: a name that cannot be a file name, a model that is not SDXL,
+the original file gone, the Python packages not in the CUDA state, the dataset being
+the app's output folder, no image that can be used. What is only said: images left
+out (no caption, not a readable PNG / JPEG / WebP, under 256 pixels on a side), fewer
+than 15 or more than 30 images, a caption of more than 75 tokens with the trigger
+word, every caption the same, no trigger word, images under 768 pixels on the shorter
+side, the same file twice, a card of less than 7.9 GB or with less than that free,
+less than 9 GB of system memory free, the disk short for the ten epochs, a LoRA of
+that name already there. The thresholds come from the one run measured below, with a
+margin; 768 is our own figure.
+
+**State on 2026-12-09:** written and run on Linux with a stand-in in place of the
+Python environment (the checks on a real folder of images; the phases, the files and
+a failure through the runner). No real training has been started this way, and
+nothing of it was run on Windows.
+
 ## What goes in
 
 - `--checkpoint`: the original `.safetensors`, not the app's ONNX export. SDXL only;

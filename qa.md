@@ -112,6 +112,44 @@ import the Generate screen cannot be reached, so a change cannot be asked then.
    after the second change. `pip list` and an import work as before. (Domain tests on
    Linux only; the Windows part of the code was never run.)
 
+## Training a LoRA from the command line (Windows; `--headless-train`, written 2026-12-09)
+
+Never run for real: on Linux the checks ran on a real folder of images, and the run
+went through a stand-in in place of Python. docs/30_lora/lora_training.md has the
+command and what it prints. The dataset: a folder with the 23 images of the training
+of 2026-12-09 and their `.txt` captions; the model: the Animagine XL 4.0 of the list;
+the Python packages in the CUDA state.
+
+1. `--check-only` on that folder.
+   Expected: 23 images, 23 go in, `Steps: 2300, about 33 min`, no `CANNOT START`, the
+   model's original file named, the card's line; exit code 0; no file or folder made
+   in the LoRA folder.
+2. The same with one caption file renamed away, one more image of 200 x 200 pixels
+   with a caption, and a `--name` already in the LoRA folder.
+   Expected: three `WARNING` lines (no caption, under 256 pixels, a LoRA of that name),
+   each naming its file, 22 images go in. Put the caption back afterwards.
+3. `--check-only` with an SD 1.5 model, then with the Python packages in the light
+   state (`--headless-python-env light` before, `cuda` after).
+   Expected: `CANNOT START` with the reason each time, exit code 1.
+4. The training itself, on the 23 images, `--name` a new one, `--trigger` the word of
+   the 2026-12-09 run.
+   Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines, then
+   `headless-train OK: …\<name>.safetensors` after about 33 minutes; in
+   `<name>_epochs\` nine numbered files, `<name>.safetensors`, `images.txt` with the 23
+   names and `train.log`; `<name>.safetensors` in the LoRA folder the same bytes as the
+   one of the folder; the card's peak and the system memory while loading (7.8 GB and
+   about 7 GB on 2026-12-09). Then one image with that LoRA and its trigger word in
+   the app: 722 of 722 layers patched, the character of the 2026-12-09 images.
+5. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
+   name already in the LoRA folder.
+   Expected: no `python.exe` of the environment left, the LoRA of the LoRA folder
+   unchanged, the first epoch's file in `<name>_epochs\`. (What Ctrl+C does to the
+   app's own process was never tried.)
+6. A dataset path and a LoRA name with a space, then with an accent.
+   Expected: `--check-only` reads the folder as in 1, and a run started on it reaches
+   `Phase: training` and its first `Step` line (stop it there: no flag cuts a run
+   short). An accent was never tried on Windows.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape

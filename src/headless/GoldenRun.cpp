@@ -1,5 +1,6 @@
 #include "GoldenRun.hpp"
 #include "HeadlessArgs.hpp"
+#include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/RecordHistory.hpp"
@@ -930,6 +931,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runDetect(argc, argv);
     if (hasFlag(argc, argv, "--headless-sequence"))
         return runSequence(argc, argv);
+    if (hasFlag(argc, argv, "--headless-train"))
+        return runHeadlessTrain(argc, argv);
     if (hasFlag(argc, argv, "--headless-python-env"))
         return runPythonEnv(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.
