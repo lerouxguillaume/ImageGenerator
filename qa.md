@@ -210,6 +210,18 @@ Built on Linux, `ctest` only: nothing of this was seen in a window.
 6. `Keep the selected file` or `Make the sheet again` while a batch runs, then wait.
    Expected: the red line `A generation is running: ...`, gone by itself when the
    batch has ended.
+7. A whole sheet on the page, `Make the sheet again` with another prompt, `Stop` after
+   the second image.
+   Expected: while it runs, the new images fill the first cells and
+   `<name>_epochs\sheet\` still holds the ten old files (the new ones are in
+   `sheet.new\`); after the stop, the ten old images are back in their cells with
+   `The sheet made before is shown again: ...`, `<name>_sheet.png` is unchanged and
+   `sheet.new\` is gone. The same when the window is closed during the second image.
+   Then the whole sheet made again: the ten new images and a new `<name>_sheet.png`,
+   no `sheet.new\`.
+8. A first sheet of a run (no sheet before), stopped after the third image.
+   Expected: as before, `3 of 10 images were made before the stop.`, three images in
+   `sheet\`, no `<name>_sheet.png`.
 
 ## The sheet of the epochs, files from outside (Windows; exe `b91e042`, written 2026-12-09)
 

@@ -212,7 +212,8 @@ beside each.
   model. An empty seed field means a seed drawn for the whole sheet, written into the
   field. **Make the sheet** takes about half a minute per image on a 12 GB card, most
   of it loading the model with the file; **Stop** ends it once a load that has begun
-  is over. The
+  is over. A sheet made again replaces the one before only once all its images are
+  made: stopped before that, the earlier sheet stays. The
   images and `<name>_sheet.png` go to `<name>_epochs\`, not to the output folder. The
   tick **Then make the sheet of its files**, set before a start, makes it when the
   training ends. The page says which file the LoRA list has (the last one after a

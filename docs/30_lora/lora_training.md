@@ -136,9 +136,18 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   stop check); meanwhile the button reads `Stopping...`
   (`EpochSheetRunner::stopAsked`).
 - **Where the files go**: `<name>_epochs\sheet\<file's stem>.png` and
-  `<name>_epochs\<name>_sheet.png`, never the output folder. The images and the file of
-  the sheet before are deleted when a new one starts; an image that fails stops the run
-  and the images made stay.
+  `<name>_epochs\<name>_sheet.png`, never the output folder.
+- **A sheet made again** is made beside the one before, in `<name>_epochs\sheet.new\`
+  (`train::sheetRequest`: `making`, `sheetMaking`), and put in its place when every
+  image is made; the folder is then removed. A run that ends before that (`Stop`, an
+  image that fails, the app closed) leaves a whole sheet made before as it was and
+  drops its own images (`EpochSheetRunner::keptEarlier`; the page shows the earlier
+  images again and says so). Without a whole sheet before, the images it made take the
+  place of whatever was there, so that the folder never holds a mix of two sheets.
+  Whole (`train::sheetIsWhole`): the sheet's file and an image per file of the run,
+  none older than its LoRA file (after a new training under the same name the old
+  images are no longer those files', and such a sheet is not kept). What a killed app
+  left in `sheet.new\` is removed by the next sheet.
 - **When**: the tick `Then make the sheet of its files` on the training page (the sheet
   starts when the training ends well), or `Make the sheet` on the sheet's page at any
   time for the name typed on the training page, also for a run of an earlier session.

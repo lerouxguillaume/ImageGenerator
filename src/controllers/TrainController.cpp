@@ -1054,15 +1054,12 @@ void TrainController::startSheet(TrainView& view) {
     const train::SheetSeed seed = train::sheetSeed(seedText, sd::randomSeed());
     ask.seed = seed.value;
 
-    train::SheetRequest request;
-    request.sheet = train::sheetFile(sheetLoraDir_, sheetName_);
+    train::SheetRequest request = train::sheetRequest(sheetLoraDir_, sheetName_, sheetEpochs_);
     sheetJobs_.clear();
-    for (const train::EpochFile& epoch : sheetEpochs_) {
-        request.items.push_back({epoch, train::sheetImageFile(sheetLoraDir_, sheetName_, epoch)});
-        sheetJobs_.push_back(train::sheetJob(ask, request.items.back()));
-    }
+    for (const train::SheetItem& item : request.items) sheetJobs_.push_back(train::sheetJob(ask, item));
     view.sheetStepTotal = sheetJobs_.empty() ? 0 : sheetJobs_.front().params.totalDenoiseSteps();
-    // The images of the sheet before are no longer this one's.
+    // The cells are this run's from here. The files of the sheet before stay
+    // where they are until this one is whole (EpochSheetRunner).
     for (TrainView::SheetCell& cell : view.sheetCells) {
         cell.path.clear();
         cell.image.reset();
@@ -1108,22 +1105,42 @@ void TrainController::updateSheet(TrainView& view) {
     if (sheet_.isRunning()) return;
     view.sheetStopping = false;
 
-    // Ended.
+    // Ended. The cells show what is in the sheet's folder now: this run's
+    // images in their place, or those of the whole sheet made before when
+    // this one ended early (they are read again; an image moved keeps its
+    // texture).
     const S state = sheet_.state();
+    const bool kept = sheet_.keptEarlier();
     const std::string made = std::to_string(sheet_.images().size());
+    for (std::size_t i = 0; i < view.sheetCells.size() && i < sheetEpochs_.size(); ++i) {
+        TrainView::SheetCell& cell = view.sheetCells[i];
+        const std::filesystem::path image = train::sheetImageFile(sheetLoraDir_, sheetName_, sheetEpochs_[i]);
+        std::error_code ec;
+        const bool there = std::filesystem::is_regular_file(image, ec);
+        const bool same  = there && !kept && cell.image;
+        cell.path = there ? image.string() : std::string();
+        if (!same) {
+            cell.image.reset();
+            cell.imageAsked = false;
+        }
+    }
+    showShown(view);
+    showSheet(view);
     if (state == S::Done) {
         view.sheetRun    = TrainView::Run::Done;
         view.sheetResult = "The file with all of them side by side is "
                          + train::sheetFile(sheetLoraDir_, sheetName_).string() + ".";
     } else if (state == S::Cancelled) {
         view.sheetRun    = TrainView::Run::Stopped;
-        view.sheetResult = made + " of " + std::to_string(sheet_.count()) + " images were made before the stop.";
+        view.sheetResult = kept ? std::string("The sheet made before is shown again: a sheet that is stopped does "
+                                              "not replace a whole one.")
+                                : made + " of " + std::to_string(sheet_.count()) + " images were made before the stop.";
     } else {
         view.sheetRun    = TrainView::Run::Failed;
-        view.sheetResult = sheet_.status();
+        view.sheetResult = sheet_.status() + (kept ? "  The sheet made before is shown again." : "");
     }
     Logger::info("Train: sheet of the epochs ended (" + std::string(state == S::Done ? "done" : state == S::Cancelled
-                 ? "stopped" : "failed") + "), " + made + " images" + (sheet_.status().empty() ? "" : ": " + sheet_.status()));
+                 ? "stopped" : "failed") + "), " + (kept ? std::string("the sheet made before left in place") : made + " images") + (sheet_.status().empty() ? "" : ": " + sheet_.status()));
 }
 
 void TrainController::clickSheet(sf::Vector2f pos, TrainView& view, AppScreen& appScreen) {

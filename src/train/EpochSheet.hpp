@@ -49,6 +49,12 @@ std::string epochLabel(const EpochFile& epoch);
 std::filesystem::path sheetImageFile(const std::filesystem::path& loraDir, std::string_view name,
                                      const EpochFile& epoch);
 std::filesystem::path sheetFile(const std::filesystem::path& loraDir, std::string_view name);
+// Where a sheet is made, before it takes the place of the one before:
+//   <name>_epochs/sheet.new/<file's stem>.png
+//   <name>_epochs/sheet.new/<name>_sheet.png
+std::filesystem::path sheetMakingImageFile(const std::filesystem::path& loraDir, std::string_view name,
+                                           const EpochFile& epoch);
+std::filesystem::path sheetMakingFile(const std::filesystem::path& loraDir, std::string_view name);
 
 // ── What a LoRA file says of itself ──────────────────────────────────────────
 
@@ -140,7 +146,7 @@ std::string madeSettingsLine(const std::filesystem::path& image);
 // screen adds them; the negative prompt of the Generate screen when it is on
 // the LoRA's model, else the model's own of config.json (none without one);
 // sheetParams(); the epoch's file as the one LoRA, at 1.0; written to
-// `item.image`.
+// `item.making`.
 struct SheetAsk {
     ImportedModel model;    // the SDXL model the LoRA was trained on
     SheetBasis    basis;
@@ -154,15 +160,25 @@ GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item);
 
 struct SheetItem {
     EpochFile             epoch;
-    std::filesystem::path image;   // sheetImageFile
+    std::filesystem::path image;    // sheetImageFile: where it is in the end
+    std::filesystem::path making;   // sheetMakingImageFile: where it is made
 };
 
 struct SheetRequest {
-    std::vector<SheetItem> items;   // in the order of the sheet
-    std::filesystem::path  sheet;   // sheetFile
+    std::vector<SheetItem> items;        // in the order of the sheet
+    std::filesystem::path  sheet;        // sheetFile
+    std::filesystem::path  sheetMaking;  // sheetMakingFile
 };
+// The request of the sheet of `epochs`.
+SheetRequest sheetRequest(const std::filesystem::path& loraDir, std::string_view name,
+                          const std::vector<EpochFile>& epochs);
 
-// Makes the image of one item, blocking. `step` is set as the image forms.
+// A whole sheet of these items is there: the file of the sheet and an image
+// per item, none older than its LoRA file (a training of the same name since
+// has written other files: its images are no longer theirs).
+bool sheetIsWhole(const SheetRequest& request);
+
+// Makes the image of one item into `item.making`, blocking. `step` is set as the image forms.
 // Returns what went wrong, or an empty text; a stop asked through `stop` ends
 // it early with an empty text.
 using SheetImageMaker = std::function<std::string(const SheetItem& item, std::stop_token stop,
@@ -171,9 +187,12 @@ using SheetImageMaker = std::function<std::string(const SheetItem& item, std::st
 // cannot (sheet::writeSheet).
 using SheetWriter = std::function<void(const std::vector<std::string>& images, const std::string& sheet)>;
 
-// The images one after the other on a thread of its own, then the sheet. The
-// images and the file of a sheet made before for the same items are deleted
-// first. An image that fails stops the run: the images already made stay.
+// The images one after the other on a thread of its own, then the sheet, made
+// beside the sheet before (`making`, `sheetMaking`) and put in its place when
+// every image is made. A run that ends before that (stopped, an image that
+// fails, the app closed) leaves a whole sheet made before as it was and drops
+// its own images (keptEarlier()); without a whole sheet before, its images
+// take the place of what was there, so that no mix of two sheets is left.
 class EpochSheetRunner {
 public:
     enum class State { Idle, Running, Done, Failed, Cancelled };
@@ -184,14 +203,18 @@ public:
     EpochSheetRunner(const EpochSheetRunner&)            = delete;
     EpochSheetRunner& operator=(const EpochSheetRunner&) = delete;
 
-    // false when one is running, or when there are fewer than two items (a
-    // sheet of one image compares nothing).
+    // false when one is running, when there are fewer than two items (a
+    // sheet of one image compares nothing), or when the request does not say
+    // where the sheet is made.
     bool start(SheetRequest request);
     // Asks the image being made to stop; the run ends as Cancelled. Not at
     // once when the image's model is being loaded: the load ends first.
     void cancel();
     // cancel() was called on the run that is going.
     bool stopAsked() const { return stopAsked_.load(); }
+    // The run ended before its last image and left the whole sheet made
+    // before in place.
+    bool keptEarlier() const { return keptEarlier_.load(); }
 
     State state() const { return state_.load(); }
     bool  isRunning() const { return state_.load() == State::Running; }
@@ -200,7 +223,8 @@ public:
     int   step() const { return step_.load(); }         // of the image being made
     // Why it failed; empty otherwise.
     std::string status() const;
-    // The images made so far, in order.
+    // The images made so far, in order: where they are made while the run
+    // goes, where they are once it has ended (none when keptEarlier()).
     std::vector<std::filesystem::path> images() const;
 
 private:
@@ -213,6 +237,7 @@ private:
     std::atomic<int>   count_{0};
     std::atomic<int>   step_{0};
     std::atomic<bool>  stopAsked_{false};
+    std::atomic<bool>  keptEarlier_{false};
     mutable std::mutex mutex_;
     std::string        status_;
     std::vector<std::filesystem::path> images_;
