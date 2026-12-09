@@ -1354,7 +1354,7 @@ void testPythonEnvSwitch(const fs::path& tmp) {
         { std::ofstream(req) << "torch==2.15.0\nonnxruntime==0\n"; }
         CHECK(sw.start(pyenv::State::Cuda));
         CHECK(wait(sw) == S::Failed);
-        CHECK(sw.lastLine().find("Package installation failed") != std::string::npos);
+        CHECK(sw.lastLine() == "Package installation failed (see python_env_setup.log).");
         CHECK(!sw.situation().installed);
 
         // Destroyed while a change runs: it is cancelled and waited for.

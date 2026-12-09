@@ -94,6 +94,11 @@ again (prompt 28, from C), after the check below.
    Expected: each `install` is seen once with `--dry-run --ignore-installed
    --no-cache-dir` before the first `uninstall`, no package file is downloaded by
    those, and the change ends as before.
+3. The row's text when an install fails after its check passed (the network cut
+   during the download of the CUDA torch, for instance: the pass has to find a way).
+   Expected: `change to CUDA not finished`, then `Package installation failed (see
+   python_env_setup.log). The next import finishes it.` whole on the row's two lines
+   (pass 28 saw the older text, with the log's full path, cut to `The next ...`).
 
 ## Left from QA pass 20
 

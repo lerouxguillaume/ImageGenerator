@@ -386,7 +386,7 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     // the next setup carries on from the half-installed venv.
     if (runCommand(venvArgs, logFn, &logFile, control) != 0) {
         if (!control.cancelled())
-            log("ERROR:Failed to create virtual environment. See log: " + logPath_.string());
+            log("ERROR:Failed to create virtual environment (see " + logPath_.filename().string() + ").");
         return false;
     }
 
@@ -452,7 +452,7 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
         args.insert(args.end(), command.begin(), command.end());
         if (runCommand(args, logFn, &logFile, control) != 0) {
             if (!control.cancelled())
-                log("ERROR:Package installation failed. See log: " + logPath_.string());
+                log("ERROR:Package installation failed (see " + logPath_.filename().string() + ").");
             return false;
         }
         if (control.cancelled()) return false;
