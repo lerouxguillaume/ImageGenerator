@@ -521,13 +521,32 @@ New packages only (perhaps `peft`); no pin changes. From step 1: the checkpoint 
 loaded in half precision or straight to the card, since the float32 copy on the CPU is
 what nearly filled 19 GiB; and the settings of step 1 are the ones to start from.
 
-Written on 2026-12-09 (docs/30_lora/lora_training.md), with tests of its rules; never
-run on a card. SDXL only, the 722 layers and the LDM names of step 1's file, no new
-package (`peft` is not needed: the LoRA layers are a few lines; torch's AdamW in place
-of the 8-bit one, which would bring `bitsandbytes`). To do, on Windows in the CUDA
-state: a run of 10 steps to read the memory and the time per step, the 2,300 steps of
-step 1 on its 23 images, then the comparison with step 1's file on the same prompts
-and seeds.
+Written on 2026-12-09 (docs/30_lora/lora_training.md), with tests of its rules. SDXL
+only, the 722 layers and the LDM names of step 1's file, no new package (`peft` is not
+needed: the LoRA layers are a few lines; torch's AdamW in place of the 8-bit one, which
+would bring `bitsandbytes`), so the CUDA state of step 2 holds what it needs as it is.
+
+Run on Windows the same day, in the CUDA state of the import's environment, on step 1's
+23 images and with its settings:
+
+- 10 steps first, then the 2,300: 32 min 32 s (0.85 s per step, where `sd-scripts` took
+  0.96 on the Linux box), 33 minutes with the loading. A file at each epoch, 85.4 MB,
+  with the 2,166 tensor names, shapes and precision of step 1's file.
+- The card: 7.8 GB at the peak for the whole card, 6.3 GB of it torch's own tensors.
+- The mean loss of an epoch stays between 0.087 and 0.11, step 1's range.
+- The app applies the file: 722 of 722 UNet layers, no miss.
+- The character holds as in step 1. Epoch 8 against step 1's epoch 8, on the five
+  prompts and seeds of step 1's comparisons, made by the same build: the same pose and
+  framing on each seed, the hair, the eyes, the tunic, the cape, the bandages, the
+  belt, the gloves, the boots and the sword. Ours is a shade darker in the hair on two
+  of the five. The weak points are step 1's: the cut of the pants, the eye colour in
+  close-up.
+- Not solved: loading the checkpoint in half precision takes as much system memory as
+  the import's float32 load. Free memory on Windows fell from 19 GB to 0.5 to 0.7 GB
+  for a few seconds in both runs. Not checked: the loader building each model in
+  float32 before the weights go in (`low_cpu_mem_usage=False`).
+- Not done: another dataset, another rank or learning rate, a computer with less
+  memory.
 
 **4. The Train dialog.** The images are the ones marked in the gallery (the marks of the
 contact sheet); a name, a trigger word, the model; presets for a character, an outfit

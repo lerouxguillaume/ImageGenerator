@@ -4,8 +4,8 @@ A LoRA trained on a folder of images, for an SDXL checkpoint. A script only, run
 hand: the app does not start it yet (the Train dialog and its runner are step 4 of
 `roadmap.md`, "Training a LoRA").
 
-**State on 2026-12-09: written, its rules tested, never run on a card.** What follows is
-what the code does, not what was measured.
+**State on 2026-12-09: run once on Windows**, on one dataset with the default settings
+(see "What was measured"). Nothing else was tried.
 
 ```
 <python of the import environment> scripts/train_lora.py
@@ -72,6 +72,28 @@ file `sd-scripts` wrote (`tests/scripts/data/sdxl_lora_layer_names.txt`).
 `tests/scripts/test_train_lora.py` (torch on the processor, skipped without it): on a
 stand-in UNet, where the LoRA layers go, that they change nothing before the first step,
 and the file.
+
+## What was measured
+
+Windows, RTX 4070 SUPER (12 GB), 31 GB of system memory, 2026-12-09: Animagine XL 4.0,
+23 images (832×1216 and 1024×1024), the defaults, 2,300 steps.
+
+| | |
+|---|---|
+| Time | 32 min 32 s, 0.85 s per step; 19 to 24 s to load |
+| Card, at the peak | 7.8 GB for the whole card (6.3 GB of torch's tensors, 7.2 GB reserved) |
+| System memory | **about 18 GB for a few seconds while the checkpoint loads**, then little |
+| File | 85.4 MB per epoch; 2,166 tensors |
+
+The file has the tensor names, shapes and precision of the one kohya's `sd-scripts` wrote
+from the same images and settings, the app patches 722 of 722 UNet layers with it, and
+the images made with it show the same character as that file's on the same prompts and
+seeds (roadmap.md, "Training a LoRA", step 3).
+
+The system memory is the open point: half precision was asked for to stay under the
+float32 load of the import, and the peak is the same. With 19 GB free at the start,
+0.5 to 0.7 GB were left at the lowest. Close what else uses memory before a training,
+and do not start one right after a build in WSL.
 
 ## Not done
 
