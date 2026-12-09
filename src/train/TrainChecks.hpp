@@ -27,8 +27,9 @@ struct PresetNumbers {
     int   rank    = 16;
     float alpha   = 8.0f;
     float lr      = 1e-4f;
-    int   repeats = 10;
-    int   epochs  = 10;
+    // The length, in steps, when the settings give none: the one that was run
+    // (23 images, each seen 100 times).
+    int   steps   = 2300;
     // The number of images training guides give for this kind of LoRA.
     // Outside it the result may not be good; ours is one run of 23.
     int minImages = 15;
@@ -40,7 +41,17 @@ struct Settings {
     std::string name;      // the LoRA's file name, without extension
     std::string trigger;   // the trigger word; may be empty
     Preset      preset = Preset::Character;
+    // The length: the number of steps, whatever the number of images. 0 or
+    // less: the preset's.
+    int         steps = 0;
 };
+
+// The files a run writes along the way, the last one included: evenly spaced,
+// one a step for a run of fewer steps. scripts/lora_train_rules.py,
+// `spaced_ends`.
+inline constexpr int kFilesOfARun = 10;
+int stepsOf(const Settings& settings);
+int filesOf(int steps);
 
 // The caption the trainer encodes: the trigger word first, unless one of the
 // caption's tags (cut at the commas) is it. scripts/lora_train_rules.py,
@@ -115,6 +126,8 @@ struct CheckReport {
     // a caption, not ticked out, readable, large enough for the trainer.
     std::vector<std::string> images;
     int         steps   = 0;
+    int         files   = 0;     // the files the run writes
+    double      seenTimes = 0.0; // steps / images: how many times each image is seen
     double      seconds = 0.0;
     std::string timeText;   // "about 33 min"; empty without a step
 

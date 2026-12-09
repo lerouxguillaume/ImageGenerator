@@ -17,10 +17,6 @@ struct TrainRequest {
     std::vector<std::string> images;          // CheckReport::images: the file names to train on
     std::filesystem::path    loraDir;         // the app's LoRA folder
     Settings                 settings;
-    // Stops the run after this many steps and writes its file (the script's
-    // --max-steps). 0: the whole run. For a short trial from the command line;
-    // the window never sets it.
-    int                      maxSteps = 0;
 };
 
 // The files of a training, for a LoRA named `name` in the LoRA folder:

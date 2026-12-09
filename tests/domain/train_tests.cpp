@@ -314,7 +314,7 @@ void testTrainChecks() {
         const CheckReport report = checkTraining(in);
         CHECK(report.canStart() && report.warnings.size() == 1 && report.warnings[0].finding == F::NoCaption);
         CHECK(report.warnings[0].text == "2 images have no caption and are not used: img_102.png, img_105.png");
-        CHECK(report.images.size() == 21 && report.steps == 2100);
+        CHECK(report.images.size() == 21 && report.steps == 2300);
         CHECK(std::find(report.images.begin(), report.images.end(), "img_102.png") == report.images.end());
     }
     CHECK(saidOnly(F::NotReadable, 23, [](CheckInput& in) { in.facts[1].size = {}; }));
@@ -337,7 +337,33 @@ void testTrainChecks() {
     CHECK(checkTraining(input(15)).warnings.empty() && checkTraining(input(30)).warnings.empty());
     CHECK(saidOnly(F::TooManyImages, 31, [](CheckInput&) {}));
     r = checkTraining(input(100));
-    CHECK(r.has(F::TooManyImages) && r.steps == 10000 && r.timeText == "about 2 h 22 min");
+    // The length does not follow the number of images: the preset's 2,300
+    // steps for 100 images as for 23, and only how often each is seen changes.
+    CHECK(r.has(F::TooManyImages) && r.steps == 2300 && r.timeText == "about 33 min");
+    CHECK(r.seenTimes == 23.0 && r.files == 10);
+    r = checkTraining(input(23));
+    CHECK(r.steps == 2300 && r.seenTimes == 100.0 && r.files == 10);
+    {   // a length of the user's: the steps as given, a file a step under ten
+        CheckInput in = input(23);
+        in.settings.steps = 10;
+        r = checkTraining(in);
+        CHECK(r.steps == 10 && r.files == 10 && r.timeText == "about 39 s");
+        in.settings.steps = 4;
+        r = checkTraining(in);
+        CHECK(r.steps == 4 && r.files == 4 && r.seenTimes < 1.0);
+        in.settings.steps = 4600;
+        CHECK(checkTraining(in).steps == 4600 && checkTraining(in).seenTimes == 200.0);
+        in.settings.steps = -5;
+        CHECK(checkTraining(in).steps == 2300);
+        // the disk: the files of the run, not always ten
+        in.settings.steps = 2;
+        in.diskFreeMb = 2 * kEpochFileMb + kDiskMarginMb;
+        CHECK(!checkTraining(in).has(F::DiskShort));
+        in.diskFreeMb -= 1;
+        CHECK(checkTraining(in).has(F::DiskShort));
+    }
+    CHECK(stepsOf({"a", "", Preset::Character, 0}) == 2300 && stepsOf({"a", "", Preset::OutfitOrObject, 300}) == 300);
+    CHECK(filesOf(2300) == 10 && filesOf(10) == 10 && filesOf(3) == 3 && filesOf(0) == 0);
     CHECK(checkTraining(input(5)).warnings[0].text.find("may not be good") != std::string::npos);
 
     // Captions: too long with the trigger word counted, all the same, no trigger word.
@@ -404,7 +430,7 @@ void testTrainChecks() {
         CHECK(!report.canStart() && report.blockers.size() == 1 && report.warnings.size() == 3);
         CHECK(report.has(F::LightPackages) && report.has(F::NoCaption) && report.has(F::TooFewImages)
               && report.has(F::LoraExists) && !report.has(F::CardBusy));
-        CHECK(report.steps == 700 && report.timeText == "about 10 min");
+        CHECK(report.steps == 2300 && report.timeText == "about 33 min");
     }
 }
 
@@ -433,20 +459,18 @@ void testTrainRun() {
         "--images", (fs::path("datasets") / "mira").string(),
         "--image-list", (loras / "mira_epochs" / "images.txt").string(),
         "--output", (loras / "mira_epochs" / "mira.safetensors").string(),
-        "--rank", "16", "--alpha", "8", "--lr", "0.0001", "--repeats", "10", "--epochs", "10",
+        "--rank", "16", "--alpha", "8", "--lr", "0.0001", "--steps", "2300",
         "--trigger", "mira_tw"};
     CHECK(scriptArguments(request, fs::path("scripts") / "train_lora.py") == expected);
     request.settings.trigger.clear();
     const auto noTrigger = scriptArguments(request, "train_lora.py");
-    CHECK(noTrigger.size() == expected.size() - 2 && noTrigger.back() == "10");
-    // A run cut short (the command line's --max-steps): said to the script, before the trigger word.
-    request.maxSteps = 10;
+    CHECK(noTrigger.size() == expected.size() - 2 && noTrigger.back() == "2300");
+    // The length of the settings is the one the script is given.
+    request.settings.steps = 10;
     request.settings.trigger = "mira_tw";
-    const auto cut = scriptArguments(request, "train_lora.py");
-    CHECK(cut.size() == expected.size() + 2);
-    CHECK(cut[cut.size() - 4] == "--max-steps" && cut[cut.size() - 3] == "10" && cut.back() == "mira_tw");
-    request.maxSteps = -3;
-    CHECK(scriptArguments(request, "train_lora.py").size() == expected.size());
+    const auto shortRun = scriptArguments(request, "train_lora.py");
+    CHECK(shortRun.size() == expected.size());
+    CHECK(shortRun[shortRun.size() - 4] == "--steps" && shortRun[shortRun.size() - 3] == "10");
 
     // The script's lines.
     CHECK((parseOutputLine("PROGRESS:loading") == OutputLine{Kind::Loading, 0, 0, ""}));

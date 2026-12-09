@@ -17,7 +17,9 @@
 #include "../train/TrainDataset.hpp"
 #include "../train/TrainImageFacts.hpp"
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -76,13 +78,13 @@ int runHeadlessTrain(int argc, char** argv) {
     const std::string trigger   = argValue(argc, argv, "--trigger", "");
     const train::Preset preset  = presetOf(argValue(argc, argv, "--preset", "character"));
     const bool        checkOnly = hasFlag(argc, argv, "--check-only");
-    requireAtMostOnce(argc, argv, "--max-steps", "a training has one");
-    int maxSteps = 0;
-    if (const char* text = argValue(argc, argv, "--max-steps")) {
+    requireAtMostOnce(argc, argv, "--length", "a training has one");
+    int length = 0;   // 0: the preset's
+    if (const char* text = argValue(argc, argv, "--length")) {
         const std::string_view v(text);
-        const auto [end, parsed] = std::from_chars(v.data(), v.data() + v.size(), maxSteps);
-        if (parsed != std::errc{} || end != v.data() + v.size() || maxSteps < 1)
-            throw std::invalid_argument("--max-steps: a number of steps from 1, not " + std::string(v));
+        const auto [end, parsed] = std::from_chars(v.data(), v.data() + v.size(), length);
+        if (parsed != std::errc{} || end != v.data() + v.size() || length < 1)
+            throw std::invalid_argument("--length: a number of steps from 1, not " + std::string(v));
     }
 
     const fs::path exeDir  = platform::executableDir();
@@ -119,7 +121,7 @@ int runHeadlessTrain(int argc, char** argv) {
     train::CheckInput input;
     input.dataset           = train::readDataset(dataset);
     for (const train::DatasetImage& image : input.dataset.images) input.facts.push_back(train::readImageFacts(image.file));
-    input.settings          = {name, trigger, preset};
+    input.settings          = {name, trigger, preset, length};
     input.modelType         = model->arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
     if (const auto source = import_plan::readFingerprint(model->onnxPath)) {
         input.checkpointPath  = source->path;
@@ -157,11 +159,10 @@ int runHeadlessTrain(int argc, char** argv) {
     std::cout << "Card: " << gpu::describe(input.card) << "\n";
     for (const train::Message& m : report.blockers) std::cout << "CANNOT START: " << m.text << "\n";
     for (const train::Message& m : report.warnings) std::cout << "WARNING: " << m.text << "\n";
-    if (report.steps > 0 && maxSteps > 0 && maxSteps < report.steps)
-        std::cout << "Steps: " << maxSteps << " of " << report.steps << " (cut short by --max-steps), "
-                  << train::aboutDuration(maxSteps * train::kSecondsPerStep + train::kSecondsAround) << "\n";
-    else if (report.steps > 0)
-        std::cout << "Steps: " << report.steps << ", " << report.timeText << "\n";
+    if (report.steps > 0)
+        std::cout << "Steps: " << report.steps << ", " << report.timeText << "; each image is seen about "
+                  << std::max(1L, std::lround(report.seenTimes)) << " times; " << report.files
+                  << (report.files == 1 ? " file" : " files") << "\n";
     std::cout << std::flush;
 
     if (!report.canStart()) {
@@ -179,7 +180,6 @@ int runHeadlessTrain(int argc, char** argv) {
     request.images        = report.images;
     request.loraDir       = loraDir;
     request.settings      = input.settings;
-    request.maxSteps      = maxSteps;
 
     LoraTrainer trainer(scripts, platform::localDataDir());
     trainer.start(request);

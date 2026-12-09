@@ -12,7 +12,7 @@ Train screen is step 4 of `roadmap.md`, "Training a LoRA".
 <python of the import environment> scripts/train_lora.py
     --checkpoint model.safetensors --images DIR --output my_lora.safetensors
     [--image-list FILE] [--trigger WORD] [--rank 16] [--alpha 8] [--lr 1e-4]
-    [--repeats 10] [--epochs 10] [--seed 1] [--max-steps N]
+    [--repeats 10] [--epochs 10] [--max-steps N] | [--steps N]    [--seed 1]
 ```
 
 It needs the CUDA state of the import's Python environment
@@ -24,7 +24,7 @@ beyond that state: no `peft`, no `bitsandbytes`.
 ```
 image_generator --headless-train --dataset DIR --model ID --name NAME
                 [--trigger WORD] [--preset character|outfit]
-                [--lora-dir DIR] [--check-only] [--max-steps N]
+                [--lora-dir DIR] [--check-only] [--length STEPS]
 ```
 
 The same training through the app's own code (`src/headless/HeadlessTrain.cpp`), as
@@ -36,12 +36,14 @@ the Train screen will run it:
    the caption beside each, the images ticked out in `dataset.json`), and the checks
    are run (`src/train/TrainChecks`) with the card's memory, the system memory, the
    LoRA folder's disk and the app's count of tokens. Each is printed:
-   `CANNOT START: …` or `WARNING: …`, then the steps and about how long.
+   `CANNOT START: …` or `WARNING: …`, then the steps, about how long, how many times
+   each image is seen and the number of files.
 3. With a `CANNOT START` line it ends there, exit code 1. Warnings do not stop it:
    nobody is there to answer. `--check-only` ends after the checks, exit code 0, and
    makes no file.
 4. The runner (`src/train/LoraTrainer`) starts the script with `--image-list` (the
-   images the checks kept) and the preset's numbers, and the phases, a step line every
+   images the checks kept), the preset's numbers and the length as `--steps`, and the
+   phases, a step line every
    50 steps and each saved file are printed. It ends on `headless-train OK: <file>` or
    `headless-train FAILED: <reason>` (exit code 1).
 
@@ -52,10 +54,17 @@ The files of a run, for `--name mira`:
 | `<LoRA folder>\mira_epochs\` | what the script writes: `mira-000001.safetensors`… (each epoch but the last), `mira.safetensors` (the last), `images.txt` (the images trained on), `train.log` (the script's whole output) |
 | `<LoRA folder>\mira.safetensors` | the LoRA the app lists: a copy of the last epoch, made only when the run has ended well. A run that fails or is stopped leaves a LoRA of that name as it was |
 
-`--max-steps N` stops the training after N steps and writes its file (the script's
-own flag): a trial of a minute that goes through everything but the length. Its file
-is no LoRA to use, and it takes the place of a LoRA of that name like any other run.
-The window will not have it.
+**The length** is a number of steps, the same whatever the number of images: 2,300
+without `--length` (the one length that was run), or the number `--length` gives.
+Nothing is worked out from the images: the run goes through them in shuffled passes
+until it has made that many steps, and writes ten files evenly spaced, the last at the
+last step (a file a step for a run of fewer than ten). What follows from the length is
+only printed: each image is seen steps / images times (100 times for 23 images, 23
+times for 100). The app never passes `--repeats`, `--epochs` or `--max-steps`.
+`--length 10` is a trial of a minute or two that goes through everything, its ten
+files included; its file is no LoRA to use, and it takes the place of a LoRA of that
+name like any other run. Which length suits how many images is not known: one run was
+made.
 
 The LoRA folder is the app's (`loras` beside the exe) unless `--lora-dir` names
 another. A `--dataset` or `--lora-dir` that is not a full path is counted from the
@@ -70,7 +79,7 @@ out (no caption, not a readable PNG / JPEG / WebP, under 256 pixels on a side), 
 than 15 or more than 30 images, a caption of more than 75 tokens with the trigger
 word, every caption the same, no trigger word, images under 768 pixels on the shorter
 side, the same file twice, a card of less than 7.9 GB or with less than that free,
-less than 9 GB of system memory free, the disk short for the ten epochs, a LoRA of
+less than 9 GB of system memory free, the disk short for the files of the run, a LoRA of
 that name already there. The thresholds come from the one run measured below, with a
 margin; 768 is our own figure.
 
@@ -112,7 +121,14 @@ nothing of it was run on Windows.
    frozen, in bf16, with gradient checkpointing.
 5. Each step, batch 1: a random timestep, noise added by the model's schedule, squared
    error on the noise, gradient clipping at 1.0, torch's AdamW, constant learning rate.
-6. Writes the file at the end of every epoch: `my_lora-000001.safetensors`, …, and
+6. The length is given one of two ways. `--repeats` and `--epochs` (the defaults, by
+   hand): each image `repeats` times an epoch, in one shuffle, so the run is as long as
+   the images are many; `--max-steps` cuts such a run short. `--steps N` (the app's
+   way): N steps in shuffled passes through the images, and ten files evenly spaced
+   (`lora_train_rules.spaced_ends`). For 23 images, `--steps 2300` and the defaults
+   both see each image 100 times and write a file every 230 steps, but not in the same
+   order: the two files are not the same bytes. `--steps` was never run on a card.
+7. Writes the file at the end of every epoch: `my_lora-000001.safetensors`, …, and
    `my_lora.safetensors` for the last. Written as `.partial` and renamed, so the app's
    LoRA folder never lists half a file.
 

@@ -166,6 +166,26 @@ def total_steps(images: int, repeats: int, epochs: int, max_steps: int = 0) -> i
     return min(steps, max_steps) if max_steps > 0 else steps
 
 
+FILES_OF_A_RUN = 10
+
+
+def epoch_ends(images: int, repeats: int, epochs: int, max_steps: int = 0) -> list[int]:
+    """The steps after which a file is written, for a run given by its repeats
+    and epochs: the end of each epoch, and the last step when `max_steps` cuts
+    the run before one."""
+    total = total_steps(images, repeats, epochs, max_steps)
+    per_epoch = images * repeats
+    return [e * per_epoch for e in range(1, epochs + 1) if e * per_epoch < total] + [total]
+
+
+def spaced_ends(steps: int, files: int = FILES_OF_A_RUN) -> list[int]:
+    """The steps after which a file is written, for a run given by its number
+    of steps: `files` of them evenly spaced, the last one at the last step (a
+    run of fewer steps than files writes one a step)."""
+    count = min(files, steps)
+    return [k * steps // count for k in range(1, count + 1)]
+
+
 def epoch_file(output: str, epoch: int, last: bool) -> str:
     """The file of an epoch: `output` for the last one, `name-000003.safetensors`
     beside it for the third (the names sd-scripts gives)."""

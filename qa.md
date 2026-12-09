@@ -121,7 +121,8 @@ of 2026-12-09 and their `.txt` captions; the model: the Animagine XL 4.0 of the 
 the Python packages in the CUDA state.
 
 1. `--check-only` on that folder.
-   Expected: 23 images, 23 go in, `Steps: 2300, about 33 min`, no `CANNOT START`, the
+   Expected: 23 images, 23 go in, `Steps: 2300, about 33 min; each image is seen about
+   100 times; 10 files`, no `CANNOT START`, the
    model's original file named, the card's line; exit code 0; no file or folder made
    in the LoRA folder.
 2. The same with one caption file renamed away, one more image of 200 x 200 pixels
@@ -132,14 +133,17 @@ the Python packages in the CUDA state.
    state (`--headless-python-env light` before, `cuda` after).
    Expected: `CANNOT START` with the reason each time, exit code 1.
 4. A short run first: the 23 images, a new `--name`, the trigger word of the
-   2026-12-09 run, `--max-steps 10`.
-   Expected: `Steps: 10 of 2300 (cut short by --max-steps)`, the three phases, one
-   `Saved:` line, `headless-train OK: …\<name>.safetensors` in about a minute; in
-   `<name>_epochs\` the file, `images.txt` with the 23 names and `train.log`, whose
-   first line is the command with `--max-steps 10`; the file of the LoRA folder the
-   same bytes as the one of `<name>_epochs\`.
+   2026-12-09 run, `--length 10`. It is the first run of the script's `--steps` on a
+   card.
+   Expected: `Steps: 10, about 39 s; each image is seen about 1 times; 10 files`, the
+   three phases, ten `Saved:` lines (a file a step), `headless-train OK:
+   …\<name>.safetensors` in a minute or two; in `<name>_epochs\` nine numbered files,
+   `<name>.safetensors`, `images.txt` with the 23 names and `train.log`, whose first
+   line is the command with `--steps 10` and no `--repeats`; the file of the LoRA
+   folder the same bytes as `<name>_epochs\<name>.safetensors`.
 5. The training itself, on the 23 images, another new `--name`, the same trigger word.
-   Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines, then
+   Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines (one every
+   230 steps), then
    `headless-train OK: …\<name>.safetensors` after about 33 minutes; in
    `<name>_epochs\` nine numbered files, `<name>.safetensors`, `images.txt` and
    `train.log`; the card's peak and the system memory while loading (7.8 GB and
@@ -152,7 +156,7 @@ the Python packages in the CUDA state.
    app's own process was never tried.)
 7. A dataset path and a LoRA name with a space, then with an accent.
    Expected: `--check-only` reads the folder as in 1, and a run started on it reaches
-   `headless-train OK` with `--max-steps 10`. An accent was never tried on Windows.
+   `headless-train OK` with `--length 10`. An accent was never tried on Windows.
 
 ## Left from QA pass 20
 

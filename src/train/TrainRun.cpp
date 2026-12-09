@@ -61,13 +61,8 @@ std::vector<std::string> scriptArguments(const TrainRequest& request, const fs::
         "--rank", std::to_string(n.rank),
         "--alpha", numberText(n.alpha),
         "--lr", numberText(n.lr),
-        "--repeats", std::to_string(n.repeats),
-        "--epochs", std::to_string(n.epochs),
+        "--steps", std::to_string(stepsOf(request.settings)),
     };
-    if (request.maxSteps > 0) {
-        args.push_back("--max-steps");
-        args.push_back(std::to_string(request.maxSteps));
-    }
     // Last, and only when there is one: an empty argument is lost by some shells.
     if (!request.settings.trigger.empty()) {
         args.push_back("--trigger");

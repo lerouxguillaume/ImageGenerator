@@ -168,6 +168,25 @@ class Run(unittest.TestCase):
         self.assertEqual(rules.total_steps(23, 10, 10, max_steps=10), 10)
         self.assertEqual(rules.total_steps(2, 1, 1, max_steps=10), 2)
 
+    def test_where_the_files_are_written(self):
+        # by repeats and epochs: the end of each epoch
+        self.assertEqual(rules.epoch_ends(23, 10, 10), [230 * k for k in range(1, 11)])
+        self.assertEqual(rules.epoch_ends(23, 10, 10, max_steps=10), [10])
+        self.assertEqual(rules.epoch_ends(23, 10, 10, max_steps=500), [230, 460, 500])
+        self.assertEqual(rules.epoch_ends(23, 10, 10, max_steps=460), [230, 460])
+        self.assertEqual(rules.epoch_ends(2, 1, 1, max_steps=10), [2])
+        # by a number of steps: ten files evenly spaced, the last at the last step
+        self.assertEqual(rules.spaced_ends(2300), [230 * k for k in range(1, 11)])
+        self.assertEqual(rules.spaced_ends(2305)[-1], 2305)
+        self.assertEqual(rules.spaced_ends(25), [2, 5, 7, 10, 12, 15, 17, 20, 22, 25])
+        self.assertEqual(rules.spaced_ends(10), list(range(1, 11)))
+        self.assertEqual(rules.spaced_ends(3), [1, 2, 3])
+        self.assertEqual(rules.spaced_ends(1), [1])
+        for steps in (1, 7, 11, 99, 2300, 10001):
+            ends = rules.spaced_ends(steps)
+            self.assertEqual(ends, sorted(set(ends)))
+            self.assertEqual(len(ends), min(10, steps))
+
     def test_epoch_files(self):
         out = os.path.join("loras", "kael_tw_v2.safetensors")
         self.assertEqual(rules.epoch_file(out, 3, last=False),

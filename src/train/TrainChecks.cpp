@@ -65,6 +65,12 @@ ImageSize trainedSize(ImageSize image) {
     return {w / kStep * kStep, h / kStep * kStep};
 }
 
+int stepsOf(const Settings& settings) {
+    return settings.steps > 0 ? settings.steps : numbersOf(settings.preset).steps;
+}
+
+int filesOf(int steps) { return std::clamp(steps, 0, kFilesOfARun); }
+
 std::string aboutDuration(double seconds) {
     if (seconds < 60.0) return "about " + std::to_string(std::max(1, static_cast<int>(std::lround(seconds)))) + " s";
     const long minutes = std::lround(seconds / 60.0);
@@ -185,16 +191,21 @@ CheckReport checkTraining(const CheckInput& in) {
     if (in.systemFreeMb >= 0 && in.systemFreeMb < kSystemNeededMb)
         warn(Finding::SystemMemoryShort, "Only " + gb(in.systemFreeMb) + " of system memory is free; loading the model took about "
                                              + gb(7600) + ".");
-    const std::int64_t diskNeeded = kEpochFileMb * numbers.epochs + kDiskMarginMb;
+    const int steps = stepsOf(in.settings);
+    const int files = filesOf(steps);
+    const std::int64_t diskNeeded = kEpochFileMb * files + kDiskMarginMb;
     if (in.diskFreeMb >= 0 && in.diskFreeMb < diskNeeded)
-        warn(Finding::DiskShort, "Only " + gb(in.diskFreeMb) + " is free on the LoRA folder's disk; the files of the "
-                                     + std::to_string(numbers.epochs) + " epochs take about " + gb(kEpochFileMb * numbers.epochs) + ".");
+        warn(Finding::DiskShort, "Only " + gb(in.diskFreeMb) + " is free on the LoRA folder's disk; the "
+                                     + std::to_string(files) + (files == 1 ? " file" : " files") + " of the run take about "
+                                     + gb(kEpochFileMb * files) + ".");
     if (in.loraExists)
         warn(Finding::LoraExists, "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced.");
 
     // ── Steps and time ────────────────────────────────────────────────────────
-    report.steps = count * numbers.repeats * numbers.epochs;
-    if (report.steps > 0) {
+    if (count > 0) {
+        report.steps     = steps;
+        report.files     = files;
+        report.seenTimes = static_cast<double>(steps) / count;
         report.seconds  = report.steps * kSecondsPerStep + kSecondsAround;
         report.timeText = aboutDuration(report.seconds);
     }

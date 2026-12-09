@@ -3,13 +3,19 @@ Train a LoRA on a folder of images, for an SDXL checkpoint.
 
     python train_lora.py --checkpoint model.safetensors --images DIR \
                          --output my_lora.safetensors [--trigger WORD]
-                         [--image-list FILE]
+                         [--image-list FILE] [--steps N]
 
 DIR holds the images and, beside each, a .txt with its caption; with
 --image-list, only the images that file names are trained on. The result is a
 Kohya-format file, the kind the app applies (docs/30_lora/lora_key_format.md),
 written at the end of every epoch (`my_lora-000001.safetensors`, ...; the last
 epoch is `my_lora.safetensors`).
+
+The length is given one of two ways. --repeats and --epochs (the default, 10
+and 10): each image is seen `repeats` times an epoch, so the run is as long as
+the images are many. --steps N: the run is N steps whatever the number of
+images, in shuffled passes through them, and ten files are written, evenly
+spaced (the app's way).
 
 It needs the CUDA state of the import's Python environment
 (docs/55_import/import_pipeline.md, "The two states") and an NVIDIA card.
@@ -55,12 +61,19 @@ def parse_args(argv=None):
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--repeats", type=int, default=10, help="Times each image is seen in an epoch")
     p.add_argument("--epochs", type=int, default=10)
+    p.add_argument("--steps", type=int, default=0,
+                   help="The length as a number of steps, with ten files evenly spaced "
+                        "(0: the length is --repeats and --epochs)")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--max-steps", type=int, default=0,
                    help="Stop after this many steps and write the file (0: the whole run)")
     args = p.parse_args(argv)
     if args.rank < 1 or args.alpha <= 0 or args.lr <= 0 or args.repeats < 1 or args.epochs < 1:
         p.error("--rank, --alpha, --lr, --repeats and --epochs must be positive")
+    if args.steps < 0 or args.max_steps < 0:
+        p.error("--steps and --max-steps cannot be negative")
+    if args.steps > 0 and args.max_steps > 0:
+        p.error("--steps is the length already: --max-steps goes with --repeats and --epochs")
     if not args.output.lower().endswith(".safetensors"):
         p.error("--output must be a .safetensors file")
     return args
@@ -244,9 +257,19 @@ def train(args) -> None:
             "training needs an NVIDIA card and the CUDA state of the Python environment "
             "(this torch sees no card)")
     device = torch.device("cuda")
-    steps_total = rules.total_steps(len(pairs), args.repeats, args.epochs, args.max_steps)
-    log(f"{len(pairs)} images x {args.repeats} repeats x {args.epochs} epochs: {steps_total} steps"
-        + (" (cut short by --max-steps)" if args.max_steps > 0 else ""))
+    if args.steps > 0:
+        # A number of steps: passes through the images, each in a new order.
+        repeats = 1
+        save_at = rules.spaced_ends(args.steps)
+        steps_total = args.steps
+        log(f"{len(pairs)} images, {steps_total} steps: each image is seen about "
+            f"{steps_total / len(pairs):.0f} times, {len(save_at)} files")
+    else:
+        repeats = args.repeats
+        save_at = rules.epoch_ends(len(pairs), args.repeats, args.epochs, args.max_steps)
+        steps_total = save_at[-1]
+        log(f"{len(pairs)} images x {args.repeats} repeats x {args.epochs} epochs: {steps_total} steps"
+            + (" (cut short by --max-steps)" if args.max_steps > 0 else ""))
     log(f"Card: {torch.cuda.get_device_name(0)}, torch {torch.__version__}")
 
     # The LoRA's starting weights are drawn from torch's own generator: without
@@ -296,12 +319,16 @@ def train(args) -> None:
         path = rules.epoch_file(args.output, epoch, last)
         save_lora(layers, path, args.alpha, rules.header_metadata(
             trigger=args.trigger, rank=args.rank, alpha=args.alpha, checkpoint=args.checkpoint,
-            learning_rate=args.lr, images=len(pairs), repeats=args.repeats, epoch=epoch,
+            learning_rate=args.lr, images=len(pairs), repeats=repeats, epoch=epoch,
             steps=step, seed=args.seed))
         progress(f"saved:{path}")
 
-    for epoch in range(1, args.epochs + 1):
-        order = [i for i in range(len(pairs)) for _ in range(args.repeats)]
+    # One shuffle is an epoch of --repeats and --epochs (every image `repeats`
+    # times), or one pass through the images of --steps. A file is written
+    # after each step of `save_at`; its number is called the epoch either way.
+    epoch = 1
+    while step < steps_total:
+        order = [i for i in range(len(pairs)) for _ in range(repeats)]
         order_rng.shuffle(order)
         for index in order:
             latent, time_ids = images[index]
@@ -329,12 +356,11 @@ def train(args) -> None:
                 log(f"step {step}/{steps_total}  epoch {epoch}  loss {sum(recent) / len(recent):.4f}"
                     f"  {elapsed / step:.2f} s/step")
                 recent.clear()
+            if step == save_at[epoch - 1]:
+                save(epoch, step >= steps_total)
+                epoch += 1
             if step >= steps_total:
                 break
-        last = step >= steps_total
-        save(epoch, last)
-        if last:
-            break
 
     peak = torch.cuda.max_memory_allocated() / (1024 * 1024)
     reserved = torch.cuda.max_memory_reserved() / (1024 * 1024)
