@@ -487,8 +487,17 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
   Settings window, its change on a thread of its own with pip's last line and Cancel,
   the install confirmed by a second click that shows the sizes, and one user of the
   environment at a time (a change refused during an import, an import waiting for a
-  change). Tested headless with stand-in Pythons. Not done: the row was never seen in
-  a window; a QA pass on Windows is to do.
+  change). Tested headless with stand-in Pythons, then in the window on Windows on
+  2026-12-09. QA pass 28 stopped at its first change: pip could reach nothing (a
+  certificate file named by the pass was gone) and the change uninstalled torch before
+  it failed. Since then a change first runs its installs as dry runs and removes
+  nothing when one fails. QA pass 29 (exe `efabde3`) passed all it ran: the row in its
+  five states, the changes in both directions (about 48 s to light, 58 to 83 s to
+  CUDA), a Cancel and a closed app repaired by the next click, an import waiting for
+  a change, the UNet checked on the card in the CUDA state. Not done: the row's text
+  when an install fails after its check passed was not seen; the folders pip left in
+  `site-packages` (3.5 GB after that pass) are deleted by a setup since, which was
+  not built for Windows (`qa.md`, "Written after QA passes 28 and 29").
 - The design as it was proposed:
   - `PythonEnvManager`. The state that is wanted is a small file in the environment's
     folder (`.state`: `light` or `cuda`, absent means light), written before a swap
