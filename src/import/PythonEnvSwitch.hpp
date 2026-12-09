@@ -1,5 +1,4 @@
 #pragma once
-#include "PythonEnvManager.hpp"
 #include "PythonEnvPlan.hpp"
 
 #include <atomic>
@@ -9,6 +8,11 @@
 #include <optional>
 #include <string>
 #include <thread>
+
+// Not included here: PythonEnvManager.hpp brings <windows.h> (through
+// Subprocess.hpp) and its macros into every file that owns a switch.
+class PythonEnvUse;
+class Subprocess;
 
 // The change of the Python environment's state (light / cuda) asked from the
 // window: PythonEnvManager::setup() on a thread of its own, with pip's last

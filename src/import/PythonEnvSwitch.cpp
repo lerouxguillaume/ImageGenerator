@@ -1,5 +1,7 @@
 #include "PythonEnvSwitch.hpp"
 
+#include "PythonEnvManager.hpp"
+
 #include <utility>
 
 PythonEnvSwitch::PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile)
