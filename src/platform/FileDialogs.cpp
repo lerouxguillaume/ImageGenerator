@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <atomic>
 #else
 #include "../import/Subprocess.hpp"
@@ -59,9 +60,10 @@ int CALLBACK selectStartFolder(HWND hwnd, UINT msg, LPARAM, LPARAM data) {
 
 void setDialogOwner(void* nativeWindowHandle) { g_owner.store(static_cast<HWND>(nativeWindowHandle)); }
 
-std::string pickFolder(const std::string& startPath) {
-    CoInitialize(nullptr);
-    const std::wstring start = wide(startPath);
+namespace {
+
+// The old tree of folders: shown only when the Explorer's dialog cannot be made.
+std::string pickFolderInTree(const std::wstring& start) {
     BROWSEINFOW bi  = {};
     bi.hwndOwner    = dialogOwner();
     bi.ulFlags      = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
@@ -75,6 +77,64 @@ std::string pickFolder(const std::string& startPath) {
         if (SHGetPathFromIDListW(pidl, path)) result = utf8(path);
         CoTaskMemFree(pidl);
     }
+    return result;
+}
+
+// The Explorer's own dialog, choosing a folder: the same window as the file
+// chooser (address bar, favourites, search, "New folder"). False when the
+// dialog could not be made; `result` stays empty when it was closed.
+bool pickFolderInExplorer(const std::wstring& start, std::string& result) {
+    IFileOpenDialog* dialog = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))
+        || !dialog)
+        return false;
+    DWORD options = 0;
+    if (FAILED(dialog->GetOptions(&options))
+        || FAILED(dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST
+                                     // As OFN_NOCHANGEDIR in pickFile: the app's paths
+                                     // are counted from its working directory.
+                                     | FOS_NOCHANGEDIR))) {
+        dialog->Release();
+        return false;
+    }
+    dialog->SetTitle(L"Select folder");
+    if (!start.empty()) {
+        // A start folder that is not there is left out: the dialog opens where
+        // it was last.
+        IShellItem* folder = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(start.c_str(), nullptr, IID_PPV_ARGS(&folder))) && folder) {
+            dialog->SetFolder(folder);
+            folder->Release();
+        }
+    }
+    if (SUCCEEDED(dialog->Show(dialogOwner()))) {   // closed: an error code, nothing chosen
+        IShellItem* chosen = nullptr;
+        if (SUCCEEDED(dialog->GetResult(&chosen)) && chosen) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(chosen->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                result = utf8(path);
+                CoTaskMemFree(path);
+            }
+            chosen->Release();
+        }
+    }
+    dialog->Release();
+    return true;
+}
+
+} // namespace
+
+std::string pickFolder(const std::string& startPath) {
+    CoInitialize(nullptr);
+    // The dialog wants an absolute path with backslashes.
+    std::wstring start = wide(startPath);
+    if (!start.empty()) {
+        wchar_t full[4096] = {};
+        const DWORD n = GetFullPathNameW(start.c_str(), 4096, full, nullptr);
+        if (n > 0 && n < 4096) start = full;
+    }
+    std::string result;
+    if (!pickFolderInExplorer(start, result)) result = pickFolderInTree(start);
     CoUninitialize();
     return result;
 }

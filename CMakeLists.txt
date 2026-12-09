@@ -268,10 +268,11 @@ target_link_libraries(image_generator
 )
 
 if(WIN32)
-    # shell32: SHBrowseForFolder / SHGetPathFromIDList
-    # ole32:   CoInitialize / CoUninitialize / CoTaskMemFree
+    # shell32: SHCreateItemFromParsingName; SHBrowseForFolder / SHGetPathFromIDList (the fallback)
+    # ole32:   CoInitialize / CoCreateInstance / CoUninitialize / CoTaskMemFree
+    # uuid:    CLSID_FileOpenDialog and the dialog's interface ids (IFileOpenDialog, the folder chooser)
     # comdlg32: GetOpenFileName (file picker for import modal)
-    target_link_libraries(image_generator shell32 ole32 comdlg32)
+    target_link_libraries(image_generator shell32 ole32 comdlg32 uuid)
 endif()
 
 # Copy default config.json next to the binary only when none exists there yet,

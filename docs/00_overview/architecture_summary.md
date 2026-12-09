@@ -156,7 +156,10 @@ What asks the OS for something outside the pipeline is in one place:
   meanwhile (QA pass 16: an image that ended with the dialog open was not written).
   What the user typed stays as typed in `config.json` and in the settings window.
 - `FileDialogs.{hpp,cpp}`: `pickFolder(startPath)` and `pickFile(title, filter,
-  startDir)`. Windows: the system dialogs, wide strings. Linux: `zenity`, started
+  startDir)`. Windows: the system dialogs, wide strings; the folder chooser is the
+  Explorer's own dialog in its folder mode (`IFileOpenDialog` with `FOS_PICKFOLDERS`:
+  the same window as the file chooser), and the old tree of folders
+  (`SHBrowseForFolderW`) only when that dialog cannot be made. Linux: `zenity`, started
   through `Subprocess` with an argument vector, never a shell line (a folder name with a
   quote is one argument like any other). Both calls block until the chooser is closed.
   The folder chooser of a settings field starts on `platform::dialogStartFolder` of the
