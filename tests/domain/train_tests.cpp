@@ -6,6 +6,7 @@
 #include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
 #include "train/TrainImageFacts.hpp"
+#include "train/TrainScreen.hpp"
 
 #include <chrono>
 #include <functional>
@@ -151,6 +152,86 @@ void testTrainDataset(const fs::path& tmp) {
 }
 
 // ── What an image file says of itself ─────────────────────────────────────────
+// The Train screen's rules (src/train/TrainScreen): which folder opens, the
+// datasets opened last, the grid, the line of counts.
+void testTrainScreen(const fs::path& tmp) {
+    using namespace train;
+    const fs::path root = tmp / "train_screen";
+    const fs::path out  = root / "generated";
+    const fs::path mira = root / "mira";
+    fs::create_directories(out / "inside");
+    fs::create_directories(mira);
+
+    // The same folder written two ways.
+    CHECK(sameFolder(mira, root / "mira/") && sameFolder(mira, root / "generated" / ".." / "mira"));
+    CHECK(sameFolder(root / "gone", root / "gone/") && !sameFolder(mira, out));
+    CHECK(!sameFolder("", "") && !sameFolder(mira, ""));
+
+    // Any folder opens but the output folder itself; a folder inside it does.
+    CHECK(openRefusal(mira, out).empty() && openRefusal(out / "inside", out).empty());
+    CHECK(openRefusal(mira, "").empty());
+    CHECK(openRefusal(out, out).find("output folder") != std::string::npos);
+    CHECK(openRefusal(root / "generated/", out).find("output folder") != std::string::npos);
+    CHECK(openRefusal(root / "gone", out).find("not there") != std::string::npos);
+    CHECK(!openRefusal("", out).empty());
+    // Opening wrote nothing.
+    CHECK(fs::is_empty(mira));
+
+    // The datasets opened last: the newest first, one line per folder, six kept.
+    std::vector<std::string> recent;
+    recent = withRecent(recent, "/d/a");
+    recent = withRecent(recent, "/d/b");
+    CHECK((recent == std::vector<std::string>{"/d/b", "/d/a"}));
+    recent = withRecent(recent, "/d/a/");
+    CHECK((recent == std::vector<std::string>{"/d/a/", "/d/b"}));
+    CHECK(withRecent(recent, "") == recent);
+    for (const char* f : {"/d/c", "/d/d", "/d/e", "/d/f", "/d/g"}) recent = withRecent(recent, f);
+    // Seven were opened: the oldest ("/d/b") is gone.
+    CHECK(recent.size() == kMaxRecentDatasets && recent.front() == "/d/g" && recent.back() == "/d/a/");
+
+    // The grid: as many columns of 150 as fit with a gap of 10, one at least.
+    CHECK((gridLayout(150.f, 1) == GridLayout{1, 1, kGridCell + kGridLabel}));
+    CHECK(gridLayout(309.f, 4).columns == 1 && gridLayout(310.f, 4).columns == 2);
+    CHECK(gridLayout(40.f, 3).columns == 1 && gridLayout(40.f, 3).rows == 3);
+    const GridLayout l = gridLayout(500.f, 7);   // 3 columns, 3 rows
+    const float rowStep = kGridCell + kGridLabel + kGridGap;
+    CHECK(l.columns == 3 && l.rows == 3 && l.height == 3 * rowStep - kGridGap);
+    CHECK((gridLayout(500.f, 0) == GridLayout{3, 0, 0.f}));
+    CHECK((gridBox(l, 0) == GridBox{0.f, 0.f, kGridCell, kGridCell + kGridLabel}));
+    CHECK((gridBox(l, 2) == GridBox{320.f, 0.f, kGridCell, kGridCell + kGridLabel}));
+    CHECK((gridBox(l, 3) == GridBox{0.f, rowStep, kGridCell, kGridCell + kGridLabel}));
+    CHECK((gridBox(l, 6) == GridBox{0.f, 2 * rowStep, kGridCell, kGridCell + kGridLabel}));
+
+    // The scroll stops when the last row is whole; none when everything fits.
+    CHECK(gridMaxScroll(l, 300.f) == l.height - 300.f && gridMaxScroll(l, 2000.f) == 0.f);
+    CHECK(gridMaxScroll(gridLayout(500.f, 0), 300.f) == 0.f);
+
+    // The images in view: whole rows, those a pixel of which shows.
+    CHECK((gridVisible(l, 7, 0.f, 100.f) == GridRange{0, 3}));
+    CHECK((gridVisible(l, 7, 0.f, rowStep) == GridRange{0, 3}));
+    CHECK((gridVisible(l, 7, 0.f, rowStep + 1.f) == GridRange{0, 6}));
+    CHECK((gridVisible(l, 7, rowStep - kGridGap - 1.f, 50.f) == GridRange{0, 6}));
+    CHECK((gridVisible(l, 7, rowStep - kGridGap, 50.f) == GridRange{3, 6}));   // row 0 just left
+    CHECK((gridVisible(l, 7, 2 * rowStep, 500.f) == GridRange{6, 7}));
+    CHECK((gridVisible(l, 7, 0.f, 5000.f) == GridRange{0, 7}));
+    CHECK((gridVisible(l, 0, 0.f, 500.f) == GridRange{}) && (gridVisible(l, 7, 0.f, 0.f) == GridRange{}));
+
+    // The line of counts: never silent about what is not used.
+    CHECK(countsLine(readDataset(mira)) == "No image in this folder (.png, .jpg, .jpeg, .webp)");
+    put(mira / "01.png", "x");
+    put(mira / "01.txt", "mira, standing");
+    CHECK(countsLine(readDataset(mira)) == "1 image: 1 used");
+    put(mira / "02.png", "x");
+    put(mira / "03.jpg", "x");
+    put(mira / "03.txt", "mira, sitting");
+    CHECK(countsLine(readDataset(mira)) == "3 images: 2 used, 1 without a caption (not used)");
+    CHECK(setLeftOut(mira, "03.jpg", true));
+    CHECK(countsLine(readDataset(mira)) == "3 images: 1 used, 1 without a caption (not used), 1 taken out");
+    // An image without a caption that is also ticked out is counted once.
+    CHECK(setLeftOut(mira, "02.png", true));
+    CHECK(countsLine(readDataset(mira)) == "3 images: 1 used, 1 without a caption (not used), 1 taken out");
+}
+
 void testTrainImageFacts(const fs::path& tmp) {
     using namespace train;
     const auto be32 = [](unsigned v) {

@@ -50,8 +50,8 @@ A model is listed only when it is in `registry.json`: copying a folder into
 
 # The window
 
-Start the executable without arguments. The first screen has **Generate Images** and
-**Import Model**.
+Start the executable without arguments. The first screen has **Generate Images**,
+**Import Model** and **Train a LoRA**.
 
 The Generate screen has a rail of cards on the left and the result on the right.
 
@@ -161,6 +161,16 @@ and back gives the ticks and strengths back (until the app is closed).
 second `--lora` stops the run.
 
 Docs: `30_lora/lora_overview.md`.
+
+**Training one, in the window (first part only).** **Train a LoRA** on the first screen
+opens the Train screen. Today it shows a dataset and nothing more: **Open a folder...**
+takes any folder of images with a `.txt` caption beside each (not the output folder
+itself), and the screen lists its images with the start of each caption. An image
+without a caption is greyed and marked `No caption`, and the line above the images
+counts those that would not be used. The folders opened last are listed on the left
+and the last one comes back when the screen is opened again. Nothing is written into
+the folder. Adding images, writing captions and starting a training from this screen
+are not there yet: a training is started from the command line (`--headless-train`).
 
 # Hires fix
 

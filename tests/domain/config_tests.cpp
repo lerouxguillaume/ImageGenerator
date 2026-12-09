@@ -41,6 +41,7 @@ void testAppConfig(const fs::path& tmp) {
         c.defaultNumSteps = 31; c.defaultGuidanceScale = 5.5f;
         c.lastModelId = "anything-v5_1a2b3c";
         c.importDir   = R"(C:\My Files\safetensors)";
+        c.trainDatasets = {R"(D:\datasets\mira)", "datasets/kael"};
         ModelDefaults md;
         md.positivePrompt = "masterpiece"; md.negativePrompt = "blurry";
         md.numSteps = 12; md.guidanceScale = 3.5f; md.llmHint = "anime";
@@ -62,6 +63,9 @@ void testAppConfig(const fs::path& tmp) {
         // The import chooser's folder; none kept: no key, and empty when read.
         CHECK(r.importDir == R"(C:\My Files\safetensors)");
         CHECK(AppConfig{}.importDir.empty());
+        // The Train screen's datasets, in their order; none: no key.
+        CHECK((r.trainDatasets == std::vector<std::string>{R"(D:\datasets\mira)", "datasets/kael"}));
+        CHECK(AppConfig{}.trainDatasets.empty());
         CHECK(r.modelConfigs.size() == 2);
         const auto it = r.modelConfigs.find("model_a");
         CHECK(it != r.modelConfigs.end());

@@ -21,13 +21,13 @@ void MenuView::render(sf::RenderWindow& win) {
 
     Logo::draw(win, cx, cy - 196.f, 52.f);
     Helpers::drawTextC(win, font, "Image Generator", colors.text, cx, cy - 112.f, 40, true);
-    Helpers::drawTextC(win, font, "Generate images, edit them with an input image, and import models.",
+    Helpers::drawTextC(win, font, "Generate images, edit them with an input image, import models, and train a LoRA.",
                        colors.muted, cx, cy - 64.f, type.sectionTitle, false);
 
     const float cardW = 348.f;
-    const float cardH = 176.f;
+    const float cardH = 228.f;
     const float cardX = cx - cardW / 2.f;
-    const float cardY = cy - 8.f;
+    const float cardY = cy - 20.f;
     Helpers::drawRect(win, {cardX, cardY, cardW, cardH}, colors.panel2, colors.border, 1.f);
     Helpers::drawText(win, font, "Workspace", colors.gold, cardX + 18.f, cardY + 16.f, type.sectionTitle, true);
 
@@ -37,6 +37,8 @@ void MenuView::render(sf::RenderWindow& win) {
     btnImageGen   = {cardX + 20.f, cardY + 48.f,                    bw, bh};
     btnImportModel= {cardX + 20.f, btnImageGen.top  + bh + gap,     bw, bh};
     drawButton(win, btnImageGen,   "Generate Images", colors.blue,   colors.goldLt, false, 13, font);
+    btnTrain      = {cardX + 20.f, btnImportModel.top + bh + gap,   bw, bh};
     drawButton(win, btnImportModel,"Import Model",    colors.panel,  colors.muted,  false, 13, font);
+    drawButton(win, btnTrain,      "Train a LoRA",    colors.panel,  colors.muted,  false, 13, font);
 
 }

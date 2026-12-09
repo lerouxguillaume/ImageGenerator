@@ -129,6 +129,7 @@ set(DOMAIN_SOURCES
     src/preview/LatentPreview.cpp
     src/controllers/GenerationJobBuilder.cpp
     src/train/TrainDataset.cpp
+    src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp
     src/train/TrainChecks.cpp
     src/train/TrainRun.cpp

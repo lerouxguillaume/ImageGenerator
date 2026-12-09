@@ -67,6 +67,11 @@ struct AppConfig {
     // opens it.
     std::string importDir;
 
+    // The datasets opened last on the Train screen, the last one first: it is
+    // opened again when the screen is. A dataset is any folder the user chose
+    // (src/train/TrainScreen.hpp, withRecent).
+    std::vector<std::string> trainDatasets;
+
     // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
     // field per block). docs/85_prompt/prompt_dsl.md
     bool promptBlocks = false;

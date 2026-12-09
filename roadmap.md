@@ -584,17 +584,21 @@ Run on Windows the same day, in the CUDA state of the import's environment, on s
 - Not done: another dataset, another rank or learning rate, a computer with less
   memory.
 
-**4. The Train screen** (designed with Guillaume on 2026-12-09; nothing built). A
+**4. The Train screen** (designed with Guillaume on 2026-12-09; the headless part and
+the first part of the screen built that day, see "In this order"). A
 screen of its own, reached from the menu beside Generate and Import Model: training
 does not belong on the Generate screen, and the marks of the contact sheet are not
 used for it.
 
 - **A dataset is a folder made for it, and it stays.** Images, and beside each a `.txt`
   with its caption: the format `scripts/train_lora.py` reads, and that of other
-  training tools. The screen opens one or creates one (`datasets\<name>\`); it is
-  never the output folder itself, and opening a folder with hundreds of images asks
-  first. What is in the folder is what trains, and it can be trained again with other
-  settings.
+  training tools. A dataset is any folder, chosen with the folder chooser (decided
+  2026-12-09; before, a `datasets\<name>\` library folder): opening and creating are
+  the same chooser, the datasets opened last are listed and kept in `config.json`,
+  the last one comes back with the screen, and opening writes nothing into the folder.
+  It is never the output folder itself. A folder with hundreds of images is not asked
+  about: the thumbnails are only read for the rows in view. What is in the folder is
+  what trains, and it can be trained again with other settings.
 - **Adding images** copies them into the dataset: from the output folder through a
   grid to tick, or from anywhere through the file chooser. A caption can be given at
   the same moment.
@@ -667,8 +671,14 @@ In this order:
 
 1. Headless: the dataset's rules and checks with their domain tests, the runner,
    `--headless-train` on a folder, tried on Windows without the window.
-2. The screen: open or create a dataset, the grid, adding from the output folder, the
-   caption editor, the checks, the run. A QA pass in the window.
+2. The screen, in three parts. A QA pass in the window at the end.
+   1. The menu button, the screen with its way back, "Open a folder" and the datasets
+      opened last, the grid read-only (thumbnails, names, the images without a caption
+      greyed, the counts). Built 2026-12-09 (docs/70_ui/ui_architecture.md, "Train
+      screen"); seen on Linux in a nested display, not on Windows.
+   2. Adding from the output folder through a grid to tick, the caption editor, ticking
+      an image out.
+   3. The settings with the length, the checks, the run and its stop.
 3. Adding files from outside; the sheet of the epochs and "Try it".
 
 Later, not designed: a tagger model that writes the captions from the images (the

@@ -12,7 +12,7 @@
 #include "../ui/widgets/ImportModelModal.hpp"
 #include "DialogTask.hpp"
 
-enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator };
+enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator, Train };
 
 class MenuController {
 public:

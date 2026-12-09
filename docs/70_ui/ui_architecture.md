@@ -14,10 +14,11 @@ There is no longer a `constants.hpp` compatibility layer — it has been removed
 
 # Screen model
 
-The application has two top-level screens:
+The application has three top-level screens (`AppScreen`, switched in `App::run()`):
 
-- `MenuView` — launcher with `Generate Images` and `Import Model`
+- `MenuView` — launcher with `Generate Images`, `Import Model` and `Train a LoRA`
 - `ImageGeneratorView` — the single generate/edit workspace
+- `TrainView` — the Train screen: a dataset of a LoRA training, shown (see "Train screen")
 
 There is one `ImageGeneratorView` + `ImageGeneratorController`. It is **txt2img by default**; attaching an optional input image (via the **Edit** button on a result) turns the same screen into **img2img** — a strength slider and an "Editing: `<file>`" banner appear, and the primary button relabels to **Edit Image**. Clearing the input image (the `×` on the banner) returns to plain generation.
 
@@ -275,6 +276,20 @@ public:
 Panels are not required to inherit Widget — they follow the same interface pattern but are concrete classes.
 
 `MultiLineTextArea` (inherits Widget) is the only shared input widget, used by `SettingsPanel` and `LlmBar`.
+
+---
+
+# Train screen
+
+`TrainView` (`src/views/`) + `TrainController` (`src/controllers/`), reached by `Train a LoRA` on the menu; `< Back` or Escape returns to it. The plan of the whole screen is `roadmap.md`, "Training a LoRA", step 4. **What is built is its first part: it shows a dataset and writes nothing into its folder.** No image can be added, no caption edited, no training started from it yet.
+
+- **A dataset is any folder** the user chooses with `Open a folder...` (`platform::pickFolder` through a `DialogTask`), except the output folder itself, which is refused with a line saying why (`train::openRefusal`); a folder inside the output folder is accepted. A folder is read by `train::readDataset` (the images of the folder itself, each with its `.txt` caption and its tick of `dataset.json`).
+- **Datasets opened last**: the left column, the newest first, six at most (`train::withRecent`), kept in `config.json` as `trainDatasets` and saved when a folder is opened. Entering the screen opens the first of them again when its folder is still there; a row whose folder is gone stays and says so when clicked. With a dataset already open, entering reads its folder again and keeps the thumbnails; `Refresh` reads it again and decodes them again.
+- **The grid**: squares of 150 px with the file name and the start of the caption under each, as many columns as fit (`train::gridLayout` / `gridBox`), scrolled with the wheel. An image without a caption is greyed and marked `No caption`; one taken out by a tick of `dataset.json` is greyed and marked `Taken out`. The line above the grid counts them (`train::countsLine`: "23 images: 20 used, 2 without a caption (not used), 1 taken out"), in the warning colour when an image is not used.
+- **Thumbnails** are decoded on a `gallery::WorkQueue` (`ui::loadThumbnail`, shared with the gallery), only for the rows in view (`train::gridVisible`), so a folder of hundreds of images costs what is looked at. SFML does not read WebP: such an image has its cell, name and caption, and `No preview`.
+- The rules (which folder opens, the list, the grid, the counts) are the headless `src/train/TrainScreen.{hpp,cpp}`, tested in `domain_tests` (`testTrainScreen`). The view only draws what the controller puts in it and exposes its rectangles (`btnBack`, `btnOpen`, `btnRefresh`, `recentRects`, `gridRegion`).
+
+Checked on Linux only (2026-12-09, in a nested display): the menu button, the grid on a dataset of 23 then 53 images, the three states of an image, the scroll, a folder that is gone, an empty folder, the way back. Not checked: the folder chooser from this screen (it does not show in the nested display), anything on Windows, a WebP file, a window narrower than about 900 px.
 
 ---
 

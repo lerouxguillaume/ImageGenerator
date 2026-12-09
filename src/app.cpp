@@ -40,6 +40,7 @@ App::App()
           "Image generator", sf::Style::Close | sf::Style::Resize)
     , menuController(config)
     , imageGenController(config)
+    , trainController(config)
 {
     Logger::info("app constructor");
     win.setFramerateLimit(60);
@@ -61,10 +62,15 @@ void App::run() {
 
         if (screen != shown) {
             shown = screen;
-            Logger::info(screen == AppScreen::ImageGenerator ? "Generate screen opened" : "Menu screen opened");
+            Logger::info(screen == AppScreen::ImageGenerator ? "Generate screen opened"
+                         : screen == AppScreen::Train        ? "Train screen opened"
+                                                             : "Menu screen opened");
+            if (screen == AppScreen::Train) trainController.enter(trainScreen);
         }
         if (screen == AppScreen::ImageGenerator)
             imageGenController.update(imageGenScreen);
+        else if (screen == AppScreen::Train)
+            trainController.update(trainScreen);
 
         while (win.pollEvent(e)) {
             ui::modifiers::track(e);   // Shift state for Shift+click in the text fields
@@ -80,12 +86,16 @@ void App::run() {
             }
             if (screen == AppScreen::ImageGenerator)
                 imageGenController.handleEvent(e, win, imageGenScreen, screen);
+            else if (screen == AppScreen::Train)
+                trainController.handleEvent(e, win, trainScreen, screen);
             else
                 menuController.handleEvent(e, win, menuScreen, screen);
         }
 
         if (screen == AppScreen::ImageGenerator)
             imageGenScreen.render(win);
+        else if (screen == AppScreen::Train)
+            trainScreen.render(win);
         else {
             menuScreen.render(win);
             menuController.renderOverlay(win);

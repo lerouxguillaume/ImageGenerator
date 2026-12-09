@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, the Python environment's two states and the pip commands between them, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the canvas of an extended image, the regions of a prompt per region, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, the Python environment's two states and the pip commands between them, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the canvas of an extended image, the regions of a prompt per region, the contact sheet's layout, the recolour rule, the Train screen's rules (which folder opens, the datasets opened last, the grid), the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -158,6 +158,10 @@ Key facts:
 UI theme facts:
 - `Theme` (`src/ui/Theme.h`) is the sole UI styling source for colors, metrics, and typography — read via `Theme::instance().colors()` / `.metrics()` / `.typography()`. The old `constants.hpp` compatibility layer has been removed.
 - prefer reading current UI behavior from `docs/70_ui/ui_architecture.md` before inferring from older helper usage
+
+Train screen facts:
+- `TrainView` + `TrainController`, a third screen reached from the menu; it shows a dataset (any folder but the output folder) and writes nothing into it — docs/70_ui/ui_architecture.md, "Train screen"
+- its rules are the headless `src/train/TrainScreen.{hpp,cpp}` (`openRefusal`, `withRecent`, `gridLayout`, `countsLine`) — do not re-derive them in the view or the controller
 
 ## Preset system — `PresetManager` (DSL-backed)
 → docs/80_presets/preset_overview.md

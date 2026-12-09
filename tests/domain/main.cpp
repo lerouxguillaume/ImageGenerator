@@ -42,6 +42,7 @@ int main(int argc, char** argv) {
         testLoraCatalog(tmp);
         testGallery(tmp);
         testTrainDataset(tmp);
+        testTrainScreen(tmp);
         testTrainImageFacts(tmp);
         testTrainChecks();
         testTrainRun();
