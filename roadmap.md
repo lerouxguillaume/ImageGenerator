@@ -446,7 +446,15 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
   - So what was to find out first is found: one environment with two states holds, and
     the import needs no light environment of its own. `model.json`'s `verified` is
     read nowhere in the app.
-  - Not done: the way back to the light state; the swap through `PythonEnvManager`.
+  - The way back works the same way: `onnxruntime-gpu` uninstalled and
+    `onnxruntime==1.32.0` installed, torch uninstalled and `torch==2.15.0` installed
+    from PyPI, 39 s with the files pip had kept (about 145 MB to download otherwise).
+    torch is `2.15.0+cpu` again, a session runs on the processor, `pip check` finds
+    nothing broken, the package list is the first one's and no CUDA library of ONNX
+    Runtime is left behind. The environment is 1.1 GB in the light state, 3.7 GB in
+    the CUDA one. Tried in one order only (ONNX Runtime, then torch).
+  - Not done: the swap through `PythonEnvManager`. The trial's environment and its two
+    exports were deleted afterwards.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
