@@ -160,7 +160,8 @@ UI theme facts:
 - prefer reading current UI behavior from `docs/70_ui/ui_architecture.md` before inferring from older helper usage
 
 Train screen facts:
-- `TrainView` + `TrainController`, a third screen reached from the menu, with three pages: a dataset (any folder but the output folder), adding images from the output folder, the caption of an image — docs/70_ui/ui_architecture.md, "Train screen"
+- `TrainView` + `TrainController`, a third screen reached from the menu, with four pages: a dataset (any folder but the output folder), adding images from the output folder, the caption of an image, the training (settings, checks, run, stop) — docs/70_ui/ui_architecture.md, "Train screen"
+- what the checks before a training read from the computer is `train::gatherCheckInput` (`src/train/TrainSetup`), shared with `--headless-train`, run off the UI thread; the card is read after `ImageGeneratorController::giveBackModels`
 - its rules are the headless `src/train/TrainScreen.{hpp,cpp}` (`openRefusal`, `withRecent`, `gridLayout`, `gridCellAt`, `countsLine`, `tokensLine`) and what it writes into a dataset goes through `src/train/TrainDataset` (`addImage`, `writeCaption`, `setLeftOut`; nothing deletes an image) — do not re-derive them in the view or the controller
 
 ## Preset system — `PresetManager` (DSL-backed)

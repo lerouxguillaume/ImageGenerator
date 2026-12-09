@@ -681,7 +681,12 @@ In this order:
       After an add the caption of the first image copied opens, and "Next without" goes
       from one image without a caption to the next. The token count under the field
       does not include the trigger word (it is a setting of the third part).
-   3. The settings with the length, the checks, the run and its stop.
+   3. The settings with the length, the checks, the run and its stop. Built
+      2026-12-09, seen on Linux with a stand-in Python (a run to its end, a run
+      stopped); no real training started from the window. The model's original file
+      can be named on the page when the import left no record of it, and is kept per
+      model in `config.json`. The settings typed are kept until the app is closed, not
+      saved.
 3. Adding files from outside; the sheet of the epochs and "Try it".
 
 Later, not designed: a tagger model that writes the captions from the images (the

@@ -43,6 +43,11 @@ public:
 
     void update(ImageGeneratorView& screen);
 
+    // A LoRA training needs the whole card: the image model kept loaded and
+    // the LLM are given back (the next generation, the next Enhance load them
+    // again). false, and nothing done, while a generation is running.
+    bool giveBackModels(ImageGeneratorView& view);
+
 private:
     // ── Settings helpers ──────────────────────────────────────────────────────
     void openSettings(ImageGeneratorView& view);

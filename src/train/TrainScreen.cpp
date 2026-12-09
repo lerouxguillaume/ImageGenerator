@@ -1,7 +1,5 @@
 #include "TrainScreen.hpp"
 
-#include "TrainChecks.hpp"   // kCaptionTokens
-
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -133,6 +131,30 @@ std::size_t nextWithoutCaption(const Dataset& dataset, std::size_t from) {
         if (!dataset.images[i].hasCaption()) return i;
     }
     return kNoCell;
+}
+
+std::string lengthNote(const CheckReport& report) {
+    if (report.images.empty() || report.steps <= 0) return "no image goes into the training";
+    const long seen = std::max(1L, std::lround(report.seenTimes));
+    return "each image is seen about " + std::to_string(seen) + (seen == 1 ? " time, " : " times, ")
+         + report.timeText + ", " + plural(static_cast<std::size_t>(report.files), "file", "files");
+}
+
+std::string usedLine(const CheckReport& report, std::size_t datasetImages) {
+    return std::to_string(report.images.size()) + " of " + plural(datasetImages, "image goes", "images go")
+         + " into the training";
+}
+
+std::string runTimeText(double elapsedSeconds, double trainingSeconds, int step, int total) {
+    // aboutDuration says "about 4 min": the word is kept for what is left only.
+    const auto plain = [](double seconds) {
+        const std::string text = aboutDuration(seconds);
+        return text.starts_with("about ") ? text.substr(6) : text;
+    };
+    std::string text = plain(std::max(0.0, elapsedSeconds)) + " so far";
+    if (step > 0 && total > step && trainingSeconds > 0.0)
+        text += ", " + aboutDuration(trainingSeconds / step * (total - step)) + " left";
+    return text;
 }
 
 std::string countsLine(const Dataset& dataset) {

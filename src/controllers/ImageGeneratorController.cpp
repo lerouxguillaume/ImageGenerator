@@ -187,6 +187,22 @@ void ImageGeneratorController::parkLlm() {
     Logger::info("LLM unloaded for the generation (reloaded on the next Enhance)");
 }
 
+bool ImageGeneratorController::giveBackModels(ImageGeneratorView& view) {
+    if (generationThread_.joinable() && !view.resultPanel.generationDone.load()) return false;
+    parkLlm();
+    // After a failed inference call, freeing the sessions can throw from inside
+    // ONNX Runtime where nothing catches it (see main()): the model is left.
+    if (sd::inferenceFailureSeen()) {
+        Logger::info("The image model is not unloaded for the training: a GPU error was seen in this session");
+        return true;
+    }
+    if (!sd::noModelLoaded()) {
+        sd::withLoadedModelsReleased([] {});
+        Logger::info("Image model unloaded for a LoRA training (loaded again by the next generation)");
+    }
+    return true;
+}
+
 // ── Settings helpers ──────────────────────────────────────────────────────────
 
 void ImageGeneratorController::openSettings(ImageGeneratorView& view) {

@@ -42,6 +42,8 @@ App::App()
     , imageGenController(config)
     , trainController(config)
 {
+    // A training takes the card: the Generate screen's models are given back first.
+    trainController.setGiveBackModels([this] { return imageGenController.giveBackModels(imageGenScreen); });
     Logger::info("app constructor");
     win.setFramerateLimit(60);
 

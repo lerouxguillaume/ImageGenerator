@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "TrainChecks.hpp"
 #include "TrainDataset.hpp"
 
 // The rules of the Train screen that need no window: which folder can be
@@ -87,6 +88,20 @@ bool        tokensOver(int tokens);
 // The next image without a caption after `from`, going round to the start;
 // kNoCell when no other image lacks one.
 std::size_t nextWithoutCaption(const Dataset& dataset, std::size_t from);
+
+// ── The training page ────────────────────────────────────────────────────────
+
+// Beside the length: "each image is seen about 100 times, about 33 min, 10
+// files". Without an image that goes in: "no image goes into the training".
+std::string lengthNote(const CheckReport& report);
+
+// "20 of 23 images go into the training".
+std::string usedLine(const CheckReport& report, std::size_t datasetImages);
+
+// While a run trains: "4 min so far, about 29 min left". `trainingSeconds` is
+// the time since the first step; the rest is worked out of the steps made, and
+// left out before the first one ("40 s so far").
+std::string runTimeText(double elapsedSeconds, double trainingSeconds, int step, int total);
 
 // ── What the screen says of a dataset ────────────────────────────────────────
 

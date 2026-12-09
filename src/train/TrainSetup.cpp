@@ -1,0 +1,60 @@
+#include "TrainSetup.hpp"
+
+#include "TrainImageFacts.hpp"
+#include "TrainScreen.hpp"   // sameFolder
+#include "../gpu/GpuMemoryMonitor.hpp"
+#include "../import/ImportPlan.hpp"
+#include "../import/PythonEnvManager.hpp"
+#include "../platform/SystemMemory.hpp"
+
+#include <system_error>
+
+namespace fs = std::filesystem;
+
+namespace train {
+
+CheckInput gatherCheckInput(const SetupRequest& request) {
+    std::error_code ec;
+    CheckInput input;
+    input.dataset = readDataset(request.dataset);
+    for (const DatasetImage& image : input.dataset.images) input.facts.push_back(readImageFacts(image.file));
+    input.settings  = request.settings;
+    input.modelType = request.modelArch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
+
+    // The original file: the one named, else the one the import recorded (a
+    // model imported before the record existed has none).
+    if (!request.checkpoint.empty())
+        input.checkpointPath = request.checkpoint;
+    else if (const auto source = import_plan::readFingerprint(request.modelDir))
+        input.checkpointPath = source->path;
+    input.checkpointFound = !input.checkpointPath.empty() && fs::is_regular_file(input.checkpointPath, ec);
+
+    const PythonEnvManager env(request.venvBaseDir, request.scriptsDir / "requirements_import.txt");
+    input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
+    input.datasetIsOutputFolder = sameFolder(request.dataset, request.outputDir);
+    input.loraExists            = fs::exists(loraFile(request.loraDir, request.settings.name), ec);
+    input.card                  = gpu::readGpuMemory();
+    input.systemFreeMb          = platform::availableSystemMemoryMb();
+    {
+        // The LoRA folder's disk, read from the nearest folder that is there:
+        // the checks make nothing.
+        fs::path there = request.loraDir;
+        while (!there.empty() && !fs::exists(there, ec) && there != there.parent_path()) there = there.parent_path();
+        const fs::space_info space = fs::space(there, ec);
+        if (!ec) input.diskFreeMb = static_cast<std::int64_t>(space.available / (1024ull * 1024ull));
+    }
+    input.countTokens = request.countTokens;
+    return input;
+}
+
+TrainRequest trainRequestOf(const SetupRequest& request, const CheckInput& input, const CheckReport& report) {
+    TrainRequest run;
+    run.checkpoint    = input.checkpointPath;
+    run.datasetFolder = request.dataset;
+    run.images        = report.images;
+    run.loraDir       = request.loraDir;
+    run.settings      = input.settings;
+    return run;
+}
+
+} // namespace train

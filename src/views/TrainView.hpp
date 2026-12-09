@@ -9,19 +9,21 @@
 #include "Screen.hpp"
 #include "../train/TrainScreen.hpp"
 #include "../ui/widgets/MultiLineTextArea.hpp"
+#include "../ui/widgets/SingleLineTextField.hpp"
 
-// The Train screen. Three pages under one bar:
+// The Train screen. Four pages under one bar:
 //   Dataset — the datasets opened last on the left, the open dataset's images
 //             as a grid on the right (a tick takes an image out of a training,
 //             a click opens its caption);
 //   Picker  — the output folder's images as a grid to tick, to copy them in;
-//   Editor  — one image shown large with its caption to write.
+//   Editor  — one image shown large with its caption to write;
+//   Training — the settings of a training, what the checks say, the run.
 // It only draws what TrainController puts in it and says where its buttons
 // are; where each image goes is train::gridLayout (TrainScreen.hpp).
 // docs/70_ui/ui_architecture.md, "Train screen".
 class TrainView : public Screen {
 public:
-    enum class Mode : std::uint8_t { Dataset, Picker, Editor };
+    enum class Mode : std::uint8_t { Dataset, Picker, Editor, Training };
 
     // ── What to show (written by the controller) ─────────────────────────────
     struct Recent {
@@ -70,10 +72,39 @@ public:
     bool                hasNext        = false;
     bool                hasNextWithout = false;
 
+    // Training page.
+    enum class Field : std::uint8_t { None, Name, Trigger, Length };
+    enum class Run : std::uint8_t { None, Running, Done, Failed, Stopped };
+    SingleLineTextField nameField{64};
+    SingleLineTextField triggerField{64};
+    SingleLineTextField lengthField{7, text_input::signedInteger};
+    Field               activeField = Field::None;
+    std::string         modelName;            // the model shown; empty: no SDXL model
+    std::string         modelPosition;        // "2 of 5"
+    std::string         checkpoint;           // its original file, or why there is none
+    bool                checkpointKnown = false;
+    bool                presetCharacter = true;
+    std::string         lengthNote;           // "each image is seen about 100 times, about 33 min, 10 files"
+    std::string         usedLine;             // "20 of 23 images go into the training"
+    bool                checksPending = false;
+    bool                canStart      = false;
+    std::vector<std::string> blockers;
+    std::vector<std::string> warnings;
+    Run                 run = Run::None;
+    std::string         runPhase;             // "Training", "Loading the model"...
+    int                 runStep = 0, runTotal = 0;
+    std::string         runTime;              // "4 min so far, about 29 min left"
+    std::string         runFiles;             // "3 of 10 files written"
+    std::string         runResult;            // what ended the run
+    std::vector<std::string> runLog;          // the script's last lines
+    bool                stopArmed = false;    // Stop was clicked once
+
     // ── What the last render() laid out (read by the controller) ─────────────
     // A button that is not on the page drawn is an empty rectangle.
     sf::FloatRect              btnBack;
-    sf::FloatRect              btnOpen, btnRefresh, btnAdd;                 // Dataset
+    sf::FloatRect              btnOpen, btnRefresh, btnAdd, btnTrain;       // Dataset
+    sf::FloatRect              btnModelPrev, btnModelNext, btnCheckpoint;   // Training
+    sf::FloatRect              btnCharacter, btnOutfit, btnCheckAgain, btnStart, btnStop;
     sf::FloatRect              btnPickerAdd, btnPickerCancel;               // Picker
     sf::FloatRect              btnFromPrompt, btnPrevious, btnNext, btnNextWithout, btnSave;   // Editor
     std::vector<sf::FloatRect> recentRects;   // one per row of `recent`
@@ -89,6 +120,8 @@ private:
     void drawDatasetPage(sf::RenderWindow& win, float winW, float winH);
     void drawPickerPage(sf::RenderWindow& win, float winW, float winH);
     void drawEditorPage(sf::RenderWindow& win, float winW, float winH);
+    void drawTrainingPage(sf::RenderWindow& win, float winW, float winH);
+    void drawRunPanel(sf::RenderWindow& win, float x, float y, float w, float h);
     void drawRecent(sf::RenderWindow& win, const sf::FloatRect& column);
     void drawGrid(sf::RenderWindow& win, const sf::FloatRect& region, std::vector<Item>& list, float& listScroll);
     void drawCell(sf::RenderWindow& win, const Item& item, float x, float y);

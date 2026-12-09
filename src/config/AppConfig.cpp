@@ -36,6 +36,13 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
     readField(j, "defaultNumSteps",      cfg.defaultNumSteps,      skipped);
     readField(j, "defaultGuidanceScale", cfg.defaultGuidanceScale, skipped);
 
+    if (const auto tc = j.find("trainCheckpoints"); tc != j.end()) {
+        if (!tc->is_object()) ++skipped;
+        else for (const auto& [id, file] : tc->items()) {
+            if (file.is_string()) cfg.trainCheckpoints[id] = file.get<std::string>();
+            else ++skipped;
+        }
+    }
     if (const auto mc = j.find("modelConfigs"); mc != j.end()) {
         if (!mc->is_object()) ++skipped;
         else for (const auto& [key, val] : mc->items()) {
@@ -151,6 +158,7 @@ void AppConfig::save(const std::string& configPath) const {
         if (!importDir.empty()) j["importDir"] = importDir;
         if (promptBlocks) j["promptBlocks"] = true;
         if (!trainDatasets.empty()) j["trainDatasets"] = trainDatasets;
+        if (!trainCheckpoints.empty()) j["trainCheckpoints"] = trainCheckpoints;
         j["defaultNumSteps"]       = defaultNumSteps;
         j["defaultGuidanceScale"]  = defaultGuidanceScale;
         nlohmann::json mcj = nlohmann::json::object();

@@ -15,7 +15,7 @@
 #include "../train/LoraTrainer.hpp"
 #include "../train/TrainChecks.hpp"
 #include "../train/TrainDataset.hpp"
-#include "../train/TrainImageFacts.hpp"
+#include "../train/TrainSetup.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -46,11 +46,6 @@ const char* required(int argc, char** argv, std::string_view key) {
     const char* value = argValue(argc, argv, key);
     if (!value || !*value) throw std::invalid_argument("--headless-train needs " + std::string(key));
     return value;
-}
-
-bool sameFolder(const fs::path& a, const fs::path& b) {
-    std::error_code ec;
-    return fs::equivalent(a, b, ec) && !ec;
 }
 
 const char* phaseOf(LoraTrainer::State state) {
@@ -87,7 +82,7 @@ int runHeadlessTrain(int argc, char** argv) {
             throw std::invalid_argument("--length: a number of steps from 1, not " + std::string(v));
     }
 
-    const fs::path exeDir  = platform::executableDir();
+    const fs::path& exeDir = platform::executableDir();
     const fs::path scripts = exeDir / "scripts";
     const fs::path loraDir = platform::absoluteFrom(argValue(argc, argv, "--lora-dir", AppConfig{}.loraBaseDir.c_str()), exeDir);
     const fs::path outputDir = platform::absoluteFrom(AppConfig{}.outputDir, exeDir);
@@ -118,43 +113,31 @@ int runHeadlessTrain(int argc, char** argv) {
         return 1;
     }
 
-    train::CheckInput input;
-    input.dataset           = train::readDataset(dataset);
-    for (const train::DatasetImage& image : input.dataset.images) input.facts.push_back(train::readImageFacts(image.file));
-    input.settings          = {name, trigger, preset, length};
-    input.modelType         = model->arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
+    train::SetupRequest setup;
+    setup.dataset     = dataset;
+    setup.settings    = {name, trigger, preset, length};
+    setup.modelArch   = model->arch;
+    setup.modelDir    = model->onnxPath;
     // The original file: the one --checkpoint names, else the one the import
     // recorded (a model imported before the record existed has none).
     requireAtMostOnce(argc, argv, "--checkpoint", "a training has one");
     const char* checkpointArg = argValue(argc, argv, "--checkpoint");
-    if (checkpointArg && *checkpointArg)
-        input.checkpointPath = fs::absolute(checkpointArg).string();
-    else if (const auto source = import_plan::readFingerprint(model->onnxPath))
-        input.checkpointPath = source->path;
-    input.checkpointFound = !input.checkpointPath.empty() && fs::is_regular_file(input.checkpointPath, ec);
-    const PythonEnvManager env(platform::localDataDir(), scripts / "requirements_import.txt");
-    input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
-    input.datasetIsOutputFolder = sameFolder(dataset, outputDir);
-    input.loraExists            = fs::exists(train::loraFile(loraDir, name), ec);
-    input.card                  = gpu::readGpuMemory();   // this run holds no model of its own
-    input.systemFreeMb          = platform::availableSystemMemoryMb();
-    {
-        // The LoRA folder's disk, read from the nearest folder that is there:
-        // the checks make nothing.
-        fs::path there = loraDir;
-        while (!there.empty() && !fs::exists(there, ec) && there != there.parent_path()) there = there.parent_path();
-        const fs::space_info space = fs::space(there, ec);
-        if (!ec) input.diskFreeMb = static_cast<std::int64_t>(space.available / (1024ull * 1024ull));
-    }
+    if (checkpointArg && *checkpointArg) setup.checkpoint = fs::absolute(checkpointArg).string();
+    setup.loraDir     = loraDir;
+    setup.outputDir   = outputDir;
+    setup.scriptsDir  = scripts;
+    setup.venvBaseDir = platform::localDataDir();
     // The app's own count of tokens, as under the prompt field.
     std::shared_ptr<ClipTokenizer> tokenizer;
     try {
         const fs::path models = sd::resourceDir() / "models";
         tokenizer = std::make_shared<ClipTokenizer>((models / "vocab.json").string(), (models / "merges.txt").string());
-        input.countTokens = [tokenizer](const std::string& text) { return prompt_tokens::count(*tokenizer, text); };
+        setup.countTokens = [tokenizer](const std::string& text) { return prompt_tokens::count(*tokenizer, text); };
     } catch (const std::exception& e) {
         std::cout << "The caption lengths are not checked (no tokenizer: " << e.what() << ")\n";
     }
+    // This run holds no model of its own: the card is read as it is.
+    const train::CheckInput input = train::gatherCheckInput(setup);
 
     const train::CheckReport report = train::checkTraining(input);
     std::cout << "Dataset: " << dataset.string() << "  (" << input.dataset.images.size() << " images, "
@@ -181,12 +164,7 @@ int runHeadlessTrain(int argc, char** argv) {
         return 0;
     }
 
-    train::TrainRequest request;
-    request.checkpoint    = input.checkpointPath;
-    request.datasetFolder = dataset;
-    request.images        = report.images;
-    request.loraDir       = loraDir;
-    request.settings      = input.settings;
+    const train::TrainRequest request = train::trainRequestOf(setup, input, report);
 
     LoraTrainer trainer(scripts, platform::localDataDir());
     trainer.start(request);

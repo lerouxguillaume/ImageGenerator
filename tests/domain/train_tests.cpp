@@ -232,6 +232,23 @@ void testTrainScreen(const fs::path& tmp) {
     CHECK(tokensLine(76) == "76 of 75 tokens: the training reads the first 75");
     CHECK(!tokensOver(75) && tokensOver(76));
 
+    // Beside the length, and above the settings.
+    {
+        CheckReport r;
+        CHECK(lengthNote(r) == "no image goes into the training");
+        r.images = {"a.png", "b.png"}; r.steps = 2300; r.files = 10; r.seenTimes = 1150.0; r.timeText = "about 33 min";
+        CHECK(lengthNote(r) == "each image is seen about 1150 times, about 33 min, 10 files");
+        r.steps = 1; r.files = 1; r.seenTimes = 0.5; r.timeText = "about 31 s";
+        CHECK(lengthNote(r) == "each image is seen about 1 time, about 31 s, 1 file");
+        CHECK(usedLine(r, 3) == "2 of 3 images go into the training");
+        CHECK(usedLine(CheckReport{}, 1) == "0 of 1 image goes into the training");
+    }
+    // The time of a run: what is left only once steps were made.
+    CHECK(runTimeText(40.0, 0.0, 0, 2300) == aboutDuration(40.0).substr(6) + " so far");
+    CHECK(runTimeText(240.0, 200.0, 230, 2300)
+          == aboutDuration(240.0).substr(6) + " so far, " + aboutDuration(1800.0) + " left");
+    CHECK(runTimeText(100.0, 90.0, 10, 10).find("left") == std::string::npos);
+
     // The line of counts: never silent about what is not used.
     CHECK(countsLine(readDataset(mira)) == "No image in this folder (.png, .jpg, .jpeg, .webp)");
     put(mira / "01.png", "x");

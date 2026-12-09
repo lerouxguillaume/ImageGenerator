@@ -1,7 +1,9 @@
 #pragma once
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
@@ -10,7 +12,10 @@
 #include "../gallery/OutputGallery.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../sd/ClipTokenizer.hpp"
+#include "../import/ImportedModelRegistry.hpp"
+#include "../train/LoraTrainer.hpp"
 #include "../train/TrainDataset.hpp"
+#include "../train/TrainSetup.hpp"
 #include "../views/TrainView.hpp"
 #include "DialogTask.hpp"
 #include "MenuController.hpp"   // AppScreen
@@ -36,6 +41,15 @@ public:
     void update(TrainView& view);
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win, TrainView& view, AppScreen& appScreen);
+
+    // The card is the training's: called before the card is read for the
+    // checks and before a run starts, it gives the app's loaded models back
+    // (ImageGeneratorController::giveBackModels). It answers false, having
+    // done nothing, while a generation is running.
+    void setGiveBackModels(std::function<bool()> giveBack) { giveBackModels_ = std::move(giveBack); }
+
+    // A training is running: the window is not to be closed without a word.
+    bool training() const { return trainer_.isRunning(); }
 
 private:
     void clickDataset(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
@@ -69,6 +83,19 @@ private:
     void leaveEditor(std::size_t index, TrainView& view);
     void updateEditor(TrainView& view);
 
+    // The training page on the open dataset.
+    void openTraining(TrainView& view);
+    void clickTraining(sf::Vector2f pos, TrainView& view);
+    void showModel(TrainView& view);
+    // The settings as the fields have them.
+    train::Settings settingsOf(const TrainView& view) const;
+    // Takes the readings again on a worker and runs the checks; the answer
+    // comes in update(). Start waits for it.
+    void requestChecks(TrainView& view);
+    void takeChecks(TrainView& view);
+    void startTraining(TrainView& view);
+    void updateRun(TrainView& view);
+
     void queueVisibleThumbnails(TrainView& view);
     void takeThumbnails(TrainView& view);
     const ClipTokenizer* tokenizer();
@@ -89,6 +116,31 @@ private:
     bool        editorCountedOnce_ = false;
     gallery::WorkQueue<std::string, sf::Image> imageQueue_{1};   // the editor's image, whole
 
-    std::unique_ptr<ClipTokenizer> tokenizer_;
+    std::shared_ptr<ClipTokenizer> tokenizer_;   // shared with the checks' worker (read only)
     bool                           tokenizerFailed_ = false;
+
+    // ── The training page ────────────────────────────────────────────────────
+    std::function<bool()>        giveBackModels_;
+    std::vector<ImportedModel>   models_;          // the SDXL models of the list
+    std::size_t                  modelIndex_ = 0;
+    std::string                  settingsFor_;     // the dataset the fields were filled for
+    struct Checked {
+        train::SetupRequest setup;
+        train::CheckInput   input;
+        train::CheckReport  report;
+    };
+    gallery::WorkQueue<int, Checked> checkQueue_{1};
+    int                          checkAsked_ = 0;  // the last request; an older answer is dropped
+    std::optional<Checked>       checked_;         // the answer to it, once there
+    bool                         settingsDirty_ = false;   // typed since the last request
+    sf::Clock                    dirtyClock_;
+    DialogTask<std::string>      checkpointDialog_;
+    std::string                  checkpointFor_;   // the model id the chooser was opened for
+
+    sf::Clock                    runClock_;        // since Start
+    sf::Clock                    stepClock_;       // since the first step
+    bool                         stepSeen_ = false;
+    sf::Clock                    stopClock_;       // since the first click on Stop
+    // Last member: its thread is stopped before the rest goes.
+    LoraTrainer                  trainer_;
 };

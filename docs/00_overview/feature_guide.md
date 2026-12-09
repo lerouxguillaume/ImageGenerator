@@ -162,7 +162,7 @@ second `--lora` stops the run.
 
 Docs: `30_lora/lora_overview.md`.
 
-**Preparing a training in the window.** **Train a LoRA** on the first screen opens the
+**Training one in the window.** **Train a LoRA** on the first screen opens the
 Train screen, where a dataset is put together: a folder of images with a `.txt` caption
 beside each.
 - **Open a folder...** takes any folder (a new, empty one too), but not the output
@@ -181,8 +181,24 @@ beside each.
   the images counts them. The tick in an image's corner takes it out of the trainings or
   back in. Nothing here deletes an image file.
 
-Starting the training from this screen is not there yet: a training is started from the
-command line (`--headless-train --dataset <that folder>`).
+- **Train...** opens the training's page: a name for the LoRA, a trigger word, the SDXL
+  model to train on, the kind (a character, or an outfit or object) and a length in steps
+  (2,300 unless changed; the page says how many times each image is seen and about how
+  long it takes). The model's original `.safetensors` file is needed: when the app does
+  not know where it is, **Choose...** names it.
+- The right side lists what was found before the training: "Cannot start" lines must be
+  put right (the CUDA Python packages missing, no usable image, the original file not
+  found...), "To know" lines do not stop it (images without a caption, a caption too
+  long, the card or the memory short...).
+- **Start the training** runs it. The page shows the step, the time left and the files
+  written, and cannot be left until the run ends; no image can be generated meanwhile.
+  **Stop**, clicked twice, ends it at once and keeps the files written so far.
+- The LoRA goes to the LoRA folder as `<name>.safetensors` and is then in the LoRA list
+  of the Generate screen; the file of each tenth of the way is in `<name>_epochs\`
+  beside it.
+
+The same training from the command line: `--headless-train --dataset <that folder>`.
+A training started from the window has only been tried with a stand-in for Python so far.
 
 # Hires fix
 

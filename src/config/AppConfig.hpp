@@ -71,6 +71,9 @@ struct AppConfig {
     // opened again when the screen is. A dataset is any folder the user chose
     // (src/train/TrainScreen.hpp, withRecent).
     std::vector<std::string> trainDatasets;
+    // The original .safetensors named on the Train screen for a model, by model
+    // id: for a model whose import left no record of it (import_source.json).
+    std::map<std::string, std::string> trainCheckpoints;
 
     // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
     // field per block). docs/85_prompt/prompt_dsl.md

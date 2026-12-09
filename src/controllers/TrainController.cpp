@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "../gallery/ImageMetadata.hpp"
+#include "../import/ImportPlan.hpp"
 #include "../gallery/RecordSummary.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -45,9 +46,11 @@ void carryThumbnails(std::vector<TrainView::Item>& old, std::vector<TrainView::I
 TrainController::TrainController(AppConfig& config)
     : config_(config)
     , thumbQueue_(thumbWorkers())
+    , trainer_(platform::executableDir() / "scripts", platform::localDataDir())
 {}
 
 void TrainController::enter(TrainView& view) {
+    if (trainer_.isRunning()) return;   // its page is the one shown
     view.message.clear();
     view.mode = TrainView::Mode::Dataset;
     editorIndex_ = train::kNoCell;
@@ -70,6 +73,19 @@ void TrainController::update(TrainView& view) {
     takeThumbnails(view);
     queueVisibleThumbnails(view);
     if (view.mode == TrainView::Mode::Editor) updateEditor(view);
+    if (view.mode == TrainView::Mode::Training) {
+        if (const auto picked = checkpointDialog_.poll(); picked && !picked->empty() && !trainer_.isRunning()) {
+            config_.trainCheckpoints[checkpointFor_] = *picked;
+            config_.save(platform::appPath("config.json"));
+            showModel(view);
+            requestChecks(view);
+        }
+        // A setting typed: checked again once the typing has paused.
+        if (settingsDirty_ && dirtyClock_.getElapsedTime().asSeconds() > 0.5f && !trainer_.isRunning())
+            requestChecks(view);
+        takeChecks(view);
+        updateRun(view);
+    }
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -80,7 +96,13 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
     if (e.type == sf::Event::Closed) { win.close(); return; }
 
     if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
-        if (view.mode == Mode::Editor) {
+        if (view.mode == Mode::Training) {
+            if (view.activeField != TrainView::Field::None) { view.activeField = TrainView::Field::None; return; }
+            // Not left while a training runs: Stop is the way out.
+            if (trainer_.isRunning()) return;
+            view.message.clear();
+            view.mode = Mode::Dataset;
+        } else if (view.mode == Mode::Editor) {
             // First out of the field, then out of the image, the changes dropped.
             if (view.captionArea.isActive()) { view.captionArea.setActive(false); return; }
             view.message.clear();
@@ -113,12 +135,31 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             case Mode::Dataset: clickDataset(pos, view, appScreen); break;
             case Mode::Picker:  clickPicker(pos, view);             break;
             case Mode::Editor:  clickEditor(pos, view);             break;
+            case Mode::Training: clickTraining(pos, view);          break;
         }
         return;
     }
 
     // Typing, the keys of the field, a drag selection.
     if (view.mode == Mode::Editor) view.captionArea.handleEvent(e);
+    if (view.mode == Mode::Training && !trainer_.isRunning()) {
+        using Field = TrainView::Field;
+        if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Tab) {
+            view.activeField = view.activeField == Field::Name ? Field::Trigger
+                             : view.activeField == Field::Trigger ? Field::Length : Field::Name;
+            return;
+        }
+        SingleLineTextField* field = view.activeField == Field::Name    ? &view.nameField
+                                   : view.activeField == Field::Trigger ? &view.triggerField
+                                   : view.activeField == Field::Length  ? &view.lengthField : nullptr;
+        if (!field) return;
+        const std::string before = field->text();
+        field->handleEvent(e);
+        if (field->text() != before) {
+            settingsDirty_ = true;
+            dirtyClock_.restart();
+        }
+    }
 }
 
 std::size_t TrainController::cellAt(sf::Vector2f pos, const TrainView& view, float scroll,
@@ -161,6 +202,10 @@ void TrainController::clickDataset(sf::Vector2f pos, TrainView& view, AppScreen&
     }
     if (view.btnAdd.contains(pos)) {
         if (!openFolder_.empty()) openPicker(view);
+        return;
+    }
+    if (view.btnTrain.contains(pos)) {
+        if (!openFolder_.empty()) openTraining(view);
         return;
     }
     for (std::size_t i = 0; i < view.recentRects.size() && i < view.recent.size(); ++i) {
@@ -452,7 +497,7 @@ const ClipTokenizer* TrainController::tokenizer() {
     if (!tokenizer_ && !tokenizerFailed_) {
         try {
             const auto modelsDir = sd::resourceDir() / "models";
-            tokenizer_ = std::make_unique<ClipTokenizer>(
+            tokenizer_ = std::make_shared<ClipTokenizer>(
                 (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
         } catch (const std::exception& ex) {
             tokenizerFailed_ = true;
@@ -462,13 +507,289 @@ const ClipTokenizer* TrainController::tokenizer() {
     return tokenizer_.get();
 }
 
+// ── The training page ────────────────────────────────────────────────────────
+
+namespace {
+
+const char* phaseOf(LoraTrainer::State state) {
+    using S = LoraTrainer::State;
+    switch (state) {
+        case S::Preparing: return "Preparing the Python packages";
+        case S::Loading:   return "Loading the model";
+        case S::Caching:   return "Encoding the captions and the images";
+        case S::Training:  return "Training";
+        default:           return "";
+    }
+}
+
+} // namespace
+
+void TrainController::openTraining(TrainView& view) {
+    // The SDXL models of the list: the others cannot be trained on.
+    models_.clear();
+    try {
+        const ImportedModelRegistry registry(sd::resourceDir() / "models" / "imported" / "registry.json");
+        for (const ImportedModel& m : registry.list())
+            if (m.arch == "sdxl") models_.push_back(m);
+    } catch (const std::exception& ex) {
+        Logger::error(std::string("Train: the model list cannot be read: ") + ex.what());
+    }
+    modelIndex_ = 0;
+    for (std::size_t i = 0; i < models_.size(); ++i)
+        if (models_[i].id == config_.lastModelId) modelIndex_ = i;
+
+    // The fields are filled once per dataset: coming back to the page keeps
+    // what was typed.
+    if (settingsFor_ != openFolder_) {
+        settingsFor_ = openFolder_;
+        std::filesystem::path p(platform::appPath(openFolder_));
+        if (!p.has_filename()) p = p.parent_path();
+        const std::u8string name = p.filename().u8string();
+        const std::string   text(name.begin(), name.end());
+        view.nameField.setText(train::validDatasetName(text) ? text : std::string());
+        view.triggerField.clear();
+        view.lengthField.setText(std::to_string(train::numbersOf(train::Preset::Character).steps));
+        view.presetCharacter = true;
+    }
+    view.activeField = TrainView::Field::None;
+    view.message.clear();
+    if (!trainer_.isRunning() && view.run != TrainView::Run::None) view.run = TrainView::Run::None;
+    view.mode = TrainView::Mode::Training;
+    showModel(view);
+
+    // The card is read with the app's own models given back, or they would
+    // count as "in use". While a generation runs they stay, and the checks say
+    // what the card has free.
+    if (giveBackModels_ && !giveBackModels_())
+        view.message = "A generation is running: the card is read as it is, and the training cannot start before it ends.";
+    requestChecks(view);
+}
+
+void TrainController::showModel(TrainView& view) {
+    if (models_.empty()) {
+        view.modelName.clear();
+        view.modelPosition.clear();
+        view.checkpoint      = "Import an SDXL model first (Import Model, on the first screen).";
+        view.checkpointKnown = false;
+        return;
+    }
+    const ImportedModel& model = models_[modelIndex_];
+    view.modelName     = model.id;
+    view.modelPosition = models_.size() > 1
+        ? std::to_string(modelIndex_ + 1) + " of " + std::to_string(models_.size()) : std::string();
+    // Its original file: the one named here, else the one its import recorded.
+    std::string file;
+    if (const auto named = config_.trainCheckpoints.find(model.id); named != config_.trainCheckpoints.end())
+        file = named->second;
+    else if (const auto source = import_plan::readFingerprint(model.onnxPath))
+        file = source->path;
+    view.checkpointKnown = !file.empty();
+    view.checkpoint      = file.empty() ? "Its original .safetensors file is not known: choose it." : "From " + file;
+}
+
+train::Settings TrainController::settingsOf(const TrainView& view) const {
+    train::Settings s;
+    s.name    = view.nameField.text();
+    s.trigger = view.triggerField.text();
+    s.preset  = view.presetCharacter ? train::Preset::Character : train::Preset::OutfitOrObject;
+    // An empty field, or 0: the preset's length.
+    try { s.steps = view.lengthField.empty() ? 0 : std::max(0, std::stoi(view.lengthField.text())); }
+    catch (const std::exception&) { s.steps = 0; }
+    return s;
+}
+
+void TrainController::requestChecks(TrainView& view) {
+    settingsDirty_ = false;
+    ++checkAsked_;
+    checked_.reset();
+    view.checksPending = true;
+    view.canStart      = false;
+
+    train::SetupRequest setup;
+    setup.dataset     = platform::appPath(openFolder_);
+    setup.settings    = settingsOf(view);
+    setup.loraDir     = platform::appPath(config_.loraBaseDir);
+    setup.outputDir   = platform::appPath(config_.outputDir);
+    setup.scriptsDir  = platform::executableDir() / "scripts";
+    setup.venvBaseDir = platform::localDataDir();
+    if (!models_.empty()) {
+        const ImportedModel& model = models_[modelIndex_];
+        setup.modelArch = model.arch;
+        setup.modelDir  = model.onnxPath;
+        if (const auto named = config_.trainCheckpoints.find(model.id); named != config_.trainCheckpoints.end())
+            setup.checkpoint = named->second;
+    } else {
+        setup.modelArch = "none";   // not SDXL: the checks say so
+    }
+    if (tokenizer()) {
+        setup.countTokens = [tok = tokenizer_](const std::string& text) { return prompt_tokens::count(*tok, text); };
+    }
+    // Off the UI thread: every image is read, the environment's Python is started.
+    checkQueue_.clear();
+    checkQueue_.submit(checkAsked_, [setup] {
+        Checked c;
+        c.setup  = setup;
+        c.input  = train::gatherCheckInput(setup);
+        c.report = train::checkTraining(c.input);
+        return c;
+    });
+}
+
+void TrainController::takeChecks(TrainView& view) {
+    for (auto& [asked, checked] : checkQueue_.takeResults()) {
+        if (asked != checkAsked_) continue;   // the settings changed since
+        checked_ = std::move(checked);
+        const train::CheckReport& report = checked_->report;
+        view.checksPending = false;
+        view.canStart      = report.canStart() && !models_.empty();
+        view.blockers.clear();
+        view.warnings.clear();
+        for (const train::Message& m : report.blockers) view.blockers.push_back(m.text);
+        for (const train::Message& m : report.warnings) view.warnings.push_back(m.text);
+        view.lengthNote = train::lengthNote(report);
+        view.usedLine   = train::usedLine(report, checked_->input.dataset.images.size());
+    }
+}
+
+void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
+    using Field = TrainView::Field;
+    if (trainer_.isRunning()) {
+        // Nothing but Stop, asked twice: a click kills hours of work.
+        if (view.btnStop.contains(pos)) {
+            if (view.stopArmed) {
+                trainer_.cancel();
+                view.stopArmed = false;
+            } else {
+                view.stopArmed = true;
+                stopClock_.restart();
+            }
+        } else {
+            view.stopArmed = false;
+        }
+        return;
+    }
+
+    if (view.btnBack.contains(pos)) {
+        view.message.clear();
+        view.activeField = Field::None;
+        view.mode = TrainView::Mode::Dataset;
+        reload(view, /*keepThumbnails=*/true);
+        return;
+    }
+    view.activeField = Field::None;
+    if (view.nameField.contains(pos))    { view.activeField = Field::Name;    view.nameField.handleClick(pos);    return; }
+    if (view.triggerField.contains(pos)) { view.activeField = Field::Trigger; view.triggerField.handleClick(pos); return; }
+    if (view.lengthField.contains(pos))  { view.activeField = Field::Length;  view.lengthField.handleClick(pos);  return; }
+
+    const bool several = models_.size() > 1;
+    if (several && (view.btnModelPrev.contains(pos) || view.btnModelNext.contains(pos))) {
+        const std::size_t n = models_.size();
+        modelIndex_ = view.btnModelNext.contains(pos) ? (modelIndex_ + 1) % n : (modelIndex_ + n - 1) % n;
+        showModel(view);
+        requestChecks(view);
+    } else if (view.btnCheckpoint.contains(pos) && !models_.empty()) {
+        // On the folder of the file known for this model, else of the last import.
+        checkpointFor_ = models_[modelIndex_].id;
+        std::string from = config_.importDir;
+        if (const auto named = config_.trainCheckpoints.find(checkpointFor_); named != config_.trainCheckpoints.end())
+            from = named->second;
+        checkpointDialog_.start([startDir = platform::dialogStartFolder(from, platform::executableDir())] {
+            return platform::pickFile("Select the model's original file",
+                                      {"Safetensors files", {"*.safetensors"}}, startDir);
+        });
+    } else if (view.btnCharacter.contains(pos) || view.btnOutfit.contains(pos)) {
+        const bool character = view.btnCharacter.contains(pos);
+        if (character != view.presetCharacter) {
+            view.presetCharacter = character;
+            requestChecks(view);
+        }
+    } else if (view.btnCheckAgain.contains(pos)) {
+        if (!view.checksPending) {
+            view.message.clear();
+            if (giveBackModels_) giveBackModels_();
+            requestChecks(view);
+        }
+    } else if (view.btnStart.contains(pos)) {
+        startTraining(view);
+    }
+}
+
+void TrainController::startTraining(TrainView& view) {
+    // Only on checks that answer the settings on screen.
+    if (view.checksPending || settingsDirty_ || !checked_ || !checked_->report.canStart() || models_.empty()) return;
+    if (giveBackModels_ && !giveBackModels_()) {
+        view.message = "A generation is running: the training starts once it has ended.";
+        return;
+    }
+    const train::TrainRequest request = train::trainRequestOf(checked_->setup, checked_->input, checked_->report);
+    if (!trainer_.start(request)) return;
+    Logger::info("Train: training started: " + request.settings.name + ", " + std::to_string(request.images.size())
+                 + " images, " + std::to_string(checked_->report.steps) + " steps, model " + models_[modelIndex_].id);
+    view.message.clear();
+    view.activeField = TrainView::Field::None;
+    view.run       = TrainView::Run::Running;
+    view.stopArmed = false;
+    view.runLog.clear();
+    view.runResult.clear();
+    runClock_.restart();
+    stepSeen_ = false;
+}
+
+void TrainController::updateRun(TrainView& view) {
+    if (view.run != TrainView::Run::Running) return;
+    using S = LoraTrainer::State;
+    const S state = trainer_.state();
+    if (view.stopArmed && stopClock_.getElapsedTime().asSeconds() > 4.f) view.stopArmed = false;
+
+    view.runPhase = phaseOf(state);
+    view.runStep  = trainer_.step();
+    view.runTotal = trainer_.total();
+    if (view.runStep > 0 && !stepSeen_) {
+        stepSeen_ = true;
+        stepClock_.restart();
+    }
+    view.runTime = train::runTimeText(runClock_.getElapsedTime().asSeconds(),
+                                      stepSeen_ ? stepClock_.getElapsedTime().asSeconds() : 0.0,
+                                      // The first step was already made when the clock started.
+                                      std::max(0, view.runStep - 1), std::max(0, view.runTotal - 1));
+    const std::size_t files = trainer_.savedFiles().size();
+    const int planned = checked_ ? checked_->report.files : 0;
+    view.runFiles = std::to_string(files) + (planned > 0 ? " of " + std::to_string(planned) : "")
+                  + (files == 1 && planned == 0 ? " file written" : " files written");
+    view.runLog = trainer_.logLines();
+    if (trainer_.isRunning()) return;
+
+    // Ended.
+    view.stopArmed = false;
+    const std::string log = trainer_.logFile().string();
+    if (state == S::Done) {
+        view.run       = TrainView::Run::Done;
+        view.runResult = "The LoRA is " + trainer_.resultFile().string() + ": it is in the LoRA list of the Generate "
+                         "screen for SDXL models. The file of each step of the way is in the folder "
+                         + train::epochsFolder(checked_ ? checked_->setup.loraDir : std::filesystem::path(),
+                                               checked_ ? checked_->setup.settings.name : std::string()).string() + ".";
+    } else if (state == S::Cancelled) {
+        view.run       = TrainView::Run::Stopped;
+        view.runResult = std::to_string(files) + (files == 1 ? " file was" : " files were")
+                         + " written before the stop; they stay in the run's folder. A LoRA of that name in the "
+                           "LoRA list is as it was.";
+    } else {
+        view.run       = TrainView::Run::Failed;
+        view.runResult = trainer_.status() + "  The script's whole output: " + log;
+    }
+    Logger::info("Train: training ended (" + std::string(state == S::Done ? "done" : state == S::Cancelled ? "stopped" : "failed")
+                 + "): " + trainer_.status());
+    // The checks again: the LoRA of that name is there now, the card is free again.
+    requestChecks(view);
+}
+
 // ── Thumbnails ───────────────────────────────────────────────────────────────
 
 void TrainController::queueVisibleThumbnails(TrainView& view) {
     // Only the rows in view are decoded: a folder of hundreds of images costs
     // what is looked at.
     const bool picker = view.mode == TrainView::Mode::Picker;
-    if (view.mode == TrainView::Mode::Editor) return;
+    if (view.mode == TrainView::Mode::Editor || view.mode == TrainView::Mode::Training) return;
     std::vector<TrainView::Item>& items = picker ? view.pickerItems : view.items;
     const std::size_t known = picker ? pickerEntries_.size() : dataset_.images.size();
     const std::size_t last  = std::min(view.visible.last, std::min(items.size(), known));
