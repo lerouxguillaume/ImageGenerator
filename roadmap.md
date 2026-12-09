@@ -309,11 +309,12 @@ Related, not experiments of this group:
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
 
-## Training a LoRA (planned 2026-12-08, nothing run, nothing built)
+## Training a LoRA (planned 2026-12-08; step 1 run 2026-12-09, nothing built)
 
 A LoRA trained from images chosen in the app: a character first, then an outfit or an
 object, then a style. The steps are in the order they depend on each other. The memory
-and time figures are what is usual for these trainers, not measured here.
+and time figures of step 1 were measured on 2026-12-09; the others are what is usual
+for these trainers.
 
 What does not depend on any choice:
 
@@ -351,6 +352,26 @@ long it takes, and whether a LoRA trained on generated images holds the face.
   LoRA, and the share of layers matched in the app's log.
 - Not settled by it: training the text encoders, a style, a Windows install.
 
+Run on 2026-12-09 on the Linux box (sd-scripts at `88ff6b5`, Python 3.12, torch
+2.6.0 on CUDA 12.4), with 23 generated images of one character, captions without the
+look and outfit tags and a trigger word. Rank 16, alpha 8, UNet only, AdamW8bit,
+learning rate 1e-4 constant, bf16, gradient checkpointing, the latents and text
+embeddings cached, batch 1; 10 repeats and 10 epochs, 2,300 steps.
+
+- It fits: 7.3 GB at the peak on the card, at 1024.
+- It takes 36 min 43 s (1.04 steps per second), 38 minutes with the loading.
+- The system memory is the limit, not the card: sd-scripts holds the whole checkpoint
+  in float32 on the CPU while loading, and the available memory fell from 18.7 GiB to
+  3.3. A first try with an IDE open was stopped by the guard before the first step.
+- The app applies the file as it is: 722 of 722 UNet layers, no miss.
+- The character holds. With the trigger word alone, in three scenes that are not in
+  the images (a street, a road, a close-up; five images in all for an epoch), epochs 4 to 10 give
+  the hair, the eyes, the tunic, the cape, the bandages, the boots and the sword. What
+  drifts: the cut of the pants, the eye colour in close-up, the hair a shade darker.
+  Epoch 10 is darker than epoch 8 and moved the sword once; epoch 8 was kept.
+- Not done: the ladder as written (three scenes and not five, and never the text block
+  alone beside the LoRA); a rank or a learning rate other than these.
+
 **2. A CUDA Python environment, by a switch** (decided 2026-12-08). One environment
 with two states. The light one is today's and stays the default. The CUDA one is the
 same environment with the CUDA build of the same torch version, `onnxruntime-gpu` in
@@ -367,12 +388,19 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
   inside the environment on Windows; whether the exports are the same files in the CUDA
   state (one SD 1.5 and one SDXL import on Windows, hashes compared with today's). If
   they are not, the import keeps a light environment of its own and there are two.
+- Read on 2026-12-09: torch 2.15.0, the pinned version, is the latest. Its CUDA builds
+  are on two indexes of download.pytorch.org only, `cu132` and `cu134` (CUDA 13.2 and
+  13.4), both with Windows files for Python 3.11 and 3.12; there is none for CUDA 12.
+  The `cu132` Windows file for Python 3.12 is 2.1 GB. Not read: which of the two the
+  card's driver takes (610.88 on 2026-12-09), how pip swaps the build, `onnxruntime-gpu`.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
 step 1 on the same images. Our own loop and not `sd-scripts`, because that one brings
 its own pins, which the import's cannot follow, and a second environment with them.
-New packages only (perhaps `peft`); no pin changes.
+New packages only (perhaps `peft`); no pin changes. From step 1: the checkpoint is
+loaded in half precision or straight to the card, since the float32 copy on the CPU is
+what nearly filled 19 GiB; and the settings of step 1 are the ones to start from.
 
 **4. The Train dialog.** The images are the ones marked in the gallery (the marks of the
 contact sheet); a name, a trigger word, the model; presets for a character, an outfit
