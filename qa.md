@@ -183,6 +183,52 @@ chooser cannot run on Linux at all.
    choice, a generation still writes its image to the output folder (the app's working
    folder was not moved).
 
+## The sheet of the epochs, files from outside (Windows; exe `b91e042`, written 2026-12-09)
+
+Seen on Linux with stand-in files only: no image of a sheet was ever made by a model,
+the Windows chooser of several files and the drop were compiled and never run.
+
+1. The sheet of a full run (`Sheet...` on the Training page, name `qa30_kael`).
+   Expected: ten files found; the prompt proposed starts with the file's trigger word
+   (`kael_tw`) even with the trigger field empty; seed 777; a line saying the settings
+   used. `Make the sheet`: ten images one after the other, `image N of 10, step ...`
+   moving, the grid filling; at the end `<name>_epochs\<name>_sheet.png` and ten images
+   in `<name>_epochs\sheet\`, nothing in the output folder. The character comes in
+   over the files (the first ones are someone else).
+2. `Stop` while a sheet is made, then `Make the sheet again`.
+   Expected: it ends at the next step, the page says how many images were made, the
+   page can be left again; the second run deletes the first one's images at its start.
+3. The tick `Then make the sheet of its files` before a ten-step training.
+   Expected: the sheet's page opens and the sheet starts when the training ends, with
+   no click.
+4. The file the list has, and another kept. On the sheet of `qa30_kael`:
+   `In the LoRA list: file 10 of 10 (the last).` and that image framed in green. A
+   click on image 3 (framed light), `Keep the selected file`.
+   Expected: the line says file 3, the green frame moves, `lora\qa30_kael.safetensors`
+   is the bytes of `qa30_kael-000003.safetensors`, the ten files of `_epochs\` are
+   untouched. Refused with a red line while a generation runs.
+5. The kept file is the one used. An image with `qa30_kael` ticked (seed fixed) before
+   the Keep, the same after it without restarting, then file 10 kept again and the same
+   once more.
+   Expected: the second image differs from the first; the third is the first again.
+6. `Try it`.
+   Expected: the Generate screen, the model of the training page selected, `qa30_kael`
+   ticked at 1.0, the other ticks as they were, `kael_tw` first in the prompt (not
+   added twice when it is there already; Ctrl+Z takes it back).
+7. `Add files...` on the dataset page, and the box of an empty dataset.
+   Expected: the Explorer's dialog with several files selectable; the images are
+   copied, a `.txt` of the same name selected with its image is its caption, a file
+   that is not an image is left and counted in a line, an image chosen from the
+   dataset's own folder is not copied twice, a name already taken gets `_2`; the
+   originals are untouched; the caption of the first image without one opens. The
+   second time the dialog opens on the folder of the first.
+8. Files dropped from the Explorer on the dataset page.
+   Expected: while held over the page, a veil and `Drop to add to this dataset`; on
+   the drop, the same rules as 7. On the other pages and screens the pointer refuses
+   and nothing is copied. A folder dropped is counted as left. An empty dataset's box
+   says `Drop images here, or click to choose`. The log has `File drop: files can be
+   dropped on the window` at start.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape
