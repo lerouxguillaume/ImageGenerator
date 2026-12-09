@@ -41,6 +41,7 @@ int main(int argc, char** argv) {
         testSafetensorsInspect(tmp);
         testLoraCatalog(tmp);
         testGallery(tmp);
+        testTrainDataset(tmp);
         testImageFile(tmp);
         testImageMetadata(tmp);
         testThumbnailQueue();

@@ -128,6 +128,7 @@ set(DOMAIN_SOURCES
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
     src/controllers/GenerationJobBuilder.cpp
+    src/train/TrainDataset.cpp
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})
 target_include_directories(domain PUBLIC src)
@@ -369,6 +370,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         tests/domain/controlnet_tests.cpp
         tests/domain/detect_tests.cpp
         tests/domain/onnx_tests.cpp
+        tests/domain/train_tests.cpp
     )
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE
