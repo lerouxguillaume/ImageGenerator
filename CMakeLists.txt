@@ -31,7 +31,7 @@ if(NOT EXISTS "${ONNXRUNTIME_ROOT}/include")
     message(FATAL_ERROR
         "ONNX Runtime not found in ${ONNXRUNTIME_ROOT} (no include/ folder there).\n"
         "Unpack a release of ONNX Runtime 1.32.0 and give its folder: -DONNXRUNTIME_ROOT=/path/to/onnxruntime-...\n"
-        "(docs/00_overview/build_system.md)")
+        "(docs/build_system.md)")
 endif()
 # On Windows the import library is onnxruntime.lib; set it directly to avoid
 # find_library suffix mismatches during Linux→Windows cross-compilation.
@@ -50,7 +50,7 @@ endif()
 
 # Sources are globbed on purpose: no list to maintain. The price: every .cpp
 # under src/ is compiled, a stray debug file included, and cmake must be re-run
-# after a file is added or removed (docs/00_overview/build_system.md).
+# after a file is added or removed (docs/build_system.md).
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
         "src/*.cpp"
         "src/*.h"

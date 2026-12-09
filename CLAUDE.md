@@ -51,11 +51,11 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 
 **The code is the source of truth for what the code does.** Read it, and its comments, before anything else. Five docs are kept, for what the code cannot say:
 
-- `docs/00_overview/feature_guide.md`: what the app can do, in the window and from the command line, for someone without the source. Copied to the app folder as `FEATURES.md` at each deploy; the QA agent on Windows works from it.
-- `docs/00_overview/build_system.md`: the builds (Linux, CUDA, the Windows cross-build), the libraries and their versions, the tests.
-- `docs/90_debug/golden_harness.md`: running the golden harness, what makes a golden stale.
-- `docs/70_ui/ui_architecture.md`: the UI's patterns, the behaviours that were decided, the traps; the Train screen.
-- `docs/55_import/import_pipeline.md`: the import's rules and their reasons, the two states of the Python packages.
+- `docs/feature_guide.md`: what the app can do, in the window and from the command line, for someone without the source. Copied to the app folder as `FEATURES.md` at each deploy; the QA agent on Windows works from it.
+- `docs/build_system.md`: the builds (Linux, CUDA, the Windows cross-build), the libraries and their versions, the tests.
+- `docs/golden_harness.md`: running the golden harness, what makes a golden stale.
+- `docs/ui.md`: the UI's patterns, the behaviours that were decided, the traps; the Train screen.
+- `docs/import.md`: the import's rules and their reasons, the two states of the Python packages.
 
 **Writing.** After a change, update `feature_guide.md` when something the user sees or types changed, and one of the four others only when a decision or a trap it holds changed. Do not describe new fields, functions or files in a doc: a reason goes in a comment beside the code. `qa.md`, `backlog.md`, `roadmap.md` and `ideas.md` are working files and are kept up as before.
 

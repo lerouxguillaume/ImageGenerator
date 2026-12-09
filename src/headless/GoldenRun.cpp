@@ -208,7 +208,7 @@ int runInfo(int argc, char** argv) {
 
 // --headless-python-env light|cuda: brings the Python environment of the import
 // to that state, as the import itself would at its next run, and says what it
-// was and what it is (docs/55_import/import_pipeline.md). The CUDA state is for
+// was and what it is (docs/import.md). The CUDA state is for
 // Windows with an NVIDIA card: nothing else was tried.
 int runPythonEnv(int argc, char** argv) {
     requireAtMostOnce(argc, argv, "--headless-python-env", "the environment has one state");
@@ -821,7 +821,7 @@ RunTiming runTimed(const GenerateRun& run) {
 
 // --headless-sequence FILE [--repeat N] [--out-dir DIR]: the runs of FILE one
 // after the other in this one process, the model cache shared, as runs made
-// one after the other in the window (docs/90_debug/golden_harness.md, "Several
+// one after the other in the window (docs/golden_harness.md, "Several
 // runs in one process"). One run per line, written with the flags of
 // --headless-generate (quoted as in a shell; a line starting with '#' is a
 // comment). --repeat N: the whole file N times. Without --out on a line its

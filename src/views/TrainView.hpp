@@ -22,7 +22,7 @@
 //             same prompt and seed, side by side.
 // It only draws what TrainController puts in it and says where its buttons
 // are; where each image goes is train::gridLayout (TrainScreen.hpp).
-// docs/70_ui/ui_architecture.md, "Train screen".
+// docs/ui.md, "Train screen".
 class TrainView : public Screen {
 public:
     enum class Mode : std::uint8_t { Dataset, Picker, Editor, Training, Sheet };

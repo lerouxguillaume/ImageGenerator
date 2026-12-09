@@ -217,7 +217,7 @@ private:
     DialogTask<std::string> folderDialog_;
 
     // The Python packages of the import, changed from the Settings window
-    // (docs/55_import/import_pipeline.md, "The two states").
+    // (docs/import.md, "The two states").
     PythonEnvSwitch  pythonEnvSwitch_{platform::localDataDir(),
                                       platform::executableDir() / "scripts" / "requirements_import.txt"};
     pyenv::SwitchRow envRow_;              // the row as last drawn: its buttons' actions

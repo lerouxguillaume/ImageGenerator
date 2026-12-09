@@ -148,9 +148,6 @@ image_generator --headless-generate --model models/imported/<id> --prompt "<text
 Few-step models and LoRAs (Lightning, LCM) give an image in 4 to 8 steps: Euler (or LCM
 for an LCM LoRA), SGM uniform, CFG 1.
 
-Docs: `10_pipeline/pipeline_orchestration.md`, `image_size.md`, `scheduler.md`,
-`cfg_guidance.md`, `85_prompt/prompt_dsl.md`.
-
 # LoRA
 
 **Window.** The LoRA button of the model card: tick files, set a strength for each. The
@@ -159,8 +156,6 @@ and back gives the ticks and strengths back (until the app is closed).
 
 **Command line.** `--lora <file.safetensors> [--lora-scale N]`. One LoRA per run: a
 second `--lora` stops the run.
-
-Docs: `30_lora/lora_overview.md`.
 
 **Training one in the window.** **Train a LoRA** on the first screen opens the
 Train screen, where a dataset is put together: a folder of images with a `.txt` caption
@@ -248,8 +243,6 @@ The first large second pass after the app starts can be ten times slower than th
 next ones (SD 1.5 at 768 × 1152: 7 to 10 s per step, then about 0.45), with the same
 image: see "A run that crawls on an NVIDIA card" under "When something goes wrong".
 
-Docs: `10_pipeline/upscaler.md`, `image_size.md`.
-
 # Editing an image (img2img)
 
 A new image made from an existing one: the strength says how far it may move from it.
@@ -285,8 +278,6 @@ from the source to the new content: the nearer the kept image, the less it chang
 [--mask-fill original|surroundings|colour|colour:RRGGBB|noise] [--mask-feather 0..64]`.
 The mask is an image of the source's size, white where the image is redrawn.
 
-Docs: `10_pipeline/inpainting.md`.
-
 # Extending an image (outpainting)
 
 The image gets more room on one or more sides, and the run draws what is added.
@@ -302,8 +293,6 @@ of `left`, `right`, `top`, `bottom`, in pixels).
 The extended image has to fit what the model takes (SDXL: 1536 × 1024 at most); a
 model exported at a fixed size cannot extend.
 
-Docs: `10_pipeline/inpainting.md`, "Extending the image".
-
 # Recolour
 
 A painted area gets a new colour and keeps its lighting and folds. No model runs: it is
@@ -314,8 +303,6 @@ immediate.
 
 **Command line.** `--headless-recolour --in x.png --mask m.png --colour RRGGBB --out
 y.png [--mask-feather N]`.
-
-Docs: `10_pipeline/recolour.md`.
 
 # ControlNet
 
@@ -355,8 +342,6 @@ image_generator --headless-detect --task depth --in photo.png --out depth.png
 Pose and depth need their detector in `detectors/` (`dwpose`,
 `depth_anything_v2_small`).
 
-Docs: `10_pipeline/controlnet.md`, `detection.md`.
-
 # A prompt per region
 
 Two subjects in one image, each with its own description: with one prompt the traits of
@@ -382,8 +367,6 @@ Good to know:
 - LoRAs act on the whole image, whatever the region.
 - Seen on Linux only so far, mostly on SD 1.5.
 
-Docs: `10_pipeline/regional_prompt.md`.
-
 # Upscale
 
 An image enlarged four times (or two) by an upscaler model.
@@ -393,8 +376,6 @@ An image enlarged four times (or two) by an upscaler model.
 **Command line.** `--headless-upscale --in a.png --out b.png [--upscaler ID] [--scale N]
 [--upscaler-dir DIR]`. Also `--then-upscale ID` on a `--headless-generate`: the image is
 upscaled in the same run, to `<out>.upscaled.png`.
-
-Docs: `10_pipeline/upscaler.md`.
 
 # Detail
 
@@ -412,8 +393,6 @@ redrawn. An image without generation data needs `--model` and `--prompt`.
 
 Needs the `dwpose` detector and a model with a VAE encoder.
 
-Docs: `10_pipeline/detailer.md`.
-
 # Contact sheet
 
 Several images side by side in one, each with a label.
@@ -425,8 +404,6 @@ Images above 1; the sheet is `img_<t>_sheet.png`. For any images: Grid view,
 **Command line.** `--images N --contact-sheet` on a `--headless-generate` (writes
 `<out>_sheet.png`), or `--headless-sheet --in a.png b.png c.png --out sheet.png
 [--cell 512]`.
-
-Docs: `10_pipeline/contact_sheet.md`.
 
 # What an image remembers
 
@@ -448,23 +425,17 @@ then gives the same image. The source image and the mask of an Edit are not rest
   model is not in the registry.
 - `--no-generation-data` writes a PNG without the data.
 
-Docs: `10_pipeline/generation_data.md`.
-
 # Presets
 
 A preset keeps the settings of the rail (model, prompt, regions, sampling, hires, ControlNet)
 under a name. Window only: **Save** in the top bar, and the list beside it to apply
 one.
 
-Docs: `80_presets/preset_overview.md`.
-
 # Enhance (optional)
 
 A language model on the computer rewrites the prompt from a short instruction. Window
 only. It shows as a bar at the bottom of the Generate screen when the build has it and
 an LLM folder is set in Settings. It works on a Classic prompt, not on Blocks.
-
-Docs: `60_llm/llm_overview.md`.
 
 # Importing a model or a ControlNet
 
@@ -488,8 +459,6 @@ A model lands in `models/imported/<id>/` and in the list of the Generate screen;
 ControlNet in `controlnets/<id>/`. When an import fails, the reason is in the dialog
 and the whole output in `python_env_setup.log` of the app's local data folder
 (`%LOCALAPPDATA%\ImageGenerator\` on Windows).
-
-Docs: `55_import/import_pipeline.md`.
 
 ---
 
@@ -515,5 +484,3 @@ Docs: `55_import/import_pipeline.md`.
 - "This model cannot redraw an image": the model has no VAE encoder; Edit, inpainting,
   outpainting and Detail need one.
 - A button that is greyed has its reason written next to it.
-
-Docs: `90_debug/common_failures.md`, `90_debug/performance.md`.

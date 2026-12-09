@@ -18,7 +18,7 @@ Output:
 
 Called by the application through import_model.py (--kind controlnet) when a ControlNet
 file is given to the Import dialog; the output then goes to the ControlNet folder
-(docs/55_import/import_pipeline.md). Standalone use stays for debug (--fp32, --validate).
+(docs/import.md). Standalone use stays for debug (--fp32, --validate).
 """
 from __future__ import annotations
 

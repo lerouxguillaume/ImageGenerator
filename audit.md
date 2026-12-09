@@ -377,7 +377,7 @@ way: the test target stops recompiling 50 files the app already compiled.
 **Fixed 2026-12-06: `9f9169e` (a profile the code passes, `scripts/lint.sh`, the findings fixed). Not run in a CI: by hand.**
 It enables `hicpp-*`, `cppcoreguidelines-*`, `readability-*` and more with
 `WarningsAsErrors: '*'`; the build docs say it is "intentionally" not run globally
-(`docs/00_overview/build_system.md:126`). A profile nobody can pass protects nothing.
+(`docs/build_system.md:126`). A profile nobody can pass protects nothing.
 Suggestion: a short list that the code passes today (`bugprone-*`,
 `performance-*`, `modernize-use-override`, `misc-unused-*`), run in CI, and grown
 from there.

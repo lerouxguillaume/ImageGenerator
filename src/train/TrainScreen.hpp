@@ -11,7 +11,7 @@
 // opened as a dataset, the list of the datasets opened last, where each image
 // of the grid goes, and the line that counts them. Covered by domain_tests.
 // The drawing is src/views/TrainView, the events src/controllers/TrainController
-// (docs/70_ui/ui_architecture.md, "Train screen").
+// (docs/ui.md, "Train screen").
 namespace train {
 
 // ── Which folder ─────────────────────────────────────────────────────────────

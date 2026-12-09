@@ -7,7 +7,7 @@
 // A question asked over the screen: a title, a message, and two to four
 // buttons. The controller opens it, reads `answer()` once the user has clicked,
 // and closes it. Escape, handled by the controller, is the same as closing
-// without a choice. docs/70_ui/ui_architecture.md
+// without a choice. docs/ui.md
 class ChoiceModal {
 public:
     struct Option {

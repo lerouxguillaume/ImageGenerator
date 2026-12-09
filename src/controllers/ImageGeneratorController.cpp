@@ -1973,7 +1973,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
     // The ControlNets: also when the folder itself changes, which is what an
     // import from the window does when it moves the finished ControlNet in
-    // (docs/55_import/import_pipeline.md). The card keeps its ControlNet by id.
+    // (docs/import.md). The card keeps its ControlNet by id.
     if (diskCheckDue) {
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(platform::appPath(config.controlnetDir), ec);

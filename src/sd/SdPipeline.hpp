@@ -62,7 +62,7 @@ void withLoadedModelsReleased(const std::function<void()>& action);
 // decoded from is also written to FILE as a NumPy array, float32, shape
 // (1, 4, h, w), in the scale the sampler works in (before the VAE's scaling
 // factor). For comparing the app's latent with a reference's value by value,
-// and decoding it elsewhere (docs/90_debug/golden_harness.md). Empty = off.
+// and decoding it elsewhere (docs/golden_harness.md). Empty = off.
 void setDebugLatentPath(std::string path);
 // Debug (`--save-cond PREFIX`): what the UNet is given for the text, as NumPy
 // arrays: PREFIX.cond.npy and PREFIX.uncond.npy (1, 77, dim), and on SDXL

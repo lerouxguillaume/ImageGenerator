@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Several runs in one process, in several fresh processes: the slowdown of runs
 # made one after the other in the same app, measured without the window
-# (docs/90_debug/golden_harness.md, "Several runs in one process").
+# (docs/golden_harness.md, "Several runs in one process").
 #
 #   scripts/golden/sequence.sh FILE [--sessions N] [--bin PATH] [--model DIR]
 #       [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]

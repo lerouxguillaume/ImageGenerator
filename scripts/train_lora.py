@@ -18,7 +18,7 @@ images, in shuffled passes through them, and ten files are written, evenly
 spaced (the app's way).
 
 It needs the CUDA state of the import's Python environment
-(docs/55_import/import_pipeline.md, "The two states") and an NVIDIA card.
+(docs/import.md, "The two states") and an NVIDIA card.
 
 What it does, and the settings it starts from, are those of the experiment of
 2026-12-09 (roadmap.md, "Training a LoRA", step 1): rank 16, alpha 8, the UNet

@@ -37,13 +37,13 @@ namespace headless {
 // FILE (one per line, the flags of --headless-generate) one after the other in
 // this one process, each on a thread of its own as in the window, and prints a
 // "SEQ key=value ..." line per run: time per step of each pass, decode, load,
-// GPU memory before / peak / after (docs/90_debug/golden_harness.md).
+// GPU memory before / peak / after (docs/golden_harness.md).
 //
 // "--headless-gpu-info" prints what the app detects of the graphics card's
 // memory; exit code 1 when nothing is detected.
 //
 // "--headless-python-env light|cuda" brings the Python environment of the
-// import to that state (docs/55_import/import_pipeline.md); exit code 1 when
+// import to that state (docs/import.md); exit code 1 when
 // the setup fails or the state is refused on this computer.
 //
 // If argv contains "--headless-generate", "--headless-upscale" or

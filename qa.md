@@ -20,7 +20,7 @@ not in the scope. What the pass found is in `backlog.md`, "From QA pass 23".
 QA pass 24 (2026-12-08, exe `7a6766e`, report `qa-report-24/report.md`) stopped at its
 first check: the CUDA 12 package of ONNX Runtime 1.32.0 did not load on the test
 computer's CUDA 12.4 and every model ran on the processor
-(docs/00_overview/build_system.md). It saw an unknown command-line flag refused on
+(docs/build_system.md). It saw an unknown command-line flag refused on
 Windows (removed from here) and no connection during one SD 1.5 run on the processor.
 The build then went to CUDA 13.
 

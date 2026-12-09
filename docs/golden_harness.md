@@ -100,7 +100,7 @@ about three minutes.
 ## The runtime changed: 1.24.4 to 1.32.0 (2026-12-08)
 
 Measured on the same commit, the two runtimes side by side, the five combos of each model
-(no code changed but the telemetry switch, docs/00_overview/build_system.md):
+(no code changed but the telemetry switch, docs/build_system.md):
 
 | | 1.24.4 | 1.32.0 |
 |---|---|---|

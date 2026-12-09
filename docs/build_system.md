@@ -15,7 +15,7 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   default root in `CMakeLists.txt`): the machine that runs the app needs the CUDA
   Toolkit 13 and cuDNN 9 for CUDA 13. On the dev box: CUDA 13.5.1 and cuDNN 9.29, where
   both models give the same bytes as the `gpu_cuda12` package gave on CUDA 12.9
-  (docs/90_debug/golden_harness.md). The `gpu_cuda12` package of 1.32.0 needs a CUDA 12
+  (docs/golden_harness.md). The `gpu_cuda12` package of 1.32.0 needs a CUDA 12
   runtime newer than 12.4 (its documentation says 12.8): on 12.4 its provider does not
   load on Windows (error 127, four `cudaLibrary*` functions missing in
   `cudart64_12.dll`) and the app runs on the CPU (QA pass 24). Seen on Windows in QA
@@ -207,7 +207,7 @@ A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-06
 compile prints `-Wmaybe-uninitialized` warnings from the standard library's `<regex>`;
 they come with the sanitizer flags on GCC 13 and say nothing about the project's code.
 
-Pipeline output itself is covered by the golden harness (`docs/90_debug/golden_harness.md`),
+Pipeline output itself is covered by the golden harness (`docs/golden_harness.md`),
 which needs a real model.
 
 The import scripts have their own tests in `tests/scripts/` (Python `unittest`; `ctest`

@@ -3,7 +3,7 @@
 SFML UI. This file holds the patterns, the behaviours that were decided, and the traps.
 Which field or rectangle a control uses is read in the code (`src/ui/widgets/`,
 `src/views/`, `src/controllers/`). The version of this file that listed them is in git
-at `ed768fe`.
+at `ed768fe`, as `docs/70_ui/ui_architecture.md`.
 
 ---
 
@@ -161,11 +161,11 @@ The controller keeps what needs the window
 
 - `MenuBar`: presets, Save, Settings, and the GPU memory meter.
 - `LlmBar`: shown when a prompt enhancer is available or loading. It keeps the prompts
-  as they were before an Enhance, the base of the merge (docs/60_llm/).
+  as they were before an Enhance, the base of the merge.
 - `SettingsModal`: three folders, and on Windows with an NVIDIA card the "Python
   packages" row. The modal only draws what `ImageGeneratorController::syncEnvRow()`
   gives it from `pyenv::switchRow()`; its buttons act at once and are no part of Save /
-  Cancel (docs/55_import/import_pipeline.md, "The two states").
+  Cancel (docs/import.md, "The two states").
 
 ---
 

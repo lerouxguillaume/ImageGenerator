@@ -329,7 +329,7 @@ every trial and figure, is this file at `f79a66f`. Measured on a 12 GB card with
 images: 2,300 steps in about 33 minutes, 7.8 GB on the card, about 7 GB of system
 memory while loading; a sheet of ten images in about five and a half minutes. The
 script's own header (`scripts/train_lora.py`) says what it takes and does; the two
-states of the Python packages are in docs/55_import/import_pipeline.md.
+states of the Python packages are in docs/import.md.
 
 Decisions that hold (Guillaume, 2026-12-08 and 09):
 

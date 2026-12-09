@@ -27,7 +27,7 @@ inline constexpr int         kRecordVersion     = 1;
 
 // What only the caller of the pipeline knows. A run without it writes no
 // generation data at all: the golden harness relies on that to keep its files
-// byte-identical (docs/90_debug/golden_harness.md).
+// byte-identical (docs/golden_harness.md).
 struct GenerationSource {
     Prompt      prompt;      // as typed, before the model's quality boosters
     std::string modelId;     // stable model id (SettingsPanel::ModelEntry::id)
