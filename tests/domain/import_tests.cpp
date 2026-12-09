@@ -855,6 +855,31 @@ void testPythonEnvPlan() {
     CHECK(plan(State::Light, State::Cuda, false, true) == (Commands{clean, plain}));
     // Light after a swap that did not finish: the packages may be of either state.
     CHECK(plan(State::Light, std::nullopt, false, true) == (Commands{clean, plain}));
+
+    // The checks before the first uninstall: the installs of the setup as dry
+    // runs that ask the index, whatever is installed or in pip's cache.
+    const auto dry = [](std::vector<std::string> command) {
+        command.insert(command.end(), {"--dry-run", "--ignore-installed", "--no-cache-dir"});
+        return command;
+    };
+    const auto checksOf = [&](State wanted, std::optional<State> installed, bool pinsCurrent) {
+        const Situation s{wanted, installed, pinsCurrent, true};
+        return checkCommands(s, pipCommands(s, p, req));
+    };
+    CHECK(checksOf(State::Cuda, State::Light, true) == (Commands{dry(swap[1]), dry(swap[2])}));
+    CHECK(checksOf(State::Light, State::Cuda, true) == Commands{dry(plain)});
+    CHECK(checksOf(State::Cuda, State::Cuda, false) == (Commands{dry(plain), dry(swap[1]), dry(swap[2])}));
+    // Nothing is uninstalled, or nothing is known to work: no check.
+    CHECK(checksOf(State::Light, State::Light, false).empty());
+    CHECK(checksOf(State::Light, State::Light, true).empty());
+    CHECK(checksOf(State::Cuda, std::nullopt, false).empty());
+    CHECK(checksOf(State::Light, std::nullopt, false).empty());
+
+    // A failed check: the wanted state goes back to the installed one.
+    CHECK(wantedAfterFailedCheck({State::Light, State::Cuda, true, true}) == State::Cuda);
+    CHECK(wantedAfterFailedCheck({State::Cuda, State::Light, true, true}) == State::Light);
+    CHECK(!wantedAfterFailedCheck({State::Cuda, State::Cuda, false, true}));
+    CHECK(!wantedAfterFailedCheck({State::Light, std::nullopt, false, true}));
 }
 
 // ── Python venv readiness ─────────────────────────────────────────────────────
@@ -983,6 +1008,14 @@ void testPythonEnvSetup(const fs::path& tmp) {
     const Lines swap{"uninstall -y torch onnxruntime",
                      "install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132",
                      "install onnxruntime-gpu==1.32.0"};
+    // The check of an install, run before the first uninstall.
+    const auto dry = [](const std::string& install) {
+        return install + " --dry-run --ignore-installed --no-cache-dir";
+    };
+    const auto joined = [](Lines first, const Lines& then) {
+        first.insert(first.end(), then.begin(), then.end());
+        return first;
+    };
 
     // First setup, nothing asked: the one command of before, a light sentinel.
     CHECK(env.setup(nullptr));
@@ -994,15 +1027,30 @@ void testPythonEnvSetup(const fs::path& tmp) {
     // To the CUDA state: the swap alone.
     CHECK(env.setWantedState(pyenv::State::Cuda) && !env.isReady());
     CHECK(env.setup(nullptr));
-    CHECK(pipCalls() == swap);
+    CHECK(pipCalls() == joined({dry(swap[1]), dry(swap[2])}, swap));
     CHECK(sentinelText() == sig + "\nstate:cuda\n" && env.isReady());
 
-    // Back, with a command that fails: no sentinel is left, and the next setup
-    // starts the change again.
+    // Back, and pip cannot get the packages (QA pass 28): the check fails,
+    // nothing is uninstalled, and the environment is the CUDA one of before.
+    CHECK(env.setWantedState(pyenv::State::Light) && !env.isReady());
+    { std::ofstream(failOn) << dry(plain) << "\n"; }
+    {
+        std::vector<std::string> log;
+        CHECK(!env.setup([&](const std::string& l) { log.push_back(l); }));
+        CHECK(pipCalls() == Lines{dry(plain)});
+        CHECK(std::count(log.begin(), log.end(),
+                         "ERROR:Nothing was changed: pip could not get the packages (see python_env_setup.log).") == 1);
+    }
+    CHECK(sentinelText() == sig + "\nstate:cuda\n");
+    CHECK(env.wantedState() == pyenv::State::Cuda && env.isReady());
+    fs::remove(failOn);
+
+    // Back, with an install that fails after its check passed: no sentinel is
+    // left, and the next setup starts the change again.
     CHECK(env.setWantedState(pyenv::State::Light));
     { std::ofstream(failOn) << plain << "\n"; }
     CHECK(!env.setup(nullptr));
-    CHECK(pipCalls() == (Lines{"uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
+    CHECK(pipCalls() == (Lines{dry(plain), "uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
     CHECK(!fs::exists(venv / ".setup_complete") && !env.isReady() && !env.installedState());
     fs::remove(failOn);
     // ...also when the state asked for has changed meanwhile.
@@ -1020,7 +1068,7 @@ void testPythonEnvSetup(const fs::path& tmp) {
     const Lines changed{"uninstall -y onnxruntime-gpu", plain, "uninstall -y torch onnxruntime",
                         "install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132",
                         "install onnxruntime-gpu==1.33.0"};
-    CHECK(pipCalls() == changed);
+    CHECK(pipCalls() == joined({dry(plain), dry(changed[3]), dry(changed[4])}, changed));
     CHECK(sentinelText() == env.requirementsSignature() + "\nstate:cuda\n" && env.isReady());
 
     // The CUDA state without exact pins: refused before anything is touched.
@@ -1201,6 +1249,7 @@ void testPythonEnvSwitch(const fs::path& tmp) {
     const fs::path req     = base / "requirements.txt";
     const fs::path calls   = base / "pip_calls.txt";
     const fs::path hang    = base / "hang.txt";
+    const fs::path noNetwork = base / "no_network.txt";
     fs::create_directories(fakeBin);
     { std::ofstream(req) << "torch==2.15.0\nonnxruntime==1.32.0\n"; }
     {
@@ -1209,6 +1258,9 @@ void testPythonEnvSwitch(const fs::path& tmp) {
             << "[ \"$1\" = \"-c\" ] && exit 0\n"
             << "shift 2\n"
             << "echo \"$*\" >> '" << calls.string() << "'\n"
+            // The checks before the first uninstall: silent, and they pass
+            // unless no_network is there.
+            << "case \"$*\" in *--dry-run*) [ -f '" << noNetwork.string() << "' ] && exit 1; exit 0;; esac\n"
             << "echo \"pip says: $1 $2\"\n"
             << "case \"$*\" in *index-url*) while [ -f '" << hang.string() << "' ]; do sleep 0.02; done;; esac\n"
             << "[ \"$2\" = \"onnxruntime-gpu==0\" ] && exit 1\n"
@@ -1285,6 +1337,18 @@ void testPythonEnvSwitch(const fs::path& tmp) {
         // The same change again finishes it.
         CHECK(sw.start(pyenv::State::Cuda));
         CHECK(wait(sw) == S::Done && env.isReady() && env.installedState() == pyenv::State::Cuda);
+
+        // pip cannot get the packages (QA pass 28): Failed with the reason,
+        // nothing uninstalled, and the files say the CUDA state of before.
+        pipCalls();
+        { std::ofstream(noNetwork) << "x"; }
+        CHECK(sw.start(pyenv::State::Light));
+        CHECK(wait(sw) == S::Failed);
+        CHECK(sw.lastLine() == "Nothing was changed: pip could not get the packages (see python_env_setup.log).");
+        CHECK(pipCalls().size() == 1);
+        CHECK(sw.situation().wanted == pyenv::State::Cuda && pyenv::upToDate(sw.situation()));
+        CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+        fs::remove(noNetwork);
 
         // A command that fails: Failed, with the error line.
         { std::ofstream(req) << "torch==2.15.0\nonnxruntime==0\n"; }

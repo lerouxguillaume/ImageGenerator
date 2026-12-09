@@ -100,4 +100,23 @@ std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins
 // state until the last one has run, and the sentinel must not say otherwise.
 bool swapsPackages(const std::vector<std::vector<std::string>>& commands);
 
+// The checks run before the first uninstall, so that a change does not take a
+// working environment apart and then find that it cannot install (QA pass 28:
+// pip could reach nothing, and torch was already gone). Each install command
+// of the setup, as a dry run:
+// - `--ignore-installed`: without it pip asks its index nothing, since what is
+//   installed already satisfies the pins ("2.15.0+cpu" is "torch==2.15.0");
+// - `--no-cache-dir`: an index page read some minutes ago would answer in
+//   place of a network that no longer does.
+// pip then reads the packages' descriptions only; no package file comes down.
+// Empty when the setup uninstalls nothing, or when no sentinel is there:
+// nothing is known to work, so there is nothing to keep.
+std::vector<std::vector<std::string>> checkCommands(const Situation& s,
+                                                    const std::vector<std::vector<std::string>>& commands);
+
+// The wanted state to write back when a check has failed: the installed one,
+// when another was asked. The packages are untouched, so the environment is
+// again the one of before the change. None: nothing to write.
+std::optional<State> wantedAfterFailedCheck(const Situation& s);
+
 } // namespace pyenv

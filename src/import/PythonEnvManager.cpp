@@ -418,6 +418,25 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     runCommand({pip, "-m", "pip", "install", "--upgrade", "pip"}, logFn, &logFile, control);
     if (control.cancelled()) return false;
 
+    // Before anything is removed: can pip get what it will install? If not,
+    // the packages stay as they are and the wanted state goes back to the
+    // installed one, so the environment is the one of before the change.
+    const std::vector<std::vector<std::string>> checks = pyenv::checkCommands(sit, commands);
+    if (!checks.empty())
+        log("Checking that pip can get the packages, before anything is removed...");
+    for (const std::vector<std::string>& check : checks) {
+        std::vector<std::string> args{pip, "-m", "pip"};
+        args.insert(args.end(), check.begin(), check.end());
+        const int code = runCommand(args, logFn, &logFile, control);
+        if (control.cancelled()) return false;
+        if (code == 0) continue;
+        if (const auto back = pyenv::wantedAfterFailedCheck(sit); back && !setWantedState(*back))
+            log("Could not write " + statePath_.string());
+        log("ERROR:Nothing was changed: pip could not get the packages (see "
+            + logPath_.filename().string() + ").");
+        return false;
+    }
+
     // From the first uninstall to the last install the environment is in no
     // state: without a sentinel the next setup starts the change again.
     if (pyenv::swapsPackages(commands)) {

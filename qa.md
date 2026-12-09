@@ -69,6 +69,32 @@ its child, and that child is the one to watch). A headless run without `--guidan
 runs at 7 and gives the same file as with `--guidance 7`. Not tried: the text shown
 when no supported Python is found (below). Nothing went to `backlog.md`.
 
+QA pass 28 (2026-12-09, exe `2b9f262`, report `qa-report-28/report.md`) was the first
+look at the "Python packages" row of the Settings window. It stopped at its first
+change: the pass started the app with the path of a certificate file that was no
+longer on the share, pip could reach nothing, and `Back to light` uninstalled torch
+and `onnxruntime-gpu` before failing on the install. Seen before that: the state files
+and packages of the CUDA state, the row and its button fitting in the maximized and
+the restored window, the same row after Cancel and reopen. The environment was put
+back with `--headless-python-env cuda` the same day. The rest of that pass is to run
+again (prompt 28, from C), after the check below.
+
+## Written after QA pass 28 (Windows)
+
+1. A change of the Python packages when pip cannot reach its index (the app started
+   with `REQUESTS_CA_BUNDLE` set to a path that does not exist), from the CUDA state:
+   `Back to light` in Settings, and `--headless-python-env light`.
+   Expected: it ends in under a minute on `Nothing was changed: pip could not get the
+   packages (see python_env_setup.log).`; the row shows the CUDA state again with that
+   line under it; `.state` is `cuda`, `.setup_complete` is unchanged, `pip list` still
+   has `torch 2.15.0+cu132` and `onnxruntime-gpu 1.32.0`; the setup log has the
+   `--dry-run` command and no `uninstall`. (Stand-in Pythons in the domain tests; real
+   pip on Linux only.)
+2. The same two changes with the network as usual.
+   Expected: each `install` is seen once with `--dry-run --ignore-installed
+   --no-cache-dir` before the first `uninstall`, no package file is downloaded by
+   those, and the change ends as before.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape

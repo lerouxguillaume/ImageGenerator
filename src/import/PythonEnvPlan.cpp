@@ -132,4 +132,22 @@ bool swapsPackages(const std::vector<std::vector<std::string>>& commands) {
     });
 }
 
+std::vector<std::vector<std::string>> checkCommands(const Situation& s,
+                                                    const std::vector<std::vector<std::string>>& commands) {
+    std::vector<std::vector<std::string>> checks;
+    if (!s.installed || !swapsPackages(commands)) return checks;
+    for (const std::vector<std::string>& command : commands) {
+        if (command.empty() || command.front() != "install") continue;
+        std::vector<std::string> check = command;
+        check.insert(check.end(), {"--dry-run", "--ignore-installed", "--no-cache-dir"});
+        checks.push_back(std::move(check));
+    }
+    return checks;
+}
+
+std::optional<State> wantedAfterFailedCheck(const Situation& s) {
+    if (s.installed && *s.installed != s.wanted) return s.installed;
+    return std::nullopt;
+}
+
 } // namespace pyenv

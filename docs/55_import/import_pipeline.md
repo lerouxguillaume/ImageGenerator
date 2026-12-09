@@ -133,7 +133,24 @@ folder), so each is uninstalled first. The commands of a setup
 The last row is why a changed pins file in the CUDA state is safe: the plain
 install alone would put `onnxruntime` beside `onnxruntime-gpu`.
 
-When a setup uninstalls anything, the sentinel is removed before the first
+When a setup uninstalls anything and a sentinel is there (a state is known to
+work), each of its installs is first run as a check (`pyenv::checkCommands`): the
+same command with `--dry-run --ignore-installed --no-cache-dir`. pip then asks
+its index for every package and reads their descriptions only; no package file
+comes down (4 to 25 s on Linux, pip 26.3). `--ignore-installed` is needed because
+what is installed already satisfies the pins and pip would ask nothing;
+`--no-cache-dir` because an index page read some minutes before would answer in
+place of a network that no longer does. When a check fails, nothing is uninstalled,
+the sentinel stays, `.state` is written back to the installed state
+(`pyenv::wantedAfterFailedCheck`) and the setup ends on `Nothing was changed: pip
+could not get the packages (see python_env_setup.log).`: the environment is the one
+of before. Without a sentinel there is no check. The reason is QA pass 28
+(2026-12-09): pip was given the path of a certificate file that was gone, the
+uninstall went through and the install could not, which left a CUDA environment
+with no torch. A check that is cancelled leaves the packages whole and the new
+wanted state written, as any cancel does.
+
+Once the checks have passed, the sentinel is removed before the first
 command: a swap that is interrupted or fails leaves no sentinel, and the next
 setup starts from the rows that assume nothing. A rebuild from an empty folder
 (`venv --clear`) writes `.state` back.
