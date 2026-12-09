@@ -183,6 +183,34 @@ chooser cannot run on Linux at all.
    choice, a generation still writes its image to the output folder (the app's working
    folder was not moved).
 
+## The sheet's page after QA pass 31 (Windows; written 2026-12-09, not built for Windows)
+
+Built on Linux, `ctest` only: nothing of this was seen in a window.
+
+1. The seed field emptied on the sheet's page.
+   Expected: a line `No seed: one is drawn for the whole sheet, and written here.`,
+   `Make the sheet` still enabled. `Make the sheet`: the field holds a number at once,
+   the ten images are on that seed (the log's `seed N`, the line `The images shown`),
+   and `Make the sheet again` without touching the field gives the same images.
+2. A sheet being made.
+   Expected: `image N of 10, loading its file` for about twenty seconds, then
+   `step n of M` moving; never `step 0 of M`.
+3. `Stop` clicked while an image loads its file, and once more while the steps move.
+   Expected: the button reads `Stopping...` and is greyed at the click, with a line
+   `Stopping: a file being loaded finishes first, ...`; in the first case the run ends
+   when the load is over (up to some twenty seconds), in the second at once.
+4. Coming back to a sheet already made (`< Training`, `Sheet...`; then after a restart).
+   Expected: the button reads `Make the sheet again`; a line `The images shown: 28
+   steps, guidance 5, Euler a, 832 x 1216, seed 777.` (the settings they were made
+   with) above `A new sheet, each image: ...`; after a restart, before the Generate
+   screen was opened, a note `The Generate screen has no model selected yet: ...`.
+5. The sheet's page at half the screen's width.
+   Expected: under the file the list has, `10 of 10 (the last)` whole in green (the
+   words `in the LoRA list` only where they fit).
+6. `Keep the selected file` or `Make the sheet again` while a batch runs, then wait.
+   Expected: the red line `A generation is running: ...`, gone by itself when the
+   batch has ended.
+
 ## The sheet of the epochs, files from outside (Windows; exe `b91e042`, written 2026-12-09)
 
 Seen on Linux with stand-in files only: no image of a sheet was ever made by a model,

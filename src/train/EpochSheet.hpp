@@ -1,6 +1,7 @@
 #pragma once
 #include "../config/AppConfig.hpp"
 #include "../controllers/GenerationJob.hpp"
+#include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../sd/GenerationParams.hpp"
 
@@ -91,6 +92,16 @@ std::string proposedSheetPrompt(std::string_view trigger);
 // can be compared.
 inline constexpr std::int64_t kSheetSeed = 777;
 
+// The seed of a sheet, from the text of the page's field: the number typed,
+// else `fresh` (the field empty, not a number, negative or too long for 64
+// bits), as an unlocked seed of the Generate screen. One seed for the whole
+// sheet: the files are compared on the same image.
+struct SheetSeed {
+    std::int64_t value = kSheetSeed;
+    bool         drawn = false;   // `fresh` was taken
+};
+SheetSeed sheetSeed(const std::string& fieldText, std::int64_t fresh);
+
 // What the Generate screen has that a sheet's image takes.
 struct SheetBasis {
     GenerationParams     panel;               // the Generate screen's settings as they stand
@@ -115,6 +126,14 @@ GenerationParams sheetParams(const SheetBasis& basis, std::int64_t seed);
 
 // "28 steps, guidance 5, Euler a, 832 x 1216" ("the model's own size" for 0 x 0).
 std::string sheetSettingsLine(const GenerationParams& params);
+
+// The same line for an image already made, from what its PNG records, with its
+// seed: "28 steps, guidance 5, Euler a, 832 x 1216, seed 777". The page shows
+// it for the images of a sheet made before, whose settings may not be those a
+// new sheet would take.
+std::string madeSettingsLine(const gallery::GenerationRecord& record);
+// Of the image in `image`; empty when it is not there or records nothing.
+std::string madeSettingsLine(const std::filesystem::path& image);
 
 // The job of one image of the sheet, built by jobbuilder::build: `prompt` as
 // typed on the sheet's page, with the model's quality boosters as the Generate
@@ -168,8 +187,11 @@ public:
     // false when one is running, or when there are fewer than two items (a
     // sheet of one image compares nothing).
     bool start(SheetRequest request);
-    // Asks the image being made to stop; the run ends as Cancelled.
+    // Asks the image being made to stop; the run ends as Cancelled. Not at
+    // once when the image's model is being loaded: the load ends first.
     void cancel();
+    // cancel() was called on the run that is going.
+    bool stopAsked() const { return stopAsked_.load(); }
 
     State state() const { return state_.load(); }
     bool  isRunning() const { return state_.load() == State::Running; }
@@ -190,6 +212,7 @@ private:
     std::atomic<int>   current_{0};
     std::atomic<int>   count_{0};
     std::atomic<int>   step_{0};
+    std::atomic<bool>  stopAsked_{false};
     mutable std::mutex mutex_;
     std::string        status_;
     std::vector<std::filesystem::path> images_;

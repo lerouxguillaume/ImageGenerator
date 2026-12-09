@@ -198,6 +198,10 @@ private:
     std::filesystem::path          sheetLoraDir_;
     std::string                    sheetName_;        // the LoRA the page is on
     std::string                    sheetProposed_;    // the prompt last proposed: replaced when untouched
+    // The sheet's page said "a generation is running": the line goes when it has ended.
+    bool                           sheetWaitingForGeneration_ = false;
+    // The settings of the images on the page, read from the first one there.
+    void showShown(TrainView& view);
     std::vector<train::EpochFile>  sheetEpochs_;      // as view.sheetCells
     // The job of each image, in the order of the sheet. Written before a run
     // starts, read by its thread only.

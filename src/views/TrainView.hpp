@@ -115,7 +115,10 @@ public:
     std::string         sheetFiles;           // "10 files in ..." or why there is none
     std::string         sheetModel;           // "With the model ..."
     std::string         sheetSettings;        // train::sheetSettingsLine and where it comes from
-    std::string         sheetNote;            // the Generate screen is on another model; empty: it is not
+    std::string         sheetNote;            // the Generate screen is on another model, or on none; empty: it is not
+    std::string         sheetSeedNote;        // the seed field holds no seed: one is drawn; empty: it holds one
+    std::string         sheetShown;           // the settings the images on the page were made with; empty: no image
+    bool                sheetStopping = false; // Stop was clicked: the run has not ended yet
     bool                sheetCanStart = false;
     Run                 sheetRun = Run::None;
     int                 sheetCurrent = 0, sheetCount = 0;   // "image 3 of 10"

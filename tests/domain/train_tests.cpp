@@ -784,6 +784,35 @@ void testEpochSheet(const fs::path& tmp) {
     p.schedule      = NoiseSchedule::Karras;
     CHECK(sheetSettingsLine(p) == "1 step, guidance 5.5, DPM++ 2M Karras, the model's own size");
 
+    // The seed of a sheet: the number of the field, else the one drawn.
+    CHECK(sheetSeed("777", 42).value == 777 && !sheetSeed("777", 42).drawn);
+    CHECK(sheetSeed("0", 42).value == 0 && !sheetSeed("0", 42).drawn);
+    for (const char* none : {"", "-", "-5", "abc", "99999999999999999999"}) {
+        CHECK(sheetSeed(none, 42).value == 42);
+        CHECK(sheetSeed(none, 42).drawn);
+    }
+
+    // The settings of an image already made, from what its PNG records.
+    {
+        gallery::GenerationRecord record;
+        record.steps    = 28;
+        record.cfg      = 5.f;
+        record.sampler  = "euler_a";
+        record.schedule = "normal";
+        record.width    = 832;
+        record.height   = 1216;
+        record.seed     = 777;
+        CHECK(madeSettingsLine(record) == "28 steps, guidance 5, Euler a, 832 x 1216, seed 777");
+        record.sampler = "of a later version";   // not known here: as an image without the key
+        record.schedule.clear();
+        record.steps = 1;
+        record.cfg   = 7.5f;
+        CHECK(madeSettingsLine(record) == "1 step, guidance 7.5, DPM++ 2M Karras, 832 x 1216, seed 777");
+        CHECK(madeSettingsLine(tmp / "no_such_image.png").empty());
+        put(tmp / "not_an_image.png", "x");
+        CHECK(madeSettingsLine(tmp / "not_an_image.png").empty());
+    }
+
     // What a LoRA file says of itself, the file the list has, keeping another.
     {
         const auto lora = [](const fs::path& file, const std::string& epoch, const std::string& word) {
@@ -987,10 +1016,18 @@ void testEpochSheet(const fs::path& tmp) {
         CHECK(runner.start(request));
         for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         CHECK(runner.isRunning() && !runner.start(request));   // one at a time
+        CHECK(!runner.stopAsked());
         runner.cancel();
+        CHECK(runner.stopAsked());                              // said before the run has ended
         wait(runner);
         CHECK(runner.state() == State::Cancelled && runner.status().empty());
         CHECK(runner.images().size() == 1 && sheetOf.empty());
+        // The next run starts with no stop asked.
+        second = false;
+        CHECK(runner.start(request) && !runner.stopAsked());
+        for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        runner.cancel();
+        wait(runner);
     }
     {
         // The runner goes while an image is being made: it stops it and waits.

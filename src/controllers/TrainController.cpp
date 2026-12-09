@@ -15,6 +15,7 @@
 #include "../prompt/PromptTokenCount.hpp"
 #include "../sheet/ContactSheet.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
+#include "../sd/SdNoise.hpp"    // randomSeed()
 #include "../train/TrainScreen.hpp"
 #include "../ui/Thumbnail.hpp"
 
@@ -128,7 +129,14 @@ void TrainController::update(TrainView& view) {
         takeChecks(view);
         updateRun(view);
     }
-    if (view.mode == TrainView::Mode::Sheet) updateSheet(view);
+    if (view.mode == TrainView::Mode::Sheet) {
+        // "A generation is running": once it has ended the line is no longer true.
+        if (sheetWaitingForGeneration_ && giveBackModels_ && giveBackModels_()) {
+            sheetWaitingForGeneration_ = false;
+            view.message.clear();
+        }
+        updateSheet(view);
+    }
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -900,7 +908,9 @@ void TrainController::openSheet(TrainView& view) {
     view.activeField = TrainView::Field::None;
     view.mode        = TrainView::Mode::Sheet;
     view.sheetRun    = TrainView::Run::None;
+    view.sheetStopping = false;
     view.sheetResult.clear();
+    sheetWaitingForGeneration_ = false;
     sheetLoraDir_ = platform::appPath(config_.loraBaseDir);
     sheetName_    = settingsOf(view).name;
 
@@ -930,8 +940,19 @@ void TrainController::openSheet(TrainView& view) {
         if (std::filesystem::is_regular_file(image, ec)) cell.path = image.string();
         view.sheetCells.push_back(std::move(cell));
     }
+    showShown(view);
     showSheet(view);
     showKept(view);
+}
+
+void TrainController::showShown(TrainView& view) {
+    view.sheetShown.clear();
+    for (const TrainView::SheetCell& cell : view.sheetCells) {
+        if (cell.path.empty()) continue;
+        const std::string line = train::madeSettingsLine(platform::appPath(cell.path));
+        if (!line.empty()) view.sheetShown = "The images shown: " + line + ".";
+        return;
+    }
 }
 
 void TrainController::showKept(TrainView& view) {
@@ -951,8 +972,10 @@ void TrainController::keepSelected(TrainView& view) {
     if (index < 0 || static_cast<std::size_t>(index) >= sheetEpochs_.size() || index == view.sheetKept) return;
     // A model kept loaded with the LoRA of that name would go on with the old
     // file's weights (it is known by its path): it is given back first.
+    sheetWaitingForGeneration_ = false;
     if (giveBackModels_ && !giveBackModels_()) {
         view.message = "A generation is running: the file can be kept once it has ended.";
+        sheetWaitingForGeneration_ = true;
         return;
     }
     const train::EpochFile& epoch = sheetEpochs_[static_cast<std::size_t>(index)];
@@ -987,16 +1010,20 @@ void TrainController::showSheet(TrainView& view) {
     view.sheetModel = "With the model " + model.id + " (the one of the training page)";
 
     train::SheetBasis basis = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
-    std::int64_t seed = train::kSheetSeed;
-    try { if (!view.sheetSeedField.empty()) seed = std::stoll(view.sheetSeedField.text()); }
-    catch (const std::exception&) { seed = train::kSheetSeed; }
-    view.sheetSettings = "Each image: " + train::sheetSettingsLine(train::sheetParams(basis, seed))
+    // The seed is not part of the line: 0 stands in for one that would be drawn.
+    const train::SheetSeed seed = train::sheetSeed(view.sheetSeedField.text(), 0);
+    view.sheetSeedNote = seed.drawn ? "No seed: one is drawn for the whole sheet, and written here." : std::string();
+    view.sheetSettings = std::string(view.sheetShown.empty() ? "Each image: " : "A new sheet, each image: ")
+                       + train::sheetSettingsLine(train::sheetParams(basis, seed.value))
                        + ", the LoRA at 1.0. " + (basis.sameModel
                              ? "These are the settings of the Generate screen as it stands, with its negative prompt."
                              : "The steps and guidance are this model's own; the sampler is the Generate screen's.");
-    view.sheetNote = basis.sameModel || basis.screenModel.empty() ? std::string()
-                   : "The Generate screen is on " + basis.screenModel + ": select " + model.id
-                         + " there to make the sheet with the settings you use for it.";
+    view.sheetNote = basis.sameModel ? std::string()
+                   : basis.screenModel.empty()
+                         ? "The Generate screen has no model selected yet: open it and select " + model.id
+                               + " there to make the sheet with the settings you use for it."
+                         : "The Generate screen is on " + basis.screenModel + ": select " + model.id
+                               + " there to make the sheet with the settings you use for it.";
     view.sheetCanStart = files >= 2 && !view.sheetPromptField.empty();
 }
 
@@ -1014,6 +1041,7 @@ void TrainController::startSheet(TrainView& view) {
     // with its LoRA; refused while a generation runs.
     if (giveBackModels_ && !giveBackModels_()) {
         view.message = "A generation is running: the sheet can be made once it has ended.";
+        sheetWaitingForGeneration_ = true;
         return;
     }
 
@@ -1022,8 +1050,9 @@ void TrainController::startSheet(TrainView& view) {
     ask.model  = model;
     ask.basis  = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
     ask.prompt = prompt;
-    try { ask.seed = seedText.empty() ? train::kSheetSeed : std::stoll(seedText); }
-    catch (const std::exception&) { ask.seed = train::kSheetSeed; }
+    // No seed in the field: one drawn here, the same for every image.
+    const train::SheetSeed seed = train::sheetSeed(seedText, sd::randomSeed());
+    ask.seed = seed.value;
 
     train::SheetRequest request;
     request.sheet = train::sheetFile(sheetLoraDir_, sheetName_);
@@ -1039,7 +1068,11 @@ void TrainController::startSheet(TrainView& view) {
         cell.image.reset();
         cell.imageAsked = false;
     }
+    view.sheetShown.clear();
     if (!sheet_.start(std::move(request))) return;
+    // The seed drawn is the sheet's: in the field, "again" makes the same images.
+    if (seed.drawn) view.sheetSeedField.setText(std::to_string(seed.value));
+    showSheet(view);
     Logger::info("Train: sheet of the epochs started: " + sheetName_ + ", " + std::to_string(sheetJobs_.size())
                  + " images, model " + model.id + ", seed " + std::to_string(ask.seed) + ", prompt: " + prompt);
     view.message.clear();
@@ -1054,6 +1087,11 @@ void TrainController::updateSheet(TrainView& view) {
         const std::vector<std::filesystem::path> made = sheet_.images();
         for (std::size_t i = 0; i < made.size() && i < view.sheetCells.size(); ++i)
             if (view.sheetCells[i].path.empty()) view.sheetCells[i].path = made[i].string();
+        // The settings of this run's images, once the first is there.
+        if (view.sheetShown.empty() && !made.empty()) {
+            showShown(view);
+            if (!view.sheetShown.empty()) showSheet(view);
+        }
     }
     for (TrainView::SheetCell& cell : view.sheetCells) {
         if (cell.path.empty() || cell.imageAsked) continue;
@@ -1066,7 +1104,9 @@ void TrainController::updateSheet(TrainView& view) {
     view.sheetCurrent = sheet_.current();
     view.sheetCount   = sheet_.count();
     view.sheetStep    = sheet_.step();
+    view.sheetStopping = sheet_.stopAsked();
     if (sheet_.isRunning()) return;
+    view.sheetStopping = false;
 
     // Ended.
     const S state = sheet_.state();

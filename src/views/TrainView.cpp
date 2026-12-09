@@ -493,8 +493,13 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
 
     Helpers::drawText(win, font, "Seed", colors.muted, x, y + 6.f, type.body);
     sheetSeedField.render(win, font, {x + labelW, y, 180.f, fieldH}, activeField == Field::SheetSeed && !locked, fieldStyle);
-    y += fieldH + 14.f;
+    y += fieldH + 4.f;
+    if (!sheetSeedNote.empty())
+        y += Helpers::drawWrapped(win, font, sheetSeedNote, colors.muted, x, y, colW, type.helper);
+    y += 10.f;
 
+    if (!sheetShown.empty())
+        y += Helpers::drawWrapped(win, font, sheetShown, colors.text, x, y, colW, type.helper) + 6.f;
     y += Helpers::drawWrapped(win, font, sheetSettings, colors.muted, x, y, colW, type.helper) + 6.f;
     if (!sheetNote.empty())
         y += Helpers::drawWrapped(win, font, sheetNote, colors.injury, x, y, colW, type.helper) + 6.f;
@@ -502,10 +507,16 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
 
     if (locked) {
         btnSheetStop = {x, y, colW, kBtnH + 6.f};
-        drawButton(win, btnSheetStop, "Stop", colors.panel2, colors.text, false, 12, font);
+        drawButton(win, btnSheetStop, sheetStopping ? "Stopping..." : "Stop", colors.panel2, colors.text,
+                   sheetStopping, 12, font);
     } else {
+        // "again" as soon as there is a sheet to replace: a run of this visit,
+        // or the images one made before left.
+        const bool made = sheetRun != Run::None
+                       || std::any_of(sheetCells.begin(), sheetCells.end(),
+                                      [](const SheetCell& cell) { return !cell.path.empty(); });
         btnSheetMake = {x, y, colW, kBtnH + 6.f};
-        drawButton(win, btnSheetMake, sheetRun == Run::None ? "Make the sheet" : "Make the sheet again", colors.blue,
+        drawButton(win, btnSheetMake, made ? "Make the sheet again" : "Make the sheet", colors.blue,
                    colors.goldLt, !sheetCanStart, 13, font);
     }
     y += kBtnH + 22.f;
@@ -540,10 +551,13 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
                          : sheetRun == Run::Failed  ? "The sheet could not be made" : "The sheet was stopped";
         Helpers::drawText(win, font, head, headColor, rx, ry, type.sectionTitle, true);
         if (sheetRun == Run::Running) {
+            // Before its first step an image loads the model with its file,
+            // which is most of its time: said, not shown as a step that does not move.
             Helpers::drawTextR(win, font, "image " + std::to_string(std::max(1, sheetCurrent)) + " of "
                                               + std::to_string(sheetCount)
-                                              + (sheetStepTotal > 0 ? ", step " + std::to_string(sheetStep) + " of "
-                                                                          + std::to_string(sheetStepTotal) : ""),
+                                              + (sheetStep <= 0 ? std::string(", loading its file")
+                                                 : sheetStepTotal > 0 ? ", step " + std::to_string(sheetStep) + " of "
+                                                                            + std::to_string(sheetStepTotal) : ""),
                                colors.text, rx + rw, ry + 2.f, type.body);
             ry += 26.f;
             // One bar for the whole sheet: the images made, and the steps of the one being made.
@@ -553,8 +567,12 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
                              std::clamp((static_cast<float>(std::max(0, sheetCurrent - 1)) + inImage) * perImage, 0.f, 1.f),
                              colors.gold, colors.surfaceInset);
             ry += 20.f;
-            ry += Helpers::drawWrapped(win, font, "This page cannot be left while the sheet is made, and no other "
-                                       "image can be generated until it ends.", colors.muted, rx, ry, rw, type.helper) + 10.f;
+            ry += Helpers::drawWrapped(win, font, sheetStopping
+                                       ? "Stopping: a file being loaded finishes first, which can take some twenty "
+                                         "seconds."
+                                       : "This page cannot be left while the sheet is made, and no other "
+                                         "image can be generated until it ends.",
+                                       sheetStopping ? colors.text : colors.muted, rx, ry, rw, type.helper) + 10.f;
         } else {
             ry += 26.f;
             ry += Helpers::drawWrapped(win, font, sheetResult, colors.text, rx, ry, rw, type.body) + 12.f;
@@ -609,8 +627,13 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
             Helpers::drawTextC(win, font, making ? "being made" : cell.path.empty() ? "not made" : "...", colors.muted,
                                box.left + box.width / 2.f, box.top + box.height / 2.f - 8.f, type.helper);
         }
-        Helpers::drawTextC(win, font,
-                           Helpers::fitText(font, kept ? cell.label + ", in the LoRA list" : cell.label, cellW, type.helper),
+        // The file the list has says so when the words fit; its colour and
+        // its frame say it in a narrow cell.
+        std::string label = cell.label;
+        if (kept && Helpers::fitText(font, cell.label + ", in the LoRA list", cellW, type.helper)
+                        == cell.label + ", in the LoRA list")
+            label += ", in the LoRA list";
+        Helpers::drawTextC(win, font, Helpers::fitText(font, label, cellW, type.helper),
                            kept ? colors.greenLt : colors.text, box.left + box.width / 2.f, box.top + box.height + 3.f,
                            type.helper);
     }

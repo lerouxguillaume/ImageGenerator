@@ -208,6 +208,29 @@ std::string sheetSettingsLine(const GenerationParams& params) {
          + guidanceText(params.guidanceScale) + ", " + sd::samplerLabel(params.sampler, params.schedule) + ", " + size;
 }
 
+std::string madeSettingsLine(const gallery::GenerationRecord& record) {
+    const Sampler       sampler  = sd::samplerFromId(record.sampler).value_or(Sampler::DpmPp2M);
+    const NoiseSchedule schedule = sd::scheduleFromId(record.schedule).value_or(NoiseSchedule::Karras);
+    return std::to_string(record.steps) + (record.steps == 1 ? " step" : " steps") + ", guidance "
+         + guidanceText(record.cfg) + ", " + sd::samplerLabel(sampler, schedule) + ", "
+         + std::to_string(record.width) + " x " + std::to_string(record.height) + ", seed "
+         + std::to_string(record.seed);
+}
+
+std::string madeSettingsLine(const fs::path& image) {
+    try {
+        const std::optional<gallery::GenerationRecord> record = gallery::readRecord(image);
+        return record ? madeSettingsLine(*record) : std::string();
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+SheetSeed sheetSeed(const std::string& fieldText, std::int64_t fresh) {
+    const jobbuilder::Seed seed = jobbuilder::resolveSeed(/*locked=*/true, fieldText, fresh);
+    return {seed.value, seed.drawn};
+}
+
 GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item) {
     const ModelDefaults* defaults = ask.basis.defaults;
     const std::string negative = ask.basis.sameModel ? ask.basis.negative
@@ -256,6 +279,7 @@ bool EpochSheetRunner::start(SheetRequest request) {
     }
     current_ = 0;
     step_    = 0;
+    stopAsked_ = false;
     count_   = static_cast<int>(request.items.size());
     state_   = State::Running;
     thread_  = std::jthread([this, request = std::move(request)](const std::stop_token& stop) { run(request, stop); });
@@ -263,7 +287,9 @@ bool EpochSheetRunner::start(SheetRequest request) {
 }
 
 void EpochSheetRunner::cancel() {
-    if (thread_.joinable()) thread_.request_stop();
+    if (!thread_.joinable()) return;
+    if (isRunning()) stopAsked_ = true;
+    thread_.request_stop();
 }
 
 std::string EpochSheetRunner::status() const {

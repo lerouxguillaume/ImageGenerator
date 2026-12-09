@@ -110,20 +110,31 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
 - **The prompt and the seed** are the page's: proposed as the trigger word of the
   training page and a plain scene (`train::proposedSheetPrompt`), and seed 777
   (`kSheetSeed`: always the same, so that the sheets of two runs compare). Both can be
-  changed.
+  changed. A seed field left empty (or holding no number) means a seed drawn at
+  `Make the sheet`, one for the whole sheet, written into the field so that the next
+  sheet is on the same one (`train::sheetSeed`, the rule of an unlocked seed of the
+  Generate screen); the page says so while the field is empty.
 - **The rest** comes from the Generate screen (`ImageGeneratorController::sheetBasis`,
   rule in `train::sheetParams`): its sampler and schedule as they stand; its steps,
   guidance, size and negative prompt too when it is on the model of the training page.
   On another model the steps and guidance are that model's own of `config.json` (else
   the global ones) and the negative prompt its own; on a model of another family, or
   when the Generate screen was never opened, the size is the model's own. Never an Edit
-  source, a mask, hires, a ControlNet or regions. The page says the line it will use.
+  source, a mask, hires, a ControlNet or regions. The page says the line it will use,
+  and, when images of a sheet made before are on it, the line they were made with, read
+  from the first image's own PNG (`train::madeSettingsLine`): the two differ when the
+  Generate screen has changed since, or was not opened yet in this session (the page
+  then has a note).
 - **Each image** is a `GenerationJob` built by `jobbuilder::build` (`train::sheetJob`):
   the epoch's file as the one LoRA at 1.0, the model's quality boosters added as on the
   Generate screen. `EpochSheetRunner` runs them one after the other on a thread through
   `GenerationService::run`, then `sheet::writeSheet`. The app's loaded models are given
-  back first (`giveBackModels`); refused while a generation runs. One click on `Stop`
-  ends it at the next step.
+  back first (`giveBackModels`); refused while a generation runs. Each image loads the
+  model again with its file (about twenty of the thirty seconds of an image on a 12 GB
+  card): the page reads `loading its file` until the first step. One click on `Stop`
+  ends the run at the next step, but a load that has begun ends first (the load has no
+  stop check); meanwhile the button reads `Stopping...`
+  (`EpochSheetRunner::stopAsked`).
 - **Where the files go**: `<name>_epochs\sheet\<file's stem>.png` and
   `<name>_epochs\<name>_sheet.png`, never the output folder. The images and the file of
   the sheet before are deleted when a new one starts; an image that fails stops the run
