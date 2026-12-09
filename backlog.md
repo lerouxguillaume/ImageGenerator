@@ -133,3 +133,22 @@ pass 21.
   Left there (his call, 2026-12-08). The tools written for it are removed from the
   app the same day: the `Window sizes:` line and `--debug-frames` with F12 (in git
   at `7e1356f` and before, should the item be taken up again).
+
+From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
+
+- A stop waits for a model load that has begun. `Stop` on the sheet of the epochs
+  took 22 s: the click came one second into the load of the next file (the base
+  weights read, the LoRA patched, the UNet session made: about 20 s of the 32 s of
+  an image), and the first stop check after it is at the start of the denoising
+  (`SdPipeline.cpp`). The same wait is there for `Cancel` on the Generate screen
+  when it is clicked during a load. Since the pass the sheet's page says so
+  (`loading its file`, `Stopping...`); the wait itself is unchanged. To do: stop
+  checks inside the load (`SdLoader.cpp`, between the sessions and around the LoRA
+  patch), which every generation goes through. Closing the window during a sheet
+  took about 8 s in the same pass (I2), where a training ends at once: thought to be
+  the same wait, not confirmed.
+- `scripts/lint.sh` reports 3 findings, in `src/import/Sha256.cpp` (a multiplication
+  widened to a pointer offset) and `src/sheet/ContactSheet.cpp` (a `const` that
+  prevents a move, an empty `catch`). Seen on 2026-12-09 in files that day's changes
+  did not touch; whether they are new (a newer clang-tidy, a changed check list) or
+  were always there was not looked into.

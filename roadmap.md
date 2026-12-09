@@ -675,15 +675,15 @@ In this order:
    1. The menu button, the screen with its way back, "Open a folder" and the datasets
       opened last, the grid read-only (thumbnails, names, the images without a caption
       greyed, the counts). Built 2026-12-09 (docs/70_ui/ui_architecture.md, "Train
-      screen"); seen on Linux in a nested display, not on Windows.
+      screen"); passed QA pass 30 on Windows.
    2. Adding from the output folder through a grid to tick, the caption editor, ticking
-      an image out. Built 2026-12-09, seen on Linux in a nested display, not on Windows.
+      an image out. Built 2026-12-09, passed QA pass 30 on Windows.
       After an add the caption of the first image copied opens, and "Next without" goes
       from one image without a caption to the next. The token count under the field
       does not include the trigger word (it is a setting of the third part).
    3. The settings with the length, the checks, the run and its stop. Built
-      2026-12-09, seen on Linux with a stand-in Python (a run to its end, a run
-      stopped); no real training started from the window. The model's original file
+      2026-12-09, passed QA pass 30 on Windows with real trainings from the window
+      (2,300 steps in 34 min 15 s, a stop, the window closed). The model's original file
       can be named on the page when the import left no record of it, and is kept per
       model in `config.json`. The settings typed are kept until the app is closed, not
       saved.
@@ -691,17 +691,22 @@ In this order:
    - The sheet, first part: built 2026-12-09 (docs/30_lora/lora_training.md, "The sheet
      of the epochs"): the tick before a training, the page with its prompt and seed, the
      images made one after the other with the Generate screen's settings for the model,
-     the grid. Seen on Linux with stand-in files; never run with a real model.
+     the grid. Passed QA pass 31 on Windows with a real run (ten images in 5 min 45 s).
    - Second part, built the same day: a file of the sheet kept as the LoRA of the list
      (the app's loaded models given back first), "Try it", the trigger word read from
-     the file's header. Seen on Linux with stand-in files.
+     the file's header. Passed QA pass 31: the kept file is the one the next image
+     uses.
    - Files from outside, first part, built the same day: "Add files..." (the file
      chooser with several files, a `.txt` of the same name as its image's caption).
-     Seen on Linux with a stand-in chooser; the Windows chooser never run.
+     Passed QA pass 31 on Windows.
    - Second part, built the same day: files dropped on the dataset page (Windows only,
      an OLE drop target on the window: SFML has no file drop up to 3.1.0). Compiled for
-     Windows, never run.
-   - Left: a QA pass on Windows for the sheet, "Add files..." and the drop.
+     Windows; passed QA pass 31 (the drops made by hand).
+   - Written after pass 31, 2026-12-09, not seen on Windows (`qa.md`, "The sheet's
+     page after QA pass 31"): an empty seed is one drawn for the whole sheet; what the
+     page says while a file loads and once Stop is clicked; a sheet made again takes
+     the place of the one before only when all its images are made; a training removes
+     the sheet of its name at its start.
 
 Later, not designed: a tagger model that writes the captions from the images (the
 usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying

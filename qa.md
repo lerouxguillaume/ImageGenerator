@@ -95,6 +95,30 @@ Not run: an install that fails after its check passed (the network was not cut; 
 after two changes that ended well; a setup now deletes them (check 2 below). During an
 import the Generate screen cannot be reached, so a change cannot be asked then.
 
+QA pass 30 (2026-12-09, exe `62ffb61`, report `qa-report-30/report.md`) was the first
+look at the Train screen on Windows, real trainings from the window included; what it
+left is the section on `--headless-train` below, and what was written after it was
+checked by pass 31.
+
+QA pass 31 (2026-12-09, exe `b91e042`, report `qa-report-31/report.md`) checked what
+was written after pass 30, the sheet of the epochs and files from outside: 39 of 42
+checks passed and are removed. The Explorer's folder chooser opens inside each
+field's folder and gives back a folder with an accent whole; `Add files...` and files
+dropped on the dataset page copy the images with their captions, name a taken name
+`_2`, refuse what is in the dataset already, count the rest as left, and leave the
+originals as they were (the drops were made by hand: the pass's tool cannot drag);
+a drop anywhere else is refused; the LoRA list follows its folder within a second or
+two and keeps the ticks; a sheet of ten images is made in 5 min 45 s, about 34 s an
+image, with the card at 10.9 to 11.9 GB and nothing written to the output folder; the
+character comes in from the second file; a file kept from the sheet is the one the
+next image uses (the image differs in 99.98 % of its pixels, and is the first one
+again, byte for byte, once the last file is put back); the window closed during a
+training or a sheet leaves no Python and says so in the log. What it found on the
+sheet's page (an empty seed taken as 777 without a word, a Stop of 22 s with nothing
+on screen, the button and the line of settings after coming back, a whole sheet lost
+when the next one is stopped) was written the same day and is the section "The
+sheet's page after QA pass 31" below. Nothing went to `backlog.md`.
+
 ## Written after QA passes 28 and 29 (Windows)
 
 1. The row's text when an install fails after its check passed (the network cut
@@ -137,55 +161,10 @@ the Python packages in the CUDA state.
    `headless-train OK` with `--length 10`. (Pass 30 read a dataset folder with an
    accent; a run on one, a space, and an accent in the LoRA's name were not tried.)
 
-## Written after QA pass 30 (Windows; exe `2c7987e`)
-
-Linux build and domain tests only; none of it was seen in a window, and the folder
-chooser cannot run on Linux at all.
-
-1. The LoRA list after a training. With the app open and two LoRAs ticked on the
-   Generate screen (one at a strength other than 1.0), a ten-step training from the
-   Train screen under a new name; then back to the Generate screen, no restart.
-   Expected: the new LoRA is in the list within a second or two (with an SDXL model
-   selected), unticked, at 1.0; the two ticks and the strength are as they were; no
-   file of `<name>_epochs\` is listed.
-2. A file copied into the LoRA folder by hand while the Generate screen is shown, then
-   deleted.
-   Expected: it comes into the list, then leaves it, without a restart; the other
-   ticks stay. A tick on the deleted file is gone.
-3. Settings, then Save, with LoRAs ticked.
-   Expected: the ticks and strengths stay (they were cleared before).
-4. The paths of the Train screen with a long dataset path (pass 30's
-   `…\qa-report-30\datasets\kael`) and a model whose original file is known.
-   Expected: the dataset's path (the left column's row, the title of the Training
-   page) and the `From …` line are cut in the middle with `...`; the folder's name
-   and the file's name show whole at the end.
-5. The Training page while a generation runs (a batch of four started, then the Train
-   screen and `Train...`).
-   Expected: the red line `A generation is running: the card is read as it is, and
-   the training cannot start before it ends.`; a click on Start gives `A generation is
-   running: the training can be started once it has ended.` and starts nothing. When
-   the last image is done, without any click: the red line goes, the checks run again,
-   the log has `Image model unloaded for a LoRA training`, and Start works.
-6. A ten-step training from the window on about 22 images.
-   Expected: the box's first line says `each image is seen about 1 time`; no
-   `Loading pipeline components` line and no square glyph in the box, nor in
-   `train.log`.
-7. The window closed during a training.
-   Expected: as in pass 30 (no Python left, no final file), and the app's log has
-   `Train: training ended (stopped): the app was closed while it ran.`
-8. The folder chooser: each `...` of a folder field in Settings, and `Open a folder...`
-   on the Train screen.
-   Expected: the Explorer's dialog (address bar, left pane, `Nouveau dossier`, a
-   `Sélectionner un dossier` button), not the old tree `Rechercher un dossier`; it
-   opens inside the field's folder (inside the open dataset on the Train screen); it
-   is modal; the chosen folder goes to the field or opens as a dataset; Annuler
-   changes nothing; a folder with an accent or a space comes back whole. After a
-   choice, a generation still writes its image to the output folder (the app's working
-   folder was not moved).
-
 ## The sheet's page after QA pass 31 (Windows; written 2026-12-09, not built for Windows)
 
-Built on Linux, `ctest` only: nothing of this was seen in a window.
+Built on Linux, `ctest` only: nothing of this was seen in a window. It works on a run
+of ten files with a whole sheet, as pass 31 left `qa30_kael`.
 
 1. The seed field emptied on the sheet's page.
    Expected: a line `No seed: one is drawn for the whole sheet, and written here.`,
@@ -226,52 +205,6 @@ Built on Linux, `ctest` only: nothing of this was seen in a window.
    Expected: every cell reads `not made`, the button `Make the sheet`;
    `<name>_epochs\sheet\` and `<name>_sheet.png` are gone from the start of the
    training.
-
-## The sheet of the epochs, files from outside (Windows; exe `b91e042`, written 2026-12-09)
-
-Seen on Linux with stand-in files only: no image of a sheet was ever made by a model,
-the Windows chooser of several files and the drop were compiled and never run.
-
-1. The sheet of a full run (`Sheet...` on the Training page, name `qa30_kael`).
-   Expected: ten files found; the prompt proposed starts with the file's trigger word
-   (`kael_tw`) even with the trigger field empty; seed 777; a line saying the settings
-   used. `Make the sheet`: ten images one after the other, `image N of 10, step ...`
-   moving, the grid filling; at the end `<name>_epochs\<name>_sheet.png` and ten images
-   in `<name>_epochs\sheet\`, nothing in the output folder. The character comes in
-   over the files (the first ones are someone else).
-2. `Stop` while a sheet is made, then `Make the sheet again`.
-   Expected: it ends at the next step, the page says how many images were made, the
-   page can be left again; the second run deletes the first one's images at its start.
-3. The tick `Then make the sheet of its files` before a ten-step training.
-   Expected: the sheet's page opens and the sheet starts when the training ends, with
-   no click.
-4. The file the list has, and another kept. On the sheet of `qa30_kael`:
-   `In the LoRA list: file 10 of 10 (the last).` and that image framed in green. A
-   click on image 3 (framed light), `Keep the selected file`.
-   Expected: the line says file 3, the green frame moves, `lora\qa30_kael.safetensors`
-   is the bytes of `qa30_kael-000003.safetensors`, the ten files of `_epochs\` are
-   untouched. Refused with a red line while a generation runs.
-5. The kept file is the one used. An image with `qa30_kael` ticked (seed fixed) before
-   the Keep, the same after it without restarting, then file 10 kept again and the same
-   once more.
-   Expected: the second image differs from the first; the third is the first again.
-6. `Try it`.
-   Expected: the Generate screen, the model of the training page selected, `qa30_kael`
-   ticked at 1.0, the other ticks as they were, `kael_tw` first in the prompt (not
-   added twice when it is there already; Ctrl+Z takes it back).
-7. `Add files...` on the dataset page, and the box of an empty dataset.
-   Expected: the Explorer's dialog with several files selectable; the images are
-   copied, a `.txt` of the same name selected with its image is its caption, a file
-   that is not an image is left and counted in a line, an image chosen from the
-   dataset's own folder is not copied twice, a name already taken gets `_2`; the
-   originals are untouched; the caption of the first image without one opens. The
-   second time the dialog opens on the folder of the first.
-8. Files dropped from the Explorer on the dataset page.
-   Expected: while held over the page, a veil and `Drop to add to this dataset`; on
-   the drop, the same rules as 7. On the other pages and screens the pointer refuses
-   and nothing is copied. A folder dropped is counted as left. An empty dataset's box
-   says `Drop images here, or click to choose`. The log has `File drop: files can be
-   dropped on the window` at start.
 
 ## Left from QA pass 20
 
