@@ -323,7 +323,7 @@ Related, not experiments of this group:
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
 
-## Training a LoRA (planned 2026-12-08; step 1 run 2026-12-09, nothing built)
+## Training a LoRA (planned 2026-12-08; steps 1 to 3 done, step 4 built in part on 2026-12-09)
 
 A LoRA trained from images chosen in the app: a character first, then an outfit or an
 object, then a style. The steps are in the order they depend on each other. The memory
@@ -585,7 +585,7 @@ Run on Windows the same day, in the CUDA state of the import's environment, on s
   memory.
 
 **4. The Train screen** (designed with Guillaume on 2026-12-09; the headless part and
-the first part of the screen built that day, see "In this order"). A
+the three parts of the screen built that day, see "In this order"). A
 screen of its own, reached from the menu beside Generate and Import Model: training
 does not belong on the Generate screen, and the marks of the contact sheet are not
 used for it.
