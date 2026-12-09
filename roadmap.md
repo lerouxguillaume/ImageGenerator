@@ -431,8 +431,22 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     check, skipped in the light state, passes, so `model.json` says `"unet": "ok"` and
     `"verified": true` where the light state writes `"skipped"` and `false`; nothing
     else differs in it. What the app does with `verified` was not read.
-  - Not done: an SDXL import in the CUDA state with its files compared; the way back to
-    the light state; the swap through `PythonEnvManager`.
+  - An SDXL import in the same state (`juggernautXL_ragnarokBy`, 197 s where the light
+    state took 227) gives the files of the light state's too: the five graphs, their
+    five weight files and the three LoRA base-weights files. `model.json` differs by
+    the verification alone: the UNet and the VAE decoder, both skipped in the light
+    state, are checked and pass. Free memory on Windows fell to 459 MB for one sample
+    while the checkpoint loaded (31 GB computer).
+  - The checks do run on the card: opened the way `verify_model.py` opens them, the
+    SDXL UNet's session gets the CUDA provider and the card goes from 279 to 5,570 MiB
+    (3.7 s to open, 1.1 s for the run). The script itself does not show it: it writes
+    "GPU" because the provider is in the package and never reads which provider the
+    session got, so a quiet fallback to the processor would print the same lines. To
+    change here, with the `preload` flag.
+  - So what was to find out first is found: one environment with two states holds, and
+    the import needs no light environment of its own. `model.json`'s `verified` is
+    read nowhere in the app.
+  - Not done: the way back to the light state; the swap through `PythonEnvManager`.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
