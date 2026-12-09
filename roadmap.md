@@ -391,8 +391,29 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
 - Read on 2026-12-09: torch 2.15.0, the pinned version, is the latest. Its CUDA builds
   are on two indexes of download.pytorch.org only, `cu132` and `cu134` (CUDA 13.2 and
   13.4), both with Windows files for Python 3.11 and 3.12; there is none for CUDA 12.
-  The `cu132` Windows file for Python 3.12 is 2.1 GB. Not read: which of the two the
-  card's driver takes (610.88 on 2026-12-09), how pip swaps the build, `onnxruntime-gpu`.
+  The `cu132` Windows file for Python 3.12 is 2.1 GB.
+- Read on 2026-12-09 from release notes, pull requests and guides, nothing run:
+  - The build is `cu132`. The CUDA 13 files need driver 580 or newer and the card's is
+    610.88; `cu132` is the stable one (driver branch 595), `cu134` is marked
+    experimental and goes with branch 615, which 610.88 is below. So torch 2.15.0 has
+    a CUDA build that suits the card and no pin change is forced.
+  - pip does not swap the build by itself: `2.15.0+cpu` satisfies `torch==2.15.0`, so
+    an install from the `cu132` index on top does nothing. The switch uninstalls torch,
+    then installs it from `https://download.pytorch.org/whl/cu132`; the same in reverse
+    to go back. Today `PythonEnvManager` runs one `pip install -r` with no index and
+    its signature covers one file.
+  - `onnxruntime-gpu` 1.32.0 is a CUDA 13 build, like the pin. On Windows it does not
+    find the CUDA and cuDNN libraries by itself: it does once the CUDA torch is
+    imported, or through `onnxruntime.preload_dlls()`, which uses torch's copies when
+    torch is already loaded; called before torch is imported, it is reported to break
+    that import on Windows. `ort_probe.py` has the call behind its `preload` flag, and
+    `verify_model.py` asks for the providers without it and without torch imported: to
+    change here. `onnxruntime` and `onnxruntime-gpu` do not sit side by side: the
+    switch uninstalls one before it installs the other.
+  - Not known: whether the cuDNN inside the `cu132` torch file is the one
+    `onnxruntime-gpu` 1.32.0 wants; whether the exports are the same files in the CUDA
+    state. The first thing to do is the swap by hand in a copy of the import's
+    environment.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
