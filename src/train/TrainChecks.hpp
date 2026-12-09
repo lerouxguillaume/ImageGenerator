@@ -1,0 +1,130 @@
+#pragma once
+#include "TrainDataset.hpp"
+#include "TrainImageFacts.hpp"
+#include "enum/enums.hpp"
+#include "gpu/GpuMemory.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The checks before a LoRA training: what cannot be passed, what is only said,
+// which images go in, how many steps and about how long. One function of what
+// it is given: no file is read, no reading is taken here, so every case is a
+// domain test. roadmap.md, "Training a LoRA", step 4.
+namespace train {
+
+// What is trained. A style (many images, no trigger word) is not offered yet:
+// its settings were never tried.
+enum class Preset { Character, OutfitOrObject };
+
+// The settings of scripts/train_lora.py that the presets set: those of the one
+// training that was run (roadmap.md, "Training a LoRA", steps 1 and 3).
+struct PresetNumbers {
+    int   rank    = 16;
+    float alpha   = 8.0f;
+    float lr      = 1e-4f;
+    int   repeats = 10;
+    int   epochs  = 10;
+    // The number of images training guides give for this kind of LoRA.
+    // Outside it the result may not be good; ours is one run of 23.
+    int minImages = 15;
+    int maxImages = 30;
+};
+PresetNumbers numbersOf(Preset preset);
+
+struct Settings {
+    std::string name;      // the LoRA's file name, without extension
+    std::string trigger;   // the trigger word; may be empty
+    Preset      preset = Preset::Character;
+};
+
+// The caption the trainer encodes: the trigger word first, unless one of the
+// caption's tags (cut at the commas) is it. scripts/lora_train_rules.py,
+// `with_trigger`.
+std::string captionWithTrigger(std::string_view caption, std::string_view trigger);
+
+// The size an image is trained at: never enlarged, scaled down when its area
+// is above 1024 x 1024, then each side cut to a multiple of 64.
+// scripts/lora_train_rules.py, `train_size`. Not known for a size not known.
+ImageSize trainedSize(ImageSize image);
+// The trainer refuses an image trained under 256 pixels on a side.
+inline constexpr int kMinTrainedSide = 256;
+// Under this on its shorter side an image is said to be small: the trainer
+// never enlarges, and SDXL is trained at about 1024. Our figure, not measured.
+inline constexpr int kSmallSide = 768;
+
+// A caption past this is cut by the trainer's text encoders (diffusers'
+// `encode_prompt`: 77 tokens with the start and the end).
+inline constexpr int kCaptionTokens = 75;
+
+// Measured on 2026-12-09 on an RTX 4070 SUPER, 23 images, the defaults
+// (docs/30_lora/lora_training.md); each with a margin.
+inline constexpr std::int64_t kCardNeededMb   = 7400;   // torch's own at the peak: 7.2 GB reserved
+inline constexpr std::int64_t kSystemNeededMb = 9000;   // 6.8 to 7.6 GB while the checkpoint loads
+inline constexpr std::int64_t kEpochFileMb    = 86;     // 85.4 MB per epoch
+inline constexpr std::int64_t kDiskMarginMb   = 200;
+inline constexpr double       kSecondsPerStep = 0.85;
+inline constexpr double       kSecondsAround  = 30.0;   // loading, the captions and images encoded
+
+struct CheckInput {
+    Dataset                 dataset;
+    std::vector<ImageFacts> facts;      // one per image of the dataset, in its order
+    Settings                settings;
+
+    ModelType   modelType       = ModelType::SDXL;
+    bool        checkpointFound = false;   // the .safetensors is where import_source.json says
+    std::string checkpointPath;            // for the message
+    bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state
+    bool        datasetIsOutputFolder = false;
+    bool        loraExists      = false;   // a file of that name is in the LoRA folder
+
+    // The card: taken with the app's own models given back, or the app's
+    // models count as "in use". Not detected: nothing is said about it.
+    gpu::GpuMemory card;
+    std::int64_t   systemFreeMb = -1;   // -1: not known, nothing is said
+    std::int64_t   diskFreeMb   = -1;   // of the LoRA folder's disk; -1: not known
+
+    // The tokens of a text, as the app counts them under the prompt. Empty:
+    // the caption lengths are not checked.
+    std::function<int(const std::string&)> countTokens;
+};
+
+enum class Finding {
+    // What cannot be passed.
+    NameNotValid, NotSdxl, CheckpointMissing, LightPackages, DatasetIsOutputFolder, NoUsableImage,
+    // What is only said.
+    NoCaption, TooSmallToTrain, NotReadable, TooFewImages, TooManyImages, CaptionTooLong,
+    CaptionsAllTheSame, NoTriggerWord, SmallImages, SameFileTwice, CardSmall, CardBusy,
+    SystemMemoryShort, DiskShort, LoraExists,
+};
+
+struct Message {
+    Finding     finding;
+    std::string text;
+    bool operator==(const Message&) const = default;
+};
+
+struct CheckReport {
+    std::vector<Message>     blockers;
+    std::vector<Message>     warnings;
+    // The images that go into the training, by name, in the dataset's order:
+    // a caption, not ticked out, readable, large enough for the trainer.
+    std::vector<std::string> images;
+    int         steps   = 0;
+    double      seconds = 0.0;
+    std::string timeText;   // "about 33 min"; empty without a step
+
+    bool canStart() const { return blockers.empty(); }
+    bool has(Finding finding) const;
+};
+
+CheckReport checkTraining(const CheckInput& input);
+
+// "about 40 s", "about 33 min", "about 2 h 25 min".
+std::string aboutDuration(double seconds);
+
+} // namespace train

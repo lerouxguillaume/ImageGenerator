@@ -143,3 +143,18 @@ void testLoggerCrashLine(const fs::path& tmp) {
     CHECK(stream < crash && crash < after);
     CHECK(text.find("before init") == std::string::npos);
 }
+
+// ── The system memory still to take ───────────────────────────────────────────
+#include "platform/SystemMemory.hpp"
+void testSystemMemory() {
+    using platform::memAvailableMbFromMeminfo;
+    CHECK(memAvailableMbFromMeminfo("MemTotal:       20420000 kB\nMemFree:  1024 kB\n"
+                                    "MemAvailable:   14680064 kB\nBuffers: 1 kB\n") == 14336);
+    CHECK(memAvailableMbFromMeminfo("MemAvailable:\t2048 kB") == 2);
+    CHECK(memAvailableMbFromMeminfo("MemTotal: 5 kB\n") == -1 && memAvailableMbFromMeminfo("") == -1);
+    CHECK(memAvailableMbFromMeminfo("MemAvailable: lots kB\n") == -1);
+    CHECK(memAvailableMbFromMeminfo("XMemAvailable: 4096 kB\nMemAvailable: 8192 kB\n") == 8);
+#ifndef _WIN32
+    CHECK(platform::availableSystemMemoryMb() > 0);   // this computer's own
+#endif
+}

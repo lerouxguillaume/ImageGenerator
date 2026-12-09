@@ -42,6 +42,9 @@ int main(int argc, char** argv) {
         testLoraCatalog(tmp);
         testGallery(tmp);
         testTrainDataset(tmp);
+        testTrainImageFacts(tmp);
+        testTrainChecks();
+        testSystemMemory();
         testImageFile(tmp);
         testImageMetadata(tmp);
         testThumbnailQueue();

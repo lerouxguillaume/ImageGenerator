@@ -129,6 +129,9 @@ set(DOMAIN_SOURCES
     src/preview/LatentPreview.cpp
     src/controllers/GenerationJobBuilder.cpp
     src/train/TrainDataset.cpp
+    src/train/TrainImageFacts.cpp
+    src/train/TrainChecks.cpp
+    src/platform/SystemMemory.cpp
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})
 target_include_directories(domain PUBLIC src)

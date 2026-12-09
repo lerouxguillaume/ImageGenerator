@@ -1,7 +1,11 @@
 // The dataset of a LoRA training (src/train/): a folder of images and captions.
 #include "TestSupport.hpp"
 
+#include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
+#include "train/TrainImageFacts.hpp"
+
+#include <functional>
 
 #include <nlohmann/json.hpp>
 
@@ -136,4 +140,262 @@ void testTrainDataset(const fs::path& tmp) {
     put(folder / kDatasetFile, R"(["a_idle.JPG"])");
     CHECK(!readDataset(folder).find("a_idle.JPG")->leftOut);
     CHECK(setLeftOut(folder, "a_idle.JPG", true) && readDataset(folder).find("a_idle.JPG")->leftOut);
+}
+
+// ── What an image file says of itself ─────────────────────────────────────────
+void testTrainImageFacts(const fs::path& tmp) {
+    using namespace train;
+    const auto be32 = [](unsigned v) {
+        return std::string{char(v >> 24), char(v >> 16), char(v >> 8), char(v)};
+    };
+    const auto be16 = [](unsigned v) { return std::string{char(v >> 8), char(v)}; };
+    const auto le16 = [](unsigned v) { return std::string{char(v), char(v >> 8)}; };
+    const auto le24 = [](unsigned v) { return std::string{char(v), char(v >> 8), char(v >> 16)}; };
+    const std::string zeros(16, '\0');
+
+    // PNG: the IHDR chunk comes first.
+    const std::string png = std::string("\x89PNG\r\n\x1A\n") + be32(13) + "IHDR" + be32(832) + be32(1216) + zeros;
+    CHECK((imageSizeFromHeader(png) == ImageSize{832, 1216}));
+    CHECK(!imageSizeFromHeader(png.substr(0, 20)).known());
+    CHECK(!imageSizeFromHeader(std::string("\x89PNG\r\n\x1A\n") + be32(13) + "IDAT" + be32(8) + be32(8)).known());
+    CHECK(!imageSizeFromHeader(std::string("\x89PNG\r\n\x1A\n") + be32(13) + "IHDR" + be32(0) + be32(8)).known());
+
+    // JPEG: the frame header comes after other segments, one of them long.
+    const std::string app0 = std::string("\xFF\xE0") + be16(16) + std::string(14, 'x');
+    const std::string exif = std::string("\xFF\xE1") + be16(3002) + std::string(3000, 'x');
+    const std::string sof  = std::string("\xFF\xC0") + be16(17) + "\x08" + be16(768) + be16(1024) + zeros;
+    const std::string sof2 = std::string("\xFF\xC2") + be16(17) + "\x08" + be16(600) + be16(400) + zeros;
+    CHECK((imageSizeFromHeader("\xFF\xD8" + app0 + sof) == ImageSize{1024, 768}));
+    CHECK((imageSizeFromHeader("\xFF\xD8" + app0 + exif + "\xFF" + sof2) == ImageSize{400, 600}));   // a fill byte, progressive
+    // A table segment (C4) is not a frame header; pixels before any is no size.
+    const std::string dht = std::string("\xFF\xC4") + be16(6) + be16(9999) + be16(9999);
+    CHECK((imageSizeFromHeader("\xFF\xD8" + dht + sof) == ImageSize{1024, 768}));
+    CHECK(!imageSizeFromHeader("\xFF\xD8" + app0 + std::string("\xFF\xDA") + be16(4) + "xx" + sof).known());
+    CHECK(!imageSizeFromHeader("\xFF\xD8" + app0 + sof.substr(0, 6)).known());
+    CHECK(!imageSizeFromHeader("\xFF\xD8" + app0).known());
+
+    // WebP: its three kinds.
+    const std::string riff = std::string("RIFF") + be32(0) + "WEBP";
+    const std::string vp8  = riff + "VP8 " + be32(0) + std::string("\x00\x00\x00\x9D\x01\x2A", 6) + le16(640) + le16(480);
+    const std::string vp8x = riff + "VP8X" + be32(0) + std::string(4, '\0') + le24(1023) + le24(767);
+    const unsigned    bits = (512 - 1) | (900 - 1) << 14;
+    const std::string vp8l = riff + "VP8L" + be32(0) + "\x2F" + le16(bits & 0xFFFF) + le16(bits >> 16) + zeros;
+    CHECK((imageSizeFromHeader(vp8) == ImageSize{640, 480}));
+    CHECK((imageSizeFromHeader(vp8x) == ImageSize{1024, 768}));
+    CHECK((imageSizeFromHeader(vp8l) == ImageSize{512, 900}));
+    CHECK(!imageSizeFromHeader(riff + "VP8 " + be32(0) + std::string(10, '\0')).known());
+    CHECK(!imageSizeFromHeader(riff + "ALPH" + zeros + zeros).known());
+
+    CHECK(!imageSizeFromHeader("").known() && !imageSizeFromHeader("GIF89a" + zeros + zeros).known());
+
+    // A file: its size, its length, and a hash that tells two files apart.
+    const fs::path dir = tmp / "train_facts";
+    fs::create_directories(dir);
+    put(dir / "a.png", png);
+    put(dir / "a_copy.png", png);
+    put(dir / "b.png", png + "x");
+    put(dir / "text.png", "not an image");
+    const ImageFacts a = readImageFacts(dir / "a.png");
+    CHECK((a.size == ImageSize{832, 1216}) && a.bytes == png.size() && a.hash != 0);
+    CHECK(a.sameFileAs(readImageFacts(dir / "a_copy.png")) && !a.sameFileAs(readImageFacts(dir / "b.png")));
+    const ImageFacts text = readImageFacts(dir / "text.png");
+    CHECK(!text.size.known() && text.bytes == 12);
+    const ImageFacts gone = readImageFacts(dir / "gone.png");
+    CHECK(!gone.size.known() && gone.bytes == 0 && !gone.sameFileAs(gone));
+    // A large file is hashed whole, and its header found in its first part.
+    put(dir / "large.jpg", "\xFF\xD8" + app0 + sof + std::string(300000, 'p') + "end");
+    put(dir / "large2.jpg", "\xFF\xD8" + app0 + sof + std::string(300000, 'p') + "enD");
+    CHECK((readImageFacts(dir / "large.jpg").size == ImageSize{1024, 768}));
+    CHECK(!readImageFacts(dir / "large.jpg").sameFileAs(readImageFacts(dir / "large2.jpg")));
+}
+
+// ── The checks before a training ──────────────────────────────────────────────
+void testTrainChecks() {
+    using namespace train;
+    using F = Finding;
+
+    // The trainer's own rules, as scripts/lora_train_rules.py has them.
+    CHECK(captionWithTrigger("red cape, running", "mira") == "mira, red cape, running");
+    CHECK(captionWithTrigger("red cape,  mira , running", " mira ") == "red cape,  mira , running");
+    CHECK(captionWithTrigger("miranda, red cape", "mira") == "mira, miranda, red cape");
+    CHECK(captionWithTrigger("red cape", "") == "red cape" && captionWithTrigger("", "mira") == "mira");
+    const auto trained = [](int w, int h) { return trainedSize({w, h}); };
+    CHECK((trained(832, 1216) == ImageSize{832, 1216}) && (trained(2048, 2048) == ImageSize{1024, 1024}));
+    CHECK((trained(1536, 1024) == ImageSize{1216, 832}) && (trained(4000, 3000) == ImageSize{1152, 832}));
+    CHECK((trained(1000, 1000) == ImageSize{960, 960}) && (trained(1025, 1023) == ImageSize{1024, 960}));
+    CHECK((trained(300, 300) == ImageSize{256, 256}) && (trained(255, 900) == ImageSize{192, 896}));
+    CHECK((trained(319, 5000) == ImageSize{256, 4032}) && (trained(3000, 500) == ImageSize{2496, 384}));
+    CHECK(!trained(0, 100).known());
+
+    CHECK(aboutDuration(12.4) == "about 12 s" && aboutDuration(0.2) == "about 1 s");
+    CHECK(aboutDuration(1985.0) == "about 33 min" && aboutDuration(3600.0) == "about 1 h");
+    CHECK(aboutDuration(8700.0) == "about 2 h 25 min");
+
+    // A dataset of `n` images that all go in: 832 x 1216, a caption each.
+    const auto input = [](int n) {
+        CheckInput in;
+        for (int i = 0; i < n; ++i) {
+            DatasetImage image;
+            image.name    = "img_" + std::to_string(100 + i) + ".png";
+            image.caption = "standing, scene " + std::to_string(i);
+            in.dataset.images.push_back(image);
+            ImageFacts facts;
+            facts.size  = {832, 1216};
+            facts.bytes = 1000;
+            facts.hash  = 7000 + static_cast<std::uint64_t>(i);
+            in.facts.push_back(facts);
+        }
+        in.settings        = {"mira", "mira", Preset::Character};
+        in.checkpointFound = true;
+        in.cudaPackages    = true;
+        in.card            = {true, "card", 12282, 600};
+        in.systemFreeMb    = 20000;
+        in.diskFreeMb      = 50000;
+        in.countTokens     = [](const std::string& text) {   // a stand-in: one token per word
+            return static_cast<int>(std::count(text.begin(), text.end(), ' ')) + 1;
+        };
+        return in;
+    };
+
+    // The run that was measured: 23 images, 2,300 steps, about 33 minutes; nothing to say.
+    CheckReport r = checkTraining(input(23));
+    CHECK(r.canStart() && r.blockers.empty() && r.warnings.empty());
+    CHECK(r.images.size() == 23 && r.images.front() == "img_100.png" && r.steps == 2300);
+    CHECK(r.timeText == "about 33 min");
+
+    // What cannot be passed, each alone.
+    const auto blockedBy = [&](F finding, const std::function<void(CheckInput&)>& change) {
+        CheckInput in = input(23);
+        change(in);
+        const CheckReport report = checkTraining(in);
+        return !report.canStart() && report.blockers.size() == 1 && report.blockers[0].finding == finding
+            && !report.blockers[0].text.empty();
+    };
+    CHECK(blockedBy(F::NameNotValid, [](CheckInput& in) { in.settings.name = ""; }));
+    CHECK(blockedBy(F::NameNotValid, [](CheckInput& in) { in.settings.name = "a/b"; }));
+    CHECK(blockedBy(F::NotSdxl, [](CheckInput& in) { in.modelType = ModelType::SD15; }));
+    CHECK(blockedBy(F::CheckpointMissing, [](CheckInput& in) { in.checkpointFound = false; }));
+    CHECK(blockedBy(F::LightPackages, [](CheckInput& in) { in.cudaPackages = false; }));
+    CHECK(blockedBy(F::DatasetIsOutputFolder, [](CheckInput& in) { in.datasetIsOutputFolder = true; }));
+    CHECK(blockedBy(F::NoUsableImage, [](CheckInput& in) { in.dataset.images.clear(); in.facts.clear(); }));
+    CHECK(blockedBy(F::NoUsableImage, [](CheckInput& in) {
+        for (DatasetImage& image : in.dataset.images) image.caption.clear();
+    }));
+    {
+        CheckInput in = input(23);
+        in.checkpointFound = false;
+        in.checkpointPath  = "C:\\models\\animagine.safetensors";
+        CHECK(checkTraining(in).blockers[0].text.find("animagine.safetensors") != std::string::npos);
+        in.modelType = ModelType::SD15;
+        in.cudaPackages = false;
+        CHECK(checkTraining(in).blockers.size() == 3);   // each is said
+    }
+
+    // What is only said, each alone: the training can still start.
+    const auto saidOnly = [&](F finding, int n, const std::function<void(CheckInput&)>& change) {
+        CheckInput in = input(n);
+        change(in);
+        const CheckReport report = checkTraining(in);
+        return report.canStart() && report.warnings.size() == 1 && report.warnings[0].finding == finding;
+    };
+    // Images that do not go in: no caption, not readable, too small for the trainer.
+    {
+        CheckInput in = input(23);
+        in.dataset.images[2].caption.clear();
+        in.dataset.images[5].caption.clear();
+        const CheckReport report = checkTraining(in);
+        CHECK(report.canStart() && report.warnings.size() == 1 && report.warnings[0].finding == F::NoCaption);
+        CHECK(report.warnings[0].text == "2 images have no caption and are not used: img_102.png, img_105.png");
+        CHECK(report.images.size() == 21 && report.steps == 2100);
+        CHECK(std::find(report.images.begin(), report.images.end(), "img_102.png") == report.images.end());
+    }
+    CHECK(saidOnly(F::NotReadable, 23, [](CheckInput& in) { in.facts[1].size = {}; }));
+    CHECK(saidOnly(F::NotReadable, 23, [](CheckInput& in) { in.facts.pop_back(); }));
+    CHECK(saidOnly(F::TooSmallToTrain, 23, [](CheckInput& in) { in.facts[1].size = {255, 900}; }));
+    CHECK(checkTraining([&] { CheckInput in = input(23); in.facts[1].size = {255, 900}; return in; }()).images.size() == 22);
+    // An image the user ticked out is his choice: not used, nothing said.
+    {
+        CheckInput in = input(23);
+        in.dataset.images[0].leftOut = true;
+        in.dataset.images[1].leftOut = true;
+        in.dataset.images[1].caption.clear();
+        const CheckReport report = checkTraining(in);
+        CHECK(report.warnings.empty() && report.images.size() == 21 && report.images.front() == "img_102.png");
+    }
+
+    // The number of images, against what is usual for the preset.
+    CHECK(saidOnly(F::TooFewImages, 5, [](CheckInput&) {}));
+    CHECK(saidOnly(F::TooFewImages, 14, [](CheckInput&) {}));
+    CHECK(checkTraining(input(15)).warnings.empty() && checkTraining(input(30)).warnings.empty());
+    CHECK(saidOnly(F::TooManyImages, 31, [](CheckInput&) {}));
+    r = checkTraining(input(100));
+    CHECK(r.has(F::TooManyImages) && r.steps == 10000 && r.timeText == "about 2 h 22 min");
+    CHECK(checkTraining(input(5)).warnings[0].text.find("may not be good") != std::string::npos);
+
+    // Captions: too long with the trigger word counted, all the same, no trigger word.
+    CHECK(saidOnly(F::CaptionTooLong, 23, [](CheckInput& in) {
+        std::string caption;
+        for (int i = 0; i < 75; ++i) caption += (i ? " w" : "w");   // 75 words: 76 with the trigger word
+        in.dataset.images[3].caption = caption;
+    }));
+    {
+        CheckInput in = input(23);
+        std::string caption = "mira,";
+        for (int i = 0; i < 74; ++i) caption += " w";               // 75 words, the trigger word among them
+        in.dataset.images[3].caption = caption;
+        CHECK(checkTraining(in).warnings.empty());
+        in.countTokens = nullptr;                                   // no tokenizer: the lengths are not checked
+        in.dataset.images[3].caption += " and many more words than the encoder reads";
+        CHECK(checkTraining(in).warnings.empty());
+    }
+    CHECK(saidOnly(F::CaptionsAllTheSame, 23, [](CheckInput& in) {
+        for (DatasetImage& image : in.dataset.images) image.caption = "mira, standing";
+    }));
+    CHECK(saidOnly(F::NoTriggerWord, 23, [](CheckInput& in) { in.settings.trigger = "  "; }));
+
+    // Images: small ones, the same file twice.
+    CHECK(saidOnly(F::SmallImages, 23, [](CheckInput& in) { in.facts[4].size = {512, 768}; }));
+    CHECK(checkTraining([&] { CheckInput in = input(23); in.facts[4].size = {768, 1024}; return in; }()).warnings.empty());
+    {
+        CheckInput in = input(23);
+        in.facts[9] = in.facts[2];
+        const CheckReport report = checkTraining(in);
+        CHECK(report.warnings.size() == 1 && report.warnings[0].finding == F::SameFileTwice);
+        CHECK(report.warnings[0].text == "1 image is the same file as another one: img_109.png");
+        CHECK(report.images.size() == 23);   // said, and still used
+        // Twice the same file, one of them without a caption: nothing is used twice.
+        in.dataset.images[2].caption.clear();
+        CHECK(!checkTraining(in).has(F::SameFileTwice));
+    }
+
+    // The card, the system memory, the disk; nothing said of what is not known.
+    CHECK(saidOnly(F::CardSmall, 23, [](CheckInput& in) { in.card = {true, "card", 6144, 300}; }));
+    CHECK(saidOnly(F::CardBusy, 23, [](CheckInput& in) { in.card = {true, "card", 12282, 9000}; }));
+    CHECK(saidOnly(F::SystemMemoryShort, 23, [](CheckInput& in) { in.systemFreeMb = 6000; }));
+    CHECK(saidOnly(F::DiskShort, 23, [](CheckInput& in) { in.diskFreeMb = 900; }));
+    CHECK(saidOnly(F::LoraExists, 23, [](CheckInput& in) { in.loraExists = true; }));
+    {
+        CheckInput in = input(23);
+        in.card = {};
+        in.systemFreeMb = -1;
+        in.diskFreeMb   = -1;
+        CHECK(checkTraining(in).warnings.empty());
+        in.card = {true, "card", 12282, 12282 - 7912};   // just what is needed with the margin
+        in.systemFreeMb = 9000;
+        in.diskFreeMb   = 86 * 10 + 200;
+        CHECK(checkTraining(in).warnings.empty());
+    }
+
+    // Several at once are all said, the blockers apart from the rest.
+    {
+        CheckInput in = input(8);
+        in.cudaPackages = false;
+        in.dataset.images[0].caption.clear();
+        in.loraExists = true;
+        const CheckReport report = checkTraining(in);
+        CHECK(!report.canStart() && report.blockers.size() == 1 && report.warnings.size() == 3);
+        CHECK(report.has(F::LightPackages) && report.has(F::NoCaption) && report.has(F::TooFewImages)
+              && report.has(F::LoraExists) && !report.has(F::CardBusy));
+        CHECK(report.steps == 700 && report.timeText == "about 10 min");
+    }
 }
