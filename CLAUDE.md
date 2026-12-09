@@ -53,7 +53,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 - CLAUDE.md is an index only — never treat it as documentation
 - Prefer `docs/` over CLAUDE.md for any implementation detail
 - Priority order: lowest-numbered folder wins (00 > 10 > 20 > 30 > 90)
-- If no doc covers a topic, treat behavior as unknown
+- If no doc covers a topic, read the code: the docs hold the decisions, the measurements and the traps, not what each class contains
 
 ---
 
