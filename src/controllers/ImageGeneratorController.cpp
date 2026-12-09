@@ -13,6 +13,7 @@
 #include "../sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
+#include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptChunks.hpp"
@@ -203,6 +204,26 @@ bool ImageGeneratorController::giveBackModels(ImageGeneratorView& view) {
     return true;
 }
 
+train::SheetBasis ImageGeneratorController::sheetBasis(ImageGeneratorView& view, const std::string& modelId) {
+    auto& sp = view.settingsPanel;
+    sp.commitSizeFields();   // a size still being typed is read now, as before a generation
+    train::SheetBasis basis;
+    basis.panel = sp.generationParams;
+    // The screen's model: none when the screen was never opened (its list is
+    // filled at its first update).
+    if (const auto* selected = sp.currentModel()) {
+        basis.sameModel   = selected->id == modelId;
+        basis.panelSdxl   = selected->type == ModelType::SDXL;
+        basis.screenModel = selected->displayName;
+    }
+    if (const auto it = config.modelConfigs.find(modelId); it != config.modelConfigs.end())
+        basis.defaults = &it->second;
+    basis.globalSteps    = config.defaultNumSteps;
+    basis.globalGuidance = config.defaultGuidanceScale;
+    basis.negative       = sp.negativeArea.getText();
+    return basis;
+}
+
 // ── Settings helpers ──────────────────────────────────────────────────────────
 
 void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
@@ -298,16 +319,6 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 // (asked in launchGeneration, read in handleEvent).
 enum HiresUpscalerAnswer : int { kHiresOnCpu, kHiresAsPixel, kHiresCancel };
 
-static void injectBoosters(Prompt& dsl, const ModelDefaults& md) {
-    for (const auto& booster : md.qualityBoosters) {
-        const bool inSubject  = dsl.subject && dsl.subject->value == booster;
-        const bool inPositive = std::any_of(dsl.positive.begin(), dsl.positive.end(),
-                                            [&](const Token& t){ return t.value == booster; });
-        if (!inSubject && !inPositive)
-            dsl.positive.push_back({booster, 1.0f});
-    }
-}
-
 // The CLIP tokenizer, for the token count of the PROMPT card and the packing of
 // blocks into chunks. Its files are read once, at the first use; nullptr when
 // they cannot be read (logged once).
@@ -331,7 +342,7 @@ const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
 // cut in two where whole blocks fit.
 std::string ImageGeneratorController::compilePositive(const Prompt& typed, const ModelDefaults* defaults) {
     Prompt boosted = typed;
-    if (defaults) injectBoosters(boosted, *defaults);
+    if (defaults) injectBoosters(boosted, defaults->qualityBoosters);
     const ClipTokenizer* tok = promptTokenizer();
     if (!tok || !prompt_blocks::valid(typed))
         return PromptCompiler::compile(boosted, cachedModelType_);

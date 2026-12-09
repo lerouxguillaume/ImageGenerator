@@ -2,6 +2,8 @@
 #include "TestSupport.hpp"
 
 #include "import/PythonEnvManager.hpp"
+#include "train/EpochSheet.hpp"
+#include "train/TrainRun.hpp"
 #include "train/LoraTrainer.hpp"
 #include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
@@ -615,6 +617,270 @@ void testTrainRun() {
 
 // ── The runner, with a stand-in Python ────────────────────────────────────────
 #ifndef _WIN32
+// ── The sheet of the epochs ──────────────────────────────────────────────────
+void testEpochSheet(const fs::path& tmp) {
+    using namespace train;
+    const fs::path loras = tmp / "sheet_loras";
+    const fs::path run   = epochsFolder(loras, "mira");
+    fs::create_directories(run);
+
+    // No folder, an empty folder, no name.
+    CHECK(epochFiles(loras, "nobody").empty());
+    CHECK(epochFiles(loras, "mira").empty());
+    CHECK(epochFiles(loras, "").empty());
+
+    // The files of a run, in the order they were written: by number, the last
+    // epoch at the end. What is not one of them is left.
+    for (const char* file : {"mira-000002.safetensors", "mira-000010.safetensors", "mira-000001.safetensors",
+                             "mira.safetensors", "mira-abc.safetensors", "mira-000003.png", "other-000001.safetensors",
+                             "mira-.safetensors", "mira-000000.safetensors", "images.txt", "train.log"})
+        put(run / file, "x");
+    fs::create_directories(run / "mira-000004.safetensors");   // a folder of that name
+    put(loras / "mira.safetensors", "x");                       // the LoRA of the list: not a file of the run
+    const std::vector<EpochFile> files = epochFiles(loras, "mira");
+    CHECK(files.size() == 4);
+    if (files.size() == 4) {
+        CHECK(files[0] == (EpochFile{1, 4, run / "mira-000001.safetensors"}));
+        CHECK(files[1] == (EpochFile{2, 4, run / "mira-000002.safetensors"}));
+        CHECK(files[2] == (EpochFile{3, 4, run / "mira-000010.safetensors"}));
+        CHECK(files[3] == (EpochFile{4, 4, run / "mira.safetensors"}));
+        CHECK(epochLabel(files[0]) == "1 of 4" && epochLabel(files[3]) == "4 of 4 (the last)");
+        CHECK(sheetImageFile(loras, "mira", files[0]) == run / "sheet" / "mira-000001.png");
+        CHECK(sheetImageFile(loras, "mira", files[3]) == run / "sheet" / "mira.png");
+    }
+    CHECK(epochLabel({1, 1, {}}) == "1 of 1");
+    CHECK(sheetFile(loras, "mira") == run / "mira_sheet.png");
+    // A run stopped early: the numbered files alone.
+    fs::remove(run / "mira.safetensors");
+    CHECK(epochFiles(loras, "mira").size() == 3 && epochFiles(loras, "mira").back().of == 3);
+    // A name that starts another's: "mira" does not take the files of "mira-b".
+    fs::create_directories(epochsFolder(loras, "mira-b"));
+    put(epochsFolder(loras, "mira-b") / "mira-b-000001.safetensors", "x");
+    CHECK(epochFiles(loras, "mira-b").size() == 1 && epochFiles(loras, "mira").size() == 3);
+
+    CHECK(proposedSheetPrompt("mira_tw") == "mira_tw, standing, looking at viewer, simple background");
+    CHECK(proposedSheetPrompt("  mira_tw ") == "mira_tw, standing, looking at viewer, simple background");
+    CHECK(proposedSheetPrompt("") == "standing, looking at viewer, simple background");
+    CHECK(proposedSheetPrompt("   ") == "standing, looking at viewer, simple background");
+
+    // The settings of an image: the Generate screen's as they stand on the
+    // LoRA's model, nothing of an Edit, a LoRA, hires, ControlNet or regions.
+    SheetBasis basis;
+    basis.panel.numSteps      = 28;
+    basis.panel.guidanceScale = 5.f;
+    basis.panel.sampler       = Sampler::EulerA;
+    basis.panel.schedule      = NoiseSchedule::Normal;
+    basis.panel.cfgRescale    = 0.7f;
+    basis.panel.width         = 832;
+    basis.panel.height        = 1216;
+    basis.panel.numImages     = 4;
+    basis.panel.contactSheet  = true;
+    basis.panel.seed          = 5;
+    basis.panel.loras         = {LoraEntry{"other.safetensors", 0.8f}};
+    basis.panel.initImagePath = "source.png";
+    basis.panel.strength      = 0.4f;
+    basis.panel.maskPath      = "mask.png";
+    basis.panel.hires.enabled = true;
+    basis.panel.control.modelDir = "controlnets/canny";
+    basis.panel.regions.resize(2);
+    basis.sameModel = true;
+    basis.panelSdxl = true;
+    ModelDefaults own;
+    own.numSteps      = 30;
+    own.guidanceScale = 6.f;
+    basis.defaults       = &own;
+    basis.globalSteps    = 25;
+    basis.globalGuidance = 7.f;
+    GenerationParams p = sheetParams(basis, 777);
+    CHECK(p.numSteps == 28 && p.guidanceScale == 5.f && p.sampler == Sampler::EulerA
+          && p.schedule == NoiseSchedule::Normal && p.cfgRescale == 0.7f);
+    CHECK(p.width == 832 && p.height == 1216 && p.seed == 777 && p.numImages == 1 && !p.contactSheet);
+    CHECK(p.loras.empty() && p.initImagePath.empty() && p.strength == 1.f && p.maskPath.empty());
+    CHECK(!p.hires.enabled && !p.control.enabled() && p.regions.empty());
+    CHECK(sheetSettingsLine(p) == "28 steps, guidance 5, Euler a, 832 x 1216");
+    // The screen on another SDXL model: the steps and guidance the LoRA's
+    // model would get there, the size as it stands.
+    basis.sameModel = false;
+    p = sheetParams(basis, 1);
+    CHECK(p.numSteps == 30 && p.guidanceScale == 6.f && p.width == 832 && p.height == 1216
+          && p.sampler == Sampler::EulerA);
+    own.numSteps = 0;                    // the model has none of its own: the global ones
+    own.guidanceScale = 0.f;
+    p = sheetParams(basis, 1);
+    CHECK(p.numSteps == 25 && p.guidanceScale == 7.f);
+    basis.defaults = nullptr;
+    CHECK(sheetParams(basis, 1).numSteps == 25);
+    // The screen on an SD 1.5 model: its size is not an SDXL one.
+    basis.panelSdxl = false;
+    p = sheetParams(basis, 1);
+    CHECK(p.width == 0 && p.height == 0);
+    p.numSteps      = 1;
+    p.guidanceScale = 5.5f;
+    p.sampler       = Sampler::DpmPp2M;
+    p.schedule      = NoiseSchedule::Karras;
+    CHECK(sheetSettingsLine(p) == "1 step, guidance 5.5, DPM++ 2M Karras, the model's own size");
+
+    // The job of one image.
+    {
+        SheetAsk ask;
+        ask.model.id       = "animagine";
+        ask.model.name     = "Animagine XL";
+        ask.model.arch     = "sdxl";
+        ask.model.onnxPath = fs::path("models") / "imported" / "animagine";
+        ask.basis          = basis;
+        ask.basis.sameModel = true;
+        ask.basis.panelSdxl = true;
+        ask.basis.negative  = "blurry, (lowres:1.2)";
+        ModelDefaults withBoosters;
+        withBoosters.negativePrompt  = "the model's negative";
+        withBoosters.qualityBoosters = {"masterpiece", "mira_tw"};
+        ask.basis.defaults = &withBoosters;
+        ask.prompt = "mira_tw, standing";
+        ask.seed   = 777;
+        const SheetItem item{{3, 10, run / "mira-000003.safetensors"}, run / "sheet" / "mira-000003.png"};
+        GenerationJob job = sheetJob(ask, item);
+        CHECK(job.modelDir == ask.model.onnxPath.string() && job.outputPath == item.image.string());
+        CHECK(job.params.seed == 777 && job.params.numImages == 1 && job.params.numSteps == 28);
+        CHECK(job.params.loras == (std::vector<LoraEntry>{{item.epoch.file.string(), 1.0f}}));
+        CHECK(job.params.initImagePath.empty() && !job.params.hires.enabled && !job.params.control.enabled());
+        // The booster the prompt lacks is added once; the one it has is not doubled.
+        CHECK(job.prompt.find("masterpiece") != std::string::npos);
+        CHECK(job.prompt.find("mira_tw") == job.prompt.rfind("mira_tw"));
+        CHECK(job.negativePrompt.find("blurry") != std::string::npos
+              && job.negativePrompt.find("the model's negative") == std::string::npos);
+        // The Generate screen on another model: the model's own negative prompt.
+        ask.basis.sameModel = false;
+        job = sheetJob(ask, item);
+        CHECK(job.negativePrompt.find("the model's negative") != std::string::npos
+              && job.negativePrompt.find("blurry") == std::string::npos);
+        ask.basis.defaults = nullptr;
+        job = sheetJob(ask, item);
+        CHECK(job.negativePrompt.empty() && job.prompt.find("masterpiece") == std::string::npos);
+    }
+
+    // ── The runner, with stand-ins for the model and the drawing ─────────────
+    using State = EpochSheetRunner::State;
+    const auto wait = [](const EpochSheetRunner& runner) {
+        for (int i = 0; i < 1000 && runner.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    };
+    put(run / "mira.safetensors", "x");
+    SheetRequest request;
+    for (const EpochFile& epoch : epochFiles(loras, "mira"))
+        request.items.push_back({epoch, sheetImageFile(loras, "mira", epoch)});
+    request.sheet = sheetFile(loras, "mira");
+    CHECK(request.items.size() == 4);
+    // An image left by an earlier sheet: made again, not taken as it is.
+    fs::create_directories(run / "sheet");
+    put(request.items[0].image, "old");
+
+    std::vector<std::string> sheetOf;
+    std::string              sheetAt;
+    const SheetWriter writer = [&](const std::vector<std::string>& images, const std::string& sheet) {
+        sheetOf = images;
+        sheetAt = sheet;
+        put(sheet, "sheet");
+    };
+    {
+        EpochSheetRunner runner([](const SheetItem& item, const std::stop_token&, std::atomic<int>& step) {
+            step = 3;
+            put(item.image, "image of " + item.epoch.file.filename().string());
+            return std::string();
+        }, writer);
+        CHECK(runner.state() == State::Idle && !runner.isRunning());
+        CHECK(!runner.start({{request.items[0]}, request.sheet}));   // one image compares nothing
+        CHECK(runner.start(request));
+        wait(runner);
+        CHECK(runner.state() == State::Done && runner.status().empty());
+        CHECK(runner.count() == 4 && runner.current() == 4 && runner.images().size() == 4);
+        CHECK(textOf(request.items[0].image) == "image of mira-000001.safetensors");
+        CHECK(sheetOf.size() == 4 && sheetAt == request.sheet.string() && textOf(request.sheet) == "sheet");
+        if (sheetOf.size() == 4) CHECK(sheetOf[3] == request.items[3].image.string());
+        // A second run on the same runner.
+        sheetOf.clear();
+        CHECK(runner.start(request));
+        wait(runner);
+        CHECK(runner.state() == State::Done && sheetOf.size() == 4);
+    }
+    {
+        // The third image fails: the run stops there, the two made stay, no sheet.
+        fs::remove(request.sheet);
+        sheetOf.clear();
+        EpochSheetRunner runner([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
+            if (item.epoch.number == 3) return std::string("the card is full");
+            put(item.image, "image");
+            return std::string();
+        }, writer);
+        CHECK(runner.start(request));
+        wait(runner);
+        CHECK(runner.state() == State::Failed);
+        CHECK(runner.status() == "Image 3 of 4 could not be made: the card is full");
+        CHECK(runner.images().size() == 2 && sheetOf.empty() && !fs::exists(request.sheet));
+        // Nothing of the sheet before is left past the failure: no mix of two sheets.
+        CHECK(!fs::exists(request.items[2].image) && !fs::exists(request.items[3].image));
+    }
+    {
+        // Nothing went wrong, but no file: said, not taken for an image.
+        EpochSheetRunner runner([](const SheetItem&, const std::stop_token&, std::atomic<int>&) {
+            return std::string();
+        }, writer);
+        CHECK(runner.start(request));
+        wait(runner);
+        CHECK(runner.state() == State::Failed
+              && runner.status() == "Image 1 of 4 could not be made: no image was written");
+    }
+    {
+        // An image maker that throws, and a sheet that cannot be written.
+        EpochSheetRunner thrower([](const SheetItem&, const std::stop_token&, std::atomic<int>&) -> std::string {
+            throw std::runtime_error("boom");
+        }, writer);
+        CHECK(thrower.start(request));
+        wait(thrower);
+        CHECK(thrower.state() == State::Failed && thrower.status().find("boom") != std::string::npos);
+        EpochSheetRunner noSheet([](const SheetItem& item, const std::stop_token&, std::atomic<int>&) {
+            put(item.image, "image");
+            return std::string();
+        }, [](const std::vector<std::string>&, const std::string&) { throw std::runtime_error("disk full"); });
+        CHECK(noSheet.start(request));
+        wait(noSheet);
+        CHECK(noSheet.state() == State::Failed
+              && noSheet.status() == "The images are made, but the sheet could not be written: disk full");
+        CHECK(noSheet.images().size() == 4);
+    }
+    {
+        // Stopped during the second image: the first stays, no sheet, not an error.
+        sheetOf.clear();
+        std::atomic<bool> second{false};
+        EpochSheetRunner runner([&](const SheetItem& item, const std::stop_token& stop, std::atomic<int>&) {
+            if (item.epoch.number == 2) {
+                second = true;
+                while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                return std::string();
+            }
+            put(item.image, "image");
+            return std::string();
+        }, writer);
+        CHECK(runner.start(request));
+        for (int i = 0; i < 1000 && !second; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(runner.isRunning() && !runner.start(request));   // one at a time
+        runner.cancel();
+        wait(runner);
+        CHECK(runner.state() == State::Cancelled && runner.status().empty());
+        CHECK(runner.images().size() == 1 && sheetOf.empty());
+    }
+    {
+        // The runner goes while an image is being made: it stops it and waits.
+        std::atomic<bool> started{false};
+        EpochSheetRunner runner([&](const SheetItem&, const std::stop_token& stop, std::atomic<int>&) {
+            started = true;
+            while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            return std::string();
+        }, writer);
+        CHECK(runner.start(request));
+        for (int i = 0; i < 1000 && !started; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
 void testLoraTrainer(const fs::path& tmp) {
     using State = LoraTrainer::State;
     const fs::path dir     = tmp / "lora_trainer";

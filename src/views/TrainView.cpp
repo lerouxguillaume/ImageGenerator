@@ -1,6 +1,7 @@
 #include "TrainView.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "../ui/Buttons.hpp"
 #include "../ui/Helpers.hpp"
@@ -26,6 +27,8 @@ void TrainView::render(sf::RenderWindow& win) {
     btnOpen = btnRefresh = btnAdd = btnTrain = btnPickerAdd = btnPickerCancel = {};
     btnModelPrev = btnModelNext = btnCheckpoint = btnCharacter = btnOutfit = {};
     btnCheckAgain = btnStart = btnStop = {};
+    boxSheetAfter = btnSheet = btnSheetMake = btnSheetStop = {};
+    sheetCellRects.clear();
     btnFromPrompt = btnPrevious = btnNext = btnNextWithout = btnSave = {};
     recentRects.clear();
     gridRegion = {};
@@ -39,6 +42,7 @@ void TrainView::render(sf::RenderWindow& win) {
         case Mode::Picker:  drawPickerPage(win, winW, winH);  break;
         case Mode::Editor:  drawEditorPage(win, winW, winH);  break;
         case Mode::Training: drawTrainingPage(win, winW, winH); break;
+        case Mode::Sheet:    drawSheetPage(win, winW, winH);    break;
     }
 }
 
@@ -49,13 +53,16 @@ void TrainView::drawBar(sf::RenderWindow& win, float winW) {
     Helpers::drawRect(win, {0.f, kBarH - 1.f, winW, 1.f}, colors.border);
 
     const float by = (kBarH - kBtnH) / 2.f;
-    // Back leaves the page: to the menu from the dataset, to the dataset from the others.
+    // Back leaves the page: to the menu from the dataset, to the training from
+    // the sheet, to the dataset from the others.
     const bool toMenu = mode == Mode::Dataset;
     btnBack = {8.f, by, toMenu ? 70.f : 92.f, kBtnH};
-    drawButton(win, btnBack, toMenu ? "< Back" : "< Dataset", colors.panel2, colors.text, false, 12, font);
+    drawButton(win, btnBack, toMenu ? "< Back" : mode == Mode::Sheet ? "< Training" : "< Dataset", colors.panel2,
+               colors.text, false, 12, font);
     const std::string title = mode == Mode::Picker ? "Train a LoRA: add images"
                             : mode == Mode::Editor ? "Train a LoRA: caption"
                             : mode == Mode::Training ? "Train a LoRA: training"
+                            : mode == Mode::Sheet ? "Train a LoRA: the sheet of the epochs"
                                                    : "Train a LoRA";
     Helpers::drawText(win, font, title, colors.text, btnBack.left + btnBack.width + 14.f, by + 3.f,
                       type.subsectionTitle, true);
@@ -302,7 +309,10 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
                       modelName.empty() ? colors.injury : colors.text, modelBox.left + 8.f, y + 6.f, type.body);
     Helpers::drawTextR(win, font, modelPosition, colors.muted, modelBox.left + modelBox.width - 8.f, y + 7.f, type.helper);
     y += fieldH + 4.f;
-    Helpers::drawText(win, font, Helpers::fitPath(font, checkpoint, colW - labelW - 96.f, type.helper),
+    // A path is cut in the middle (the file's name stays); the sentence that says there is none, at its end.
+    Helpers::drawText(win, font,
+                      checkpointKnown ? Helpers::fitPath(font, checkpoint, colW - labelW - 96.f, type.helper)
+                                      : Helpers::fitText(font, checkpoint, colW - labelW - 96.f, type.helper),
                       checkpointKnown ? colors.muted : colors.injury, x + labelW, y + 5.f, type.helper);
     btnCheckpoint = {x + colW - 90.f, y, 90.f, 22.f};
     drawButton(win, btnCheckpoint, "Choose...", colors.panel2, colors.text, locked || modelName.empty(), 11, font);
@@ -335,6 +345,20 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
                    !ready, 13, font);
     }
     y += kBtnH + 16.f;
+
+    // The sheet of the epochs: a tick for after this training, and its page.
+    boxSheetAfter = {x, y + 3.f, 16.f, 16.f};
+    Helpers::drawRect(win, boxSheetAfter, colors.surfaceInset, locked ? colors.border : colors.borderHi, 1.f);
+    if (sheetAfter)
+        Helpers::drawRect(win, {boxSheetAfter.left + 4.f, boxSheetAfter.top + 4.f, 8.f, 8.f}, colors.goldLt);
+    btnSheet = {x + colW - 90.f, y, 90.f, 22.f};
+    drawButton(win, btnSheet, "Sheet...", colors.panel2, colors.text, locked, 11, font);
+    Helpers::drawText(win, font, Helpers::fitText(font, "Then make the sheet of its files", colW - 124.f, type.body),
+                      locked ? colors.muted : colors.text, x + 24.f, y + 3.f, type.body);
+    y += 26.f;
+    y += Helpers::drawWrapped(win, font, "One image per file the training writes, on the same prompt and seed, "
+                              "side by side: to choose the file to keep. \"Sheet...\" has its prompt, and makes "
+                              "it for a training already done.", colors.muted, x + 24.f, y, colW - 24.f, type.helper) + 10.f;
     if (!message.empty())
         Helpers::drawWrapped(win, font, message, colors.redLt, x, y, colW, type.body);
 
@@ -411,6 +435,140 @@ void TrainView::drawRunPanel(sf::RenderWindow& win, float x, float y, float w, f
     for (std::size_t i = first; i < runLog.size(); ++i, ly += lineH)
         Helpers::drawText(win, font, Helpers::fitText(font, runLog[i], w - 16.f, type.helper), colors.muted,
                           x + 8.f, ly, type.helper);
+}
+
+// ── The sheet of the epochs ──────────────────────────────────────────────────
+
+void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
+    const auto& colors = Theme::instance().colors();
+    const auto& type   = Theme::instance().typography();
+    const SingleLineTextField::Style fieldStyle{colors.surfaceInset, colors.border, colors.borderHi,
+                                                colors.text, colors.goldLt};
+    const bool  locked = sheetRun == Run::Running;
+    const float colW   = std::min(kEditorW, winW * 0.45f);
+    const float x      = kPad;
+    const float labelW = 104.f;
+    const float fieldH = 26.f;
+    float       y      = kBarH + kPad;
+
+    Helpers::drawText(win, font, Helpers::fitText(font, sheetName, colW, type.subsectionTitle, true),
+                      colors.text, x, y, type.subsectionTitle, true);
+    y += 24.f;
+    y += Helpers::drawWrapped(win, font, sheetFiles, sheetCells.size() >= 2 ? colors.muted : colors.injury, x, y, colW,
+                              type.body) + 6.f;
+    Helpers::drawText(win, font, Helpers::fitText(font, sheetModel, colW, type.body), colors.muted, x, y, type.body);
+    y += 30.f;
+
+    Helpers::drawText(win, font, "Prompt", colors.muted, x, y, type.body);
+    y += 20.f;
+    sheetPromptField.render(win, font, {x, y, colW, fieldH}, activeField == Field::SheetPrompt && !locked, fieldStyle);
+    y += fieldH + 4.f;
+    y += Helpers::drawWrapped(win, font, "The same for every image. Keep the trigger word in it, and leave out what "
+                              "the LoRA has learnt: the sheet shows what each file does by itself.",
+                              colors.muted, x, y, colW, type.helper) + 14.f;
+
+    Helpers::drawText(win, font, "Seed", colors.muted, x, y + 6.f, type.body);
+    sheetSeedField.render(win, font, {x + labelW, y, 180.f, fieldH}, activeField == Field::SheetSeed && !locked, fieldStyle);
+    y += fieldH + 14.f;
+
+    y += Helpers::drawWrapped(win, font, sheetSettings, colors.muted, x, y, colW, type.helper) + 6.f;
+    if (!sheetNote.empty())
+        y += Helpers::drawWrapped(win, font, sheetNote, colors.injury, x, y, colW, type.helper) + 6.f;
+    y += 10.f;
+
+    if (locked) {
+        btnSheetStop = {x, y, colW, kBtnH + 6.f};
+        drawButton(win, btnSheetStop, "Stop", colors.panel2, colors.text, false, 12, font);
+    } else {
+        btnSheetMake = {x, y, colW, kBtnH + 6.f};
+        drawButton(win, btnSheetMake, sheetRun == Run::None ? "Make the sheet" : "Make the sheet again", colors.blue,
+                   colors.goldLt, !sheetCanStart, 13, font);
+    }
+    y += kBtnH + 16.f;
+    if (!message.empty())
+        Helpers::drawWrapped(win, font, message, colors.redLt, x, y, colW, type.body);
+
+    // ── Right: where the run is, then the images ─────────────────────────────
+    const float rx = x + colW + 2.f * kPad;
+    const float rw = winW - rx - kPad;
+    float       ry = kBarH + kPad;
+    Helpers::drawRect(win, {rx - kPad, kBarH, 1.f, winH - kBarH}, colors.border);
+
+    if (sheetRun != Run::None) {
+        const sf::Color headColor = sheetRun == Run::Done ? colors.greenLt : sheetRun == Run::Failed ? colors.redLt
+                                                                                                     : colors.gold;
+        const char* head = sheetRun == Run::Running ? "The sheet is being made" : sheetRun == Run::Done ? "The sheet is made"
+                         : sheetRun == Run::Failed  ? "The sheet could not be made" : "The sheet was stopped";
+        Helpers::drawText(win, font, head, headColor, rx, ry, type.sectionTitle, true);
+        if (sheetRun == Run::Running) {
+            Helpers::drawTextR(win, font, "image " + std::to_string(std::max(1, sheetCurrent)) + " of "
+                                              + std::to_string(sheetCount)
+                                              + (sheetStepTotal > 0 ? ", step " + std::to_string(sheetStep) + " of "
+                                                                          + std::to_string(sheetStepTotal) : ""),
+                               colors.text, rx + rw, ry + 2.f, type.body);
+            ry += 26.f;
+            // One bar for the whole sheet: the images made, and the steps of the one being made.
+            const float perImage = sheetCount > 0 ? 1.f / static_cast<float>(sheetCount) : 0.f;
+            const float inImage  = sheetStepTotal > 0 ? static_cast<float>(sheetStep) / static_cast<float>(sheetStepTotal) : 0.f;
+            Helpers::drawBar(win, rx, ry, rw, 10.f,
+                             std::clamp((static_cast<float>(std::max(0, sheetCurrent - 1)) + inImage) * perImage, 0.f, 1.f),
+                             colors.gold, colors.surfaceInset);
+            ry += 20.f;
+            ry += Helpers::drawWrapped(win, font, "This page cannot be left while the sheet is made, and no other "
+                                       "image can be generated until it ends.", colors.muted, rx, ry, rw, type.helper) + 10.f;
+        } else {
+            ry += 26.f;
+            ry += Helpers::drawWrapped(win, font, sheetResult, colors.text, rx, ry, rw, type.body) + 12.f;
+        }
+    }
+
+    // The images, in the order the files were written: as square a grid as
+    // the place allows, wider than tall (ten files: five by two).
+    const std::size_t count = sheetCells.size();
+    sheetCellRects.assign(count, sf::FloatRect{});
+    if (count == 0) return;
+    const float gap    = 10.f;
+    const float labelH = 20.f;
+    const float availH = winH - ry - kPad;
+    if (availH < 80.f || rw < 80.f) return;
+    std::size_t columns = count, rows = 1;
+    float       best    = 0.f;
+    for (std::size_t c = 1; c <= count; ++c) {
+        const std::size_t r = (count + c - 1) / c;
+        const float w = (rw - gap * static_cast<float>(c - 1)) / static_cast<float>(c);
+        const float h = (availH - gap * static_cast<float>(r - 1)) / static_cast<float>(r) - labelH;
+        // The images are mostly taller than wide (2:3): the cell that shows them largest.
+        const float shown = std::min(w, h * 2.f / 3.f);
+        if (shown > best) { best = shown; columns = c; rows = r; }
+    }
+    const float cellW = (rw - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    const float cellH = (availH - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+    for (std::size_t i = 0; i < count; ++i) {
+        const SheetCell& cell = sheetCells[i];
+        const sf::FloatRect box{rx + static_cast<float>(i % columns) * (cellW + gap),
+                                ry + static_cast<float>(static_cast<std::size_t>(i / columns)) * (cellH + gap),
+                                cellW, cellH - labelH};
+        sheetCellRects[i] = box;
+        Helpers::drawRect(win, box, colors.surfaceInset, colors.border, 1.f);
+        if (cell.image) {
+            const sf::Vector2u size = cell.image->getSize();
+            if (size.x > 0 && size.y > 0) {
+                const float scale = std::min((box.width - 2.f) / static_cast<float>(size.x),
+                                             (box.height - 2.f) / static_cast<float>(size.y));
+                sf::Sprite sprite(*cell.image);
+                sprite.setScale(scale, scale);
+                sprite.setPosition(std::round(box.left + (box.width - static_cast<float>(size.x) * scale) / 2.f),
+                                   std::round(box.top + (box.height - static_cast<float>(size.y) * scale) / 2.f));
+                win.draw(sprite);
+            }
+        } else {
+            const bool making = sheetRun == Run::Running && static_cast<int>(i) + 1 == sheetCurrent;
+            Helpers::drawTextC(win, font, making ? "being made" : cell.path.empty() ? "not made" : "...", colors.muted,
+                               box.left + box.width / 2.f, box.top + box.height / 2.f - 8.f, type.helper);
+        }
+        Helpers::drawTextC(win, font, Helpers::fitText(font, cell.label, cellW, type.helper), colors.text,
+                           box.left + box.width / 2.f, box.top + box.height + 3.f, type.helper);
+    }
 }
 
 // ── The grid of both pages ───────────────────────────────────────────────────

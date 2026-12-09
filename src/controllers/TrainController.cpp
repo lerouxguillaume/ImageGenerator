@@ -12,6 +12,7 @@
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
 #include "../prompt/PromptTokenCount.hpp"
+#include "../sheet/ContactSheet.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
 #include "../train/TrainScreen.hpp"
 #include "../ui/Thumbnail.hpp"
@@ -21,6 +22,8 @@ namespace {
 // The side a thumbnail is decoded to: the cell less its frame.
 constexpr unsigned kThumbSide = static_cast<unsigned>(train::kGridCell) - 8u;
 constexpr float    kWheelStep = 60.f;
+// An image of the sheet is shown as large as its cell: read at this side.
+constexpr unsigned kSheetImageSide = 640u;
 
 // Each worker holds one full-size decoded image at a time.
 unsigned thumbWorkers() {
@@ -47,15 +50,31 @@ TrainController::TrainController(AppConfig& config)
     : config_(config)
     , thumbQueue_(thumbWorkers())
     , trainer_(platform::executableDir() / "scripts", platform::localDataDir())
+    , sheet_(
+          // One image of the sheet: a generation as the Generate screen runs it.
+          [this](const train::SheetItem& item, std::stop_token stop, std::atomic<int>& step) -> std::string {
+              const std::size_t index = static_cast<std::size_t>(std::max(1, item.epoch.number) - 1);
+              if (index >= sheetJobs_.size()) return "no job for this image";
+              std::string        error;
+              GenerationProgress progress;
+              progress.step = &step;
+              GenerationCallbacks callbacks;
+              callbacks.onError = [&error](const std::string& text) { error = text; };
+              generationService_.run(sheetJobs_[index], progress, callbacks, std::move(stop));
+              return error;
+          },
+          [](const std::vector<std::string>& images, const std::string& file) { sheet::writeSheet(images, file); })
 {}
 
 TrainController::~TrainController() {
     if (trainer_.isRunning())
         Logger::info("Train: training ended (stopped): the app was closed while it ran.");
+    if (sheet_.isRunning())
+        Logger::info("Train: the sheet of the epochs was stopped: the app was closed while it was made.");
 }
 
 void TrainController::enter(TrainView& view) {
-    if (trainer_.isRunning()) return;   // its page is the one shown
+    if (trainer_.isRunning() || sheet_.isRunning()) return;   // its page is the one shown
     view.message.clear();
     view.mode = TrainView::Mode::Dataset;
     editorIndex_ = train::kNoCell;
@@ -99,6 +118,7 @@ void TrainController::update(TrainView& view) {
         takeChecks(view);
         updateRun(view);
     }
+    if (view.mode == TrainView::Mode::Sheet) updateSheet(view);
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -115,6 +135,11 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             if (trainer_.isRunning()) return;
             view.message.clear();
             view.mode = Mode::Dataset;
+        } else if (view.mode == Mode::Sheet) {
+            if (view.activeField != TrainView::Field::None) { view.activeField = TrainView::Field::None; return; }
+            // Not left while the sheet is made: Stop is the way out.
+            if (sheet_.isRunning()) return;
+            leaveSheet(view);
         } else if (view.mode == Mode::Editor) {
             // First out of the field, then out of the image, the changes dropped.
             if (view.captionArea.isActive()) { view.captionArea.setActive(false); return; }
@@ -149,6 +174,7 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             case Mode::Picker:  clickPicker(pos, view);             break;
             case Mode::Editor:  clickEditor(pos, view);             break;
             case Mode::Training: clickTraining(pos, view);          break;
+            case Mode::Sheet:    clickSheet(pos, view);             break;
         }
         return;
     }
@@ -172,6 +198,19 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             settingsDirty_ = true;
             dirtyClock_.restart();
         }
+    }
+    if (view.mode == Mode::Sheet && !sheet_.isRunning()) {
+        using Field = TrainView::Field;
+        if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Tab) {
+            view.activeField = view.activeField == Field::SheetPrompt ? Field::SheetSeed : Field::SheetPrompt;
+            return;
+        }
+        SingleLineTextField* field = view.activeField == Field::SheetPrompt ? &view.sheetPromptField
+                                   : view.activeField == Field::SheetSeed   ? &view.sheetSeedField : nullptr;
+        if (!field) return;
+        const std::string before = field->text();
+        field->handleEvent(e);
+        if (field->text() != before) showSheet(view);   // the seed and the start button follow
     }
 }
 
@@ -598,7 +637,7 @@ void TrainController::showModel(TrainView& view) {
     else if (const auto source = import_plan::readFingerprint(model.onnxPath))
         file = source->path;
     view.checkpointKnown = !file.empty();
-    view.checkpoint      = file.empty() ? "Its original .safetensors file is not known: choose it." : "From " + file;
+    view.checkpoint      = file.empty() ? "Its original file is not known: choose it." : "From " + file;
 }
 
 train::Settings TrainController::settingsOf(const TrainView& view) const {
@@ -694,6 +733,9 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
     if (view.nameField.contains(pos))    { view.activeField = Field::Name;    view.nameField.handleClick(pos);    return; }
     if (view.triggerField.contains(pos)) { view.activeField = Field::Trigger; view.triggerField.handleClick(pos); return; }
     if (view.lengthField.contains(pos))  { view.activeField = Field::Length;  view.lengthField.handleClick(pos);  return; }
+
+    if (view.boxSheetAfter.contains(pos)) { view.sheetAfter = !view.sheetAfter; return; }
+    if (view.btnSheet.contains(pos))      { openSheet(view); return; }
 
     const bool several = models_.size() > 1;
     if (several && (view.btnModelPrev.contains(pos) || view.btnModelNext.contains(pos))) {
@@ -798,6 +840,189 @@ void TrainController::updateRun(TrainView& view) {
                  + "): " + trainer_.status());
     // The checks again: the LoRA of that name is there now, the card is free again.
     requestChecks(view);
+    // The sheet of its files, when it was asked for before the start.
+    if (state == S::Done && view.sheetAfter) {
+        openSheet(view);
+        startSheet(view);
+    }
+}
+
+// ── The sheet of the epochs ──────────────────────────────────────────────────
+
+void TrainController::openSheet(TrainView& view) {
+    view.message.clear();
+    view.activeField = TrainView::Field::None;
+    view.mode        = TrainView::Mode::Sheet;
+    view.sheetRun    = TrainView::Run::None;
+    view.sheetResult.clear();
+    sheetLoraDir_ = platform::appPath(config_.loraBaseDir);
+    sheetName_    = settingsOf(view).name;
+
+    // The prompt proposed, unless the user has written one of their own.
+    const std::string proposed = train::proposedSheetPrompt(view.triggerField.text());
+    if (view.sheetPromptField.empty() || view.sheetPromptField.text() == sheetProposed_)
+        view.sheetPromptField.setText(proposed);
+    sheetProposed_ = proposed;
+    if (view.sheetSeedField.empty()) view.sheetSeedField.setText(std::to_string(train::kSheetSeed));
+
+    // The files of the run, and the images a sheet made before left for them.
+    sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
+    view.sheetCells.clear();
+    for (const train::EpochFile& epoch : sheetEpochs_) {
+        TrainView::SheetCell cell;
+        cell.label = train::epochLabel(epoch);
+        const std::filesystem::path image = train::sheetImageFile(sheetLoraDir_, sheetName_, epoch);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(image, ec)) cell.path = image.string();
+        view.sheetCells.push_back(std::move(cell));
+    }
+    showSheet(view);
+}
+
+void TrainController::showSheet(TrainView& view) {
+    view.sheetName = sheetName_.empty() ? std::string("No name") : sheetName_;
+    const std::string folder = train::epochsFolder(sheetLoraDir_, sheetName_).string();
+    const std::size_t files  = sheetEpochs_.size();
+    view.sheetFiles = sheetName_.empty() ? std::string("The training page has no name: the sheet is of the LoRA named there.")
+                    : files == 0 ? "No file of a training named \"" + sheetName_ + "\" yet: a training writes them into " + folder + "."
+                    : files == 1 ? "Only one file in " + folder + ": a sheet compares two or more."
+                                 : std::to_string(files) + " files in " + folder;
+    if (models_.empty()) {
+        view.sheetModel = "No SDXL model in the list";
+        view.sheetSettings.clear();
+        view.sheetNote.clear();
+        view.sheetCanStart = false;
+        return;
+    }
+    const ImportedModel& model = models_[modelIndex_];
+    view.sheetModel = "With the model " + model.id + " (the one of the training page)";
+
+    train::SheetBasis basis = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
+    std::int64_t seed = train::kSheetSeed;
+    try { if (!view.sheetSeedField.empty()) seed = std::stoll(view.sheetSeedField.text()); }
+    catch (const std::exception&) { seed = train::kSheetSeed; }
+    view.sheetSettings = "Each image: " + train::sheetSettingsLine(train::sheetParams(basis, seed))
+                       + ", the LoRA at 1.0. " + (basis.sameModel
+                             ? "These are the settings of the Generate screen as it stands, with its negative prompt."
+                             : "The steps and guidance are this model's own; the sampler is the Generate screen's.");
+    view.sheetNote = basis.sameModel || basis.screenModel.empty() ? std::string()
+                   : "The Generate screen is on " + basis.screenModel + ": select " + model.id
+                         + " there to make the sheet with the settings you use for it.";
+    view.sheetCanStart = files >= 2 && !view.sheetPromptField.empty();
+}
+
+void TrainController::startSheet(TrainView& view) {
+    if (sheet_.isRunning() || trainer_.isRunning() || models_.empty()) return;
+    // The files as they are now: a training may have written more since the page opened.
+    const std::string prompt = view.sheetPromptField.text();
+    const std::string seedText = view.sheetSeedField.text();
+    openSheet(view);
+    view.sheetPromptField.setText(prompt);
+    view.sheetSeedField.setText(seedText);
+    showSheet(view);
+    if (!view.sheetCanStart) return;
+    // The card: the model kept loaded goes, so that the first image loads it
+    // with its LoRA; refused while a generation runs.
+    if (giveBackModels_ && !giveBackModels_()) {
+        view.message = "A generation is running: the sheet can be made once it has ended.";
+        return;
+    }
+
+    const ImportedModel& model = models_[modelIndex_];
+    train::SheetAsk ask;
+    ask.model  = model;
+    ask.basis  = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
+    ask.prompt = prompt;
+    try { ask.seed = seedText.empty() ? train::kSheetSeed : std::stoll(seedText); }
+    catch (const std::exception&) { ask.seed = train::kSheetSeed; }
+
+    train::SheetRequest request;
+    request.sheet = train::sheetFile(sheetLoraDir_, sheetName_);
+    sheetJobs_.clear();
+    for (const train::EpochFile& epoch : sheetEpochs_) {
+        request.items.push_back({epoch, train::sheetImageFile(sheetLoraDir_, sheetName_, epoch)});
+        sheetJobs_.push_back(train::sheetJob(ask, request.items.back()));
+    }
+    view.sheetStepTotal = sheetJobs_.empty() ? 0 : sheetJobs_.front().params.totalDenoiseSteps();
+    // The images of the sheet before are no longer this one's.
+    for (TrainView::SheetCell& cell : view.sheetCells) {
+        cell.path.clear();
+        cell.image.reset();
+        cell.imageAsked = false;
+    }
+    if (!sheet_.start(std::move(request))) return;
+    Logger::info("Train: sheet of the epochs started: " + sheetName_ + ", " + std::to_string(sheetJobs_.size())
+                 + " images, model " + model.id + ", seed " + std::to_string(ask.seed) + ", prompt: " + prompt);
+    view.message.clear();
+    view.activeField = TrainView::Field::None;
+    view.sheetRun    = TrainView::Run::Running;
+    view.sheetResult.clear();
+}
+
+void TrainController::updateSheet(TrainView& view) {
+    // The images: those made so far by a run, each read once on a worker.
+    if (view.sheetRun != TrainView::Run::None) {
+        const std::vector<std::filesystem::path> made = sheet_.images();
+        for (std::size_t i = 0; i < made.size() && i < view.sheetCells.size(); ++i)
+            if (view.sheetCells[i].path.empty()) view.sheetCells[i].path = made[i].string();
+    }
+    for (TrainView::SheetCell& cell : view.sheetCells) {
+        if (cell.path.empty() || cell.imageAsked) continue;
+        cell.imageAsked = true;
+        thumbQueue_.submit(cell.path, [path = cell.path] { return ui::loadThumbnail(path, kSheetImageSide); });
+    }
+
+    if (view.sheetRun != TrainView::Run::Running) return;
+    using S = train::EpochSheetRunner::State;
+    view.sheetCurrent = sheet_.current();
+    view.sheetCount   = sheet_.count();
+    view.sheetStep    = sheet_.step();
+    if (sheet_.isRunning()) return;
+
+    // Ended.
+    const S state = sheet_.state();
+    const std::string made = std::to_string(sheet_.images().size());
+    if (state == S::Done) {
+        view.sheetRun    = TrainView::Run::Done;
+        view.sheetResult = "The file with all of them side by side is "
+                         + train::sheetFile(sheetLoraDir_, sheetName_).string() + ".";
+    } else if (state == S::Cancelled) {
+        view.sheetRun    = TrainView::Run::Stopped;
+        view.sheetResult = made + " of " + std::to_string(sheet_.count()) + " images were made before the stop.";
+    } else {
+        view.sheetRun    = TrainView::Run::Failed;
+        view.sheetResult = sheet_.status();
+    }
+    Logger::info("Train: sheet of the epochs ended (" + std::string(state == S::Done ? "done" : state == S::Cancelled
+                 ? "stopped" : "failed") + "), " + made + " images" + (sheet_.status().empty() ? "" : ": " + sheet_.status()));
+}
+
+void TrainController::clickSheet(sf::Vector2f pos, TrainView& view) {
+    using Field = TrainView::Field;
+    if (sheet_.isRunning()) {
+        if (view.btnSheetStop.contains(pos)) sheet_.cancel();
+        return;
+    }
+    if (view.btnBack.contains(pos)) { leaveSheet(view); return; }
+    view.activeField = Field::None;
+    if (view.sheetPromptField.contains(pos)) {
+        view.activeField = Field::SheetPrompt;
+        view.sheetPromptField.handleClick(pos);
+    } else if (view.sheetSeedField.contains(pos)) {
+        view.activeField = Field::SheetSeed;
+        view.sheetSeedField.handleClick(pos);
+    } else if (view.btnSheetMake.contains(pos)) {
+        startSheet(view);
+    }
+}
+
+void TrainController::leaveSheet(TrainView& view) {
+    view.message.clear();
+    view.activeField = TrainView::Field::None;
+    view.mode        = TrainView::Mode::Training;
+    // The sheet left its model on the card: given back, and the card read again.
+    waitingForGeneration_ = giveBackModels_ && !giveBackModels_();
+    requestChecks(view);
 }
 
 // ── Thumbnails ───────────────────────────────────────────────────────────────
@@ -806,7 +1031,9 @@ void TrainController::queueVisibleThumbnails(TrainView& view) {
     // Only the rows in view are decoded: a folder of hundreds of images costs
     // what is looked at.
     const bool picker = view.mode == TrainView::Mode::Picker;
-    if (view.mode == TrainView::Mode::Editor || view.mode == TrainView::Mode::Training) return;
+    if (view.mode == TrainView::Mode::Editor || view.mode == TrainView::Mode::Training
+        || view.mode == TrainView::Mode::Sheet)
+        return;
     std::vector<TrainView::Item>& items = picker ? view.pickerItems : view.items;
     const std::size_t known = picker ? pickerEntries_.size() : dataset_.images.size();
     const std::size_t last  = std::min(view.visible.last, std::min(items.size(), known));
@@ -827,11 +1054,14 @@ void TrainController::takeThumbnails(TrainView& view) {
             if (dataset_.images[i].file.string() == path) target = &view.items[i];
         for (std::size_t i = 0; i < pickerEntries_.size() && i < view.pickerItems.size() && !target; ++i)
             if (pickerEntries_[i].path == path) target = &view.pickerItems[i];
-        if (!target) continue;
+        std::shared_ptr<sf::Texture>* slot = target ? &target->thumbnail : nullptr;
+        for (TrainView::SheetCell& cell : view.sheetCells)
+            if (!slot && cell.path == path) slot = &cell.image;
+        if (!slot) continue;
         auto texture = std::make_shared<sf::Texture>();
         if (texture->loadFromImage(image)) {
             texture->setSmooth(true);
-            target->thumbnail = std::move(texture);
+            *slot = std::move(texture);
         }
     }
 }

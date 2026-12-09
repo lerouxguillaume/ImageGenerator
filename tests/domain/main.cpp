@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
         testTrainImageFacts(tmp);
         testTrainChecks();
         testTrainRun();
+        testEpochSheet(tmp);
         testLoraTrainer(tmp);
         testSystemMemory();
         testImageFile(tmp);

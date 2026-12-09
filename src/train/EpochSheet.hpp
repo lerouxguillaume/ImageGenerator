@@ -1,0 +1,165 @@
+#pragma once
+#include "../config/AppConfig.hpp"
+#include "../controllers/GenerationJob.hpp"
+#include "../import/ImportedModelRegistry.hpp"
+#include "../sd/GenerationParams.hpp"
+
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <mutex>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+// The sheet of the epochs: one image per file a training wrote along the way,
+// on the same prompt and seed, side by side, to choose the file to keep by
+// eye. The rules (which files, where the images go, the settings of an image)
+// and the runner. No SFML, no model: what makes an image and what writes the
+// sheet are handed in, so domain_tests covers it with stand-ins.
+// docs/30_lora/lora_training.md, "The sheet of the epochs".
+namespace train {
+
+// One file of a run (TrainRun.hpp: the run's folder).
+struct EpochFile {
+    int                   number = 0;   // 1 for the first file written, in order
+    int                   of     = 0;   // how many files the run has
+    std::filesystem::path file;
+    bool operator==(const EpochFile&) const = default;
+};
+
+// The files of the run named `name`, in the order they were written:
+// `<name>-000001.safetensors` ... by their number, then `<name>.safetensors`
+// (the last epoch) when it is there. Empty when the run's folder is not there
+// or holds none. A numbered file of another name is not taken. Never throws.
+std::vector<EpochFile> epochFiles(const std::filesystem::path& loraDir, std::string_view name);
+
+// Under an image of the sheet: "3 of 10", and "10 of 10 (the last)".
+std::string epochLabel(const EpochFile& epoch);
+
+// Where the sheet's files go, in the run's folder (the gallery never sees
+// them):
+//   <name>_epochs/sheet/<file's stem>.png   the image made with one file
+//   <name>_epochs/<name>_sheet.png          all of them side by side
+std::filesystem::path sheetImageFile(const std::filesystem::path& loraDir, std::string_view name,
+                                     const EpochFile& epoch);
+std::filesystem::path sheetFile(const std::filesystem::path& loraDir, std::string_view name);
+
+// The prompt the page proposes: the trigger word and a plain scene. Without a
+// trigger word, the scene alone.
+std::string proposedSheetPrompt(std::string_view trigger);
+
+// The seed the page proposes: always the same, so that the sheets of two runs
+// can be compared.
+inline constexpr std::int64_t kSheetSeed = 777;
+
+// What the Generate screen has that a sheet's image takes.
+struct SheetBasis {
+    GenerationParams     panel;               // the Generate screen's settings as they stand
+    bool                 sameModel = false;   // it is on the model the LoRA was trained on
+    bool                 panelSdxl = false;   // it is on an SDXL model
+    const ModelDefaults* defaults  = nullptr; // of the LoRA's model, in config.json; may be null
+    int                  globalSteps    = 20; // config.json's, when the model has none
+    float                globalGuidance = 7.f;
+    std::string          negative;            // the screen's negative prompt, as typed
+    std::string          screenModel;         // the model the screen is on, for the page's note; empty: none
+};
+
+// The settings of one image of the sheet: the sampler, the schedule and the
+// guidance details of the Generate screen as they stand; its steps, guidance
+// and size too when it is on the LoRA's model. On another model the steps and
+// guidance are those the screen would take on selecting the LoRA's model (its
+// own in config.json, else the global ones), and on a model of another family
+// the size is the model's own (0 x 0). Always one image, no LoRA (the runner
+// adds the epoch's), no Edit source, mask, extension, hires, ControlNet or
+// regions, and `seed`.
+GenerationParams sheetParams(const SheetBasis& basis, std::int64_t seed);
+
+// "28 steps, guidance 5, Euler a, 832 x 1216" ("the model's own size" for 0 x 0).
+std::string sheetSettingsLine(const GenerationParams& params);
+
+// The job of one image of the sheet, built by jobbuilder::build: `prompt` as
+// typed on the sheet's page, with the model's quality boosters as the Generate
+// screen adds them; the negative prompt of the Generate screen when it is on
+// the LoRA's model, else the model's own of config.json (none without one);
+// sheetParams(); the epoch's file as the one LoRA, at 1.0; written to
+// `item.image`.
+struct SheetAsk {
+    ImportedModel model;    // the SDXL model the LoRA was trained on
+    SheetBasis    basis;
+    std::string   prompt;
+    std::int64_t  seed = kSheetSeed;
+};
+struct SheetItem;
+GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item);
+
+// ── The runner ───────────────────────────────────────────────────────────────
+
+struct SheetItem {
+    EpochFile             epoch;
+    std::filesystem::path image;   // sheetImageFile
+};
+
+struct SheetRequest {
+    std::vector<SheetItem> items;   // in the order of the sheet
+    std::filesystem::path  sheet;   // sheetFile
+};
+
+// Makes the image of one item, blocking. `step` is set as the image forms.
+// Returns what went wrong, or an empty text; a stop asked through `stop` ends
+// it early with an empty text.
+using SheetImageMaker = std::function<std::string(const SheetItem& item, std::stop_token stop,
+                                                  std::atomic<int>& step)>;
+// Writes the images side by side into one file; throws std::exception when it
+// cannot (sheet::writeSheet).
+using SheetWriter = std::function<void(const std::vector<std::string>& images, const std::string& sheet)>;
+
+// The images one after the other on a thread of its own, then the sheet. The
+// images and the file of a sheet made before for the same items are deleted
+// first. An image that fails stops the run: the images already made stay.
+class EpochSheetRunner {
+public:
+    enum class State { Idle, Running, Done, Failed, Cancelled };
+
+    EpochSheetRunner(SheetImageMaker makeImage, SheetWriter writeSheet);
+    // Stops a run that is going and waits for it.
+    ~EpochSheetRunner();
+    EpochSheetRunner(const EpochSheetRunner&)            = delete;
+    EpochSheetRunner& operator=(const EpochSheetRunner&) = delete;
+
+    // false when one is running, or when there are fewer than two items (a
+    // sheet of one image compares nothing).
+    bool start(SheetRequest request);
+    // Asks the image being made to stop; the run ends as Cancelled.
+    void cancel();
+
+    State state() const { return state_.load(); }
+    bool  isRunning() const { return state_.load() == State::Running; }
+    int   current() const { return current_.load(); }   // 1-based: the image being made
+    int   count() const { return count_.load(); }
+    int   step() const { return step_.load(); }         // of the image being made
+    // Why it failed; empty otherwise.
+    std::string status() const;
+    // The images made so far, in order.
+    std::vector<std::filesystem::path> images() const;
+
+private:
+    void run(const SheetRequest& request, const std::stop_token& stop);
+
+    SheetImageMaker    makeImage_;
+    SheetWriter        writeSheet_;
+    std::atomic<State> state_{State::Idle};
+    std::atomic<int>   current_{0};
+    std::atomic<int>   count_{0};
+    std::atomic<int>   step_{0};
+    mutable std::mutex mutex_;
+    std::string        status_;
+    std::vector<std::filesystem::path> images_;
+    // Last member: its thread is stopped before the rest goes.
+    std::jthread       thread_;
+};
+
+} // namespace train

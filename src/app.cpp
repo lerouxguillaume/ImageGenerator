@@ -44,6 +44,10 @@ App::App()
 {
     // A training takes the card: the Generate screen's models are given back first.
     trainController.setGiveBackModels([this] { return imageGenController.giveBackModels(imageGenScreen); });
+    // The sheet of the epochs makes its images with the Generate screen's settings.
+    trainController.setSheetBasis([this](const std::string& modelId) {
+        return imageGenController.sheetBasis(imageGenScreen, modelId);
+    });
     Logger::info("app constructor");
     win.setFramerateLimit(60);
 

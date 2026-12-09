@@ -13,11 +13,13 @@
 #include "../gallery/WorkQueue.hpp"
 #include "../sd/ClipTokenizer.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../train/EpochSheet.hpp"
 #include "../train/LoraTrainer.hpp"
 #include "../train/TrainDataset.hpp"
 #include "../train/TrainSetup.hpp"
 #include "../views/TrainView.hpp"
 #include "DialogTask.hpp"
+#include "GenerationService.hpp"
 #include "MenuController.hpp"   // AppScreen
 
 // The Train screen's events and state: which dataset is open, the datasets
@@ -50,6 +52,13 @@ public:
     // (ImageGeneratorController::giveBackModels). It answers false, having
     // done nothing, while a generation is running.
     void setGiveBackModels(std::function<bool()> giveBack) { giveBackModels_ = std::move(giveBack); }
+
+    // The sheet of the epochs makes its images with the Generate screen's
+    // settings: what that screen has, for the model of that id
+    // (ImageGeneratorController::sheetBasis).
+    void setSheetBasis(std::function<train::SheetBasis(const std::string& modelId)> basis) {
+        sheetBasis_ = std::move(basis);
+    }
 
     // A training is running: the window is not to be closed without a word.
     bool training() const { return trainer_.isRunning(); }
@@ -99,6 +108,17 @@ private:
     void startTraining(TrainView& view);
     void updateRun(TrainView& view);
 
+    // The sheet's page for the name and the model of the training page.
+    void openSheet(TrainView& view);
+    void clickSheet(sf::Vector2f pos, TrainView& view);
+    // What the page says of the files and of the settings; the images an
+    // earlier sheet left.
+    void showSheet(TrainView& view);
+    void startSheet(TrainView& view);
+    void updateSheet(TrainView& view);
+    // Back to the training page, the card read again.
+    void leaveSheet(TrainView& view);
+
     void queueVisibleThumbnails(TrainView& view);
     void takeThumbnails(TrainView& view);
     const ClipTokenizer* tokenizer();
@@ -145,6 +165,18 @@ private:
     sf::Clock                    stepClock_;       // since the first step
     bool                         stepSeen_ = false;
     sf::Clock                    stopClock_;       // since the first click on Stop
-    // Last member: its thread is stopped before the rest goes.
+
+    // ── The sheet of the epochs ──────────────────────────────────────────────
+    std::function<train::SheetBasis(const std::string&)> sheetBasis_;
+    std::filesystem::path          sheetLoraDir_;
+    std::string                    sheetName_;        // the LoRA the page is on
+    std::string                    sheetProposed_;    // the prompt last proposed: replaced when untouched
+    std::vector<train::EpochFile>  sheetEpochs_;      // as view.sheetCells
+    // The job of each image, in the order of the sheet. Written before a run
+    // starts, read by its thread only.
+    std::vector<GenerationJob>     sheetJobs_;
+    GenerationService              generationService_;
+    // The last members: their threads are stopped before the rest goes.
     LoraTrainer                  trainer_;
+    train::EpochSheetRunner      sheet_;
 };

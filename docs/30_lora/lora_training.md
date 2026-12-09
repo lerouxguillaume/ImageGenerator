@@ -97,6 +97,47 @@ Python environment (the checks on a real folder of images; the phases, the files
 a failure through the runner). No real training has been started this way, and
 nothing of it was run on Windows.
 
+## The sheet of the epochs (the Train screen's `Sheet...`)
+
+One image per file a run wrote along the way, on the same prompt and seed, side by side:
+the file to keep is chosen by eye (step 1 kept the eighth of ten). Rules and runner are
+the headless `src/train/EpochSheet.{hpp,cpp}` (`testEpochSheet` in `domain_tests`); the
+page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
+
+- **Which files**: `train::epochFiles(loraDir, name)`, the `<name>-NNNNNN.safetensors`
+  of `<name>_epochs\` by their number, then `<name>.safetensors` of that folder when it
+  is there (a run stopped early has the numbered ones alone). Two files or more.
+- **The prompt and the seed** are the page's: proposed as the trigger word of the
+  training page and a plain scene (`train::proposedSheetPrompt`), and seed 777
+  (`kSheetSeed`: always the same, so that the sheets of two runs compare). Both can be
+  changed.
+- **The rest** comes from the Generate screen (`ImageGeneratorController::sheetBasis`,
+  rule in `train::sheetParams`): its sampler and schedule as they stand; its steps,
+  guidance, size and negative prompt too when it is on the model of the training page.
+  On another model the steps and guidance are that model's own of `config.json` (else
+  the global ones) and the negative prompt its own; on a model of another family, or
+  when the Generate screen was never opened, the size is the model's own. Never an Edit
+  source, a mask, hires, a ControlNet or regions. The page says the line it will use.
+- **Each image** is a `GenerationJob` built by `jobbuilder::build` (`train::sheetJob`):
+  the epoch's file as the one LoRA at 1.0, the model's quality boosters added as on the
+  Generate screen. `EpochSheetRunner` runs them one after the other on a thread through
+  `GenerationService::run`, then `sheet::writeSheet`. The app's loaded models are given
+  back first (`giveBackModels`); refused while a generation runs. One click on `Stop`
+  ends it at the next step.
+- **Where the files go**: `<name>_epochs\sheet\<file's stem>.png` and
+  `<name>_epochs\<name>_sheet.png`, never the output folder. The images and the file of
+  the sheet before are deleted when a new one starts; an image that fails stops the run
+  and the images made stay.
+- **When**: the tick `Then make the sheet of its files` on the training page (the sheet
+  starts when the training ends well), or `Make the sheet` on the sheet's page at any
+  time for the name typed on the training page, also for a run of an earlier session.
+
+Not built: choosing a file as the LoRA of the list from the sheet, "Try it", the trigger
+word read from the file's header (for a run of an earlier session the page proposes the
+word typed on the training page). Never run with a real model: seen on Linux with
+stand-in files only (the page, images left by a sheet before, a run that fails at its
+first image).
+
 ## What goes in
 
 - `--checkpoint`: the original `.safetensors`, not the app's ONNX export. SDXL only;

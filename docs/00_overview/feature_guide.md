@@ -197,6 +197,14 @@ beside each.
   of the Generate screen (the list follows the folder: a file added while the app runs
   shows within a second or two, and the ticks already made stay); the file of each tenth of the way is in `<name>_epochs\`
   beside it.
+- **Sheet...** opens the sheet of the epochs: one image per file of the training named
+  on the page, on the same prompt and seed, side by side, to see which file is best.
+  The prompt (proposed: the trigger word and a plain scene) and the seed are on that
+  page; the steps, guidance, sampler and size are those of the Generate screen for the
+  model. **Make the sheet** takes about half a minute per image on a 12 GB card; the
+  images and `<name>_sheet.png` go to `<name>_epochs\`, not to the output folder. The
+  tick **Then make the sheet of its files**, set before a start, makes it when the
+  training ends. Never run with a real model yet.
 
 The same training from the command line: `--headless-train --dataset <that folder>`.
 A training started from the window has only been tried with a stand-in for Python so far.

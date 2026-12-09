@@ -11,19 +11,21 @@
 #include "../ui/widgets/MultiLineTextArea.hpp"
 #include "../ui/widgets/SingleLineTextField.hpp"
 
-// The Train screen. Four pages under one bar:
+// The Train screen. Five pages under one bar:
 //   Dataset — the datasets opened last on the left, the open dataset's images
 //             as a grid on the right (a tick takes an image out of a training,
 //             a click opens its caption);
 //   Picker  — the output folder's images as a grid to tick, to copy them in;
 //   Editor  — one image shown large with its caption to write;
-//   Training — the settings of a training, what the checks say, the run.
+//   Training — the settings of a training, what the checks say, the run;
+//   Sheet   — the sheet of the epochs: one image per file a run wrote, on the
+//             same prompt and seed, side by side.
 // It only draws what TrainController puts in it and says where its buttons
 // are; where each image goes is train::gridLayout (TrainScreen.hpp).
 // docs/70_ui/ui_architecture.md, "Train screen".
 class TrainView : public Screen {
 public:
-    enum class Mode : std::uint8_t { Dataset, Picker, Editor, Training };
+    enum class Mode : std::uint8_t { Dataset, Picker, Editor, Training, Sheet };
 
     // ── What to show (written by the controller) ─────────────────────────────
     struct Recent {
@@ -73,7 +75,7 @@ public:
     bool                hasNextWithout = false;
 
     // Training page.
-    enum class Field : std::uint8_t { None, Name, Trigger, Length };
+    enum class Field : std::uint8_t { None, Name, Trigger, Length, SheetPrompt, SheetSeed };
     enum class Run : std::uint8_t { None, Running, Done, Failed, Stopped };
     SingleLineTextField nameField{64};
     SingleLineTextField triggerField{64};
@@ -98,6 +100,28 @@ public:
     std::string         runResult;            // what ended the run
     std::vector<std::string> runLog;          // the script's last lines
     bool                stopArmed = false;    // Stop was clicked once
+    bool                sheetAfter = false;   // the tick: the sheet is made when the training ends
+
+    // Sheet page.
+    struct SheetCell {
+        std::string label;                    // train::epochLabel
+        std::string path;                     // its image; empty: not made yet
+        std::shared_ptr<sf::Texture> image;
+        bool        imageAsked = false;       // queued or tried: not asked twice
+    };
+    SingleLineTextField sheetPromptField{400};
+    SingleLineTextField sheetSeedField{19, text_input::signedInteger};
+    std::string         sheetName;            // the LoRA's name
+    std::string         sheetFiles;           // "10 files in ..." or why there is none
+    std::string         sheetModel;           // "With the model ..."
+    std::string         sheetSettings;        // train::sheetSettingsLine and where it comes from
+    std::string         sheetNote;            // the Generate screen is on another model; empty: it is not
+    bool                sheetCanStart = false;
+    Run                 sheetRun = Run::None;
+    int                 sheetCurrent = 0, sheetCount = 0;   // "image 3 of 10"
+    int                 sheetStep = 0, sheetStepTotal = 0;  // of the image being made
+    std::string         sheetResult;          // what ended the run
+    std::vector<SheetCell> sheetCells;        // one per file of the run
 
     // ── What the last render() laid out (read by the controller) ─────────────
     // A button that is not on the page drawn is an empty rectangle.
@@ -105,6 +129,9 @@ public:
     sf::FloatRect              btnOpen, btnRefresh, btnAdd, btnTrain;       // Dataset
     sf::FloatRect              btnModelPrev, btnModelNext, btnCheckpoint;   // Training
     sf::FloatRect              btnCharacter, btnOutfit, btnCheckAgain, btnStart, btnStop;
+    sf::FloatRect              boxSheetAfter, btnSheet;                     // Training: the sheet's tick, its page
+    sf::FloatRect              btnSheetMake, btnSheetStop;                  // Sheet
+    std::vector<sf::FloatRect> sheetCellRects;                              // one per cell of `sheetCells`
     sf::FloatRect              btnPickerAdd, btnPickerCancel;               // Picker
     sf::FloatRect              btnFromPrompt, btnPrevious, btnNext, btnNextWithout, btnSave;   // Editor
     std::vector<sf::FloatRect> recentRects;   // one per row of `recent`
@@ -122,6 +149,7 @@ private:
     void drawEditorPage(sf::RenderWindow& win, float winW, float winH);
     void drawTrainingPage(sf::RenderWindow& win, float winW, float winH);
     void drawRunPanel(sf::RenderWindow& win, float x, float y, float w, float h);
+    void drawSheetPage(sf::RenderWindow& win, float winW, float winH);
     void drawRecent(sf::RenderWindow& win, const sf::FloatRect& column);
     void drawGrid(sf::RenderWindow& win, const sf::FloatRect& region, std::vector<Item>& list, float& listScroll);
     void drawCell(sf::RenderWindow& win, const Item& item, float x, float y);

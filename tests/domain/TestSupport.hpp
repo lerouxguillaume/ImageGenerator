@@ -87,6 +87,7 @@ void testTrainScreen(const fs::path& tmp);
 void testTrainImageFacts(const fs::path& tmp);
 void testTrainChecks();
 void testTrainRun();
+void testEpochSheet(const fs::path& tmp);
 void testLoraTrainer(const fs::path& tmp);
 void testSystemMemory();
 void testImageFile(const fs::path& tmp);

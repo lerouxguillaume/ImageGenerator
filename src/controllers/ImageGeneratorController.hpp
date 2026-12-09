@@ -23,6 +23,7 @@
 #include "../sd/ClipTokenizer.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../presets/PresetManager.hpp"
+#include "../train/EpochSheet.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "GenerationService.hpp"
 #include "MenuController.hpp"
@@ -47,6 +48,10 @@ public:
     // the LLM are given back (the next generation, the next Enhance load them
     // again). false, and nothing done, while a generation is running.
     bool giveBackModels(ImageGeneratorView& view);
+    // What the sheet of the epochs (Train screen) takes from this screen for
+    // an image made with the model of that id: train::sheetParams has the rule.
+    // The pointer it holds is into `config`: to be used at once.
+    train::SheetBasis sheetBasis(ImageGeneratorView& view, const std::string& modelId);
 
 private:
     // ── Settings helpers ──────────────────────────────────────────────────────
