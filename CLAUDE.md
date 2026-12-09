@@ -116,6 +116,7 @@ Key facts:
 → docs/30_lora/lora_matching.md  
 → docs/30_lora/lora_caching.md  
 → docs/30_lora/lora_debugging.md
+→ docs/30_lora/lora_training.md (training a LoRA: `scripts/train_lora.py`, run by hand, SDXL only; its rules in `scripts/lora_train_rules.py`)
 
 ## ONNX / external weights
 → docs/40_onnx/external_data.md  

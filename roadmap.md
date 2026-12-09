@@ -521,6 +521,14 @@ New packages only (perhaps `peft`); no pin changes. From step 1: the checkpoint 
 loaded in half precision or straight to the card, since the float32 copy on the CPU is
 what nearly filled 19 GiB; and the settings of step 1 are the ones to start from.
 
+Written on 2026-12-09 (docs/30_lora/lora_training.md), with tests of its rules; never
+run on a card. SDXL only, the 722 layers and the LDM names of step 1's file, no new
+package (`peft` is not needed: the LoRA layers are a few lines; torch's AdamW in place
+of the 8-bit one, which would bring `bitsandbytes`). To do, on Windows in the CUDA
+state: a run of 10 steps to read the memory and the time per step, the 2,300 steps of
+step 1 on its 23 images, then the comparison with step 1's file on the same prompts
+and seeds.
+
 **4. The Train dialog.** The images are the ones marked in the gallery (the marks of the
 contact sheet); a name, a trigger word, the model; presets for a character, an outfit
 or object (15 to 30 images, same chain, other captions) and a style (50 to 200 images,
