@@ -155,6 +155,7 @@ What asks the OS for something outside the pipeline is in one place:
   working directory of the whole process until it closes, and the app goes on running
   meanwhile (QA pass 16: an image that ended with the dialog open was not written).
   What the user typed stays as typed in `config.json` and in the settings window.
+- `FileDrop.{hpp,cpp}`: files dropped on the window from the Explorer (Windows only; SFML has no such event): `OleInitialize` + `RegisterDragDrop` on the window's handle with an `IDropTarget` that takes `CF_HDROP` only; all on the UI thread. `enableFileDrop`, `setFileDropWanted`, `filesHeldOver`, `takeDroppedFiles`; nothing on Linux.
 - `FileDialogs.{hpp,cpp}`: `pickFiles(title, filter, startDir)` is `pickFile` with several files selectable (Windows: `IFileOpenDialog` with `FOS_ALLOWMULTISELECT`; Linux: `zenity --multiple`, one path a line, read by `chosenPaths`).
 - `FileDialogs.{hpp,cpp}`: `pickFolder(startPath)` and `pickFile(title, filter,
   startDir)`. Windows: the system dialogs, wide strings; the folder chooser is the

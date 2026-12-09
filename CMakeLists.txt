@@ -270,7 +270,8 @@ target_link_libraries(image_generator
 
 if(WIN32)
     # shell32: SHCreateItemFromParsingName; SHBrowseForFolder / SHGetPathFromIDList (the fallback)
-    # ole32:   CoInitialize / CoCreateInstance / CoUninitialize / CoTaskMemFree
+    # ole32:   CoInitialize / CoCreateInstance / CoUninitialize / CoTaskMemFree;
+    #          OleInitialize / RegisterDragDrop / ReleaseStgMedium (files dropped on the window)
     # uuid:    CLSID_FileOpenDialog and the dialog's interface ids (IFileOpenDialog, the folder chooser)
     # comdlg32: GetOpenFileName (file picker for import modal)
     target_link_libraries(image_generator shell32 ole32 comdlg32 uuid)

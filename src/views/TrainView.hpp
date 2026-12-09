@@ -122,6 +122,8 @@ public:
     int                 sheetStep = 0, sheetStepTotal = 0;  // of the image being made
     std::string         sheetResult;          // what ended the run
     std::vector<SheetCell> sheetCells;        // one per file of the run
+    bool                dropOffered = false;  // files can be dropped on the window (Windows)
+    bool                dropHeld    = false;  // files are held over the dataset page now
     int                 sheetSelected = -1;   // the cell clicked; -1: none
     int                 sheetKept     = -1;   // the file the LoRA list has; -1: none of them
     std::string         sheetKeptLine;        // which file the LoRA of the list is

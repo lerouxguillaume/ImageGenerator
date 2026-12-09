@@ -68,6 +68,12 @@ public:
         tryLora_ = std::move(tryLora);
     }
 
+    // Files dropped on the window would go into the open dataset now: the
+    // dataset page, a dataset open.
+    bool takesDroppedFiles(const TrainView& view) const {
+        return view.mode == TrainView::Mode::Dataset && !openFolder_.empty();
+    }
+
     // A training is running: the window is not to be closed without a word.
     bool training() const { return trainer_.isRunning(); }
 
@@ -93,7 +99,7 @@ private:
     // Copies the ticked images into the dataset, then opens the caption of
     // the first one copied.
     void addTicked(TrainView& view);
-    // Files given from outside (the chooser of several files): copied into the
+    // Files given from outside (the chooser of several files, a drop): copied into the
     // open dataset by train::planIncoming / addIncoming.
     void addFromOutside(const std::vector<std::string>& paths, TrainView& view);
     // The page after images were copied in: the grid read again, `note` shown,

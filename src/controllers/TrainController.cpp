@@ -11,6 +11,7 @@
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
+#include "../platform/FileDrop.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../sheet/ContactSheet.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
@@ -97,6 +98,12 @@ void TrainController::update(TrainView& view) {
     if (const auto files = filesDialog_.poll();
         files && !files->empty() && view.mode == TrainView::Mode::Dataset && !openFolder_.empty())
         addFromOutside(*files, view);
+    // Files dropped on the window (Windows): as the files of the chooser.
+    view.dropOffered = platform::fileDropAvailable();
+    view.dropHeld    = platform::filesHeldOver() && takesDroppedFiles(view);
+    if (const std::vector<std::string> dropped = platform::takeDroppedFiles();
+        !dropped.empty() && takesDroppedFiles(view))
+        addFromOutside(dropped, view);
     takeThumbnails(view);
     queueVisibleThumbnails(view);
     if (view.mode == TrainView::Mode::Editor) updateEditor(view);

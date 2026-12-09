@@ -176,6 +176,9 @@ beside each.
   of the same name selected with an image comes in as its caption. Anything that is not
   an image is left, and a line says how many. An empty dataset shows a box to click that
   does the same.
+- On Windows, files can also be **dropped on the dataset page** from the Explorer, with
+  the same rules: the page shows "Drop to add to this dataset" while they are held over
+  it. Nothing can be dropped on the other pages. A folder dropped is not looked into.
 - A click on an image opens its caption: the image shown large, a field to write in,
   and the number of tokens under it (the training reads the first 75, and puts the
   trigger word first). **Start from the image's prompt** fills the field with the prompt

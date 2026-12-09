@@ -698,7 +698,10 @@ In this order:
    - Files from outside, first part, built the same day: "Add files..." (the file
      chooser with several files, a `.txt` of the same name as its image's caption).
      Seen on Linux with a stand-in chooser; the Windows chooser never run.
-   - Left: files dropped on the window (Windows); a real sheet on Windows.
+   - Second part, built the same day: files dropped on the dataset page (Windows only,
+     an OLE drop target on the window: SFML has no file drop up to 3.1.0). Compiled for
+     Windows, never run.
+   - Left: a QA pass on Windows for the sheet, "Add files..." and the drop.
 
 Later, not designed: a tagger model that writes the captions from the images (the
 usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying

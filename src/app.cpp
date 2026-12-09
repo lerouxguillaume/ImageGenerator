@@ -3,6 +3,7 @@
 #include "config/AppConfig.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/FileDialogs.hpp"
+#include "platform/FileDrop.hpp"
 #include "ui/Theme.h"
 #include "managers/Logger.hpp"
 #include "ui/Logo.hpp"
@@ -60,7 +61,9 @@ App::App()
 
     maximizeWindow(win);
     // The file and folder choosers are opened as dialogs of this window.
-    platform::setDialogOwner(reinterpret_cast<void*>(win.getSystemHandle()));
+    platform::setDialogOwner(reinterpret_cast<void*>(win.getSystemHandle()));   // NOLINT(performance-no-int-to-ptr)
+    // Files dropped on the window (Windows): the Train screen's dataset page takes them.
+    platform::enableFileDrop(reinterpret_cast<void*>(win.getSystemHandle()));   // NOLINT(performance-no-int-to-ptr)
 }
 
 void App::run() {
@@ -77,6 +80,8 @@ void App::run() {
                                                              : "Menu screen opened");
             if (screen == AppScreen::Train) trainController.enter(trainScreen);
         }
+        // A drop is wanted on the dataset page of the Train screen only.
+        platform::setFileDropWanted(screen == AppScreen::Train && trainController.takesDroppedFiles(trainScreen));
         if (screen == AppScreen::ImageGenerator)
             imageGenController.update(imageGenScreen);
         else if (screen == AppScreen::Train)

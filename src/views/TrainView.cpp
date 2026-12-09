@@ -134,15 +134,26 @@ void TrainView::drawDatasetPage(sf::RenderWindow& win, float winW, float winH) {
         addZone = {x, y, std::min(w, 560.f), 150.f};
         Helpers::drawRect(win, addZone, colors.surfaceInset, colors.borderHi, 1.f);
         const float cx = addZone.left + addZone.width / 2.f;
-        Helpers::drawTextC(win, font, "Click to choose images", colors.text, cx, addZone.top + 46.f,
+        Helpers::drawTextC(win, font, dropOffered ? "Drop images here, or click to choose" : "Click to choose images",
+                           colors.text, cx, addZone.top + 46.f,
                            type.subsectionTitle, true);
-        Helpers::drawTextC(win, font, "Several can be selected. A .txt of the same name selected with an image",
+        Helpers::drawTextC(win, font, "Several can be given at once. A .txt of the same name given with an image",
                            colors.muted, cx, addZone.top + 80.f, type.helper);
         Helpers::drawTextC(win, font, "comes in as its caption. The files are copied; the originals stay.",
                            colors.muted, cx, addZone.top + 96.f, type.helper);
         y += addZone.height + 10.f;
     }
     drawGrid(win, {x, y, w, winH - y - kPad}, items, scroll);
+
+    // Files held over the window: where they would go.
+    if (dropHeld) {
+        const sf::FloatRect page{kColumnW + 6.f, kBarH + 6.f, winW - kColumnW - 12.f, winH - kBarH - 12.f};
+        sf::Color veil = colors.bg;
+        veil.a = 215;
+        Helpers::drawRect(win, page, veil, colors.goldLt, 2.f);
+        Helpers::drawTextC(win, font, "Drop to add to this dataset", colors.goldLt, page.left + page.width / 2.f,
+                           page.top + page.height / 2.f - 14.f, type.pageTitle, true);
+    }
 }
 
 void TrainView::drawRecent(sf::RenderWindow& win, const sf::FloatRect& column) {
