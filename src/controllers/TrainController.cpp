@@ -49,6 +49,11 @@ TrainController::TrainController(AppConfig& config)
     , trainer_(platform::executableDir() / "scripts", platform::localDataDir())
 {}
 
+TrainController::~TrainController() {
+    if (trainer_.isRunning())
+        Logger::info("Train: training ended (stopped): the app was closed while it ran.");
+}
+
 void TrainController::enter(TrainView& view) {
     if (trainer_.isRunning()) return;   // its page is the one shown
     view.message.clear();
@@ -74,6 +79,14 @@ void TrainController::update(TrainView& view) {
     queueVisibleThumbnails(view);
     if (view.mode == TrainView::Mode::Editor) updateEditor(view);
     if (view.mode == TrainView::Mode::Training) {
+        // A generation was running when the card was read: once it has ended,
+        // the models are given back and the checks read the card again.
+        if (waitingForGeneration_ && !trainer_.isRunning() && !view.checksPending
+            && giveBackModels_ && giveBackModels_()) {
+            waitingForGeneration_ = false;
+            view.message.clear();
+            requestChecks(view);
+        }
         if (const auto picked = checkpointDialog_.poll(); picked && !picked->empty() && !trainer_.isRunning()) {
             config_.trainCheckpoints[checkpointFor_] = *picked;
             config_.save(platform::appPath("config.json"));
@@ -560,7 +573,8 @@ void TrainController::openTraining(TrainView& view) {
     // The card is read with the app's own models given back, or they would
     // count as "in use". While a generation runs they stay, and the checks say
     // what the card has free.
-    if (giveBackModels_ && !giveBackModels_())
+    waitingForGeneration_ = giveBackModels_ && !giveBackModels_();
+    if (waitingForGeneration_)
         view.message = "A generation is running: the card is read as it is, and the training cannot start before it ends.";
     requestChecks(view);
 }
@@ -706,7 +720,9 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
     } else if (view.btnCheckAgain.contains(pos)) {
         if (!view.checksPending) {
             view.message.clear();
-            if (giveBackModels_) giveBackModels_();
+            waitingForGeneration_ = giveBackModels_ && !giveBackModels_();
+            if (waitingForGeneration_)
+                view.message = "A generation is running: the card is read as it is, and the training cannot start before it ends.";
             requestChecks(view);
         }
     } else if (view.btnStart.contains(pos)) {
@@ -718,7 +734,8 @@ void TrainController::startTraining(TrainView& view) {
     // Only on checks that answer the settings on screen.
     if (view.checksPending || settingsDirty_ || !checked_ || !checked_->report.canStart() || models_.empty()) return;
     if (giveBackModels_ && !giveBackModels_()) {
-        view.message = "A generation is running: the training starts once it has ended.";
+        view.message = "A generation is running: the training can be started once it has ended.";
+        waitingForGeneration_ = true;
         return;
     }
     const train::TrainRequest request = train::trainRequestOf(checked_->setup, checked_->input, checked_->report);

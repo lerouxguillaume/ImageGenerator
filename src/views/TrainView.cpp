@@ -109,7 +109,7 @@ void TrainView::drawDatasetPage(sf::RenderWindow& win, float winW, float winH) {
         return;
     }
 
-    Helpers::drawText(win, font, Helpers::fitText(font, folder, w, type.subsectionTitle, true),
+    Helpers::drawText(win, font, Helpers::fitPath(font, folder, w, type.subsectionTitle, true),
                       colors.text, x, y, type.subsectionTitle, true);
     y += 24.f;
     Helpers::drawText(win, font, Helpers::fitText(font, counts, w, type.body),
@@ -150,7 +150,7 @@ void TrainView::drawRecent(sf::RenderWindow& win, const sf::FloatRect& column) {
                           current ? colors.borderHi : colors.border, 1.f);
         Helpers::drawText(win, font, Helpers::fitText(font, recent[i].name, w, type.body, true),
                           colors.text, x, y + 5.f, type.body, true);
-        Helpers::drawText(win, font, Helpers::fitText(font, recent[i].path, w, type.helper),
+        Helpers::drawText(win, font, Helpers::fitPath(font, recent[i].path, w, type.helper),
                           colors.muted, x, y + 22.f, type.helper);
         y += kRecentRowH;
     }
@@ -266,7 +266,7 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
     const float fieldH = 26.f;
     float       y      = kBarH + kPad;
 
-    Helpers::drawText(win, font, Helpers::fitText(font, folder, colW, type.subsectionTitle, true),
+    Helpers::drawText(win, font, Helpers::fitPath(font, folder, colW, type.subsectionTitle, true),
                       colors.text, x, y, type.subsectionTitle, true);
     y += 22.f;
     Helpers::drawText(win, font, usedLine, colors.muted, x, y, type.body);
@@ -302,7 +302,7 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
                       modelName.empty() ? colors.injury : colors.text, modelBox.left + 8.f, y + 6.f, type.body);
     Helpers::drawTextR(win, font, modelPosition, colors.muted, modelBox.left + modelBox.width - 8.f, y + 7.f, type.helper);
     y += fieldH + 4.f;
-    Helpers::drawText(win, font, Helpers::fitText(font, checkpoint, colW - labelW - 96.f, type.helper),
+    Helpers::drawText(win, font, Helpers::fitPath(font, checkpoint, colW - labelW - 96.f, type.helper),
                       checkpointKnown ? colors.muted : colors.injury, x + labelW, y + 5.f, type.helper);
     btnCheckpoint = {x + colW - 90.f, y, 90.f, 22.f};
     drawButton(win, btnCheckpoint, "Choose...", colors.panel2, colors.text, locked || modelName.empty(), 11, font);

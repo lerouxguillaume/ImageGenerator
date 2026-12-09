@@ -136,6 +136,33 @@ void testLoraCatalog(const fs::path& tmp) {
 
     const Catalog none = scan(tmp / "no_such_lora_folder");
     CHECK(none.loras.empty() && none.skipped.empty());
+
+    // The folder's stamp: the same while nothing changes, another one when a
+    // LoRA comes, grows, or goes. Other files and folders do not count.
+    const std::string before = stamp(dir);
+    CHECK(!before.empty() && stamp(dir) == before);
+    { std::ofstream(dir / "more_notes.txt") << "x"; }
+    fs::create_directories(dir / "run_epochs");
+    writeSafetensors(dir / "run_epochs" / "e-000001.safetensors", "{" + loraKeys + "}", "xx");
+    CHECK(stamp(dir) == before);
+    { std::ofstream(dir / "new.safetensors.partial") << "half a file"; }
+    CHECK(stamp(dir) == before);                       // the trainer's copy under way
+    fs::rename(dir / "new.safetensors.partial", dir / "new.safetensors", ec);
+    const std::string withNew = stamp(dir);
+    CHECK(withNew != before);
+    { std::ofstream(dir / "new.safetensors", std::ios::app) << "more"; }   // a copy that grows
+    CHECK(stamp(dir) != withNew);
+    fs::remove(dir / "new.safetensors");
+    CHECK(stamp(dir) == before);
+    CHECK(stamp(tmp / "no_such_lora_folder").empty());
+
+    // A tick follows its file through a new scan.
+    const std::vector<std::string> was = {"a", "b", "c"};
+    CHECK(carriedFrom(was, {"a", "b", "c"}) == (std::vector<std::size_t>{0, 1, 2}));
+    CHECK(carriedFrom(was, {"a", "aa", "c"}) == (std::vector<std::size_t>{0, kNotCarried, 2}));
+    CHECK(carriedFrom(was, {"c"}) == (std::vector<std::size_t>{2}));
+    CHECK(carriedFrom({}, {"x"}) == (std::vector<std::size_t>{kNotCarried}));
+    CHECK(carriedFrom(was, {}).empty());
 }
 
 // ── Output directory / gallery rules ──────────────────────────────────────────

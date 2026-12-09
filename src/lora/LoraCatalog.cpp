@@ -59,4 +59,32 @@ Catalog scan(const fs::path& dir) {
     return out;
 }
 
+std::string stamp(const fs::path& dir) {
+    std::vector<std::string> lines;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code fileEc;
+        if (!it->is_regular_file(fileEc)) continue;
+        const fs::path& file = it->path();
+        if (lower(file.extension().string()) != ".safetensors") continue;
+        const std::uintmax_t size = it->file_size(fileEc);
+        const auto written = it->last_write_time(fileEc).time_since_epoch().count();
+        lines.push_back(file.filename().string() + '|' + std::to_string(size) + '|' + std::to_string(written));
+    }
+    std::sort(lines.begin(), lines.end());
+    std::string out;
+    for (const std::string& line : lines) out += line + '\n';
+    return out;
+}
+
+std::vector<std::size_t> carriedFrom(const std::vector<std::string>& before,
+                                     const std::vector<std::string>& now) {
+    std::vector<std::size_t> from(now.size(), kNotCarried);
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const auto found = std::find(before.begin(), before.end(), now[i]);
+        if (found != before.end()) from[i] = static_cast<std::size_t>(found - before.begin());
+    }
+    return from;
+}
+
 } // namespace lora_catalog

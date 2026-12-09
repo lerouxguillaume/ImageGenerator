@@ -139,6 +139,7 @@ private:
     std::string                      menuActivePreset_;
     // The ControlNet folder is watched the same way (an import adds a folder).
     std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
+    std::string                      loraDirStamp_;   // lora_catalog::stamp of the LoRA folder at the last look
     // The output folder's own time at the last scan of the gallery.
     std::filesystem::file_time_type  lastOutputDirMtime_ = {};
     bool                             controlNetsDirty_ = true;

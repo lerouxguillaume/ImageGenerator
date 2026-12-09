@@ -103,6 +103,10 @@ def load_pipeline(checkpoint: str):
                             load_single_file_pipeline)
 
     _patch_hf_hub_symlink_fallback()
+    # No bar while the parts load: its redraws land in the middle of the lines
+    # the app shows, with block characters its font does not have.
+    from diffusers.utils import logging as diffusers_logging
+    diffusers_logging.disable_progress_bar()
     pipe = load_single_file_pipeline(StableDiffusionXLPipeline, checkpoint,
                                      torch_dtype=torch.float16, low_cpu_mem_usage=True)
     for name in ("text_encoder", "text_encoder_2", "unet", "vae"):
@@ -262,8 +266,9 @@ def train(args) -> None:
         repeats = 1
         save_at = rules.spaced_ends(args.steps)
         steps_total = args.steps
+        seen = rules.times_seen(steps_total, len(pairs))
         log(f"{len(pairs)} images, {steps_total} steps: each image is seen about "
-            f"{steps_total / len(pairs):.0f} times, {len(save_at)} files")
+            f"{seen} {'time' if seen == 1 else 'times'}, {len(save_at)} files")
     else:
         repeats = args.repeats
         save_at = rules.epoch_ends(len(pairs), args.repeats, args.epochs, args.max_steps)

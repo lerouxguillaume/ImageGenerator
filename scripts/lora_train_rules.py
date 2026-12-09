@@ -186,6 +186,12 @@ def spaced_ends(steps: int, files: int = FILES_OF_A_RUN) -> list[int]:
     return [k * steps // count for k in range(1, count + 1)]
 
 
+def times_seen(steps: int, images: int) -> int:
+    """About how many times each image is seen in a run of `steps` steps: never
+    under 1 (a run shorter than the dataset still shows what it reaches once)."""
+    return max(1, round(steps / images)) if images > 0 else 0
+
+
 def epoch_file(output: str, epoch: int, last: bool) -> str:
     """The file of an epoch: `output` for the last one, `name-000003.safetensors`
     beside it for the third (the names sd-scripts gives)."""

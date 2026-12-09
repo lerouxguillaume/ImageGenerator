@@ -194,7 +194,8 @@ beside each.
   written, and cannot be left until the run ends; no image can be generated meanwhile.
   **Stop**, clicked twice, ends it at once and keeps the files written so far.
 - The LoRA goes to the LoRA folder as `<name>.safetensors` and is then in the LoRA list
-  of the Generate screen; the file of each tenth of the way is in `<name>_epochs\`
+  of the Generate screen (the list follows the folder: a file added while the app runs
+  shows within a second or two, and the ticks already made stay); the file of each tenth of the way is in `<name>_epochs\`
   beside it.
 
 The same training from the command line: `--headless-train --dataset <that folder>`.

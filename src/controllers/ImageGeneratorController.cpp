@@ -1865,7 +1865,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             field->setText(*picked);
     }
 
-    // Scan LoRA directory
+    // Scan LoRA directory: at the start, when the settings are saved, and when
+    // the folder's files change (a LoRA trained in the app, a file copied in).
+    if (diskCheckDue) {
+        std::string stamp = lora_catalog::stamp(platform::appPath(config.loraBaseDir));
+        if (stamp != loraDirStamp_) {
+            loraDirStamp_ = std::move(stamp);
+            lorasDirty    = true;
+        }
+    }
     if (lorasDirty) {
         // The files that can be a LoRA, with the family of each from its header
         // alone: the list shows those of the selected model's family. A
@@ -1874,6 +1882,12 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const lora_catalog::Catalog loras = lora_catalog::scan(platform::appPath(config.loraBaseDir));
         for (const auto& skipped : loras.skipped)
             Logger::info("LoRA folder: " + skipped.file + " is not listed (" + skipped.reason + ")");
+        // A tick and a strength follow their file: a file that is still there
+        // keeps them, a new one starts unticked at 1.0.
+        const std::vector<std::string>   filesBefore  = std::move(sp.availableLoras);
+        const std::vector<bool>          tickedBefore = std::move(sp.loraSelected);
+        const std::vector<float>         scalesBefore = std::move(sp.loraScales);
+        std::vector<SingleLineTextField> fieldsBefore = std::move(sp.loraScaleFields);
         sp.availableLoras.clear();
         sp.loraFamilies.clear();
         for (const auto& lora : loras.loras) {
@@ -1886,6 +1900,16 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.loraSelected.assign(sp.availableLoras.size(), false);
         sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
         sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
+        const std::vector<std::size_t> from = lora_catalog::carriedFrom(filesBefore, sp.availableLoras);
+        for (std::size_t i = 0; i < from.size(); ++i) {
+            const std::size_t old = from[i];
+            if (old == lora_catalog::kNotCarried || old >= tickedBefore.size() || old >= scalesBefore.size()
+                || old >= fieldsBefore.size())
+                continue;
+            sp.loraSelected[i]    = tickedBefore[old];
+            sp.loraScales[i]      = scalesBefore[old];
+            sp.loraScaleFields[i] = std::move(fieldsBefore[old]);
+        }
         sp.activeLoraScaleIdx = -1;
 
         // The upscalers, on the same occasions.

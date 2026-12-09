@@ -32,6 +32,9 @@ public:
     // `config` is the app's (the output folder is read, `trainDatasets` written);
     // it outlives this.
     explicit TrainController(AppConfig& config);
+    // The app closes: a training still running is stopped by its runner, and
+    // the log says so.
+    ~TrainController();
 
     // The screen was just opened from the menu: the dataset opened last is
     // opened again, or the open one read again (its files may have changed).
@@ -133,6 +136,7 @@ private:
     int                          checkAsked_ = 0;  // the last request; an older answer is dropped
     std::optional<Checked>       checked_;         // the answer to it, once there
     bool                         settingsDirty_ = false;   // typed since the last request
+    bool                         waitingForGeneration_ = false;   // the card was read while a generation ran
     sf::Clock                    dirtyClock_;
     DialogTask<std::string>      checkpointDialog_;
     std::string                  checkpointFor_;   // the model id the chooser was opened for

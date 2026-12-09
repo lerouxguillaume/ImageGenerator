@@ -187,6 +187,13 @@ class Run(unittest.TestCase):
             self.assertEqual(ends, sorted(set(ends)))
             self.assertEqual(len(ends), min(10, steps))
 
+    def test_times_seen(self):
+        self.assertEqual(rules.times_seen(2300, 23), 100)
+        self.assertEqual(rules.times_seen(2300, 22), 105)
+        self.assertEqual(rules.times_seen(10, 22), 1)    # never "0 times"
+        self.assertEqual(rules.times_seen(1, 500), 1)
+        self.assertEqual(rules.times_seen(10, 0), 0)
+
     def test_epoch_files(self):
         out = os.path.join("loras", "kael_tw_v2.safetensors")
         self.assertEqual(rules.epoch_file(out, 3, last=False),

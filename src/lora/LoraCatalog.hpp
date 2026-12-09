@@ -1,6 +1,7 @@
 #pragma once
 // The LoRA files of the LoRA folder: which ones the list offers.
 // Headless (filesystem + the safetensors header only), covered by the domain tests.
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -39,5 +40,20 @@ struct Catalog {
 // What is left out goes to `skipped` with the reason. A missing folder gives an
 // empty catalog. Never throws.
 Catalog scan(const std::filesystem::path& dir);
+
+// What tells that the folder's `.safetensors` files changed: the name, size and
+// date of each, sorted. Two equal stamps: nothing to scan again. It differs
+// while a file is being copied in (its size grows), so the scan made at the
+// copy's end sees the whole file. A missing folder gives an empty stamp. Never
+// throws.
+std::string stamp(const std::filesystem::path& dir);
+
+inline constexpr std::size_t kNotCarried = static_cast<std::size_t>(-1);
+
+// After a new scan: for each file of `now`, where it was in `before`
+// (kNotCarried for a new file), so that a tick and a strength follow their
+// file. Paths are compared as written.
+std::vector<std::size_t> carriedFrom(const std::vector<std::string>& before,
+                                     const std::vector<std::string>& now);
 
 } // namespace lora_catalog

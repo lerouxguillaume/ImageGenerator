@@ -24,6 +24,11 @@ namespace Helpers {
     // pixels at `size` (unchanged when it already fits). UTF-8 safe.
     std::string fitText(sf::Font& font, const std::string& str, float maxW,
                         unsigned size = 14, bool bold = false);
+    // The same for a path: cut in the middle with "...", so that the end (the
+    // file or folder name) stays whole as long as it can. About a third of
+    // what is kept is the start.
+    std::string fitPath(sf::Font& font, const std::string& str, float maxW,
+                        unsigned size = 14, bool bold = false);
     // Word-wraps `str` to maxW pixels at `size`, at most maxLines lines. Text that
     // does not fit is cut on the last line with a trailing "..." (see fitText).
     std::vector<std::string> wrapLines(sf::Font& font, const std::string& str, float maxW,

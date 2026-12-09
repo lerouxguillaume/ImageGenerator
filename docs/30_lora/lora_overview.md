@@ -43,6 +43,14 @@ A file whose header shows a checkpoint, a VAE or a ControlNet is left out, and s
 file over the limit, whatever its header. Each gives one log line when the folder is
 scanned: `LoRA folder: <file> is not listed (<reason>)`.
 
+The folder is scanned at the app's start, when the settings are saved, and when its
+files change: once a second the Generate screen compares `lora_catalog::stamp()` (the
+name, size and date of each `.safetensors` file) with the one it kept. So a LoRA trained
+in the app or copied in by hand is listed without a restart; a file still being copied is
+scanned again as it grows, and the trainer's own copy arrives under a `.partial` name the
+stamp does not count. A tick and a strength follow their file through a new scan
+(`lora_catalog::carriedFrom()`); a new file starts unticked at 1.0.
+
 The reason for the rule: applying a LoRA reads every tensor of the file into memory as
 float32 (`loadSafetensors()`), once per component. A 6.5 GB SDXL checkpoint dropped in the
 folder and ticked was about 13 GB of RAM before the code found that it holds no LoRA layer.

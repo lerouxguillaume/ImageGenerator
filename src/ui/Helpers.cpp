@@ -80,6 +80,33 @@ std::string fitText(sf::Font& font, const std::string& str, float maxW,
     return "...";
 }
 
+std::string fitPath(sf::Font& font, const std::string& str, float maxW,
+                    unsigned size, bool bold) {
+    sf::Text t;
+    t.setFont(font);
+    t.setCharacterSize(size);
+    t.setStyle(bold ? sf::Text::Bold : sf::Text::Regular);
+    auto width = [&](const std::string& s) {
+        t.setString(toSfString(s));
+        return t.getLocalBounds().width;
+    };
+    if (maxW <= 0.f) return {};
+    if (width(str) <= maxW) return str;
+
+    // Where each UTF-8 code point starts, and the end.
+    std::vector<std::size_t> at;
+    for (std::size_t i = 0; i < str.size(); ++i)
+        if ((static_cast<unsigned char>(str[i]) & 0xC0) != 0x80) at.push_back(i);
+    at.push_back(str.size());
+    const std::size_t points = at.size() - 1;
+    for (std::size_t kept = points; kept-- > 0;) {
+        const std::size_t head = kept / 3, tail = kept - head;
+        const std::string cut = str.substr(0, at[head]) + "..." + str.substr(at[points - tail]);
+        if (width(cut) <= maxW) return cut;
+    }
+    return "...";
+}
+
 void drawTextC(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
                sf::Color color, float cx, float y, unsigned size, bool bold) {
     sf::Text t;
