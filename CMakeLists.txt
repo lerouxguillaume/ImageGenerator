@@ -131,6 +131,8 @@ set(DOMAIN_SOURCES
     src/train/TrainDataset.cpp
     src/train/TrainImageFacts.cpp
     src/train/TrainChecks.cpp
+    src/train/TrainRun.cpp
+    src/train/LoraTrainer.cpp
     src/platform/SystemMemory.cpp
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})

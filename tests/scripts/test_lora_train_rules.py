@@ -47,6 +47,39 @@ class Pairs(unittest.TestCase):
         with self.assertRaises(TrainingInputError):
             rules.list_pairs(os.path.join(self.dir, "missing"))     # no folder
 
+    def test_an_image_list_keeps_only_its_images(self):
+        self.write("a.png"); self.write("a.txt", b"one")
+        self.write("b.png")                                  # no caption: not asked for, not looked at
+        self.write("c.jpg"); self.write("c.txt", b"three")
+        self.write("d.png"); self.write("d.txt", b"four")
+        pairs = rules.list_pairs(self.dir, ["c.jpg", "a.png"])
+        self.assertEqual([(os.path.basename(f), c) for f, c in pairs], [("a.png", "one"), ("c.jpg", "three")])
+        # A listed image without a caption still stops the run, and is named.
+        with self.assertRaises(TrainingInputError) as raised:
+            rules.list_pairs(self.dir, ["a.png", "b.png"])
+        self.assertIn("b.png", str(raised.exception))
+        self.assertNotIn("a.png", str(raised.exception))
+
+    def test_an_image_list_names_what_is_not_there(self):
+        self.write("a.png"); self.write("a.txt", b"one")
+        self.write("notes.txt", b"x")
+        with self.assertRaises(TrainingInputError) as raised:
+            rules.list_pairs(self.dir, ["a.png", "gone.png", "notes.txt"])
+        self.assertIn("gone.png", str(raised.exception))
+        self.assertIn("notes.txt", str(raised.exception))
+
+    def test_reading_an_image_list(self):
+        path = os.path.join(self.dir, "images.txt")
+        with open(path, "wb") as f:
+            f.write(b"\xef\xbb\xbfa.png\r\n\r\n  h\xc3\xa9ro 1.jpg  \r\n")
+        self.assertEqual(rules.read_image_list(path), ["a.png", "h\u00e9ro 1.jpg"])
+        with open(path, "wb") as f:
+            f.write(b"\r\n \r\n")
+        with self.assertRaises(TrainingInputError):
+            rules.read_image_list(path)                      # names nothing
+        with self.assertRaises(TrainingInputError):
+            rules.read_image_list(os.path.join(self.dir, "missing.txt"))
+
     def test_an_empty_caption_is_a_caption(self):
         self.write("a.png")
         self.write("a.txt")

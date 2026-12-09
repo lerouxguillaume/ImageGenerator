@@ -3,8 +3,10 @@ Train a LoRA on a folder of images, for an SDXL checkpoint.
 
     python train_lora.py --checkpoint model.safetensors --images DIR \
                          --output my_lora.safetensors [--trigger WORD]
+                         [--image-list FILE]
 
-DIR holds the images and, beside each, a .txt with its caption. The result is a
+DIR holds the images and, beside each, a .txt with its caption; with
+--image-list, only the images that file names are trained on. The result is a
 Kohya-format file, the kind the app applies (docs/30_lora/lora_key_format.md),
 written at the end of every epoch (`my_lora-000001.safetensors`, ...; the last
 epoch is `my_lora.safetensors`).
@@ -43,6 +45,9 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Train a LoRA for an SDXL checkpoint")
     p.add_argument("--checkpoint", required=True, help="The model's .safetensors file")
     p.add_argument("--images", required=True, help="Folder of images, each with a .txt caption")
+    p.add_argument("--image-list", default="",
+                   help="A text file naming the images of the folder to train on, one file name "
+                        "a line (default: every image of the folder)")
     p.add_argument("--output", required=True, help="The LoRA file to write (.safetensors)")
     p.add_argument("--trigger", default="", help="Trigger word: put first in a caption that lacks it")
     p.add_argument("--rank", type=int, default=16)
@@ -230,7 +235,8 @@ def train(args) -> None:
         raise TrainingInputError(
             f"this checkpoint is {'SD 1.5' if arch == 'sd15' else 'of an unknown kind'}: "
             "only an SDXL model can be trained for now")
-    pairs = rules.list_pairs(args.images)
+    only = rules.read_image_list(args.image_list) if args.image_list else None
+    pairs = rules.list_pairs(args.images, only)
     files = [f for f, _ in pairs]
     captions = [rules.with_trigger(c, args.trigger) for _, c in pairs]
     if not torch.cuda.is_available():

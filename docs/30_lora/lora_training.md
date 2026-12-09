@@ -1,8 +1,9 @@
 # LoRA training (`scripts/train_lora.py`)
 
-A LoRA trained on a folder of images, for an SDXL checkpoint. A script only, run by
-hand: the app does not start it yet (the Train dialog and its runner are step 4 of
-`roadmap.md`, "Training a LoRA").
+A LoRA trained on a folder of images, for an SDXL checkpoint. A script, run by hand. The app does not start it from a window yet: the headless
+parts that will (the dataset's rules, the checks before a training and the runner
+`LoraTrainer`, in `src/train/`) are written and have only run a stand-in Python; the
+Train screen is step 4 of `roadmap.md`, "Training a LoRA".
 
 **State on 2026-12-09: run once on Windows**, on one dataset with the default settings
 (see "What was measured"). Nothing else was tried.
@@ -10,7 +11,7 @@ hand: the app does not start it yet (the Train dialog and its runner are step 4 
 ```
 <python of the import environment> scripts/train_lora.py
     --checkpoint model.safetensors --images DIR --output my_lora.safetensors
-    [--trigger WORD] [--rank 16] [--alpha 8] [--lr 1e-4]
+    [--image-list FILE] [--trigger WORD] [--rank 16] [--alpha 8] [--lr 1e-4]
     [--repeats 10] [--epochs 10] [--seed 1] [--max-steps N]
 ```
 
@@ -25,6 +26,12 @@ beyond that state: no `peft`, no `bitsandbytes`.
 - `--images`: images (`.png`, `.jpg`, `.jpeg`, `.webp`) and, beside each, a `.txt` with
   its caption. An image without a caption stops the run and is named. A caption may
   start with a byte order mark (a Windows editor): it is dropped.
+- `--image-list`: a text file naming the images of the folder to train on, one file
+  name a line. The other images are not looked at, with or without a caption; a name
+  that is not an image of the folder stops the run and is named, and so does a listed
+  image without a caption. Without it, every image of the folder. The app gives one,
+  from its checks before a training (the images with a caption that the user did not
+  take out; `src/train/TrainChecks`).
 - `--trigger`: put first in every caption that does not have it as a tag, and written in
   the file's header. Optional (a style has none).
 

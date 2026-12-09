@@ -34,17 +34,46 @@ def read_caption(path: str) -> str:
         return " ".join(f.read().split())
 
 
-def list_pairs(folder: str) -> list[tuple[str, str]]:
+def read_image_list(path: str) -> list[str]:
+    """The file names of an image list: one a line, blank lines passed over.
+
+    The app writes such a list from its checks before a training (the images
+    with a caption that the user did not take out). utf-8-sig, as a caption.
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            names = [line.strip() for line in f]
+    except OSError as e:
+        raise TrainingInputError(f"the image list cannot be read: {path} ({e.strerror})") from e
+    names = [n for n in names if n]
+    if not names:
+        raise TrainingInputError(f"the image list names no image: {path}")
+    return names
+
+
+def list_pairs(folder: str, only: list[str] | None = None) -> list[tuple[str, str]]:
     """(image file, caption) of every image of `folder`, in name order.
 
     An image without a caption file stops the run and is named: a caption left
     out by mistake would train the image on an empty prompt without a word.
+
+    `only`: the file names to keep (an image list); the other images of the
+    folder are not looked at, captions or not. A name that is not an image of
+    the folder stops the run and is named.
     """
     if not os.path.isdir(folder):
         raise TrainingInputError(f"no such folder: {folder}")
+    present = sorted(os.listdir(folder))
+    if only is not None:
+        wanted = set(only)
+        absent = sorted(n for n in wanted
+                        if n not in present or os.path.splitext(n)[1].lower() not in IMAGE_EXTENSIONS)
+        if absent:
+            raise TrainingInputError("not an image of the folder: " + ", ".join(absent))
+        present = [n for n in present if n in wanted]
     pairs = []
     missing = []
-    for name in sorted(os.listdir(folder)):
+    for name in present:
         stem, ext = os.path.splitext(name)
         if ext.lower() not in IMAGE_EXTENSIONS:
             continue

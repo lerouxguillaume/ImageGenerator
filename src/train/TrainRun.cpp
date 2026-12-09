@@ -1,0 +1,111 @@
+#include "TrainRun.hpp"
+
+#include <charconv>
+
+namespace train {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+fs::path pathOfUtf8(std::string_view s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+// The shortest text that reads back as the same number: "8", "0.0001".
+std::string numberText(float value) {
+    char buffer[32];
+    const auto [end, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed);
+    return ec == std::errc{} ? std::string(buffer, end) : std::to_string(value);
+}
+
+bool readInt(std::string_view text, int& value) {
+    if (text.empty()) return false;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    return ec == std::errc{} && end == text.data() + text.size() && value >= 0;
+}
+
+} // namespace
+
+fs::path epochsFolder(const fs::path& loraDir, std::string_view name) {
+    return loraDir / pathOfUtf8(std::string(name) + "_epochs");
+}
+fs::path loraFile(const fs::path& loraDir, std::string_view name) {
+    return loraDir / pathOfUtf8(std::string(name) + ".safetensors");
+}
+fs::path runOutputFile(const fs::path& loraDir, std::string_view name) {
+    return epochsFolder(loraDir, name) / pathOfUtf8(std::string(name) + ".safetensors");
+}
+fs::path imageListFile(const fs::path& loraDir, std::string_view name) {
+    return epochsFolder(loraDir, name) / "images.txt";
+}
+fs::path trainLogFile(const fs::path& loraDir, std::string_view name) {
+    return epochsFolder(loraDir, name) / "train.log";
+}
+
+std::string imageListText(const std::vector<std::string>& names) {
+    std::string text;
+    for (const std::string& name : names) text += name + "\n";
+    return text;
+}
+
+std::vector<std::string> scriptArguments(const TrainRequest& request, const fs::path& script) {
+    const PresetNumbers n    = numbersOf(request.settings.preset);
+    const std::string&  name = request.settings.name;
+    // Paths as the app gives them to a process everywhere else (Subprocess):
+    // their own text, which on Windows is not UTF-8.
+    std::vector<std::string> args{
+        script.string(),
+        "--checkpoint", request.checkpoint.string(),
+        "--images", request.datasetFolder.string(),
+        "--image-list", imageListFile(request.loraDir, name).string(),
+        "--output", runOutputFile(request.loraDir, name).string(),
+        "--rank", std::to_string(n.rank),
+        "--alpha", numberText(n.alpha),
+        "--lr", numberText(n.lr),
+        "--repeats", std::to_string(n.repeats),
+        "--epochs", std::to_string(n.epochs),
+    };
+    // Last, and only when there is one: an empty argument is lost by some shells.
+    if (!request.settings.trigger.empty()) {
+        args.push_back("--trigger");
+        args.push_back(request.settings.trigger);
+    }
+    return args;
+}
+
+OutputLine parseOutputLine(std::string_view line) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+    OutputLine out;
+    constexpr std::string_view kError = "ERROR:", kProgress = "PROGRESS:";
+    if (line.starts_with(kError)) {
+        out.kind = OutputLine::Kind::Error;
+        out.text = line.substr(kError.size());
+        return out;
+    }
+    if (!line.starts_with(kProgress)) {
+        out.text = line;
+        return out;
+    }
+    const std::string_view what = line.substr(kProgress.size());
+    constexpr std::string_view kTraining = "training:", kSaved = "saved:";
+    out.kind = OutputLine::Kind::Progress;
+    if (what == "loading") out.kind = OutputLine::Kind::Loading;
+    else if (what == "caching") out.kind = OutputLine::Kind::Caching;
+    else if (what == "done") out.kind = OutputLine::Kind::Done;
+    else if (what.starts_with(kSaved) && what.size() > kSaved.size()) {
+        out.kind = OutputLine::Kind::Saved;
+        out.text = what.substr(kSaved.size());
+    } else if (what.starts_with(kTraining)) {
+        const std::string_view counts = what.substr(kTraining.size());
+        const std::size_t      slash  = counts.find('/');
+        int step = 0, total = 0;
+        if (slash != std::string_view::npos && readInt(counts.substr(0, slash), step)
+            && readInt(counts.substr(slash + 1), total) && total > 0 && step <= total) {
+            out.kind  = OutputLine::Kind::Training;
+            out.step  = step;
+            out.total = total;
+        }
+    }
+    return out;
+}
+
+} // namespace train

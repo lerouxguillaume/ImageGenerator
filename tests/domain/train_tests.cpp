@@ -1,11 +1,19 @@
 // The dataset of a LoRA training (src/train/): a folder of images and captions.
 #include "TestSupport.hpp"
 
+#include "import/PythonEnvManager.hpp"
+#include "train/LoraTrainer.hpp"
 #include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
 #include "train/TrainImageFacts.hpp"
 
+#include <chrono>
 #include <functional>
+#include <thread>
+
+#ifndef _WIN32
+#include <csignal>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -399,3 +407,236 @@ void testTrainChecks() {
         CHECK(report.steps == 700 && report.timeText == "about 10 min");
     }
 }
+
+// ── A run of the training script: its files, its arguments, its lines ─────────
+void testTrainRun() {
+    using namespace train;
+    using Kind = OutputLine::Kind;
+    const fs::path loras = fs::path("loras");
+
+    CHECK(loraFile(loras, "mira") == loras / "mira.safetensors");
+    CHECK(epochsFolder(loras, "mira") == loras / "mira_epochs");
+    CHECK(runOutputFile(loras, "mira") == loras / "mira_epochs" / "mira.safetensors");
+    CHECK(imageListFile(loras, "mira") == loras / "mira_epochs" / "images.txt");
+    CHECK(trainLogFile(loras, "mira v2") == loras / "mira v2_epochs" / "train.log");
+    CHECK(imageListText({"a.png", "b 2.jpg"}) == "a.png\nb 2.jpg\n" && imageListText({}).empty());
+
+    TrainRequest request;
+    request.checkpoint    = fs::path("ckpt") / "animagine.safetensors";
+    request.datasetFolder = fs::path("datasets") / "mira";
+    request.images        = {"a.png"};
+    request.loraDir       = loras;
+    request.settings      = {"mira", "mira_tw", Preset::Character};
+    const std::vector<std::string> expected{
+        (fs::path("scripts") / "train_lora.py").string(),
+        "--checkpoint", (fs::path("ckpt") / "animagine.safetensors").string(),
+        "--images", (fs::path("datasets") / "mira").string(),
+        "--image-list", (loras / "mira_epochs" / "images.txt").string(),
+        "--output", (loras / "mira_epochs" / "mira.safetensors").string(),
+        "--rank", "16", "--alpha", "8", "--lr", "0.0001", "--repeats", "10", "--epochs", "10",
+        "--trigger", "mira_tw"};
+    CHECK(scriptArguments(request, fs::path("scripts") / "train_lora.py") == expected);
+    request.settings.trigger.clear();
+    const auto noTrigger = scriptArguments(request, "train_lora.py");
+    CHECK(noTrigger.size() == expected.size() - 2 && noTrigger.back() == "10");
+
+    // The script's lines.
+    CHECK((parseOutputLine("PROGRESS:loading") == OutputLine{Kind::Loading, 0, 0, ""}));
+    CHECK((parseOutputLine("PROGRESS:caching\r") == OutputLine{Kind::Caching, 0, 0, ""}));
+    CHECK((parseOutputLine("PROGRESS:training:50/2300") == OutputLine{Kind::Training, 50, 2300, ""}));
+    CHECK((parseOutputLine("PROGRESS:training:2300/2300\r\n") == OutputLine{Kind::Training, 2300, 2300, ""}));
+    CHECK((parseOutputLine("PROGRESS:saved:C:\\loras\\mira_epochs\\mira-000001.safetensors")
+           == OutputLine{Kind::Saved, 0, 0, "C:\\loras\\mira_epochs\\mira-000001.safetensors"}));
+    CHECK((parseOutputLine("PROGRESS:done") == OutputLine{Kind::Done, 0, 0, ""}));
+    CHECK((parseOutputLine("ERROR:no caption file (.txt) for: a.png")
+           == OutputLine{Kind::Error, 0, 0, "no caption file (.txt) for: a.png"}));
+    CHECK((parseOutputLine("step 50/2300  epoch 1  loss 0.0931  0.85 s/step")
+           == OutputLine{Kind::Text, 0, 0, "step 50/2300  epoch 1  loss 0.0931  0.85 s/step"}));
+    // A progress line that is not understood is not shown, and moves nothing.
+    for (const char* line : {"PROGRESS:training:", "PROGRESS:training:5", "PROGRESS:training:a/b",
+                             "PROGRESS:training:7/5", "PROGRESS:training:5/0", "PROGRESS:training:-1/5",
+                             "PROGRESS:saved:", "PROGRESS:sampling", "PROGRESS:"})
+        CHECK(parseOutputLine(line).kind == Kind::Progress);
+    CHECK(parseOutputLine("").kind == Kind::Text && parseOutputLine(" PROGRESS:done").kind == Kind::Text);
+}
+
+// ── The runner, with a stand-in Python ────────────────────────────────────────
+#ifndef _WIN32
+void testLoraTrainer(const fs::path& tmp) {
+    using State = LoraTrainer::State;
+    const fs::path dir     = tmp / "lora_trainer";
+    const fs::path scripts = dir / "scripts";
+    const fs::path venv    = dir / "venv" / "python_env";
+    const fs::path loras   = dir / "loras";
+    const fs::path calls   = dir / "calls.txt";
+    const fs::path mode    = dir / "mode.txt";
+    const fs::path pidFile = dir / "train.pid";
+    fs::create_directories(scripts);
+    fs::create_directories(venv / "bin");
+    fs::create_directories(loras);
+    put(scripts / "requirements_import.txt", "torch==2.15.0\nonnxruntime==1.32.0\n");
+    put(scripts / "train_lora.py", "# stand-in\n");
+    // The environment's Python: it answers the probes, writes down what it was
+    // asked, and plays the script the way mode.txt says.
+    put(venv / "pyvenv.cfg", "");
+    put(venv / "bin" / "python3",
+        "#!/bin/sh\n"
+        "[ \"$1\" = \"-c\" ] && exit 0\n"
+        "echo \"$*\" >> '" + calls.string() + "'\n"
+        "echo $$ > '" + pidFile.string() + "'\n"
+        "out=; prev=\n"
+        "for a; do [ \"$prev\" = \"--output\" ] && out=\"$a\"; prev=\"$a\"; done\n"
+        "stem=\"${out%.safetensors}\"\n"
+        "mode=$(cat '" + mode.string() + "')\n"
+        "echo '3 images x 10 repeats x 10 epochs: 300 steps'\n"
+        "echo 'PROGRESS:loading'\n"
+        "echo 'PROGRESS:caching'\n"
+        "echo 'PROGRESS:training:1/300'\n"
+        "echo 'PROGRESS:training:150/300'\n"
+        "echo 'step 150/300  epoch 5  loss 0.0931  0.85 s/step'\n"
+        "echo epoch1 > \"$stem-000001.safetensors\"\n"
+        "echo \"PROGRESS:saved:$stem-000001.safetensors\"\n"
+        "if [ \"$mode\" = fail ]; then echo 'ERROR:the graphics card ran out of memory'; exit 1; fi\n"
+        "if [ \"$mode\" = silent ]; then exit 0; fi\n"
+        "if [ \"$mode\" = hang ]; then trap '' TERM; while :; do echo working; sleep 0.02; done; fi\n"
+        "echo 'PROGRESS:training:300/300'\n"
+        "echo last > \"$out\"\n"
+        "echo \"PROGRESS:saved:$out\"\n"
+        "echo 'PROGRESS:done'\n");
+    fs::permissions(venv / "bin" / "python3", fs::perms::owner_all);
+    const PythonEnvManager env(dir / "venv", scripts / "requirements_import.txt");
+    const auto envState = [&](pyenv::State wanted, pyenv::State installed) {
+        put(venv / ".state", std::string(pyenv::stateId(wanted)) + "\n");
+        put(venv / ".setup_complete", pyenv::sentinelText(env.requirementsSignature(), installed));
+    };
+    envState(pyenv::State::Cuda, pyenv::State::Cuda);
+    CHECK(env.isReady());
+
+    train::TrainRequest request;
+    request.checkpoint    = dir / "animagine.safetensors";
+    request.datasetFolder = dir / "dataset";
+    request.images        = {"a.png", "b 2.jpg", "c.webp"};
+    request.loraDir       = loras;
+    request.settings      = {"mira", "mira_tw", train::Preset::Character};
+    const fs::path result = loras / "mira.safetensors";
+    const fs::path folder = loras / "mira_epochs";
+
+    const auto wait = [](const LoraTrainer& trainer) {
+        for (int i = 0; i < 1000 && trainer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return trainer.state();
+    };
+
+    LoraTrainer trainer(scripts, dir / "venv");
+    CHECK(trainer.state() == State::Idle && !trainer.isRunning());
+
+    // A run that ends well: the phases, the steps, the files, the LoRA of the list.
+    put(mode, "ok");
+    put(result, "the LoRA of before");
+    CHECK(trainer.start(request));
+    CHECK(wait(trainer) == State::Done);
+    CHECK(trainer.step() == 300 && trainer.total() == 300);
+    CHECK(trainer.status() == "Done: mira.safetensors" && trainer.resultFile() == result);
+    CHECK(textOf(result) == "last\n" && !fs::exists(loras / "mira.safetensors.partial"));
+    CHECK(textOf(folder / "mira-000001.safetensors") == "epoch1\n" && textOf(folder / "mira.safetensors") == "last\n");
+    CHECK((trainer.savedFiles() == std::vector<std::string>{(folder / "mira-000001.safetensors").string(),
+                                                            (folder / "mira.safetensors").string()}));
+    CHECK(textOf(folder / "images.txt") == "a.png\nb 2.jpg\nc.webp\n");
+    // The command is the one of the rules, started from the scripts folder.
+    {
+        std::string expected;
+        for (const std::string& arg : train::scriptArguments(request, scripts / "train_lora.py"))
+            expected += (expected.empty() ? "" : " ") + arg;
+        CHECK(textOf(calls) == expected + "\n");
+    }
+    // The log window holds what the script said, not its progress lines; the file holds all.
+    const std::vector<std::string> lines = trainer.logLines();
+    CHECK((lines == std::vector<std::string>{"3 images x 10 repeats x 10 epochs: 300 steps",
+                                             "step 150/300  epoch 5  loss 0.0931  0.85 s/step"}));
+    const std::string log = textOf(trainer.logFile());
+    CHECK(trainer.logFile() == folder / "train.log" && log.starts_with("$ " + (venv / "bin" / "python3").string()));
+    CHECK(log.find("PROGRESS:training:150/300\n") != std::string::npos && log.find("PROGRESS:done\n") != std::string::npos);
+    CHECK(PythonEnvUse::tryAcquire().has_value());             // the environment was given back
+
+    // The script fails: Failed with its own reason, and the LoRA of the list is the one of before.
+    put(mode, "fail");
+    put(result, "the LoRA of before");
+    CHECK(trainer.start(request));
+    CHECK(wait(trainer) == State::Failed);
+    CHECK(trainer.status() == "The training failed (exit 1): the graphics card ran out of memory");
+    CHECK(textOf(result) == "the LoRA of before" && trainer.resultFile().empty());
+    CHECK(trainer.savedFiles().size() == 1 && trainer.step() == 150);
+    // It ends without an error and without saying it is done: not taken for a result.
+    put(mode, "silent");
+    CHECK(trainer.start(request));
+    CHECK(wait(trainer) == State::Failed);
+    CHECK(trainer.status().starts_with("The training ended without saying it was done"));
+    CHECK(textOf(result) == "the LoRA of before");
+
+    // Cancel during the training: the script is killed and waited for, though
+    // it goes on printing and ignores the polite signal.
+    put(mode, "hang");
+    fs::remove(pidFile);
+    CHECK(trainer.start(request));
+    for (int i = 0; i < 500 && !(trainer.state() == State::Training && trainer.step() == 150); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(trainer.state() == State::Training && trainer.isRunning());
+    CHECK(!trainer.start(request));                            // one training at a time
+    long pid = 0;
+    { std::ifstream(pidFile) >> pid; }
+    const auto t0 = std::chrono::steady_clock::now();
+    trainer.cancel();
+    CHECK(wait(trainer) == State::Cancelled && trainer.status() == "Cancelled.");
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
+    CHECK(pid > 0 && ::kill(static_cast<pid_t>(pid), 0) != 0);
+    CHECK(textOf(result) == "the LoRA of before");
+    CHECK(fs::exists(folder / "mira-000001.safetensors"));     // the epochs written stay
+    CHECK(PythonEnvUse::tryAcquire().has_value());
+
+    // The light state: refused before anything is started or written.
+    envState(pyenv::State::Light, pyenv::State::Light);
+    fs::remove(calls);
+    request.settings.name = "other";
+    CHECK(trainer.start(request));
+    CHECK(wait(trainer) == State::Failed);
+    CHECK(trainer.status().find("CUDA Python packages") != std::string::npos);
+    CHECK(!fs::exists(calls) && !fs::exists(loras / "other_epochs"));
+    request.settings.name = "mira";
+    envState(pyenv::State::Cuda, pyenv::State::Cuda);
+
+    // The environment is held (an import, a change of the packages): the
+    // training waits, and goes on by itself; a cancel while it waits ends it.
+    put(mode, "ok");
+    {
+        std::optional<PythonEnvUse> held = PythonEnvUse::tryAcquire();
+        CHECK(held.has_value() && trainer.start(request));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        CHECK(trainer.state() == State::Preparing && trainer.status().starts_with("Waiting for the Python environment"));
+        held.reset();
+        CHECK(wait(trainer) == State::Done && textOf(result) == "last\n");
+    }
+    {
+        std::optional<PythonEnvUse> held = PythonEnvUse::tryAcquire();
+        fs::remove(calls);
+        CHECK(held.has_value() && trainer.start(request));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        trainer.cancel();
+        CHECK(wait(trainer) == State::Cancelled && !fs::exists(calls));
+    }
+
+    // Destroyed while a training runs: it is cancelled and waited for.
+    put(mode, "hang");
+    fs::remove(pidFile);
+    {
+        LoraTrainer other(scripts, dir / "venv");
+        CHECK(other.start(request));
+        for (int i = 0; i < 500 && other.state() != State::Training; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        { std::ifstream(pidFile) >> pid; }
+    }
+    CHECK(pid > 0 && ::kill(static_cast<pid_t>(pid), 0) != 0);
+    CHECK(PythonEnvUse::tryAcquire().has_value());
+}
+#else
+void testLoraTrainer(const fs::path&) {}
+#endif
