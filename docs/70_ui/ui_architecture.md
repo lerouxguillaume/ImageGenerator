@@ -102,6 +102,9 @@ GPU memory meter (`gpuMemory`, set each frame by the controller): `GPU  3.2 / 12
 
 ## `SettingsPanel`
 
+**The model list.** `SettingsPanel` holds a single `std::vector<ModelEntry> models` (id, displayName, path, `ModelType`, `ModelCapabilities`), populated by the controller from `ImportedModelRegistry` in one loop. Access the selection via `currentModel()` (nullptr when empty); the derived helpers `currentModelVaeEncoderAvailable()` / `currentModelLoraCompatible()` / `currentModelHiresCapable()` / `currentModelPixelHiresCapable()` / `currentModelType()` are one bounds check + field access over it (`hiresCapable` and `pixelHiresCapable` both default false when the model.json key is absent, unlike the other two capability flags; `pixelHiresCapable` = dynamic-shape VAE encoder → the Pixel hires upscale mode is offered, else the mode is forced to Latent). The LoRA button is hidden and the strength slider is replaced with a note when the selected model lacks the capability `ImportedModel` carries `ModelCapabilities` (`vaeEncoderAvailable`, `loraCompatible`) populated from `model.json` at registry load time; defaults to `true` for models without a capabilities block
+
+
 State: `positiveArea`, `negativeArea`, `blocksMode` + `blockAreas` (prompt in blocks), `generationParams`, model selection, LoRA list, seed (+ `seedLocked`), body scroll offset, slider drag  
 DSL display state (set by controller each frame): `currentDsl`, `compiledPreview`  
 All params always visible (no Advanced toggle)  
@@ -281,7 +284,7 @@ Panels are not required to inherit Widget — they follow the same interface pat
 
 # Train screen
 
-`TrainView` (`src/views/`) + `TrainController` (`src/controllers/`), reached by `Train a LoRA` on the menu. The plan of the whole screen is `roadmap.md`, "Training a LoRA", step 4. **What is built: a dataset is opened, images are copied into it from the output folder or given from outside, captions are written, an image is ticked out, a training is set, checked, started and stopped, and the sheet of the epochs with "Try it".** Real trainings and sheets were run from the window on Windows (QA passes 30 to 32); on Linux the run was only seen with a stand-in Python.
+`TrainView` (`src/views/`) + `TrainController` (`src/controllers/`), reached by `Train a LoRA` on the menu. The decisions behind it and what is left: `roadmap.md`, "Training a LoRA". **What is built: a dataset is opened, images are copied into it from the output folder or given from outside, captions are written, an image is ticked out, a training is set, checked, started and stopped, and the sheet of the epochs with "Try it".** Real trainings and sheets were run from the window on Windows (QA passes 30 to 32); on Linux the run was only seen with a stand-in Python.
 
 The view has four pages under one bar (`TrainView::Mode`); the controller routes a click to the page shown.
 

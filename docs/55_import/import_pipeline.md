@@ -200,8 +200,8 @@ and tested headless on 2026-12-09; **the row itself was never seen in a window**
   can be reached while an import runs (a click outside the import dialog), which is
   why the token is needed. Another process is not seen.
 
-Not there yet: the same button in a Train dialog (step 4 of `roadmap.md`, "Training a
-LoRA").
+The Train screen has no button of its own: its checks refuse a training in the light
+state (docs/30_lora/lora_training.md).
 
 ### Venv location (platform-specific)
 

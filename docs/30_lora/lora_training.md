@@ -3,7 +3,7 @@
 A LoRA trained on a folder of images, for an SDXL checkpoint. A script, run by hand, from the command line
 (`--headless-train`) or from the window: the headless parts that start it (the
 dataset's rules, the checks before a training and the runner `LoraTrainer`, in
-`src/train/`) and the Train screen, step 4 of `roadmap.md`, "Training a LoRA". Its parts are built
+`src/train/`) and the Train screen (`roadmap.md`, "Training a LoRA": the decisions and what is left). Its parts are built
 (2026-12-09): a dataset is opened, images are copied in from the output folder, captions
 are written, images ticked out, and a training is set, checked, started and stopped
 (docs/70_ui/ui_architecture.md, "Train screen"). The window and `--headless-train` read
@@ -281,7 +281,7 @@ runs of 10 steps only: same loss over those steps, same card peak.
 The file has the tensor names, shapes and precision of the one kohya's `sd-scripts` wrote
 from the same images and settings, the app patches 722 of 722 UNet layers with it, and
 the images made with it show the same character as that file's on the same prompts and
-seeds (roadmap.md, "Training a LoRA", step 3).
+seeds (five images; the comparison in full: `roadmap.md` at `f79a66f`, "Training a LoRA", step 3).
 
 **Two runs with the same `--seed` do not give the same file.** The seed fixes the order
 of the images, the noise, the timesteps and the LoRA's starting weights (two runs of 10

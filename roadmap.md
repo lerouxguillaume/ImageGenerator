@@ -323,407 +323,54 @@ Related, not experiments of this group:
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
 
-## Training a LoRA (planned 2026-12-08; steps 1 to 3 done, step 4 built in part on 2026-12-09)
+## Training a LoRA (planned 2026-12-08; built and passed on Windows 2026-12-09)
 
-A LoRA trained from images chosen in the app: a character first, then an outfit or an
-object, then a style. The steps are in the order they depend on each other. The memory
-and time figures of step 1 were measured on 2026-12-09; the others are what is usual
-for these trainers.
+A LoRA trained from images chosen in the app, for an SDXL model. Steps 1 to 4 of the
+plan are done: the experiment with kohya `sd-scripts`, the CUDA state of the Python
+packages, the app's own trainer, the Train screen with the sheet of the epochs and
+"Try it". QA passes 28 to 32 passed them on Windows. The plan as it was written, with
+every trial and figure, is this file at `f79a66f`. What is built is described in:
 
-What does not depend on any choice:
+- docs/30_lora/lora_training.md: the script, `--headless-train`, the sheet of the
+  epochs, what was measured (2,300 steps in about 33 minutes, 7.8 GB on the card,
+  about 7 GB of system memory while loading);
+- docs/55_import/import_pipeline.md, "The two states": the light and CUDA states of
+  the Python packages and the Settings row;
+- docs/70_ui/ui_architecture.md, "Train screen": the five pages.
 
-- Training reads the original `.safetensors`, not the app's ONNX export.
-  `import_source.json` records where it was.
-- Training needs a CUDA PyTorch. The import's environment has a CPU one.
-- The result is a Kohya-format file, plain LoRA or LoCon: what `LoraInjector` applies.
-  LoHa and LoKr are not applied, so they are not trained. DoRA: not checked.
-- The card is shared with Windows, and one heavy run at a time applies.
+Decisions that hold (Guillaume, 2026-12-08 and 09):
 
-**1. The experiment.** No app code. To find out: does the training fit in 12 GB, how
-long it takes, and whether a LoRA trained on generated images holds the face.
+- Train is a screen of its own, reached from the menu; nothing of it on the Generate
+  screen, and the contact sheet's marks are not used for it.
+- A dataset is any folder chosen with the folder chooser, never the output folder; the
+  screen deletes no image file (a tick takes an image out).
+- A caption is a file the user has seen, never the image's prompt taken silently; an
+  image without one is greyed and left out, and the screen says how many.
+- The caption's length is the exact token count of the app's tokenizer.
+- The length of a training is a number of steps the user sets (2,300 by default),
+  derived from nothing; ten files evenly spaced.
+- The light state of the Python packages stays the default; the CUDA state is installed
+  by the Settings row.
+- Our own loop on the pinned `diffusers`, not `sd-scripts` (its pins are not the
+  import's); no new package, no pin change for training.
+- The sheet of the epochs is the user's choice (a tick before, a button after); a sheet
+  made again replaces the one before only when whole; a training removes the sheet of
+  its name.
 
-- The images: a character block written for it, many images generated in the app, about
-  twenty picked by eye. The model is Animagine XL 4.0 (chosen 2026-12-08), for the
-  images and for the training; the character is chosen too, outside this file. The captions
-  come from the generation data of each PNG, with a trigger word added by a small script.
-- The trainer: kohya `sd-scripts` as it is, in a throwaway environment on the Linux box.
-  It is the reference: if the result is bad, the cause is the images or the settings.
-  Read from its pages on 2026-12-08 (version 0.13.1): Python 3.10 recommended, 3.11
-  and 3.12 "will work but not tested"; torch 2.6.0 or later, not in its requirements
-  file, tested with 2.6.0 on CUDA 12.4; its own pins (diffusers 0.40.0, transformers
-  5.17.0, accelerate 1.15.0) are not the import's. It takes a single SDXL
-  `.safetensors` file and writes a `.safetensors` LoRA (`networks.lora`, `conv_dim`
-  for LoCon). Its pages give no figure for the card's memory or the system's: a short
-  run of a few steps reads both peaks before a full training. For low memory it names
-  `--cache_latents`, `--cache_text_encoder_outputs` (with `--network_train_unet_only`),
-  `--gradient_checkpointing`, `--mixed_precision bf16`, `--sdpa`, and `AdamW8bit` or
-  Adafactor with `--fused_backward_pass`. Its block-swap page was not read.
-- SDXL only (decided 2026-12-08): 1024, UNet only, latents and text embeddings cached,
-  batch 1; expected to be tight on 12 GB, about an hour. SD 1.5 is not part of the
-  experiment.
-- Judged with the consistency ladder (experiment 2 of the character group above): the
-  same character in five scenes at fixed seeds, with the text block only and with the
-  LoRA, and the share of layers matched in the app's log.
-- Not settled by it: training the text encoders, a style, a Windows install.
+What is left:
 
-Run on 2026-12-09 on the Linux box (sd-scripts at `88ff6b5`, Python 3.12, torch
-2.6.0 on CUDA 12.4), with 23 generated images of one character, captions without the
-look and outfit tags and a trigger word. Rank 16, alpha 8, UNet only, AdamW8bit,
-learning rate 1e-4 constant, bf16, gradient checkpointing, the latents and text
-embeddings cached, batch 1; 10 repeats and 10 epochs, 2,300 steps.
-
-- It fits: 7.3 GB at the peak on the card, at 1024.
-- It takes 36 min 43 s (1.04 steps per second), 38 minutes with the loading.
-- The system memory is the limit, not the card: sd-scripts holds the whole checkpoint
-  in float32 on the CPU while loading, and the available memory fell from 18.7 GiB to
-  3.3. A first try with an IDE open was stopped by the guard before the first step.
-- The app applies the file as it is: 722 of 722 UNet layers, no miss.
-- The character holds. With the trigger word alone, in three scenes that are not in
-  the images (a street, a road, a close-up; five images in all for an epoch), epochs 4 to 10 give
-  the hair, the eyes, the tunic, the cape, the bandages, the boots and the sword. What
-  drifts: the cut of the pants, the eye colour in close-up, the hair a shade darker.
-  Epoch 10 is darker than epoch 8 and moved the sword once; epoch 8 was kept.
-- Not done: the ladder as written (three scenes and not five, and never the text block
-  alone beside the LoRA); a rank or a learning rate other than these.
-
-**2. A CUDA Python environment, by a switch** (decided 2026-12-08). One environment
-with two states. The light one is today's and stays the default. The CUDA one is the
-same environment with the CUDA build of the same torch version, `onnxruntime-gpu` in
-place of `onnxruntime`, and what training needs: a second requirements file installed
-on top of the first, through `PythonEnvManager` (its signature then covers both files).
-
-- In the window: the Train dialog says training needs it, with the size of the download
-  (about 2.5 GB), and offers to install it; Settings shows the state, with the same
-  button and one to go back to the light state. Offered on an NVIDIA card only.
-- The import uses whichever state is there. In the CUDA state `verify_model.py` runs
-  its fp16 UNet check, which is skipped today, so an import is checked in full.
-- To find out first: which CUDA builds exist for the pinned torch and how pip swaps one
-  build of a version for the other; whether `onnxruntime-gpu` finds its CUDA libraries
-  inside the environment on Windows; whether the exports are the same files in the CUDA
-  state (one SD 1.5 and one SDXL import on Windows, hashes compared with today's). If
-  they are not, the import keeps a light environment of its own and there are two.
-- Read on 2026-12-09: torch 2.15.0, the pinned version, is the latest. Its CUDA builds
-  are on two indexes of download.pytorch.org only, `cu132` and `cu134` (CUDA 13.2 and
-  13.4), both with Windows files for Python 3.11 and 3.12; there is none for CUDA 12.
-  The `cu132` Windows file for Python 3.12 is 2.1 GB.
-- Read on 2026-12-09 from release notes, pull requests and guides, nothing run:
-  - The build is `cu132`. The CUDA 13 files need driver 580 or newer and the card's is
-    610.88; `cu132` is the stable one (driver branch 595), `cu134` is marked
-    experimental and goes with branch 615, which 610.88 is below. So torch 2.15.0 has
-    a CUDA build that suits the card and no pin change is forced.
-  - pip does not swap the build by itself: `2.15.0+cpu` satisfies `torch==2.15.0`, so
-    an install from the `cu132` index on top does nothing. The switch uninstalls torch,
-    then installs it from `https://download.pytorch.org/whl/cu132`; the same in reverse
-    to go back. Today `PythonEnvManager` runs one `pip install -r` with no index and
-    its signature covers one file.
-  - `onnxruntime-gpu` 1.32.0 is a CUDA 13 build, like the pin. On Windows it does not
-    find the CUDA and cuDNN libraries by itself: it does once the CUDA torch is
-    imported, or through `onnxruntime.preload_dlls()`, which uses torch's copies when
-    torch is already loaded; called before torch is imported, it is reported to break
-    that import on Windows. `ort_probe.py` has the call behind its `preload` flag, and
-    `verify_model.py` asks for the providers without it and without torch imported: to
-    change here. `onnxruntime` and `onnxruntime-gpu` do not sit side by side: the
-    switch uninstalls one before it installs the other.
-- The swap done by hand on Windows on 2026-12-09, in an environment of its own built
-  from the pins file (Python 3.12, driver 610.88), not through the app:
-  - The light state installs in 1 min 18 s. torch uninstalled and installed from the
-    `cu132` index: 1 min 6 s with its 2,108 MB download. `onnxruntime` uninstalled and
-    `onnxruntime-gpu` 1.32.0 installed: 7 s, 158 MB. No other package moves and
-    `pip check` finds nothing broken. The environment is 3.7 GB on disk.
-  - torch `2.15.0+cu132` sees the card and runs on it; the cuDNN inside it is 9.26.
-  - `onnxruntime-gpu` runs an SD 1.5 text encoder on the card with the libraries of the
-    torch file alone, so that cuDNN suits it: with torch imported first, or with
-    `preload_dlls()` and torch not imported, and in both cases also with `PATH` cut to
-    Windows' own folders. With neither and the cut `PATH` the session falls back to the
-    processor (`cublasLt64_13.dll ... is missing`); with the test computer's own `PATH`
-    it passes on the CUDA 13.5 installed there, which says nothing for another
-    computer. So `verify_model.py` asks for the providers with the `preload` flag.
-  - An SD 1.5 import in that CUDA state (`perfectdeliberate_v5SD15`, `import_model.py`
-    by hand, 84 s) gives the files of the import made in the light state on
-    2026-12-08: the four graphs, their four weight files and the two LoRA base-weights
-    files are the same files. The verification runs in full, on the card: the fp16 UNet
-    check, skipped in the light state, passes, so `model.json` says `"unet": "ok"` and
-    `"verified": true` where the light state writes `"skipped"` and `false`; nothing
-    else differs in it. What the app does with `verified` was not read.
-  - An SDXL import in the same state (`juggernautXL_ragnarokBy`, 197 s where the light
-    state took 227) gives the files of the light state's too: the five graphs, their
-    five weight files and the three LoRA base-weights files. `model.json` differs by
-    the verification alone: the UNet and the VAE decoder, both skipped in the light
-    state, are checked and pass. Free memory on Windows fell to 459 MB for one sample
-    while the checkpoint loaded (31 GB computer).
-  - The checks do run on the card: opened the way `verify_model.py` opens them, the
-    SDXL UNet's session gets the CUDA provider and the card goes from 279 to 5,570 MiB
-    (3.7 s to open, 1.1 s for the run). The script itself does not show it: it writes
-    "GPU" because the provider is in the package and never reads which provider the
-    session got, so a quiet fallback to the processor would print the same lines. To
-    change here, with the `preload` flag.
-  - So what was to find out first is found: one environment with two states holds, and
-    the import needs no light environment of its own. `model.json`'s `verified` is
-    read nowhere in the app, but `verification.unet` beside it is: when every image
-    of a run is NaN and the UNet was not checked, the error says the export itself may
-    be broken. So the CUDA state has a use before any training: an import is checked
-    in full.
-  - The way back works the same way: `onnxruntime-gpu` uninstalled and
-    `onnxruntime==1.32.0` installed, torch uninstalled and `torch==2.15.0` installed
-    from PyPI, 39 s with the files pip had kept (about 145 MB to download otherwise).
-    torch is `2.15.0+cpu` again, a session runs on the processor, `pip check` finds
-    nothing broken, the package list is the first one's and no CUDA library of ONNX
-    Runtime is left behind. The environment is 1.1 GB in the light state, 3.7 GB in
-    the CUDA one. Tried in one order only (ONNX Runtime, then torch).
-  - Not done: the swap through `PythonEnvManager`. The trial's environment and its two
-    exports were deleted afterwards.
-- The design in the app, proposed and approved on 2026-12-09. Its first part is
-  built (the rules, the scripts, the flag; docs/55_import/import_pipeline.md, "The
-  two states"), with tests. Two things differ from the lines below: the sentinel is
-  removed before a swap starts (an interrupted one then leaves no finished-looking
-  environment), and going back uninstalls torch and both ONNX Runtime packages
-  before the plain install. The Settings button comes after a first trial of
-  step 3 (decided 2026-12-09), since step 3 may change what the CUDA state holds.
-- Part 1 tried on Windows on 2026-12-09, on the import environment the app uses:
-  - `--headless-python-env cuda` brings it to the CUDA state in 48 s, with the
-    torch file still in pip's cache: the three commands of the swap and no other.
-  - An SD 1.5 import (`perfectdeliberate_v5SD15`, 104 s) and an SDXL one
-    (`juggernautXL_ragnarokBy`, 191 s), `import_model.py` run by hand with that
-    environment's Python: every graph, weight file and LoRA base-weights file is
-    the same file as the app's copy of 2026-12-08. `model.json` differs by the
-    verification alone: every check `ok`, `verified` true. The UNet's line names
-    the provider its session got, `CUDAExecutionProvider`; 5.5 GB on the card at
-    the peak for SDXL.
-  - The SDXL import was stopped twice by the trial's memory guard while the
-    checkpoint loaded: Windows had 11 GB free at the start, 6 GB being held by
-    WSL after a build. With 22 GB free it passed, 2.4 GB free at the lowest. The
-    load takes about 19 GB for a few seconds, in either state.
-  - The environment was left in the CUDA state.
-  - Not done: an import from the window in the CUDA state; the way back to the
-    light state through the app; a computer with no CUDA of its own on `PATH`.
-- Part 2, the Settings button, written on 2026-12-09 after the first trial of step 3
-  (which needed no new package, so the sizes stand): a row "Python packages" in the
-  Settings window, its change on a thread of its own with pip's last line and Cancel,
-  the install confirmed by a second click that shows the sizes, and one user of the
-  environment at a time (a change refused during an import, an import waiting for a
-  change). Tested headless with stand-in Pythons, then in the window on Windows on
-  2026-12-09. QA pass 28 stopped at its first change: pip could reach nothing (a
-  certificate file named by the pass was gone) and the change uninstalled torch before
-  it failed. Since then a change first runs its installs as dry runs and removes
-  nothing when one fails. QA pass 29 (exe `efabde3`) passed all it ran: the row in its
-  five states, the changes in both directions (about 48 s to light, 58 to 83 s to
-  CUDA), a Cancel and a closed app repaired by the next click, an import waiting for
-  a change, the UNet checked on the card in the CUDA state. Not done: the row's text
-  when an install fails after its check passed was not seen; the folders pip left in
-  `site-packages` (3.5 GB after that pass) are deleted by a setup since, which was
-  not built for Windows (`qa.md`, "Written after QA passes 28 and 29").
-- The design as it was proposed:
-  - `PythonEnvManager`. The state that is wanted is a small file in the environment's
-    folder (`.state`: `light` or `cuda`, absent means light), written before a swap
-    starts, so that a swap that was interrupted is finished by the next setup. The
-    sentinel keeps its first line, the signature of the pins file, and gains a second
-    one, the state that was installed; no second line means light, so the environments
-    of today stay ready. Ready: the signature matches, the installed state is the
-    wanted one, the packages are visible. The versions of torch and ONNX Runtime are
-    read from `requirements_import.txt`; the index name, `cu132`, is a constant to
-    change with the torch pin. To the CUDA state and back: the commands of the trial.
-    When the pins file changes in the CUDA state, a plain install would put
-    `onnxruntime` beside `onnxruntime-gpu`: a setup in that state is the plain install,
-    then the swap again. The list of pip commands of each case is a headless function,
-    tested in `domain_tests`.
-  - `verify_model.py`. `import_model.py` starts it in a Python of its own, where torch
-    is not loaded: on the test computer it found the CUDA 13.5 installed there through
-    `PATH`, and on a computer without one it would fall back. It asks for its providers
-    with the `preload` flag (only when a GPU provider is in the package: what
-    `preload_dlls()` does in the light state was not tried), reads the provider each
-    session got, and reports the check as skipped, with the reason, when the card was
-    asked for and the processor answered.
-  - The switch. In Settings, beside the line that shows the card: the state, and one
-    button with the sizes (2.1 GB to download, 2.6 GB more on disk), or the one to go
-    back; pip's last line and Cancel while it runs. On Windows with an NVIDIA card
-    only; Linux was not tried. Refused while an import runs, and an import waits for a
-    swap. The Train dialog offers the same button once it exists.
-  - In two parts: first the rules, the scripts and a command-line flag that switches
-    (`--headless-python-env cuda` or `light`), tried on Windows without the window,
-    the import comparison run again through the app's own code; then the Settings
-    button, which needs a QA pass in the window.
-
-**3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
-`diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
-step 1 on the same images. Our own loop and not `sd-scripts`, because that one brings
-its own pins, which the import's cannot follow, and a second environment with them.
-New packages only (perhaps `peft`); no pin changes. From step 1: the checkpoint is
-loaded in half precision or straight to the card, since the float32 copy on the CPU is
-what nearly filled 19 GiB; and the settings of step 1 are the ones to start from.
-
-Written on 2026-12-09 (docs/30_lora/lora_training.md), with tests of its rules. SDXL
-only, the 722 layers and the LDM names of step 1's file, no new package (`peft` is not
-needed: the LoRA layers are a few lines; torch's AdamW in place of the 8-bit one, which
-would bring `bitsandbytes`), so the CUDA state of step 2 holds what it needs as it is.
-
-Run on Windows the same day, in the CUDA state of the import's environment, on step 1's
-23 images and with its settings:
-
-- 10 steps first, then the 2,300: 32 min 32 s (0.85 s per step, where `sd-scripts` took
-  0.96 on the Linux box), 33 minutes with the loading. A file at each epoch, 85.4 MB,
-  with the 2,166 tensor names, shapes and precision of step 1's file.
-- The card: 7.8 GB at the peak for the whole card, 6.3 GB of it torch's own tensors.
-- The mean loss of an epoch stays between 0.087 and 0.11, step 1's range.
-- The app applies the file: 722 of 722 UNet layers, no miss.
-- The character holds as in step 1. Epoch 8 against step 1's epoch 8, on the five
-  prompts and seeds of step 1's comparisons, made by the same build: the same pose and
-  framing on each seed, the hair, the eyes, the tunic, the cape, the bandages, the
-  belt, the gloves, the boots and the sword. Ours is a shade darker in the hair on two
-  of the five. The weak points are step 1's: the cut of the pants, the eye colour in
-  close-up.
-- The load took about 18 GB of system memory for a few seconds in both runs (0.5 to
-  0.7 GB left free of 19): the import's loader builds the UNet and the VAE with real
-  float32 weights before the checkpoint's go in. Changed the same day for the training
-  only (`low_cpu_mem_usage`, the exports as before): about 7 GB and 7 s to load, on
-  runs of 10 steps, with the same loss and the same card peak. The 2,300 steps were not
-  run again with it.
-- Two runs with the same seed do not give the same file. The starting weights of the
-  LoRA were not seeded in the first runs; they are now, and two runs of 10 steps still
-  end 0.4 % apart in the down matrices: the card's arithmetic is not repeatable to the
-  bit. Not looked for: which operation, and what a repeatable mode would cost.
-- Not done: another dataset, another rank or learning rate, a computer with less
-  memory.
-
-**4. The Train screen** (designed with Guillaume on 2026-12-09; the headless part and
-the three parts of the screen built that day, see "In this order"). A
-screen of its own, reached from the menu beside Generate and Import Model: training
-does not belong on the Generate screen, and the marks of the contact sheet are not
-used for it.
-
-- **A dataset is a folder made for it, and it stays.** Images, and beside each a `.txt`
-  with its caption: the format `scripts/train_lora.py` reads, and that of other
-  training tools. A dataset is any folder, chosen with the folder chooser (decided
-  2026-12-09; before, a `datasets\<name>\` library folder): opening and creating are
-  the same chooser, the datasets opened last are listed and kept in `config.json`,
-  the last one comes back with the screen, and opening writes nothing into the folder.
-  It is never the output folder itself. A folder with hundreds of images is not asked
-  about: the thumbnails are only read for the rows in view. What is in the folder is
-  what trains, and it can be trained again with other settings.
-- **Adding images** copies them into the dataset: from the output folder through a
-  grid to tick, or from anywhere through the file chooser. A caption can be given at
-  the same moment.
-- **The caption is a file the user has seen**, never a rule applied when the training
-  starts, and never the image's prompt taken silently: a prompt says what was asked,
-  not what came out, and carries quality tags, weights and `BREAK`. The caption editor
-  (an image shown large, its caption beside, the token count under the field as under
-  the prompt) offers "Start from the image's prompt", which fills the field with the
-  recorded prompt for the user to correct; step 1 trained on such captions with the
-  look and outfit tags taken out. Without the editor a caption could only come from
-  outside, so the editor is part of the first version of the screen.
-- **The grid** shows the dataset. An image without a caption is greyed and cannot be
-  selected, and the screen says how many are in that case: never silently. An image is
-  taken out of a training by a tick, remembered in a small file of the folder; the
-  screen deletes no image file.
-- **Before a training, what cannot be passed**: a model that is not SDXL, a checkpoint
-  file that is no longer where `import_source.json` says, the light state of the Python
-  packages (with the install button of Settings), no usable image.
-- **Before a training, what is only said** (the user may start all the same):
-  - images without a caption, left out;
-  - too few or too many images for the preset (15 to 30 for a character, an outfit or
-    an object, 50 to 200 for a style: the figures of training guides; ours is one run
-    of 23), with "the result may not be good";
-  - a caption longer than the 75 tokens the trainer's text encoders read (the exact
-    count of the app's tokenizer, no model run; to check first: that
-    `pipe.encode_prompt` does cut there);
-  - every caption the same; the trigger word missing for a character;
-  - a small image (the trainer never enlarges); the same file twice;
-  - the card or the system memory short (measured: 7.8 GB on the card, about 7 GB of
-    system memory while the checkpoint loads); the disk (ten epochs are about 850 MB);
-  - a LoRA of that name already there.
-  The number of steps and an estimate of the time are always shown (23 images: 2,300
-  steps, 33 minutes on the 12 GB card).
-- **The settings**: a name, a trigger word, the model, a preset (a character, an
-  outfit or object, a style without a trigger word) and a length. Rank and learning
-  rate are the preset's; not shown in the first version.
-- **The length** (decided 2026-12-09): a number of steps that the user sets, 2,300 by
-  default, the one length that was run. It is derived from nothing: before, it was
-  images x 10 repeats x 10 epochs, two numbers of the preset nobody saw, so adding
-  images made the run longer (10,000 steps and over two hours for 100 images). The run
-  goes through the images in shuffled passes until it has made that many steps, and
-  writes ten files evenly spaced for the sheet of the epochs. Beside the length the
-  screen shows what follows from it: "each image is seen about N times" (steps /
-  images) and about how long. Written 2026-12-09 in the script (`--steps`), the checks
-  and the runner, and `--headless-train --length N`; "repeats" is no longer a thing of
-  the app, and the command line's `--max-steps` of the same day is gone (a trial of a
-  minute is `--length 10`). A first idea, working a whole number of repeats out of a
-  target, was dropped: it rounds (40 images and 2,300 give 2,400) and cannot go under
-  one repeat. Not known: which length suits how many images (training guides disagree
-  on holding the steps or the times each image is seen), and from how few or how many
-  times seen a warning should be said; no such warning is written.
-- **The run**: a headless `LoraTrainer` built like `ModelImporter`. It takes the Python
-  environment's lock (an import or a change of the packages waits), gives back the
-  app's loaded models (`sd::withLoadedModelsReleased()`) and the LLM, starts the script
-  and reads its `PROGRESS:` lines: the phase, step / total, Cancel. The screen cannot be
-  left while it runs, as the menu during an import.
-- **The result**: `<LoRA folder>\<name>.safetensors` with its trigger word in the
-  header, in the LoRA list by itself; the file of each epoch in a subfolder, which the
-  list does not scan.
-- **The sheet of the epochs**: one image per epoch on the same prompt and seed, side
-  by side (step 1 kept epoch 8 over epoch 10, chosen by eye). The user's choice: a box
-  to tick before the training, and a button afterwards when it was not ticked. The
-  screen proposes the prompt (the trigger word and a plain scene) and the seed. A click
-  on an epoch's image makes that epoch the main file.
-- **"Try it"**: opens Generate with the new LoRA ticked and the trigger word in the
-  prompt. It uses the epoch chosen on the sheet; without a sheet the last one, and says
-  so.
-
-In this order:
-
-1. Headless: the dataset's rules and checks with their domain tests, the runner,
-   `--headless-train` on a folder, tried on Windows without the window.
-2. The screen, in three parts. A QA pass in the window at the end.
-   1. The menu button, the screen with its way back, "Open a folder" and the datasets
-      opened last, the grid read-only (thumbnails, names, the images without a caption
-      greyed, the counts). Built 2026-12-09 (docs/70_ui/ui_architecture.md, "Train
-      screen"); passed QA pass 30 on Windows.
-   2. Adding from the output folder through a grid to tick, the caption editor, ticking
-      an image out. Built 2026-12-09, passed QA pass 30 on Windows.
-      After an add the caption of the first image copied opens, and "Next without" goes
-      from one image without a caption to the next. The token count under the field
-      does not include the trigger word (it is a setting of the third part).
-   3. The settings with the length, the checks, the run and its stop. Built
-      2026-12-09, passed QA pass 30 on Windows with real trainings from the window
-      (2,300 steps in 34 min 15 s, a stop, the window closed). The model's original file
-      can be named on the page when the import left no record of it, and is kept per
-      model in `config.json`. The settings typed are kept until the app is closed, not
-      saved.
-3. Adding files from outside; the sheet of the epochs and "Try it".
-   - The sheet, first part: built 2026-12-09 (docs/30_lora/lora_training.md, "The sheet
-     of the epochs"): the tick before a training, the page with its prompt and seed, the
-     images made one after the other with the Generate screen's settings for the model,
-     the grid. Passed QA pass 31 on Windows with a real run (ten images in 5 min 45 s).
-   - Second part, built the same day: a file of the sheet kept as the LoRA of the list
-     (the app's loaded models given back first), "Try it", the trigger word read from
-     the file's header. Passed QA pass 31: the kept file is the one the next image
-     uses.
-   - Files from outside, first part, built the same day: "Add files..." (the file
-     chooser with several files, a `.txt` of the same name as its image's caption).
-     Passed QA pass 31 on Windows.
-   - Second part, built the same day: files dropped on the dataset page (Windows only,
-     an OLE drop target on the window: SFML has no file drop up to 3.1.0). Compiled for
-     Windows; passed QA pass 31 (the drops made by hand).
-   - Written after pass 31, 2026-12-09: an empty seed is one drawn for the whole
-     sheet; what the page says while a file loads and once Stop is clicked; a sheet
-     made again takes the place of the one before only when all its images are made; a
-     training removes the sheet of its name at its start. Passed QA pass 32 on Windows
-     (18 of 18).
-   - Written after pass 32, 2026-12-09, not seen on Windows (`qa.md`, "Written after
-     QA pass 32"): the Stop button no longer moves during a sheet; the page of another
-     LoRA opens on its own prompt and seed; the check line says the sheet goes.
-
-Later, not designed: a tagger model that writes the captions from the images (the
-usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying
-on a run that was interrupted.
-
-**5. Later: a slider LoRA.** Trained from a pair of prompts ("flat light" / "dramatic
-light") and no images, used as a slider in the window. Another training method, which
-`sd-scripts` does not do; an experiment of its own once the chain works.
-
-The pinned Python packages were brought up on 2026-12-08, apart from this plan (torch
-2.15.0, diffusers 0.43.0, transformers 5.27.0; docs/55_import/import_pipeline.md).
-Training asks for no further pin change: each changed pin means validating the exports
-again. One would be forced only if torch 2.15.0 has no CUDA build that suits the card,
-which is the first thing step 2 has to find out.
+- The three checks written after QA pass 32 (`qa.md`), not seen on Windows.
+- Not tried: another dataset, another rank or learning rate, a computer with less
+  memory, an outfit or a style (the style preset's numbers are not decided), the full
+  2,300 steps from the command line (`qa.md`).
+- Not known: which length suits how many images, and from how few or how many times
+  seen a warning should be said; none is written.
+- Later, not designed: a tagger model that writes the captions from the images (the
+  usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying
+  on a run that was interrupted.
+- Later: a slider LoRA, trained from a pair of prompts ("flat light" / "dramatic
+  light") and no images, used as a slider in the window. Another training method; an
+  experiment of its own.
 
 ## Revisit the LLM prompt enhancer
 
@@ -847,33 +494,14 @@ step, and the earlier it starts the more there is to learn from.
 
 ## GPU memory: sessions that give back what they took (decided 2026-12-06)
 
-The cause behind the GPU memory items of `backlog.md` (High and Medium, closed or trimmed after QA pass 18): the CUDA
-sessions are made with ONNX Runtime's default options (`SdLoader.cpp`), so each keeps a
-pool of the card's memory that only grows. A larger size (a hires pass, a decode at
-1536 px) enlarges the pool and nothing comes back until the session is destroyed; on
-12 GB one large run leaves what follows slow until the app is closed. Decided: the app
-manages this itself, as ComfyUI, A1111 (`--medvram`) and diffusers
-(`enable_model_cpu_offload`) do, each in its way; no patch in the meantime (taking
-memory as asked for on SD 1.5 only would fix two sizes of one family and be removed
-afterwards). ONNX Runtime has no call that empties a session's pool: what exists is the
-two options tried on 2026-12-05 and not kept (`backlog.md`), a limit per session, and
-destroying the session, which the app already does for the text encoders, the ControlNet
-and before an upscale.
-
-Built on 2026-12-07 (docs/00_overview/gpu_memory.md; the figures in `backlog.md` at
-`218c65f`, High item): the harness mode that makes several runs in one process (`--headless-sequence`,
-`scripts/golden/sequence.sh`; step 1), one CUDA pool shared by all the sessions of a
-model (step 5), and that pool giving its free memory back to the driver after the last
-decode of each image and after the encode that starts a hires second pass. Tried and
-not kept, in `backlog.md` at `218c65f`, High item: the VAE built again for each decode
-(step 2), the UNet and the ControlNet giving back their own pools after each pass (step 4), the weights
-outside the pool (step 6, `session.use_device_allocator_for_initializers`). Measured and
-not kept (docs/00_overview/gpu_memory.md, last section): the weights out of the graph's
-inputs (step 8), cuDNN's search and scratch settings (steps 9 and 10); the first SD 1.5
-hires pass at 768 × 1152 spills whatever they are. Seen on Windows in QA pass 18
-(2026-12-07): decodes at 1024 px under 1 s for a whole session, the SDXL hires pass at
-0.62 s per step (4.4 in pass 16), no run slower late than early. Left: the steps below,
-each measured over several sessions (one session proves nothing):
+Built on 2026-12-07 and passed on Windows in QA pass 18: one CUDA pool shared by all
+the sessions of a model, giving its free memory back after the last decode of each
+image and after the encode that starts a hires second pass; the harness mode that makes
+several runs in one process (`--headless-sequence`). What it does and what was measured
+and not kept: docs/00_overview/gpu_memory.md. The plan as it was, with the cause and
+the steps tried and dropped: this file at `f79a66f`; the figures: `backlog.md` at
+`218c65f`, High item. Left: the steps below, each measured over several sessions (one
+session proves nothing):
 
 3. A decode in tiles above a size (section "SDXL hires without the 12 GB ceiling"
    below; the upscaler already has tiling rules). It changes pixels near the joins, so
