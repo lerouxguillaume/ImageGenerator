@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-// Recolouring a painted area of an image file into a new file
-// (docs/10_pipeline/recolour.md). CPU only, no model.
+// Recolouring a painted area of an image file into a new file.
+//CPU only, no model.
 namespace recolour {
 
 struct Request {

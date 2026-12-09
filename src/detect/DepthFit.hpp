@@ -3,7 +3,6 @@
 
 // The rules of a depth model that are not the model: the size of image it is
 // given, and its output as values of 0 to 1. Headless, covered by domain_tests.
-// docs/10_pipeline/detection.md
 namespace detect {
 
 struct InputSize {

@@ -6,7 +6,6 @@
 // on it: the text and level of the meter in the top bar, and whether something
 // that needs N MiB can be expected to fit. Headless (no SFML, no driver call),
 // covered by domain_tests. The reading itself is GpuMemoryMonitor.
-// docs/00_overview/gpu_memory.md
 namespace gpu {
 
 // One reading. Sizes in MiB. The figures are those of the whole card, all

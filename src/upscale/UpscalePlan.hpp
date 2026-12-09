@@ -7,7 +7,6 @@
 // they say about themselves, and how an image is cut into tiles and put back
 // together. No SFML, no OpenCV and no ONNX Runtime, so domain_tests covers it;
 // the code that runs the model only calls into here.
-// docs/10_pipeline/upscaler.md
 namespace upscale {
 
 inline constexpr int kDefaultScale   = 4;

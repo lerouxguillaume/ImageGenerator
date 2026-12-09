@@ -22,15 +22,14 @@ struct UpscaleJob {
     int                   scale = 4;   // 1 to the upscaler's own
 };
 
-// A contact sheet: files of the gallery side by side in a new file
-// (docs/10_pipeline/contact_sheet.md).
+// A contact sheet: files of the gallery side by side in a new file.
 struct SheetJob {
     std::vector<std::string> sourcePaths;
     std::string              outputPath;
 };
 
 // The Detail action: the faces of one file of the gallery redrawn into a new
-// file (docs/10_pipeline/detailer.md).
+// file.
 struct DetailJob {
     sd::DetailRequest request;
     bool loraCompatible = true;   // false: the LoRAs of the request are left out
@@ -82,7 +81,7 @@ public:
                   GenerationProgress progress,
                   const GenerationCallbacks& callbacks) const;
 
-    // Same contract. No model, no steps (docs/10_pipeline/recolour.md).
+    // Same contract. No model, no steps.
     void runRecolour(const recolour::Request& job,
                      GenerationProgress progress,
                      const GenerationCallbacks& callbacks) const;

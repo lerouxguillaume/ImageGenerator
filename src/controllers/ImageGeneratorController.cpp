@@ -549,8 +549,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
 // "Upscale" on the shown image. Runs on the generation thread, so it can never
 // overlap a generation, and reports through the same progress overlay.
-// The images marked in the gallery side by side in one new file
-// (docs/10_pipeline/contact_sheet.md). No model: it runs as a job so that the
+// The images marked in the gallery side by side in one new file.
+//No model: it runs as a job so that the
 // window does not wait for the files to be read.
 void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
@@ -614,8 +614,8 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
         });
 }
 
-// The painted area of the Edit source in a new colour, into a new file
-// (docs/10_pipeline/recolour.md). No model: it runs as a job so that the window
+// The painted area of the Edit source in a new colour, into a new file.
+//No model: it runs as a job so that the window
 // does not wait for the image to be read and written.
 void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
@@ -1018,7 +1018,7 @@ const std::optional<gallery::GenerationRecord>& ImageGeneratorController::record
 
 // Whether the shown image can be detailed, and when not, why: the faces are
 // redrawn with the model the image was made with, so its data and that model
-// are needed (docs/10_pipeline/detailer.md).
+// are needed.
 void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     rp.detailAvailable = false;

@@ -10,7 +10,7 @@
 // The detailer: the faces (and hands) of a finished image are found, each is
 // redrawn at the model's own size by an inpainting run and laid back in the
 // image. The rules are the headless detail::DetailPlan; this file runs the
-// detector and the pipeline. docs/10_pipeline/detailer.md
+// detector and the pipeline.
 namespace sd {
 
 // The strength of each redraw when nothing else is asked: enough to redraw the

@@ -18,10 +18,10 @@ enum class ModelType : std::uint8_t { SD15, SDXL };
 //   Upscaler — as Pixel, with an upscaler model (Real-ESRGAN family) in place
 //            of the plain resize: decode → model (x4) → shrink to the hires
 //            size → re-encode. Needs the VAE encoder like Pixel, and an
-//            upscaler file (docs/10_pipeline/upscaler.md).
+//            upscaler file.
 enum class UpscaleMode : std::uint8_t { Pixel, Latent, Upscaler };
 
-// The step formula of the denoising loop (docs/10_pipeline/scheduler.md).
+// The step formula of the denoising loop.
 //   DpmPp2M — DPM++ 2M: uses the estimate of the step before. The default.
 //   Euler   — one plain step along the estimate. Softer, needs more steps.
 //   EulerA  — Euler "ancestral": steps a little further down and puts fresh
@@ -41,7 +41,7 @@ enum class Sampler : std::uint8_t { DpmPp2M, Euler, EulerA, Lcm };
 //            few-step models (Lightning, Hyper-SD) were trained with.
 enum class NoiseSchedule : std::uint8_t { Karras, Normal, SgmUniform };
 
-// Inpainting: what the painted area starts from (docs/10_pipeline/inpainting.md).
+// Inpainting: what the painted area starts from.
 //   Original     — the source image as it is. Below full strength its large
 //                  shapes come back in the new content.
 //   Surroundings — the colours around the area, spread over it before the run:

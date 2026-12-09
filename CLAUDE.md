@@ -88,7 +88,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - Never use `operator[]` on `ModelManager` cache — use `emplace + std::move`
 - Never create local `LoraInjector` — use references from `s_injectors`
 - Never destroy `LoraOverrides` before `Ort::Session` constructor returns
-- Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input (docs/10_pipeline/pipeline_orchestration.md)
+- Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input
 - Never pad the SDXL second text encoder (OpenCLIP-G) with the end-of-text token — its padding is id 0; CLIP-L keeps end-of-text
 - Never store a raw prompt string as internal state — use `Prompt` DSL
 - Never replace LLM-enhanced text directly — always merge via `PromptMerge::merge()`

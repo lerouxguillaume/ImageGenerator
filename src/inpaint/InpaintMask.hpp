@@ -8,7 +8,7 @@
 #include "../enum/enums.hpp"
 
 // Inpainting masks, as plain arrays: no image library, no model, so the rules
-// are covered by the domain tests (docs/10_pipeline/inpainting.md).
+// are covered by the domain tests.
 //
 // A mask is w*h floats, row by row; 1 = regenerate this pixel, 0 = keep the
 // source image.

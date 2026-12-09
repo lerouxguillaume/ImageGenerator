@@ -1,6 +1,6 @@
 #pragma once
 // Hires fix: after the base pass, a second low-strength denoise at a larger
-// size (docs/10_pipeline/pipeline_orchestration.md). What is decided once per
+// size. What is decided once per
 // run is in HiresPlan; runHiresPass() is the pass itself, once per image.
 #include "GenerationParams.hpp"
 #include "SdRun.hpp"

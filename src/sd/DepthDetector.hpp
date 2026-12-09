@@ -8,7 +8,7 @@
 // Estimating how near each part of an image is with a depth detector
 // (detect/DetectorCatalog.hpp). The rules (the size the model is given, its
 // output as 0 to 1) are the headless detect/DepthFit; this file adds ONNX
-// Runtime and OpenCV. docs/10_pipeline/detection.md
+// Runtime and OpenCV.
 namespace sd {
 
 // The depth of `bgr` (8-bit, 3 channels), at the size the model works at. One

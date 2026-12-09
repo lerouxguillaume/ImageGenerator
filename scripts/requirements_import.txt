@@ -2,7 +2,7 @@
 # (Windows, Python 3.12). With lower bounds only, a venv rebuild pulled newer
 # torch / onnx / onnxruntime and the same checkpoint exported to a different
 # image for the same seed. Change a pin only together with a re-validation of
-# the exports (docs/50_export/export_validation.md).
+# the exports.
 #
 # This set dates from 2026-12-08. On Linux an SD 1.5 checkpoint exported with it
 # gives the same weight files and the same images, byte for byte, as with the set

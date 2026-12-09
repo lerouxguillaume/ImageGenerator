@@ -793,8 +793,7 @@ void testImageFile(const fs::path& tmp) {
     CHECK(fs::is_directory(taken / "kept") && !fs::exists(gallery::temporaryImagePath(taken)));
 }
 
-// The history of an image: its sources followed back to the first
-// (docs/10_pipeline/generation_data.md).
+// The history of an image: its sources followed back to the first.
 void testRecordHistory() {
     using namespace gallery;
     std::map<std::string, std::optional<GenerationRecord>> files;

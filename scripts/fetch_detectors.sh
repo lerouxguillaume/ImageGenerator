@@ -2,7 +2,7 @@
 # Download the default detector models into detectors/ (they are not in git:
 # 450 MB together). Their description files, detectors/<id>/detector.json, are
 # in git and name the source of each file. After this, a build copies them next
-# to the binary. docs/10_pipeline/detection.md
+# to the binary.
 set -euo pipefail
 cd "$(dirname "$0")/../detectors"
 fetch() {  # fetch <detector id> <file name> <url>

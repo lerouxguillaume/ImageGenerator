@@ -54,7 +54,7 @@ refused on every platform: newer dependency resolution can leave CLIP weights on
 - **The pins are exact**, the set the exports were made and checked with. With lower
   bounds only, a rebuild pulled newer packages and the same checkpoint gave another
   image for the same seed (QA pass 4). `onnx` must not go back to 1.21.0: it damages the
-  weight files it writes on Windows (docs/50_export/export_overview.md). The set of
+  weight files it writes on Windows. The set of
   2026-12-08 has run on Python 3.12 only. When the pins changed that day, the weight
   files of an SD 1.5 export stayed the same files and the goldens stayed valid.
 - **transformers 5.6 and later flatten `CLIPTextModel`** (no nested `text_model`). The
@@ -117,7 +117,7 @@ its Cancel works meanwhile. Another process is not seen: do not run
 `--headless-python-env` while the window imports.
 
 The Train screen has no button of its own: its checks refuse a training in the light
-state (docs/30_lora/lora_training.md).
+state.
 
 ---
 
@@ -125,8 +125,8 @@ state (docs/30_lora/lora_training.md).
 
 One background thread: inspect the file, plan (below), set the environment up, run
 `scripts/import_model.py`, which exports, validates and then runs
-`scripts/verify_model.py`, a real inference check
-(docs/50_export/export_validation.md). A model is registered only on `State::Done`,
+`scripts/verify_model.py`, a real inference check.
+A model is registered only on `State::Done`,
 by the UI thread; a hard verification failure is `Failed` and nothing is registered.
 A failed export's status carries the script's `ERROR:` line or its last line;
 `export.log` has the whole output, each run under a dated header (the log is appended,
@@ -206,7 +206,7 @@ cannot be moved in, the old model is moved back.
 Same thread and script protocol, with these differences:
 
 - It goes to `<config.controlnetDir>/<id>/` and is **never added to the registry**: the
-  Generate screen watches the folder (docs/10_pipeline/controlnet.md).
+  Generate screen watches the folder.
 - The id drops a final `_fp16` (`import_plan::controlNetId()`: the export is fp16
   whatever the file was, and the two published files of one ControlNet are one). The
   same name **replaces** the ControlNet; there is no `_2`.

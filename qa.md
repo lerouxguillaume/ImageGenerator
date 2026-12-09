@@ -146,7 +146,7 @@ same day and is the section "Written after QA pass 32" below.
 QA pass 30 passed the plain `--check-only` (23 of 23, exit code 0, nothing made) and
 the ten-step run (`--length 10`: ten files, the LoRA folder's copy the same bytes);
 a dataset folder with an accent was read by `--check-only` there too. What is left
-follows; docs/30_lora/lora_training.md has the command and what it prints. The dataset: a folder with the 23 images of the training
+follows; the header of `scripts/train_lora.py` and the feature guide have the command. The dataset: a folder with the 23 images of the training
 of 2026-12-09 and their `.txt` captions; the model: the Animagine XL 4.0 of the list;
 the Python packages in the CUDA state.
 

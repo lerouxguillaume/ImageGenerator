@@ -17,7 +17,7 @@ struct MemoryImages {
     cv::Mat result;   // filled by the run; empty when it was stopped
 };
 
-// One Edit or inpainting run (docs/10_pipeline/inpainting.md) of `source`
+// One Edit or inpainting run of `source`
 // through `mask`, with the model of `modelDir` (kept loaded, as by
 // runPipeline()). Returns the image, at the size of the run; an empty Mat when
 // stopped. Nothing is written.

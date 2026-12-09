@@ -6,7 +6,7 @@
 
 // The mask being painted in the window: a grey image, 255 = regenerate, 0 =
 // keep. No drawing library: the result panel paints into it and shows it, the
-// controller hands it to the generation (docs/10_pipeline/inpainting.md).
+// controller hands it to the generation.
 namespace inpaint {
 
 class MaskCanvas {

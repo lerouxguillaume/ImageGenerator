@@ -19,7 +19,7 @@
 // The steps a run does, as the progress bar counts them: an Edit or an
 // inpainting run starts partway down, hires adds its own.
 // The size of an image: what a family takes, the named sizes, the size of an
-// Edit, the ceiling of the SDXL hires pass (docs/10_pipeline/image_size.md).
+// Edit, the ceiling of the SDXL hires pass.
 void testImageSize() {
     using namespace imagesize;
     const ModelType sd = ModelType::SD15, xl = ModelType::SDXL;
@@ -170,7 +170,7 @@ void testImageSize() {
 }
 
 // Live preview: the latent of a step as a small picture, and the slot the
-// window picks it up from (docs/10_pipeline/live_preview.md).
+// window picks it up from.
 void testLatentPreview() {
     using namespace preview;
     // One pixel per cell, opaque; a latent of zeros is mid grey on SD 1.5.
@@ -219,8 +219,7 @@ void testLatentPreview() {
     CHECK(slot.take(got, seen) && got.empty());
 }
 
-// The samplers: names, the Normal noise levels, and one step of each
-// (docs/10_pipeline/scheduler.md).
+// The samplers: names, the Normal noise levels, and one step of each.
 void testSamplers() {
     using namespace sd;
     // Ids go to files and come back; the label is the one other tools write.

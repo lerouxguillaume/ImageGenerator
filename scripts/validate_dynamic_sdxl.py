@@ -551,7 +551,7 @@ def main() -> int:
     if not heavy:
         _emit("skip", "runtime",
               "fp16 forwards + torch numerics skipped — install onnxruntime-gpu "
-              "into the venv to run them (see docs/50_export/export_overview.md)")
+              "into the venv to run them")
     else:
         if unet_ok:
             _run_unet(args.model, sizes)

@@ -4,7 +4,7 @@
 #include <string>
 
 // Outpainting: an image extended on one or several sides, the added band drawn
-// by an inpainting run (docs/10_pipeline/inpainting.md). Here the rule that
+// by an inpainting run. Here the rule that
 // says how large the canvas is and where the source sits in it. No image
 // library and no model, so domain_tests covers it.
 namespace outpaint {

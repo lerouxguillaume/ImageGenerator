@@ -2,7 +2,7 @@
 #include "DetectTypes.hpp"
 
 // The geometry between an image and the fixed-size input of a detector, both
-// ways. Headless, covered by domain_tests. docs/10_pipeline/detection.md
+// ways. Headless, covered by domain_tests.
 namespace detect {
 
 // An image fitted inside a square (or any w x h) input without changing its

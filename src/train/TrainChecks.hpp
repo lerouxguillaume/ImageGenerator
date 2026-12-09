@@ -72,8 +72,8 @@ inline constexpr int kSmallSide = 768;
 // `encode_prompt`: 77 tokens with the start and the end).
 inline constexpr int kCaptionTokens = 75;
 
-// Measured on 2026-12-09 on an RTX 4070 SUPER, 23 images, the defaults
-// (docs/30_lora/lora_training.md); each with a margin.
+// Measured on 2026-12-09 on an RTX 4070 SUPER, 23 images, the defaults;
+//each with a margin.
 inline constexpr std::int64_t kCardNeededMb   = 7400;   // torch's own at the peak: 7.2 GB reserved
 inline constexpr std::int64_t kSystemNeededMb = 9000;   // 6.8 to 7.6 GB while the checkpoint loads
 inline constexpr std::int64_t kEpochFileMb    = 86;     // 85.4 MB per epoch

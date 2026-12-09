@@ -2,7 +2,7 @@
 // The exported UNets declare their text input as 77 tokens long, but nothing in
 // the graph depends on that length (checked 2026-12-04 on SD 1.5 and SDXL
 // exports). Freeing the declared length, in memory, is what lets a prompt of
-// several 77-token chunks reach the UNet (docs/10_pipeline/pipeline_orchestration.md).
+// several 77-token chunks reach the UNet.
 // No ONNX Runtime here: covered by the headless domain tests.
 #include <optional>
 #include <string>

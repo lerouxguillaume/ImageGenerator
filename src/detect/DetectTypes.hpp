@@ -6,7 +6,6 @@
 // without knowing which model found them. Positions are fractions of the image
 // (0 = left / top edge, 1 = right / bottom edge), so a result does not depend
 // on the size it is later drawn at. Headless: no OpenCV, no ONNX Runtime.
-// docs/10_pipeline/detection.md
 namespace detect {
 
 // A point with the model's confidence, 0 to 1.

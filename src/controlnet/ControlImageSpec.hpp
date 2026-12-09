@@ -7,7 +7,7 @@
 // and what the CONTROLNET card holds. One description for the run, the PNG's
 // generation data, config.json and the presets; their JSON is in
 // ControlJson.hpp. No SFML, no OpenCV and no ONNX Runtime, so domain_tests
-// covers it. docs/10_pipeline/controlnet.md
+// covers it.
 namespace controlnet {
 
 // Default thresholds of the edge detection, as the usual canny preprocessors.
@@ -132,7 +132,7 @@ ImageSpec givenFor(Reads reads, ImageSpec spec);
 
 // A run of few steps with a strong ControlNet comes out flat and grey (seen on
 // SDXL with the Lightning 4-step LoRA: flat at 1.0, grey at 0.75, right at
-// 0.5; docs/10_pipeline/controlnet.md). What the CONTROLNET card says then,
+// 0.5). What the CONTROLNET card says then,
 // "" otherwise: at kFewSteps steps or fewer and a strength above kFewStepsStrength.
 inline constexpr int   kFewSteps         = 8;
 inline constexpr float kFewStepsStrength = 0.5f;

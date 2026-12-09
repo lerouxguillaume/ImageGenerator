@@ -510,7 +510,7 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
         # instead of full 1024), and produces identical output at native 1024.
         # hires_capable is then derived true from the graphs. emit_fp32_hedge=False:
         # the in-app model is lean fp16-only (fp16 validated stable; no in-app swap
-        # mechanism to use the ~200 MB spare). See docs/50_export/export_overview.md.
+        # mechanism to use the ~200 MB spare).
         export_sdxl(model_file, output_dir, resume=resume, validate=False,
                     dynamic_spatial=True, emit_fp32_hedge=False)
     else:

@@ -55,7 +55,7 @@ struct Conditioning {
     // The ControlNet's image and strength; null = the run has no ControlNet.
     std::shared_ptr<const ControlSource> control;
 
-    // A prompt per region (docs/10_pipeline/regional_prompt.md): the encoded
+    // A prompt per region: the encoded
     // text of each region, where each is, and the weight of the main prompt
     // alone. Empty = one text for the whole image. `text_embed` stays the main
     // prompt's.
@@ -146,7 +146,7 @@ struct GenerationContext {
     // memory. False on the DirectML and CPU builds and when CUDA is not there.
     bool textEncodersOnGpu    = false;
     // All the CUDA sessions take their memory from one pool registered on
-    // `env` (SdLoader.cpp; docs/00_overview/gpu_memory.md). Its free memory is
+    // `env` (SdLoader.cpp). Its free memory is
     // given back to the driver after the last decode of each image (SdVae.hpp).
     bool sharedCudaPool       = false;
     // The encoded text of the last run with this model (TextReuse.hpp).

@@ -15,7 +15,7 @@
 #include <vector>
 
 // A prompt per region: the rectangles, the text of a region, the weight of each
-// run in each latent cell (docs/10_pipeline/regional_prompt.md).
+// run in each latent cell.
 void testRegionPlan(const fs::path& tmp) {
     using region::Region;
     using region::Weights;

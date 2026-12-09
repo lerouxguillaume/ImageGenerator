@@ -7,7 +7,7 @@
 // can be asked for, the sizes offered by name, the size of an Edit, and the
 // ceiling of the hires pass. No SFML, no OpenCV and no ONNX Runtime, so
 // domain_tests covers it; the pipeline and the settings panel only call into
-// here. docs/10_pipeline/image_size.md
+// here.
 namespace imagesize {
 
 // Both sides of a run are multiples of this: the SD 1.5 UNet halves the latent
@@ -105,7 +105,7 @@ struct Cover {
 Cover coverOf(Size from, Size to);
 
 // Hires: whether a second pass of this size is in the range measured slow, or
-// out of memory, on the card (docs/10_pipeline/image_size.md, "Measured"):
+// out of memory, on the card:
 // a card of 12 GB or less, and more pixels than 768 x 768 on SD 1.5, than
 // 1152 x 1152 on SDXL. `cardMb` is the card's whole memory in MiB, 0 when it
 // is not known: then never. To loosen once the sessions give back what they

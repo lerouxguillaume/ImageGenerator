@@ -10,7 +10,7 @@ class ClipTokenizer;
 // A prompt longer than CLIP reads at once (75 tokens) is cut into chunks; each
 // chunk goes through the text encoder on its own and the results are put end
 // to end for the UNet. This is the cutting, free of ONNX Runtime and covered
-// by the domain tests. docs/10_pipeline/pipeline_orchestration.md
+// by the domain tests.
 namespace prompt_chunks {
 
 inline constexpr int kChunkTokens = 75;   // content tokens of a chunk (77 with begin and end)

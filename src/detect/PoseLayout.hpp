@@ -6,7 +6,6 @@
 
 // From the points a keypoint model gives, in its own order, to a Person in the
 // layout the pose ControlNets read. Headless, covered by domain_tests.
-// docs/10_pipeline/detection.md
 namespace detect {
 
 // The layout this version knows: the 133 points of COCO-WholeBody (17 body, 6

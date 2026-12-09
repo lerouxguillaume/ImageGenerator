@@ -2,7 +2,7 @@
 # Download the default upscaler models into upscalers/ (they are not in git:
 # 5 to 70 MB each). Their description files, upscalers/<id>.json, are in git and
 # name the source of each file. After this, a build copies them next to the
-# binary. docs/10_pipeline/upscaler.md
+# binary.
 set -euo pipefail
 cd "$(dirname "$0")/../upscalers"
 base="https://huggingface.co/baker76/upscale-models/resolve/main"

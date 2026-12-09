@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// A prompt per region of the image (docs/10_pipeline/regional_prompt.md). At
+// A prompt per region of the image. At
 // each step the UNet is run once per region, on the whole latent with that
 // region's text, and the results are mixed per latent cell. Here the rules:
 // what a region is, the text it is run with, and the weight of each run in

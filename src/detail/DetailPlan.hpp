@@ -8,7 +8,6 @@
 // the model's own size and laid back. These are its rules: what is redrawn,
 // in which part of the image, through which mask. No image library and no
 // model, so domain_tests covers them; sd/Detailer runs them.
-// docs/10_pipeline/detailer.md
 namespace detail {
 
 enum class Kind { Face, Hand };

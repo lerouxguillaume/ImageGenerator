@@ -23,7 +23,7 @@ public:
     MultiLineTextArea positiveArea{2000};
     MultiLineTextArea negativeArea{2000, 3};
 
-    // ── Prompt in blocks (docs/85_prompt/prompt_dsl.md) ───────────────────────
+    // ── Prompt in blocks ───────────────────────
     // The PROMPT card has two forms, chosen by a switch in its header: Classic
     // (positiveArea) and Blocks (one field per block, joined in order when the
     // prompt is compiled). The negative field is the same in both. Read and
@@ -59,7 +59,7 @@ public:
     int  promptDropped = 0;
     static constexpr int kPromptTokenLimit = 75;
 
-    // ── A prompt per region (docs/10_pipeline/regional_prompt.md) ─────────────
+    // ── A prompt per region ─────────────
     // The REGIONS card, under the PROMPT card: a switch, a layout that cuts the
     // image into two or three equal parts, and one text field per part. The
     // prompt above stays the main one, in either of its forms. A field of a
@@ -150,7 +150,7 @@ public:
         return m ? m->type : ModelType::SD15;
     }
 
-    // ── Image size (docs/10_pipeline/image_size.md) ───────────────────────────
+    // ── Image size ───────────────────────────
     // The SIZE card: five sizes by their ratio, and two fields for any other.
     // generationParams.width / height hold the choice (0 = the model's own);
     // the fields show it and are read back when they lose the focus.
@@ -226,7 +226,7 @@ public:
     Prompt      currentDsl;       // parsed DSL — drives token chip display
     std::string compiledPreview;  // non-empty only for SD1.5 (shows compiled positive)
 
-    // ── Inpainting mask (docs/10_pipeline/inpainting.md) ──────────────────────
+    // ── Inpainting mask ──────────────────────
     // The Edit card's mask tools. The mask itself is in the result panel; the
     // controller carries these values across each frame.
     bool  maskToolOn         = false;   // the brush is on
@@ -236,7 +236,7 @@ public:
     bool  maskClearRequested = false;   // Clear was clicked
     bool  maskPainted        = false;   // set by the controller: something is painted
     bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
-    // ── Outpainting (docs/10_pipeline/inpainting.md, "Extending the image") ───
+    // ── Outpainting ───
     // The sides chosen are generationParams.extend (0 = not that side), each at
     // extendAmount pixels. The controller clears them with the Edit source.
     int   extendAmount       = 256;
@@ -254,7 +254,7 @@ public:
     // focus; anything but six digits keeps the colour as it was.
     SingleLineTextField fillColourField{6, text_input::hexDigits};
     int  colourFieldActive = 0;   // 0 = none, 1 = the fill's colour, 2 = the recolour's
-    // Recolour (docs/10_pipeline/recolour.md): the painted area of the source
+    // Recolour: the painted area of the source
     // given this colour, in a new image, without a generation. The field works
     // as the fill's does.
     std::uint32_t       recolourColour = 0x808080;
@@ -264,7 +264,7 @@ public:
     void commitColourFields();
     void cancelColourFields() { colourFieldActive = 0; }
 
-    // ── ControlNet (docs/10_pipeline/controlnet.md) ───────────────────────────
+    // ── ControlNet ───────────────────────────
     // The CONTROLNET card: the image follows a control image. The controller
     // sets the list (the ControlNets installed for the selected model's family)
     // and the preview; a run takes its settings from controlConfig().

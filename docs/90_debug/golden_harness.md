@@ -75,10 +75,10 @@ combo (see "The runtime changed" below).
 | `juggernautXL_ragnarokBy` | SDXL | `JesscaTG_Style_IL.safetensors` | 5 min |
 
 The SD 1.5 manifest was re-captured the same day from a re-import of that model with the
-UNet traced in fp32 and converted to fp16 (docs/50_export/export_overview.md): an export
+UNet traced in fp32 and converted to fp16: an export
 made before that change gives other bytes.
 Both manifests were captured again after the padding mask of the text encoders was
-removed (docs/10_pipeline/pipeline_orchestration.md): a build from before that change
+removed: a build from before that change
 gives other bytes on every combo.
 The SDXL manifest was captured once more after the second text encoder's padding
 token was corrected (id 0).
@@ -156,10 +156,10 @@ covered by `domain_tests`.
 The file a mode reads is `--in` or `--input`, the one it writes `--out` or `--output`,
 in every mode (`--headless-generate` writes; `--headless-upscale`, `--headless-canny`,
 `--headless-detect` and `--headless-detail` read and write). Giving both names of one flag
-stops the run. `--headless-detail` is described in docs/10_pipeline/detailer.md.
+stops the run.
 
-`--from-image FILE` starts a `--headless-generate` from the settings saved in that image
-(docs/10_pipeline/generation_data.md), as the Reuse button does in the window. Alone it
+`--from-image FILE` starts a `--headless-generate` from the settings saved in that image,
+as the Reuse button does in the window. Alone it
 is meant to make the same image again; every other flag still applies and wins, and
 `--seed +N` counts from the image's seed (`--seed N` is a plain seed, as before).
 `--no-hires` turns off a hires pass the image had. Taken from the image: the two
@@ -185,14 +185,14 @@ gives the next seed at 512 px with the LoRA, its data holding the prompt as type
 checked: an image made in the window (its model is found through the registry), SDXL,
 an Edit, a ControlNet.
 
-A headless run writes the generation data into the PNG, as the app does
-(docs/10_pipeline/generation_data.md), with the model's folder name as its id and name
+A headless run writes the generation data into the PNG, as the app does,
+with the model's folder name as its id and name
 (since 2026-12-04; before, only with `--generation-data`, which is still accepted).
 `--no-generation-data` leaves it out. The harness always passes it: its files carry no
 text chunk, which is what keeps them comparable byte for byte with the goldens.
 
-`--mask FILE` with `--init` regenerates only the white area of the mask
-(docs/10_pipeline/inpainting.md); `--mask-fill` and `--mask-feather` are described
+`--mask FILE` with `--init` regenerates only the white area of the mask;
+`--mask-fill` and `--mask-feather` are described
 there, and `--extend left=256,right=128`, which extends the `--init` image and draws
 what is added (outpainting). No golden uses them.
 
@@ -208,13 +208,13 @@ four and stops before the UNet (a light run).
 
 `--contact-sheet` with `--images` above 1 also writes the images side by side in
 `<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
-from any images (docs/10_pipeline/contact_sheet.md).
+from any images.
 
 `--headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE` gives the white
-area of the mask a new colour (docs/10_pipeline/recolour.md).
+area of the mask a new colour.
 
 `--headless-info FILE [--chain]` prints the generation data of an image, and with
-`--chain` the images it was made from (docs/10_pipeline/generation_data.md).
+`--chain` the images it was made from.
 
 `--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI
@@ -320,7 +320,7 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
 - SDXL has its own script, `scripts/golden/pytorch_reference_sdxl.py` (same sampler
   and comparison, the two text encoders, 1024 px): about 12 GB of memory and 5 minutes
   for 10 steps, to run alone under a memory watchdog. Its first results, far from the
-  app's image with and without ControlNet, are in docs/10_pipeline/controlnet.md, "SDXL".
+  app's image with and without ControlNet, are in the docs of before (`CLAUDE.md`), `docs/10_pipeline/controlnet.md`, "SDXL".
 - Why the app's SDXL image is far from PyTorch's (located on 2026-12-08, Linux CUDA,
   `juggernautXL_ragnarokBy`, seed 5, guidance 7, "a lighthouse on a rocky coast at
   sunset, waves, dramatic clouds"; the script's flags below are local, the file is not
@@ -353,8 +353,7 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
   12.5 GB for 10 steps, about a minute and 13 GB for one step.
 - `--sampler euler [--schedule normal|karras]`: the steps are then taken by diffusers'
   own Euler scheduler in place of the app's sampler written out, a check of the app's
-  Euler and of its two schedules against another implementation
-  (docs/10_pipeline/scheduler.md, "Checked").
+  Euler and of its two schedules against another implementation.
 - Run by hand with the import venv's Python; one to two minutes. Not part of the
   harness, and no golden is kept: the result depends on fp16 against fp32.
 - SD 1.5, txt2img, 512 x 512, a prompt of one chunk. It needs the checkpoint the app's
@@ -362,8 +361,7 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
 - `scripts/golden/control/house_edges.png` is the control image used for the ControlNet
   comparison.
 - Measured on 2026-12-04 (`dreamshaper_8`, seed 11, 20 steps, guidance 7.5): mean
-  difference 0.76 / 255 without ControlNet, 0.63 with the canny ControlNet
-  (docs/10_pipeline/controlnet.md).
+  difference 0.76 / 255 without ControlNet, 0.63 with the canny ControlNet.
 - When the two differ a lot, compare the `lat[...] mean=` of each step in its output
   with the app's log: the step where they part says where to look. A reference that
   takes the text from the last layer of CLIP, for instance, differs from the first step

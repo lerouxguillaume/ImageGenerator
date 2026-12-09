@@ -5,7 +5,7 @@
 #include <vector>
 
 // The output of a SimCC keypoint model (RTMPose, DWPose) turned into points.
-// Headless, covered by domain_tests. docs/10_pipeline/detection.md
+// Headless, covered by domain_tests.
 namespace detect {
 
 // For each of `points` keypoints the model gives one row of `xBins` scores

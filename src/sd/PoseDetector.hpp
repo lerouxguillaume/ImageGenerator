@@ -8,7 +8,7 @@
 // Finding the people of an image and their joints with a pose detector
 // (detect/DetectorCatalog.hpp). The rules (geometry, decoding, the skeleton's
 // layout) are the headless detect/ files; this one adds ONNX Runtime and
-// OpenCV. docs/10_pipeline/detection.md
+// OpenCV.
 namespace sd {
 
 // No more than this many people are given joints (the best boxes first).

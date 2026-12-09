@@ -16,19 +16,19 @@
 // so the harness can prove ScopedLatentResolution restores ctx dims on cancel.
 //
 // "--init FILE --strength S" edits an image (img2img); "--mask FILE" with them
-// regenerates only the white area of the mask (docs/10_pipeline/inpainting.md).
+// regenerates only the white area of the mask.
 namespace headless {
 
 // "--headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
-// [--scale N]" runs one image through an image upscaler instead
-// (docs/10_pipeline/upscaler.md). "--then-upscale ID" after a --headless-generate
+// [--scale N]" runs one image through an image upscaler instead.
+//"--then-upscale ID" after a --headless-generate
 // upscales the image just made, in the same process.
 //
 // The file a mode reads is --in or --input, the one it writes --out or
 // --output, in every mode.
 //
 // "--from-image FILE" with --headless-generate starts from the settings saved
-// in that image (docs/10_pipeline/generation_data.md), as Reuse does in the
+// in that image, as Reuse does in the
 // window: alone it makes the same image again, and any flag given with it
 // wins. "--seed +N" then counts from the image's seed. The command line
 // itself is in HeadlessArgs.hpp.
@@ -40,7 +40,7 @@ namespace headless {
 // GPU memory before / peak / after (docs/90_debug/golden_harness.md).
 //
 // "--headless-gpu-info" prints what the app detects of the graphics card's
-// memory (docs/00_overview/gpu_memory.md); exit code 1 when nothing is detected.
+// memory; exit code 1 when nothing is detected.
 //
 // "--headless-python-env light|cuda" brings the Python environment of the
 // import to that state (docs/55_import/import_pipeline.md); exit code 1 when

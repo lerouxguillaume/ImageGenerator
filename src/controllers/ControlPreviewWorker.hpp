@@ -14,7 +14,7 @@
 // image, detecting its edges, its pose or its depth (a detector takes about a
 // second) and drawing the control image. One thread, one preview at a time; a request made
 // while another is being worked on replaces any that was waiting, so only the
-// newest is made. docs/10_pipeline/controlnet.md, "The preview"
+// newest is made.
 class ControlPreviewWorker {
 public:
     struct Request {

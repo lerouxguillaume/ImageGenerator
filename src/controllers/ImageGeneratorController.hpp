@@ -76,17 +76,17 @@ private:
     // ── Generation ────────────────────────────────────────────────────────────
     // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
     // it is expected to fit next to the SD model, else the user is asked (the
-    // generation starts again with their answer). docs/10_pipeline/upscaler.md
+    // generation starts again with their answer).
     enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
     void launchGeneration(ImageGeneratorView& view,
                           HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
     void startGenerationTask(ImageGeneratorView& view,
                              std::function<void(std::stop_token)> task);
-    // "Upscale" on the shown image: a new, larger file (docs/10_pipeline/upscaler.md).
+    // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
     void launchSheet(ImageGeneratorView& view);
     void launchRecolour(ImageGeneratorView& view);
-    // "Detail" on the shown image: its faces redrawn, a new file (docs/10_pipeline/detailer.md).
+    // "Detail" on the shown image: its faces redrawn, a new file.
     void launchDetail(ImageGeneratorView& view);
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});

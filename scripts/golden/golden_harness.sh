@@ -61,8 +61,7 @@ done
 # looked for. The joints of the pose are compared within a tolerance
 # (detect_compare.py) and the depth image too (the same script: most pixels
 # within 8 grey levels), never by hash: the detectors run on the CPU and their output
-# moves a little between machines. docs/10_pipeline/detection.md, "Checking a
-# detector"
+# moves a little between machines.
 if [ "$MODE_CMD" = "detect" ]; then
     WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
     status=0

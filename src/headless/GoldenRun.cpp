@@ -125,7 +125,7 @@ int runUpscale(int argc, char** argv) {
 }
 
 // --headless-sheet --in FILE FILE ... --out FILE [--cell N]: the images side by
-// side in one, to compare them (docs/10_pipeline/contact_sheet.md). No model.
+// side in one, to compare them. No model.
 int runSheet(int argc, char** argv) {
     const std::vector<std::string> in = argValues(argc, argv, {"--in", "--input"});
     const char* out = outputArg(argc, argv, "");
@@ -150,7 +150,7 @@ int runSheet(int argc, char** argv) {
 
 // --headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE
 // [--mask-feather N]: the white area of the mask takes that colour and keeps
-// its lighting (docs/10_pipeline/recolour.md). No model.
+// its lighting. No model.
 int runRecolour(int argc, char** argv) {
     recolour::Request request;
     request.sourcePath = inputArg(argc, argv, "");
@@ -177,7 +177,7 @@ int runRecolour(int argc, char** argv) {
 
 // --headless-info FILE (or --in FILE) [--chain]: the generation data of an
 // image as the Info column shows it. --chain: the images it was made from, back
-// to the first, read in the image's folder (docs/10_pipeline/generation_data.md).
+// to the first, read in the image's folder.
 int runInfo(int argc, char** argv) {
     const char* flagValue = nullptr;
     for (int i = 1; i + 1 < argc; ++i)
@@ -387,7 +387,7 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
 }
 
 // --headless-detail --in FILE --out FILE: the faces of an image redrawn one by
-// one at the model's size and laid back (docs/10_pipeline/detailer.md).
+// one at the model's size and laid back.
 // The model, the prompts, the steps, the sampler, the guidance, the seed and
 // the LoRAs are those recorded in the image when it has generation data; each
 // can be given and then wins: --model, --prompt, --neg, --steps, --sampler,
@@ -539,7 +539,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // Inpainting: a grey image, white = regenerate. Needs --init.
     if (auto v = argValue(argc, argv, "--mask"))        p.maskPath      = v;
     // What the painted area starts from: the source (default), the colours
-    // around it, a plain colour or noise (docs/10_pipeline/inpainting.md).
+    // around it, a plain colour or noise.
     if (auto v = argValue(argc, argv, "--mask-fill")) {
         const MaskFillChoice choice = maskFillOf(v);
         p.maskFill       = choice.fill;
@@ -549,9 +549,9 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // (by the size without it: 8 px at 512, 16 px at 1024).
     if (auto v = argValue(argc, argv, "--mask-feather")) p.maskFeather = maskFeatherOf(v);
     // Outpainting: the source extended, the added band drawn by the run
-    // ("left=256,right=128"; docs/10_pipeline/inpainting.md). Needs --init.
+    // ("left=256,right=128"). Needs --init.
     if (auto v = argValue(argc, argv, "--extend"))       p.extend      = extendOf(v);
-    // A prompt per region (docs/10_pipeline/regional_prompt.md): --region
+    // A prompt per region: --region
     // "left,top,right,bottom:text", once per region; each is run with its text
     // followed by --prompt. --region-base W: the weight of --prompt alone over
     // the whole image.

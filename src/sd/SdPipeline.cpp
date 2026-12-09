@@ -150,7 +150,7 @@ SourceImages readSourceImages(const GenerationParams& params, const MemoryImages
     return src;
 }
 
-// Outpainting (docs/10_pipeline/inpainting.md): the source replaced by a larger
+// Outpainting: the source replaced by a larger
 // canvas that holds it, and the mask by one that is white over what was added.
 // From here on the run is an inpainting run on the canvas. A mask that came
 // with the source is kept, at its place. The added band is given the colours
@@ -206,7 +206,7 @@ outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params,
     return plan.added;
 }
 
-// The size of the run (docs/10_pipeline/image_size.md): the one asked for, or
+// The size of the run: the one asked for, or
 // for an Edit with none asked the source's own, as the family can run it
 // (imagesize::snap); the model's own when nothing is asked, and when the model
 // cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a
@@ -260,8 +260,7 @@ void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
     const auto modelsDir = resourceDir() / "models";
     ClipTokenizer tokenizer((modelsDir / "vocab.json").string(),
                             (modelsDir / "merges.txt").string());
-    // Both prompts cut into chunks of 77 tokens, the same number for the two
-    // (docs/10_pipeline/pipeline_orchestration.md).
+    // Both prompts cut into chunks of 77 tokens, the same number for the two.
     // The texts of the regions too: every text of the run has one shape.
     const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx, regionTexts);
     cond.regions.assign(regionTexts.size(), {});
@@ -357,7 +356,7 @@ void logEmbeddingStats(const Conditioning& cond) {
     }
 }
 
-// ── Inpainting (docs/10_pipeline/inpainting.md) ───────────────────────────────
+// ── Inpainting ───────────────────────────────
 
 struct InpaintSetup {
     bool               on = false;
@@ -810,7 +809,7 @@ static void runPipelineImpl(const std::string& prompt,
     Logger::info("Prompt: " + prompt);
     Logger::info("Neg:    " + neg_prompt);
 
-    // A prompt per region (docs/10_pipeline/regional_prompt.md): each region is
+    // A prompt per region: each region is
     // run with its own text followed by the prompt. Checked here, before the
     // model is loaded. Not for a run on an image in memory (the detailer
     // redraws one face with the image's prompt).
@@ -920,8 +919,7 @@ static void runPipelineImpl(const std::string& prompt,
 
     // ControlNet: its session is loaded next to the model's, or the one of an
     // earlier run released when this run has none. After the text encoders
-    // have left: on SDXL theirs is the room the ControlNet takes
-    // (docs/10_pipeline/controlnet.md, "SDXL").
+    // have left: on SDXL theirs is the room the ControlNet takes.
     if (params.control.enabled() && !controlRuns)
         Logger::info("ControlNet: strength 0, not run");
     if (controlRuns) {

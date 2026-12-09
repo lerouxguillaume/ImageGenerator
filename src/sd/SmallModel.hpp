@@ -12,7 +12,6 @@
 // detector. Opening the session, where it runs, the float type of its inputs
 // and outputs and the image-to-tensor conversion are written here once; what
 // the numbers mean is the caller's (sd/Upscaler.cpp, sd/PoseDetector.cpp).
-// docs/10_pipeline/detection.md, "Running a small model"
 namespace sd {
 
 // Where a small model runs.

@@ -34,15 +34,13 @@ struct AppConfig {
     // Image upscalers: the directory scanned for .onnx files (each with an
     // optional "<stem>.json" description), and the id (file stem) of the one in
     // use. An id that is empty or no longer there: the first of the directory.
-    // docs/10_pipeline/upscaler.md
     std::string upscalerDir  = "upscalers";
     std::string upscalerId   = "realesrgan_x4plus";
 
     // ControlNets: the directory scanned for folders made by
-    // scripts/export_controlnet.py. docs/10_pipeline/controlnet.md
+    // scripts/export_controlnet.py.
     std::string controlnetDir = "controlnets";
-    // Detectors (a pose, for a pose ControlNet): one folder per detector
-    // (docs/10_pipeline/detection.md).
+    // Detectors (a pose, for a pose ControlNet): one folder per detector.
     std::string detectorDir = "detectors";
     // The CONTROLNET card as it was left, so a restart comes back on it.
     // `settings.id` is the ControlNet of the family in use when it was written;
@@ -76,7 +74,7 @@ struct AppConfig {
     std::map<std::string, std::string> trainCheckpoints;
 
     // Form of the PROMPT card: false = Classic (one field), true = Blocks (one
-    // field per block). docs/85_prompt/prompt_dsl.md
+    // field per block).
     bool promptBlocks = false;
 
     int   defaultNumSteps      = 25;

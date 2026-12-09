@@ -11,8 +11,7 @@
 // model cache keeps one GenerationContext per model folder and LoRA set and a
 // re-import clears it, so text kept in the context can only be asked for again
 // with the model that encoded it: the two prompts are the whole key, with the
-// texts of the regions when the run has a prompt per region
-// (docs/10_pipeline/regional_prompt.md).
+// texts of the regions when the run has a prompt per region.
 
 namespace sd {
 

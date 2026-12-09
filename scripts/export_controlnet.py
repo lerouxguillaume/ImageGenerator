@@ -64,7 +64,7 @@ class ControlNetWrapper(torch.nn.Module):
 
 class ControlNetXLWrapper(torch.nn.Module):
     """The same for SDXL: the pooled text and the size values go in as they do in
-    the SDXL UNet (docs/10_pipeline/sdxl_specifics.md)."""
+    the SDXL UNet."""
     def __init__(self, controlnet):
         super().__init__()
         self.controlnet = controlnet
@@ -173,7 +173,7 @@ def export_controlnet(model_file: str, output_dir: str, *, resume: bool = False,
     outputs = output_names(skip_connections)
 
     # Shipped in fp16, traced in fp32 and converted afterwards, like the SD 1.5
-    # UNet (docs/50_export/export_overview.md): the same layers, so the same
+    # UNet: the same layers, so the same
     # risk in a half-precision trace, and an fp32 trace is far faster on the CPU.
     # The SDXL UNet is traced in fp16 instead, only to avoid a 10 GB fp32 file;
     # an SDXL ControlNet is at most half of that.

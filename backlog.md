@@ -16,7 +16,7 @@ Nothing open (QA pass 19 closed the last two).
   failed (exit 1) ... Can't load config for ..." after 36 s. The same would happen with
   no network. Idea: ship those config files with the app so that no import goes online.
 - LoCon LoRAs (convolution layers): supported since 2026-12-03, partly verified.
-  (docs/30_lora/lora_matching.md, lora_key_format.md) Convolution base weights are read
+  Convolution base weights are read
   from the model's own data file, so no re-import is needed. Checked with one file,
   `Warrior_Couture.safetensors` (SD 1.5, LyCORIS three-part convolutions), on the Linux
   CUDA build and on Windows (QA pass 12, F1): 278 of 278 UNet layers applied, 64 base
@@ -25,7 +25,7 @@ Nothing open (QA pass 19 closed the last two).
     three-part formula is only tested against the sum written out;
   - a LoCon in the plain form (kernel in `down`), and any SDXL LoCon: no such file yet;
     the translation of the LDM resnet / sampler names has run in the domain tests only.
-  Memory while a LoRA is merged (docs/30_lora/lora_caching.md): the base weights are
+  Memory while a LoRA is merged: the base weights are
   freed before the session is built and the merged tensors are not copied. The SDXL LoRA
   run peaks at 9.5 GB for the app on Linux and at 9.3 GB of working set on Windows (QA
   pass 12, F3: 722 of 722, three `base weights released` lines). Not explained: the app

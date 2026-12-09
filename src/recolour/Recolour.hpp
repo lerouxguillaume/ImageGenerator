@@ -4,7 +4,7 @@
 
 // Recolouring a painted area of an image: its colour changed, its lighting
 // kept. Plain arrays and arithmetic: no image library and no model, so
-// domain_tests covers it (docs/10_pipeline/recolour.md).
+// domain_tests covers it.
 namespace recolour {
 
 // A colour in CIE L*a*b* (D65): L 0..100 is the lightness, a and b the colour.

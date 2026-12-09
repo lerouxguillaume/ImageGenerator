@@ -12,5 +12,4 @@
 // goes on when there are only warnings (nobody is there to answer), runs the
 // training and names the LoRA. --check-only stops after the checks. --length
 // is the number of steps (the preset's without it): 10 is a trial of a minute.
-// docs/30_lora/lora_training.md
 int runHeadlessTrain(int argc, char** argv);

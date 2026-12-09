@@ -8,7 +8,6 @@
 // long line. The blocks are a cut of the prompt's flat token list
 // (Prompt::blocks), so a prompt in blocks compiles to the same string as the
 // classic prompt made of the block texts joined in order.
-// docs/85_prompt/prompt_dsl.md
 namespace prompt_blocks {
 
 inline constexpr std::size_t kCount = 6;

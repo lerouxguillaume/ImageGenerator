@@ -11,7 +11,7 @@ are trials, not planned features.
 ## ControlNet: what is left
 
 Built on SD 1.5 and SDXL for edges, pose and depth, in the window and headless, with
-the import of a ControlNet file (docs/10_pipeline/controlnet.md, detection.md).
+the import of a ControlNet file.
 
 - Tile and inpaint ControlNets, for hires and inpainting (the inpaint one is level 2 of
   "The join" under "Inpainting and outpainting" below).
@@ -50,7 +50,7 @@ out wrong.
 
 ## Live preview: a sharper picture
 
-Built with a fixed matrix per family, no model (docs/10_pipeline/live_preview.md).
+Built with a fixed matrix per family, no model.
 
 - If wanted: a tiny VAE (TAESD) for a sharper picture.
 - On SDXL the colours of the preview are greyer than the final image, the composition
@@ -59,8 +59,8 @@ Built with a fixed matrix per family, no model (docs/10_pipeline/live_preview.md
 
 ## Generation data: what is left
 
-Each PNG records what made it; Info shows it and Reuse puts it back
-(docs/10_pipeline/generation_data.md). Decided with it: our own JSON record plus the
+Each PNG records what made it; Info shows it and Reuse puts it back.
+Decided with it: our own JSON record plus the
 `parameters` text other tools read; no database for now, the file is the only record.
 
 - Reuse restores the seed with the lock on (Guillaume, 2026-12-04). Set aside for now: a
@@ -82,7 +82,7 @@ slow.
 ## Inpainting and outpainting: what is left
 
 Built: a painted mask, its fills and soft edge, an Edit at the size of its source, an
-image extended on its sides (docs/10_pipeline/inpainting.md).
+image extended on its sides.
 
 - "Only the masked area" at full resolution (crop, generate, paste back). Today a small
   area (a face of 60 px) comes out soft, and a new subject in an empty area is cut at
@@ -141,8 +141,7 @@ image extended on its sides (docs/10_pipeline/inpainting.md).
 
 ## Recolour: what is left
 
-Built: a painted area given a new colour with its lighting kept
-(docs/10_pipeline/recolour.md).
+Built: a painted area given a new colour with its lighting kept.
 
 - Following the lightness of the typed colour too. Today the lightness of the area is
   kept, so a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle,
@@ -152,7 +151,7 @@ Built: a painted area given a new colour with its lighting kept
 ## Upscaler: what is left
 
 Built: the Upscale button (x2 / x4), the hires mode "Upscaler" and its question,
-`--headless-upscale` (docs/10_pipeline/upscaler.md).
+`--headless-upscale`.
 
 - A field for the upscaler folder in the settings window (`config.json` only today).
 - The Upscale button keeping an SD 1.5 model loaded when there is room (the hires mode
@@ -164,8 +163,7 @@ Built: the Upscale button (x2 / x4), the hires mode "Upscaler" and its question,
 
 ## Few-step LoRAs: what is left
 
-Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1
-(docs/10_pipeline/scheduler.md, "Few-step models and LoRAs").
+Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1.
 
 - To find out: Hyper-SD and DMD2 LoRAs (not tried); how a few-step LoRA behaves beside
   a style LoRA, with hires, Edit, inpainting and ControlNet.
@@ -175,8 +173,7 @@ Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1
 
 ## LoRA formats: what is left
 
-Built: LoRA and LoCon (convolution layers) (docs/30_lora/lora_matching.md,
-lora_key_format.md).
+Built: LoRA and LoCon (convolution layers).
 
 - LoHa and LoKr are not applied; the log names them.
 
@@ -196,8 +193,8 @@ each. From `ideas.md`, "LoRA trigger words"; useful without any training.
 
 ## Long prompts: what is left
 
-Built: up to three chunks of 75 tokens, `BREAK`, the count on the card
-(docs/10_pipeline/pipeline_orchestration.md). It is compatibility with long and copied
+Built: up to three chunks of 75 tokens, `BREAK`, the count on the card.
+It is compatibility with long and copied
 prompts, not a quality lever: chunks do not see each other, and more text means less
 weight per word.
 
@@ -207,7 +204,7 @@ weight per word.
 ## A prompt per region: what is left
 
 Built on SD 1.5 and SDXL, headless and in the `REGIONS` card, and seen on Windows in QA
-pass 20 (docs/10_pipeline/regional_prompt.md). The regions say which text counts where;
+pass 20. The regions say which text counts where;
 the model still chooses where it draws. In the order to take them:
 
 1. **Placing what is not a person.** With a pose the traits stay with their figure (6
@@ -254,7 +251,7 @@ looked at before anything is designed.
 
 **1. A prompt made of blocks.** Built as an option next to the classic prompt: a
 Classic / Blocks switch, six fields (Character, Outfit, Pose, Scene, Lighting, Style),
-saved with presets and images (docs/85_prompt/prompt_dsl.md). Left:
+saved with presets and images. Left:
 
 - The library: save a block under a name ("Mira", "rainy café") and pick it on its
   field. The part that gives "build a character once". To propose once the fields have
@@ -279,8 +276,7 @@ person, train a LoRA on them. The character becomes a card: LoRA, trigger word,
 description block. It is step 1 of "Training a LoRA" below, which holds the plan.
 
 **4. Detailer.** Built for faces: a Detail button on a finished image and
-`--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs
-(docs/10_pipeline/detailer.md). Left:
+`--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs. Left:
 
 - A face detector of its own, with a confidence slider (decided 2026-12-06, after QA
   pass 16). Today the face comes from the face points of the pose detector: the windows
@@ -307,14 +303,14 @@ description block. It is step 1 of "Training a LoRA" below, which holds the plan
 prompt, and CFG is how hard the image is pushed from the second to the first; a hard push
 follows the prompt but burns contrast and colours. Variants that change only that
 combination, so no export: the push applied in the middle steps only, a rescaled push
-(this one exists: `--cfg-rescale`, docs/10_pipeline/cfg_guidance.md), a projected push.
+(this one exists: `--cfg-rescale`), a projected push.
 To find out with the golden harness prompts: is the burnt look gone at high CFG, on
 SD 1.5 and SDXL. If yes, CFG stops being a setting to worry about.
 
 Related, not experiments of this group:
 
 - Two characters in one scene: traits bleed from one to the other. Built: a prompt per
-  region of the image (docs/10_pipeline/regional_prompt.md), which keeps them apart
+  region of the image, which keeps them apart
   when a pose places the figures.
 - A reference image instead of a LoRA (IP-Adapter family): one image, no training, but a
   re-export of every model. The expensive route here. The comic-strip wishlist ranks it
@@ -329,14 +325,11 @@ A LoRA trained from images chosen in the app, for an SDXL model. Steps 1 to 4 of
 plan are done: the experiment with kohya `sd-scripts`, the CUDA state of the Python
 packages, the app's own trainer, the Train screen with the sheet of the epochs and
 "Try it". QA passes 28 to 32 passed them on Windows. The plan as it was written, with
-every trial and figure, is this file at `f79a66f`. What is built is described in:
-
-- docs/30_lora/lora_training.md: the script, `--headless-train`, the sheet of the
-  epochs, what was measured (2,300 steps in about 33 minutes, 7.8 GB on the card,
-  about 7 GB of system memory while loading);
-- docs/55_import/import_pipeline.md, "The two states": the light and CUDA states of
-  the Python packages and the Settings row;
-- docs/70_ui/ui_architecture.md, "Train screen": the five pages.
+every trial and figure, is this file at `f79a66f`. Measured on a 12 GB card with 23
+images: 2,300 steps in about 33 minutes, 7.8 GB on the card, about 7 GB of system
+memory while loading; a sheet of ten images in about five and a half minutes. The
+script's own header (`scripts/train_lora.py`) says what it takes and does; the two
+states of the Python packages are in docs/55_import/import_pipeline.md.
 
 Decisions that hold (Guillaume, 2026-12-08 and 09):
 
@@ -378,7 +371,7 @@ Enhance does not give dependable results with the current model and prompt, so i
 be thought over as a whole (model, system prompt, answer format, what the app does with
 the answer) rather than patched finding by finding. Nothing is designed yet. What the
 last QA pass showed is the starting point (QA pass 12, section A, build `0ca1c08`,
-`shared_vm/qa-report-12/report.md`; docs/60_llm/prompt_transform.md). Four things, seen
+`shared_vm/qa-report-12/report.md`). Four things, seen
 on Windows with `llama32-abliterated`:
 
 - 4 Enhances of about 25 failed: answer cut off before the JSON closed (twice), invalid
@@ -472,8 +465,7 @@ Blockers, in the order they would be done:
 
 Not blockers of the agent, but they decide how good the scenario feels, and no agent
 fixes them: "the same cat" in a new action is the reusable character (a reference image
-or a character LoRA, above), "a cat and a mouse" is the prompt per region (built,
-docs/10_pipeline/regional_prompt.md). An instruction model (the FLUX.2 klein spike below) would do "make it anime"
+or a character LoRA, above), "a cat and a mouse" is the prompt per region (built). An instruction model (the FLUX.2 klein spike below) would do "make it anime"
 directly and make the agent thinner.
 
 **The user's preferences.** Asked at the same time: can it learn what the user likes.
@@ -497,8 +489,7 @@ step, and the earlier it starts the more there is to learn from.
 Built on 2026-12-07 and passed on Windows in QA pass 18: one CUDA pool shared by all
 the sessions of a model, giving its free memory back after the last decode of each
 image and after the encode that starts a hires second pass; the harness mode that makes
-several runs in one process (`--headless-sequence`). What it does and what was measured
-and not kept: docs/00_overview/gpu_memory.md. The plan as it was, with the cause and
+several runs in one process (`--headless-sequence`). The plan as it was, with the cause and
 the steps tried and dropped: this file at `f79a66f`; the figures: `backlog.md` at
 `218c65f`, High item. Left: the steps below, each measured over several sessions (one
 session proves nothing):
@@ -538,8 +529,7 @@ cuDNN search.
 A choice, not a setting: a cap on the shared pool (`max_mem`, e.g. the card less 1 GB),
 so that a run too large stops with "out of memory" instead of spilling and crawling, and
 leaves room to Windows. Not built: decided 2026-12-08, the app recommends the driver's
-"Prefer No Sysmem Fallback" for the exe instead (docs/00_overview/gpu_memory.md, the
-feature guide), which QA pass 19 measured; the cap is to try only if that proves not
+"Prefer No Sysmem Fallback" for the exe instead (the feature guide), which QA pass 19 measured; the cap is to try only if that proves not
 enough. What it would be for (the two hires items moved from `backlog.md` that day;
 their history and every figure are in `backlog.md` at `92a54cf`, Medium): with the
 driver's default the first large pass of a process spills though it fits: SD 1.5
@@ -554,12 +544,11 @@ batch of 1: a re-import).
 Waiting on this (decided 2026-12-06): a warning on the SIZE card for the sizes slow on
 12 GB (section below, point 3) is not built before these steps; to see again after
 them. The line under the hires slider that warns of a slow second pass on SD 1.5 is
-to loosen or remove after these steps (docs/10_pipeline/image_size.md).
+to loosen or remove after these steps.
 
 ## GPU memory: deciding on what is detected
 
-The app reads the memory of the graphics card (NVIDIA only) and shows it
-(docs/00_overview/gpu_memory.md). What it is for:
+The app reads the memory of the graphics card (NVIDIA only) and shows it. What it is for:
 
 Already used for the question before a hires run in "Upscaler" mode and for the warning
 under the hires slider on SD 1.5. Left:
@@ -601,7 +590,7 @@ takes the same input list as the run on the card, and the ControlNet's session u
 the UNet's options. Before the app is given to anyone without an NVIDIA card, make
 that build and run on it: an SD 1.5 generation; one with `--controlnet <folder>
 --control-image <edges.png>`; a run where the UNet fails on the card, to see the
-fallback to the processor (docs/10_pipeline/gpu_fallback.md); the window. Known
+fallback to the processor; the window. Known
 limits: the VAE decoder and the SDXL UNet run on the processor.
 
 ## FLUX.2 klein 4B support (undecided, spike first)
@@ -751,8 +740,7 @@ re-rolled, fixed by inpainting, upscaled and lettered). The list of what was mis
 is by the time each feature would have saved. Below is what is not built yet; nothing
 is designed, nothing is decided.
 
-- **Comic layouts** (no. 9): panel templates. The sizes that are not square are built
-  (docs/10_pipeline/image_size.md).
+- **Comic layouts** (no. 9): panel templates. The sizes that are not square are built.
 - **A mask from a click or a word** (no. 10), e.g. "armor": a segmentation model. Five
   masks were made by hand with colour thresholds; the first one also took the hair and
   the face. Recolour is only as good as its mask.
@@ -766,5 +754,4 @@ is designed, nothing is decided.
   panels its no. 7, the hand repair a part of its no. 6 (a third arm in one version).
 
 Its suggested order, for what is left: IP-Adapter first, then the rest (the prompt per
-region, its no. 3 and second in that order, is built:
-docs/10_pipeline/regional_prompt.md).
+region, its no. 3 and second in that order, is built).

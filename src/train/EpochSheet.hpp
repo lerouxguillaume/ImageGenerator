@@ -22,7 +22,6 @@
 // eye. The rules (which files, where the images go, the settings of an image)
 // and the runner. No SFML, no model: what makes an image and what writes the
 // sheet are handed in, so domain_tests covers it with stand-ins.
-// docs/30_lora/lora_training.md, "The sheet of the epochs".
 namespace train {
 
 // One file of a run (TrainRun.hpp: the run's folder).

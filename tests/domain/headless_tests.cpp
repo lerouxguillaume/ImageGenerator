@@ -267,8 +267,7 @@ void testHeadlessArgs() {
     }
 }
 
-// Contact sheet: the grid, where each image goes, the names
-// (docs/10_pipeline/contact_sheet.md).
+// Contact sheet: the grid, where each image goes, the names.
 void testSheetLayout() {
     using namespace sheet;
     // As square as it can be, wider than tall when it cannot.

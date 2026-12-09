@@ -917,7 +917,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float sheetRowH = generationParams.numImages > 1 ? 30.f : 0.f;
         const float inner = drawCard(top, 32.f + 30.f * 2.f + 34.f * 3.f + 8.f + sheetRowH, "SAMPLING");
         // The sampler and how its noise levels are spread: one row each, the
-        // choice in use lit (docs/10_pipeline/scheduler.md).
+        // choice in use lit.
         {
             constexpr float labelW = 62.f, gap = 5.f;
             const float bx = cinX + labelW;
@@ -947,7 +947,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         cfgSliderTrack_ = {cinX, sy, cinW, sliderH};
         // At 1 the run makes one UNet call per step instead of two, and the
-        // negative prompt is not read (docs/10_pipeline/cfg_guidance.md).
+        // negative prompt is not read.
         char cfgBuf[40];
         std::snprintf(cfgBuf, sizeof(cfgBuf),
                       generationParams.guidanceScale == 1.0f && generationParams.negativeGuidanceScale <= 0.0f

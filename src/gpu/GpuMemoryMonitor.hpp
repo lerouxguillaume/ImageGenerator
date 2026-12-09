@@ -8,7 +8,7 @@
 // Reads the memory of the graphics card from NVIDIA's management library
 // (libnvidia-ml / nvml.dll, installed with the driver). The library is loaded
 // at run time: the app builds and starts the same without it, and then reports
-// "not detected". docs/00_overview/gpu_memory.md
+// "not detected".
 namespace gpu {
 
 // One reading, now. Loads the library on the first call. Never throws; a card

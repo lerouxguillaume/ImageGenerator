@@ -91,7 +91,7 @@ struct GenerationRecord {
         outpaint::Sides extend;     // outpainting: pixels added on each side of the source, as run
     } img2img;
 
-    // A prompt per region (docs/10_pipeline/regional_prompt.md): the regions
+    // A prompt per region: the regions
     // as run, their texts as given (the prompt above is the main one), and the
     // weight of the main prompt alone. Empty: one prompt for the image.
     std::vector<region::Region> regions;
@@ -111,7 +111,7 @@ struct GenerationRecord {
 
     // Set on a file made by the Upscale button: the image is another one,
     // enlarged. Everything above is then the data of that source image, copied
-    // as it was (docs/10_pipeline/upscaler.md).
+    // as it was.
     struct Upscale {
         bool        enabled = false;
         std::string model;          // upscaler id (file stem)
@@ -124,7 +124,7 @@ struct GenerationRecord {
 
     // Set on a file made by the detailer: faces (and hands) of another image
     // redrawn one by one and laid back. Everything above is the data of that
-    // source image, copied as it was (docs/10_pipeline/detailer.md).
+    // source image, copied as it was.
     struct Detail {
         bool        enabled  = false;
         std::string source;         // file name of the source image
@@ -136,7 +136,7 @@ struct GenerationRecord {
 
     // Set on a file made by Recolour: a painted area of another image given a
     // new colour. Everything above is the data of that source image, copied as
-    // it was (docs/10_pipeline/recolour.md).
+    // it was.
     struct Recolour {
         bool        enabled = false;
         std::string source;         // file name of the source image

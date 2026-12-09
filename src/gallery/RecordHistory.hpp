@@ -12,7 +12,7 @@
 // made from, and so on back to an image made from the prompt alone. Each PNG
 // records the file name of its source (an Edit, an inpainting run, an upscale,
 // a detail); this follows those names. Headless: the files are read through a
-// function, so domain_tests covers the rules (docs/10_pipeline/generation_data.md).
+// function, so domain_tests covers the rules.
 namespace gallery {
 
 // What is known of a file by its name.

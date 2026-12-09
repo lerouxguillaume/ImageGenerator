@@ -1,7 +1,7 @@
 #pragma once
 // The samplers: their names, and the step each one takes. No ONNX Runtime and
 // no OpenCV, so domain_tests covers it; the denoising loop (SdDenoise.cpp)
-// calls samplerStep() once per step. docs/10_pipeline/scheduler.md
+// calls samplerStep() once per step.
 #include <functional>
 #include <optional>
 #include <string>

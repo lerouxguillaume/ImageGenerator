@@ -15,7 +15,7 @@ public:
 
     // ── GPU memory meter ──────────────────────────────────────────────────────
     // The last reading, set by the controller each frame; drawn left of the
-    // buttons on the right. Read-only (docs/00_overview/gpu_memory.md).
+    // buttons on the right. Read-only.
     gpu::GpuMemory gpuMemory;
 
     // ── Preset dropdown state ─────────────────────────────────────────────────

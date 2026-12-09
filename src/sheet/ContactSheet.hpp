@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// Contact sheet: the drawing (docs/10_pipeline/contact_sheet.md). CPU only, no
+// Contact sheet: the drawing. CPU only, no
 // model.
 namespace sheet {
 

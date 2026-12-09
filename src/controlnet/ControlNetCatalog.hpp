@@ -6,7 +6,7 @@
 #include "ControlImageSpec.hpp"
 
 // Which ControlNets are installed. No SFML, no OpenCV and no ONNX Runtime, so
-// domain_tests covers it. docs/10_pipeline/controlnet.md
+// domain_tests covers it.
 namespace controlnet {
 
 // One ControlNet: a folder made by scripts/export_controlnet.py.

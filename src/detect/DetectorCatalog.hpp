@@ -9,7 +9,7 @@
 // a small model that reads an image and finds something in it (the joints of
 // the people, how far each part of the picture is); it is a folder with a detector.json and the .onnx files
 // that file names. No SFML, no OpenCV and no ONNX Runtime, so domain_tests
-// covers it. docs/10_pipeline/detection.md
+// covers it.
 namespace detect {
 
 // What a detector finds.

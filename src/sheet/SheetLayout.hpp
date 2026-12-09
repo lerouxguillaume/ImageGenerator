@@ -5,8 +5,7 @@
 
 // Contact sheet: several images side by side in one, to compare them. The
 // rules only (the grid, where each image goes, the names): no image library,
-// so domain_tests covers them. The drawing is in ContactSheet.{hpp,cpp}
-// (docs/10_pipeline/contact_sheet.md).
+// so domain_tests covers them. The drawing is in ContactSheet.{hpp,cpp}.
 namespace sheet {
 
 inline constexpr int kDefaultCell = 512;   // side of a cell's image area, in pixels

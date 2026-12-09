@@ -152,7 +152,7 @@ void testPrompt() {
 }
 
 // ── Prompt in blocks ──────────────────────────────────────────────────────────
-// docs/85_prompt/prompt_dsl.md: the blocks are a cut of the flat token list.
+// The blocks are a cut of the flat token list.
 void testPromptBlocks(const fs::path& modelsDir) {
     using prompt_blocks::Texts;
     const Texts texts = {"Mira, (red hair:1.3), green eyes", "leather jacket", "",
@@ -254,7 +254,7 @@ void testPromptBlocks(const fs::path& modelsDir) {
 }
 
 // ── Prompt chunks ─────────────────────────────────────────────────────────────
-// docs/10_pipeline/pipeline_orchestration.md: a long prompt is cut into chunks
+// A long prompt is cut into chunks
 // of 75 tokens, each encoded on its own.
 void testPromptChunks(const fs::path& modelsDir) {
     const ClipTokenizer tok((modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());

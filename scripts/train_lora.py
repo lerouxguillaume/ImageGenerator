@@ -7,7 +7,7 @@ Train a LoRA on a folder of images, for an SDXL checkpoint.
 
 DIR holds the images and, beside each, a .txt with its caption; with
 --image-list, only the images that file names are trained on. The result is a
-Kohya-format file, the kind the app applies (docs/30_lora/lora_key_format.md),
+Kohya-format file, the kind the app applies,
 written at the end of every epoch (`my_lora-000001.safetensors`, ...; the last
 epoch is `my_lora.safetensors`).
 
@@ -107,6 +107,10 @@ def load_pipeline(checkpoint: str):
     # the app shows, with block characters its font does not have.
     from diffusers.utils import logging as diffusers_logging
     diffusers_logging.disable_progress_bar()
+    # low_cpu_mem_usage: each model is built empty and filled from the file. The
+    # loader's default builds the UNet and the VAE with real float32 weights
+    # first: about 18 GB of system memory for a few seconds, against about 7 GB
+    # this way (measured on Windows, 2026-12-09). The exports keep the default.
     pipe = load_single_file_pipeline(StableDiffusionXLPipeline, checkpoint,
                                      torch_dtype=torch.float16, low_cpu_mem_usage=True)
     for name in ("text_encoder", "text_encoder_2", "unet", "vae"):
@@ -279,6 +283,10 @@ def train(args) -> None:
 
     # The LoRA's starting weights are drawn from torch's own generator: without
     # this, two runs with the same --seed started from different weights.
+    # The seed fixes the order of the images, the noise, the timesteps and the
+    # LoRA's starting weights. Two runs with the same seed still do not give the
+    # same file: the card's arithmetic is not repeatable to the bit (10 steps end
+    # 0.4 % apart in the down matrices); which operation is not known.
     torch.manual_seed(args.seed)
 
     t_start = time.time()

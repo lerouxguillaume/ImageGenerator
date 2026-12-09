@@ -7,7 +7,6 @@
 // Live preview of a generation: at each denoising step, the image the model is
 // heading for, as a small picture made from the latent without the VAE.
 // Headless (no SFML, no OpenCV, no ONNX Runtime), so domain_tests covers it.
-// docs/10_pipeline/live_preview.md
 namespace preview {
 
 // A small RGBA picture, one pixel per latent cell.

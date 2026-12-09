@@ -5,7 +5,7 @@
 #include <vector>
 
 // The output of a YOLOX object detector turned into boxes. Headless, covered
-// by domain_tests. docs/10_pipeline/detection.md
+// by domain_tests.
 namespace detect {
 
 struct YoloxParams {

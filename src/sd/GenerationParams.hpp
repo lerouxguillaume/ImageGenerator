@@ -63,7 +63,7 @@ struct ControlConfig {
 // Parameters shared by all generation entry points.
 struct GenerationParams {
     int     numSteps             = 20;   // denoising steps (more = better quality, slower)
-    Sampler       sampler        = Sampler::DpmPp2M;       // the step formula (docs/10_pipeline/scheduler.md)
+    Sampler       sampler        = Sampler::DpmPp2M;       // the step formula
     NoiseSchedule schedule       = NoiseSchedule::Karras;  // how the noise levels are spread
     // CFG scale: how strongly the prompt steers the output (7–12 typical). The
     // default is what a headless run gets without --guidance; it is the window's
@@ -96,7 +96,7 @@ struct GenerationParams {
     int         cropLeft         = 0;    // SDXL time_ids: crop_x offset in pixels (0 = no crop)
     HiresConfig hires;                   // hires-fix pass-2 config; enabled=false → inert
     ControlConfig control;               // ControlNet; modelDir empty → inert
-    // A prompt per region of the image (docs/10_pipeline/regional_prompt.md):
+    // A prompt per region of the image:
     // each region is run with its own text followed by the prompt, one more
     // UNet run per step each. Empty = the prompt for the whole image.
     std::vector<region::Region> regions;

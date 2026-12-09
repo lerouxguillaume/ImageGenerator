@@ -20,7 +20,7 @@
 
 // ── Noise generator ───────────────────────────────────────────────────────────
 // Inpainting masks: soft edge outside the painted area, hard latent mask, the
-// two blends (docs/10_pipeline/inpainting.md).
+// two blends.
 void testInpaintMask() {
     CHECK(inpaint::featherRadius(512, 512) == 8);
     CHECK(inpaint::featherRadius(1024, 1024) == 16);
@@ -373,8 +373,7 @@ void testMaskCanvas() {
     CHECK(!c.hasCanvas());
 }
 
-// Recolour: an area takes a colour and keeps its lighting
-// (docs/10_pipeline/recolour.md).
+// Recolour: an area takes a colour and keeps its lighting.
 void testRecolour() {
     using recolour::Lab;
     // Lab and back: the known corners, and every colour of a coarse grid within one step.
@@ -451,8 +450,7 @@ void testRecolour() {
 
 // ── Outpainting ───────────────────────────────────────────────────────────────
 // The canvas of an extended image: the source at the size of an Edit, what is
-// added in multiples of 64, the whole within what the family takes
-// (docs/10_pipeline/inpainting.md).
+// added in multiples of 64, the whole within what the family takes.
 void testOutpaintPlan() {
     using outpaint::Plan;
     using outpaint::Sides;

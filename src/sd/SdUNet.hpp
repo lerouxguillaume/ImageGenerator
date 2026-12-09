@@ -29,7 +29,7 @@ void setRegionWeights(PassGeometry& pass, const Conditioning& cond);
 // Two separate passes (not batch=2) keep static batch size 1, required for DML.
 // With a prompt per region the conditional side is one pass per region (and
 // one for the main prompt alone where it has a weight), mixed per latent cell
-// before the blend (docs/10_pipeline/regional_prompt.md).
+// before the blend.
 std::vector<float> runUNetCFG(const std::vector<float>& x_t,
                               float sigma,
                               const std::vector<float>& alphas_cumprod,

@@ -7,7 +7,7 @@
 // A pose as the picture a pose ControlNet reads: coloured limbs and dots on
 // black, in the colours and order of OpenPose. This file says what to draw and
 // where, in pixels; drawing it is sd::drawPose (OpenCV). Headless, covered by
-// domain_tests. docs/10_pipeline/detection.md
+// domain_tests.
 namespace detect {
 
 struct Rgb {

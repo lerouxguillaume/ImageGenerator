@@ -8,7 +8,6 @@
 // Runs an image upscaler model (Real-ESRGAN family) over an image, tile by
 // tile. The rules (which files, tile grid, blend weights) are the headless
 // upscale::UpscalePlan; this file only adds ONNX Runtime and OpenCV.
-// docs/10_pipeline/upscaler.md
 namespace sd {
 
 struct UpscaleProgress {

@@ -48,8 +48,8 @@ keep an empty rectangle, so row indices never shift.
 **Reserved space.** The chip row and the compiled line (SD 1.5) keep their height when
 empty, so the cards below do not move when the first text is typed.
 
-**Text fields.** `MultiLineTextArea` for prompts and captions
-(docs/70_ui/multiline_textarea.md); `SingleLineTextField` for one line (folders, preset
+**Text fields.** `MultiLineTextArea` for prompts and captions;
+`SingleLineTextField` for one line (folders, preset
 name, seed, sizes, LoRA strengths). Both edit through `TextEditBuffer` (selection,
 clipboard, undo, UTF-8). The host keeps Tab / Enter / Escape and decides which field is
 active. A numeric field takes a rule (`text_input::signedInteger`, `decimal`): a typed
@@ -80,35 +80,34 @@ miss.
   changes. The selected model is kept across restarts (`AppConfig::lastModelId`). A
   registered model whose folder is missing is not in the list; a note names it.
 - **LoRA list.** It shows the files of the selected model's family and those whose
-  family could not be read (docs/30_lora/lora_overview.md). A tick on a LoRA the list no
+  family could not be read. A tick on a LoRA the list no
   longer shows is kept and does not count: the run takes the shown ones
   (`jobbuilder::tickedLoras`), and the tick is there again with a model of its family,
   for the session.
 - **The prompt is read and written through** `positiveText()` / `promptDsl()` /
   `setPrompt()` / `setClassicPrompt()` / `setPositiveKeepingForm()`, and the focus
   through `promptFieldActive()` / `clearPromptFocus()`, never through `positiveArea` or
-  `blockAreas`: the card has two forms, Classic and Blocks (six fields joined in order;
-  docs/85_prompt/prompt_dsl.md). Blocks → Classic puts the joined text in the classic
+  `blockAreas`: the card has two forms, Classic and Blocks (six fields joined in order).
+  Blocks → Classic puts the joined text in the classic
   field; Classic → Blocks gives the blocks back when the text has not changed since,
   else the whole text goes to Character. The form is kept in `config.json`
   (`promptBlocks`); a preset or a Reuse sets the form of the prompt it loads. Enhance is
   disabled in Blocks, and an answer that arrives after the switch is not applied.
 - **Token count** in the PROMPT card's header: the compiled positive prompt with the
-  model's boosters; red when the end of the prompt is not read (past the third chunk;
-  docs/10_pipeline/pipeline_orchestration.md). It assumes the model takes long prompts.
+  model's boosters; red when the end of the prompt is not read (past the third chunk).
+  It assumes the model takes long prompts.
 - **Seed.** Unlocked: a fresh seed each run, written back into the field. Locked: the
   field's value is used as it is. Typing or pasting a seed locks it; emptying the field
   unlocks it. The seed is resolved when the job is built (`jobbuilder::resolveSeed`).
 - **Size fields** are read when they lose the focus and forgotten on Escape. In an Edit
-  and on a model exported at one size the card is one line of text
-  (docs/10_pipeline/image_size.md).
-- **The job** is built by `jobbuilder::build()` from a `jobbuilder::Request`
-  (docs/10_pipeline/generation_service.md). The controller keeps what needs the window
+  and on a model exported at one size the card is one line of text.
+- **The job** is built by `jobbuilder::build()` from a `jobbuilder::Request`.
+The controller keeps what needs the window
   or the model: the output folder check, the question about the upscaler
   (`ChoiceModal`), the compiled prompts, the progress reset, the thread.
 - **The primary button** is pinned at the bottom of the rail and never scrolls. Its
   label follows the state (Generate, Edit Image, Inpaint, Outpaint); while a generation
-  thread is alive it is disabled (docs/10_pipeline/cancellation.md).
+  thread is alive it is disabled.
 - **Wheel.** Over the rail it scrolls the rail, except over a prompt field with
   overflowing text, which scrolls its own text. Over an open list it scrolls the list.
   Scrolling the rail closes the model list and the LoRA panel.
@@ -119,7 +118,7 @@ miss.
   round the prompt fields of the current form.
 - Focus is exclusive between the rail's fields and `LlmBar::instructionArea`; the
   controller enforces it.
-- Cards with a doc of their own: REGIONS (docs/10_pipeline/regional_prompt.md), SIZE and
+- Cards with a doc of their own: REGIONS, SIZE and
   HIRES FIX (image_size.md, upscaler.md), CONTROLNET (controlnet.md), the mask tools,
   Extend and Recolour of EDITING SOURCE (inpainting.md, recolour.md), Sampler and
   Schedule (scheduler.md), CFG (cfg_guidance.md).
@@ -139,17 +138,16 @@ miss.
   stopped with nothing written comes back on the image shown before it.
 - **One gesture**: a click on a thumbnail selects; a click on the selected one, or the
   `×` on the image, unselects and does nothing else (an Edit source and its mask stay).
-  Ctrl+click marks for a contact sheet (docs/10_pipeline/contact_sheet.md). Strip or
+  Ctrl+click marks for a contact sheet. Strip or
   grid, same renderer.
 - **Keys** (`gallery::moveSelection`): arrows, Home, End; the ends do not wrap. They do
   nothing during a generation, with Ctrl / Alt held, while a text field has the focus or
   a list is open.
 - **Progress.** The bar's total is the steps the run does
   (`GenerationParams::totalDenoiseSteps()`): an Edit does only the steps its strength
-  leaves, hires adds its own. The live preview moves the progress box to the bottom
-  (docs/10_pipeline/live_preview.md).
+  leaves, hires adds its own. The live preview moves the progress box to the bottom.
 - **Info** shows the generation data of the shown image; **Reuse** puts it back in the
-  rail (docs/10_pipeline/generation_data.md). Reuse sets the seed with the lock on,
+  rail. Reuse sets the seed with the lock on,
   selects the model by id without applying its defaults, replaces the LoRA ticks of the
   image's family only, clears `activePresetId`, and never enters Edit. What could not be
   restored is said in a note beside the buttons.
@@ -161,8 +159,7 @@ miss.
 
 ## Other panels
 
-- `MenuBar`: presets, Save, Settings, and the GPU memory meter
-  (docs/00_overview/gpu_memory.md).
+- `MenuBar`: presets, Save, Settings, and the GPU memory meter.
 - `LlmBar`: shown when a prompt enhancer is available or loading. It keeps the prompts
   as they were before an Enhance, the base of the merge (docs/60_llm/).
 - `SettingsModal`: three folders, and on Windows with an NVIDIA card the "Python
@@ -176,8 +173,7 @@ miss.
 
 `TrainView` + `TrainController`, five pages under one bar (`TrainView::Mode`): the
 dataset, adding from the output folder, a caption, the training, the sheet of the
-epochs. The decisions behind it and what is left: `roadmap.md`, "Training a LoRA"; the
-training and the sheet themselves: docs/30_lora/lora_training.md.
+epochs. The decisions behind it and what is left: `roadmap.md`, "Training a LoRA".
 
 **Where the rules are.** The view only draws what the controller puts in it. The rules
 are headless and tested in `domain_tests`; use them, do not re-derive them:
@@ -218,7 +214,7 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
   checks run again by themselves once the generation has ended.
 - While a training or a sheet runs the page cannot be left. Stop of a training asks for
   a second click; closing the window stops the run without a question.
-- The sheet page: docs/30_lora/lora_training.md, "The sheet of the epochs". What an
+- The sheet page: its rules are `src/train/EpochSheet`. What an
   image takes from the Generate screen comes through the hook `setSheetBasis`, and
   `Try it` through `setTryLora`, both set in `App`.
 - Thumbnails are decoded only for the rows in view. SFML does not read WebP: such an

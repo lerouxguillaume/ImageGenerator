@@ -54,7 +54,7 @@ public:
     std::atomic<bool>            generationFailed{false};
     std::atomic<int>             generationId{0};
     std::atomic<GenerationStage> generationStage{GenerationStage::Idle};
-    // The image forming during the steps (docs/10_pipeline/live_preview.md):
+    // The image forming during the steps:
     // written by the generation thread, drawn behind the progress box.
     preview::Slot                generationPreview;
     std::string       generationErrorMsg;
@@ -91,15 +91,15 @@ public:
     int         upscaleMaxScale  = 4;
     int         upscaleScale     = 4;
 
-    // ── Detail: the faces of the shown image redrawn into a new file ──────────
-    // (docs/10_pipeline/detailer.md). Set by the controller when an image is
+    // ── Detail: the faces of the shown image redrawn into a new file ──────────.
+    //Set by the controller when an image is
     // selected: whether it can be detailed, and when not, why (shown as a note).
     // `detailing` is on while the job runs: the progress box then counts faces.
     bool        detailAvailable = false;
     std::string detailNote;
     bool        detailing       = false;
 
-    // ── Inpainting mask (docs/10_pipeline/inpainting.md) ──────────────────────
+    // ── Inpainting mask ──────────────────────
     // The mask of the Edit source. The controller owns the rules: it resets the
     // canvas when the source changes and sets the three values below each
     // frame. The panel paints into the canvas and shows it.
@@ -108,7 +108,7 @@ public:
     bool  maskMode  = false;   // and the brush is on: left drag paints, right drag erases
     float maskBrush = 0.04f;   // brush radius, as a part of the image's shorter side
 
-    // ── Contact sheet (docs/10_pipeline/contact_sheet.md) ─────────────────────
+    // ── Contact sheet ─────────────────────
     // The images marked with Ctrl+click, in the order they were marked. The
     // Sheet button of the gallery header asks for one image with all of them
     // side by side. The controller drops the marks of files that are gone and
