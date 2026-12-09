@@ -424,8 +424,15 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     processor (`cublasLt64_13.dll ... is missing`); with the test computer's own `PATH`
     it passes on the CUDA 13.5 installed there, which says nothing for another
     computer. So `verify_model.py` asks for the providers with the `preload` flag.
-  - Not done: an import in the CUDA state with its files compared with today's; the
-    way back to the light state; the swap through `PythonEnvManager`.
+  - An SD 1.5 import in that CUDA state (`perfectdeliberate_v5SD15`, `import_model.py`
+    by hand, 84 s) gives the files of the import made in the light state on
+    2026-12-08: the four graphs, their four weight files and the two LoRA base-weights
+    files are the same files. The verification runs in full, on the card: the fp16 UNet
+    check, skipped in the light state, passes, so `model.json` says `"unet": "ok"` and
+    `"verified": true` where the light state writes `"skipped"` and `false`; nothing
+    else differs in it. What the app does with `verified` was not read.
+  - Not done: an SDXL import in the CUDA state with its files compared; the way back to
+    the light state; the swap through `PythonEnvManager`.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
