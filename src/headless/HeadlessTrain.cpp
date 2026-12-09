@@ -123,10 +123,15 @@ int runHeadlessTrain(int argc, char** argv) {
     for (const train::DatasetImage& image : input.dataset.images) input.facts.push_back(train::readImageFacts(image.file));
     input.settings          = {name, trigger, preset, length};
     input.modelType         = model->arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
-    if (const auto source = import_plan::readFingerprint(model->onnxPath)) {
-        input.checkpointPath  = source->path;
-        input.checkpointFound = !source->path.empty() && fs::is_regular_file(source->path, ec);
-    }
+    // The original file: the one --checkpoint names, else the one the import
+    // recorded (a model imported before the record existed has none).
+    requireAtMostOnce(argc, argv, "--checkpoint", "a training has one");
+    const char* checkpointArg = argValue(argc, argv, "--checkpoint");
+    if (checkpointArg && *checkpointArg)
+        input.checkpointPath = fs::absolute(checkpointArg).string();
+    else if (const auto source = import_plan::readFingerprint(model->onnxPath))
+        input.checkpointPath = source->path;
+    input.checkpointFound = !input.checkpointPath.empty() && fs::is_regular_file(input.checkpointPath, ec);
     const PythonEnvManager env(platform::localDataDir(), scripts / "requirements_import.txt");
     input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
     input.datasetIsOutputFolder = sameFolder(dataset, outputDir);
@@ -165,6 +170,8 @@ int runHeadlessTrain(int argc, char** argv) {
                   << (report.files == 1 ? " file" : " files") << "\n";
     std::cout << std::flush;
 
+    if (report.has(train::Finding::CheckpointMissing) && !(checkpointArg && *checkpointArg))
+        std::cout << "(--checkpoint FILE names the model's original .safetensors file)\n";
     if (!report.canStart()) {
         std::cout << "headless-train FAILED: the checks do not pass\n";
         return 1;

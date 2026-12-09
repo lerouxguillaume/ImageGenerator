@@ -112,6 +112,16 @@ void testHeadlessArgs() {
         catch (const std::invalid_argument& e) { what = e.what(); }
         CHECK(what == "unknown flag --cfg");
 
+        // The flags of a training are known; the early stop it had for a day is not.
+        auto train = args({"image_generator", "--headless-train", "--dataset", "d", "--model", "m", "--name", "n",
+                           "--trigger", "t", "--preset", "outfit", "--lora-dir", "l", "--length", "10",
+                           "--checkpoint", "c.safetensors", "--check-only"});
+        auto tv    = argvOf(train);
+        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(tv.size()), tv.data()); }));
+        auto cut = args({"image_generator", "--headless-train", "--max-steps", "10"});
+        auto cv  = argvOf(cut);
+        CHECK(throws([&] { requireKnownFlags(static_cast<int>(cv.size()), cv.data()); }));
+
         // A mode that does not exist, and a flag that is the start of another.
         auto mode = args({"image_generator", "--headless-generat"});
         auto m    = argvOf(mode);

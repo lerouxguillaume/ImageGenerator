@@ -121,6 +121,7 @@ inline constexpr KnownFlag kKnownFlags[] = {
     // a training
     {"--dataset", FlagValues::One}, {"--name", FlagValues::One}, {"--trigger", FlagValues::One},
     {"--preset", FlagValues::One},  {"--check-only", FlagValues::None}, {"--length", FlagValues::One},
+    {"--checkpoint", FlagValues::One},
     // the files of a mode
     {"--in", FlagValues::Many},  {"--input", FlagValues::Many},
     {"--out", FlagValues::One},  {"--output", FlagValues::One},

@@ -25,13 +25,17 @@ beyond that state: no `peft`, no `bitsandbytes`.
 image_generator --headless-train --dataset DIR --model ID --name NAME
                 [--trigger WORD] [--preset character|outfit]
                 [--lora-dir DIR] [--check-only] [--length STEPS]
+                [--checkpoint FILE]
 ```
 
 The same training through the app's own code (`src/headless/HeadlessTrain.cpp`), as
 the Train screen will run it:
 
 1. `--model` is the id of a model of the app's list; its original `.safetensors` is
-   the one `import_source.json` names in the model's folder.
+   the one `import_source.json` names in the model's folder, or the one `--checkpoint`
+   names. A model's folder can lack that record (two of eleven on the Windows machine
+   on 2026-12-09, why is not known): without `--checkpoint` the training cannot start
+   for it. Nothing checks that the file given is the one the model was imported from.
 2. The dataset is read (`src/train/TrainDataset`: the images of the folder itself,
    the caption beside each, the images ticked out in `dataset.json`), and the checks
    are run (`src/train/TrainChecks`) with the card's memory, the system memory, the
