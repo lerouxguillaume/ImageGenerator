@@ -119,4 +119,13 @@ std::vector<std::vector<std::string>> checkCommands(const Situation& s,
 // again the one of before the change. None: nothing to write.
 std::optional<State> wantedAfterFailedCheck(const Situation& s);
 
+// A folder of site-packages that pip left behind. To uninstall a package pip
+// first moves its folder aside under a name that starts with `~` ("torch" to
+// "~orch"), and deletes that copy once the uninstall holds. On Windows the
+// copies were seen to stay after changes that ended well (QA pass 29: four of
+// them, 3.5 GB, nothing in pip's output). No package can have such a name, and
+// pip itself passes over them as invalid. The name alone is the rule; where it
+// is looked for and when is PythonEnvManager's.
+bool isPipLeftover(std::string_view folderName);
+
 } // namespace pyenv

@@ -76,29 +76,41 @@ longer on the share, pip could reach nothing, and `Back to light` uninstalled to
 and `onnxruntime-gpu` before failing on the install. Seen before that: the state files
 and packages of the CUDA state, the row and its button fitting in the maximized and
 the restored window, the same row after Cancel and reopen. The environment was put
-back with `--headless-python-env cuda` the same day. The rest of that pass is to run
-again (prompt 28, from C), after the check below.
+back with `--headless-python-env cuda` the same day. The whole pass was run again as
+pass 29.
 
-## Written after QA pass 28 (Windows)
+QA pass 29 (2026-12-09, exe `efabde3`, report `qa-report-29/report.md`) ran pass 28
+again, started without the certificate variables, with the check made before a
+change uninstalls. All that ran passed and is removed: with pip able to reach nothing
+a change ends in about 5 s on `Nothing was changed: …`, from the row and headless, with
+the files, their dates and the packages as before and no `uninstall` in the log; the
+dry runs come before the first uninstall, take 5 to 7 s and download descriptions
+only; a change to light takes about 48 s and one to CUDA 58 to 83 s, the files and
+packages agreeing with the row; a Cancel and a closed app during the uninstall leave a
+`not finished` row that the next click repairs; an import waits for a change (24 s)
+and goes on by itself; an import in the CUDA state checks the UNet on the card
+(`CUDAExecutionProvider`, 1:32); the row fits in its five states, maximized and not.
+Not run: an install that fails after its check passed (the network was not cut; check
+1 below). Its one finding: pip left four `~` folders of 3.5 GB in `site-packages`
+after two changes that ended well; a setup now deletes them (check 2 below). During an
+import the Generate screen cannot be reached, so a change cannot be asked then.
 
-1. A change of the Python packages when pip cannot reach its index (the app started
-   with `REQUESTS_CA_BUNDLE` set to a path that does not exist), from the CUDA state:
-   `Back to light` in Settings, and `--headless-python-env light`.
-   Expected: it ends in under a minute on `Nothing was changed: pip could not get the
-   packages (see python_env_setup.log).`; the row shows the CUDA state again with that
-   line under it; `.state` is `cuda`, `.setup_complete` is unchanged, `pip list` still
-   has `torch 2.15.0+cu132` and `onnxruntime-gpu 1.32.0`; the setup log has the
-   `--dry-run` command and no `uninstall`. (Stand-in Pythons in the domain tests; real
-   pip on Linux only.)
-2. The same two changes with the network as usual.
-   Expected: each `install` is seen once with `--dry-run --ignore-installed
-   --no-cache-dir` before the first `uninstall`, no package file is downloaded by
-   those, and the change ends as before.
-3. The row's text when an install fails after its check passed (the network cut
+## Written after QA passes 28 and 29 (Windows)
+
+1. The row's text when an install fails after its check passed (the network cut
    during the download of the CUDA torch, for instance: the pass has to find a way).
    Expected: `change to CUDA not finished`, then `Package installation failed (see
    python_env_setup.log). The next import finishes it.` whole on the row's two lines
    (pass 28 saw the older text, with the log's full path, cut to `The next ...`).
+2. The folders pip leaves behind. Before: `python_env\Lib\site-packages` holds
+   `~orch`, `~orchgen`, `~-rch`, `~-rchgen` from pass 29 (3.5 GB; `python_env` is
+   7.02 GB). One change from the row, either way, then one back.
+   Expected: after the first change that ends, no folder whose name starts with `~`
+   is left in `site-packages`, the setup log has a line `Removed what pip left behind
+   in site-packages: …` naming them, and `python_env` in the CUDA state is back near
+   3.6 GB (3,878,322,628 bytes and 37,418 files at the start of pass 29); the same
+   after the second change. `pip list` and an import work as before. (Domain tests on
+   Linux only; the Windows part of the code was never run.)
 
 ## Left from QA pass 20
 

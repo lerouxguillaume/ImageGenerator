@@ -149,6 +149,40 @@ std::string PythonEnvManager::requirementsSignature() const {
     return out.str();
 }
 
+std::vector<std::string> PythonEnvManager::removePipLeftovers() const {
+    namespace fs = std::filesystem;
+    std::vector<std::string> removed;
+    std::error_code ec;
+    if (!fs::exists(venvDir_ / "pyvenv.cfg", ec)) return removed;
+
+    // Windows: Lib/site-packages. Elsewhere: lib/pythonX.Y/site-packages.
+    std::vector<fs::path> sitePackages;
+#ifdef _WIN32
+    sitePackages.push_back(venvDir_ / "Lib" / "site-packages");
+#else
+    for (fs::directory_iterator it(venvDir_ / "lib", ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().filename().string().rfind("python", 0) == 0)
+            sitePackages.push_back(it->path() / "site-packages");
+#endif
+
+    for (const fs::path& dir : sitePackages) {
+        std::vector<fs::path> leftovers;
+        ec.clear();
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            const fs::file_status status = it->symlink_status(ec);
+            if (ec) { ec.clear(); continue; }
+            if (!fs::is_directory(status)) continue;          // a link is not followed
+            if (pyenv::isPipLeftover(it->path().filename().string())) leftovers.push_back(it->path());
+        }
+        for (const fs::path& leftover : leftovers) {
+            ec.clear();
+            fs::remove_all(leftover, ec);
+            if (!ec) removed.push_back(leftover.filename().string());
+        }
+    }
+    return removed;
+}
+
 // ── System Python discovery ───────────────────────────────────────────────────
 
 static std::string commandDisplay(const std::vector<std::string>& args) {
@@ -456,6 +490,14 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
             return false;
         }
         if (control.cancelled()) return false;
+    }
+
+    // Every command has ended well: what pip left of the packages it replaced
+    // can go. Not after a failure or a cancel, where pip may not be done with it.
+    if (const std::vector<std::string> removed = removePipLeftovers(); !removed.empty()) {
+        std::string names;
+        for (const std::string& name : removed) names += (names.empty() ? "" : ", ") + name;
+        log("Removed what pip left behind in site-packages: " + names);
     }
 
     std::ofstream sentinel(sentinelPath_, std::ios::binary);

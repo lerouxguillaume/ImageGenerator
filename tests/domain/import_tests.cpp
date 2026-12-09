@@ -875,6 +875,11 @@ void testPythonEnvPlan() {
     CHECK(checksOf(State::Cuda, std::nullopt, false).empty());
     CHECK(checksOf(State::Light, std::nullopt, false).empty());
 
+    // What pip leaves behind: a name that starts with `~`, and nothing else.
+    CHECK(isPipLeftover("~orch") && isPipLeftover("~-rch") && isPipLeftover("~orch-2.15.0.dist-info"));
+    CHECK(!isPipLeftover("torch") && !isPipLeftover("~") && !isPipLeftover("") && !isPipLeftover("a~b"));
+    CHECK(!isPipLeftover(".~orch") && !isPipLeftover("_distutils_hack"));
+
     // A failed check: the wanted state goes back to the installed one.
     CHECK(wantedAfterFailedCheck({State::Light, State::Cuda, true, true}) == State::Cuda);
     CHECK(wantedAfterFailedCheck({State::Cuda, State::Light, true, true}) == State::Light);
@@ -1049,9 +1054,24 @@ void testPythonEnvSetup(const fs::path& tmp) {
     // left, and the next setup starts the change again.
     CHECK(env.setWantedState(pyenv::State::Light));
     { std::ofstream(failOn) << plain << "\n"; }
+    // What pip left behind (QA pass 29) is there meanwhile, with things that
+    // only look like it: a file, a link to a folder, a folder one level down.
+    const fs::path site    = venv / "lib" / "python3.12" / "site-packages";
+    const fs::path outside = base / "outside";
+    fs::create_directories(site / "~orch" / "nn");
+    fs::create_directories(site / "~-rch-2.15.0.dist-info");
+    fs::create_directories(site / "torch" / "~inner");
+    fs::create_directories(outside);
+    { std::ofstream(site / "~orch" / "nn" / "functional.py") << "x"; }
+    { std::ofstream(site / "torch" / "__init__.py") << "x"; }
+    { std::ofstream(site / "~file.txt") << "x"; }
+    { std::ofstream(outside / "kept.txt") << "x"; }
+    fs::create_directory_symlink(outside, site / "~link");
     CHECK(!env.setup(nullptr));
     CHECK(pipCalls() == (Lines{dry(plain), "uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
     CHECK(!fs::exists(venv / ".setup_complete") && !env.isReady() && !env.installedState());
+    // A setup that failed deletes nothing: pip may not be done with its copy.
+    CHECK(fs::exists(site / "~orch" / "nn" / "functional.py"));
     fs::remove(failOn);
     // ...also when the state asked for has changed meanwhile.
     CHECK(env.setWantedState(pyenv::State::Cuda));
@@ -1060,6 +1080,18 @@ void testPythonEnvSetup(const fs::path& tmp) {
     full.insert(full.end(), swap.begin(), swap.end());
     CHECK(pipCalls() == full);
     CHECK(sentinelText() == sig + "\nstate:cuda\n");
+    // The setup ended well: the two folders pip left are gone, the rest stays.
+    CHECK(!fs::exists(site / "~orch") && !fs::exists(site / "~-rch-2.15.0.dist-info"));
+    CHECK(fs::exists(site / "torch" / "__init__.py") && fs::exists(site / "torch" / "~inner"));
+    CHECK(fs::exists(site / "~file.txt"));
+    CHECK(fs::is_symlink(site / "~link") && fs::exists(outside / "kept.txt"));
+    CHECK(env.removePipLeftovers().empty());
+    // Without pyvenv.cfg the folder is no environment: nothing is looked at.
+    fs::create_directories(site / "~orch");
+    fs::rename(venv / "pyvenv.cfg", venv / "pyvenv.cfg.away");
+    CHECK(env.removePipLeftovers().empty() && fs::exists(site / "~orch"));
+    fs::rename(venv / "pyvenv.cfg.away", venv / "pyvenv.cfg");
+    CHECK(env.removePipLeftovers() == Lines{"~orch"} && !fs::exists(site / "~orch"));
 
     // The pins file changes in the CUDA state: the plain install, then the swap.
     { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }

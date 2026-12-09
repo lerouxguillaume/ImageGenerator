@@ -155,6 +155,18 @@ command: a swap that is interrupted or fails leaves no sentinel, and the next
 setup starts from the rows that assume nothing. A rebuild from an empty folder
 (`venv --clear`) writes `.state` back.
 
+To uninstall a package pip first moves its folder aside in `site-packages` under a
+name that starts with `~` (`torch` to `~orch`) and deletes that copy afterwards. On
+Windows the copies stayed after changes that ended well (QA pass 29: four folders,
+3.5 GB after two changes, nothing in pip's output; why is not known). A setup whose
+last command ended well therefore deletes them
+(`PythonEnvManager::removePipLeftovers`, the name rule is `pyenv::isPipLeftover`)
+and names them in the setup log. The guards: only direct children of this
+environment's `site-packages`, only with its `pyvenv.cfg` there, only real folders (a
+link is left alone), never after a failure or a cancel (pip rolls an uninstall back
+from that copy), and a folder that cannot be deleted is passed over until the next
+setup. No package can have such a name: pip itself passes over them as invalid.
+
 **Headless**: `./image_generator --headless-python-env cuda` (or `light`) writes
 the wanted state, runs the setup with pip's output on the console, and says what
 was installed before and after; exit code 1 when the setup fails. `cuda` is

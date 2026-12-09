@@ -145,6 +145,10 @@ std::vector<std::vector<std::string>> checkCommands(const Situation& s,
     return checks;
 }
 
+bool isPipLeftover(std::string_view folderName) {
+    return folderName.size() > 1 && folderName.front() == '~';
+}
+
 std::optional<State> wantedAfterFailedCheck(const Situation& s) {
     if (s.installed && *s.installed != s.wanted) return s.installed;
     return std::nullopt;

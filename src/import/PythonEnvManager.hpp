@@ -68,6 +68,14 @@ public:
     // First line of the sentinel for the current requirements file.
     std::string requirementsSignature() const;
 
+    // Deletes the folders pip left behind in this environment's site-packages
+    // (pyenv::isPipLeftover) and returns their names. Only direct children,
+    // only real folders (a link is left alone), only when the environment's
+    // pyvenv.cfg is there. A folder that cannot be deleted is not an error:
+    // it is not in the result, and the next setup tries again. To call when no
+    // pip is running in the environment: during an uninstall pip needs its copy.
+    std::vector<std::string> removePipLeftovers() const;
+
 private:
     // Find a usable system Python to bootstrap the venv.
     static std::vector<std::string> findSystemPython();
