@@ -56,6 +56,13 @@ std::filesystem::path sheetMakingImageFile(const std::filesystem::path& loraDir,
                                            const EpochFile& epoch);
 std::filesystem::path sheetMakingFile(const std::filesystem::path& loraDir, std::string_view name);
 
+// Removes the sheet of the run named `name`: the .png files of `sheet/` and
+// `sheet.new/`, the two folders when nothing else is in them, and the file of
+// the sheet. A training does it at its start: it writes the run's files anew,
+// and the images of the sheet before would be shown as theirs. Returns how
+// many files went. Never throws.
+int removeSheet(const std::filesystem::path& loraDir, std::string_view name);
+
 // ── What a LoRA file says of itself ──────────────────────────────────────────
 
 // The header of a .safetensors file as it is on disk (its JSON text), empty

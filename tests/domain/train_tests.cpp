@@ -1185,10 +1185,21 @@ void testLoraTrainer(const fs::path& tmp) {
     CHECK(trainer.state() == State::Idle && !trainer.isRunning());
 
     // A run that ends well: the phases, the steps, the files, the LoRA of the list.
+    // The sheet of a training of that name before goes at the start.
     put(mode, "ok");
     put(result, "the LoRA of before");
+    fs::create_directories(folder / "sheet");
+    fs::create_directories(folder / "sheet.new");
+    put(folder / "sheet" / "mira-000001.png", "old");
+    put(folder / "sheet" / "notes.txt", "kept");
+    put(folder / "sheet.new" / "mira.png", "old");
+    put(folder / "mira_sheet.png", "old");
+    CHECK(fs::exists(folder / "sheet" / "mira-000001.png") && fs::exists(folder / "sheet.new" / "mira.png"));
     CHECK(trainer.start(request));
     CHECK(wait(trainer) == State::Done);
+    CHECK(!fs::exists(folder / "sheet" / "mira-000001.png") && !fs::exists(folder / "mira_sheet.png")
+          && !fs::exists(folder / "sheet.new") && textOf(folder / "sheet" / "notes.txt") == "kept");
+    CHECK(train::removeSheet(loras, "mira") == 0 && train::removeSheet(loras, "nobody") == 0);
     CHECK(trainer.step() == 300 && trainer.total() == 300);
     CHECK(trainer.status() == "Done: mira.safetensors" && trainer.resultFile() == result);
     CHECK(textOf(result) == "last\n" && !fs::exists(loras / "mira.safetensors.partial"));

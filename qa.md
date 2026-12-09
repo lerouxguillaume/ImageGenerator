@@ -222,6 +222,10 @@ Built on Linux, `ctest` only: nothing of this was seen in a window.
 8. A first sheet of a run (no sheet before), stopped after the third image.
    Expected: as before, `3 of 10 images were made before the stop.`, three images in
    `sheet\`, no `<name>_sheet.png`.
+9. A training under a name that has a sheet (ten steps, the tick off), then `Sheet...`.
+   Expected: every cell reads `not made`, the button `Make the sheet`;
+   `<name>_epochs\sheet\` and `<name>_sheet.png` are gone from the start of the
+   training.
 
 ## The sheet of the epochs, files from outside (Windows; exe `b91e042`, written 2026-12-09)
 

@@ -311,6 +311,24 @@ fs::path sheetMakingFile(const fs::path& loraDir, std::string_view name) {
     return epochsFolder(loraDir, name) / "sheet.new" / pathOfUtf8(std::string(name) + "_sheet.png");
 }
 
+int removeSheet(const fs::path& loraDir, std::string_view name) {
+    int             removed = 0;
+    std::error_code ec;
+    for (const char* sub : {"sheet", "sheet.new"}) {
+        const fs::path folder = epochsFolder(loraDir, name) / sub;
+        std::vector<fs::path> images;
+        for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code is;
+            if (it->is_regular_file(is) && it->path().extension() == ".png") images.push_back(it->path());
+        }
+        for (const fs::path& image : images)
+            if (fs::remove(image, ec)) ++removed;
+        fs::remove(folder, ec);   // only when empty
+    }
+    if (fs::remove(sheetFile(loraDir, name), ec)) ++removed;
+    return removed;
+}
+
 SheetRequest sheetRequest(const fs::path& loraDir, std::string_view name, const std::vector<EpochFile>& epochs) {
     SheetRequest request;
     for (const EpochFile& epoch : epochs)

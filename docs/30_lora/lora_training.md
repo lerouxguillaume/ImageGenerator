@@ -148,6 +148,11 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   none older than its LoRA file (after a new training under the same name the old
   images are no longer those files', and such a sheet is not kept). What a killed app
   left in `sheet.new\` is removed by the next sheet.
+- **A training removes the sheet of its name** when it starts (`train::removeSheet`,
+  called by `LoraTrainer` once the Python environment is ready, so from the window and
+  from `--headless-train` alike): the run's files are written anew, and the images of
+  the sheet before would be shown as theirs. Only the `.png` files of `sheet\` and
+  `sheet.new\` and `<name>_sheet.png` go.
 - **When**: the tick `Then make the sheet of its files` on the training page (the sheet
   starts when the training ends well), or `Make the sheet` on the sheet's page at any
   time for the name typed on the training page, also for a run of an earlier session.
