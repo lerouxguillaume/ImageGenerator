@@ -460,13 +460,29 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     exports were deleted afterwards.
 - The design in the app, proposed and approved on 2026-12-09. Its first part is
   built (the rules, the scripts, the flag; docs/55_import/import_pipeline.md, "The
-  two states"), with tests, on Linux; it was not run on Windows, so the swap
-  through `PythonEnvManager` and the import comparison through the app's own code
-  are still to do. Two things differ from the lines below: the sentinel is removed
-  before a swap starts (an interrupted one then leaves no finished-looking
+  two states"), with tests. Two things differ from the lines below: the sentinel is
+  removed before a swap starts (an interrupted one then leaves no finished-looking
   environment), and going back uninstalls torch and both ONNX Runtime packages
   before the plain install. The Settings button comes after a first trial of
-  step 3 (decided 2026-12-09), since step 3 may change what the CUDA state holds:
+  step 3 (decided 2026-12-09), since step 3 may change what the CUDA state holds.
+- Part 1 tried on Windows on 2026-12-09, on the import environment the app uses:
+  - `--headless-python-env cuda` brings it to the CUDA state in 48 s, with the
+    torch file still in pip's cache: the three commands of the swap and no other.
+  - An SD 1.5 import (`perfectdeliberate_v5SD15`, 104 s) and an SDXL one
+    (`juggernautXL_ragnarokBy`, 191 s), `import_model.py` run by hand with that
+    environment's Python: every graph, weight file and LoRA base-weights file is
+    the same file as the app's copy of 2026-12-08. `model.json` differs by the
+    verification alone: every check `ok`, `verified` true. The UNet's line names
+    the provider its session got, `CUDAExecutionProvider`; 5.5 GB on the card at
+    the peak for SDXL.
+  - The SDXL import was stopped twice by the trial's memory guard while the
+    checkpoint loaded: Windows had 11 GB free at the start, 6 GB being held by
+    WSL after a build. With 22 GB free it passed, 2.4 GB free at the lowest. The
+    load takes about 19 GB for a few seconds, in either state.
+  - The environment was left in the CUDA state.
+  - Not done: an import from the window in the CUDA state; the way back to the
+    light state through the app; a computer with no CUDA of its own on `PATH`.
+- The design as it was proposed:
   - `PythonEnvManager`. The state that is wanted is a small file in the environment's
     folder (`.state`: `light` or `cuda`, absent means light), written before a swap
     starts, so that a swap that was interrupted is finished by the next setup. The
