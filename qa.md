@@ -102,46 +102,24 @@ import the Generate screen cannot be reached, so a change cannot be asked then.
    Expected: `change to CUDA not finished`, then `Package installation failed (see
    python_env_setup.log). The next import finishes it.` whole on the row's two lines
    (pass 28 saw the older text, with the log's full path, cut to `The next ...`).
-2. The folders pip leaves behind. Before: `python_env\Lib\site-packages` holds
-   `~orch`, `~orchgen`, `~-rch`, `~-rchgen` from pass 29 (3.5 GB; `python_env` is
-   7.02 GB). One change from the row, either way, then one back.
-   Expected: after the first change that ends, no folder whose name starts with `~`
-   is left in `site-packages`, the setup log has a line `Removed what pip left behind
-   in site-packages: …` naming them, and `python_env` in the CUDA state is back near
-   3.6 GB (3,878,322,628 bytes and 37,418 files at the start of pass 29); the same
-   after the second change. `pip list` and an import work as before. (Domain tests on
-   Linux only; the Windows part of the code was never run.)
 
 ## Training a LoRA from the command line (Windows; `--headless-train`, written 2026-12-09)
 
-Never run for real: on Linux the checks ran on a real folder of images, and the run
-went through a stand-in in place of Python. docs/30_lora/lora_training.md has the
-command and what it prints. The dataset: a folder with the 23 images of the training
+QA pass 30 passed the plain `--check-only` (23 of 23, exit code 0, nothing made) and
+the ten-step run (`--length 10`: ten files, the LoRA folder's copy the same bytes);
+a dataset folder with an accent was read by `--check-only` there too. What is left
+follows; docs/30_lora/lora_training.md has the command and what it prints. The dataset: a folder with the 23 images of the training
 of 2026-12-09 and their `.txt` captions; the model: the Animagine XL 4.0 of the list;
 the Python packages in the CUDA state.
 
-1. `--check-only` on that folder.
-   Expected: 23 images, 23 go in, `Steps: 2300, about 33 min; each image is seen about
-   100 times; 10 files`, no `CANNOT START`, the
-   model's original file named, the card's line; exit code 0; no file or folder made
-   in the LoRA folder.
-2. The same with one caption file renamed away, one more image of 200 x 200 pixels
+1. `--check-only` with one caption file renamed away, one more image of 200 x 200 pixels
    with a caption, and a `--name` already in the LoRA folder.
    Expected: three `WARNING` lines (no caption, under 256 pixels, a LoRA of that name),
    each naming its file, 22 images go in. Put the caption back afterwards.
-3. `--check-only` with an SD 1.5 model, then with the Python packages in the light
+2. `--check-only` with an SD 1.5 model, then with the Python packages in the light
    state (`--headless-python-env light` before, `cuda` after).
    Expected: `CANNOT START` with the reason each time, exit code 1.
-4. A short run first: the 23 images, a new `--name`, the trigger word of the
-   2026-12-09 run, `--length 10`. It is the first run of the script's `--steps` on a
-   card.
-   Expected: `Steps: 10, about 39 s; each image is seen about 1 times; 10 files`, the
-   three phases, ten `Saved:` lines (a file a step), `headless-train OK:
-   …\<name>.safetensors` in a minute or two; in `<name>_epochs\` nine numbered files,
-   `<name>.safetensors`, `images.txt` with the 23 names and `train.log`, whose first
-   line is the command with `--steps 10` and no `--repeats`; the file of the LoRA
-   folder the same bytes as `<name>_epochs\<name>.safetensors`.
-5. The training itself, on the 23 images, another new `--name`, the same trigger word.
+3. The training itself, on the 23 images, another new `--name`, the same trigger word.
    Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines (one every
    230 steps), then
    `headless-train OK: …\<name>.safetensors` after about 33 minutes; in
@@ -149,14 +127,61 @@ the Python packages in the CUDA state.
    `train.log`; the card's peak and the system memory while loading (7.8 GB and
    about 7 GB on 2026-12-09). Then one image with that LoRA and its trigger word in
    the app: 722 of 722 layers patched, the character of the 2026-12-09 images.
-6. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
+4. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
    name already in the LoRA folder.
    Expected: no `python.exe` of the environment left, the LoRA of the LoRA folder
    unchanged, the first epoch's file in `<name>_epochs\`. (What Ctrl+C does to the
    app's own process was never tried.)
-7. A dataset path and a LoRA name with a space, then with an accent.
-   Expected: `--check-only` reads the folder as in 1, and a run started on it reaches
-   `headless-train OK` with `--length 10`. An accent was never tried on Windows.
+5. A dataset path and a LoRA name with a space, then with an accent.
+   Expected: `--check-only` reads the folder, and a run started on it reaches
+   `headless-train OK` with `--length 10`. (Pass 30 read a dataset folder with an
+   accent; a run on one, a space, and an accent in the LoRA's name were not tried.)
+
+## Written after QA pass 30 (Windows; exe `2c7987e`)
+
+Linux build and domain tests only; none of it was seen in a window, and the folder
+chooser cannot run on Linux at all.
+
+1. The LoRA list after a training. With the app open and two LoRAs ticked on the
+   Generate screen (one at a strength other than 1.0), a ten-step training from the
+   Train screen under a new name; then back to the Generate screen, no restart.
+   Expected: the new LoRA is in the list within a second or two (with an SDXL model
+   selected), unticked, at 1.0; the two ticks and the strength are as they were; no
+   file of `<name>_epochs\` is listed.
+2. A file copied into the LoRA folder by hand while the Generate screen is shown, then
+   deleted.
+   Expected: it comes into the list, then leaves it, without a restart; the other
+   ticks stay. A tick on the deleted file is gone.
+3. Settings, then Save, with LoRAs ticked.
+   Expected: the ticks and strengths stay (they were cleared before).
+4. The paths of the Train screen with a long dataset path (pass 30's
+   `…\qa-report-30\datasets\kael`) and a model whose original file is known.
+   Expected: the dataset's path (the left column's row, the title of the Training
+   page) and the `From …` line are cut in the middle with `...`; the folder's name
+   and the file's name show whole at the end.
+5. The Training page while a generation runs (a batch of four started, then the Train
+   screen and `Train...`).
+   Expected: the red line `A generation is running: the card is read as it is, and
+   the training cannot start before it ends.`; a click on Start gives `A generation is
+   running: the training can be started once it has ended.` and starts nothing. When
+   the last image is done, without any click: the red line goes, the checks run again,
+   the log has `Image model unloaded for a LoRA training`, and Start works.
+6. A ten-step training from the window on about 22 images.
+   Expected: the box's first line says `each image is seen about 1 time`; no
+   `Loading pipeline components` line and no square glyph in the box, nor in
+   `train.log`.
+7. The window closed during a training.
+   Expected: as in pass 30 (no Python left, no final file), and the app's log has
+   `Train: training ended (stopped): the app was closed while it ran.`
+8. The folder chooser: each `...` of a folder field in Settings, and `Open a folder...`
+   on the Train screen.
+   Expected: the Explorer's dialog (address bar, left pane, `Nouveau dossier`, a
+   `Sélectionner un dossier` button), not the old tree `Rechercher un dossier`; it
+   opens inside the field's folder (inside the open dataset on the Train screen); it
+   is modal; the chosen folder goes to the field or opens as a dataset; Annuler
+   changes nothing; a folder with an accent or a space comes back whole. After a
+   choice, a generation still writes its image to the output folder (the app's working
+   folder was not moved).
 
 ## Left from QA pass 20
 
