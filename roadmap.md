@@ -541,10 +541,16 @@ Run on Windows the same day, in the CUDA state of the import's environment, on s
   belt, the gloves, the boots and the sword. Ours is a shade darker in the hair on two
   of the five. The weak points are step 1's: the cut of the pants, the eye colour in
   close-up.
-- Not solved: loading the checkpoint in half precision takes as much system memory as
-  the import's float32 load. Free memory on Windows fell from 19 GB to 0.5 to 0.7 GB
-  for a few seconds in both runs. Not checked: the loader building each model in
-  float32 before the weights go in (`low_cpu_mem_usage=False`).
+- The load took about 18 GB of system memory for a few seconds in both runs (0.5 to
+  0.7 GB left free of 19): the import's loader builds the UNet and the VAE with real
+  float32 weights before the checkpoint's go in. Changed the same day for the training
+  only (`low_cpu_mem_usage`, the exports as before): about 7 GB and 7 s to load, on
+  runs of 10 steps, with the same loss and the same card peak. The 2,300 steps were not
+  run again with it.
+- Two runs with the same seed do not give the same file. The starting weights of the
+  LoRA were not seeded in the first runs; they are now, and two runs of 10 steps still
+  end 0.4 % apart in the down matrices: the card's arithmetic is not repeatable to the
+  bit. Not looked for: which operation, and what a repeatable mode would cost.
 - Not done: another dataset, another rank or learning rate, a computer with less
   memory.
 

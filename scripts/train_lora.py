@@ -74,16 +74,21 @@ def progress(what: str) -> None:
 def load_pipeline(checkpoint: str):
     """The checkpoint in half precision, on the processor's side.
 
-    Half precision from the file: a float32 copy of an SDXL checkpoint is about
-    14 GB, and that copy is what nearly filled 19 GB in the experiment.
+    Half precision, and each model built empty and filled from the file
+    (low_cpu_mem_usage): built the exports' way, the UNet alone is a float32
+    copy of about 10 GB before its weights go in, and the load took about 18 GB
+    of system memory (first run on Windows, 2026-12-09).
     """
     import torch
     from diffusers import StableDiffusionXLPipeline
-    from export_env import _patch_hf_hub_symlink_fallback, load_single_file_pipeline
+    from export_env import (_patch_hf_hub_symlink_fallback, assert_no_meta_tensors,
+                            load_single_file_pipeline)
 
     _patch_hf_hub_symlink_fallback()
     pipe = load_single_file_pipeline(StableDiffusionXLPipeline, checkpoint,
-                                     torch_dtype=torch.float16)
+                                     torch_dtype=torch.float16, low_cpu_mem_usage=True)
+    for name in ("text_encoder", "text_encoder_2", "unet", "vae"):
+        assert_no_meta_tensors(getattr(pipe, name), name)
     prediction = pipe.scheduler.config.get("prediction_type", "epsilon")
     if prediction != "epsilon":
         raise TrainingInputError(
@@ -237,6 +242,10 @@ def train(args) -> None:
     log(f"{len(pairs)} images x {args.repeats} repeats x {args.epochs} epochs: {steps_total} steps"
         + (" (cut short by --max-steps)" if args.max_steps > 0 else ""))
     log(f"Card: {torch.cuda.get_device_name(0)}, torch {torch.__version__}")
+
+    # The LoRA's starting weights are drawn from torch's own generator: without
+    # this, two runs with the same --seed started from different weights.
+    torch.manual_seed(args.seed)
 
     t_start = time.time()
     progress("loading")

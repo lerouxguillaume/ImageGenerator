@@ -99,8 +99,15 @@ def prepare_libraries_for_export(arch: str) -> None:
         patch_fp32_upcasts_for_tracing()  # eliminate fp32 upcasts in timestep embedding + FP32SiLU
 
 
-def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype):
+def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
+                              low_cpu_mem_usage: bool = False):
     """Load a diffusers single-file checkpoint without meta tensor placeholders.
+
+    low_cpu_mem_usage=False (the exports): diffusers builds the UNet and the VAE
+    with real float32 weights before the checkpoint's go in, about 10 GB for an
+    SDXL UNet whatever `torch_dtype` says. True (the training): they are built
+    empty and filled straight in `torch_dtype`; the caller then checks that no
+    placeholder is left (assert_no_meta_tensors).
 
     The base model's config (a small Hugging Face repo) is taken from the local
     cache when it is there, and only fetched when it is not. diffusers otherwise
@@ -111,7 +118,7 @@ def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype):
     def load(**extra):
         kwargs = {
             "torch_dtype": torch_dtype,
-            "low_cpu_mem_usage": False,
+            "low_cpu_mem_usage": low_cpu_mem_usage,
             "device_map": None,
             **extra,
         }

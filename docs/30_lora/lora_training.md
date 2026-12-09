@@ -31,7 +31,10 @@ beyond that state: no `peft`, no `bitsandbytes`.
 ## What it does
 
 1. Loads the checkpoint in half precision, through the import's loader
-   (`export_env.load_single_file_pipeline`).
+   (`export_env.load_single_file_pipeline`) with `low_cpu_mem_usage=True`: each model is
+   built empty and filled from the file, and the script checks that no placeholder is
+   left (`assert_no_meta_tensors`). The exports keep the loader's default, which builds
+   the UNet and the VAE with real float32 weights first (about 10 GB for an SDXL UNet).
 2. Runs both text encoders once per caption (the pipeline's own `encode_prompt`), then
    drops them.
 3. Encodes each image once with the VAE in float32, then drops it. An image is trained at
@@ -80,20 +83,27 @@ Windows, RTX 4070 SUPER (12 GB), 31 GB of system memory, 2026-12-09: Animagine X
 
 | | |
 |---|---|
-| Time | 32 min 32 s, 0.85 s per step; 19 to 24 s to load |
+| Time | 32 min 32 s, 0.85 s per step |
+| Loading | 7 s (19 to 24 s before the lighter load) |
 | Card, at the peak | 7.8 GB for the whole card (6.3 GB of torch's tensors, 7.2 GB reserved) |
-| System memory | **about 18 GB for a few seconds while the checkpoint loads**, then little |
+| System memory | about 7 GB while the checkpoint loads (10-step runs: 6.8 to 7.6 GB) |
 | File | 85.4 MB per epoch; 2,166 tensors |
+
+The 2,300 steps ran with the first loader, which took about 18 GB of system memory for
+a few seconds (0.5 GB left free of 19). The lighter load came after and was measured on
+runs of 10 steps only: same loss over those steps, same card peak.
 
 The file has the tensor names, shapes and precision of the one kohya's `sd-scripts` wrote
 from the same images and settings, the app patches 722 of 722 UNet layers with it, and
 the images made with it show the same character as that file's on the same prompts and
 seeds (roadmap.md, "Training a LoRA", step 3).
 
-The system memory is the open point: half precision was asked for to stay under the
-float32 load of the import, and the peak is the same. With 19 GB free at the start,
-0.5 to 0.7 GB were left at the lowest. Close what else uses memory before a training,
-and do not start one right after a build in WSL.
+**Two runs with the same `--seed` do not give the same file.** The seed fixes the order
+of the images, the noise, the timesteps and the LoRA's starting weights (two runs of 10
+steps: the down matrices differ by 0.4 % after them, the up matrices, which start at
+zero, by a third of their small size). What is left is the card's own arithmetic, not
+repeatable to the bit here; which operation is not known. The 2,300 steps of 2026-12-09
+ran before the starting weights were seeded.
 
 ## Not done
 
