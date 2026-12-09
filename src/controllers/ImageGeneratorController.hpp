@@ -17,6 +17,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
+#include "../import/PythonEnvSwitch.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
 #include "../sd/ClipTokenizer.hpp"
@@ -194,6 +195,15 @@ private:
     // The OS dialogs, off the UI thread: the folder of the settings window and
     // the image of the CONTROLNET card.
     DialogTask<std::string> folderDialog_;
+
+    // The Python packages of the import, changed from the Settings window
+    // (docs/55_import/import_pipeline.md, "The two states").
+    PythonEnvSwitch  pythonEnvSwitch_{platform::localDataDir(),
+                                      platform::executableDir() / "scripts" / "requirements_import.txt"};
+    pyenv::SwitchRow envRow_;              // the row as last drawn: its buttons' actions
+    bool             envConfirming_ = false;   // the first click on the install button was made
+    void syncEnvRow(SettingsModal& m);
+    void applyEnvRowAction(pyenv::RowAction action);
     DialogTask<std::string> imageDialog_;
     // The last control image chosen with the dialog, for the session (the
     // chooser opens on its folder again).

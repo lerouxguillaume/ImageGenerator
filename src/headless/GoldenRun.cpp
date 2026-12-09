@@ -213,15 +213,14 @@ int runPythonEnv(int argc, char** argv) {
     requireAtMostOnce(argc, argv, "--headless-python-env", "the environment has one state");
     const pyenv::State wanted = pythonEnvStateOf(argValue(argc, argv, "--headless-python-env"));
     if (wanted == pyenv::State::Cuda) {
-#ifndef _WIN32
-        std::cerr << "headless-python-env: the CUDA state is for Windows only\n";
-        return 1;
-#else
-        if (!gpu::readGpuMemory().detected) {
+        if (!pyenv::cudaStateOffered(true)) {
+            std::cerr << "headless-python-env: the CUDA state is for Windows only\n";
+            return 1;
+        }
+        if (!pyenv::cudaStateOffered(gpu::readGpuMemory().detected)) {
             std::cerr << "headless-python-env: the CUDA state needs an NVIDIA card, and none is detected\n";
             return 1;
         }
-#endif
     }
 
     PythonEnvManager env(platform::localDataDir(),

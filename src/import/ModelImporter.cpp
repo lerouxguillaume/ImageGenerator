@@ -361,6 +361,16 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
 
     // 3. Python environment ───────────────────────────────────────────────────
     state_ = State::SettingUpPython;
+    // Held until the export has ended: a change of the environment's state
+    // (Settings) uninstalls packages, and must not run under an import. One
+    // that is running is waited for.
+    std::optional<PythonEnvUse> envUse = PythonEnvUse::tryAcquire();
+    if (!envUse) {
+        setStatus("Waiting for the Python packages to finish changing…");
+        appendLog("The Python packages are being changed (Settings): the import goes on when that has ended.");
+        envUse = PythonEnvUse::acquire(cancelRequested_);
+        if (!envUse) { endRun(State::Cancelled); return; }
+    }
     setStatus("Setting up Python environment…");
 
     const std::filesystem::path requirementsPath =

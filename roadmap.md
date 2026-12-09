@@ -482,6 +482,13 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
   - The environment was left in the CUDA state.
   - Not done: an import from the window in the CUDA state; the way back to the
     light state through the app; a computer with no CUDA of its own on `PATH`.
+- Part 2, the Settings button, written on 2026-12-09 after the first trial of step 3
+  (which needed no new package, so the sizes stand): a row "Python packages" in the
+  Settings window, its change on a thread of its own with pip's last line and Cancel,
+  the install confirmed by a second click that shows the sizes, and one user of the
+  environment at a time (a change refused during an import, an import waiting for a
+  change). Tested headless with stand-in Pythons. Not done: the row was never seen in
+  a window; a QA pass on Windows is to do.
 - The design as it was proposed:
   - `PythonEnvManager`. The state that is wanted is a small file in the environment's
     folder (`.state`: `light` or `cuda`, absent means light), written before a swap

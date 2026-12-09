@@ -100,6 +100,8 @@ void testSubprocessCancel();
 void testPythonEnvPlan();
 void testPythonEnvReady(const fs::path& tmp);
 void testPythonEnvSetup(const fs::path& tmp);
+void testPythonEnvSwitch(const fs::path& tmp);
+void testPythonEnvRow();
 void testRunToCompletion(const fs::path& tmp);
 void testImporterCancel(const fs::path& tmp);
 void testImporterEndState(const fs::path& tmp);

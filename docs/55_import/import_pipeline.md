@@ -145,8 +145,34 @@ refused outside Windows and when no NVIDIA card is detected: nothing else was
 tried. It does not know whether the window is running an import at the same
 time: do not run both.
 
-Not there yet: the switch in the window (Settings); see `roadmap.md`,
-"Training a LoRA", step 2.
+**In the window**: the Settings window of the Generate screen has a row "Python
+packages" (docs/70_ui/ui_architecture.md, `SettingsModal`), on Windows with an NVIDIA
+card detected (`pyenv::cudaStateOffered`, the rule of the headless flag too). Written
+and tested headless on 2026-12-09; **the row itself was never seen in a window**.
+
+- `PythonEnvSwitch` (`src/import/PythonEnvSwitch.{hpp,cpp}`, no SFML) runs the setup on
+  a thread of its own: `start(state)`, `cancel()` (pip is killed at once), `state()`
+  (`Idle`, `Running`, `Done`, `Failed`, `Cancelled`, `Refused`), `lastLine()` (pip's
+  last line, then what ended the run). Destroyed while a change runs, it cancels it and
+  waits. It keeps what the environment's files said at the last `refresh()`
+  (`situation()`), so the window never reads a file or starts a process while drawing.
+- What the row says and what its buttons do is one headless function,
+  `pyenv::switchRow()`: light → "Install CUDA packages (2.1 GB)", whose first click
+  only shows the sizes (2.1 GB to download, 2.6 GB more on disk;
+  `kCudaDownloadGb` / `kCudaExtraDiskGb`, to change with the torch pin) and whose
+  second starts; CUDA → "Back to light"; a change that runs → pip's last line and
+  "Cancel"; a change that did not finish → what happened, "The next import finishes
+  it", and both buttons.
+- **One user of the environment at a time** (`PythonEnvUse`, a process-wide token):
+  an import holds it from its Python step to the end of its export, a change for its
+  whole run. A change asked while an import runs is `Refused` with a message and
+  writes nothing; an import started while a change runs waits ("Waiting for the Python
+  packages to finish changing…"), and its Cancel works meanwhile. The Generate screen
+  can be reached while an import runs (a click outside the import dialog), which is
+  why the token is needed. Another process is not seen.
+
+Not there yet: the same button in a Train dialog (step 4 of `roadmap.md`, "Training a
+LoRA").
 
 ### Venv location (platform-specific)
 
@@ -821,5 +847,7 @@ also inherits the variable from the app.
 - Never add a ControlNet to the registry: it is found by its folder
 - Never export a ControlNet straight into `<controlnetDir>/<id>/`: the folder would be listed before it is complete
 - Never regenerate the sentinel file manually — it is written only by `PythonEnvManager::setup()` on full success
+- Never change the environment's packages, or run its Python for an export, without holding a `PythonEnvUse`
+- Never read the environment's state files or call `isReady()` from the UI thread while drawing — the row uses `PythonEnvSwitch::situation()`
 - Never write the pip commands of a state change in `PythonEnvManager` or a caller — they come from `pyenv::pipCommands()`
 - Never install `onnxruntime` and `onnxruntime-gpu` side by side, and never hard-code a torch or ONNX Runtime version for the CUDA state — both states read the pins file

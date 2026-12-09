@@ -246,7 +246,46 @@ void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
     m.browseTarget                = SettingsModal::BrowseTarget::None;
     m.llmLoading                  = view.llmBar.llmLoading;
     m.gpuLine                     = gpu::describe(gpuMemory_.latest());
+    m.envClick                    = SettingsModal::EnvClick::None;
+    envConfirming_                = false;
+    pythonEnvSwitch_.refresh();   // what the environment's files say now
     view.showSettings             = true;
+}
+
+// The row of the Python packages (light / CUDA): what it says and which
+// buttons it has come from pyenv::switchRow, from the change that is running
+// and from what the environment's files said at the last refresh.
+void ImageGeneratorController::syncEnvRow(SettingsModal& m) {
+    m.envRowShown = pyenv::cudaStateOffered(gpuMemory_.latest().detected);
+    if (!m.envRowShown) return;
+    envRow_ = pyenv::switchRow(pythonEnvSwitch_.state(), pythonEnvSwitch_.target(),
+                               pythonEnvSwitch_.lastLine(), pythonEnvSwitch_.situation(),
+                               envConfirming_);
+    m.envText      = envRow_.text;
+    m.envNote      = envRow_.note;
+    m.envPrimary   = envRow_.primary;
+    m.envSecondary = envRow_.secondary;
+}
+
+void ImageGeneratorController::applyEnvRowAction(pyenv::RowAction action) {
+    switch (action) {
+        case pyenv::RowAction::AskCuda: envConfirming_ = true;  break;
+        case pyenv::RowAction::Dismiss: envConfirming_ = false; break;
+        case pyenv::RowAction::ToCuda:
+            envConfirming_ = false;
+            Logger::info("Settings: Python packages, change to CUDA asked");
+            pythonEnvSwitch_.start(pyenv::State::Cuda);
+            break;
+        case pyenv::RowAction::ToLight:
+            Logger::info("Settings: Python packages, change to light asked");
+            pythonEnvSwitch_.start(pyenv::State::Light);
+            break;
+        case pyenv::RowAction::Cancel:
+            Logger::info("Settings: Python packages, change cancelled");
+            pythonEnvSwitch_.cancel();
+            break;
+        case pyenv::RowAction::None: break;
+    }
 }
 
 void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
@@ -1425,6 +1464,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 view.settingsModal.cancelRequested = false;
                 view.showSettings = false;
             }
+            if (view.settingsModal.envClick != SettingsModal::EnvClick::None) {
+                const bool primary = view.settingsModal.envClick == SettingsModal::EnvClick::Primary;
+                view.settingsModal.envClick = SettingsModal::EnvClick::None;
+                applyEnvRowAction(primary ? envRow_.primaryAction : envRow_.secondaryAction);
+            }
             if (view.settingsModal.browseTarget != SettingsModal::BrowseTarget::None) {
                 auto& m = view.settingsModal;
                 // A browse already open keeps its target: this click is dropped.
@@ -1841,6 +1885,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     view.llmBar.generationBusy = generationThread_.joinable();
     view.llmBar.promptInBlocks = view.settingsPanel.blocksMode;
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
+    syncEnvRow(view.settingsModal);
 
     // Poll async folder browse
     if (const auto picked = folderDialog_.poll(); picked && !picked->empty()) {

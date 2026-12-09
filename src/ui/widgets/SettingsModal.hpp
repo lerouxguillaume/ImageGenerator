@@ -42,6 +42,18 @@ public:
     // (gpu::describe). Shown bottom left, read-only.
     std::string gpuLine;
 
+    // The Python packages of the import (light / CUDA): a state, a note and up
+    // to two buttons, all decided by the controller each frame
+    // (pyenv::switchRow). Not part of Save / Cancel: a button acts at once.
+    // The row is absent when `envRowShown` is false.
+    bool        envRowShown = false;
+    std::string envText;
+    std::string envNote;
+    std::string envPrimary;      // button labels; empty: no button
+    std::string envSecondary;
+    enum class EnvClick { None, Primary, Secondary };
+    EnvClick    envClick = EnvClick::None;   // read and cleared by the controller
+
     // ── Interface ─────────────────────────────────────────────────────────────
     void render(sf::RenderWindow& win, sf::Font& font);
 
@@ -56,6 +68,8 @@ private:
 
     sf::FloatRect settingsBtnSave;
     sf::FloatRect settingsBtnCancel;
+    sf::FloatRect envBtnPrimary;
+    sf::FloatRect envBtnSecondary;
 
     SingleLineTextField& activeField();
 };

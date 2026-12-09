@@ -4,6 +4,7 @@
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
 #include "import/PythonEnvManager.hpp"
+#include "import/PythonEnvSwitch.hpp"
 #include "import/Sha256.hpp"
 #include "prompt/PromptJson.hpp"
 
@@ -1149,9 +1150,215 @@ void testImporterCancel(const fs::path& tmp) {
     for (int i = 0; i < 1000 && importer.isRunning(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     CHECK(importer.getState() == State::Cancelled);
+
+    // While the Python packages are being changed (Settings) an import waits:
+    // nothing of it runs, and it goes on when the environment is given back.
+    fs::remove(pidFile);
+    importer.reset();
+    {
+        std::optional<PythonEnvUse> change = PythonEnvUse::tryAcquire();
+        CHECK(change && change->held());
+        importer.start(ckpt, "auto", {});
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        CHECK(importer.getState() == State::SettingUpPython && !fs::exists(pidFile));
+        CHECK(importer.getStatusMsg().find("Waiting for the Python packages") != std::string::npos);
+    }
+    for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(fs::exists(pidFile));
+    // The import has the environment now: a change is refused.
+    CHECK(!PythonEnvUse::tryAcquire());
+    importer.cancel();
+    for (int i = 0; i < 1000 && importer.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(importer.getState() == State::Cancelled);
+    // ...and gives it back when it ends.
+    CHECK(PythonEnvUse::tryAcquire().has_value());
+
+    // A cancel while waiting ends the import, which never had the environment.
+    fs::remove(pidFile);
+    importer.reset();
+    {
+        std::optional<PythonEnvUse> change = PythonEnvUse::tryAcquire();
+        importer.start(ckpt, "auto", {});
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        importer.cancel();
+        for (int i = 0; i < 500 && importer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(importer.getState() == State::Cancelled && !fs::exists(pidFile));
+        CHECK(change && change->held());
+    }
+}
+
+// ── The change of the environment's state asked from the window ───────────────
+// Stand-in Pythons as in testPythonEnvSetup; the venv's one stays on the torch
+// install while hang.txt is there.
+void testPythonEnvSwitch(const fs::path& tmp) {
+    using S = PythonEnvSwitch::State;
+    const fs::path base    = tmp / "pyenv_switch";
+    const fs::path fakeBin = base / "fakebin";
+    const fs::path venv    = base / "python_env";
+    const fs::path req     = base / "requirements.txt";
+    const fs::path calls   = base / "pip_calls.txt";
+    const fs::path hang    = base / "hang.txt";
+    fs::create_directories(fakeBin);
+    { std::ofstream(req) << "torch==2.15.0\nonnxruntime==1.32.0\n"; }
+    {
+        std::ofstream(base / "venv_python")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"-c\" ] && exit 0\n"
+            << "shift 2\n"
+            << "echo \"$*\" >> '" << calls.string() << "'\n"
+            << "echo \"pip says: $1 $2\"\n"
+            << "case \"$*\" in *index-url*) while [ -f '" << hang.string() << "' ]; do sleep 0.02; done;; esac\n"
+            << "[ \"$2\" = \"onnxruntime-gpu==0\" ] && exit 1\n"
+            << "exit 0\n";
+        std::ofstream(fakeBin / "python3")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"--version\" ] && { echo 'Python 3.12.3'; exit 0; }\n"
+            << "for last; do :; done\n"
+            << "mkdir -p \"$last/bin\" && : > \"$last/pyvenv.cfg\"\n"
+            << "cp '" << (base / "venv_python").string() << "' \"$last/bin/python3\"\n"
+            << "chmod +x \"$last/bin/python3\"\n";
+    }
+    fs::permissions(fakeBin / "python3", fs::perms::owner_all);
+    const std::string oldPath = ::getenv("PATH") ? ::getenv("PATH") : "";
+    ::setenv("PATH", (fakeBin.string() + ":" + oldPath).c_str(), 1);
+
+    const auto wait = [](const PythonEnvSwitch& sw) {
+        for (int i = 0; i < 1000 && sw.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return sw.state();
+    };
+    const auto pipCalls = [&] {
+        std::vector<std::string> lines;
+        std::ifstream f(calls);
+        for (std::string line; std::getline(f, line);)
+            if (line != "install --upgrade pip") lines.push_back(line);
+        f.close();
+        fs::remove(calls);
+        return lines;
+    };
+    const PythonEnvManager env(base, req);
+    {
+        PythonEnvSwitch sw(base, req);
+        CHECK(sw.state() == S::Idle && !sw.isRunning());
+        sw.refresh();
+        CHECK(!sw.situation().installed && !sw.situation().switchUsed);
+
+        // To the CUDA state, from nothing: the whole setup, then what the files say.
+        CHECK(sw.start(pyenv::State::Cuda));
+        CHECK(wait(sw) == S::Done && sw.target() == pyenv::State::Cuda);
+        CHECK(pipCalls().size() == 5);
+        CHECK(sw.situation().installed == pyenv::State::Cuda && pyenv::upToDate(sw.situation()));
+        CHECK(env.isReady());
+        CHECK(PythonEnvUse::tryAcquire().has_value());          // the environment was given back
+
+        // Back to light, stopped on the way: pip is killed, the wanted state
+        // stays, no sentinel says the environment is whole.
+        CHECK(sw.start(pyenv::State::Light));
+        CHECK(wait(sw) == S::Done && sw.situation().installed == pyenv::State::Light);
+        pipCalls();
+        { std::ofstream(hang) << "x"; }
+        CHECK(sw.start(pyenv::State::Cuda));
+        for (int i = 0; i < 500 && sw.lastLine() != "pip says: install torch==2.15.0"; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(sw.isRunning() && sw.lastLine() == "pip says: install torch==2.15.0");
+        CHECK(!sw.start(pyenv::State::Light) && sw.isRunning());   // one change at a time
+        const auto t0 = std::chrono::steady_clock::now();
+        sw.cancel();
+        CHECK(wait(sw) == S::Cancelled && sw.lastLine() == "Cancelled.");
+        CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5));
+        CHECK(!fs::exists(venv / ".setup_complete") && env.wantedState() == pyenv::State::Cuda);
+        CHECK(!sw.situation().installed && sw.situation().switchUsed);
+        fs::remove(hang);
+        pipCalls();
+
+        // An import has the environment: refused, nothing written or run.
+        {
+            std::optional<PythonEnvUse> import = PythonEnvUse::tryAcquire();
+            CHECK(!sw.start(pyenv::State::Light) && sw.state() == S::Refused);
+            CHECK(sw.lastLine().find("An import is running") != std::string::npos);
+            CHECK(env.wantedState() == pyenv::State::Cuda && pipCalls().empty());
+        }
+
+        // The same change again finishes it.
+        CHECK(sw.start(pyenv::State::Cuda));
+        CHECK(wait(sw) == S::Done && env.isReady() && env.installedState() == pyenv::State::Cuda);
+
+        // A command that fails: Failed, with the error line.
+        { std::ofstream(req) << "torch==2.15.0\nonnxruntime==0\n"; }
+        CHECK(sw.start(pyenv::State::Cuda));
+        CHECK(wait(sw) == S::Failed);
+        CHECK(sw.lastLine().find("Package installation failed") != std::string::npos);
+        CHECK(!sw.situation().installed);
+
+        // Destroyed while a change runs: it is cancelled and waited for.
+        { std::ofstream(req) << "torch==2.15.0\nonnxruntime==1.32.0\n"; }
+        { std::ofstream(hang) << "x"; }
+        CHECK(sw.start(pyenv::State::Cuda));
+        for (int i = 0; i < 500 && sw.lastLine() != "pip says: install torch==2.15.0"; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(PythonEnvUse::tryAcquire().has_value());
+    fs::remove(hang);
+    ::setenv("PATH", oldPath.c_str(), 1);
 }
 
 #endif
+
+// ── The Settings row of the Python packages ───────────────────────────────────
+void testPythonEnvRow() {
+    using namespace pyenv;
+    using S = PythonEnvSwitch::State;
+    const Situation light{State::Light, State::Light, true, false};
+    const Situation cuda{State::Cuda, State::Cuda, true, true};
+    const Situation fresh{};
+    const Situation unfinished{State::Cuda, std::nullopt, false, true};
+    const std::string install = "Install CUDA packages (2.1 GB)";
+
+    // Light: the install button asks first, the second click starts.
+    SwitchRow row = switchRow(S::Idle, State::Light, "", light, false);
+    CHECK(row.text == "light" && row.note.empty() && row.primary == install && row.secondary.empty());
+    CHECK(row.primaryAction == RowAction::AskCuda);
+    row = switchRow(S::Idle, State::Light, "", light, true);
+    CHECK(row.note.find("2.1 GB to download, 2.6 GB more on disk") == 0);
+    CHECK(row.primaryAction == RowAction::ToCuda && row.secondaryAction == RowAction::Dismiss);
+
+    // CUDA: one button, back.
+    row = switchRow(S::Done, State::Cuda, "Python environment ready (cuda state).", cuda, false);
+    CHECK(row.text.find("CUDA") == 0 && row.note.empty());
+    CHECK(row.primary == "Back to light" && row.primaryAction == RowAction::ToLight && row.secondary.empty());
+
+    // A change that runs: pip's last line and Cancel, whatever else is true.
+    row = switchRow(S::Running, State::Cuda, "Downloading torch (2108.4 MB)", light, true);
+    CHECK(row.text == "changing to CUDA..." && row.note == "Downloading torch (2108.4 MB)");
+    CHECK(row.primary == "Cancel" && row.primaryAction == RowAction::Cancel && row.secondary.empty());
+    CHECK(switchRow(S::Running, State::Light, "", cuda, false).text == "changing back to light...");
+
+    // Never set up.
+    row = switchRow(S::Idle, State::Light, "", fresh, false);
+    CHECK(row.text == "not installed yet" && row.primaryAction == RowAction::AskCuda);
+    CHECK(row.note.find("first import") != std::string::npos);
+
+    // Stopped on the way, or failed: what happened, and both ways out.
+    row = switchRow(S::Cancelled, State::Cuda, "Cancelled.", unfinished, false);
+    CHECK(row.text == "change to CUDA not finished");
+    CHECK(row.note == "Cancelled. The next import finishes it.");
+    CHECK(row.primaryAction == RowAction::AskCuda && row.secondaryAction == RowAction::ToLight);
+    CHECK(switchRow(S::Idle, State::Cuda, "", unfinished, false).note == "The next import finishes it.");
+
+    // Refused during an import: the state is whole, the reason is shown.
+    row = switchRow(S::Refused, State::Light, "An import is running: change the packages when it has ended.", cuda, false);
+    CHECK(row.text.find("CUDA") == 0 && row.note.find("An import is running") == 0);
+
+    // Where the CUDA state is offered.
+#ifdef _WIN32
+    CHECK(cudaStateOffered(true) && !cudaStateOffered(false));
+#else
+    CHECK(!cudaStateOffered(true) && !cudaStateOffered(false));
+#endif
+}
 
 // ── Imported-model registry ───────────────────────────────────────────────────
 // ── Importer end states: a failure names the phase it stopped in ──────────────

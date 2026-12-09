@@ -2,6 +2,7 @@
 #include "PythonEnvPlan.hpp"
 #include "Subprocess.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -20,6 +21,8 @@
 // cuda. The one that is wanted is kept in a file of the venv folder (.state),
 // the one that was installed on the second line of the sentinel. setup() brings
 // the environment to the wanted one, whatever an earlier setup left.
+class PythonEnvUse;
+
 class PythonEnvManager {
 public:
     using LogFn = std::function<void(const std::string&)>;
@@ -42,6 +45,9 @@ public:
     bool setWantedState(pyenv::State state);
     // The state the last finished setup installed; none when no setup finished.
     std::optional<pyenv::State> installedState() const;
+    // What the files say: the wanted state, the sentinel against the pins file.
+    // Two small files and the pins file are read; no process is started.
+    pyenv::Situation situation() const;
 
     // Create the venv and pip-install requirements (blocking — call from a
     // background thread). logFn receives status lines for display in the UI.
@@ -77,12 +83,34 @@ private:
     bool pythonStarts() const;     // the interpreter itself runs
     bool packagesVisible() const;  // ...and sees the installed packages
 
-    // What the files say: the wanted state, the sentinel against the pins file.
-    pyenv::Situation situation() const;
-
     std::filesystem::path venvDir_;
     std::filesystem::path requirementsFile_;
     std::filesystem::path sentinelPath_;
     std::filesystem::path statePath_;   // the wanted state
     std::filesystem::path logPath_; // full log written here for post-mortem inspection
+};
+
+// One user of the environment at a time in this process: an import (its setup
+// and its export, which runs the environment's Python) or a change of state
+// (which uninstalls packages under it). Held for as long as the object lives.
+// Another process is not seen: the headless flag and the window are not to be
+// run together.
+class PythonEnvUse {
+public:
+    PythonEnvUse() = default;                       // holds nothing
+    ~PythonEnvUse();
+    PythonEnvUse(PythonEnvUse&& other) noexcept;
+    PythonEnvUse& operator=(PythonEnvUse&& other) noexcept;
+    PythonEnvUse(const PythonEnvUse&)            = delete;
+    PythonEnvUse& operator=(const PythonEnvUse&) = delete;
+
+    // The environment, or nothing when it is in use.
+    static std::optional<PythonEnvUse> tryAcquire();
+    // The same, waiting for it. Nothing when `cancel` is set first.
+    static std::optional<PythonEnvUse> acquire(const std::atomic<bool>& cancel);
+
+    bool held() const { return held_; }
+
+private:
+    bool held_ = false;
 };

@@ -4,10 +4,47 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <sstream>
+#include <thread>
+#include <utility>
+
+// ── One user at a time ────────────────────────────────────────────────────────
+
+static std::atomic<bool> g_envInUse{false};
+
+PythonEnvUse::~PythonEnvUse() {
+    if (held_) g_envInUse.store(false);
+}
+
+PythonEnvUse::PythonEnvUse(PythonEnvUse&& other) noexcept : held_(std::exchange(other.held_, false)) {}
+
+PythonEnvUse& PythonEnvUse::operator=(PythonEnvUse&& other) noexcept {
+    if (this != &other) {
+        if (held_) g_envInUse.store(false);
+        held_ = std::exchange(other.held_, false);
+    }
+    return *this;
+}
+
+std::optional<PythonEnvUse> PythonEnvUse::tryAcquire() {
+    bool expected = false;
+    if (!g_envInUse.compare_exchange_strong(expected, true)) return std::nullopt;
+    PythonEnvUse use;
+    use.held_ = true;
+    return use;
+}
+
+std::optional<PythonEnvUse> PythonEnvUse::acquire(const std::atomic<bool>& cancel) {
+    while (!cancel.load()) {
+        if (auto use = tryAcquire()) return use;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return std::nullopt;
+}
 
 PythonEnvManager::PythonEnvManager(const std::filesystem::path& baseDir,
                                    std::filesystem::path requirementsFile)

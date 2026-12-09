@@ -43,6 +43,15 @@ std::string torchCudaIndexUrl() {
     return "https://download.pytorch.org/whl/" + std::string(kTorchCudaIndex);
 }
 
+bool cudaStateOffered(bool nvidiaCardDetected) {
+#ifdef _WIN32
+    return nvidiaCardDetected;
+#else
+    (void)nvidiaCardDetected;
+    return false;
+#endif
+}
+
 std::optional<Pins> parsePins(std::string_view requirementsText) {
     Pins pins;
     for (std::string_view line : linesOf(requirementsText)) {

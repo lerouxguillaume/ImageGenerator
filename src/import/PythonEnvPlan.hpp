@@ -29,6 +29,16 @@ std::optional<State> stateFromId(std::string_view id);
 inline constexpr std::string_view kTorchCudaIndex = "cu132";
 std::string torchCudaIndexUrl();
 
+// What the CUDA state costs, for the window: the torch file to download and
+// what the environment takes more on disk (3.7 GB where the light state takes
+// 1.1). Measured on Windows on 2026-12-09; they go with the torch pin too.
+inline constexpr std::string_view kCudaDownloadGb  = "2.1";
+inline constexpr std::string_view kCudaExtraDiskGb = "2.6";
+
+// Where the CUDA state is offered: Windows with an NVIDIA card. Nothing else
+// was tried.
+bool cudaStateOffered(bool nvidiaCardDetected);
+
 // The two versions the swap needs, read from the pins file ("torch==2.15.0",
 // "onnxruntime==1.32.0"), so that both states hold the same versions. Absent
 // when either line is missing or is not an exact pin.

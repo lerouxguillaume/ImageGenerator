@@ -80,7 +80,7 @@ Home and End go to the newest and the oldest; while a text field has the focus t
 stay with it.
 
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
-LoRA folder) and a meter of the graphics card's memory.
+LoRA folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `--headless-python-env`.
 
 `Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
 menu; never during a generation.

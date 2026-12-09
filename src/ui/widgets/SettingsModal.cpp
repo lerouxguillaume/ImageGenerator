@@ -23,7 +23,9 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     win.draw(overlay);
 
     // Modal panel
-    constexpr float boxW = 560.f, boxH = 282.f;
+    constexpr float envRowH = 84.f;
+    constexpr float boxW = 560.f;
+    const float     boxH = 282.f + (envRowShown ? envRowH : 0.f);
     const float boxX = (WIN_W_F - boxW) / 2.f;
     const float boxY = (WIN_H_F - boxH) / 2.f;
     drawRect(win, {boxX, boxY, boxW, boxH}, colors.panel2, colors.borderHi, 2.f);
@@ -64,6 +66,33 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
                         settingsLoraDirActive, fieldStyle);
     settingsBtnBrowseLora = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
     drawButton(win, settingsBtnBrowseLora, "...", colors.panel, colors.text, false, 12, font);
+
+    // Row 4: the Python packages of the import. The state, a note of up to two
+    // lines under it, then the buttons, right-aligned with the fields.
+    envBtnPrimary = envBtnSecondary = {};
+    if (envRowShown) {
+        rowY += 48.f;
+        const float rowW = fieldW + browseGap + browseW;
+        drawText(win, font, "Python packages:", colors.muted, boxX + padX, rowY + 2.f, 12);
+        drawText(win, font, envText, colors.text, fieldX, rowY + 2.f, 12);
+        float ly = rowY + 20.f;
+        for (const auto& line : wrapLines(font, envNote, rowW, 10, 2)) {
+            drawText(win, font, line, colors.muted, fieldX, ly, 10);
+            ly += 13.f;
+        }
+        constexpr float envBtnH = 24.f, primaryW = 210.f, secondaryW = 110.f;
+        const float envBtnY = rowY + 50.f;
+        float right = fieldX + rowW;
+        if (!envPrimary.empty()) {
+            envBtnPrimary = {right - primaryW, envBtnY, primaryW, envBtnH};
+            drawButton(win, envBtnPrimary, envPrimary, colors.panel, colors.text, false, 11, font);
+            right -= primaryW + 8.f;
+        }
+        if (!envSecondary.empty()) {
+            envBtnSecondary = {right - secondaryW, envBtnY, secondaryW, envBtnH};
+            drawButton(win, envBtnSecondary, envSecondary, colors.panel, colors.muted, false, 11, font);
+        }
+    }
 
     // Buttons
     constexpr float btnW = 100.f, btnH = 28.f;
@@ -133,6 +162,9 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
 
         if (settingsBtnSave.contains(pos))   { saveRequested = true;   return true; }
         if (settingsBtnCancel.contains(pos)) { cancelRequested = true; return true; }
+
+        if (envBtnPrimary.contains(pos))   { envClick = EnvClick::Primary;   return true; }
+        if (envBtnSecondary.contains(pos)) { envClick = EnvClick::Secondary; return true; }
 
         if (settingsBtnBrowseOutput.contains(pos)) { browseTarget = BrowseTarget::OutputDir; return true; }
         if (settingsBtnBrowseLlm.contains(pos))    { browseTarget = BrowseTarget::LlmDir;    return true; }

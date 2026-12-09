@@ -229,6 +229,15 @@ Rendered as a full-screen overlay when `view.showSettings == true`
 Overlay dim and box centering use `win.getSize()` dynamically.
 The modal uses the shared theme palette and control styling so directory selection is visually consistent.
 
+**Python packages row** (`envRowShown`; the box is 84 px taller with it): under the LoRA
+folder, the state of the import's Python environment (light / CUDA), a note of up to two
+lines, and up to two buttons, right-aligned. The modal only draws what it is given
+(`envText`, `envNote`, `envPrimary`, `envSecondary`) and reports a click (`envClick`);
+`ImageGeneratorController::syncEnvRow()` fills it each frame from `pyenv::switchRow()`
+and `applyEnvRowAction()` acts on the click. The buttons act at once and are no part of
+Save / Cancel: closing the window does not stop a change. Shown on Windows with an NVIDIA
+card only. Details: docs/55_import/import_pipeline.md, "The two states".
+
 ## `SingleLineTextField` (`src/ui/widgets/SingleLineTextField.{hpp,cpp}`)
 
 One-line text field used by the Settings folder fields, the preset-name field

@@ -27,12 +27,14 @@ int main(int argc, char** argv) {
         testImporterEndState(tmp);
         testWindowsQuoting();
         testPythonEnvPlan();
+        testPythonEnvRow();
 #ifndef _WIN32
         testPythonEnvReady(tmp);
         testPythonEnvSetup(tmp);
         testSubprocessCancel();
         testRunToCompletion(tmp);
         testImporterCancel(tmp);
+        testPythonEnvSwitch(tmp);
 #endif
         testRegistry(tmp);
         testRegistryOrder(tmp);
