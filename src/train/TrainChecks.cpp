@@ -199,7 +199,8 @@ CheckReport checkTraining(const CheckInput& in) {
                                      + std::to_string(files) + (files == 1 ? " file" : " files") + " of the run take about "
                                      + gb(kEpochFileMb * files) + ".");
     if (in.loraExists)
-        warn(Finding::LoraExists, "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced.");
+        warn(Finding::LoraExists, "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced"
+                                      + (in.sheetExists ? ", and the sheet made of its files removed." : "."));
 
     // ── Steps and time ────────────────────────────────────────────────────────
     if (count > 0) {

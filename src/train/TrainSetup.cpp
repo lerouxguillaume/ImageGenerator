@@ -1,5 +1,6 @@
 #include "TrainSetup.hpp"
 
+#include "EpochSheet.hpp"     // sheetExists
 #include "TrainImageFacts.hpp"
 #include "TrainScreen.hpp"   // sameFolder
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -33,6 +34,7 @@ CheckInput gatherCheckInput(const SetupRequest& request) {
     input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
     input.datasetIsOutputFolder = sameFolder(request.dataset, request.outputDir);
     input.loraExists            = fs::exists(loraFile(request.loraDir, request.settings.name), ec);
+    input.sheetExists           = sheetExists(request.loraDir, request.settings.name);
     input.card                  = gpu::readGpuMemory();
     input.systemFreeMb          = platform::availableSystemMemoryMb();
     {

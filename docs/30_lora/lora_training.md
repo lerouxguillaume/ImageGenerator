@@ -1,17 +1,19 @@
 # LoRA training (`scripts/train_lora.py`)
 
-A LoRA trained on a folder of images, for an SDXL checkpoint. A script, run by hand. The app does not start it from a window yet: the headless
-parts that will (the dataset's rules, the checks before a training and the runner
-`LoraTrainer`, in `src/train/`) are written and have only run a stand-in Python; the
-Train screen is step 4 of `roadmap.md`, "Training a LoRA". Its three parts are built
+A LoRA trained on a folder of images, for an SDXL checkpoint. A script, run by hand, from the command line
+(`--headless-train`) or from the window: the headless parts that start it (the
+dataset's rules, the checks before a training and the runner `LoraTrainer`, in
+`src/train/`) and the Train screen, step 4 of `roadmap.md`, "Training a LoRA". Its parts are built
 (2026-12-09): a dataset is opened, images are copied in from the output folder, captions
 are written, images ticked out, and a training is set, checked, started and stopped
 (docs/70_ui/ui_architecture.md, "Train screen"). The window and `--headless-train` read
-the same inputs for the checks (`src/train/TrainSetup`) and start the same runner. No
-real training has been started from the window yet.
+the same inputs for the checks (`src/train/TrainSetup`) and start the same runner.
 
-**State on 2026-12-09: run once on Windows**, on one dataset with the default settings
-(see "What was measured"). Nothing else was tried.
+**State on 2026-12-09:** the script run once by hand on Windows, on one dataset with the
+default settings (see "What was measured"); then, in QA pass 30 on Windows, trainings
+started from the window on the same images (2,300 steps in 34 min 15 s, a stop, the
+window closed) and a ten-step `--headless-train`. Other datasets and settings were not
+tried.
 
 ```
 <python of the import environment> scripts/train_lora.py
@@ -89,13 +91,15 @@ than 15 or more than 30 images, a caption of more than 75 tokens with the trigge
 word, every caption the same, no trigger word, images under 768 pixels on the shorter
 side, the same file twice, a card of less than 7.9 GB or with less than that free,
 less than 9 GB of system memory free, the disk short for the files of the run, a LoRA of
-that name already there. The thresholds come from the one run measured below, with a
+that name already there (the line adds that the sheet made of its files will be
+removed when there is one, `train::sheetExists`). The thresholds come from the one run measured below, with a
 margin; 768 is our own figure.
 
-**State on 2026-12-09:** written and run on Linux with a stand-in in place of the
-Python environment (the checks on a real folder of images; the phases, the files and
-a failure through the runner). No real training has been started this way, and
-nothing of it was run on Windows.
+**State on 2026-12-09:** on Linux run with a stand-in in place of the Python
+environment only (the checks on a real folder of images; the phases, the files and a
+failure through the runner). On Windows, QA pass 30 passed the plain `--check-only`
+and a ten-step run (`--length 10`); the full 2,300 steps, Ctrl+C and the refusals were
+not run from the command line (`qa.md`).
 
 ## The sheet of the epochs (the Train screen's `Sheet...`)
 
@@ -113,7 +117,10 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   changed. A seed field left empty (or holding no number) means a seed drawn at
   `Make the sheet`, one for the whole sheet, written into the field so that the next
   sheet is on the same one (`train::sheetSeed`, the rule of an unlocked seed of the
-  Generate screen); the page says so while the field is empty.
+  Generate screen); the page says so while the field is empty. What was typed stays
+  for the LoRA the page is on until the app is closed; opened on a LoRA of another
+  name, the page has that one's proposed prompt and seed 777 again (the prompt of the
+  one before holds its trigger word).
 - **The rest** comes from the Generate screen (`ImageGeneratorController::sheetBasis`,
   rule in `train::sheetParams`): its sampler and schedule as they stand; its steps,
   guidance, size and negative prompt too when it is on the model of the training page.
@@ -124,7 +131,9 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   and, when images of a sheet made before are on it, the line they were made with, read
   from the first image's own PNG (`train::madeSettingsLine`): the two differ when the
   Generate screen has changed since, or was not opened yet in this session (the page
-  then has a note).
+  then has a note). While a sheet is made, that second line is the run's own (`The
+  images being made: ...`, from the jobs), there from the start: nothing under it
+  moves during the run.
 - **Each image** is a `GenerationJob` built by `jobbuilder::build` (`train::sheetJob`):
   the epoch's file as the one LoRA at 1.0, the model's quality boosters added as on the
   Generate screen. `EpochSheetRunner` runs them one after the other on a thread through
@@ -177,8 +186,9 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   `train::triggerWordOf`): the prompt proposed for a run of an earlier session uses it
   when the training page's field is empty, and so does `Try it`.
 
-Never run with a real model: seen on Linux with stand-in files only (the page, images
-left by a sheet before, a run that fails at its first image, a file kept, `Try it`).
+Run with a real model on Windows in QA passes 31 and 32 (2026-12-09): a sheet of ten
+images in about five and a half minutes, stopped during a load, during the steps and by
+closing the window, a file kept, `Try it`. On Linux seen with stand-in files only.
 
 ## What goes in
 

@@ -596,6 +596,19 @@ void testTrainChecks() {
     CHECK(saidOnly(F::DiskShort, 23, [](CheckInput& in) { in.diskFreeMb = 900; }));
     CHECK(saidOnly(F::LoraExists, 23, [](CheckInput& in) { in.loraExists = true; }));
     {
+        // The sheet of that name goes with the LoRA: said in the same line, and only then.
+        CheckInput in = input(23);
+        in.loraExists = true;
+        CHECK(checkTraining(in).warnings.size() == 1
+              && checkTraining(in).warnings[0].text == "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced.");
+        in.sheetExists = true;
+        CHECK(checkTraining(in).warnings.size() == 1
+              && checkTraining(in).warnings[0].text == "A LoRA named \"" + in.settings.name
+                     + "\" is already there: it will be replaced, and the sheet made of its files removed.");
+        in.loraExists = false;
+        CHECK(checkTraining(in).warnings.empty());
+    }
+    {
         CheckInput in = input(23);
         in.card = {};
         in.systemFreeMb = -1;
@@ -1195,11 +1208,13 @@ void testLoraTrainer(const fs::path& tmp) {
     put(folder / "sheet.new" / "mira.png", "old");
     put(folder / "mira_sheet.png", "old");
     CHECK(fs::exists(folder / "sheet" / "mira-000001.png") && fs::exists(folder / "sheet.new" / "mira.png"));
+    CHECK(train::sheetExists(loras, "mira") && !train::sheetExists(loras, "nobody"));
     CHECK(trainer.start(request));
     CHECK(wait(trainer) == State::Done);
     CHECK(!fs::exists(folder / "sheet" / "mira-000001.png") && !fs::exists(folder / "mira_sheet.png")
           && !fs::exists(folder / "sheet.new") && textOf(folder / "sheet" / "notes.txt") == "kept");
     CHECK(train::removeSheet(loras, "mira") == 0 && train::removeSheet(loras, "nobody") == 0);
+    CHECK(!train::sheetExists(loras, "mira"));   // a file that is no image is no sheet
     CHECK(trainer.step() == 300 && trainer.total() == 300);
     CHECK(trainer.status() == "Done: mira.safetensors" && trainer.resultFile() == result);
     CHECK(textOf(result) == "last\n" && !fs::exists(loras / "mira.safetensors.partial"));

@@ -92,6 +92,7 @@ struct CheckInput {
     bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state
     bool        datasetIsOutputFolder = false;
     bool        loraExists      = false;   // a file of that name is in the LoRA folder
+    bool        sheetExists     = false;   // a sheet of that name is there (train::sheetExists): the training removes it
 
     // The card: taken with the app's own models given back, or the app's
     // models count as "in use". Not detected: nothing is said about it.

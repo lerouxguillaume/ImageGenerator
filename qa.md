@@ -116,8 +116,22 @@ again, byte for byte, once the last file is put back); the window closed during 
 training or a sheet leaves no Python and says so in the log. What it found on the
 sheet's page (an empty seed taken as 777 without a word, a Stop of 22 s with nothing
 on screen, the button and the line of settings after coming back, a whole sheet lost
-when the next one is stopped) was written the same day and is the section "The
-sheet's page after QA pass 31" below. Nothing went to `backlog.md`.
+when the next one is stopped) was written the same day and checked by pass 32.
+
+QA pass 32 (2026-12-09, exe `5d0c71d`, report `qa-report-32/report.md`) checked the
+sheet's page as written after pass 31: 18 of 18 passed, and the nine checks are
+removed. An empty seed is drawn once, written into the field and used again; the page
+reads `loading its file` (about 22 s an image) then the steps, and `Stopping...` once
+Stop is clicked; a sheet made again stays in `sheet.new\` until its tenth image, then
+takes the place of the one before within a second; stopped during a load (12 to 21 s
+to the end), during the steps (under a second) or by closing the window (the process
+gone after about 13 s), it leaves the sheet before with the same hashes and no
+`sheet.new\`; a first sheet stopped keeps its three images; a training under the same
+name removes the sheet a second after its start and nothing else. What it found (the
+Stop button moved by a line that came with the first image, the prompt and seed of
+one LoRA's page carried to another's, the check line silent about the sheet a
+training removes, `FEATURES.md` still saying nothing was run for real) was written the
+same day and is the section "Written after QA pass 32" below.
 
 ## Written after QA passes 28 and 29 (Windows)
 
@@ -161,50 +175,24 @@ the Python packages in the CUDA state.
    `headless-train OK` with `--length 10`. (Pass 30 read a dataset folder with an
    accent; a run on one, a space, and an accent in the LoRA's name were not tried.)
 
-## The sheet's page after QA pass 31 (Windows; written 2026-12-09, not built for Windows)
+## Written after QA pass 32 (Windows; written 2026-12-09, not built for Windows)
 
-Built on Linux, `ctest` only: nothing of this was seen in a window. It works on a run
-of ten files with a whole sheet, as pass 31 left `qa30_kael`.
+Built on Linux, `ctest` only: nothing of this was seen in a window.
 
-1. The seed field emptied on the sheet's page.
-   Expected: a line `No seed: one is drawn for the whole sheet, and written here.`,
-   `Make the sheet` still enabled. `Make the sheet`: the field holds a number at once,
-   the ten images are on that seed (the log's `seed N`, the line `The images shown`),
-   and `Make the sheet again` without touching the field gives the same images.
-2. A sheet being made.
-   Expected: `image N of 10, loading its file` for about twenty seconds, then
-   `step n of M` moving; never `step 0 of M`.
-3. `Stop` clicked while an image loads its file, and once more while the steps move.
-   Expected: the button reads `Stopping...` and is greyed at the click, with a line
-   `Stopping: a file being loaded finishes first, ...`; in the first case the run ends
-   when the load is over (up to some twenty seconds), in the second at once.
-4. Coming back to a sheet already made (`< Training`, `Sheet...`; then after a restart).
-   Expected: the button reads `Make the sheet again`; a line `The images shown: 28
-   steps, guidance 5, Euler a, 832 x 1216, seed 777.` (the settings they were made
-   with) above `A new sheet, each image: ...`; after a restart, before the Generate
-   screen was opened, a note `The Generate screen has no model selected yet: ...`.
-5. The sheet's page at half the screen's width.
-   Expected: under the file the list has, `10 of 10 (the last)` whole in green (the
-   words `in the LoRA list` only where they fit).
-6. `Keep the selected file` or `Make the sheet again` while a batch runs, then wait.
-   Expected: the red line `A generation is running: ...`, gone by itself when the
-   batch has ended.
-7. A whole sheet on the page, `Make the sheet again` with another prompt, `Stop` after
-   the second image.
-   Expected: while it runs, the new images fill the first cells and
-   `<name>_epochs\sheet\` still holds the ten old files (the new ones are in
-   `sheet.new\`); after the stop, the ten old images are back in their cells with
-   `The sheet made before is shown again: ...`, `<name>_sheet.png` is unchanged and
-   `sheet.new\` is gone. The same when the window is closed during the second image.
-   Then the whole sheet made again: the ten new images and a new `<name>_sheet.png`,
-   no `sheet.new\`.
-8. A first sheet of a run (no sheet before), stopped after the third image.
-   Expected: as before, `3 of 10 images were made before the stop.`, three images in
-   `sheet\`, no `<name>_sheet.png`.
-9. A training under a name that has a sheet (ten steps, the tick off), then `Sheet...`.
-   Expected: every cell reads `not made`, the button `Make the sheet`;
-   `<name>_epochs\sheet\` and `<name>_sheet.png` are gone from the start of the
-   training.
+1. A sheet being made, watched from the click to the second image.
+   Expected: a line `The images being made: 28 steps, ..., seed N.` under the seed
+   from the first moment, the same until the run ends; the `Stop` button stays at the
+   same place the whole time. After the end the line reads `The images shown: ...`.
+2. The sheet's page of one LoRA with a prompt and a seed typed, `< Training`, another
+   name typed that has files (another trigger word), `Sheet...`; then back to the
+   first name.
+   Expected: the second page has its own proposed prompt (its trigger word) and seed
+   777, not what was typed; back on the first name, the proposed prompt and 777 again.
+   Leaving and opening the page of the same LoRA keeps what was typed.
+3. The checks of the training page with a name that has a LoRA and a sheet, then a
+   name that has a LoRA and no sheet.
+   Expected: `A LoRA named "..." is already there: it will be replaced, and the sheet
+   made of its files removed.`, then the line ending at `it will be replaced.`
 
 ## Left from QA pass 20
 

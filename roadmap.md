@@ -702,11 +702,14 @@ In this order:
    - Second part, built the same day: files dropped on the dataset page (Windows only,
      an OLE drop target on the window: SFML has no file drop up to 3.1.0). Compiled for
      Windows; passed QA pass 31 (the drops made by hand).
-   - Written after pass 31, 2026-12-09, not seen on Windows (`qa.md`, "The sheet's
-     page after QA pass 31"): an empty seed is one drawn for the whole sheet; what the
-     page says while a file loads and once Stop is clicked; a sheet made again takes
-     the place of the one before only when all its images are made; a training removes
-     the sheet of its name at its start.
+   - Written after pass 31, 2026-12-09: an empty seed is one drawn for the whole
+     sheet; what the page says while a file loads and once Stop is clicked; a sheet
+     made again takes the place of the one before only when all its images are made; a
+     training removes the sheet of its name at its start. Passed QA pass 32 on Windows
+     (18 of 18).
+   - Written after pass 32, 2026-12-09, not seen on Windows (`qa.md`, "Written after
+     QA pass 32"): the Stop button no longer moves during a sheet; the page of another
+     LoRA opens on its own prompt and seed; the check line says the sheet goes.
 
 Later, not designed: a tagger model that writes the captions from the images (the
 usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying

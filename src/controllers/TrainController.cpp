@@ -912,7 +912,11 @@ void TrainController::openSheet(TrainView& view) {
     view.sheetResult.clear();
     sheetWaitingForGeneration_ = false;
     sheetLoraDir_ = platform::appPath(config_.loraBaseDir);
-    sheetName_    = settingsOf(view).name;
+    // Another LoRA than the page was on: its own prompt and the usual seed,
+    // not what was typed for the one before (its trigger word among it).
+    const std::string name  = settingsOf(view).name;
+    const bool        other = name != sheetName_;
+    sheetName_ = name;
 
     // The files of the run.
     sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
@@ -924,10 +928,10 @@ void TrainController::openSheet(TrainView& view) {
     if (trigger.find_first_not_of(" \t") == std::string::npos && !sheetEpochs_.empty())
         trigger = train::triggerWordOf(sheetEpochs_.back().file);
     const std::string proposed = train::proposedSheetPrompt(trigger);
-    if (view.sheetPromptField.empty() || view.sheetPromptField.text() == sheetProposed_)
+    if (other || view.sheetPromptField.empty() || view.sheetPromptField.text() == sheetProposed_)
         view.sheetPromptField.setText(proposed);
     sheetProposed_ = proposed;
-    if (view.sheetSeedField.empty()) view.sheetSeedField.setText(std::to_string(train::kSheetSeed));
+    if (other || view.sheetSeedField.empty()) view.sheetSeedField.setText(std::to_string(train::kSheetSeed));
 
     // The images a sheet made before left for them.
     view.sheetSelected = -1;
@@ -1067,6 +1071,12 @@ void TrainController::startSheet(TrainView& view) {
     }
     view.sheetShown.clear();
     if (!sheet_.start(std::move(request))) return;
+    // The line of this run's settings is there from the start and stays as it
+    // is until the end: a line coming with the first image moved the Stop
+    // button under the pointer.
+    if (!sheetJobs_.empty())
+        view.sheetShown = "The images being made: " + train::sheetSettingsLine(sheetJobs_.front().params)
+                        + ", seed " + std::to_string(ask.seed) + ".";
     // The seed drawn is the sheet's: in the field, "again" makes the same images.
     if (seed.drawn) view.sheetSeedField.setText(std::to_string(seed.value));
     showSheet(view);
@@ -1084,11 +1094,6 @@ void TrainController::updateSheet(TrainView& view) {
         const std::vector<std::filesystem::path> made = sheet_.images();
         for (std::size_t i = 0; i < made.size() && i < view.sheetCells.size(); ++i)
             if (view.sheetCells[i].path.empty()) view.sheetCells[i].path = made[i].string();
-        // The settings of this run's images, once the first is there.
-        if (view.sheetShown.empty() && !made.empty()) {
-            showShown(view);
-            if (!view.sheetShown.empty()) showSheet(view);
-        }
     }
     for (TrainView::SheetCell& cell : view.sheetCells) {
         if (cell.path.empty() || cell.imageAsked) continue;
