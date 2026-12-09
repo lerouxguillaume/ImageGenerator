@@ -84,6 +84,7 @@ void testSafetensorsInspect(const fs::path& tmp);
 void testGallery(const fs::path& tmp);
 void testTrainDataset(const fs::path& tmp);
 void testTrainScreen(const fs::path& tmp);
+void testTrainIncoming(const fs::path& tmp);
 void testTrainImageFacts(const fs::path& tmp);
 void testTrainChecks();
 void testTrainRun();

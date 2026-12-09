@@ -93,6 +93,12 @@ private:
     // Copies the ticked images into the dataset, then opens the caption of
     // the first one copied.
     void addTicked(TrainView& view);
+    // Files given from outside (the chooser of several files): copied into the
+    // open dataset by train::planIncoming / addIncoming.
+    void addFromOutside(const std::vector<std::string>& paths, TrainView& view);
+    // The page after images were copied in: the grid read again, `note` shown,
+    // then the caption of the first image copied that has none.
+    void afterAdded(const std::vector<std::string>& added, const std::string& note, TrainView& view);
 
     // The editor on image `index` of the dataset.
     void openEditor(std::size_t index, TrainView& view);
@@ -139,6 +145,8 @@ private:
     std::string             openFolder_;   // as chosen; empty: no dataset open
     train::Dataset          dataset_;
     DialogTask<std::string> folderDialog_;
+    DialogTask<std::vector<std::string>> filesDialog_;   // "Add files..."
+    std::string             filesFrom_;                  // the folder its files came from last
     // Keyed by the image's path: a result for a list that was left is dropped.
     gallery::WorkQueue<std::string, sf::Image> thumbQueue_;
 

@@ -156,6 +156,70 @@ void testTrainDataset(const fs::path& tmp) {
 // ── What an image file says of itself ─────────────────────────────────────────
 // The Train screen's rules (src/train/TrainScreen): which folder opens, the
 // datasets opened last, the grid, the line of counts.
+// ── Files given from outside: the chooser of several files, a drop ───────────
+void testTrainIncoming(const fs::path& tmp) {
+    using namespace train;
+    const fs::path set = tmp / "incoming_set";
+    const fs::path src = tmp / "incoming_src";
+    const fs::path sub = src / "more";
+    fs::create_directories(set);
+    fs::create_directories(sub);
+    put(src / "a.png", "A");
+    put(src / "a.txt", "\xEF\xBB\xBFmira_tw,  standing\r\n");   // a byte order mark, blanks, a line end
+    put(src / "b.JPG", "B");
+    put(src / "c.webp", "C");
+    put(src / "c.txt", "");                                     // an empty caption file
+    put(src / "lonely.txt", "no image of this name");
+    put(src / "notes.pdf", "x");
+    put(sub / "a.png", "A2");                                   // the same name, another folder
+    put(sub / "a.txt", "the other a");
+    put(set / "old.png", "OLD");
+
+    IncomingPlan plan = planIncoming(set, {src / "a.png", src / "a.txt", src / "b.JPG", src / "lonely.txt",
+                                           src / "notes.pdf", sub, src / "missing.png", src / "a.png",
+                                           set / "old.png", sub / "a.txt", sub / "a.png", src / "c.webp",
+                                           src / "c.txt"});
+    CHECK(plan.images.size() == 4);
+    if (plan.images.size() == 4) {
+        CHECK(plan.images[0] == (IncomingImage{src / "a.png", src / "a.txt"}));
+        CHECK(plan.images[1] == (IncomingImage{src / "b.JPG", {}}));
+        CHECK(plan.images[2] == (IncomingImage{sub / "a.png", sub / "a.txt"}));   // each a its own caption
+        CHECK(plan.images[3] == (IncomingImage{src / "c.webp", src / "c.txt"}));
+    }
+    CHECK(plan.ignored == 4);        // lonely.txt, notes.pdf, the folder, the file that is not there
+    CHECK(plan.alreadyThere == 1);
+    CHECK(incomingNote(plan) == "4 files were not images and were left; 1 image is in this dataset already.");
+    CHECK(incomingNote({}).empty());
+    IncomingPlan one;
+    one.ignored = 1;
+    CHECK(incomingNote(one) == "1 file was not an image and was left.");
+    one = {};
+    one.alreadyThere = 2;
+    CHECK(incomingNote(one) == "2 images are in this dataset already.");
+    // A caption alone, the image not given: nothing.
+    CHECK(planIncoming(set, {src / "a.txt"}).images.empty() && planIncoming(set, {src / "a.txt"}).ignored == 1);
+    CHECK(planIncoming(set, {}).images.empty());
+
+    const IncomingResult result = addIncoming(set, plan);
+    CHECK(result.failed == 0 && result.firstError.empty());
+    CHECK(result.added == (std::vector<std::string>{"a.png", "b.JPG", "a_2.png", "c.webp"}));
+    CHECK(textOf(set / "a.png") == "A" && textOf(set / "a_2.png") == "A2" && textOf(set / "b.JPG") == "B");
+    // The captions as the trainer reads them; none for an image given without one, nor for an empty file.
+    // (writeCaption ends the file with a line end.)
+    CHECK(textOf(set / "a.txt") == "mira_tw, standing\n" && textOf(set / "a_2.txt") == "the other a\n");
+    CHECK(!fs::exists(set / "b.txt") && !fs::exists(set / "c.txt"));
+    // The sources are as they were, and the image that was there too.
+    CHECK(textOf(src / "a.png") == "A" && fs::exists(src / "a.txt") && textOf(set / "old.png") == "OLD");
+    // A source that went away between the plan and the copy.
+    fs::remove(src / "b.JPG");
+    const IncomingResult again = addIncoming(set, planIncoming(set, {src / "c.webp"}));
+    CHECK(again.added == (std::vector<std::string>{"c_2.webp"}));
+    IncomingPlan gone;
+    gone.images.push_back({src / "b.JPG", {}});
+    const IncomingResult failed = addIncoming(set, gone);
+    CHECK(failed.added.empty() && failed.failed == 1 && !failed.firstError.empty());
+}
+
 void testTrainScreen(const fs::path& tmp) {
     using namespace train;
     const fs::path root = tmp / "train_screen";

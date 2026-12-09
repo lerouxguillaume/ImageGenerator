@@ -94,6 +94,9 @@ void TrainController::update(TrainView& view) {
     if (const auto picked = folderDialog_.poll();
         picked && !picked->empty() && view.mode == TrainView::Mode::Dataset)
         open(*picked, view);
+    if (const auto files = filesDialog_.poll();
+        files && !files->empty() && view.mode == TrainView::Mode::Dataset && !openFolder_.empty())
+        addFromOutside(*files, view);
     takeThumbnails(view);
     queueVisibleThumbnails(view);
     if (view.mode == TrainView::Mode::Editor) updateEditor(view);
@@ -254,6 +257,18 @@ void TrainController::clickDataset(sf::Vector2f pos, TrainView& view, AppScreen&
     }
     if (view.btnAdd.contains(pos)) {
         if (!openFolder_.empty()) openPicker(view);
+        return;
+    }
+    if (view.btnAddFiles.contains(pos) || (dataset_.images.empty() && view.addZone.contains(pos))) {
+        if (openFolder_.empty()) return;
+        // On the folder the files came from last, else the system's choice.
+        filesDialog_.start([startDir = filesFrom_] {
+            std::vector<std::string> patterns;
+            patterns.reserve(train::kImageExtensions.size() + 1);
+            for (const std::string_view ext : train::kImageExtensions) patterns.push_back("*" + std::string(ext));
+            patterns.emplace_back("*.txt");
+            return platform::pickFiles("Add images to the dataset", {"Images and captions", patterns}, startDir);
+        });
         return;
     }
     if (view.btnTrain.contains(pos)) {
@@ -434,19 +449,43 @@ void TrainController::addTicked(TrainView& view) {
     Logger::info("Train: " + std::to_string(added.size()) + " image(s) copied into " + folder.string()
                  + (failed > 0 ? ", " + std::to_string(failed) + " not copied: " + firstError : ""));
 
+    afterAdded(added, failed > 0 ? std::to_string(failed) + (failed == 1 ? " image was" : " images were")
+                                       + " not copied: " + firstError
+                                 : std::string(), view);
+}
+
+void TrainController::addFromOutside(const std::vector<std::string>& paths, TrainView& view) {
+    const std::filesystem::path folder = platform::appPath(openFolder_);
+    std::vector<std::filesystem::path> given;
+    given.reserve(paths.size());
+    for (const std::string& path : paths) given.push_back(platform::appPath(path));
+    if (!given.empty()) filesFrom_ = given.front().parent_path().string();
+
+    const train::IncomingPlan   plan   = train::planIncoming(folder, given);
+    const train::IncomingResult result = train::addIncoming(folder, plan);
+    std::string note = train::incomingNote(plan);
+    if (result.failed > 0)
+        note += std::string(note.empty() ? "" : " ") + std::to_string(result.failed)
+              + (result.failed == 1 ? " image was" : " images were") + " not copied: " + result.firstError;
+    Logger::info("Train: " + std::to_string(paths.size()) + " file(s) given from outside, "
+                 + std::to_string(result.added.size()) + " image(s) copied into " + folder.string()
+                 + (note.empty() ? "" : " (" + note + ")"));
+    afterAdded(result.added, note, view);
+}
+
+void TrainController::afterAdded(const std::vector<std::string>& added, const std::string& note,
+                                 TrainView& view) {
     view.mode = TrainView::Mode::Dataset;
     reload(view, /*keepThumbnails=*/true);
-    view.message = failed > 0
-        ? std::to_string(failed) + (failed == 1 ? " image was" : " images were") + " not copied: " + firstError
-        : std::string();
+    view.message = note;
     if (added.empty()) return;
 
-    // The captions next: the first image copied, in the dataset's order.
+    // The captions next: the first image copied that has none, in the dataset's order.
     for (std::size_t i = 0; i < dataset_.images.size(); ++i) {
+        if (dataset_.images[i].hasCaption()) continue;
         if (std::find(added.begin(), added.end(), dataset_.images[i].name) != added.end()) {
-            const std::string kept = view.message;
             openEditor(i, view);
-            view.message = kept;
+            view.message = note;
             return;
         }
     }

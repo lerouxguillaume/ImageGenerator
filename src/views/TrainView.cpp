@@ -24,7 +24,7 @@ void TrainView::render(sf::RenderWindow& win) {
     const float winH = static_cast<float>(win.getSize().y);
 
     win.clear(colors.bg);
-    btnOpen = btnRefresh = btnAdd = btnTrain = btnPickerAdd = btnPickerCancel = {};
+    btnOpen = btnRefresh = btnAdd = btnAddFiles = btnTrain = addZone = btnPickerAdd = btnPickerCancel = {};
     btnModelPrev = btnModelNext = btnCheckpoint = btnCharacter = btnOutfit = {};
     btnCheckAgain = btnStart = btnStop = {};
     boxSheetAfter = btnSheet = btnSheetMake = btnSheetStop = btnSheetKeep = btnSheetTry = {};
@@ -77,12 +77,14 @@ void TrainView::drawBar(sf::RenderWindow& win, float winW) {
     if (mode == Mode::Dataset) {
         btnRefresh = place(84.f);
         btnOpen    = place(130.f);
-        btnAdd     = place(120.f);
+        btnAddFiles = place(110.f);
+        btnAdd      = place(150.f);
         btnTrain   = place(96.f);
         drawButton(win, btnRefresh, "Refresh", colors.panel2, colors.text, !datasetOpen, 12, font);
         drawButton(win, btnOpen, "Open a folder...", datasetOpen ? colors.panel2 : colors.blue,
                    datasetOpen ? colors.text : colors.goldLt, false, 12, font);
-        drawButton(win, btnAdd, "Add images...", colors.panel2, colors.text, !datasetOpen, 12, font);
+        drawButton(win, btnAdd, "Add from output...", colors.panel2, colors.text, !datasetOpen, 12, font);
+        drawButton(win, btnAddFiles, "Add files...", colors.panel2, colors.text, !datasetOpen, 12, font);
         drawButton(win, btnTrain, "Train...", colors.blue, colors.goldLt, !datasetOpen, 12, font);
     } else if (mode == Mode::Picker) {
         btnPickerCancel = place(84.f);
@@ -127,7 +129,18 @@ void TrainView::drawDatasetPage(sf::RenderWindow& win, float winW, float winH) {
                           "or back in; no file is deleted.", colors.muted, x, y, type.helper);
         y += 20.f;
     } else {
-        y += 6.f;
+        // An empty dataset: the place to click to choose files.
+        y += 14.f;
+        addZone = {x, y, std::min(w, 560.f), 150.f};
+        Helpers::drawRect(win, addZone, colors.surfaceInset, colors.borderHi, 1.f);
+        const float cx = addZone.left + addZone.width / 2.f;
+        Helpers::drawTextC(win, font, "Click to choose images", colors.text, cx, addZone.top + 46.f,
+                           type.subsectionTitle, true);
+        Helpers::drawTextC(win, font, "Several can be selected. A .txt of the same name selected with an image",
+                           colors.muted, cx, addZone.top + 80.f, type.helper);
+        Helpers::drawTextC(win, font, "comes in as its caption. The files are copied; the originals stay.",
+                           colors.muted, cx, addZone.top + 96.f, type.helper);
+        y += addZone.height + 10.f;
     }
     drawGrid(win, {x, y, w, winH - y - kPad}, items, scroll);
 }

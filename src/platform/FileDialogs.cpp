@@ -174,13 +174,78 @@ std::string pickFile(const std::string& title, const FileFilter& filter, const s
     return GetOpenFileNameW(&ofn) ? utf8(buf) : std::string{};
 }
 
+std::vector<std::string> pickFiles(const std::string& title, const FileFilter& filter,
+                                   const std::string& startDir) {
+    std::vector<std::string> result;
+    CoInitialize(nullptr);
+    IFileOpenDialog* dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))
+        && dialog) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST
+                           | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);   // as OFN_NOCHANGEDIR in pickFile
+        const std::wstring wideTitle = wide(title);
+        dialog->SetTitle(wideTitle.c_str());
+
+        // The filter asked for, then every file.
+        std::string patterns;
+        for (const std::string& p : filter.patterns) patterns += (patterns.empty() ? "" : ";") + p;
+        const std::wstring label = wide(filter.label), spec = wide(patterns);
+        COMDLG_FILTERSPEC types[2];
+        UINT count = 0;
+        if (!filter.patterns.empty()) types[count++] = {label.c_str(), spec.c_str()};
+        types[count++] = {L"All files", L"*.*"};
+        dialog->SetFileTypes(count, types);
+
+        std::wstring start = wide(startDir);
+        if (!start.empty()) {
+            wchar_t full[4096] = {};
+            const DWORD n = GetFullPathNameW(start.c_str(), 4096, full, nullptr);
+            if (n > 0 && n < 4096) start = full;
+            IShellItem* folder = nullptr;
+            if (SUCCEEDED(SHCreateItemFromParsingName(start.c_str(), nullptr, IID_PPV_ARGS(&folder))) && folder) {
+                dialog->SetFolder(folder);
+                folder->Release();
+            }
+        }
+        if (SUCCEEDED(dialog->Show(dialogOwner()))) {   // closed: an error code, nothing chosen
+            IShellItemArray* chosen = nullptr;
+            if (SUCCEEDED(dialog->GetResults(&chosen)) && chosen) {
+                DWORD items = 0;
+                chosen->GetCount(&items);
+                for (DWORD i = 0; i < items; ++i) {
+                    IShellItem* item = nullptr;
+                    if (FAILED(chosen->GetItemAt(i, &item)) || !item) continue;
+                    PWSTR path = nullptr;
+                    if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                        result.push_back(utf8(path));
+                        CoTaskMemFree(path);
+                    }
+                    item->Release();
+                }
+                chosen->Release();
+            }
+        }
+        dialog->Release();
+    }
+    CoUninitialize();
+    return result;
+}
+
 #else
 
 namespace {
 
 // zenity ends with 0 on a choice and 1 when it is closed; anything else is a
 // chooser that could not be shown (not installed: 127 from the failed exec).
-std::string runZenity(const std::vector<std::string>& args) {
+bool pathExists(const std::string& path) {
+    std::error_code ec;
+    return std::filesystem::exists(path, ec);
+}
+
+// Everything zenity wrote, a line each; empty when it could not be started.
+std::vector<std::string> zenityLines(const std::vector<std::string>& args) {
     Subprocess zenity;
     if (!zenity.start(args)) {
         Logger::warn("File chooser: zenity could not be started");
@@ -193,11 +258,10 @@ std::string runZenity(const std::vector<std::string>& args) {
     if (code != 0 && code != 1)
         Logger::warn("File chooser: zenity ended with code " + std::to_string(code)
                      + (code == 127 ? " (is it installed?)" : ""));
-    return chosenPath(lines, [](const std::string& path) {
-        std::error_code ec;
-        return std::filesystem::exists(path, ec);
-    });
+    return lines;
 }
+
+std::string runZenity(const std::vector<std::string>& args) { return chosenPath(zenityLines(args), pathExists); }
 
 } // namespace
 
@@ -209,6 +273,12 @@ std::string pickFolder(const std::string& startPath) {
 
 std::string pickFile(const std::string& title, const FileFilter& filter, const std::string& startDir) {
     return runZenity(zenityArgs(title, /*directory=*/false, filter, startDir));
+}
+
+std::vector<std::string> pickFiles(const std::string& title, const FileFilter& filter,
+                                   const std::string& startDir) {
+    return chosenPaths(zenityLines(zenityArgs(title, /*directory=*/false, filter, startDir, /*multiple=*/true)),
+                       pathExists);
 }
 
 #endif

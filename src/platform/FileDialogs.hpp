@@ -5,6 +5,7 @@
 #include "ZenityCommand.hpp"   // FileFilter
 
 #include <string>
+#include <vector>
 
 namespace platform {
 
@@ -15,6 +16,12 @@ std::string pickFolder(const std::string& startPath);
 // One existing file among those of `filter` (all files can be asked for in the
 // chooser). `startDir`: the folder shown first when it is not empty. "" as above.
 std::string pickFile(const std::string& title, const FileFilter& filter, const std::string& startDir);
+
+// The same chooser with several files selectable (Ctrl or Shift + click): the
+// files chosen, in the chooser's order. Empty when it is closed without a
+// choice (or cannot be opened).
+std::vector<std::string> pickFiles(const std::string& title, const FileFilter& filter,
+                                   const std::string& startDir);
 
 // The app's window (sf::Window::getSystemHandle), given once at start. On
 // Windows the choosers are opened as its dialogs: they stay above it and it

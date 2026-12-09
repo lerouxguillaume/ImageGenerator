@@ -77,6 +77,16 @@ void testZenityCommand() {
     using platform::chosenPath;
     using Args = std::vector<std::string>;
 
+    CHECK((zenityArgs("Add images", false, {"Images", {"*.png", "*.jpg"}}, "/data", true) ==
+           Args{"zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Add images",
+                "--file-filter=Images | *.png *.jpg", "--filename=/data/"}));
+    {
+        const auto exists = [](const std::string& p) { return p.rfind("/there/", 0) == 0; };
+        CHECK((platform::chosenPaths({"Gtk-WARNING: something", "/there/a.png\n", "/there/b c.png\r\n", "",
+                                      "/gone/x.png", "/there/a.png"}, exists)
+               == Args{"/there/a.png", "/there/b c.png"}));
+        CHECK(platform::chosenPaths({}, exists).empty());
+    }
     CHECK((zenityArgs("Select folder", true, {}, "") ==
            Args{"zenity", "--file-selection", "--directory", "--title=Select folder"}));
     CHECK((zenityArgs("Select the control image", false,

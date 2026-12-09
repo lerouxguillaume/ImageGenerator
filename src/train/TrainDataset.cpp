@@ -211,6 +211,76 @@ AddResult addImage(const fs::path& folder, const fs::path& source, std::string_v
     return result;
 }
 
+IncomingPlan planIncoming(const fs::path& datasetFolder, const std::vector<fs::path>& given) {
+    IncomingPlan plan;
+    // Compared as written once made absolute and tidy: the chooser and a drop
+    // both give whole paths.
+    const auto tidy = [](const fs::path& p) {
+        std::error_code ec;
+        const fs::path whole = fs::absolute(p, ec);
+        return (ec ? p : whole).lexically_normal();
+    };
+    const fs::path dataset = tidy(datasetFolder);
+
+    std::vector<fs::path> seen, captions;
+    for (const fs::path& raw : given) {
+        const fs::path file = tidy(raw);
+        if (std::find(seen.begin(), seen.end(), file) != seen.end()) continue;
+        seen.push_back(file);
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec)) { ++plan.ignored; continue; }
+        if (isImageFile(file)) {
+            if (file.parent_path() == dataset) ++plan.alreadyThere;
+            else plan.images.push_back({file, {}});
+        } else if (lowered(utf8Of(file.extension())) == ".txt") {
+            captions.push_back(file);
+        } else {
+            ++plan.ignored;
+        }
+    }
+    // A caption goes with the image given from its folder under its name.
+    for (const fs::path& caption : captions) {
+        const auto image = std::find_if(plan.images.begin(), plan.images.end(), [&](const IncomingImage& i) {
+            return i.captionFile.empty() && i.image.parent_path() == caption.parent_path()
+                && i.image.stem() == caption.stem();
+        });
+        if (image != plan.images.end()) image->captionFile = caption;
+        else ++plan.ignored;
+    }
+    return plan;
+}
+
+IncomingResult addIncoming(const fs::path& datasetFolder, const IncomingPlan& plan) {
+    IncomingResult out;
+    for (const IncomingImage& incoming : plan.images) {
+        std::string caption;
+        if (!incoming.captionFile.empty()) {
+            std::ifstream f(incoming.captionFile, std::ios::binary);
+            const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            caption = captionFromText(text);
+        }
+        const AddResult result = addImage(datasetFolder, incoming.image, caption);
+        if (result.ok()) {
+            out.added.push_back(utf8Of(result.file.filename()));
+        } else {
+            ++out.failed;
+            if (out.firstError.empty()) out.firstError = result.error;
+        }
+    }
+    return out;
+}
+
+std::string incomingNote(const IncomingPlan& plan) {
+    std::string note;
+    if (plan.ignored > 0)
+        note = std::to_string(plan.ignored) + (plan.ignored == 1 ? " file was not an image and was left"
+                                                                 : " files were not images and were left");
+    if (plan.alreadyThere > 0)
+        note += (note.empty() ? "" : "; ") + std::to_string(plan.alreadyThere)
+              + (plan.alreadyThere == 1 ? " image is" : " images are") + " in this dataset already";
+    return note.empty() ? note : note + ".";
+}
+
 bool writeCaption(const fs::path& image, std::string_view caption) {
     const std::string text = captionFromText(caption);
     return writeWhole(captionPathOf(image), text.empty() ? text : text + "\n");

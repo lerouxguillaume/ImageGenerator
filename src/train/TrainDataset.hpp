@@ -86,6 +86,42 @@ struct AddResult {
 AddResult addImage(const std::filesystem::path& folder, const std::filesystem::path& source,
                    std::string_view caption = {});
 
+// Files given from outside (chosen in the file chooser, or dropped on the
+// window): what of them goes into the dataset.
+struct IncomingImage {
+    std::filesystem::path image;
+    std::filesystem::path captionFile;   // a `.txt` of the same name given with it; empty: none
+    bool operator==(const IncomingImage&) const = default;
+};
+struct IncomingPlan {
+    std::vector<IncomingImage> images;   // in the order given, none twice
+    int ignored = 0;                     // what is not an image file, nor the caption of an image given
+    int alreadyThere = 0;                // images given from the dataset's own folder
+};
+// - an image file (isImageFile, a regular file) is taken, unless it is in
+//   `datasetFolder` itself: it is in the dataset already;
+// - a `.txt` is the caption of the image given with it that has its folder
+//   and its name; a `.txt` given without its image is ignored, and so is every
+//   other file and every folder (a folder is not looked into);
+// - the same path given twice counts once.
+IncomingPlan planIncoming(const std::filesystem::path& datasetFolder,
+                          const std::vector<std::filesystem::path>& given);
+
+// Copies what the plan holds into the dataset with addImage(), each image
+// with the caption its `.txt` holds (captionFromText). The names of the copies
+// in `added`; the images that could not be copied counted in `failed`, the
+// reason of the first in `firstError`.
+struct IncomingResult {
+    std::vector<std::string> added;
+    int         failed = 0;
+    std::string firstError;
+};
+IncomingResult addIncoming(const std::filesystem::path& datasetFolder, const IncomingPlan& plan);
+
+// "3 files were not images and were left; 1 image is in this dataset already."
+// Empty when there is nothing to say.
+std::string incomingNote(const IncomingPlan& plan);
+
 // Writes the caption file of an image of the dataset (written under another
 // name first, which then takes the final one). An empty caption writes an
 // empty file: the image has no caption again. false when it cannot be written.

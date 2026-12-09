@@ -168,9 +168,14 @@ beside each.
 - **Open a folder...** takes any folder (a new, empty one too), but not the output
   folder itself. The folders opened last are listed on the left and the last one comes
   back with the screen.
-- **Add images...** shows the output folder's images; tick some and **Add N images**
+- **Add from output...** shows the output folder's images; tick some and **Add N images**
   copies them into the dataset (the originals stay). The caption of the first one copied
   then opens.
+- **Add files...** opens the file chooser, where several images from anywhere can be
+  selected at once (Ctrl or Shift + click). They are copied into the dataset; a `.txt`
+  of the same name selected with an image comes in as its caption. Anything that is not
+  an image is left, and a line says how many. An empty dataset shows a box to click that
+  does the same.
 - A click on an image opens its caption: the image shown large, a field to write in,
   and the number of tokens under it (the training reads the first 75, and puts the
   trigger word first). **Start from the image's prompt** fills the field with the prompt

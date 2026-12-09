@@ -130,7 +130,7 @@ public:
     // ── What the last render() laid out (read by the controller) ─────────────
     // A button that is not on the page drawn is an empty rectangle.
     sf::FloatRect              btnBack;
-    sf::FloatRect              btnOpen, btnRefresh, btnAdd, btnTrain;       // Dataset
+    sf::FloatRect              btnOpen, btnRefresh, btnAdd, btnAddFiles, btnTrain, addZone;       // Dataset
     sf::FloatRect              btnModelPrev, btnModelNext, btnCheckpoint;   // Training
     sf::FloatRect              btnCharacter, btnOutfit, btnCheckAgain, btnStart, btnStop;
     sf::FloatRect              boxSheetAfter, btnSheet;                     // Training: the sheet's tick, its page

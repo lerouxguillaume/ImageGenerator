@@ -155,6 +155,7 @@ What asks the OS for something outside the pipeline is in one place:
   working directory of the whole process until it closes, and the app goes on running
   meanwhile (QA pass 16: an image that ended with the dialog open was not written).
   What the user typed stays as typed in `config.json` and in the settings window.
+- `FileDialogs.{hpp,cpp}`: `pickFiles(title, filter, startDir)` is `pickFile` with several files selectable (Windows: `IFileOpenDialog` with `FOS_ALLOWMULTISELECT`; Linux: `zenity --multiple`, one path a line, read by `chosenPaths`).
 - `FileDialogs.{hpp,cpp}`: `pickFolder(startPath)` and `pickFile(title, filter,
   startDir)`. Windows: the system dialogs, wide strings; the folder chooser is the
   Explorer's own dialog in its folder mode (`IFileOpenDialog` with `FOS_PICKFOLDERS`:
