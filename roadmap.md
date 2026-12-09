@@ -410,10 +410,22 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     `verify_model.py` asks for the providers without it and without torch imported: to
     change here. `onnxruntime` and `onnxruntime-gpu` do not sit side by side: the
     switch uninstalls one before it installs the other.
-  - Not known: whether the cuDNN inside the `cu132` torch file is the one
-    `onnxruntime-gpu` 1.32.0 wants; whether the exports are the same files in the CUDA
-    state. The first thing to do is the swap by hand in a copy of the import's
-    environment.
+- The swap done by hand on Windows on 2026-12-09, in an environment of its own built
+  from the pins file (Python 3.12, driver 610.88), not through the app:
+  - The light state installs in 1 min 18 s. torch uninstalled and installed from the
+    `cu132` index: 1 min 6 s with its 2,108 MB download. `onnxruntime` uninstalled and
+    `onnxruntime-gpu` 1.32.0 installed: 7 s, 158 MB. No other package moves and
+    `pip check` finds nothing broken. The environment is 3.7 GB on disk.
+  - torch `2.15.0+cu132` sees the card and runs on it; the cuDNN inside it is 9.26.
+  - `onnxruntime-gpu` runs an SD 1.5 text encoder on the card with the libraries of the
+    torch file alone, so that cuDNN suits it: with torch imported first, or with
+    `preload_dlls()` and torch not imported, and in both cases also with `PATH` cut to
+    Windows' own folders. With neither and the cut `PATH` the session falls back to the
+    processor (`cublasLt64_13.dll ... is missing`); with the test computer's own `PATH`
+    it passes on the CUDA 13.5 installed there, which says nothing for another
+    computer. So `verify_model.py` asks for the providers with the `preload` flag.
+  - Not done: an import in the CUDA state with its files compared with today's; the
+    way back to the light state; the swap through `PythonEnvManager`.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
