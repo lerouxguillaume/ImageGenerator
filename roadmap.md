@@ -180,6 +180,20 @@ lora_key_format.md).
 
 - LoHa and LoKr are not applied; the log names them.
 
+## LoRA trigger words in the LoRA list (asked 2026-12-09, nothing designed)
+
+On the Generate screen, each LoRA of the list says what its trigger words are (a
+tooltip, or a line under its name), so that with many LoRAs one is reminded how to call
+each. From `ideas.md`, "LoRA trigger words"; useful without any training.
+
+- A LoRA trained in the app: the word is exact, `imagegen.trigger_word` in the file's
+  header (`scripts/train_lora.py`).
+- A LoRA from elsewhere: many files carry their training tags in the header; the most
+  frequent ones can be shown, as a hint and said to be one. To check first: how many of
+  the LoRAs in use have them, and under which keys.
+- To decide: a click that puts the word in the prompt; the warning "a ticked LoRA's
+  trigger word is not in the prompt" of `ideas.md`, "Checks before generating".
+
 ## Long prompts: what is left
 
 Built: up to three chunks of 75 tokens, `BREAK`, the count on the card
@@ -570,13 +584,81 @@ Run on Windows the same day, in the CUDA state of the import's environment, on s
 - Not done: another dataset, another rank or learning rate, a computer with less
   memory.
 
-**4. The Train dialog.** The images are the ones marked in the gallery (the marks of the
-contact sheet); a name, a trigger word, the model; presets for a character, an outfit
-or object (15 to 30 images, same chain, other captions) and a style (50 to 200 images,
-captions of the content, no trigger word). The app gives back its loaded model before
-the training starts (`sd::withLoadedModelsReleased()`). The file goes to the LoRA
-folder with its trigger word in the header, for the character card and for the trigger
-words of `ideas.md`.
+**4. The Train screen** (designed with Guillaume on 2026-12-09; nothing built). A
+screen of its own, reached from the menu beside Generate and Import Model: training
+does not belong on the Generate screen, and the marks of the contact sheet are not
+used for it.
+
+- **A dataset is a folder made for it, and it stays.** Images, and beside each a `.txt`
+  with its caption: the format `scripts/train_lora.py` reads, and that of other
+  training tools. The screen opens one or creates one (`datasets\<name>\`); it is
+  never the output folder itself, and opening a folder with hundreds of images asks
+  first. What is in the folder is what trains, and it can be trained again with other
+  settings.
+- **Adding images** copies them into the dataset: from the output folder through a
+  grid to tick, or from anywhere through the file chooser. A caption can be given at
+  the same moment.
+- **The caption is a file the user has seen**, never a rule applied when the training
+  starts, and never the image's prompt taken silently: a prompt says what was asked,
+  not what came out, and carries quality tags, weights and `BREAK`. The caption editor
+  (an image shown large, its caption beside, the token count under the field as under
+  the prompt) offers "Start from the image's prompt", which fills the field with the
+  recorded prompt for the user to correct; step 1 trained on such captions with the
+  look and outfit tags taken out. Without the editor a caption could only come from
+  outside, so the editor is part of the first version of the screen.
+- **The grid** shows the dataset. An image without a caption is greyed and cannot be
+  selected, and the screen says how many are in that case: never silently. An image is
+  taken out of a training by a tick, remembered in a small file of the folder; the
+  screen deletes no image file.
+- **Before a training, what cannot be passed**: a model that is not SDXL, a checkpoint
+  file that is no longer where `import_source.json` says, the light state of the Python
+  packages (with the install button of Settings), no usable image.
+- **Before a training, what is only said** (the user may start all the same):
+  - images without a caption, left out;
+  - too few or too many images for the preset (15 to 30 for a character, an outfit or
+    an object, 50 to 200 for a style: the figures of training guides; ours is one run
+    of 23), with "the result may not be good";
+  - a caption longer than the 75 tokens the trainer's text encoders read (the exact
+    count of the app's tokenizer, no model run; to check first: that
+    `pipe.encode_prompt` does cut there);
+  - every caption the same; the trigger word missing for a character;
+  - a small image (the trainer never enlarges); the same file twice;
+  - the card or the system memory short (measured: 7.8 GB on the card, about 7 GB of
+    system memory while the checkpoint loads); the disk (ten epochs are about 850 MB);
+  - a LoRA of that name already there.
+  The number of steps and an estimate of the time are always shown (23 images: 2,300
+  steps, 33 minutes on the 12 GB card).
+- **The settings**: a name, a trigger word, the model, and a preset (a character, an
+  outfit or object, a style without a trigger word). Rank, learning rate, repeats and
+  epochs are the preset's; not shown in the first version.
+- **The run**: a headless `LoraTrainer` built like `ModelImporter`. It takes the Python
+  environment's lock (an import or a change of the packages waits), gives back the
+  app's loaded models (`sd::withLoadedModelsReleased()`) and the LLM, starts the script
+  and reads its `PROGRESS:` lines: the phase, step / total, Cancel. The screen cannot be
+  left while it runs, as the menu during an import.
+- **The result**: `<LoRA folder>\<name>.safetensors` with its trigger word in the
+  header, in the LoRA list by itself; the file of each epoch in a subfolder, which the
+  list does not scan.
+- **The sheet of the epochs**: one image per epoch on the same prompt and seed, side
+  by side (step 1 kept epoch 8 over epoch 10, chosen by eye). The user's choice: a box
+  to tick before the training, and a button afterwards when it was not ticked. The
+  screen proposes the prompt (the trigger word and a plain scene) and the seed. A click
+  on an epoch's image makes that epoch the main file.
+- **"Try it"**: opens Generate with the new LoRA ticked and the trigger word in the
+  prompt. It uses the epoch chosen on the sheet; without a sheet the last one, and says
+  so.
+
+In this order:
+
+1. Headless: the dataset's rules and checks with their domain tests, the runner,
+   `--headless-train` on a folder, tried on Windows without the window.
+2. The screen: open or create a dataset, the grid, adding from the output folder, the
+   caption editor, the checks, the run. A QA pass in the window.
+3. Adding files from outside; the sheet of the epochs and "Try it".
+
+Later, not designed: a tagger model that writes the captions from the images (the
+usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying
+on a run that was interrupted.
 
 **5. Later: a slider LoRA.** Trained from a pair of prompts ("flat light" / "dramatic
 light") and no images, used as a slider in the window. Another training method, which
