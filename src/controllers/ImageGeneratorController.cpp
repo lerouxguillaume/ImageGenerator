@@ -224,6 +224,12 @@ train::SheetBasis ImageGeneratorController::sheetBasis(ImageGeneratorView& view,
     return basis;
 }
 
+void ImageGeneratorController::tryLora(const std::string& modelId, const std::string& loraFile,
+                                       const std::string& trigger) {
+    pendingTry_ = PendingTry{modelId, loraFile, trigger};
+    lorasDirty  = true;   // the file may be seconds old
+}
+
 // ── Settings helpers ──────────────────────────────────────────────────────────
 
 void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
@@ -1937,6 +1943,33 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // The ControlNets, on the same occasions.
         controlNetsDirty_ = true;
         lorasDirty = false;
+    }
+    // "Try it" of the Train screen, now that the models and the LoRAs are read.
+    if (pendingTry_ && !modelsDirty) {
+        const PendingTry asked = *pendingTry_;
+        pendingTry_.reset();
+        // The model: selected as by hand, so the change below (next frame)
+        // gives it its own steps and guidance.
+        for (std::size_t i = 0; i < sp.models.size(); ++i)
+            if (sp.models[i].id == asked.modelId) sp.selectedModelIdx = static_cast<int>(i);
+        const auto name = std::filesystem::path(asked.loraFile).filename();
+        bool ticked = false;
+        for (std::size_t i = 0; i < sp.availableLoras.size() && i < sp.loraSelected.size()
+                                && i < sp.loraScales.size() && i < sp.loraScaleFields.size(); ++i) {
+            if (std::filesystem::path(sp.availableLoras[i]).filename() != name) continue;
+            sp.loraSelected[i]    = true;
+            sp.loraScales[i]      = 1.0f;
+            sp.loraScaleFields[i] = SettingsPanel::newLoraScaleField();
+            ticked = true;
+        }
+        if (!ticked) Logger::warn("Try it: " + asked.loraFile + " is not in the LoRA list");
+        // The trigger word, as an edit Ctrl+Z takes back. In Blocks: the first block.
+        MultiLineTextArea& area = sp.blocksMode ? sp.blockAreas[0] : sp.positiveArea;
+        const std::string  now  = area.getText();
+        const std::string  with = train::withTriggerWord(now, asked.trigger);
+        if (with != now) area.replaceTextUndoable(with);
+        sp.activePresetId.clear();
+        dslDirty_ = true;
     }
     // The ControlNets: also when the folder itself changes, which is what an
     // import from the window does when it moves the finished ControlNet in

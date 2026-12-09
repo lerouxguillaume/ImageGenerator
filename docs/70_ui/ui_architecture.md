@@ -312,6 +312,7 @@ The view has four pages under one bar (`TrainView::Mode`); the controller routes
 **Sheet page** (`Sheet...` on the training page; docs/30_lora/lora_training.md, "The sheet of the epochs")
 - On the left: the LoRA's name (the training page's), how many files its run has, the model, the prompt and the seed (`sheetPromptField`, `sheetSeedField`), the line of settings an image will take, a note when the Generate screen is on another model, `Make the sheet`. On the right: where the run is (image n of N, the step, one bar for the whole sheet), then one cell per file in the order written, as large as the place allows (`sheetCells`, `sheetCellRects`), each with `n of N` under it; the images are read on the thumbnails' queue at 640 pixels.
 - `TrainController` owns `train::EpochSheetRunner` and the jobs (`openSheet`, `showSheet`, `startSheet`, `updateSheet`, `leaveSheet`); what an image takes from the Generate screen comes through the hook `setSheetBasis` set in `App`. The page cannot be left while a sheet is made (`< Training`, Escape); leaving it gives the models back and runs the training page's checks again.
+- Under `Make the sheet`: which file the LoRA list has (`sheetKeptLine`, `sheetKept`, its cell framed in green), `Keep the selected file` (a click on a cell selects it, `sheetSelected`; `keepSelected`) and `Try it` (the hook `setTryLora`, then the Generate screen).
 - The tick `Then make the sheet of its files` of the training page (`sheetAfter`) opens this page and starts the sheet when a training ends well.
 
 **Shared**

@@ -48,6 +48,10 @@ App::App()
     trainController.setSheetBasis([this](const std::string& modelId) {
         return imageGenController.sheetBasis(imageGenScreen, modelId);
     });
+    trainController.setTryLora([this](const std::string& modelId, const std::string& loraFile,
+                                      const std::string& trigger) {
+        imageGenController.tryLora(modelId, loraFile, trigger);
+    });
     Logger::info("app constructor");
     win.setFramerateLimit(60);
 

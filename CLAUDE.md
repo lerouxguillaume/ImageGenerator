@@ -162,7 +162,7 @@ UI theme facts:
 Train screen facts:
 - `TrainView` + `TrainController`, a third screen reached from the menu, with five pages: a dataset (any folder but the output folder), adding images from the output folder, the caption of an image, the training (settings, checks, run, stop), the sheet of the epochs — docs/70_ui/ui_architecture.md, "Train screen"
 - what the checks before a training read from the computer is `train::gatherCheckInput` (`src/train/TrainSetup`), shared with `--headless-train`, run off the UI thread; the card is read after `ImageGeneratorController::giveBackModels`
-- the sheet of the epochs (a fifth page: one image per file of a run, same prompt and seed) is the headless `src/train/EpochSheet.{hpp,cpp}` (`epochFiles`, `sheetParams`, `sheetJob`, `EpochSheetRunner`); what it takes from the Generate screen is `ImageGeneratorController::sheetBasis` — docs/30_lora/lora_training.md, "The sheet of the epochs"
+- the sheet of the epochs (a fifth page: one image per file of a run, same prompt and seed) is the headless `src/train/EpochSheet.{hpp,cpp}` (`epochFiles`, `sheetParams`, `sheetJob`, `EpochSheetRunner`, `keptEpoch`, `keepEpoch`, `triggerWordOf`, `withTriggerWord`); what it takes from the Generate screen is `ImageGeneratorController::sheetBasis` — docs/30_lora/lora_training.md, "The sheet of the epochs"
 - its rules are the headless `src/train/TrainScreen.{hpp,cpp}` (`openRefusal`, `withRecent`, `gridLayout`, `gridCellAt`, `countsLine`, `tokensLine`) and what it writes into a dataset goes through `src/train/TrainDataset` (`addImage`, `writeCaption`, `setLeftOut`; nothing deletes an image) — do not re-derive them in the view or the controller
 
 ## Preset system — `PresetManager` (DSL-backed)

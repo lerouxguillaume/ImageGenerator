@@ -720,6 +720,66 @@ void testEpochSheet(const fs::path& tmp) {
     p.schedule      = NoiseSchedule::Karras;
     CHECK(sheetSettingsLine(p) == "1 step, guidance 5.5, DPM++ 2M Karras, the model's own size");
 
+    // What a LoRA file says of itself, the file the list has, keeping another.
+    {
+        const auto lora = [](const fs::path& file, const std::string& epoch, const std::string& word) {
+            const std::string header = R"({"__metadata__":{"ss_epoch":")" + epoch + R"(","imagegen.trigger_word":")"
+                                     + word + R"(","count":3},"t":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})";
+            writeSafetensors(file, header, "xx");
+        };
+        const fs::path kdir = tmp / "keep_loras";
+        const fs::path krun = epochsFolder(kdir, "mira");
+        fs::create_directories(krun);
+        lora(krun / "mira-000001.safetensors", "1", "mira_tw");
+        lora(krun / "mira-000002.safetensors", "2", "mira_tw");
+        lora(krun / "mira.safetensors", "3", "mira_tw");
+        const std::vector<EpochFile> kept = epochFiles(kdir, "mira");
+        CHECK(kept.size() == 3);
+
+        CHECK(safetensorsHeaderText(krun / "mira.safetensors").find("ss_epoch") != std::string::npos);
+        CHECK(safetensorsHeaderText(krun / "nothing.safetensors").empty());
+        put(krun / "short.bin", "abc");
+        put(krun / "liar.bin", std::string("\xff\xff\xff\xff\x00\x00\x00\x00", 8) + "{}");   // a length past the file
+        CHECK(safetensorsHeaderText(krun / "short.bin").empty() && safetensorsHeaderText(krun / "liar.bin").empty());
+        const auto meta = safetensorsMetadata(krun / "mira-000002.safetensors");
+        CHECK(meta.size() == 2 && meta.at("ss_epoch") == "2");   // the number is not a text: left out
+        CHECK(safetensorsMetadata(krun / "short.bin").empty());
+        CHECK(triggerWordOf(krun / "mira.safetensors") == "mira_tw");
+        CHECK(triggerWordOf(krun / "short.bin").empty());
+        writeSafetensors(krun / "plain.bin", R"({"t":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");
+        CHECK(triggerWordOf(krun / "plain.bin").empty());
+        fs::remove(krun / "short.bin");
+        fs::remove(krun / "liar.bin");
+        fs::remove(krun / "plain.bin");
+
+        if (kept.size() == 3) {
+            // No LoRA of that name in the list yet.
+            CHECK(keptEpoch(kdir, "mira", kept) == kNoEpoch);
+            // As a training leaves it: a copy of the last.
+            fs::copy_file(krun / "mira.safetensors", kdir / "mira.safetensors");
+            CHECK(keptEpoch(kdir, "mira", kept) == 2);
+            // Keeping the first: the list's file is its bytes, the run's files stay.
+            CHECK(keepEpoch(kdir, "mira", kept[0]).empty());
+            CHECK(textOf(kdir / "mira.safetensors") == textOf(krun / "mira-000001.safetensors"));
+            CHECK(keptEpoch(kdir, "mira", kept) == 0);
+            CHECK(!fs::exists(kdir / "mira.safetensors.partial") && epochFiles(kdir, "mira").size() == 3);
+            CHECK(keepEpoch(kdir, "mira", kept[2]).empty() && keptEpoch(kdir, "mira", kept) == 2);
+            // A file of the run that is gone: said, and the list's file is as it was.
+            fs::remove(krun / "mira-000002.safetensors");
+            CHECK(keepEpoch(kdir, "mira", kept[1]).find("no longer there") != std::string::npos);
+            CHECK(keptEpoch(kdir, "mira", kept) == 2);
+            // A LoRA of that name that is none of the run's.
+            lora(kdir / "mira.safetensors", "9", "another");
+            CHECK(keptEpoch(kdir, "mira", kept) == kNoEpoch);
+        }
+
+        CHECK(withTriggerWord("1boy, standing", "mira_tw") == "mira_tw, 1boy, standing");
+        CHECK(withTriggerWord("1boy, mira_tw, standing", "mira_tw") == "1boy, mira_tw, standing");
+        CHECK(withTriggerWord("(mira_tw:1.2), standing", " mira_tw ") == "(mira_tw:1.2), standing");
+        CHECK(withTriggerWord("", "mira_tw") == "mira_tw" && withTriggerWord("  \n", "mira_tw") == "mira_tw");
+        CHECK(withTriggerWord("1boy", "") == "1boy" && withTriggerWord("1boy", "  ") == "1boy");
+    }
+
     // The job of one image.
     {
         SheetAsk ask;

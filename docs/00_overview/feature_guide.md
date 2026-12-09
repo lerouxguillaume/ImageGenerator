@@ -204,7 +204,12 @@ beside each.
   model. **Make the sheet** takes about half a minute per image on a 12 GB card; the
   images and `<name>_sheet.png` go to `<name>_epochs\`, not to the output folder. The
   tick **Then make the sheet of its files**, set before a start, makes it when the
-  training ends. Never run with a real model yet.
+  training ends. The page says which file the LoRA list has (the last one after a
+  training) and frames it in green; a click on an image then **Keep the selected file**
+  puts that file in the LoRA list instead, under the same name (the training's files
+  stay, so another can be kept later). **Try it** opens the Generate screen with the
+  model selected, the LoRA ticked and its trigger word in the prompt. Never run with a
+  real model yet.
 
 The same training from the command line: `--headless-train --dataset <that folder>`.
 A training started from the window has only been tried with a stand-in for Python so far.

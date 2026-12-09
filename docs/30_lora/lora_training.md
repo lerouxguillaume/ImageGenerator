@@ -132,11 +132,28 @@ page is the fifth of the Train screen (docs/70_ui/ui_architecture.md).
   starts when the training ends well), or `Make the sheet` on the sheet's page at any
   time for the name typed on the training page, also for a run of an earlier session.
 
-Not built: choosing a file as the LoRA of the list from the sheet, "Try it", the trigger
-word read from the file's header (for a run of an earlier session the page proposes the
-word typed on the training page). Never run with a real model: seen on Linux with
-stand-in files only (the page, images left by a sheet before, a run that fails at its
-first image).
+- **The file the LoRA list has** is told by its header: each file of a run carries its
+  own epoch and step, so the one whose header equals the list's is it
+  (`train::keptEpoch`; headers only are read, `safetensorsHeaderText`). The page names
+  it and frames its image in green.
+- **`Keep the selected file`**: a click on an image selects its file, the button copies
+  it over `<LoRA folder>\<name>.safetensors` (`train::keepEpoch`: under a `.partial`
+  name first, the run's files untouched, so another can be kept later). The app's
+  loaded models are given back first: a model kept loaded with the LoRA of that name is
+  known by the file's path and would go on with the old weights. Refused while a
+  generation runs.
+- **`Try it`**: the Generate screen with the model of the training page selected (as
+  by hand: its own steps and guidance), the LoRA of the list ticked at 1.0 (the other
+  ticks stay) and its trigger word put first in the prompt when it is not in it
+  (`ImageGeneratorController::tryLora`, applied at the screen's next update;
+  `train::withTriggerWord`). It tries the LoRA of the list: the file kept, else the
+  last one, which the page says.
+- **The trigger word** is the one the file carries (`imagegen.trigger_word`,
+  `train::triggerWordOf`): the prompt proposed for a run of an earlier session uses it
+  when the training page's field is empty, and so does `Try it`.
+
+Never run with a real model: seen on Linux with stand-in files only (the page, images
+left by a sheet before, a run that fails at its first image, a file kept, `Try it`).
 
 ## What goes in
 

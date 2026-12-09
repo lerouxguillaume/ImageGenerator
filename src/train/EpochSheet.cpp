@@ -11,6 +11,9 @@
 #include <charconv>
 #include <cmath>
 #include <exception>
+#include <fstream>
+
+#include <nlohmann/json.hpp>
 #include <system_error>
 #include <utility>
 
@@ -85,6 +88,83 @@ fs::path sheetImageFile(const fs::path& loraDir, std::string_view name, const Ep
 
 fs::path sheetFile(const fs::path& loraDir, std::string_view name) {
     return epochsFolder(loraDir, name) / pathOfUtf8(std::string(name) + "_sheet.png");
+}
+
+std::string safetensorsHeaderText(const fs::path& file) {
+    constexpr std::uint64_t kMaxHeader = 100ull * 1024 * 1024;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return {};
+    unsigned char lengthBytes[8] = {};
+    f.read(reinterpret_cast<char*>(lengthBytes), 8);
+    if (!f) return {};
+    std::uint64_t length = 0;   // little-endian, whatever the machine
+    for (int i = 7; i >= 0; --i) length = (length << 8) | lengthBytes[i];
+    std::error_code ec;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    if (ec || length == 0 || length > kMaxHeader || length > size - 8u) return {};
+    std::string text(static_cast<std::size_t>(length), '\0');
+    f.read(text.data(), static_cast<std::streamsize>(length));
+    return f ? text : std::string();
+}
+
+std::map<std::string, std::string> safetensorsMetadata(const fs::path& file) {
+    std::map<std::string, std::string> out;
+    const std::string text = safetensorsHeaderText(file);
+    if (text.empty()) return out;
+    const auto header = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (header.is_discarded() || !header.is_object()) return out;
+    const auto meta = header.find("__metadata__");
+    if (meta == header.end() || !meta->is_object()) return out;
+    for (const auto& [key, value] : meta->items())
+        if (value.is_string()) out[key] = value.get<std::string>();
+    return out;
+}
+
+std::string triggerWordOf(const fs::path& loraFile) {
+    const auto meta = safetensorsMetadata(loraFile);
+    const auto word = meta.find("imagegen.trigger_word");
+    return word == meta.end() ? std::string() : word->second;
+}
+
+std::size_t keptEpoch(const fs::path& loraDir, std::string_view name, const std::vector<EpochFile>& epochs) {
+    const fs::path  kept = loraFile(loraDir, name);
+    std::error_code ec;
+    const std::uintmax_t size = fs::file_size(kept, ec);
+    if (ec) return kNoEpoch;
+    const std::string header = safetensorsHeaderText(kept);
+    if (header.empty()) return kNoEpoch;
+    // The last first: it is the one a training leaves there.
+    for (std::size_t i = epochs.size(); i-- > 0;) {
+        std::error_code sizeEc;
+        if (fs::file_size(epochs[i].file, sizeEc) != size || sizeEc) continue;
+        if (safetensorsHeaderText(epochs[i].file) == header) return i;
+    }
+    return kNoEpoch;
+}
+
+std::string keepEpoch(const fs::path& loraDir, std::string_view name, const EpochFile& epoch) {
+    std::error_code ec;
+    if (!fs::is_regular_file(epoch.file, ec)) return "the file is no longer there: " + epoch.file.string();
+    const fs::path result  = loraFile(loraDir, name);
+    fs::path       partial = result;
+    partial += ".partial";
+    fs::copy_file(epoch.file, partial, fs::copy_options::overwrite_existing, ec);
+    if (!ec) fs::rename(partial, result, ec);
+    if (ec) {
+        const std::string why = ec.message();
+        std::error_code ignored;
+        fs::remove(partial, ignored);
+        return why;
+    }
+    return {};
+}
+
+std::string withTriggerWord(const std::string& text, std::string_view word) {
+    while (!word.empty() && (word.front() == ' ' || word.front() == '\t')) word.remove_prefix(1);
+    while (!word.empty() && (word.back() == ' ' || word.back() == '\t')) word.remove_suffix(1);
+    if (word.empty() || text.find(word) != std::string::npos) return text;
+    const bool blank = text.find_first_not_of(" \t\r\n") == std::string::npos;
+    return blank ? std::string(word) : std::string(word) + ", " + text;
 }
 
 std::string proposedSheetPrompt(std::string_view trigger) {

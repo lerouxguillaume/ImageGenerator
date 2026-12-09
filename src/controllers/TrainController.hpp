@@ -60,6 +60,14 @@ public:
         sheetBasis_ = std::move(basis);
     }
 
+    // "Try it": the Generate screen with that model selected, that LoRA of
+    // the LoRA folder ticked and the trigger word in the prompt
+    // (ImageGeneratorController::tryLora).
+    void setTryLora(std::function<void(const std::string& modelId, const std::string& loraFile,
+                                       const std::string& trigger)> tryLora) {
+        tryLora_ = std::move(tryLora);
+    }
+
     // A training is running: the window is not to be closed without a word.
     bool training() const { return trainer_.isRunning(); }
 
@@ -110,7 +118,11 @@ private:
 
     // The sheet's page for the name and the model of the training page.
     void openSheet(TrainView& view);
-    void clickSheet(sf::Vector2f pos, TrainView& view);
+    void clickSheet(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
+    // Which file the LoRA list has, and whether there is a LoRA to try.
+    void showKept(TrainView& view);
+    // Makes the selected file the LoRA of the list.
+    void keepSelected(TrainView& view);
     // What the page says of the files and of the settings; the images an
     // earlier sheet left.
     void showSheet(TrainView& view);
@@ -168,6 +180,7 @@ private:
 
     // ── The sheet of the epochs ──────────────────────────────────────────────
     std::function<train::SheetBasis(const std::string&)> sheetBasis_;
+    std::function<void(const std::string&, const std::string&, const std::string&)> tryLora_;
     std::filesystem::path          sheetLoraDir_;
     std::string                    sheetName_;        // the LoRA the page is on
     std::string                    sheetProposed_;    // the prompt last proposed: replaced when untouched

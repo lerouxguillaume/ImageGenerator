@@ -692,9 +692,10 @@ In this order:
      of the epochs"): the tick before a training, the page with its prompt and seed, the
      images made one after the other with the Generate screen's settings for the model,
      the grid. Seen on Linux with stand-in files; never run with a real model.
-   - Left: choosing a file from the sheet as the LoRA of the list (the model kept
-     loaded with the old file of that name must be given back), "Try it", the trigger
-     word read from the file's header, files from outside.
+   - Second part, built the same day: a file of the sheet kept as the LoRA of the list
+     (the app's loaded models given back first), "Try it", the trigger word read from
+     the file's header. Seen on Linux with stand-in files.
+   - Left: files from outside; a real sheet on Windows.
 
 Later, not designed: a tagger model that writes the captions from the images (the
 usual way of training tools; a model to ship and a list to correct); SD 1.5; carrying

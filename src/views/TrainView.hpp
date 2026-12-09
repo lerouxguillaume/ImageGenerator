@@ -122,6 +122,10 @@ public:
     int                 sheetStep = 0, sheetStepTotal = 0;  // of the image being made
     std::string         sheetResult;          // what ended the run
     std::vector<SheetCell> sheetCells;        // one per file of the run
+    int                 sheetSelected = -1;   // the cell clicked; -1: none
+    int                 sheetKept     = -1;   // the file the LoRA list has; -1: none of them
+    std::string         sheetKeptLine;        // which file the LoRA of the list is
+    bool                sheetCanTry   = false; // a LoRA of that name is in the list
 
     // ── What the last render() laid out (read by the controller) ─────────────
     // A button that is not on the page drawn is an empty rectangle.
@@ -130,7 +134,7 @@ public:
     sf::FloatRect              btnModelPrev, btnModelNext, btnCheckpoint;   // Training
     sf::FloatRect              btnCharacter, btnOutfit, btnCheckAgain, btnStart, btnStop;
     sf::FloatRect              boxSheetAfter, btnSheet;                     // Training: the sheet's tick, its page
-    sf::FloatRect              btnSheetMake, btnSheetStop;                  // Sheet
+    sf::FloatRect              btnSheetMake, btnSheetStop, btnSheetKeep, btnSheetTry;   // Sheet
     std::vector<sf::FloatRect> sheetCellRects;                              // one per cell of `sheetCells`
     sf::FloatRect              btnPickerAdd, btnPickerCancel;               // Picker
     sf::FloatRect              btnFromPrompt, btnPrevious, btnNext, btnNextWithout, btnSave;   // Editor

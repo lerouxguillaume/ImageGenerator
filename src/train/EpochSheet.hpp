@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <stop_token>
 #include <string>
@@ -47,6 +48,40 @@ std::string epochLabel(const EpochFile& epoch);
 std::filesystem::path sheetImageFile(const std::filesystem::path& loraDir, std::string_view name,
                                      const EpochFile& epoch);
 std::filesystem::path sheetFile(const std::filesystem::path& loraDir, std::string_view name);
+
+// ── What a LoRA file says of itself ──────────────────────────────────────────
+
+// The header of a .safetensors file as it is on disk (its JSON text), empty
+// when the file is not there, is too short, or its header is over 100 MB.
+// Reads the header alone, whatever the file's size. Never throws.
+std::string safetensorsHeaderText(const std::filesystem::path& file);
+
+// The text entries of the header's `__metadata__` (what the trainer writes:
+// scripts/lora_train_rules.py, `header_metadata`). Empty when there is none or
+// the header is not JSON.
+std::map<std::string, std::string> safetensorsMetadata(const std::filesystem::path& file);
+
+// The trigger word a LoRA trained in the app carries (`imagegen.trigger_word`),
+// empty when the file has none.
+std::string triggerWordOf(const std::filesystem::path& loraFile);
+
+// Which file of the run the LoRA of the list is: the one with the same header
+// (each file of a run has its own epoch and step in it). kNoEpoch when the
+// LoRA of the list is not there or is none of them.
+inline constexpr std::size_t kNoEpoch = static_cast<std::size_t>(-1);
+std::size_t keptEpoch(const std::filesystem::path& loraDir, std::string_view name,
+                      const std::vector<EpochFile>& epochs);
+
+// Makes `epoch` the LoRA of the list: its file copied over
+// `<loraDir>/<name>.safetensors`, under another name first, so that the list
+// never reads half a file and a copy that fails leaves the LoRA as it was. The
+// run's own files are not touched. Returns what went wrong, or an empty text.
+std::string keepEpoch(const std::filesystem::path& loraDir, std::string_view name, const EpochFile& epoch);
+
+// A prompt with the trigger word in it: `text` as it is when the word is
+// already there (anywhere in it), else the word put first. An empty word
+// changes nothing.
+std::string withTriggerWord(const std::string& text, std::string_view word);
 
 // The prompt the page proposes: the trigger word and a plain scene. Without a
 // trigger word, the scene alone.

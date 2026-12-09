@@ -174,7 +174,7 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             case Mode::Picker:  clickPicker(pos, view);             break;
             case Mode::Editor:  clickEditor(pos, view);             break;
             case Mode::Training: clickTraining(pos, view);          break;
-            case Mode::Sheet:    clickSheet(pos, view);             break;
+            case Mode::Sheet:    clickSheet(pos, view, appScreen);  break;
         }
         return;
     }
@@ -858,15 +858,23 @@ void TrainController::openSheet(TrainView& view) {
     sheetLoraDir_ = platform::appPath(config_.loraBaseDir);
     sheetName_    = settingsOf(view).name;
 
-    // The prompt proposed, unless the user has written one of their own.
-    const std::string proposed = train::proposedSheetPrompt(view.triggerField.text());
+    // The files of the run.
+    sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
+
+    // The prompt proposed, unless the user has written one of their own: with
+    // the trigger word of the training page, else the one the run's last file
+    // carries (a training of an earlier session).
+    std::string trigger = view.triggerField.text();
+    if (trigger.find_first_not_of(" \t") == std::string::npos && !sheetEpochs_.empty())
+        trigger = train::triggerWordOf(sheetEpochs_.back().file);
+    const std::string proposed = train::proposedSheetPrompt(trigger);
     if (view.sheetPromptField.empty() || view.sheetPromptField.text() == sheetProposed_)
         view.sheetPromptField.setText(proposed);
     sheetProposed_ = proposed;
     if (view.sheetSeedField.empty()) view.sheetSeedField.setText(std::to_string(train::kSheetSeed));
 
-    // The files of the run, and the images a sheet made before left for them.
-    sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
+    // The images a sheet made before left for them.
+    view.sheetSelected = -1;
     view.sheetCells.clear();
     for (const train::EpochFile& epoch : sheetEpochs_) {
         TrainView::SheetCell cell;
@@ -877,6 +885,41 @@ void TrainController::openSheet(TrainView& view) {
         view.sheetCells.push_back(std::move(cell));
     }
     showSheet(view);
+    showKept(view);
+}
+
+void TrainController::showKept(TrainView& view) {
+    std::error_code ec;
+    const bool there = !sheetName_.empty()
+                    && std::filesystem::is_regular_file(train::loraFile(sheetLoraDir_, sheetName_), ec);
+    const std::size_t kept = there ? train::keptEpoch(sheetLoraDir_, sheetName_, sheetEpochs_) : train::kNoEpoch;
+    view.sheetKept   = kept == train::kNoEpoch ? -1 : static_cast<int>(kept);
+    view.sheetCanTry = there && !models_.empty();
+    view.sheetKeptLine = !there ? "No LoRA named \"" + sheetName_ + "\" in the LoRA list."
+                       : kept == train::kNoEpoch ? "The LoRA of that name in the LoRA list is none of these files."
+                       : "In the LoRA list: file " + train::epochLabel(sheetEpochs_[kept]) + ".";
+}
+
+void TrainController::keepSelected(TrainView& view) {
+    const int index = view.sheetSelected;
+    if (index < 0 || static_cast<std::size_t>(index) >= sheetEpochs_.size() || index == view.sheetKept) return;
+    // A model kept loaded with the LoRA of that name would go on with the old
+    // file's weights (it is known by its path): it is given back first.
+    if (giveBackModels_ && !giveBackModels_()) {
+        view.message = "A generation is running: the file can be kept once it has ended.";
+        return;
+    }
+    const train::EpochFile& epoch = sheetEpochs_[static_cast<std::size_t>(index)];
+    const std::string error = train::keepEpoch(sheetLoraDir_, sheetName_, epoch);
+    if (!error.empty()) {
+        view.message = "The file could not be put in the LoRA folder: " + error;
+        Logger::error("Train: keeping file " + train::epochLabel(epoch) + " of " + sheetName_ + " failed: " + error);
+    } else {
+        view.message.clear();
+        Logger::info("Train: file " + train::epochLabel(epoch) + " of " + sheetName_ + " is now the LoRA of the list ("
+                     + epoch.file.string() + ")");
+    }
+    showKept(view);
 }
 
 void TrainController::showSheet(TrainView& view) {
@@ -997,7 +1040,7 @@ void TrainController::updateSheet(TrainView& view) {
                  ? "stopped" : "failed") + "), " + made + " images" + (sheet_.status().empty() ? "" : ": " + sheet_.status()));
 }
 
-void TrainController::clickSheet(sf::Vector2f pos, TrainView& view) {
+void TrainController::clickSheet(sf::Vector2f pos, TrainView& view, AppScreen& appScreen) {
     using Field = TrainView::Field;
     if (sheet_.isRunning()) {
         if (view.btnSheetStop.contains(pos)) sheet_.cancel();
@@ -1013,6 +1056,20 @@ void TrainController::clickSheet(sf::Vector2f pos, TrainView& view) {
         view.sheetSeedField.handleClick(pos);
     } else if (view.btnSheetMake.contains(pos)) {
         startSheet(view);
+    } else if (view.btnSheetKeep.contains(pos)) {
+        keepSelected(view);
+    } else if (view.btnSheetTry.contains(pos) && view.sheetCanTry && tryLora_ && !models_.empty()) {
+        // The word the file carries, else the one of the training page.
+        const std::filesystem::path lora = train::loraFile(sheetLoraDir_, sheetName_);
+        std::string trigger = train::triggerWordOf(lora);
+        if (trigger.empty()) trigger = view.triggerField.text();
+        Logger::info("Train: \"Try it\": " + lora.string() + ", model " + models_[modelIndex_].id);
+        tryLora_(models_[modelIndex_].id, lora.string(), trigger);
+        view.message.clear();
+        appScreen = AppScreen::ImageGenerator;
+    } else {
+        for (std::size_t i = 0; i < view.sheetCellRects.size(); ++i)
+            if (view.sheetCellRects[i].contains(pos)) view.sheetSelected = static_cast<int>(i);
     }
 }
 

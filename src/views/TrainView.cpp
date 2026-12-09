@@ -27,7 +27,7 @@ void TrainView::render(sf::RenderWindow& win) {
     btnOpen = btnRefresh = btnAdd = btnTrain = btnPickerAdd = btnPickerCancel = {};
     btnModelPrev = btnModelNext = btnCheckpoint = btnCharacter = btnOutfit = {};
     btnCheckAgain = btnStart = btnStop = {};
-    boxSheetAfter = btnSheet = btnSheetMake = btnSheetStop = {};
+    boxSheetAfter = btnSheet = btnSheetMake = btnSheetStop = btnSheetKeep = btnSheetTry = {};
     sheetCellRects.clear();
     btnFromPrompt = btnPrevious = btnNext = btnNextWithout = btnSave = {};
     recentRects.clear();
@@ -484,7 +484,22 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
         drawButton(win, btnSheetMake, sheetRun == Run::None ? "Make the sheet" : "Make the sheet again", colors.blue,
                    colors.goldLt, !sheetCanStart, 13, font);
     }
-    y += kBtnH + 16.f;
+    y += kBtnH + 22.f;
+
+    // The file the LoRA list has, another one kept in its place, the LoRA tried.
+    y += Helpers::drawWrapped(win, font, sheetKeptLine, sheetCanTry ? colors.text : colors.muted, x, y, colW,
+                              type.body) + 8.f;
+    const float half = (colW - 6.f) / 2.f;
+    btnSheetKeep = {x, y, half, kBtnH};
+    btnSheetTry  = {x + half + 6.f, y, half, kBtnH};
+    const bool canKeep = !locked && sheetSelected >= 0 && sheetSelected != sheetKept;
+    drawButton(win, btnSheetKeep, "Keep the selected file", colors.panel2, colors.text, !canKeep, 12, font);
+    drawButton(win, btnSheetTry, "Try it", colors.panel2, colors.text, locked || !sheetCanTry, 12, font);
+    y += kBtnH + 6.f;
+    y += Helpers::drawWrapped(win, font, "Click an image to select its file. Keeping it copies it into the LoRA "
+                              "folder in place of the LoRA of that name; the training's files stay, so another "
+                              "can be kept later. \"Try it\" opens the Generate screen with the LoRA ticked and "
+                              "its trigger word in the prompt.", colors.muted, x, y, colW, type.helper) + 10.f;
     if (!message.empty())
         Helpers::drawWrapped(win, font, message, colors.redLt, x, y, colW, type.body);
 
@@ -549,7 +564,11 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
                                 ry + static_cast<float>(static_cast<std::size_t>(i / columns)) * (cellH + gap),
                                 cellW, cellH - labelH};
         sheetCellRects[i] = box;
-        Helpers::drawRect(win, box, colors.surfaceInset, colors.border, 1.f);
+        // The file the list has in green, the one clicked in the light colour.
+        const bool kept     = static_cast<int>(i) == sheetKept;
+        const bool selected = static_cast<int>(i) == sheetSelected;
+        Helpers::drawRect(win, box, colors.surfaceInset,
+                          selected ? colors.goldLt : kept ? colors.greenLt : colors.border, selected || kept ? 2.f : 1.f);
         if (cell.image) {
             const sf::Vector2u size = cell.image->getSize();
             if (size.x > 0 && size.y > 0) {
@@ -566,8 +585,10 @@ void TrainView::drawSheetPage(sf::RenderWindow& win, float winW, float winH) {
             Helpers::drawTextC(win, font, making ? "being made" : cell.path.empty() ? "not made" : "...", colors.muted,
                                box.left + box.width / 2.f, box.top + box.height / 2.f - 8.f, type.helper);
         }
-        Helpers::drawTextC(win, font, Helpers::fitText(font, cell.label, cellW, type.helper), colors.text,
-                           box.left + box.width / 2.f, box.top + box.height + 3.f, type.helper);
+        Helpers::drawTextC(win, font,
+                           Helpers::fitText(font, kept ? cell.label + ", in the LoRA list" : cell.label, cellW, type.helper),
+                           kept ? colors.greenLt : colors.text, box.left + box.width / 2.f, box.top + box.height + 3.f,
+                           type.helper);
     }
 }
 

@@ -52,6 +52,11 @@ public:
     // an image made with the model of that id: train::sheetParams has the rule.
     // The pointer it holds is into `config`: to be used at once.
     train::SheetBasis sheetBasis(ImageGeneratorView& view, const std::string& modelId);
+    // "Try it" of the Train screen, for the next time this screen is shown:
+    // the model of that id selected, the LoRA of that file name ticked at 1.0
+    // (the other ticks stay), the trigger word put first in the prompt when it
+    // is not in it. Done in update(), once the lists are read.
+    void tryLora(const std::string& modelId, const std::string& loraFile, const std::string& trigger);
 
 private:
     // ── Settings helpers ──────────────────────────────────────────────────────
@@ -102,6 +107,10 @@ private:
     std::shared_ptr<IPromptEnhancer> enhancer;
     bool                             modelsDirty     = true;
     bool                             lorasDirty      = true;
+    struct PendingTry {
+        std::string modelId, loraFile, trigger;
+    };
+    std::optional<PendingTry>        pendingTry_;   // tryLora(), until update() applies it
     // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
     // when the settings are saved).
     std::vector<upscale::UpscalerInfo> upscalers_;
