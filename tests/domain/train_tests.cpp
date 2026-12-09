@@ -439,6 +439,14 @@ void testTrainRun() {
     request.settings.trigger.clear();
     const auto noTrigger = scriptArguments(request, "train_lora.py");
     CHECK(noTrigger.size() == expected.size() - 2 && noTrigger.back() == "10");
+    // A run cut short (the command line's --max-steps): said to the script, before the trigger word.
+    request.maxSteps = 10;
+    request.settings.trigger = "mira_tw";
+    const auto cut = scriptArguments(request, "train_lora.py");
+    CHECK(cut.size() == expected.size() + 2);
+    CHECK(cut[cut.size() - 4] == "--max-steps" && cut[cut.size() - 3] == "10" && cut.back() == "mira_tw");
+    request.maxSteps = -3;
+    CHECK(scriptArguments(request, "train_lora.py").size() == expected.size());
 
     // The script's lines.
     CHECK((parseOutputLine("PROGRESS:loading") == OutputLine{Kind::Loading, 0, 0, ""}));

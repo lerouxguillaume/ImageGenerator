@@ -131,24 +131,28 @@ the Python packages in the CUDA state.
 3. `--check-only` with an SD 1.5 model, then with the Python packages in the light
    state (`--headless-python-env light` before, `cuda` after).
    Expected: `CANNOT START` with the reason each time, exit code 1.
-4. The training itself, on the 23 images, `--name` a new one, `--trigger` the word of
-   the 2026-12-09 run.
+4. A short run first: the 23 images, a new `--name`, the trigger word of the
+   2026-12-09 run, `--max-steps 10`.
+   Expected: `Steps: 10 of 2300 (cut short by --max-steps)`, the three phases, one
+   `Saved:` line, `headless-train OK: …\<name>.safetensors` in about a minute; in
+   `<name>_epochs\` the file, `images.txt` with the 23 names and `train.log`, whose
+   first line is the command with `--max-steps 10`; the file of the LoRA folder the
+   same bytes as the one of `<name>_epochs\`.
+5. The training itself, on the 23 images, another new `--name`, the same trigger word.
    Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines, then
    `headless-train OK: …\<name>.safetensors` after about 33 minutes; in
-   `<name>_epochs\` nine numbered files, `<name>.safetensors`, `images.txt` with the 23
-   names and `train.log`; `<name>.safetensors` in the LoRA folder the same bytes as the
-   one of the folder; the card's peak and the system memory while loading (7.8 GB and
+   `<name>_epochs\` nine numbered files, `<name>.safetensors`, `images.txt` and
+   `train.log`; the card's peak and the system memory while loading (7.8 GB and
    about 7 GB on 2026-12-09). Then one image with that LoRA and its trigger word in
    the app: 722 of 722 layers patched, the character of the 2026-12-09 images.
-5. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
+6. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
    name already in the LoRA folder.
    Expected: no `python.exe` of the environment left, the LoRA of the LoRA folder
    unchanged, the first epoch's file in `<name>_epochs\`. (What Ctrl+C does to the
    app's own process was never tried.)
-6. A dataset path and a LoRA name with a space, then with an accent.
+7. A dataset path and a LoRA name with a space, then with an accent.
    Expected: `--check-only` reads the folder as in 1, and a run started on it reaches
-   `Phase: training` and its first `Step` line (stop it there: no flag cuts a run
-   short). An accent was never tried on Windows.
+   `headless-train OK` with `--max-steps 10`. An accent was never tried on Windows.
 
 ## Left from QA pass 20
 

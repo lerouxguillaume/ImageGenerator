@@ -5,10 +5,11 @@
 //
 //   --headless-train --dataset DIR --model ID --name NAME
 //                    [--trigger WORD] [--preset character|outfit]
-//                    [--lora-dir DIR] [--check-only]
+//                    [--lora-dir DIR] [--check-only] [--max-steps N]
 //
 // It prints what the checks say, stops on what cannot be passed (exit code 1),
 // goes on when there are only warnings (nobody is there to answer), runs the
-// training and names the LoRA. --check-only stops after the checks.
+// training and names the LoRA. --check-only stops after the checks;
+// --max-steps cuts the training short, for a trial of a minute.
 // docs/30_lora/lora_training.md
 int runHeadlessTrain(int argc, char** argv);

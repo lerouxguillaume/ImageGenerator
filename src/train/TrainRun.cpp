@@ -64,6 +64,10 @@ std::vector<std::string> scriptArguments(const TrainRequest& request, const fs::
         "--repeats", std::to_string(n.repeats),
         "--epochs", std::to_string(n.epochs),
     };
+    if (request.maxSteps > 0) {
+        args.push_back("--max-steps");
+        args.push_back(std::to_string(request.maxSteps));
+    }
     // Last, and only when there is one: an empty argument is lost by some shells.
     if (!request.settings.trigger.empty()) {
         args.push_back("--trigger");

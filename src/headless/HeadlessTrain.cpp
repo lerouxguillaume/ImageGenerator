@@ -17,6 +17,7 @@
 #include "../train/TrainDataset.hpp"
 #include "../train/TrainImageFacts.hpp"
 
+#include <charconv>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -65,7 +66,8 @@ const char* phaseOf(LoraTrainer::State state) {
 
 int runHeadlessTrain(int argc, char** argv) {
     // Absolute: the script is started from the scripts folder, where a path
-    // counted from here would lead elsewhere.
+    // counted from here would lead elsewhere. "Here" is the app's folder (the
+    // app works from it), not the folder the command was typed in.
     const fs::path    dataset = fs::absolute(required(argc, argv, "--dataset"));
     const std::string modelId = required(argc, argv, "--model");
     const std::string name    = required(argc, argv, "--name");
@@ -74,6 +76,14 @@ int runHeadlessTrain(int argc, char** argv) {
     const std::string trigger   = argValue(argc, argv, "--trigger", "");
     const train::Preset preset  = presetOf(argValue(argc, argv, "--preset", "character"));
     const bool        checkOnly = hasFlag(argc, argv, "--check-only");
+    requireAtMostOnce(argc, argv, "--max-steps", "a training has one");
+    int maxSteps = 0;
+    if (const char* text = argValue(argc, argv, "--max-steps")) {
+        const std::string_view v(text);
+        const auto [end, parsed] = std::from_chars(v.data(), v.data() + v.size(), maxSteps);
+        if (parsed != std::errc{} || end != v.data() + v.size() || maxSteps < 1)
+            throw std::invalid_argument("--max-steps: a number of steps from 1, not " + std::string(v));
+    }
 
     const fs::path exeDir  = platform::executableDir();
     const fs::path scripts = exeDir / "scripts";
@@ -147,7 +157,11 @@ int runHeadlessTrain(int argc, char** argv) {
     std::cout << "Card: " << gpu::describe(input.card) << "\n";
     for (const train::Message& m : report.blockers) std::cout << "CANNOT START: " << m.text << "\n";
     for (const train::Message& m : report.warnings) std::cout << "WARNING: " << m.text << "\n";
-    if (report.steps > 0) std::cout << "Steps: " << report.steps << ", " << report.timeText << "\n";
+    if (report.steps > 0 && maxSteps > 0 && maxSteps < report.steps)
+        std::cout << "Steps: " << maxSteps << " of " << report.steps << " (cut short by --max-steps), "
+                  << train::aboutDuration(maxSteps * train::kSecondsPerStep + train::kSecondsAround) << "\n";
+    else if (report.steps > 0)
+        std::cout << "Steps: " << report.steps << ", " << report.timeText << "\n";
     std::cout << std::flush;
 
     if (!report.canStart()) {
@@ -165,6 +179,7 @@ int runHeadlessTrain(int argc, char** argv) {
     request.images        = report.images;
     request.loraDir       = loraDir;
     request.settings      = input.settings;
+    request.maxSteps      = maxSteps;
 
     LoraTrainer trainer(scripts, platform::localDataDir());
     trainer.start(request);

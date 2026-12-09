@@ -24,7 +24,7 @@ beyond that state: no `peft`, no `bitsandbytes`.
 ```
 image_generator --headless-train --dataset DIR --model ID --name NAME
                 [--trigger WORD] [--preset character|outfit]
-                [--lora-dir DIR] [--check-only]
+                [--lora-dir DIR] [--check-only] [--max-steps N]
 ```
 
 The same training through the app's own code (`src/headless/HeadlessTrain.cpp`), as
@@ -52,8 +52,15 @@ The files of a run, for `--name mira`:
 | `<LoRA folder>\mira_epochs\` | what the script writes: `mira-000001.safetensors`… (each epoch but the last), `mira.safetensors` (the last), `images.txt` (the images trained on), `train.log` (the script's whole output) |
 | `<LoRA folder>\mira.safetensors` | the LoRA the app lists: a copy of the last epoch, made only when the run has ended well. A run that fails or is stopped leaves a LoRA of that name as it was |
 
+`--max-steps N` stops the training after N steps and writes its file (the script's
+own flag): a trial of a minute that goes through everything but the length. Its file
+is no LoRA to use, and it takes the place of a LoRA of that name like any other run.
+The window will not have it.
+
 The LoRA folder is the app's (`loras` beside the exe) unless `--lora-dir` names
-another. The presets `character` and `outfit` have the same numbers today (those of
+another. A `--dataset` or `--lora-dir` that is not a full path is counted from the
+app's folder, not from the folder the command was typed in (the app works from its
+own folder): give full paths. The presets `character` and `outfit` have the same numbers today (those of
 "What it does" below); a style is not offered.
 
 What cannot be passed: a name that cannot be a file name, a model that is not SDXL,
