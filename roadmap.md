@@ -445,7 +445,10 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     change here, with the `preload` flag.
   - So what was to find out first is found: one environment with two states holds, and
     the import needs no light environment of its own. `model.json`'s `verified` is
-    read nowhere in the app.
+    read nowhere in the app, but `verification.unet` beside it is: when every image
+    of a run is NaN and the UNet was not checked, the error says the export itself may
+    be broken. So the CUDA state has a use before any training: an import is checked
+    in full.
   - The way back works the same way: `onnxruntime-gpu` uninstalled and
     `onnxruntime==1.32.0` installed, torch uninstalled and `torch==2.15.0` installed
     from PyPI, 39 s with the files pip had kept (about 145 MB to download otherwise).
@@ -455,6 +458,36 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     the CUDA one. Tried in one order only (ONNX Runtime, then torch).
   - Not done: the swap through `PythonEnvManager`. The trial's environment and its two
     exports were deleted afterwards.
+- The design in the app, proposed on 2026-12-09 and not decided; nothing built:
+  - `PythonEnvManager`. The state that is wanted is a small file in the environment's
+    folder (`.state`: `light` or `cuda`, absent means light), written before a swap
+    starts, so that a swap that was interrupted is finished by the next setup. The
+    sentinel keeps its first line, the signature of the pins file, and gains a second
+    one, the state that was installed; no second line means light, so the environments
+    of today stay ready. Ready: the signature matches, the installed state is the
+    wanted one, the packages are visible. The versions of torch and ONNX Runtime are
+    read from `requirements_import.txt`; the index name, `cu132`, is a constant to
+    change with the torch pin. To the CUDA state and back: the commands of the trial.
+    When the pins file changes in the CUDA state, a plain install would put
+    `onnxruntime` beside `onnxruntime-gpu`: a setup in that state is the plain install,
+    then the swap again. The list of pip commands of each case is a headless function,
+    tested in `domain_tests`.
+  - `verify_model.py`. `import_model.py` starts it in a Python of its own, where torch
+    is not loaded: on the test computer it found the CUDA 13.5 installed there through
+    `PATH`, and on a computer without one it would fall back. It asks for its providers
+    with the `preload` flag (only when a GPU provider is in the package: what
+    `preload_dlls()` does in the light state was not tried), reads the provider each
+    session got, and reports the check as skipped, with the reason, when the card was
+    asked for and the processor answered.
+  - The switch. In Settings, beside the line that shows the card: the state, and one
+    button with the sizes (2.1 GB to download, 2.6 GB more on disk), or the one to go
+    back; pip's last line and Cancel while it runs. On Windows with an NVIDIA card
+    only; Linux was not tried. Refused while an import runs, and an import waits for a
+    swap. The Train dialog offers the same button once it exists.
+  - In two parts: first the rules, the scripts and a command-line flag that switches
+    (`--headless-python-env cuda` or `light`), tried on Windows without the window,
+    the import comparison run again through the app's own code; then the Settings
+    button, which needs a QA pass in the window.
 
 **3. The app's trainer.** `scripts/train_lora.py`: a loop of our own on the pinned
 `diffusers`, with the `PROGRESS:` protocol of the import, compared with the result of
