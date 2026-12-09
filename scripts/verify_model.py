@@ -13,8 +13,11 @@ two failure modes we have actually hit in practice are:
   2. fp16 UNet overflow — a bad export produces NaN/Inf latents on the first
      denoise step. A single real forward pass surfaces it.
 
-This module loads the exported components in ONNX Runtime (CPU) and runs a real
-end-to-end pass. It is arch-aware (sd15 / sdxl) and reads each session's own
+This module loads the exported components in ONNX Runtime and runs a real
+end-to-end pass: the text encoders on the processor, the fp16 UNet and VAE decoder
+on the card when the package has a GPU provider and the session really opens on
+it (a session asked for the card falls back to the processor without an error
+when the CUDA libraries are not found; the check is then skipped, and says so). It is arch-aware (sd15 / sdxl) and reads each session's own
 input metadata so it feeds exactly the dtype and shape the graph expects — no
 hard-coded fp16/fp32 assumptions.
 
@@ -37,7 +40,9 @@ import numpy as np
 # does not require ORT at module-import time — this module (and its pure helpers)
 # can still be imported on a host without ORT. In the import venv ORT is present.
 from ort_probe import fixed_dim as _fixed
+from ort_probe import GPU_PROVIDERS
 from ort_probe import gpu_providers as _gpu_providers
+from ort_probe import import_ort as _import_ort
 from ort_probe import make_session
 from ort_probe import np_dtype as _np_dtype
 
@@ -73,12 +78,39 @@ def _emit(status: str, check: str, detail: str) -> None:
 
 # ── ORT helpers ───────────────────────────────────────────────────────────────
 # _np_dtype / _gpu_providers / _fixed come from ort_probe (imported above).
-# verify_model runs on the CPU EP by default: no CUDA-DLL preload, and it keeps
-# ORT's default graph-opt level, so it takes make_session's defaults.
+# verify_model keeps ORT's default graph-opt level, so it takes make_session's
+# defaults. The CUDA libraries are preloaded once, in verify_model().
 
 
 def _session(path: str, prefer_gpu: bool = False):
     return make_session(path, prefer_gpu=prefer_gpu)
+
+
+def _gpu_provider_of(sess):
+    """The GPU provider a session runs on, or None when it runs on the processor.
+
+    The provider that was asked for is not the answer: when its libraries cannot
+    be loaded ONNX Runtime opens the session on the processor and only logs it.
+    """
+    got = sess.get_providers()
+    return got[0] if got and got[0] in GPU_PROVIDERS else None
+
+
+def _preload_cuda_libraries(gpu: list) -> None:
+    """Load the CUDA and cuDNN libraries before the first session, once.
+
+    This script runs in a Python of its own, where torch is not imported, so on
+    Windows ONNX Runtime finds those libraries only if the computer has a CUDA
+    installed and on PATH. preload_dlls() loads the ones inside the torch package
+    (found without importing torch). Only with the CUDA provider in the package:
+    what the call does in a package without it was not tried.
+    """
+    if "CUDAExecutionProvider" in gpu:
+        _import_ort(preload=True)
+
+
+_FELL_BACK = ("the card was asked for and the session opened on the processor "
+              "(CUDA libraries not found?)")
 
 
 def _cosine(a: np.ndarray, b: np.ndarray) -> float:
@@ -228,20 +260,27 @@ def _verify_unet(path: str, hidden_states, pooled, enabled: bool):
     except Exception as e:
         _emit("warn", "unet", f"could not load ONNX session: {e}")
         return
+    provider = _gpu_provider_of(sess)
+    if provider is None:
+        # Not run: this is the fp16 UNet on the CPU EP, the crash the check is
+        # skipped for in a package without a GPU provider.
+        _emit("skip", "unet", f"runtime check skipped - {_FELL_BACK}; text encoder verified")
+        return
     try:
         feed = _build_unet_feed(sess, hidden_states, pooled)
         out = sess.run(None, feed)[0]
     except Exception as e:
-        # OOM / unsupported fp16 op on CPU — the graph loaded, so treat as
+        # OOM / unsupported fp16 op — the graph loaded, so treat as
         # non-fatal rather than blocking an otherwise valid import.
-        _emit("warn", "unet", f"could not execute forward pass on CPU: {e}")
+        _emit("warn", "unet", f"could not execute forward pass on {provider}: {e}")
         return
     if not np.isfinite(out).all():
         _emit("fail", "unet",
               "UNet produced NaN/Inf on a single denoise step - fp16 overflow")
     else:
         lo, hi = float(np.min(out)), float(np.max(out))
-        _emit("ok", "unet", f"finite output over 1 step (range [{lo:.2f}, {hi:.2f}])")
+        _emit("ok", "unet",
+              f"finite output over 1 step (range [{lo:.2f}, {hi:.2f}], {provider})")
 
 
 # ── VAE decoder ───────────────────────────────────────────────────────────────
@@ -271,15 +310,25 @@ def _verify_vae_decoder(path: str, gpu_enabled: bool):
               "runtime check skipped - needs GPU ONNX Runtime "
               + ("(fp16 VAE)" if fp16 else "(could not read the graph dtype)"))
         return
-    where = "GPU" if gpu_enabled else "CPU"
     kind = "fp16" if fp16 else "fp32"
     try:
         # BASIC graph optimisation on CPU: the full optimizer is where the CPU EP
         # has crashed on these exports before.
         sess = make_session(path, prefer_gpu=gpu_enabled, basic_opt=not gpu_enabled)
+        on_gpu = gpu_enabled and _gpu_provider_of(sess) is not None
+        if gpu_enabled and not on_gpu:
+            # Asked for the card, opened on the processor: the same rule as
+            # without a GPU provider. An fp16 graph is not run there, a pure
+            # fp32 one is, in a session opened for the processor.
+            if fp16 is not False:
+                _emit("skip", "vae_decoder", f"runtime check skipped - {_FELL_BACK}")
+                return
+            del sess
+            sess = make_session(path, prefer_gpu=False, basic_opt=True)
     except Exception as e:
         _emit("warn", "vae_decoder", f"could not load ONNX session: {e}")
         return
+    where = "GPU" if on_gpu else "CPU"
     try:
         i = sess.get_inputs()[0]
         dt = _np_dtype(i.type)
@@ -326,6 +375,7 @@ def verify_model(output_dir: str, arch: str) -> bool:
     # A pure-fp32 VAE decoder is the exception: it is checked on CPU too.
     gpu = _gpu_providers()
     heavy_enabled = bool(gpu)
+    _preload_cuda_libraries(gpu)
     print(f"Verification providers: {gpu or ['CPUExecutionProvider']}  "
           f"(fp16 UNet/VAE runtime check: {'on' if heavy_enabled else 'skipped'})",
           flush=True)

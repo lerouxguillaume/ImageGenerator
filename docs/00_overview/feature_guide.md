@@ -110,6 +110,7 @@ the app must keep them.
 | `--headless-detect` | runs a pose or depth detector on a photo |
 | `--headless-canny` | makes the edge image of a photo |
 | `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
+| `--headless-python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
 
 The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
 `--output`). Giving both names of one flag stops the run.

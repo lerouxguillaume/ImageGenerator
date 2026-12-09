@@ -458,7 +458,15 @@ on top of the first, through `PythonEnvManager` (its signature then covers both 
     the CUDA one. Tried in one order only (ONNX Runtime, then torch).
   - Not done: the swap through `PythonEnvManager`. The trial's environment and its two
     exports were deleted afterwards.
-- The design in the app, proposed on 2026-12-09 and not decided; nothing built:
+- The design in the app, proposed and approved on 2026-12-09. Its first part is
+  built (the rules, the scripts, the flag; docs/55_import/import_pipeline.md, "The
+  two states"), with tests, on Linux; it was not run on Windows, so the swap
+  through `PythonEnvManager` and the import comparison through the app's own code
+  are still to do. Two things differ from the lines below: the sentinel is removed
+  before a swap starts (an interrupted one then leaves no finished-looking
+  environment), and going back uninstalls torch and both ONNX Runtime packages
+  before the plain install. The Settings button comes after a first trial of
+  step 3 (decided 2026-12-09), since step 3 may change what the CUDA state holds:
   - `PythonEnvManager`. The state that is wanted is a small file in the environment's
     folder (`.state`: `light` or `cuda`, absent means light), written before a swap
     starts, so that a swap that was interrupted is finished by the next setup. The

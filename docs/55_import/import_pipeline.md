@@ -68,10 +68,11 @@ Manages a dedicated Python virtual environment. On first use it:
 3. Runs `python -m venv <venvDir>` (`--clear` when rebuilding a broken venv, see below)
 4. Upgrades pip
 5. Installs `scripts/requirements_import.txt`
-6. Writes a `.setup_complete` sentinel containing the requirements signature
+6. Writes a `.setup_complete` sentinel containing the requirements signature and
+   the state that was installed (see "The two states" below)
 
-Subsequent runs skip setup when the sentinel matches the current requirements file
-**and the venv still works**. `isReady()` runs the venv's own Python once with a
+Subsequent runs skip setup when the sentinel matches the current requirements file,
+the state it names is the wanted one, **and the venv still works**. `isReady()` runs the venv's own Python once with a
 one-liner that exits 0 only if it starts and can locate `torch`
 (`importlib.util.find_spec`, nothing is imported). The sentinel alone is not
 enough, because a venv outlives the Python it was built from: a dangling
@@ -84,7 +85,68 @@ that now resolves to a newer minor version and no longer looks in the old
 environment is broken … rebuilding it from scratch". "No longer works" means its
 Python does not start, or the sentinel exists and the packages are not visible. A
 venv that is only out of date (requirements changed) or was interrupted mid-install
-(no sentinel yet) is updated in place.
+(no sentinel yet) is updated in place. A venv is a folder with `pyvenv.cfg`: a
+folder that holds the wanted-state file alone is no broken venv.
+
+### The two states: light and CUDA
+
+One environment, two states. The rules are headless, in
+`src/import/PythonEnvPlan.{hpp,cpp}` (namespace `pyenv`), and tested in
+`domain_tests`; `PythonEnvManager` reads the files and runs the commands.
+
+- **light** (the default, and the state of every environment made before the
+  switch): the packages of `requirements_import.txt` as pip installs them.
+- **cuda**: the same environment with the CUDA build of the same torch version
+  (from `https://download.pytorch.org/whl/cu132`, `pyenv::kTorchCudaIndex`, to
+  change with the torch pin) and `onnxruntime-gpu` in place of `onnxruntime`. In
+  this state `verify_model.py` runs its fp16 UNet and VAE checks on the card, so
+  an import is checked in full. Sizes measured by hand on 2026-12-09: 2.1 GB to
+  download, 3.7 GB on disk where the light state takes 1.1 GB.
+
+Two files in the venv folder say where the environment is:
+
+| File | Says | Absent or unreadable |
+|---|---|---|
+| `.state` | the state that is **wanted**: `light` or `cuda` (`setWantedState()`) | light |
+| `.setup_complete`, second line | the state that was **installed**: `state:light` / `state:cuda` | no second line: light; no file: nothing installed |
+
+Asking for a state writes `.state` only. The packages change at the next
+`setup()`, which an import runs by itself when the environment is not ready, and
+which `--headless-python-env light|cuda` runs at once.
+
+The versions of both states are read from the pins file (`pyenv::parsePins`: the
+`torch==` and `onnxruntime==` lines), so the two states always hold the same
+versions. The CUDA state is refused when either is not an exact pin.
+
+pip does not swap either package by itself (`2.15.0+cpu` satisfies
+`torch==2.15.0`; `onnxruntime` and `onnxruntime-gpu` install into the same
+folder), so each is uninstalled first. The commands of a setup
+(`pyenv::pipCommands`), each after `python -m pip`:
+
+| Wanted | What the files say | Commands |
+|---|---|---|
+| light | the switch never used, or a light state | `install -r <pins file>` (as before the switch) |
+| light | a CUDA state, or the switch used and no sentinel | `uninstall -y torch onnxruntime onnxruntime-gpu`, then the plain install |
+| cuda | a light state from these pins | the swap: `uninstall -y torch onnxruntime`, `install torch==<pin> --index-url <cu132>`, `install onnxruntime-gpu==<pin>` |
+| cuda | anything else (first setup, changed pins, an unfinished swap) | `uninstall -y onnxruntime-gpu`, the plain install, then the swap |
+
+The last row is why a changed pins file in the CUDA state is safe: the plain
+install alone would put `onnxruntime` beside `onnxruntime-gpu`.
+
+When a setup uninstalls anything, the sentinel is removed before the first
+command: a swap that is interrupted or fails leaves no sentinel, and the next
+setup starts from the rows that assume nothing. A rebuild from an empty folder
+(`venv --clear`) writes `.state` back.
+
+**Headless**: `./image_generator --headless-python-env cuda` (or `light`) writes
+the wanted state, runs the setup with pip's output on the console, and says what
+was installed before and after; exit code 1 when the setup fails. `cuda` is
+refused outside Windows and when no NVIDIA card is detected: nothing else was
+tried. It does not know whether the window is running an import at the same
+time: do not run both.
+
+Not there yet: the switch in the window (Settings); see `roadmap.md`,
+"Training a LoRA", step 2.
 
 ### Venv location (platform-specific)
 
@@ -577,10 +639,10 @@ executed — see the import log), `skipped` (deliberately not run), `not_run` (t
 verifier never reported on it: crash, timeout, missing script). SDXL adds
 `text_encoder_2`.
 
-`capabilities.verified` is `true` only when every component is `ok`. The import
-venv installs CPU-only `onnxruntime`, so the fp16 UNet check is skipped and
-`verified` is `false` for every in-app import today: it means "not fully checked",
-not "broken". Models imported before the block existed carry an unconditional
+`capabilities.verified` is `true` only when every component is `ok`. In the
+light state the import venv has the CPU-only `onnxruntime`, so the fp16 UNet
+check is skipped and `verified` is `false`: it means "not fully checked", not
+"broken". In the CUDA state ("The two states" above) the check runs on the card. Models imported before the block existed carry an unconditional
 `"verified": true` that proves nothing; without a `verification` block they are
 treated as unchecked.
 
@@ -759,3 +821,5 @@ also inherits the variable from the app.
 - Never add a ControlNet to the registry: it is found by its folder
 - Never export a ControlNet straight into `<controlnetDir>/<id>/`: the folder would be listed before it is complete
 - Never regenerate the sentinel file manually — it is written only by `PythonEnvManager::setup()` on full success
+- Never write the pip commands of a state change in `PythonEnvManager` or a caller — they come from `pyenv::pipCommands()`
+- Never install `onnxruntime` and `onnxruntime-gpu` side by side, and never hard-code a torch or ONNX Runtime version for the CUDA state — both states read the pins file

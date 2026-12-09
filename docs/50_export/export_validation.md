@@ -53,8 +53,23 @@ The text encoders are run as the app runs them: token ids only, and all ones on 
 - The **UNet/VAE forward** passes run **only when a GPU ORT provider is present**
   (`CUDA` / `DirectML` / `ROCm`). On a CPU-only `onnxruntime` build they are
   **skipped** (`VERIFY:skip`), because the CPU EP can hard-crash on fp16 UNet
-  graphs (access violation). Install `onnxruntime-gpu` / DirectML in the import
-  venv to enable them.
+  graphs (access violation). The CUDA state of the import environment has
+  `onnxruntime-gpu` (docs/55_import/import_pipeline.md, "The two states").
+- **The provider a session got is read, not the one asked for**
+  (`_gpu_provider_of`, from `sess.get_providers()`). ONNX Runtime opens a session
+  on the processor, with a log line and no error, when the CUDA libraries cannot
+  be loaded. A check that asked for the card and got the processor is **skipped**
+  with that reason (`… the card was asked for and the session opened on the
+  processor`) and not run: it would be the fp16 graph on the CPU EP. A pure-fp32
+  VAE decoder is then run in a session opened for the processor. The `ok` line of
+  the UNet names the provider it ran on.
+- **The CUDA libraries are preloaded once, before the first session**
+  (`_preload_cuda_libraries`, `onnxruntime.preload_dlls()`), when the package has
+  the CUDA provider. The verifier runs in a Python where torch is not imported;
+  without the call, on Windows, a session finds those libraries only on a
+  computer that has a CUDA of its own on `PATH`. With it, the ones inside the
+  torch package are used. Not called in a package without the CUDA provider
+  (not tried there).
 - **Exception: a pure-fp32 VAE decoder is checked on CPU too.** The verifier
   reads the ONNX proto (no session, no weights) and, when no input, output or
   initializer is float16 — the SD1.5 decoder, exported in fp32 — runs it on the

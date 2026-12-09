@@ -7,12 +7,16 @@
 #include "import/Sha256.hpp"
 #include "prompt/PromptJson.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -772,6 +776,86 @@ void testSubprocessCancel() {
 
 #endif
 
+// ── Python environment: the two states and the pip commands between them ──────
+void testPythonEnvPlan() {
+    using namespace pyenv;
+    using Commands = std::vector<std::vector<std::string>>;
+
+    CHECK(stateId(State::Light) == "light" && stateId(State::Cuda) == "cuda");
+    CHECK(stateFromId("cuda") == State::Cuda && stateFromId("light") == State::Light);
+    CHECK(!stateFromId("CUDA") && !stateFromId(""));
+    CHECK(torchCudaIndexUrl() == "https://download.pytorch.org/whl/cu132");
+
+    // The versions come from the pins file, whatever stands around the lines.
+    const auto pins = parsePins("# torch==9.9.9 in a comment\r\ntorch==2.15.0\r\ndiffusers==0.43.0\n"
+                                "  onnxruntime == 1.32.0   # CPU\nonnxruntime-gpu==7.0\nonnx==1.23.2\n");
+    CHECK(pins && pins->torch == "2.15.0" && pins->onnxruntime == "1.32.0");
+    CHECK(!parsePins("torch==2.15.0\n"));                           // no onnxruntime line
+    CHECK(!parsePins("torch>=2.15.0\nonnxruntime==1.32.0\n"));      // not an exact pin
+    CHECK(!parsePins("torch==2.15.0 ; python_version < '3.13'\nonnxruntime==1.32.0\n"));
+    CHECK(!parsePins(""));
+
+    // The sentinel: one line (before the switch) is light.
+    const auto old = parseSentinel("requirements-fnv1a:abc\n");
+    CHECK(old && old->signature == "requirements-fnv1a:abc" && old->installed == State::Light);
+    const auto cuda = parseSentinel(sentinelText("sig", State::Cuda));
+    CHECK(cuda && cuda->signature == "sig" && cuda->installed == State::Cuda);
+    const auto light = parseSentinel(sentinelText("sig", State::Light));
+    CHECK(light && light->installed == State::Light);
+    CHECK(parseSentinel("sig\r\nstate:cuda\r\n")->installed == State::Cuda);
+    CHECK(!parseSentinel("") && !parseSentinel("\nstate:cuda\n"));
+    CHECK(!parseSentinel("sig\nstate:other\n") && !parseSentinel("sig\ncuda\n"));
+
+    CHECK(wantedFromText("cuda\n") == State::Cuda && wantedFromText(" light \r\n") == State::Light);
+    CHECK(wantedFromText("") == State::Light && wantedFromText("gpu") == State::Light);
+
+    const Pins        p{"2.15.0", "1.32.0"};
+    const std::string req = "scripts/requirements_import.txt";
+    const std::vector<std::string> plain{"install", "-r", req};
+    const std::vector<std::string> clean{"uninstall", "-y", "torch", "onnxruntime", "onnxruntime-gpu"};
+    const Commands swap{{"uninstall", "-y", "torch", "onnxruntime"},
+                        {"install", "torch==2.15.0", "--index-url", "https://download.pytorch.org/whl/cu132"},
+                        {"install", "onnxruntime-gpu==1.32.0"}};
+    const auto plan = [&](State wanted, std::optional<State> installed, bool pinsCurrent, bool switchUsed) {
+        const Situation s{wanted, installed, pinsCurrent, switchUsed};
+        const Commands commands = pipCommands(s, p, req);
+        CHECK(commands.empty() == upToDate(s));
+        return commands;
+    };
+    const auto after = [&](Commands first) {
+        first.insert(first.end(), swap.begin(), swap.end());
+        return first;
+    };
+    const Commands fullCuda = after({{"uninstall", "-y", "onnxruntime-gpu"}, plain});
+
+    // Nothing to do: the sentinel says the wanted state, from these pins.
+    CHECK(plan(State::Light, State::Light, true, false).empty());
+    CHECK(plan(State::Light, State::Light, true, true).empty());
+    CHECK(plan(State::Cuda, State::Cuda, true, true).empty());
+
+    // Light, the switch never used: the one command of before, in every case.
+    CHECK(plan(State::Light, std::nullopt, false, false) == Commands{plain});   // first setup
+    CHECK(plan(State::Light, State::Light, false, false) == Commands{plain});   // changed pins
+    CHECK(!swapsPackages(Commands{plain}));
+    // Light with the switch used, the last setup finished in the light state.
+    CHECK(plan(State::Light, State::Light, false, true) == Commands{plain});
+
+    // To the CUDA state from a light one of these pins: the swap alone.
+    CHECK(plan(State::Cuda, State::Light, true, true) == swap);
+    CHECK(swapsPackages(swap));
+    // First setup asked in the CUDA state, changed pins in either state, a swap
+    // that did not finish: onnxruntime-gpu out, the plain install, the swap.
+    CHECK(plan(State::Cuda, std::nullopt, false, true) == fullCuda);
+    CHECK(plan(State::Cuda, State::Light, false, true) == fullCuda);
+    CHECK(plan(State::Cuda, State::Cuda, false, true) == fullCuda);
+
+    // Back to the light state: the three packages out, then the plain install.
+    CHECK(plan(State::Light, State::Cuda, true, true) == (Commands{clean, plain}));
+    CHECK(plan(State::Light, State::Cuda, false, true) == (Commands{clean, plain}));
+    // Light after a swap that did not finish: the packages may be of either state.
+    CHECK(plan(State::Light, std::nullopt, false, true) == (Commands{clean, plain}));
+}
+
 // ── Python venv readiness ─────────────────────────────────────────────────────
 // A venv outlives the Python it was built from; the sentinel alone must not make
 // it "ready". Stand-in interpreters (shell scripts / links) keep this headless.
@@ -808,6 +892,26 @@ void testPythonEnvReady(const fs::path& tmp) {
     sentinel(env.requirementsSignature());
     CHECK(env.isReady());                        // healthy
 
+    // The state: none asked is light, and a sentinel of one line says light.
+    CHECK(env.wantedState() == pyenv::State::Light && env.installedState() == pyenv::State::Light);
+    PythonEnvManager change(base, req);
+    CHECK(change.setWantedState(pyenv::State::Cuda));
+    CHECK(env.wantedState() == pyenv::State::Cuda);
+    CHECK(!env.isReady());                       // light installed, cuda wanted
+    sentinel(env.requirementsSignature() + "\nstate:cuda");
+    CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+    sentinel("requirements-fnv1a:0\nstate:cuda");
+    CHECK(!env.isReady());                       // cuda, from other requirements
+    CHECK(change.setWantedState(pyenv::State::Light));
+    sentinel(env.requirementsSignature() + "\nstate:cuda");
+    CHECK(!env.isReady());                       // cuda installed, light wanted again
+    sentinel(env.requirementsSignature() + "\nstate:light");
+    CHECK(env.isReady());
+    fs::remove(base / "python_env" / ".setup_complete");
+    CHECK(!env.isReady() && !env.installedState());   // a swap removed the sentinel
+    sentinel(env.requirementsSignature());
+    CHECK(env.isReady());
+
     fakePython("exit 1");
     CHECK(!env.isReady());                       // starts, but packages not visible
     fs::remove(py);
@@ -822,6 +926,133 @@ void testPythonEnvReady(const fs::path& tmp) {
 #endif
 
 #ifndef _WIN32
+// ── Python environment setup: the commands that run, the files it leaves ──────
+// A stand-in system Python on PATH makes the venv (a folder with pyvenv.cfg and
+// a stand-in interpreter that writes each pip command to a file).
+void testPythonEnvSetup(const fs::path& tmp) {
+    const fs::path base    = tmp / "pyenv_setup";
+    const fs::path fakeBin = base / "fakebin";
+    const fs::path venv    = base / "python_env";
+    const fs::path req     = base / "requirements.txt";
+    const fs::path calls   = base / "pip_calls.txt";
+    const fs::path failOn  = base / "fail_on.txt";
+    fs::create_directories(fakeBin);
+    { std::ofstream(req) << "torch==2.15.0\nonnxruntime==1.32.0\n"; }
+    {
+        // The venv's interpreter: answers the probes, records pip, and fails on
+        // the command that fail_on.txt names.
+        std::ofstream(base / "venv_python")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"-c\" ] && exit 0\n"
+            << "shift 2\n"
+            << "echo \"$*\" >> '" << calls.string() << "'\n"
+            << "if [ -f '" << failOn.string() << "' ] && grep -qxF \"$*\" '" << failOn.string() << "'; then exit 1; fi\n"
+            << "exit 0\n";
+        // The system Python: its version, and `-m venv [--clear] DIR`.
+        std::ofstream(fakeBin / "python3")
+            << "#!/bin/sh\n"
+            << "[ \"$1\" = \"--version\" ] && { echo 'Python 3.12.3'; exit 0; }\n"
+            << "for last; do :; done\n"
+            << "[ \"$3\" = \"--clear\" ] && rm -rf \"$last\"\n"
+            << "mkdir -p \"$last/bin\" && : > \"$last/pyvenv.cfg\"\n"
+            << "cp '" << (base / "venv_python").string() << "' \"$last/bin/python3\"\n"
+            << "chmod +x \"$last/bin/python3\"\n";
+    }
+    fs::permissions(fakeBin / "python3", fs::perms::owner_all);
+    const std::string oldPath = ::getenv("PATH") ? ::getenv("PATH") : "";
+    ::setenv("PATH", (fakeBin.string() + ":" + oldPath).c_str(), 1);
+
+    PythonEnvManager env(base, req);
+    const std::string sig = env.requirementsSignature();
+    const auto pipCalls = [&] {
+        std::vector<std::string> lines;
+        std::ifstream f(calls);
+        for (std::string line; std::getline(f, line);)
+            if (line != "install --upgrade pip") lines.push_back(line);
+        f.close();
+        fs::remove(calls);
+        return lines;
+    };
+    const auto sentinelText = [&] {
+        std::ifstream f(venv / ".setup_complete");
+        return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    };
+    using Lines = std::vector<std::string>;
+    const std::string plain = "install -r " + req.string();
+    const Lines swap{"uninstall -y torch onnxruntime",
+                     "install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132",
+                     "install onnxruntime-gpu==1.32.0"};
+
+    // First setup, nothing asked: the one command of before, a light sentinel.
+    CHECK(env.setup(nullptr));
+    CHECK(pipCalls() == Lines{plain});
+    CHECK(sentinelText() == sig + "\nstate:light\n");
+    CHECK(env.isReady() && env.installedState() == pyenv::State::Light);
+    CHECK(env.setup(nullptr) && pipCalls().empty());          // ready: nothing runs
+
+    // To the CUDA state: the swap alone.
+    CHECK(env.setWantedState(pyenv::State::Cuda) && !env.isReady());
+    CHECK(env.setup(nullptr));
+    CHECK(pipCalls() == swap);
+    CHECK(sentinelText() == sig + "\nstate:cuda\n" && env.isReady());
+
+    // Back, with a command that fails: no sentinel is left, and the next setup
+    // starts the change again.
+    CHECK(env.setWantedState(pyenv::State::Light));
+    { std::ofstream(failOn) << plain << "\n"; }
+    CHECK(!env.setup(nullptr));
+    CHECK(pipCalls() == (Lines{"uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
+    CHECK(!fs::exists(venv / ".setup_complete") && !env.isReady() && !env.installedState());
+    fs::remove(failOn);
+    // ...also when the state asked for has changed meanwhile.
+    CHECK(env.setWantedState(pyenv::State::Cuda));
+    CHECK(env.setup(nullptr));
+    Lines full{"uninstall -y onnxruntime-gpu", plain};
+    full.insert(full.end(), swap.begin(), swap.end());
+    CHECK(pipCalls() == full);
+    CHECK(sentinelText() == sig + "\nstate:cuda\n");
+
+    // The pins file changes in the CUDA state: the plain install, then the swap.
+    { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }
+    CHECK(!env.isReady());
+    CHECK(env.setup(nullptr));
+    const Lines changed{"uninstall -y onnxruntime-gpu", plain, "uninstall -y torch onnxruntime",
+                        "install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132",
+                        "install onnxruntime-gpu==1.33.0"};
+    CHECK(pipCalls() == changed);
+    CHECK(sentinelText() == env.requirementsSignature() + "\nstate:cuda\n" && env.isReady());
+
+    // The CUDA state without exact pins: refused before anything is touched.
+    { std::ofstream(req) << "torch>=2.16.0\nonnxruntime==1.33.0\n"; }
+    CHECK(!env.setup(nullptr) && pipCalls().empty());
+    CHECK(fs::exists(venv / ".setup_complete"));
+    { std::ofstream(req) << "torch==2.16.0\nonnxruntime==1.33.0\n"; }
+    CHECK(env.isReady());
+
+    // A broken environment is rebuilt from an empty folder: the wanted state
+    // is kept, and the setup is a first one.
+    { std::ofstream(venv / "bin" / "python3") << "not an executable"; }
+    CHECK(!env.isReady());
+    CHECK(env.setup(nullptr));
+    CHECK(env.wantedState() == pyenv::State::Cuda);
+    CHECK(pipCalls() == changed);
+    CHECK(env.isReady() && env.installedState() == pyenv::State::Cuda);
+
+    // A state asked before the first setup: the folder holds the wanted-state
+    // file alone, and that is no broken environment.
+    fs::remove_all(venv);
+    CHECK(env.setWantedState(pyenv::State::Light));
+    std::vector<std::string> log;
+    CHECK(env.setup([&](const std::string& l) { log.push_back(l); }));
+    CHECK(pipCalls() == (Lines{"uninstall -y torch onnxruntime onnxruntime-gpu", plain}));
+    CHECK(std::none_of(log.begin(), log.end(),
+                       [](const std::string& l) { return l.find("broken") != std::string::npos; }));
+    CHECK(env.wantedState() == pyenv::State::Light && env.isReady());
+
+    ::setenv("PATH", oldPath.c_str(), 1);
+    fs::remove(base / "python_env_setup.log");
+}
+
 // ── Running a command: folder, launch report ──────────────────────────────────
 void testRunToCompletion(const fs::path& tmp) {
     const fs::path dir = tmp / "run_dir";

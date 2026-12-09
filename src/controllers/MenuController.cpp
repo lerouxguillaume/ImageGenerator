@@ -14,15 +14,7 @@ std::filesystem::path MenuController::managedModelsDir() {
 }
 
 std::filesystem::path MenuController::localDataDir() {
-    // On Windows the app may run from a shared/network drive (e.g. VirtualBox
-    // sf_shared_vm). Python venv creation fails on such paths because they
-    // don't support symlinks. Use %LOCALAPPDATA% instead which is always local.
-#ifdef _WIN32
-    const char* base = std::getenv("LOCALAPPDATA");
-    if (base && *base)
-        return std::filesystem::path(base) / "ImageGenerator";
-#endif
-    return platform::executableDir();
+    return platform::localDataDir();
 }
 
 // ── Start: what earlier imports left behind ───────────────────────────────────

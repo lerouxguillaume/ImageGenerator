@@ -5,6 +5,8 @@
 #include <array>
 #include <cctype>
 #include <fstream>
+#include <iterator>
+#include <optional>
 #include <sstream>
 
 PythonEnvManager::PythonEnvManager(const std::filesystem::path& baseDir,
@@ -12,15 +14,47 @@ PythonEnvManager::PythonEnvManager(const std::filesystem::path& baseDir,
     : venvDir_(baseDir / "python_env")
     , requirementsFile_(std::move(requirementsFile))
     , sentinelPath_(venvDir_ / ".setup_complete")
+    , statePath_(venvDir_ / ".state")
     , logPath_(baseDir / "python_env_setup.log")
 {}
 
+static std::string readAll(const std::filesystem::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+}
+
+pyenv::State PythonEnvManager::wantedState() const {
+    return pyenv::wantedFromText(readAll(statePath_));
+}
+
+bool PythonEnvManager::setWantedState(pyenv::State state) {
+    std::error_code ec;
+    std::filesystem::create_directories(venvDir_, ec);
+    std::ofstream f(statePath_, std::ios::trunc);
+    f << pyenv::stateId(state) << "\n";
+    return static_cast<bool>(f.flush());
+}
+
+std::optional<pyenv::State> PythonEnvManager::installedState() const {
+    const auto sentinel = pyenv::parseSentinel(readAll(sentinelPath_));
+    if (!sentinel) return std::nullopt;
+    return sentinel->installed;
+}
+
+pyenv::Situation PythonEnvManager::situation() const {
+    std::error_code ec;
+    pyenv::Situation s;
+    s.wanted     = wantedState();
+    s.switchUsed = std::filesystem::exists(statePath_, ec);
+    if (const auto sentinel = pyenv::parseSentinel(readAll(sentinelPath_))) {
+        s.installed   = sentinel->installed;
+        s.pinsCurrent = sentinel->signature == requirementsSignature();
+    }
+    return s;
+}
+
 bool PythonEnvManager::isReady() const {
-    if (!std::filesystem::exists(sentinelPath_)) return false;
-    std::ifstream f(sentinelPath_);
-    std::string existing;
-    std::getline(f, existing);
-    if (existing != requirementsSignature()) return false;
+    if (!pyenv::upToDate(situation())) return false;
     // The sentinel only says setup once finished. The venv breaks afterwards when
     // its base Python goes away: a dangling bin/python3 symlink, a python.exe
     // whose home was uninstalled, or a symlink now resolving to a newer minor
@@ -251,6 +285,9 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     if (isReady()) return true;
     if (control.cancelled()) return false;
 
+    // Read before anything is touched: a rebuild empties the venv folder.
+    pyenv::Situation sit = situation();
+
     std::filesystem::create_directories(venvDir_.parent_path());
     std::ofstream logFile(logPath_, std::ios::app);
     // Written through line by line: setup takes minutes (pip), and a buffered
@@ -265,6 +302,8 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     log("=== Python environment setup ===");
     log("Venv dir:     " + venvDir_.string());
     log("Requirements: " + requirementsFile_.string());
+    log("State:        " + std::string(pyenv::stateId(sit.wanted)) + " wanted, "
+        + (sit.installed ? std::string(pyenv::stateId(*sit.installed)) : std::string("none")) + " installed");
     log("Log file:     " + logPath_.string());
 
     const std::vector<std::string> sysPython = findSystemPython();
@@ -289,7 +328,9 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
     // (requirements changed) or half-installed (no sentinel yet, Python fine) is
     // updated in place so pip can reuse what is there.
     std::error_code ec;
-    const bool venvExists = std::filesystem::exists(venvDir_, ec);
+    // pyvenv.cfg, not the folder: asking for a state before the first setup
+    // makes the folder, with the wanted-state file alone in it.
+    const bool venvExists = std::filesystem::exists(venvDir_ / "pyvenv.cfg", ec);
     const bool broken = venvExists
         && (!pythonStarts()
             || (std::filesystem::exists(sentinelPath_, ec) && !packagesVisible()));
@@ -312,22 +353,57 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
         return false;
     }
 
+    // `venv --clear` took the wanted state with the rest: write it back. What
+    // was installed is gone too, so the setup is a first one.
+    if (broken) {
+        if (sit.switchUsed && !setWantedState(sit.wanted)) {
+            log("ERROR:Could not write " + statePath_.string());
+            return false;
+        }
+        sit.installed.reset();
+        sit.pinsCurrent = false;
+        sit.switchUsed  = false;
+    }
+
+    // The CUDA state installs the versions of the pins file: without them
+    // nothing is touched.
+    const std::optional<pyenv::Pins> pins = pyenv::parsePins(readAll(requirementsFile_));
+    if (sit.wanted == pyenv::State::Cuda && !pins) {
+        log("ERROR:The CUDA state needs exact torch and onnxruntime versions in "
+            + requirementsFile_.string());
+        return false;
+    }
+    const std::vector<std::vector<std::string>> commands =
+        pyenv::pipCommands(sit, pins.value_or(pyenv::Pins{}), requirementsFile_.string());
+
     const std::string pip = pythonPath().string();
     log("Upgrading pip...");
     runCommand({pip, "-m", "pip", "install", "--upgrade", "pip"}, logFn, &logFile, control);
     if (control.cancelled()) return false;
 
-    log("Installing packages (first run — may take several minutes)...");
-    if (runCommand({pip, "-m", "pip", "install", "-r", requirementsFile_.string()},
-                   logFn, &logFile, control) != 0) {
-        if (!control.cancelled())
-            log("ERROR:Package installation failed. See log: " + logPath_.string());
-        return false;
+    // From the first uninstall to the last install the environment is in no
+    // state: without a sentinel the next setup starts the change again.
+    if (pyenv::swapsPackages(commands)) {
+        std::filesystem::remove(sentinelPath_, ec);
+        log(sit.wanted == pyenv::State::Cuda
+                ? "Changing to the CUDA packages (about 2.1 GB to download the first time)..."
+                : "Changing back to the light packages...");
+    } else {
+        log("Installing packages (first run — may take several minutes)...");
     }
-    if (control.cancelled()) return false;
+    for (const std::vector<std::string>& command : commands) {
+        std::vector<std::string> args{pip, "-m", "pip"};
+        args.insert(args.end(), command.begin(), command.end());
+        if (runCommand(args, logFn, &logFile, control) != 0) {
+            if (!control.cancelled())
+                log("ERROR:Package installation failed. See log: " + logPath_.string());
+            return false;
+        }
+        if (control.cancelled()) return false;
+    }
 
-    std::ofstream sentinel(sentinelPath_);
-    sentinel << requirementsSignature() << "\n";
-    log("Python environment ready.");
+    std::ofstream sentinel(sentinelPath_, std::ios::binary);
+    sentinel << pyenv::sentinelText(requirementsSignature(), sit.wanted);
+    log("Python environment ready (" + std::string(pyenv::stateId(sit.wanted)) + " state).");
     return true;
 }

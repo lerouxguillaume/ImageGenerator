@@ -1,0 +1,93 @@
+#pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The two states of the import's Python environment, and the pip commands that
+// bring it to the one that is wanted. No process, no file: covered by
+// domain_tests. PythonEnvManager reads the files and runs the commands.
+//
+// Light: the packages of requirements_import.txt as pip installs them (a torch
+// for the processor on Windows, onnxruntime). The state of every environment
+// made before the switch existed, and the default.
+// Cuda: the same environment with the CUDA build of the same torch version and
+// onnxruntime-gpu in place of onnxruntime. pip does not swap either by itself:
+// "2.15.0+cpu" satisfies "torch==2.15.0", and onnxruntime and onnxruntime-gpu
+// install into the same folder, so each is uninstalled before the other goes in
+// (roadmap.md, "Training a LoRA", step 2: the trial of 2026-12-09 on Windows).
+namespace pyenv {
+
+enum class State { Light, Cuda };
+
+std::string_view     stateId(State state);            // "light" / "cuda"
+std::optional<State> stateFromId(std::string_view id);
+
+// The index of download.pytorch.org the CUDA torch comes from. It goes with
+// the torch pin: a torch version has its CUDA builds on some indexes only
+// (2.15.0: cu132 and cu134, and cu132 is the one a driver from 580 on takes).
+inline constexpr std::string_view kTorchCudaIndex = "cu132";
+std::string torchCudaIndexUrl();
+
+// The two versions the swap needs, read from the pins file ("torch==2.15.0",
+// "onnxruntime==1.32.0"), so that both states hold the same versions. Absent
+// when either line is missing or is not an exact pin.
+struct Pins {
+    std::string torch;
+    std::string onnxruntime;
+    bool operator==(const Pins&) const = default;
+};
+std::optional<Pins> parsePins(std::string_view requirementsText);
+
+// The sentinel (.setup_complete). First line: the signature of the pins file
+// the packages were installed from. Second line: the state that was installed
+// ("state:cuda"); none means light, which is what the sentinels written before
+// the switch say. Absent when there is no first line or the second is unknown.
+struct Sentinel {
+    std::string signature;
+    State       installed = State::Light;
+};
+std::optional<Sentinel> parseSentinel(std::string_view text);
+std::string             sentinelText(std::string_view signature, State installed);
+
+// The wanted state (.state in the environment's folder): "light" or "cuda".
+// Anything else, or no file, is light.
+State wantedFromText(std::string_view text);
+
+// What is known of the environment before a setup.
+struct Situation {
+    State wanted = State::Light;
+    // From the sentinel. None: no sentinel, so never set up, or a setup or a
+    // swap that did not finish (the sentinel is removed before a swap starts).
+    std::optional<State> installed;
+    // The sentinel's signature is the pins file's.
+    bool pinsCurrent = false;
+    // A wanted-state file is there: the switch was used once, so without a
+    // sentinel the packages may be those of either state, or half of each.
+    bool switchUsed = false;
+};
+
+// Nothing to install: the sentinel says the wanted state, from these pins.
+// (PythonEnvManager::isReady also checks that the environment still works.)
+bool upToDate(const Situation& s);
+
+// The pip commands of a setup, in order, each the arguments after
+// "python -m pip". Empty when upToDate().
+//
+// - light wanted, the CUDA packages cannot be there: the plain install of the
+//   pins file, as before the switch.
+// - light wanted, they may be there: torch and both ONNX Runtime packages
+//   uninstalled, then the plain install.
+// - cuda wanted, a light state from these pins: the swap alone (torch and
+//   onnxruntime uninstalled, torch from the CUDA index, onnxruntime-gpu).
+// - cuda wanted, anything else (first setup, changed pins, an unfinished
+//   swap): onnxruntime-gpu uninstalled first, since the plain install would
+//   put onnxruntime beside it; the plain install; then the swap.
+std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins& pins,
+                                                  const std::string& requirementsFile);
+
+// True when one of the commands uninstalls: the environment is then in no
+// state until the last one has run, and the sentinel must not say otherwise.
+bool swapsPackages(const std::vector<std::vector<std::string>>& commands);
+
+} // namespace pyenv

@@ -26,8 +26,10 @@ int main(int argc, char** argv) {
         testSourceHash(tmp);
         testImporterEndState(tmp);
         testWindowsQuoting();
+        testPythonEnvPlan();
 #ifndef _WIN32
         testPythonEnvReady(tmp);
+        testPythonEnvSetup(tmp);
         testSubprocessCancel();
         testRunToCompletion(tmp);
         testImporterCancel(tmp);

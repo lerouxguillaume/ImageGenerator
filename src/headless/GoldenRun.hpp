@@ -42,6 +42,10 @@ namespace headless {
 // "--headless-gpu-info" prints what the app detects of the graphics card's
 // memory (docs/00_overview/gpu_memory.md); exit code 1 when nothing is detected.
 //
+// "--headless-python-env light|cuda" brings the Python environment of the
+// import to that state (docs/55_import/import_pipeline.md); exit code 1 when
+// the setup fails or the state is refused on this computer.
+//
 // If argv contains "--headless-generate", "--headless-upscale" or
 // "--headless-gpu-info", run it and
 // return the process exit code (0 on success, 1 on failure). Otherwise return

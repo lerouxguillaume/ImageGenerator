@@ -41,7 +41,7 @@ cmake --build build
 ./build/image_generator
 ```
 
-Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the canvas of an extended image, the regions of a prompt per region, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
+Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (headless domain logic: tokenizer, prompt DSL, scheduler, safetensors parsing, registry, import id / resume plan, the Python environment's two states and the pip commands between them, config/preset load-save, `model.json` parsing, ONNX external-data index, LoRA key matching, the LoRA folder scan, output-path / gallery rules, generation data in the PNG and the history of an image, the detectors' catalog / decoders / skeleton layout, the image size rules, the live preview's frame and slot, the detailer's regions / areas / masks, the canvas of an extended image, the regions of a prompt per region, the contact sheet's layout, the recolour rule, the job built from the Generate screen — see docs/00_overview/build_system.md). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
 The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
@@ -134,6 +134,7 @@ Key facts:
 - Entry point: Menu → "Import Model" button → `ImportModelModal`
 - The same dialog imports a ControlNet file: it goes to `<config.controlnetDir>/<id>/` through a `.staging` folder and is never added to the registry (docs/55_import/import_pipeline.md, "A ControlNet file")
 - Python is required to import, not to run — managed venv is set up automatically on first use
+- The venv has two states, light (default) and cuda (CUDA torch + `onnxruntime-gpu`, same versions): the rules and the pip commands are the headless `src/import/PythonEnvPlan.{hpp,cpp}`, the switch is `--headless-python-env light|cuda` (docs/55_import/import_pipeline.md, "The two states") — do not write pip commands elsewhere
 - Venv lives in `localDataDir()`, not next to the binary, to avoid shared-drive failures on Windows (`%LOCALAPPDATA%\ImageGenerator\python_env\`)
 - Full setup log at `<localDataDir>/python_env_setup.log` — check this when import fails
 - Imported models land in `models/imported/<id>/` with an extended `model.json` (`capabilities` block)

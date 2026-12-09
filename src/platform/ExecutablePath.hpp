@@ -9,6 +9,12 @@ namespace platform {
 // sd::resourceDir() all go through it.
 const std::filesystem::path& executableDir();
 
+// Where the app keeps what must be on a local disk: the Python environment of
+// the import and its setup log. On Windows %LOCALAPPDATA%\ImageGenerator: the
+// app may run from a shared or network folder, where a venv cannot be made (no
+// symlinks). Elsewhere, and on Windows without that variable, executableDir().
+std::filesystem::path localDataDir();
+
 // A path of the app (config.json, presets.json, a folder of the settings) as an
 // absolute one: `configured` as it is when it is absolute, else taken from
 // `base`. Empty stays empty. Forward slashes.

@@ -82,6 +82,7 @@ set(DOMAIN_SOURCES
     src/import/ImportPlan.cpp
     src/import/Sha256.cpp
     src/import/PythonEnvManager.cpp
+    src/import/PythonEnvPlan.cpp
     src/import/Subprocess.cpp
     src/platform/ZenityCommand.cpp
     src/platform/ExecutablePath.cpp

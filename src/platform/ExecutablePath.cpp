@@ -1,5 +1,7 @@
 #include "ExecutablePath.hpp"
 
+#include <cstdlib>
+
 #include <string>
 #include <system_error>
 
@@ -51,6 +53,14 @@ std::filesystem::path askTheOs() {
 const std::filesystem::path& executableDir() {
     static const std::filesystem::path dir = askTheOs();
     return dir;
+}
+
+std::filesystem::path localDataDir() {
+#ifdef _WIN32
+    const char* base = std::getenv("LOCALAPPDATA");
+    if (base && *base) return std::filesystem::path(base) / "ImageGenerator";
+#endif
+    return executableDir();
 }
 
 std::string absoluteFrom(const std::string& configured, const std::filesystem::path& base) {

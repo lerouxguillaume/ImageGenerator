@@ -43,8 +43,10 @@ def import_ort(preload: bool = False):
 
     preload=True asks ORT (>=1.19) to preload CUDA/cuDNN DLLs from installed
     nvidia-*-cuXX pip wheels, so a matching `pip install nvidia-...` is enough with
-    no system CUDA toolkit (no-op on older ORT). The GPU-box validator passes True;
-    verify_model runs mostly on CPU and passes False.
+    no system CUDA toolkit (no-op on older ORT); it also finds the ones inside an
+    installed CUDA torch, without importing torch. The GPU-box validator passes
+    True; verify_model calls it once, before its first session, when the package
+    has the CUDA provider.
     """
     import onnxruntime as ort
     if preload:

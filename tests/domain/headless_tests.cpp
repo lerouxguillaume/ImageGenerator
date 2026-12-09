@@ -85,6 +85,18 @@ void testHeadlessArgs() {
     }
 
     {
+        // --headless-python-env takes one of the two states.
+        CHECK(pythonEnvStateOf("light") == pyenv::State::Light && pythonEnvStateOf("cuda") == pyenv::State::Cuda);
+        CHECK(throws([] { pythonEnvStateOf("gpu"); }));
+        auto line = args({"image_generator", "--headless-python-env", "cuda"});
+        auto v    = argvOf(line);
+        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(v.size()), v.data()); }));
+        auto bare = args({"image_generator", "--headless-python-env"});
+        auto b    = argvOf(bare);
+        CHECK(throws([&] { argValue(static_cast<int>(b.size()), b.data(), "--headless-python-env"); }));
+    }
+
+    {
         // A flag no mode knows is refused and named; before, `--cfg 1` ran at
         // the default guidance (QA pass 23). Values are not looked at.
         auto ok = args({"image_generator", "--headless-generate", "--prompt", "a cat", "--guidance", "1",

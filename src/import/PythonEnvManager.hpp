@@ -1,9 +1,11 @@
 #pragma once
+#include "PythonEnvPlan.hpp"
 #include "Subprocess.hpp"
 
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,6 +15,11 @@
 // subsequent launches skip setup only when the requested packages match AND the
 // venv still works: a venv outlives the Python it was built from (distro upgrade,
 // uninstall), and a sentinel alone would then skip setup forever.
+//
+// The environment has two states (PythonEnvPlan.hpp): light, the default, and
+// cuda. The one that is wanted is kept in a file of the venv folder (.state),
+// the one that was installed on the second line of the sentinel. setup() brings
+// the environment to the wanted one, whatever an earlier setup left.
 class PythonEnvManager {
 public:
     using LogFn = std::function<void(const std::string&)>;
@@ -23,15 +30,26 @@ public:
     // The system Pythons a venv may be built from: 3.11, 3.12.
     static bool supportedVersion(int major, int minor);
 
-    // True iff the venv sentinel matches the current requirements file and the
-    // venv's own Python starts and can locate its packages (one short subprocess).
+    // True iff the venv sentinel matches the current requirements file, the
+    // state it names is the wanted one, and the venv's own Python starts and
+    // can locate its packages (one short subprocess).
     bool isReady() const;
+
+    // The state setup() brings the environment to: light unless asked otherwise.
+    pyenv::State wantedState() const;
+    // Ask for a state. Only the file is written (false when it cannot be): the
+    // packages change at the next setup(), which an import runs by itself.
+    bool setWantedState(pyenv::State state);
+    // The state the last finished setup installed; none when no setup finished.
+    std::optional<pyenv::State> installedState() const;
 
     // Create the venv and pip-install requirements (blocking — call from a
     // background thread). logFn receives status lines for display in the UI.
     // Returns true on success. An existing venv that no longer works is rebuilt
     // from scratch (`venv --clear`); one that is merely out of date or was
-    // interrupted mid-install is updated in place.
+    // interrupted mid-install is updated in place. A change of state uninstalls
+    // packages first: the sentinel is removed before, so that a change that is
+    // interrupted is never taken for a finished environment.
     //
     // `control` makes it cancellable (see RunControl): when cancel is set the
     // running command is killed and setup() returns false without writing the
@@ -59,8 +77,12 @@ private:
     bool pythonStarts() const;     // the interpreter itself runs
     bool packagesVisible() const;  // ...and sees the installed packages
 
+    // What the files say: the wanted state, the sentinel against the pins file.
+    pyenv::Situation situation() const;
+
     std::filesystem::path venvDir_;
     std::filesystem::path requirementsFile_;
     std::filesystem::path sentinelPath_;
+    std::filesystem::path statePath_;   // the wanted state
     std::filesystem::path logPath_; // full log written here for post-mortem inspection
 };

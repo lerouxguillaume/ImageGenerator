@@ -5,6 +5,8 @@
 #include "../gallery/RecordHistory.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/PythonEnvManager.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include "../sd/ControlImage.hpp"
 #include "../sd/Detailer.hpp"
 #include "../sd/PoseDetector.hpp"
@@ -201,6 +203,42 @@ int runInfo(int argc, char** argv) {
             std::cout << "  " << step.file << "  " << step.what << "\n";
     }
     return 0;
+}
+
+// --headless-python-env light|cuda: brings the Python environment of the import
+// to that state, as the import itself would at its next run, and says what it
+// was and what it is (docs/55_import/import_pipeline.md). The CUDA state is for
+// Windows with an NVIDIA card: nothing else was tried.
+int runPythonEnv(int argc, char** argv) {
+    requireAtMostOnce(argc, argv, "--headless-python-env", "the environment has one state");
+    const pyenv::State wanted = pythonEnvStateOf(argValue(argc, argv, "--headless-python-env"));
+    if (wanted == pyenv::State::Cuda) {
+#ifndef _WIN32
+        std::cerr << "headless-python-env: the CUDA state is for Windows only\n";
+        return 1;
+#else
+        if (!gpu::readGpuMemory().detected) {
+            std::cerr << "headless-python-env: the CUDA state needs an NVIDIA card, and none is detected\n";
+            return 1;
+        }
+#endif
+    }
+
+    PythonEnvManager env(platform::localDataDir(),
+                         platform::executableDir() / "scripts" / "requirements_import.txt");
+    const auto name = [](const std::optional<pyenv::State>& s) {
+        return s ? std::string(pyenv::stateId(*s)) : std::string("none");
+    };
+    std::cout << "Python environment: " << name(env.installedState()) << " installed, "
+              << name(env.wantedState()) << " wanted\n";
+    if (!env.setWantedState(wanted)) {
+        std::cerr << "headless-python-env: could not write the wanted state\n";
+        return 1;
+    }
+    const bool ok = env.setup([](const std::string& line) { std::cout << line << "\n" << std::flush; });
+    std::cout << "headless-python-env " << (ok ? "OK: " : "FAILED: ") << name(env.installedState())
+              << " installed, " << name(env.wantedState()) << " wanted\n";
+    return ok ? 0 : 1;
 }
 
 // --headless-canny --in FILE --out FILE [--width W --height H] [--low N --high N]:
@@ -893,6 +931,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         return runDetect(argc, argv);
     if (hasFlag(argc, argv, "--headless-sequence"))
         return runSequence(argc, argv);
+    if (hasFlag(argc, argv, "--headless-python-env"))
+        return runPythonEnv(argc, argv);
     // --headless-gpu-info: what the app detects of the graphics card's memory.
     if (hasFlag(argc, argv, "--headless-gpu-info")) {
         const gpu::GpuMemory m = gpu::readGpuMemory();

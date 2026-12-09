@@ -1,5 +1,6 @@
 #pragma once
 #include "../gallery/ImageMetadata.hpp"
+#include "../import/PythonEnvPlan.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../sd/GenerationParams.hpp"
 #include "../sd/SdSampler.hpp"
@@ -116,6 +117,7 @@ inline constexpr KnownFlag kKnownFlags[] = {
     {"--headless-detect", FlagValues::None},   {"--headless-canny", FlagValues::None},
     {"--headless-sheet", FlagValues::None},    {"--headless-recolour", FlagValues::None},
     {"--headless-info", FlagValues::Optional}, {"--headless-gpu-info", FlagValues::None},
+    {"--headless-python-env", FlagValues::One},
     // the files of a mode
     {"--in", FlagValues::Many},  {"--input", FlagValues::Many},
     {"--out", FlagValues::One},  {"--output", FlagValues::One},
@@ -217,6 +219,13 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
         throw std::invalid_argument("--seed " + std::string(arg)
                                     + " is counted from the seed of an image: give --from-image");
     return *recordSeed + value;
+}
+
+// The value of --headless-python-env: the state the import's Python
+// environment is brought to. Throws on anything else.
+inline pyenv::State pythonEnvStateOf(std::string_view arg) {
+    if (const auto s = pyenv::stateFromId(arg)) return *s;
+    throw std::invalid_argument("--headless-python-env: light or cuda, not " + std::string(arg));
 }
 
 // The values of --sampler and --schedule: the ids of sd/SdSampler.hpp. Throw
