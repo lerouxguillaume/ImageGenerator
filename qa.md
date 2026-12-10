@@ -194,6 +194,15 @@ Built on Linux, `ctest` only: nothing of this was seen in a window.
    Expected: `A LoRA named "..." is already there: it will be replaced, and the sheet
    made of its files removed.`, then the line ending at `it will be replaced.`
 
+## Thumbnails (written 2026-12-10; Linux build and `ctest` only, not seen in a window)
+
+1. The gallery strip of the Generate screen with images of fine detail (hair, fabric,
+   line art, 1024 px), beside a capture of the same strip made with exe `5d0c71d`;
+   the same for the dataset grid of the Train screen and the page of a sheet.
+   Expected: the same pictures at the same places and sizes, the colours unchanged,
+   the detail smoother (no grain, no jagged lines) where the earlier ones had some;
+   a small image of the dataset (under the cell's size) as before.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape
