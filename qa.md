@@ -148,11 +148,18 @@ the record; `qa30_*`, `qa32_*` and `qa33_*` are there to remove.
 The commands are words (`generate`, `train list`...) and each has its own flags; the
 flags before them (`--headless-generate`...) are gone, with a few renamed
 (`FEATURES.md`, "The command line"). The sections above are written with the new
-names. Built on Linux: `ctest`, the help and the refusals below run there; no
-generation, upscale, detection or training was run through the new commands, on Linux
-or on Windows, and the golden harness and the sequence script were changed but not run.
-The same day the commands were made to read the app's settings (check 4): a `generate`
-without `--steps` or `--guidance` no longer makes the image it made before.
+names. The same day the commands were made to read the app's settings (check 4): a
+`generate` without `--steps` or `--guidance` no longer makes the image it made before.
+
+Seen on Linux (CUDA build, 2026-12-10): `ctest`, the help, the refusals; the golden
+harness with a `config.json` beside the binary (`verify` on SD 1.5 and SDXL with their
+LoRA, all exact; `cancel-restore`, `hires-repro`, `detect`) and `sequence.sh` with
+`sd15_smoke.txt`; and on SD 1.5, from a copy of the app with its own settings: `generate
+--model ID` with the steps and the CFG scale of the settings is the golden `c1` byte
+for byte, with `--lora NAME` the golden `c5`, the boosters added give the image of the
+same prompt typed whole with `--no-config`, `--from-image` makes it again, and `info`
+shows the prompt as typed. Not run anywhere: `upscale`, `detail`, `recolour`, `sheet`,
+`canny`, `--controlnet NAME`, a training; nothing on Windows.
 
 1. `image_generator help`, `help generate`, `help train`, `generate --help`.
    Expected: the list of the commands, with `sequence` apart under `For testing`; the
@@ -194,11 +201,6 @@ without `--steps` or `--guidance` no longer makes the image it made before.
       Expected: found without any folder flag; the upscale uses the one chosen in the
       window (the log names it). A wrong name is refused with the names there are.
    e. `generate` without `--out`. Expected: `bad command line: generate needs --out`.
-5. The golden harness (`golden_harness.sh verify`, `detect`, `hires-smoke`) and
-   `sequence.sh` with `sequences/sd15_smoke.txt`, on the Linux CUDA build.
-   Expected: as before the change, with a `config.json` next to the binary that has
-   other steps and boosters (the scripts pass `--no-config`); `hires-smoke` passes its
-   cancel-restore check, which now goes through `--debug-cancel-after-steps`.
 
 ## Left from QA pass 33
 
