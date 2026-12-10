@@ -12,8 +12,8 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
-kept the name `domain`. Then R10 steps 1 and 2: `JobStatus` (which closes R9) and
-`jobs::runJob`; steps 3 and 4 are open.
+kept the name `domain`. Then R10 steps 1 to 3: `JobStatus` (which closes R9),
+`jobs::runJob`, the stop in the model load (C1, C2) and `jobs::Runner`; step 4 is open.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -41,11 +41,10 @@ against the test. In the order of `roadmap_ui.md`.
 **For step 0 (the spike runs one generation through `jobbuilder::build()`, with progress
 and Cancel)**
 
-1. **The launch around the job** (`ImageGeneratorController::launchGeneration`,
-   `launchUpscale`, `launchDetail`, `launchSheet`, `launchRecolour`): five copies of the
-   output folder check, the output file name, and a call to `JobStatus::begin()` (one
-   line since R10 step 1; the task returns the service's outcome since step 2);
-   `startGenerationTask` owns the thread. The spike would copy one of them. Move into the job runner of R10.
+1. **The launch around the job**: done by R10 step 3b. The folder check is
+   `gallery::outputDirProblem`, the window's part of a start is one `beginJob()`, the
+   thread is `jobs::Runner`'s; each `launch...()` keeps its job and its file name (the
+   file name could still move into the job, with the window's part).
 2. **The prompt the text encoder gets** (`ImageGeneratorController::compilePositive`):
    the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
    or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
@@ -61,11 +60,10 @@ and Cancel)**
 
 **For steps 1 and 2 (design system, shell with Activity and notices)**
 
-4. **What a job reports**: in part done by R10 step 1. `JobStatus` holds the stage,
-   step / total, image n of m, and the outcome (title and message of an error or of
-   "nothing to do") behind a mutex; the controller owns it. Still open: a stopped run is
-   told by the panel's `generating` flag, not by the outcome, and the status belongs to
-   the controller, not yet to the runner of R10 (step 3).
+4. **What a job reports**: done by R10 steps 1 to 3b. `JobStatus` holds the stage,
+   step / total, image n of m, and the outcome (done, stopped, failed, nothing, with the
+   banner's title and message) behind a mutex; `jobs::Runner` owns it, and a job's
+   success is read from its outcome.
 
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
@@ -205,8 +203,12 @@ yes)
   `sd` layer takes; (2) done: `jobs::runJob` (`src/job/RunJob.hpp`, in `domain`)
   replaces the five try / catch of `GenerationService`, whose runs return a `JobOutcome`
   (done / stopped / failed / nothing; the callbacks are gone), stored by
-  `JobStatus::finish` only for the latest run; (3) the launch shell (folder check, file name, reset) moves into
-  the queue; (4) the trainer, importer and environment switch use the same task base.
+  `JobStatus::finish` only for the latest run; (3) done in two commits: 3a, the stop
+  reaches the model load (C1, C2); 3b, `jobs::Runner` (`src/job/JobRunner`, in `domain`,
+  one job at a time, a queue of several is in `ideas.md`) owns the thread and the
+  status, `gallery::outputDirProblem` and one `beginJob()` replace the five copies of the
+  launch, and a job's success is its outcome (not the panel's `generating` flag); not
+  checked yet by a window run nor by the goldens; (4) the trainer, importer and environment switch use the same task base.
 - Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
   during, failure, nothing-to-do); the golden `verify` and `cancel-restore`; a QA pass on
   every button that starts a job.

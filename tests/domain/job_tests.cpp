@@ -1,11 +1,14 @@
 #include "TestSupport.hpp"
 
 #include "job/GenerationJobBuilder.hpp"
+#include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
 #include "job/RunJob.hpp"
 #include "size/ImageSize.hpp"
 
 #include <atomic>
+#include <chrono>
+#include <optional>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -384,5 +387,154 @@ void testRunJob() {
         GenerationProgress none;
         CHECK(jobs::runJob(names, none, [] { return JobOutcome::done(); }).kind == JobOutcome::Kind::Done);
         CHECK(jobs::runJob(names, none, []() -> JobOutcome { throw 1; }).kind == JobOutcome::Kind::Failed);
+    }
+}
+
+// The one worker of the Generate screen (jobs::Runner), with stand-in jobs.
+void testJobRunner() {
+    using namespace std::chrono_literals;
+    // The job's end, collected: waits up to 5 s for it.
+    const auto collectWithin = [](jobs::Runner& r) -> std::optional<JobOutcome> {
+        for (int i = 0; i < 500; ++i) {
+            if (auto o = r.collect()) return o;
+            std::this_thread::sleep_for(10ms);
+        }
+        return std::nullopt;
+    };
+    // A job that runs until it is stopped, saying it started.
+    const auto untilStopped = [](std::atomic<bool>& started) {
+        return [&started](std::stop_token st, GenerationProgress) {
+            started.store(true);
+            while (!st.stop_requested()) std::this_thread::sleep_for(1ms);
+            return JobOutcome::stopped();
+        };
+    };
+
+    // Nothing posted: not busy, nothing to collect, stop does nothing.
+    {
+        jobs::Runner r;
+        CHECK(!r.busy() && !r.stopAsked());
+        CHECK(!r.collect());
+        r.stop();
+        CHECK(!r.stopAsked());
+        CHECK(!r.post({}));   // a job without work is refused
+    }
+
+    // A job done: the status starts where the job says, the work gets the
+    // status's pointers, the outcome comes once and stays for the banner.
+    {
+        jobs::Runner r;
+        r.status().fail("the banner of the job before");
+        std::atomic<bool> pointersOk{false};
+        std::atomic<bool> release{false};
+        jobs::Runner* runner = &r;
+        CHECK(r.post({GenerationStage::Upscaling, 1, 3,
+                      [&](std::stop_token, GenerationProgress p) {
+                          pointersOk.store(p.step == &runner->status().step
+                                           && p.stage == &runner->status().stage
+                                           && p.preview == &runner->status().preview);
+                          while (!release.load()) std::this_thread::sleep_for(1ms);
+                          return JobOutcome::done();
+                      }}));
+        CHECK(r.busy());
+        CHECK(r.status().stage.load() == GenerationStage::Upscaling);
+        CHECK(r.status().image.load() == 1 && r.status().imageTotal.load() == 3);
+        CHECK(!r.status().outcome().shown());   // the banner of before is gone
+        // Busy: a second job is refused and the first goes on.
+        CHECK(!r.post({GenerationStage::Idle, 1, 1,
+                       [](std::stop_token, GenerationProgress) { return JobOutcome::failed("second"); }}));
+        CHECK(!r.collect());   // still running
+        release.store(true);
+        const std::optional<JobOutcome> o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Done);
+        CHECK(pointersOk.load());
+        CHECK(!r.busy());
+        CHECK(!r.collect());   // once
+        CHECK(r.status().outcome().kind == JobOutcome::Kind::Done);
+    }
+
+    // Stopped during the job: stopAsked until it is collected, then Stopped.
+    {
+        jobs::Runner r;
+        std::atomic<bool> started{false};
+        CHECK(r.post({GenerationStage::Denoising, 1, 1, untilStopped(started)}));
+        for (int i = 0; i < 500 && !started.load(); ++i) std::this_thread::sleep_for(1ms);
+        CHECK(started.load());
+        CHECK(!r.stopAsked());
+        r.stop();
+        CHECK(r.stopAsked() && r.busy());
+        const std::optional<JobOutcome> o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Stopped && !o->shown());
+        CHECK(!r.stopAsked() && !r.busy());
+        // The next job starts with no stop asked.
+        CHECK(r.post({GenerationStage::Idle, 1, 1,
+                      [](std::stop_token st, GenerationProgress) {
+                          return st.stop_requested() ? JobOutcome::stopped() : JobOutcome::done();
+                      }}));
+        CHECK(!r.stopAsked());
+        const std::optional<JobOutcome> next = collectWithin(r);
+        CHECK(next && next->kind == JobOutcome::Kind::Done);
+    }
+
+    // Stopped before the work looks: it sees the stop at once.
+    {
+        jobs::Runner r;
+        std::atomic<bool> go{false};
+        CHECK(r.post({GenerationStage::Idle, 1, 1,
+                      [&go](std::stop_token st, GenerationProgress) {
+                          while (!go.load()) std::this_thread::sleep_for(1ms);
+                          return st.stop_requested() ? JobOutcome::stopped() : JobOutcome::done();
+                      }}));
+        r.stop();
+        go.store(true);
+        const std::optional<JobOutcome> o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Stopped);
+    }
+
+    // Failed and Nothing pass through, with their banner.
+    {
+        jobs::Runner r;
+        CHECK(r.post({GenerationStage::Idle, 1, 1,
+                      [](std::stop_token, GenerationProgress) { return JobOutcome::failed("out of memory"); }}));
+        std::optional<JobOutcome> o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Failed && o->message == "out of memory");
+        CHECK(r.status().outcome().shown());
+        CHECK(r.post({GenerationStage::DetectingFaces, 0, 0,
+                      [](std::stop_token, GenerationProgress) {
+                          return JobOutcome::nothing("Nothing to detail", "No face was found in this image.");
+                      }}));
+        o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Nothing && o->title == "Nothing to detail");
+    }
+
+    // A job that throws all the same: Failed, never a terminate.
+    {
+        jobs::Runner r;
+        CHECK(r.post({GenerationStage::Idle, 1, 1,
+                      [](std::stop_token, GenerationProgress) -> JobOutcome { throw std::runtime_error("boom"); }}));
+        std::optional<JobOutcome> o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Failed && o->message == "boom");
+        CHECK(r.post({GenerationStage::Idle, 1, 1,
+                      [](std::stop_token, GenerationProgress) -> JobOutcome { throw 7; }}));
+        o = collectWithin(r);
+        CHECK(o && o->kind == JobOutcome::Kind::Failed);
+    }
+
+    // Destroyed while a job runs: the job is stopped and waited for.
+    {
+        std::atomic<bool> started{false};
+        std::atomic<bool> ended{false};
+        {
+            jobs::Runner r;
+            CHECK(r.post({GenerationStage::Idle, 1, 1,
+                          [&](std::stop_token st, GenerationProgress) {
+                              started.store(true);
+                              while (!st.stop_requested()) std::this_thread::sleep_for(1ms);
+                              ended.store(true);
+                              return JobOutcome::stopped();
+                          }}));
+            for (int i = 0; i < 500 && !started.load(); ++i) std::this_thread::sleep_for(1ms);
+        }
+        CHECK(ended.load());
     }
 }

@@ -1051,3 +1051,24 @@ void testRecordHistory() {
     CHECK(back && back->img2img.mask == "m.png");
     CHECK(recordToJson(edit).find("mask") == std::string::npos);
 }
+
+// The output folder before a job writes into it (gallery::outputDirProblem).
+void testOutputDirProblem(const fs::path& tmp) {
+    using gallery::outputDirProblem;
+    const fs::path base = tmp / "out_dir_problem";
+    fs::create_directories(base);
+    // Missing: created, usable. Relative: taken from the base, not the working directory.
+    CHECK(outputDirProblem((base / "a" / "b").string(), "/nowhere").empty());
+    CHECK(fs::is_directory(base / "a" / "b"));
+    CHECK(outputDirProblem("rel/out", base).empty());
+    CHECK(fs::is_directory(base / "rel" / "out"));
+    // There already: usable.
+    CHECK(outputDirProblem((base / "a").string(), "/nowhere").empty());
+    // Under a file: not usable, and the text names the folder as typed.
+    { std::ofstream(base / "afile") << "x"; }
+    const std::string typed = (base / "afile" / "out").string();
+    const std::string problem = outputDirProblem(typed, "/nowhere");
+    CHECK(problem == "Output directory is not usable: '" + typed + "' \xe2\x80\x94 fix it in Settings.");
+    // Empty setting: never usable.
+    CHECK(outputDirProblem("", base) == "Output directory is not usable: '' \xe2\x80\x94 fix it in Settings.");
+}

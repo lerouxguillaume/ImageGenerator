@@ -26,7 +26,7 @@
 #include "../train/EpochSheet.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "../job/GenerationService.hpp"
-#include "../job/JobStatus.hpp"
+#include "../job/JobRunner.hpp"
 #include "MenuController.hpp"
 
 class ImageGeneratorController {
@@ -81,9 +81,13 @@ private:
     enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
     void launchGeneration(ImageGeneratorView& view,
                           HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
-    // Runs `task` on the generation thread; what it returns is the job's
-    // outcome (JobStatus::finish).
-    void startGenerationTask(std::function<JobOutcome(std::stop_token)> task);
+    // The output folder before a job: true when it cannot be used, with the
+    // banner shown and the log line (`what`: the job, "Upscale").
+    bool outputDirRefused(const char* what);
+    // The start of a job, the same for the five: the result panel leaves the
+    // image shown for the progress box, `imageOnSuccess` is shown when the job
+    // is done, and the job runs on runner_.
+    void beginJob(ImageGeneratorView& view, std::string imageOnSuccess, jobs::Job job);
     // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
     // The upscaler in use (config.upscalerId among upscalers_) told to the two
@@ -105,9 +109,6 @@ private:
     AppConfig&                       config;
     PresetManager                    presetManager;
     GenerationService                generationService_;
-    // The running job's progress and outcome, shown by the result panel.
-    // Declared before generationThread_, so destroyed after it is joined.
-    JobStatus                        jobStatus_;
     // Memory of the graphics card, read once per second on its own thread: the
     // meter of the top bar, the line of the settings window, the log lines at
     // the start of a generation or an upscale.
@@ -217,8 +218,10 @@ private:
         ~StopOnDestroy() { source.request_stop(); }
     } enhanceStop_;
 
-    // Generation thread (jthread: auto-requests-stop + joins on destruction/reassignment)
-    std::jthread generationThread_;
+    // The Generate screen's jobs, one at a time, and their status (shown by the
+    // result panel). After generationService_, which its job uses: destroyed
+    // (the job stopped and joined) before it.
+    jobs::Runner runner_;
 
     // The OS dialogs, off the UI thread: the folder of the settings window and
     // the image of the CONTROLNET card.

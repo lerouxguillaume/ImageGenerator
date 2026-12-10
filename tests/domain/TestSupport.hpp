@@ -75,6 +75,8 @@ void testHeadlessArgs();
 void testJobBuilder();
 void testJobStatus();
 void testRunJob();
+void testJobRunner();
+void testOutputDirProblem(const fs::path& tmp);
 void testWeightLabel();
 void testTextReuse();
 void testMaskCanvas();

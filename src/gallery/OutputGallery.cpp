@@ -61,6 +61,15 @@ std::string absoluteOutputDir(const std::string& configured, const std::filesyst
     return platform::absoluteFrom(configured, base);   // the rule of every path of the app
 }
 
+std::string outputDirProblem(const std::string& configured, const std::filesystem::path& base) {
+    const std::string dir = absoluteOutputDir(configured, base);
+    std::error_code ec;
+    if (!dir.empty()) std::filesystem::create_directories(dir, ec);
+    if (configured.empty() || !std::filesystem::is_directory(dir, ec))
+        return "Output directory is not usable: '" + configured + "' \xe2\x80\x94 fix it in Settings.";
+    return {};
+}
+
 bool isDirectChild(const std::filesystem::path& file, const std::filesystem::path& dir) {
     if (file.empty() || dir.empty()) return false;
     std::error_code ec;

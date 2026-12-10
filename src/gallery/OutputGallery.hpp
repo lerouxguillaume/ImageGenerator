@@ -30,6 +30,11 @@ std::vector<ImageEntry> scan(const std::filesystem::path& dir);
 // written (QA pass 16, L1). An empty `configured` stays empty.
 std::string absoluteOutputDir(const std::string& configured, const std::filesystem::path& base);
 
+// Before a job writes into the output directory: it is created when missing.
+// Returns what is wrong for the user (the folder as typed, and where to fix
+// it), or "" when the folder is there. An empty setting is never usable.
+std::string outputDirProblem(const std::string& configured, const std::filesystem::path& base);
+
 // File name of a generation started at `ticks` (system_clock ticks since epoch):
 // "img_<ticks>.png".
 std::string outputFileName(std::int64_t ticks);
