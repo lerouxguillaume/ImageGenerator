@@ -81,7 +81,9 @@ private:
     enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
     void launchGeneration(ImageGeneratorView& view,
                           HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
-    void startGenerationTask(std::function<void(std::stop_token)> task);
+    // Runs `task` on the generation thread; what it returns is the job's
+    // outcome (JobStatus::finish).
+    void startGenerationTask(std::function<JobOutcome(std::stop_token)> task);
     // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
     // The upscaler in use (config.upscalerId among upscalers_) told to the two

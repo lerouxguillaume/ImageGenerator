@@ -57,13 +57,10 @@ TrainController::TrainController(AppConfig& config)
           [this](const train::SheetItem& item, std::stop_token stop, std::atomic<int>& step) -> std::string {
               const std::size_t index = static_cast<std::size_t>(std::max(1, item.epoch.number) - 1);
               if (index >= sheetJobs_.size()) return "no job for this image";
-              std::string        error;
               GenerationProgress progress;
               progress.step = &step;
-              GenerationCallbacks callbacks;
-              callbacks.onError = [&error](const std::string& text) { error = text; };
-              generationService_.run(sheetJobs_[index], progress, callbacks, std::move(stop));
-              return error;
+              const JobOutcome outcome = generationService_.run(sheetJobs_[index], progress, std::move(stop));
+              return outcome.kind == JobOutcome::Kind::Failed ? outcome.message : std::string();
           },
           [](const std::vector<std::string>& images, const std::string& file) { sheet::writeSheet(images, file); })
 {}

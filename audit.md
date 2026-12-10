@@ -12,8 +12,8 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
-kept the name `domain`. Then R10 step 1, `JobStatus` (which closes R9); the rest of R10
-is open.
+kept the name `domain`. Then R10 steps 1 and 2: `JobStatus` (which closes R9) and
+`jobs::runJob`; steps 3 and 4 are open.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -43,9 +43,9 @@ and Cancel)**
 
 1. **The launch around the job** (`ImageGeneratorController::launchGeneration`,
    `launchUpscale`, `launchDetail`, `launchSheet`, `launchRecolour`): five copies of the
-   output folder check, the output file name, and a call to `JobStatus::begin()` with
-   its `onError` lambda (one line each since R10 step 1); `startGenerationTask` owns
-   the thread. The spike would copy one of them. Move into the job runner of R10.
+   output folder check, the output file name, and a call to `JobStatus::begin()` (one
+   line since R10 step 1; the task returns the service's outcome since step 2);
+   `startGenerationTask` owns the thread. The spike would copy one of them. Move into the job runner of R10.
 2. **The prompt the text encoder gets** (`ImageGeneratorController::compilePositive`):
    the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
    or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
@@ -202,8 +202,10 @@ yes)
 - Steps: (1) done: `JobStatus` (`src/job/JobStatus`, in `domain`) replaces the atomics
   of `ResultPanel`; the controller owns it, the panel reads it, the five resets are one
   `begin()`; `GenerationProgress` is its own headless header, still the pointers the
-  `sd` layer takes; (2) one `runJob(name, fn)` wrapper replaces the five try / catch of
-  `GenerationService`; (3) the launch shell (folder check, file name, reset) moves into
+  `sd` layer takes; (2) done: `jobs::runJob` (`src/job/RunJob.hpp`, in `domain`)
+  replaces the five try / catch of `GenerationService`, whose runs return a `JobOutcome`
+  (done / stopped / failed / nothing; the callbacks are gone), stored by
+  `JobStatus::finish` only for the latest run; (3) the launch shell (folder check, file name, reset) moves into
   the queue; (4) the trainer, importer and environment switch use the same task base.
 - Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
   during, failure, nothing-to-do); the golden `verify` and `cancel-restore`; a QA pass on

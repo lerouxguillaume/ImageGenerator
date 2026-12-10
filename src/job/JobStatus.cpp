@@ -30,19 +30,16 @@ int JobStatus::start() {
     return ++runId_;
 }
 
-void JobStatus::finish(int runId) {
+void JobStatus::finish(int runId, JobOutcome outcome) {
     std::lock_guard<std::mutex> lock(m_);
-    if (runId_ == runId) finished_.store(true);
+    if (runId_ != runId) return;
+    outcome_ = std::move(outcome);
+    finished_.store(true);
 }
 
 void JobStatus::fail(std::string message) {
     std::lock_guard<std::mutex> lock(m_);
-    outcome_ = {JobOutcome::Kind::Failed, kFailedTitle, std::move(message)};
-}
-
-void JobStatus::nothing(std::string title, std::string message) {
-    std::lock_guard<std::mutex> lock(m_);
-    outcome_ = {JobOutcome::Kind::Nothing, std::move(title), std::move(message)};
+    outcome_ = JobOutcome::failed(std::move(message));
 }
 
 void JobStatus::clearOutcome() {

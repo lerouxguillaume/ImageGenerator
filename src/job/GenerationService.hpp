@@ -2,6 +2,7 @@
 
 #include "GenerationJob.hpp"
 #include "GenerationProgress.hpp"
+#include "JobStatus.hpp"   // JobOutcome
 #include "../enum/enums.hpp"
 #include "../sd/core/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -10,7 +11,6 @@
 #include "../recolour/RecolourFile.hpp"
 
 #include <atomic>
-#include <functional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -36,46 +36,28 @@ struct DetailJob {
     bool loraCompatible = true;   // false: the LoRAs of the request are left out
 };
 
-struct GenerationResult {
-    std::vector<std::string> rawPaths;
-};
-
-struct GenerationCallbacks {
-    std::function<void(GenerationResult)> onResult;
-    std::function<void(std::string)>      onError;
-    // The job ended with nothing to show and no error (a detail that found no
-    // face): a title and a sentence for the user.
-    std::function<void(std::string, std::string)> onNothing;
-};
-
+// Each run never throws: it returns how the job ended (JobOutcome). Done: the
+// file is written. Stopped: the stop token was triggered; what was written
+// before the stop stays. Failed: the text of the error, already logged.
 class GenerationService {
 public:
-    void run(const GenerationJob& job,
-             GenerationProgress progress,
-             const GenerationCallbacks& callbacks,
-             std::stop_token stopToken) const;
-
-    // Same contract as run(): never throws, errors go through onError. A stop
-    // request ends it without a result and without an error.
-    void runUpscale(const UpscaleJob& job,
-                    GenerationProgress progress,
-                    const GenerationCallbacks& callbacks,
-                    std::stop_token stopToken) const;
-
-    // Same contract. No model, no steps.
-    void runSheet(const SheetJob& job,
-                  GenerationProgress progress,
-                  const GenerationCallbacks& callbacks) const;
-
-    // Same contract. No model, no steps.
-    void runRecolour(const recolour::Request& job,
-                     GenerationProgress progress,
-                     const GenerationCallbacks& callbacks) const;
-
-    // Same contract. A detail that redraws nothing writes no file and ends
-    // through onNothing.
-    void runDetail(const DetailJob& job,
+    JobOutcome run(const GenerationJob& job,
                    GenerationProgress progress,
-                   const GenerationCallbacks& callbacks,
                    std::stop_token stopToken) const;
+
+    JobOutcome runUpscale(const UpscaleJob& job,
+                          GenerationProgress progress,
+                          std::stop_token stopToken) const;
+
+    // No model, no steps, no stop.
+    JobOutcome runSheet(const SheetJob& job, GenerationProgress progress) const;
+
+    // No model, no steps, no stop.
+    JobOutcome runRecolour(const recolour::Request& job, GenerationProgress progress) const;
+
+    // A detail that redraws nothing writes no file and ends as Nothing, with
+    // the reason for the user.
+    JobOutcome runDetail(const DetailJob& job,
+                         GenerationProgress progress,
+                         std::stop_token stopToken) const;
 };

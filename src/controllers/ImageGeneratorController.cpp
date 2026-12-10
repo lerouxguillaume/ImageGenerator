@@ -520,13 +520,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     GenerationJob job = std::move(built.job);
     GenerationService* generationService = &generationService_;
 
-    GenerationCallbacks callbacks;
-    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
-
     startGenerationTask(
-        [job = std::move(job), generationService, progress,
-         callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->run(job, progress, callbacks, std::move(st));
+        [job = std::move(job), generationService, progress](std::stop_token st) {
+            return generationService->run(job, progress, std::move(st));
         });
 }
 
@@ -571,14 +567,10 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
 
     const GenerationProgress progress = jobStatus_.progress();
 
-    GenerationCallbacks callbacks;
-    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
-
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        [job = std::move(job), generationService, progress,
-         callbacks = std::move(callbacks)](std::stop_token) mutable {
-            generationService->runSheet(job, progress, callbacks);
+        [job = std::move(job), generationService, progress](std::stop_token) {
+            return generationService->runSheet(job, progress);
         });
 }
 
@@ -628,14 +620,10 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
 
     const GenerationProgress progress = jobStatus_.progress();
 
-    GenerationCallbacks callbacks;
-    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
-
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        [job = std::move(job), generationService, progress,
-         callbacks = std::move(callbacks)](std::stop_token) mutable {
-            generationService->runRecolour(job, progress, callbacks);
+        [job = std::move(job), generationService, progress](std::stop_token) {
+            return generationService->runRecolour(job, progress);
         });
 }
 
@@ -694,14 +682,10 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
 
     const GenerationProgress progress = jobStatus_.progress();
 
-    GenerationCallbacks callbacks;
-    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
-
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        [job = std::move(job), generationService, progress,
-         callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->runUpscale(job, progress, callbacks, std::move(st));
+        [job = std::move(job), generationService, progress](std::stop_token st) {
+            return generationService->runUpscale(job, progress, std::move(st));
         });
 }
 
@@ -780,23 +764,16 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
 
     const GenerationProgress progress = jobStatus_.progress();
 
-    GenerationCallbacks callbacks;
-    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
-    // Nothing redrawn: said in the same banner, under its own title. The source
-    // image is shown again (reselectOnFailure_).
-    callbacks.onNothing = [status = &jobStatus_](std::string heading, std::string text) {
-        status->nothing(std::move(heading), std::move(text));
-    };
-
+    // Nothing redrawn ends as Nothing: said in the same banner, under its own
+    // title. The source image is shown again (reselectOnFailure_).
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        [job = std::move(job), generationService, progress,
-         callbacks = std::move(callbacks)](std::stop_token st) mutable {
-            generationService->runDetail(job, progress, callbacks, std::move(st));
+        [job = std::move(job), generationService, progress](std::stop_token st) {
+            return generationService->runDetail(job, progress, std::move(st));
         });
 }
 
-void ImageGeneratorController::startGenerationTask(std::function<void(std::stop_token)> task) {
+void ImageGeneratorController::startGenerationTask(std::function<JobOutcome(std::stop_token)> task) {
     const int myId  = jobStatus_.start();
     JobStatus* status = &jobStatus_;
 
@@ -810,8 +787,7 @@ void ImageGeneratorController::startGenerationTask(std::function<void(std::stop_
     }
     generationThread_ = std::jthread(
         [task = std::move(task), status, myId](std::stop_token st) mutable {
-            task(std::move(st));
-            status->finish(myId);
+            status->finish(myId, task(std::move(st)));
         });
 }
 

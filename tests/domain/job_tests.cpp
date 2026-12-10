@@ -2,10 +2,12 @@
 
 #include "job/GenerationJobBuilder.hpp"
 #include "job/JobStatus.hpp"
+#include "job/RunJob.hpp"
 #include "size/ImageSize.hpp"
 
 #include <atomic>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -242,7 +244,7 @@ void testJobStatus() {
         CHECK(o.kind == JobOutcome::Kind::Failed && o.shown());
         CHECK(o.title == JobStatus::kFailedTitle && o.message == "Output directory is not usable");
         // Nothing to show is a banner too, under its own title.
-        s.nothing("Nothing to detail", "No face was found in this image.");
+        s.finish(s.start(), JobOutcome::nothing("Nothing to detail", "No face was found in this image."));
         o = s.outcome();
         CHECK(o.kind == JobOutcome::Kind::Nothing && o.shown());
         CHECK(o.title == "Nothing to detail" && o.message == "No face was found in this image.");
@@ -260,18 +262,21 @@ void testJobStatus() {
         CHECK(!s.finished());
         const int first = s.start();
         CHECK(!s.finished());
-        s.finish(first);
+        s.finish(first, JobOutcome::done());
         CHECK(s.finished());
+        CHECK(s.outcome().kind == JobOutcome::Kind::Done && !s.outcome().shown());
         s.clearFinished();
         CHECK(!s.finished());
         // A run whose finish comes after a newer start: the newer one is still running.
         const int old = s.start();
         const int latest = s.start();
         CHECK(latest != old);
-        s.finish(old);
+        s.finish(old, JobOutcome::failed("the old run's error"));
         CHECK(!s.finished());
-        s.finish(latest);
+        CHECK(!s.outcome().shown());   // nor is its outcome the newer run's
+        s.finish(latest, JobOutcome::stopped());
         CHECK(s.finished());
+        CHECK(s.outcome().kind == JobOutcome::Kind::Stopped && !s.outcome().shown());
         // start clears a finished flag left set.
         s.start();
         CHECK(!s.finished());
@@ -287,7 +292,7 @@ void testJobStatus() {
         std::thread writer([&] {
             for (int i = 0; i < 20000 && !stop.load(); ++i) {
                 if (i % 2) s.fail(longText);
-                else       s.nothing("Nothing to detail", "short");
+                else       s.finish(s.start(), JobOutcome::nothing("Nothing to detail", "short"));
             }
         });
         int mixed = 0;
@@ -301,5 +306,83 @@ void testJobStatus() {
         stop.store(true);
         writer.join();
         CHECK(mixed == 0);
+    }
+}
+
+// What every job of GenerationService does around its work (jobs::runJob),
+// with stand-in jobs.
+void testRunJob() {
+    const jobs::JobNames names{"Stand-in", "Unknown error during the stand-in. See log for details."};
+    // A status whose preview holds a frame, at the stage `stage`.
+    const auto fresh = [](JobStatus& s, GenerationStage stage) {
+        s.begin(stage, 1, 1);
+        preview::Frame frame;
+        frame.w = 1;
+        frame.h = 1;
+        frame.rgba = {1, 2, 3, 255};
+        s.preview.put(frame);
+    };
+    // Whether the preview was emptied: the frame given now is an empty one.
+    const auto previewCleared = [](JobStatus& s) {
+        preview::Frame frame;
+        unsigned seen = 0;
+        return s.preview.take(frame, seen) && frame.empty();
+    };
+
+    // Done: the stage becomes Done.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::Denoising);
+        const JobOutcome o = jobs::runJob(names, s.progress(), [] { return JobOutcome::done(); });
+        CHECK(o.kind == JobOutcome::Kind::Done && !o.shown());
+        CHECK(s.stage.load() == GenerationStage::Done);
+        CHECK(previewCleared(s));
+    }
+    // Stopped and Nothing: the stage is left where the job was.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::Denoising);
+        const JobOutcome o = jobs::runJob(names, s.progress(), [] { return JobOutcome::stopped(); });
+        CHECK(o.kind == JobOutcome::Kind::Stopped && !o.shown());
+        CHECK(s.stage.load() == GenerationStage::Denoising);
+        CHECK(previewCleared(s));
+    }
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::DetectingFaces);
+        const JobOutcome o = jobs::runJob(names, s.progress(),
+            [] { return JobOutcome::nothing("Nothing to detail", "No face was found in this image."); });
+        CHECK(o.kind == JobOutcome::Kind::Nothing && o.shown());
+        CHECK(o.title == "Nothing to detail" && o.message == "No face was found in this image.");
+        CHECK(s.stage.load() == GenerationStage::DetectingFaces);
+        CHECK(previewCleared(s));
+    }
+    // A std::exception: Failed, with its text, under the failure's title.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::LoadingModel);
+        const JobOutcome o = jobs::runJob(names, s.progress(), []() -> JobOutcome {
+            throw std::runtime_error("the model folder has no unet.onnx");
+        });
+        CHECK(o.kind == JobOutcome::Kind::Failed && o.shown());
+        CHECK(o.title == JobOutcome::kFailedTitle && o.message == "the model folder has no unet.onnx");
+        CHECK(s.stage.load() == GenerationStage::LoadingModel);
+        CHECK(previewCleared(s));
+    }
+    // Anything else thrown: Failed, with the job's own text.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::Denoising);
+        const JobOutcome o = jobs::runJob(names, s.progress(), []() -> JobOutcome { throw 42; });
+        CHECK(o.kind == JobOutcome::Kind::Failed);
+        CHECK(o.message == "Unknown error during the stand-in. See log for details.");
+        CHECK(previewCleared(s));
+    }
+    // No stage and no preview given (the Train screen's sheet gives only the
+    // step): nothing is written through them.
+    {
+        GenerationProgress none;
+        CHECK(jobs::runJob(names, none, [] { return JobOutcome::done(); }).kind == JobOutcome::Kind::Done);
+        CHECK(jobs::runJob(names, none, []() -> JobOutcome { throw 1; }).kind == JobOutcome::Kind::Failed);
     }
 }

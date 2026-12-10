@@ -16,21 +16,35 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <utility>
 
-// How the last job ended, as the banner says it. None: no banner (running, a
-// success, a stop, or the banner was dismissed).
+// How a job ended. Done and Stopped show nothing; Failed and Nothing (it ended
+// with nothing to show, which is not a failure) show a banner with a title and
+// a text. None: no job has ended since the last begin(), or the banner was
+// dismissed.
 struct JobOutcome {
-    enum class Kind { None, Failed, Nothing };
+    static constexpr const char* kFailedTitle = "Generation failed";
+
+    enum class Kind { None, Done, Stopped, Failed, Nothing };
     Kind        kind = Kind::None;
     std::string title;
     std::string message;
 
-    bool shown() const { return kind != Kind::None; }
+    bool shown() const { return kind == Kind::Failed || kind == Kind::Nothing; }
+
+    static JobOutcome done()    { return {Kind::Done, {}, {}}; }
+    static JobOutcome stopped() { return {Kind::Stopped, {}, {}}; }
+    static JobOutcome failed(std::string message) {
+        return {Kind::Failed, kFailedTitle, std::move(message)};
+    }
+    static JobOutcome nothing(std::string title, std::string message) {
+        return {Kind::Nothing, std::move(title), std::move(message)};
+    }
 };
 
 class JobStatus {
 public:
-    static constexpr const char* kFailedTitle = "Generation failed";
+    static constexpr const char* kFailedTitle = JobOutcome::kFailedTitle;
 
     // ── Live progress (written by the worker) ────────────────────────────────
     std::atomic<int>             step{0};
@@ -50,15 +64,17 @@ public:
     // ── The worker's run (startGenerationTask) ───────────────────────────────
     // A new run id; finished() is false until that run's finish().
     int  start();
-    // Called by the worker when its run returns. A run that is no longer the
-    // latest (a newer start() came) does not mark the newer one finished.
-    void finish(int runId);
+    // Called by the worker when its run returns, with how it ended: the
+    // outcome is stored and finished() becomes true. A run that is no longer
+    // the latest (a newer start() came) changes nothing: neither its outcome
+    // nor its end are the newer run's.
+    void finish(int runId, JobOutcome outcome);
     bool finished() const { return finished_.load(); }
     void clearFinished()  { finished_.store(false); }
 
     // ── The outcome ──────────────────────────────────────────────────────────
-    void fail(std::string message);                        // under kFailedTitle
-    void nothing(std::string title, std::string message);  // ended with nothing to show
+    // A refusal before the start (no model, no output folder): a failure.
+    void fail(std::string message);
     void clearOutcome();
     JobOutcome outcome() const;   // a copy
 
