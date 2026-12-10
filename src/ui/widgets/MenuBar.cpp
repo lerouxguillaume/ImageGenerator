@@ -4,7 +4,10 @@
 #include "../../ui/Theme.h"
 #include <algorithm>
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
+using Helpers::drawTextC;
+using Helpers::drawTextR;
 
 void MenuBar::setRect(const sf::FloatRect& rect) {
     rect_ = rect;

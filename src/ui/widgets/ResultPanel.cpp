@@ -9,7 +9,12 @@
 #include <string>
 #include <vector>
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
+using Helpers::drawTextC;
+using Helpers::drawTextR;
+using Helpers::fitText;
+using Helpers::wrapLines;
 
 namespace {
 

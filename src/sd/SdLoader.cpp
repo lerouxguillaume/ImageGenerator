@@ -37,6 +37,15 @@ namespace sd {
     // detectors/ and the tokenizer files are.
     std::filesystem::path resourceDir() { return platform::executableDir(); }
 
+    // Read at the first call that succeeds. The tokenizer is const and holds
+    // no cache, so the threads may share it; a throwing first call leaves
+    // nothing behind and the next call reads the files again.
+    const ClipTokenizer& clipTokenizer() {
+        static const ClipTokenizer tokenizer((resourceDir() / "models" / "vocab.json").string(),
+                                             (resourceDir() / "models" / "merges.txt").string());
+        return tokenizer;
+    }
+
     // ── Model I/O logging ─────────────────────────────────────────────────────────
 
     static const char* kOrtTypeNames[] = {

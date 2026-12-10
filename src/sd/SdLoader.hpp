@@ -1,6 +1,7 @@
 #pragma once
 #include "SdTypes.hpp"
 #include "LoraEntry.hpp"
+#include "ClipTokenizer.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,6 +15,11 @@ namespace sd {
 // folder, where chdir into the share fails and cwd stays elsewhere. Falls back
 // to the current working directory if the executable path cannot be determined.
 std::filesystem::path resourceDir();
+
+// The CLIP tokenizer of models/vocab.json and merges.txt, read once for the
+// process: the runs, the token counts of the PROMPT card and of the captions.
+// Throws std::runtime_error when the files cannot be read.
+const ClipTokenizer& clipTokenizer();
 
 // Forget the ONNX metadata kept per model file for LoRA injection. To call when
 // a model's files are replaced on disk; never while loadModels() is running.

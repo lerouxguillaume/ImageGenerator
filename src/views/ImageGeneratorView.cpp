@@ -2,7 +2,6 @@
 #include "../ui/Helpers.hpp"
 #include "../ui/Theme.h"
 
-using namespace Helpers;
 
 void ImageGeneratorView::render(sf::RenderWindow& win) {
     const auto& theme = Theme::instance();

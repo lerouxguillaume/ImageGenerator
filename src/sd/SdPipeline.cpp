@@ -254,12 +254,8 @@ void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const 
 void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
                    const std::vector<std::string>& regionTexts,
                    const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond) {
-    // vocab/merges live under models/ next to the executable. Resolve against the
-    // executable dir (not cwd) — cwd is not reliably the executable dir on every
-    // platform (e.g. a VirtualBox shared folder, where chdir into the share fails).
-    const auto modelsDir = resourceDir() / "models";
-    ClipTokenizer tokenizer((modelsDir / "vocab.json").string(),
-                            (modelsDir / "merges.txt").string());
+    // Read once for the process (resourceDir(), not the working folder).
+    const ClipTokenizer& tokenizer = clipTokenizer();
     // Both prompts cut into chunks of 77 tokens, the same number for the two.
     // The texts of the regions too: every text of the run has one shape.
     const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx, regionTexts);

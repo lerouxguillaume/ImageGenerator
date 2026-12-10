@@ -182,7 +182,7 @@ private:
     bool        editorCountedOnce_ = false;
     gallery::WorkQueue<std::string, sf::Image> imageQueue_{1};   // the editor's image, whole
 
-    std::shared_ptr<ClipTokenizer> tokenizer_;   // shared with the checks' worker (read only)
+    const ClipTokenizer*           tokenizer_ = nullptr;   // sd::clipTokenizer(); the checks' worker reads it too
     bool                           tokenizerFailed_ = false;
 
     // ── The training page ────────────────────────────────────────────────────

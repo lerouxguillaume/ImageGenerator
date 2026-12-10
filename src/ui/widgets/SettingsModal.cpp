@@ -3,7 +3,10 @@
 #include "../../ui/Helpers.hpp"
 #include "../../ui/Theme.h"
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
+using Helpers::drawTextC;
+using Helpers::wrapLines;
 
 SingleLineTextField& SettingsModal::activeField() {
     return settingsUpscalerDirActive ? upscalerDirField

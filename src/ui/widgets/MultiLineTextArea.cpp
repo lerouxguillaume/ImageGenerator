@@ -10,7 +10,8 @@
 #include <cmath>
 #include <iterator>
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
 
 // ── Layout constants ──────────────────────────────────────────────────────────
 static constexpr float    FIELD_PAD_X  = 8.f;

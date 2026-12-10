@@ -115,6 +115,28 @@ Words wordsOf(const std::map<std::string, std::string>& metadata) {
     return out;
 }
 
+// The rules of the list for one file, the header given when it was read.
+static std::string refusalOf(const fs::path& file, const SafetensorsInfo* info) {
+    std::error_code ec;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    if (!ec && size > kMaxLoraFileBytes)
+        return gigabytes(size) + ", over the " + gigabytes(kMaxLoraFileBytes) + " a LoRA file can be";
+    if (!info) return {};
+    using Type = SafetensorsInfo::ModelType;
+    if (info->valid && info->modelType != Type::LoRA && info->modelType != Type::Unknown)
+        return std::string("a ") + info->modelTypeName() + ", not a LoRA";
+    return {};
+}
+
+std::string refusal(const fs::path& file) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) return kNotFound;
+    std::string why = refusalOf(file, nullptr);
+    if (!why.empty()) return why;
+    const SafetensorsInfo info = SafetensorsInspector::inspect(file);
+    return refusalOf(file, &info);
+}
+
 Catalog scan(const fs::path& dir) {
     Catalog out;
     std::error_code ec;
@@ -125,21 +147,18 @@ Catalog scan(const fs::path& dir) {
         if (lower(file.extension().string()) != ".safetensors") continue;
         const std::string name = file.filename().string();
 
-        const std::uintmax_t size = it->file_size(fileEc);
-        if (!fileEc && size > kMaxLoraFileBytes) {
-            out.skipped.push_back({name, gigabytes(size) + ", over the "
-                                         + gigabytes(kMaxLoraFileBytes) + " a LoRA file can be"});
+        // The size first: the header of a file over the limit is not read.
+        if (std::string why = refusalOf(file, nullptr); !why.empty()) {
+            out.skipped.push_back({name, std::move(why)});
             continue;
         }
-
         const SafetensorsInfo info = SafetensorsInspector::inspect(file);
-        using Type = SafetensorsInfo::ModelType;
-        if (info.valid && info.modelType != Type::LoRA && info.modelType != Type::Unknown) {
-            out.skipped.push_back({name, std::string("a ") + info.modelTypeName() + ", not a LoRA"});
+        if (std::string why = refusalOf(file, &info); !why.empty()) {
+            out.skipped.push_back({name, std::move(why)});
             continue;
         }
         Family family = Family::Unknown;
-        if (info.valid && info.modelType == Type::LoRA) {
+        if (info.valid && info.modelType == SafetensorsInfo::ModelType::LoRA) {
             if (info.architecture == SafetensorsInfo::Architecture::SDXL)      family = Family::Sdxl;
             else if (info.architecture == SafetensorsInfo::Architecture::SD15) family = Family::Sd15;
         }

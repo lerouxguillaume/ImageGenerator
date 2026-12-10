@@ -128,10 +128,15 @@ void testLoraCatalog(const fs::path& tmp) {
             CHECK(c.skipped[1].file == "model.safetensors"
                   && c.skipped[1].reason == "a Checkpoint, not a LoRA");
         }
+        // A file given by its path: the same rules, the same words.
+        CHECK(refusal(dir / "huge.safetensors") == c.skipped[0].reason);
     }
+    CHECK(refusal(dir / "model.safetensors") == "a Checkpoint, not a LoRA");
+    CHECK(refusal(dir / "b_style.safetensors").empty() && refusal(dir / "c_other.safetensors").empty());
+    CHECK(refusal(dir / "no_such.safetensors") == kNotFound && refusal(dir) == kNotFound);
     // A file exactly at the limit is still offered.
     fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes, ec);
-    if (!ec) CHECK(scan(dir).loras.size() == 5);
+    if (!ec) CHECK(scan(dir).loras.size() == 5 && refusal(dir / "huge.safetensors").empty());
     fs::remove(dir / "huge.safetensors");
 
     const Catalog none = scan(tmp / "no_such_lora_folder");

@@ -221,10 +221,8 @@ int runTrainStart(int argc, char** argv) {
     setup.scriptsDir  = scripts;
     setup.venvBaseDir = platform::localDataDir();
     // The app's own count of tokens, as under the prompt field.
-    std::shared_ptr<ClipTokenizer> tokenizer;
     try {
-        const fs::path models = sd::resourceDir() / "models";
-        tokenizer = std::make_shared<ClipTokenizer>((models / "vocab.json").string(), (models / "merges.txt").string());
+        const ClipTokenizer* tokenizer = &sd::clipTokenizer();
         setup.countTokens = [tokenizer](const std::string& text) { return prompt_tokens::count(*tokenizer, text); };
     } catch (const std::exception& e) {
         std::cout << "The caption lengths are not checked (no tokenizer: " << e.what() << ")\n";

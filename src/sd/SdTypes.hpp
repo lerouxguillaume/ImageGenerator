@@ -96,7 +96,7 @@ inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cro
 // load. It lives in the model cache (ModelManager) across runs, so it holds
 // nothing about a particular run: the prompt's embeddings and the guidance are
 // in Conditioning, the size being denoised in PassGeometry. The exceptions are
-// `run_opts` (the cancel handle, reset by ModelManager::get()) and `dmlFailed`
+// `run_opts` (the cancel handle, reset by ModelManager::get()) and `gpuUnetFailed`
 // (a GPU failure that stays true for this model), and `keptText`: the encoded
 // text of the last run, a pure function of the two prompts and of this model,
 // kept so that the same prompts are not encoded twice (TextReuse.hpp).
@@ -126,7 +126,7 @@ struct GenerationContext {
     Ort::MemoryInfo       memory_info;
     Ort::AllocatorWithDefaultOptions allocator;
 
-    bool dmlFailed            = false;
+    bool gpuUnetFailed        = false;  // the UNet failed on the card (any provider): the CPU one from then on
     bool cpuFallbackAvailable = false;  // true only if cpu_unet was loaded successfully
     bool unetExpectsFp32      = false;  // queried at load time
     // The UNet takes a text of any length (its declared 77 was freed at load,

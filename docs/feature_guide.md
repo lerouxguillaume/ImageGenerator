@@ -245,7 +245,10 @@ mark. The mark again, Escape, or closing the list closes the words.
 
 **Command line.** `--lora <name> [--lora-scale N]` for a LoRA of the LoRA folder, or
 `--lora-file <file.safetensors>` for a file from elsewhere. One LoRA per run: a second
-one stops the run.
+one stops the run. The list's rules hold for a file given by its path, and for the
+LoRAs an image's data names with `--from-image`: a file that is not there, over 2 GB,
+or that is a checkpoint, a VAE or a ControlNet stops the command before anything is
+loaded, with the reason the list gives (`--lora-file FILE: a Checkpoint, not a LoRA`).
 
 **Training one in the window.** **Train a LoRA** on the first screen opens the
 Train screen, where a dataset is put together: a folder of images with a `.txt` caption

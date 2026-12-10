@@ -614,15 +614,13 @@ void TrainController::updateEditor(TrainView& view) {
 const ClipTokenizer* TrainController::tokenizer() {
     if (!tokenizer_ && !tokenizerFailed_) {
         try {
-            const auto modelsDir = sd::resourceDir() / "models";
-            tokenizer_ = std::make_shared<ClipTokenizer>(
-                (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+            tokenizer_ = &sd::clipTokenizer();
         } catch (const std::exception& ex) {
             tokenizerFailed_ = true;
             Logger::error(std::string("Train: caption token count unavailable: ") + ex.what());
         }
     }
-    return tokenizer_.get();
+    return tokenizer_;
 }
 
 // ── The training page ────────────────────────────────────────────────────────
@@ -746,8 +744,9 @@ void TrainController::requestChecks(TrainView& view) {
     } else {
         setup.modelArch = "none";   // not SDXL: the checks say so
     }
-    if (tokenizer()) {
-        setup.countTokens = [tok = tokenizer_](const std::string& text) { return prompt_tokens::count(*tok, text); };
+    // The process's tokenizer lives as long as the process: the worker may keep it.
+    if (const ClipTokenizer* tok = tokenizer()) {
+        setup.countTokens = [tok](const std::string& text) { return prompt_tokens::count(*tok, text); };
     }
     // Off the UI thread: every image is read, the environment's Python is started.
     checkQueue_.clear();

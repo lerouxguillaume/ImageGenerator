@@ -120,6 +120,18 @@ not compiled, the line splitting was run alone.
    steps the CPU is far from a core per thread at full load; the seconds per step as
    in pass 34.
 
+## A LoRA given by its path (written 2026-12-10)
+
+On Linux the golden harness's `--lora-file` run gives its golden; the refusals are in
+the domain tests only.
+
+1. Windows: `generate` with `--lora-file` given a file that is not there, then a
+   checkpoint `.safetensors` (a model's original file), then a LoRA from the LoRA
+   folder.
+   Expected: the first two stop at once, before any model is loaded, with
+   `--lora-file <file>: not found` and `--lora-file <file>: a Checkpoint, not a
+   LoRA`, and leave no image; the third makes its image as before.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

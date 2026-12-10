@@ -7,7 +7,11 @@
 #include <sstream>
 #include <utility>
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
+using Helpers::drawTextC;
+using Helpers::fitText;
+using Helpers::wrapLines;
 
 void ChoiceModal::ask(std::string titleText, std::string messageText, std::vector<Option> opts) {
     title   = std::move(titleText);

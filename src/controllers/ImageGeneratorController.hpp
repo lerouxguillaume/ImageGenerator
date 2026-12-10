@@ -175,8 +175,8 @@ private:
     std::string                      lastNegativeText_;
     std::string                      lastRegionKey_;   // the REGIONS card, for its token count
     bool                             dslDirty_        = true;
-    // For the token count of the PROMPT card; loaded at the first count.
-    std::unique_ptr<ClipTokenizer>   promptTokenizer_;
+    // For the token count of the PROMPT card: sd::clipTokenizer(), taken at the first count.
+    const ClipTokenizer*             promptTokenizer_ = nullptr;
     bool                             promptTokenizerFailed_ = false;
     // config.promptBlocks was given to the settings panel (once, at startup).
     bool                             promptFormRestored_    = false;

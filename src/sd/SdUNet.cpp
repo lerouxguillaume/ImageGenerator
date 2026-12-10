@@ -64,7 +64,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
         return decodeOutput(output);
     };
 
-    if (ctx.dmlFailed) {
+    if (ctx.gpuUnetFailed) {
         if (!ctx.cpuFallbackAvailable)
             throw std::runtime_error("GPU UNet failed and no CPU fallback session is loaded");
         return runOnCpu();
@@ -88,7 +88,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
                                                 : "GPU unet failed (no CPU fallback): ") + what);
             throw;
         }
-        ctx.dmlFailed = true;
+        ctx.gpuUnetFailed = true;
         Logger::info(std::string("GPU unet failed, switching to CPU for remaining steps: ") + e.what());
         return runOnCpu();
     }

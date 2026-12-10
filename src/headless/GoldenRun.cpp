@@ -478,6 +478,8 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
 // model's lora_compatible capability the way the GUI does). Without either,
 // the LoRAs of `record`: it has the file names, looked for in the LoRA folder.
 // One that is missing stops the run: without it the image would be another one.
+// A file given by its path meets the rules of the LoRA list (lora_catalog::refusal):
+// a checkpoint or a file over 2 GB would be read whole into memory as float32.
 void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
               const std::filesystem::path& lorasDir, GenerationParams& p) {
     requireOneOf(argc, argv, "--lora", "--lora-file");
@@ -486,15 +488,21 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
     const char* file = argValue(argc, argv, "--lora-file");
     if (name || file) {
         LoraEntry lora;
+        if (file) {
+            if (const std::string why = lora_catalog::refusal(file); !why.empty())
+                throw std::invalid_argument(std::string("--lora-file ") + file + ": " + why);
+        }
         lora.path = name ? loraNamed(lorasDir, name) : std::string(file);
         if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = floatOf("--lora-scale", s);
         p.loras.push_back(std::move(lora));
     } else if (record && !record->loras.empty()) {
         for (const auto& l : record->loras) {
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(lorasDir / l.file, ec))
+            const std::string why = lora_catalog::refusal(lorasDir / l.file);
+            if (why == lora_catalog::kNotFound)
                 throw std::invalid_argument("LoRA " + l.file + " of the image not found in "
                                             + lorasDir.string() + " (give --loras-dir, or --lora-file)");
+            if (!why.empty())
+                throw std::invalid_argument("LoRA " + l.file + " of the image: " + why);
             p.loras.push_back({(lorasDir / l.file).string(), l.scale});
         }
     }

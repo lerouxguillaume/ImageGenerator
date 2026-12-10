@@ -46,8 +46,7 @@ lines (1,845 then), `SettingsPanel.cpp` 2,199 (1,575), `ResultPanel.cpp` 966 (80
   "LoRA" each load every session, and the LoRA path already falls back to a plain load,
   so the first is a special case of the second. The choice of execution provider is
   spread over `#ifdef` blocks in five places; an `ExecutionPlan` value computed once
-  would leave one. `ctx.dmlFailed` means "the GPU UNet failed" on any provider: the
-  name misleads (seen again: still there).
+  would leave one.
 - **S8. `ModelManager` is a hash map of one element** (seen again: still an
   `unordered_map`). The cache holds one model by design; an `std::optional` of key and
   instance does the same in a third of the code. Keep the key normalisation.
@@ -74,9 +73,8 @@ matters much. What is left is in the UI thread.
 - **P5. The window redraws at 60 fps when nothing moves** (seen again:
   `setFramerateLimit(60)`), text wrapping included. A simple rule: redraw on an event,
   on a progress change, or at 10 fps otherwise.
-- **P8. Small things in the run** (low): `encodePrompts()` built a `ClipTokenizer` on
-  every run and the controller kept a second one (not read again); the denoising loop
-  allocates five latent-sized vectors per step and flushes each log line twice.
+- **P8. Small things in the run** (low): the denoising loop allocates five
+  latent-sized vectors per step and flushes each log line twice.
 - The two GPU candidates of the audit are in `roadmap.md`, "GPU memory: sessions that
   give back what they took": the ControlNet's corrections kept on the card (its
   point 11), and guidance as one UNet run of batch 2 (not recommended there: it needs
@@ -89,18 +87,16 @@ matters much. What is left is in the UI thread.
   environments built a month apart can differ. Fix: a full lock (`pip freeze` of the
   validated environment, used as a constraints file), with hashes if the supply chain
   matters; it needs a re-validation of the exports.
-- **F1. A LoRA file is read whole into memory** (the list half is fixed: it leaves out
-  checkpoints, VAEs, ControlNets and files over 2 GB). Left: a filter on the tensor
-  name in `loadSafetensors()`, so that only LoRA keys are read (it also removes the
-  three full reads of the same file per model load: text encoder, UNet, second text
-  encoder); and the headless `--lora` flag, which has no size check. Both need a golden
-  run with a LoRA.
+- **F1. A LoRA file is read whole into memory** (the list leaves out checkpoints,
+  VAEs, ControlNets and files over 2 GB, and `--lora-file` meets the same rules).
+  Left: a filter on the tensor name in `loadSafetensors()`, so that only LoRA keys
+  are read (it also removes the three full reads of the same file per model load: text
+  encoder, UNet, second text encoder). Needs a golden run with a LoRA.
 
 ## Small things
 
 - `runPipeline()` takes ten positional arguments, four of them raw pointers; `RunHooks`
   exists and `runPipelineOnImage()` takes it.
-- `using namespace Helpers;` at file scope in eight UI files (seen again: eight).
 - Rounding in `latentToImage()`: the float to 8-bit conversion truncates (seen again),
   so an image is darker by half a level on average. Not free: every golden changes. A
   decision, not an accident.

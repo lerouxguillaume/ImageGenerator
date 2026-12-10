@@ -15,7 +15,12 @@
 
 #include <SFML/Window/Clipboard.hpp>
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
+using Helpers::drawTextC;
+using Helpers::drawTextR;
+using Helpers::fitText;
+using Helpers::wrapLines;
 
 void SettingsPanel::setRect(const sf::FloatRect& rect) {
     rect_ = rect;

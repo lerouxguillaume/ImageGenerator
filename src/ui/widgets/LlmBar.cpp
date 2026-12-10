@@ -4,7 +4,8 @@
 #include "../../ui/Buttons.hpp"
 #include "../../ui/Helpers.hpp"
 
-using namespace Helpers;
+using Helpers::drawRect;
+using Helpers::drawText;
 
 void LlmBar::setRect(const sf::FloatRect& rect) {
     rect_ = rect;

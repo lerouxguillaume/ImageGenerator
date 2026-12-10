@@ -329,20 +329,18 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 enum HiresUpscalerAnswer : int { kHiresOnCpu, kHiresAsPixel, kHiresCancel };
 
 // The CLIP tokenizer, for the token count of the PROMPT card and the packing of
-// blocks into chunks. Its files are read once, at the first use; nullptr when
-// they cannot be read (logged once).
+// blocks into chunks: the process's one (sd::clipTokenizer()); nullptr when its
+// files cannot be read (logged once, not tried again).
 const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
     if (!promptTokenizer_ && !promptTokenizerFailed_) {
         try {
-            const auto modelsDir = sd::resourceDir() / "models";
-            promptTokenizer_ = std::make_unique<ClipTokenizer>(
-                (modelsDir / "vocab.json").string(), (modelsDir / "merges.txt").string());
+            promptTokenizer_ = &sd::clipTokenizer();
         } catch (const std::exception& ex) {
             promptTokenizerFailed_ = true;
             Logger::error(std::string("Prompt token count unavailable: ") + ex.what());
         }
     }
-    return promptTokenizer_.get();
+    return promptTokenizer_;
 }
 
 // The positive string given to the text encoder: `typed` with the model's
