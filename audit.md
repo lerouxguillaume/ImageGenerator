@@ -12,7 +12,8 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
-kept the name `domain`.
+kept the name `domain`. Then R10 step 1, `JobStatus` (which closes R9); the rest of R10
+is open.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -42,9 +43,9 @@ and Cancel)**
 
 1. **The launch around the job** (`ImageGeneratorController::launchGeneration`,
    `launchUpscale`, `launchDetail`, `launchSheet`, `launchRecolour`): five copies of the
-   output folder check, the output file name, the reset of about twelve progress fields
-   of `ResultPanel`, and the same `onError` lambda; `startGenerationTask` owns the
-   thread. The spike would copy one of them. Move into the job runner of R10.
+   output folder check, the output file name, and a call to `JobStatus::begin()` with
+   its `onError` lambda (one line each since R10 step 1); `startGenerationTask` owns
+   the thread. The spike would copy one of them. Move into the job runner of R10.
 2. **The prompt the text encoder gets** (`ImageGeneratorController::compilePositive`):
    the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
    or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
@@ -60,11 +61,11 @@ and Cancel)**
 
 **For steps 1 and 2 (design system, shell with Activity and notices)**
 
-4. **What a job reports** (`ResultPanel`'s atomics `generationDone`, `generationFailed`,
-   `generationStep`..., and the strings `generationErrorTitle` / `generationErrorMsg`
-   written by the worker, R9): a notice and an Activity row need a job's status as one
-   value. A `JobStatus` (state, stage, step / total, image n of m, title and message of
-   an error or of "nothing to do") owned by the runner of R10.
+4. **What a job reports**: in part done by R10 step 1. `JobStatus` holds the stage,
+   step / total, image n of m, and the outcome (title and message of an error or of
+   "nothing to do") behind a mutex; the controller owns it. Still open: a stopped run is
+   told by the panel's `generating` flag, not by the outcome, and the status belongs to
+   the controller, not yet to the runner of R10 (step 3).
 
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
@@ -198,8 +199,10 @@ yes)
   later `Train`, `Import`) with a name, a `JobStatus` behind a mutex, a `stop_token` that
   reaches the load (C1), and a finished / failed / stopped / nothing outcome. The window
   and the command line post jobs; the command line waits on the same queue.
-- Steps: (1) `JobStatus` replaces the atomics of `ResultPanel` (no behaviour change);
-  (2) one `runJob(name, fn)` wrapper replaces the five try / catch of
+- Steps: (1) done: `JobStatus` (`src/job/JobStatus`, in `domain`) replaces the atomics
+  of `ResultPanel`; the controller owns it, the panel reads it, the five resets are one
+  `begin()`; `GenerationProgress` is its own headless header, still the pointers the
+  `sd` layer takes; (2) one `runJob(name, fn)` wrapper replaces the five try / catch of
   `GenerationService`; (3) the launch shell (folder check, file name, reset) moves into
   the queue; (4) the trainer, importer and environment switch use the same task base.
 - Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
@@ -316,11 +319,9 @@ never a success (`saveImage`).
   the clear and the end of the function), so rare. Do: put the callback in an
   `std::optional` reset before `clear()`, or scope the run in a block that ends before
   it. Medium / small / yes.
-- **R9. Error text shared with the worker without a lock** (old, still there, read).
-  `callbacks.onError` and `onNothing` write `generationErrorMsg` and
-  `generationErrorTitle` (`ResultPanel`) on the worker; the UI reads them after
-  `generationFailed`. Correct while every writer stores the flag last. Goes with R10's
-  `JobStatus`. Low / small / no (the fields are the widget's).
+- **R9. Error text shared with the worker without a lock**: closed by R10 step 1. The
+  banner's title and text are `JobStatus`'s outcome, behind its mutex; a domain test
+  writes it on one thread while another reads it.
 - **C3. Files written in place, not through a temporary file** (read): the import's
   fingerprint (`import_plan::writeFingerprint`), the wanted state of the Python
   environment (`PythonEnvManager::setWantedState`), the files of

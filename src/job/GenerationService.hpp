@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GenerationJob.hpp"
+#include "GenerationProgress.hpp"
 #include "../enum/enums.hpp"
 #include "../sd/core/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
@@ -33,21 +34,6 @@ struct SheetJob {
 struct DetailJob {
     sd::DetailRequest request;
     bool loraCompatible = true;   // false: the LoRAs of the request are left out
-};
-
-struct GenerationProgress {
-    std::atomic<int>*              step         = nullptr;
-    // Denominator of `step` when the settings do not give it: the number of
-    // tiles of an upscale. 0 = not known yet. Unused by a generation.
-    std::atomic<int>*              stepTotal    = nullptr;
-    std::atomic<int>*              currentImage = nullptr;
-    // A detail: how many faces will be redrawn (currentImage says which is
-    // on). 0 until they are found.
-    std::atomic<int>*              imageTotal   = nullptr;
-    std::atomic<GenerationStage>*  stage        = nullptr;
-    // The image forming, a frame per denoising step; emptied when the run
-    // ends. Unused by an upscale.
-    preview::Slot*                 preview      = nullptr;
 };
 
 struct GenerationResult {

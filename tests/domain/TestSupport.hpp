@@ -73,6 +73,7 @@ void testSamplers();
 void testRunStepCount();
 void testHeadlessArgs();
 void testJobBuilder();
+void testJobStatus();
 void testWeightLabel();
 void testTextReuse();
 void testMaskCanvas();

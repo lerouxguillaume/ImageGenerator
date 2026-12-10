@@ -133,6 +133,7 @@ set(DOMAIN_SOURCES
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
     src/job/GenerationJobBuilder.cpp
+    src/job/JobStatus.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp

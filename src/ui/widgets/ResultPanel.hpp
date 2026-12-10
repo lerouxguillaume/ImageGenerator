@@ -1,6 +1,5 @@
 #pragma once
 #include <filesystem>
-#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -9,7 +8,7 @@
 #include "../../gallery/RecordSummary.hpp"
 #include "../../inpaint/MaskCanvas.hpp"
 #include "../../sheet/SheetLayout.hpp"
-#include "../../preview/LatentPreview.hpp"
+#include "../../job/JobStatus.hpp"
 
 // Right panel: displays the generated image, Generate/Cancel buttons,
 // progress bar during generation, and error banner on failure.
@@ -41,27 +40,14 @@ public:
     // Edit is drawn disabled with a note and its clicks are ignored.
     bool                     editAvailable     = true;
 
-    // ── Generation state (shared with background thread via atomics) ──────────
-    bool                         generating          = false;
-    std::atomic<bool>            generationDone{false};
-    std::atomic<bool>            cancelToken{false};
-    std::atomic<int>             generationStep{0};
-    // Denominator of generationStep during an upscale (number of tiles; 0 while
-    // the upscaler loads). A generation takes it from the settings instead.
-    std::atomic<int>             generationStepTotal{0};
-    std::atomic<int>             generationImageNum{0};
-    std::atomic<int>             generationTotalImages{1};
-    std::atomic<bool>            generationFailed{false};
-    std::atomic<int>             generationId{0};
-    std::atomic<GenerationStage> generationStage{GenerationStage::Idle};
-    // The image forming during the steps:
-    // written by the generation thread, drawn behind the progress box.
-    preview::Slot                generationPreview;
-    std::string       generationErrorMsg;
-    // The title of the banner that shows generationErrorMsg. Set with it: a job
-    // that ended with nothing to show is not a failure (kFailedTitle otherwise).
-    static constexpr const char* kFailedTitle = "Generation failed";
-    std::string       generationErrorTitle = kFailedTitle;
+    // ── The job (its progress and outcome are the controller's JobStatus) ─────
+    // Set by the controller before the first frame; read here, never written
+    // but for the preview frame taken.
+    JobStatus*        job        = nullptr;
+    bool              generating = false;
+    // The Cancel button was clicked: the controller stops the worker. Window
+    // thread only.
+    bool              cancelRequested = false;
     std::string       lastImagePath;
     std::string       displayedImagePath;
 
@@ -178,7 +164,7 @@ private:
     sf::FloatRect imageRect_;
     sf::FloatRect imagePaintRect_;
     sf::Texture   maskTexture_;
-    sf::Texture   previewTexture_;          // the last frame of generationPreview
+    sf::Texture   previewTexture_;          // the last frame of job->preview
     bool          previewShown_ = false;
     unsigned      previewSeen_  = 0;
     unsigned      maskTextureRevision_ = 0;

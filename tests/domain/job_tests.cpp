@@ -1,10 +1,13 @@
 #include "TestSupport.hpp"
 
 #include "job/GenerationJobBuilder.hpp"
+#include "job/JobStatus.hpp"
 #include "size/ImageSize.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <vector>
 
 // From the Generate screen to the job: the rules applied where a job is built.
@@ -197,5 +200,106 @@ void testJobBuilder() {
         }
         // Hires off: the settings are left as they are (they are inert).
         CHECK(mode(UpscaleMode::Upscaler, false, false, /*enabled=*/false).mode == UpscaleMode::Upscaler);
+    }
+}
+
+// The state of the job the Generate screen runs, shared by the worker and the
+// window (JobStatus).
+void testJobStatus() {
+    // ── begin: every counter at its start, the stage given, no banner ────────
+    {
+        JobStatus s;
+        s.step.store(17);
+        s.stepTotal.store(40);
+        s.image.store(3);
+        s.imageTotal.store(4);
+        s.stage.store(GenerationStage::Denoising);
+        s.fail("out of memory");
+        s.begin(GenerationStage::DetectingFaces, 0, 0);
+        CHECK(s.step.load() == 0 && s.stepTotal.load() == 0);
+        CHECK(s.image.load() == 0 && s.imageTotal.load() == 0);
+        CHECK(s.stage.load() == GenerationStage::DetectingFaces);
+        CHECK(!s.outcome().shown());
+        s.begin(GenerationStage::Idle, 1, 4);
+        CHECK(s.image.load() == 1 && s.imageTotal.load() == 4);
+    }
+
+    // ── progress: every pointer is this status's own ─────────────────────────
+    {
+        JobStatus s;
+        const GenerationProgress p = s.progress();
+        CHECK(p.step == &s.step && p.stepTotal == &s.stepTotal);
+        CHECK(p.currentImage == &s.image && p.imageTotal == &s.imageTotal);
+        CHECK(p.stage == &s.stage && p.preview == &s.preview);
+    }
+
+    // ── The outcome: a failure, nothing to show, cleared ─────────────────────
+    {
+        JobStatus s;
+        CHECK(!s.outcome().shown());
+        s.fail("Output directory is not usable");
+        JobOutcome o = s.outcome();
+        CHECK(o.kind == JobOutcome::Kind::Failed && o.shown());
+        CHECK(o.title == JobStatus::kFailedTitle && o.message == "Output directory is not usable");
+        // Nothing to show is a banner too, under its own title.
+        s.nothing("Nothing to detail", "No face was found in this image.");
+        o = s.outcome();
+        CHECK(o.kind == JobOutcome::Kind::Nothing && o.shown());
+        CHECK(o.title == "Nothing to detail" && o.message == "No face was found in this image.");
+        // A failure after it takes the failure's title back.
+        s.fail("x");
+        CHECK(s.outcome().title == JobStatus::kFailedTitle);
+        s.clearOutcome();
+        o = s.outcome();
+        CHECK(!o.shown() && o.title.empty() && o.message.empty());
+    }
+
+    // ── The run's end: only the latest run marks the job finished ────────────
+    {
+        JobStatus s;
+        CHECK(!s.finished());
+        const int first = s.start();
+        CHECK(!s.finished());
+        s.finish(first);
+        CHECK(s.finished());
+        s.clearFinished();
+        CHECK(!s.finished());
+        // A run whose finish comes after a newer start: the newer one is still running.
+        const int old = s.start();
+        const int latest = s.start();
+        CHECK(latest != old);
+        s.finish(old);
+        CHECK(!s.finished());
+        s.finish(latest);
+        CHECK(s.finished());
+        // start clears a finished flag left set.
+        s.start();
+        CHECK(!s.finished());
+    }
+
+    // ── The outcome written by one thread while another reads it ─────────────
+    // Each read is one whole outcome, never a title of one and a text of the
+    // other (the race of the shared error text). Worth running under TSan.
+    {
+        JobStatus s;
+        const std::string longText(200, 'x');
+        std::atomic<bool> stop{false};
+        std::thread writer([&] {
+            for (int i = 0; i < 20000 && !stop.load(); ++i) {
+                if (i % 2) s.fail(longText);
+                else       s.nothing("Nothing to detail", "short");
+            }
+        });
+        int mixed = 0;
+        for (int i = 0; i < 20000; ++i) {
+            const JobOutcome o = s.outcome();
+            if (o.kind == JobOutcome::Kind::Failed
+                && (o.title != JobStatus::kFailedTitle || o.message != longText)) ++mixed;
+            if (o.kind == JobOutcome::Kind::Nothing
+                && (o.title != "Nothing to detail" || o.message != "short")) ++mixed;
+        }
+        stop.store(true);
+        writer.join();
+        CHECK(mixed == 0);
     }
 }

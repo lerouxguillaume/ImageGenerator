@@ -188,8 +188,8 @@ void ImageGeneratorController::parkLlm() {
     Logger::info("LLM unloaded for the generation (reloaded on the next Enhance)");
 }
 
-bool ImageGeneratorController::giveBackModels(ImageGeneratorView& view) {
-    if (generationThread_.joinable() && !view.resultPanel.generationDone.load()) return false;
+bool ImageGeneratorController::giveBackModels() {
+    if (generationThread_.joinable() && !jobStatus_.finished()) return false;
     parkLlm();
     // After a failed inference call, freeing the sessions can throw from inside
     // ONNX Runtime where nothing catches it (see main()): the model is left.
@@ -373,14 +373,12 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // drawn disabled in this state (see sp.generateBusy), this is the hard gate.
     if (generationThread_.joinable()) return;
     rp.detailing = false;
-    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     // The model's entry, taken once: its folder, id, name and capabilities.
     const SettingsPanel::ModelEntry* selected = sp.currentModel();
     if (!selected || selected->path.empty()) {
         rp.generating = false;
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = "No model selected — import a model before generating.";
+        jobStatus_.fail("No model selected — import a model before generating.");
         Logger::error("Generation aborted: no model selected");
         return;
     }
@@ -429,9 +427,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     std::filesystem::create_directories(outputDirOf(config), ec);
     if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
         rp.generating = false;
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
-                              + "' — fix it in Settings.";
+        jobStatus_.fail("Output directory is not usable: '" + config.outputDir + "' — fix it in Settings.");
         Logger::error("Generation aborted: output directory not usable: " + config.outputDir);
         return;
     }
@@ -458,17 +454,11 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // image shown before it (on nothing when nothing was selected).
     reselectOnFailure_ = rp.displayedImagePath;
     rp.generating = true;
-    rp.generationDone.store(false);
-    rp.cancelToken.store(false);
-    rp.generationStep.store(0);
-    rp.generationStage.store(GenerationStage::Idle);
+    rp.cancelRequested = false;
+    jobStatus_.begin(GenerationStage::Idle, 1, sp.generationParams.numImages);
     rp.resultLoaded = false;
     rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
-    rp.generationFailed.store(false);
-    rp.generationErrorMsg.clear();
-
-    rp.generationTotalImages.store(sp.generationParams.numImages);
 
     // In Blocks the prompt carries its cut into blocks, saved with the image.
     Prompt dsl = sp.promptDsl();
@@ -526,23 +516,14 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
         sp.seedLocked = false;
     }
 
-    GenerationProgress progress;
-    progress.step         = &rp.generationStep;
-    progress.currentImage = &rp.generationImageNum;
-    progress.stage        = &rp.generationStage;
-    progress.preview      = &rp.generationPreview;
+    const GenerationProgress progress = jobStatus_.progress();
     GenerationJob job = std::move(built.job);
     GenerationService* generationService = &generationService_;
 
     GenerationCallbacks callbacks;
-    callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
-        *errorMsg = err;
-        failed->store(true);
-    };
+    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
 
     startGenerationTask(
-        view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
             generationService->run(job, progress, callbacks, std::move(st));
@@ -559,14 +540,12 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
     if (rp.markedPaths.size() < 2) return;      // the button is disabled
     rp.detailing = false;
-    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     std::error_code ec;
     std::filesystem::create_directories(outputDirOf(config), ec);
     if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
-                              + "' \xe2\x80\x94 fix it in Settings.";
+        jobStatus_.fail("Output directory is not usable: '" + config.outputDir
+                        + "' \xe2\x80\x94 fix it in Settings.");
         Logger::error("Contact sheet aborted: output directory not usable: " + config.outputDir);
         return;
     }
@@ -582,34 +561,21 @@ void ImageGeneratorController::launchSheet(ImageGeneratorView& view) {
 
     rp.composingSheet = true;
     rp.generating = true;
-    rp.generationDone.store(false);
-    rp.cancelToken.store(false);
-    rp.generationStep.store(0);
-    rp.generationStepTotal.store(0);
-    rp.generationImageNum.store(1);
-    rp.generationTotalImages.store(1);
-    rp.generationStage.store(GenerationStage::ComposingSheet);
+    rp.cancelRequested = false;
+    jobStatus_.begin(GenerationStage::ComposingSheet, 1, 1);
     rp.resultLoaded = false;
     rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
-    rp.generationFailed.store(false);
-    rp.generationErrorMsg.clear();
 
     Logger::info("Contact sheet requested: " + std::to_string(job.sourcePaths.size()) + " images");
 
-    GenerationProgress progress;
-    progress.stage = &rp.generationStage;
+    const GenerationProgress progress = jobStatus_.progress();
 
     GenerationCallbacks callbacks;
-    callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
-        *errorMsg = err;
-        failed->store(true);
-    };
+    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
 
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token) mutable {
             generationService->runSheet(job, progress, callbacks);
@@ -627,14 +593,12 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     if (source.empty() || rp.maskCanvas.empty()) return;   // the row is not shown
     sp.commitColourFields();
     rp.detailing = false;
-    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     std::error_code ec;
     std::filesystem::create_directories(outputDirOf(config), ec);
     if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
-                              + "' \xe2\x80\x94 fix it in Settings.";
+        jobStatus_.fail("Output directory is not usable: '" + config.outputDir
+                        + "' \xe2\x80\x94 fix it in Settings.");
         Logger::error("Recolour aborted: output directory not usable: " + config.outputDir);
         return;
     }
@@ -654,34 +618,21 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     reselectOnFailure_ = rp.displayedImagePath;
 
     rp.generating = true;
-    rp.generationDone.store(false);
-    rp.cancelToken.store(false);
-    rp.generationStep.store(0);
-    rp.generationStepTotal.store(0);
-    rp.generationImageNum.store(1);
-    rp.generationTotalImages.store(1);
-    rp.generationStage.store(GenerationStage::Recolouring);
+    rp.cancelRequested = false;
+    jobStatus_.begin(GenerationStage::Recolouring, 1, 1);
     rp.resultLoaded = false;
     rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
-    rp.generationFailed.store(false);
-    rp.generationErrorMsg.clear();
 
     Logger::info("Recolour requested: " + source + " in #" + inpaint::hexOfColour(job.colour));
 
-    GenerationProgress progress;
-    progress.stage = &rp.generationStage;
+    const GenerationProgress progress = jobStatus_.progress();
 
     GenerationCallbacks callbacks;
-    callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
-        *errorMsg = err;
-        failed->store(true);
-    };
+    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
 
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token) mutable {
             generationService->runRecolour(job, progress, callbacks);
@@ -703,7 +654,6 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
     rp.detailing = false;
-    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     const std::string source = rp.displayedImagePath;
     const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
@@ -712,9 +662,8 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     std::error_code ec;
     std::filesystem::create_directories(outputDirOf(config), ec);
     if (config.outputDir.empty() || !std::filesystem::is_directory(outputDirOf(config), ec)) {
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = "Output directory is not usable: '" + config.outputDir
-                              + "' \xe2\x80\x94 fix it in Settings.";
+        jobStatus_.fail("Output directory is not usable: '" + config.outputDir
+                        + "' \xe2\x80\x94 fix it in Settings.");
         Logger::error("Upscale aborted: output directory not usable: " + config.outputDir);
         return;
     }
@@ -734,37 +683,22 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     Logger::info("GPU memory at the start of the upscale: " + gpu::describe(gpuMemory_.latest()));
 
     rp.generating = true;
-    rp.generationDone.store(false);
-    rp.cancelToken.store(false);
-    rp.generationStep.store(0);
-    rp.generationStepTotal.store(0);
-    rp.generationImageNum.store(1);
-    rp.generationTotalImages.store(1);
-    rp.generationStage.store(GenerationStage::Upscaling);
+    rp.cancelRequested = false;
+    jobStatus_.begin(GenerationStage::Upscaling, 1, 1);
     rp.resultLoaded = false;
     rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
-    rp.generationFailed.store(false);
-    rp.generationErrorMsg.clear();
 
     Logger::info("Upscale requested: " + source + " x" + std::to_string(job.scale)
                  + " with " + upscaler->id);
 
-    GenerationProgress progress;
-    progress.step      = &rp.generationStep;
-    progress.stepTotal = &rp.generationStepTotal;
-    progress.stage     = &rp.generationStage;
+    const GenerationProgress progress = jobStatus_.progress();
 
     GenerationCallbacks callbacks;
-    callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
-        *errorMsg = err;
-        failed->store(true);
-    };
+    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
 
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
             generationService->runUpscale(job, progress, callbacks, std::move(st));
@@ -779,7 +713,6 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     if (generationThread_.joinable()) return;   // one job at a time (see launchGeneration)
     rp.detailing = false;
-    rp.generationErrorTitle = ResultPanel::kFailedTitle;
 
     // The button is disabled in each of these cases (selectGalleryImage).
     const std::string source = rp.displayedImagePath;
@@ -792,8 +725,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     if (model == sp.models.end() || !model->capabilities.vaeEncoderAvailable) return;
 
     const auto fail = [&](const std::string& message) {
-        rp.generationFailed.store(true);
-        rp.generationErrorMsg = message;
+        jobStatus_.fail(message);
         Logger::error("Detail aborted: " + message);
     };
     std::error_code ec;
@@ -836,60 +768,37 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
 
     rp.generating = true;
     rp.detailing  = true;
-    rp.generationDone.store(false);
-    rp.cancelToken.store(false);
-    rp.generationStep.store(0);
-    rp.generationStepTotal.store(0);
-    rp.generationImageNum.store(0);
-    rp.generationTotalImages.store(0);
-    rp.generationStage.store(GenerationStage::DetectingFaces);
+    rp.cancelRequested = false;
+    // No face yet: 0 / 0 until the detector has found them.
+    jobStatus_.begin(GenerationStage::DetectingFaces, 0, 0);
     rp.resultLoaded = false;
     rp.resultPending = false;   // a picture still being decoded is no longer wanted
     rp.displayedImagePath.clear();
-    rp.generationFailed.store(false);
-    rp.generationErrorMsg.clear();
 
     Logger::info("Detail requested: " + source + " with " + model->id + ", strength "
                  + std::to_string(request.strength) + ", detector " + detector->id);
 
-    GenerationProgress progress;
-    progress.step         = &rp.generationStep;
-    progress.stepTotal    = &rp.generationStepTotal;
-    progress.currentImage = &rp.generationImageNum;
-    progress.imageTotal   = &rp.generationTotalImages;
-    progress.stage        = &rp.generationStage;
-    progress.preview      = &rp.generationPreview;
+    const GenerationProgress progress = jobStatus_.progress();
 
     GenerationCallbacks callbacks;
-    callbacks.onError = [failed = &rp.generationFailed,
-                         errorMsg = &rp.generationErrorMsg](const std::string& err) {
-        *errorMsg = err;
-        failed->store(true);
-    };
+    callbacks.onError = [status = &jobStatus_](const std::string& err) { status->fail(err); };
     // Nothing redrawn: said in the same banner, under its own title. The source
     // image is shown again (reselectOnFailure_).
-    callbacks.onNothing = [failed = &rp.generationFailed, errorMsg = &rp.generationErrorMsg,
-                           title = &rp.generationErrorTitle](std::string heading, std::string text) {
-        *title    = std::move(heading);
-        *errorMsg = std::move(text);
-        failed->store(true);
+    callbacks.onNothing = [status = &jobStatus_](std::string heading, std::string text) {
+        status->nothing(std::move(heading), std::move(text));
     };
 
     GenerationService* generationService = &generationService_;
     startGenerationTask(
-        view,
         [job = std::move(job), generationService, progress,
          callbacks = std::move(callbacks)](std::stop_token st) mutable {
             generationService->runDetail(job, progress, callbacks, std::move(st));
         });
 }
 
-void ImageGeneratorController::startGenerationTask(ImageGeneratorView& view,
-                                                   std::function<void(std::stop_token)> task) {
-    auto& rp = view.resultPanel;
-    const int myId = ++rp.generationId;
-    auto* done  = &rp.generationDone;
-    auto* idPtr = &rp.generationId;
+void ImageGeneratorController::startGenerationTask(std::function<void(std::stop_token)> task) {
+    const int myId  = jobStatus_.start();
+    JobStatus* status = &jobStatus_;
 
     // Stop + join the previous thread BEFORE constructing the new one. (Plain
     // move-assignment would start the new thread first and only then stop/join
@@ -900,9 +809,9 @@ void ImageGeneratorController::startGenerationTask(ImageGeneratorView& view,
         generationThread_.join();
     }
     generationThread_ = std::jthread(
-        [task = std::move(task), done, idPtr, myId](std::stop_token st) mutable {
+        [task = std::move(task), status, myId](std::stop_token st) mutable {
             task(std::move(st));
-            if (idPtr->load() == myId) done->store(true);
+            status->finish(myId);
         });
 }
 
@@ -1615,7 +1524,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             // The user moved on to another image: the last run's failure banner
             // no longer describes what is on screen.
             if (!view.resultPanel.generating)
-                view.resultPanel.generationFailed.store(false);
+                jobStatus_.clearOutcome();
             selectGalleryImage(view, view.resultPanel.selectedIndex);
         }
         // "Edit" on a result attaches it as the input image in-place → img2img.
@@ -1691,7 +1600,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                              + "': not a direct child of outputDir");
             }
         }
-        if (view.resultPanel.cancelToken.exchange(false))
+        if (std::exchange(view.resultPanel.cancelRequested, false))
             generationThread_.request_stop();
         return;
     }
@@ -1734,6 +1643,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
 void ImageGeneratorController::update(ImageGeneratorView& view) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
+    rp.job = &jobStatus_;
 
     // The PROMPT card opens in the form it was left in (Classic or Blocks).
     if (!promptFormRestored_) {
@@ -2094,11 +2004,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
 
     // Collect generation result — also joins cancelled threads once they finish
-    if (generationThread_.joinable() && rp.generationDone.load()) {
+    if (generationThread_.joinable() && jobStatus_.finished()) {
         generationThread_.join(); // instant: thread already set done before returning
-        rp.generationDone.store(false);
+        jobStatus_.clearFinished();
 
-        const bool succeeded = rp.generating && !rp.generationFailed.load(); // generating is false when user cancelled
+        const bool succeeded = rp.generating && !jobStatus_.outcome().shown(); // generating is false when user cancelled
         rp.generating = false;
         rp.detailing  = false;
         // The sheet is made: its marks have served. A sheet that failed keeps them.

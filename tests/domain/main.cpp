@@ -92,6 +92,7 @@ int main(int argc, char** argv) {
         testWeightLabel();
         testHeadlessArgs();
         testJobBuilder();
+        testJobStatus();
         testLoggerCrashLine(tmp);
     } catch (const std::exception& e) {
         ++g_failed;

@@ -26,6 +26,7 @@
 #include "../train/EpochSheet.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "../job/GenerationService.hpp"
+#include "../job/JobStatus.hpp"
 #include "MenuController.hpp"
 
 class ImageGeneratorController {
@@ -47,7 +48,7 @@ public:
     // A LoRA training needs the whole card: the image model kept loaded and
     // the LLM are given back (the next generation, the next Enhance load them
     // again). false, and nothing done, while a generation is running.
-    bool giveBackModels(ImageGeneratorView& view);
+    bool giveBackModels();
     // What the sheet of the epochs (Train screen) takes from this screen for
     // an image made with the model of that id: train::sheetParams has the rule.
     // The pointer it holds is into `config`: to be used at once.
@@ -80,8 +81,7 @@ private:
     enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
     void launchGeneration(ImageGeneratorView& view,
                           HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
-    void startGenerationTask(ImageGeneratorView& view,
-                             std::function<void(std::stop_token)> task);
+    void startGenerationTask(std::function<void(std::stop_token)> task);
     // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
     // The upscaler in use (config.upscalerId among upscalers_) told to the two
@@ -103,6 +103,9 @@ private:
     AppConfig&                       config;
     PresetManager                    presetManager;
     GenerationService                generationService_;
+    // The running job's progress and outcome, shown by the result panel.
+    // Declared before generationThread_, so destroyed after it is joined.
+    JobStatus                        jobStatus_;
     // Memory of the graphics card, read once per second on its own thread: the
     // meter of the top bar, the line of the settings window, the log lines at
     // the start of a generation or an upscale.

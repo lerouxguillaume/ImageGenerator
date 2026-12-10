@@ -66,10 +66,14 @@ void ResultPanel::setRect(const sf::FloatRect& rect) {
 }
 
 void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
+    // No job status yet (before the controller's first update): as an idle one.
+    static JobStatus idle;
+    JobStatus& status = job ? *job : idle;
+    const GenerationStage stage = status.stage.load();
     // An upscale counts tiles, not the denoising steps of the settings.
-    const bool upscaling = generationStage.load() == GenerationStage::Upscaling;
+    const bool upscaling = stage == GenerationStage::Upscaling;
     // So does a detail: the steps of one redraw, known once the faces are found.
-    if (upscaling || detailing) numSteps = generationStepTotal.load();
+    if (upscaling || detailing) numSteps = status.stepTotal.load();
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
     const auto& metrics = theme.metrics();
@@ -130,7 +134,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
 
         // Live preview: the last frame of the run, enlarged and smoothed. With
         // one, the progress box goes to the bottom so that it does not cover it.
-        if (preview::Frame frame; generationPreview.take(frame, previewSeen_)) {
+        if (preview::Frame frame; status.preview.take(frame, previewSeen_)) {
             previewShown_ = false;
             if (!frame.empty()) {
                 sf::Image img;
@@ -159,11 +163,11 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const sf::FloatRect modalBox{modalX, modalY, modalW, modalH};
         drawRect(win, modalBox, colors.panel, colors.borderHi, metrics.borderWidth);
 
-        const int imgNum   = generationImageNum.load();
-        const int imgTotal = generationTotalImages.load();
+        const int imgNum   = status.image.load();
+        const int imgTotal = status.imageTotal.load();
         const std::string imgLabel = upscaling ? "Upscaling image..."
             : composingSheet ? "Making the contact sheet..."
-            : generationStage.load() == GenerationStage::Recolouring ? "Recolouring the painted area..."
+            : stage == GenerationStage::Recolouring ? "Recolouring the painted area..."
             : detailing
             ? (imgNum > 0 && imgTotal > 0
                    ? "Redrawing face " + std::to_string(imgNum) + " / " + std::to_string(imgTotal) + "..."
@@ -173,7 +177,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             : "Generating image...";
         drawTextC(win, font, imgLabel, colors.goldLt, cx, modalY + 16.f, 15, true);
 
-        const int   currentStep = generationStep.load();
+        const int   currentStep = status.step.load();
         const float progress    = numSteps > 0
             ? std::clamp(static_cast<float>(currentStep) / static_cast<float>(numSteps), 0.f, 1.f) : 0.f;
         constexpr float barPad = 20.f;
@@ -185,7 +189,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         if (progress > 0.f)
             drawRect(win, {barX, barY, barW * progress, barH}, colors.gold);
 
-        const std::string stepLabel = stageLabelText(generationStage.load(), currentStep, numSteps);
+        const std::string stepLabel = stageLabelText(status.stage.load(), currentStep, numSteps);
         drawTextC(win, font, stepLabel, colors.muted, cx, modalY + 72.f, type.compact);
 
         btnCancelGenerate_ = {cx - 55.f, modalY + modalH - 34.f, 110.f, 26.f};
@@ -206,18 +210,19 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     // line: the pipeline's errors carry the remedy at the end of the sentence.
     // Never wider than the panel: at small window sizes a fixed-width banner
     // spilled over the settings rail.
-    const bool  failed      = generationFailed.load();
-    const float bannerW     = std::min(480.f, w - 24.f);
-    const float bannerLineH = static_cast<float>(type.helper) + 4.f;
+    const JobOutcome outcome     = status.outcome();
+    const bool       failed      = outcome.shown();
+    const float      bannerW     = std::min(480.f, w - 24.f);
+    const float      bannerLineH = static_cast<float>(type.helper) + 4.f;
     std::vector<std::string> bannerLines;
     if (failed)
-        bannerLines = wrapLines(font, generationErrorMsg, bannerW - 24.f, type.helper, 4);
+        bannerLines = wrapLines(font, outcome.message, bannerW - 24.f, type.helper, 4);
     const float bannerH = 28.f + static_cast<float>(bannerLines.size()) * bannerLineH + 8.f;
     // top = banner top edge, or its vertical centre when `centred`.
     auto drawErrorBanner = [&](float top, bool centred) {
         const float bannerY = centred ? top - bannerH / 2.f : top;
         drawRect(win, {cx - bannerW / 2.f, bannerY, bannerW, bannerH}, colors.panel2, colors.redLt, metrics.borderWidth);
-        drawTextC(win, font, generationErrorTitle, colors.redLt, cx, bannerY + 8.f, type.body, true);
+        drawTextC(win, font, outcome.title, colors.redLt, cx, bannerY + 8.f, type.body, true);
         float ly = bannerY + 28.f;
         for (const auto& line : bannerLines) {
             drawTextC(win, font, line, colors.muted, cx, ly, type.helper);
@@ -386,9 +391,9 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             }
 
             // Error banner below caption
-            if (generationFailed.load())
+            if (failed)
                 drawErrorBanner(captionY + captionH, false);
-        } else if (generationFailed.load()) {
+        } else if (failed) {
             // Error banner with no image
             drawErrorBanner(y + h / 2.f, true);
         } else if (haveGallery) {
@@ -888,7 +893,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
 
         if (generating) {
             if (btnCancelGenerate_.contains(pos)) {
-                cancelToken.store(true);
+                cancelRequested = true;
                 generating = false;
             }
             return true;
