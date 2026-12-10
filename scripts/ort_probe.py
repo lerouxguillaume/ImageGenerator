@@ -1,11 +1,9 @@
 """Shared ONNX Runtime probing primitives for the export check scripts.
 
-Used by both `verify_model.py` (the C++-parsed import smoke test) and
-`validate_dynamic_sdxl.py` (the human-facing GPU-box validator). ONLY the
-genuinely-identical, side-effect-free primitives live here: the ORT->numpy dtype
-map, GPU-provider discovery, session construction, and the two tiny shape-dim
-resolvers. Each caller keeps its own main(), output protocol (VERIFY: vs [WARN]),
-exit-code gates, and feed builders — those differ on purpose and stay put.
+Used by `verify_model.py` (the C++-parsed import smoke test); it was also shared
+with `validate_dynamic_sdxl.py`, removed on 2026-12-10. Only side-effect-free
+primitives live here: the ORT->numpy dtype map, GPU-provider discovery, session
+construction, and the two tiny shape-dim resolvers.
 
 `onnxruntime` is imported lazily inside the functions so this module (and its
 pure helpers) can be imported on a host without ORT installed.

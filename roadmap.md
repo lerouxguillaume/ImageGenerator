@@ -662,7 +662,8 @@ Getting the style, cheapest first:
    model, more asked for. No training.
 2. A LoRA on the text LLM, trained on a few hundred examples (Python, like the import).
    A 3B model should train within 12 GB; not run here. Into the app: the LoRA merged into
-   the model and exported with `scripts/export_llm_onnx.py`, one model per style; or
+   the model and exported to ONNX (`scripts/export_llm_onnx.py` did it; removed on
+   2026-12-10, a new exporter is needed if this goes ahead), one model per style; or
    adapters loaded on one base model, if our ORT GenAI version has them (to check).
 3. Style and image together, two routes:
    - two stages: a stock vision model describes, the trained text LLM writes the caption
