@@ -14,7 +14,7 @@ the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `plat
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
 kept the name `domain`. Then R10, its four steps: `JobStatus` (which closes R9),
 `jobs::runJob`, the stop in the model load (C1, C2), `jobs::Runner` and `jobs::Task`;
-what is left of it are the checks (window runs, goldens, QA).
+checked on Linux (goldens, a window run); what is left is the Windows QA.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -208,8 +208,7 @@ yes)
   reaches the model load (C1, C2); 3b, `jobs::Runner` (`src/job/JobRunner`, in `domain`,
   one job at a time, a queue of several is in `ideas.md`) owns the thread and the
   status, `gallery::outputDirProblem` and one `beginJob()` replace the five copies of the
-  launch, and a job's success is its outcome (not the panel's `generating` flag); not
-  checked yet by a window run nor by the goldens; (4) done: `jobs::Task` (`src/job/Task`,
+  launch, and a job's success is its outcome (not the panel's `generating` flag); (4) done: `jobs::Task` (`src/job/Task`,
   in `domain`), held as the last member of `LoraTrainer`, `ModelImporter`,
   `PythonEnvSwitch` and `EpochSheetRunner`, is their thread, cancel flag, process killed
   on Cancel, escaped exception and stop-and-join (the sheet's exception, before a
@@ -217,7 +216,13 @@ yes)
   `ctest` (with real processes) only, the window part is in `qa.md`. Not done, on
   purpose: these four on `jobs::Runner` (one job across the screens is the port's
   Activity panel), and the LLM's `std::async` (a value that comes back, no Cancel).
-  Owed for R10 as a whole: the Xephyr runs and the goldens of 3a / 3b, the QA pass.
+  Checked on all four steps at `f7ad22e`: the CUDA build; golden `verify` exact 6/6
+  and `cancel-restore` on SD 1.5 and SDXL; through Xephyr on the CPU build, generations
+  shown, a Cancel at step 1 back on the image before with no banner, a Cancel during
+  the load stopped before the next session (the run ended 1.6 s after its start) and
+  one during the LoRA merge in the same second, the next run loading again and
+  finishing, the output-folder banner. Owed: the Windows QA (`qa.md`, "A stop during a
+  model load" and "A cancel of the long tasks").
 - Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
   during, failure, nothing-to-do); the golden `verify` and `cancel-restore`; a QA pass on
   every button that starts a job.
