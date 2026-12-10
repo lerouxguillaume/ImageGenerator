@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <optional>
 
 // The command line: `image_generator COMMAND [flags]` runs one command without
@@ -17,9 +18,19 @@
 //   as in the window, and prints a "SEQ key=value ..." line per run.
 namespace headless {
 
+// The exit code of a command that Ctrl+C stopped (128 + SIGINT, as a shell
+// reports an interrupted program).
+inline constexpr int kStoppedExitCode = 130;
+
+// Whether Ctrl+C asked the running command to stop: a command that can stop
+// midway looks at it (the training's loop; the others go through a stop token).
+bool stopAsked();
+
 // Without an argument: nothing, the window opens. With any: runs the command
 // and returns the exit code (0 when it worked, 1 on an error or a bad command
-// line; detail has 2 for "nothing to redraw").
-std::optional<int> maybeRunHeadless(int argc, char** argv);
+// line, kStoppedExitCode when it was stopped; detail has 2 for "nothing to
+// redraw"). `launchDir`: the folder the command was typed in, which the paths
+// of the command line are counted from.
+std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir);
 
 } // namespace headless

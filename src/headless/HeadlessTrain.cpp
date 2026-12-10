@@ -2,6 +2,7 @@
 
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
+#include "GoldenRun.hpp"
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -265,8 +266,14 @@ int runTrainStart(int argc, char** argv) {
     LoraTrainer::State shown = LoraTrainer::State::Idle;
     int                shownStep = 0;
     std::size_t        shownFiles = 0;
+    bool cancelSent = false;
     while (trainer.isRunning()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        // Ctrl+C: stopped as Stop does in the window, so its record says "stopped".
+        if (headless::stopAsked() && !cancelSent) {
+            trainer.cancel();
+            cancelSent = true;
+        }
         const LoraTrainer::State state = trainer.state();
         if (state != shown && *phaseOf(state)) {
             std::cout << "Phase: " << phaseOf(state) << "\n" << std::flush;
@@ -284,6 +291,7 @@ int runTrainStart(int argc, char** argv) {
     for (; shownFiles < saved.size(); ++shownFiles) std::cout << "Saved: " << saved[shownFiles] << "\n";
     std::cout << "Log: " << trainer.logFile().string() << "\n";
 
+    if (headless::stopAsked()) return headless::kStoppedExitCode;
     if (trainer.state() != LoraTrainer::State::Done) {
         Logger::error("train failed: " + trainer.status());
         std::cout << "train FAILED: " << trainer.status() << "\n";

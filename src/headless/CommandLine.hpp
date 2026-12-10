@@ -2,6 +2,7 @@
 
 #include <array>
 #include <algorithm>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -23,6 +24,11 @@
 // A new flag goes in the table of its command, with its help line. A flag
 // that is only for the harness or an investigation is named --debug-... and
 // marked `debug`: the help leaves it out (docs/golden_harness.md has it).
+//
+// A value named FILE, DIR, FILE... or PREFIX is a path (isPathValue): one
+// that is not absolute is counted from the folder the command was typed in,
+// by withAbsolutePaths, before the command sees it. Name the value of a new
+// flag accordingly.
 namespace headless {
 
 // How many values follow a flag on the command line.
@@ -320,6 +326,42 @@ inline void requireKnownFlags(const Command& command, int argc, char** argv) {
     }
 }
 
+// Whether a value named `value` in the tables is a path.
+inline bool isPathValue(std::string_view value) {
+    return value == "FILE" || value == "DIR" || value == "FILE..." || value == "PREFIX";
+}
+
+// The command's own arguments with every path made absolute: one that is not
+// is counted from `launchDir`, the folder the command was typed in. The app
+// works from its own folder (main() moves there, and the paths of the settings
+// are counted from it), so without this `--out out.png` landed next to the
+// binary. An empty value stays empty. Call after requireKnownFlags.
+inline std::vector<std::string> withAbsolutePaths(const Command& command, int argc, char** argv,
+                                                  const std::filesystem::path& launchDir) {
+    const auto absolute = [&](const std::string& value) {
+        const std::filesystem::path p(value);
+        return value.empty() || p.is_absolute() ? value : (launchDir / p).lexically_normal().string();
+    };
+    std::vector<std::string> out;
+    out.reserve(static_cast<std::size_t>(argc));
+    const Flag* flag = nullptr;
+    for (int i = 0; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (i == 0) { out.push_back(arg); continue; }
+        if (i == 1 && !command.operand.empty()) {
+            out.push_back(isPathValue(command.operand) ? absolute(arg) : arg);
+            continue;
+        }
+        if (arg.starts_with("--")) {
+            flag = findFlag(command, arg);
+            out.push_back(arg);
+            continue;
+        }
+        out.push_back(flag && isPathValue(flag->value) ? absolute(arg) : arg);
+    }
+    return out;
+}
+
 // The operand of a command that has one (requireKnownFlags has seen it).
 inline const char* operandOf(int argc, char** argv) { return argc > 1 ? argv[1] : ""; }
 
@@ -354,7 +396,8 @@ inline std::string helpOf(const Command& command) {
 inline std::string overview() {
     std::string text = "image_generator                    opens the window\n"
                        "image_generator COMMAND [flags]    runs one command without the window\n"
-                       "image_generator help COMMAND       the flags of a command\n";
+                       "image_generator help COMMAND       the flags of a command\n"
+                       "image_generator --version          which build this is\n";
     const auto left = [](const Command& c) {
         return std::string(c.name) + (c.operand.empty() ? "" : " " + std::string(c.operand));
     };
@@ -366,7 +409,8 @@ inline std::string overview() {
             if (c.testing == testing) text += "  " + padded(left(c), width + 2) + std::string(c.summary) + "\n";
     }
     text += "\nA command prints its log to the console and to Image_generator.log, and ends with\n"
-            "exit code 0 when it worked, 1 on an error.\n";
+            "exit code 0 when it worked, 1 on an error, 130 when it was stopped (Ctrl+C).\n"
+            "A path that is not absolute is counted from the folder the command is typed in.\n";
     return text;
 }
 

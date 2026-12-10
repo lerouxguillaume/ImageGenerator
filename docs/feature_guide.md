@@ -95,6 +95,7 @@ Every feature that makes an image can run without the window:
 image_generator COMMAND [flags]
 image_generator help              the commands
 image_generator help COMMAND      the flags of one command (also COMMAND --help)
+image_generator --version         which build this is: its commit, its day, CPU or CUDA
 ```
 
 Without anything after it, `image_generator` opens the window. A command prints its log
@@ -102,13 +103,20 @@ to the console and to `Image_generator.log`, and ends with exit code 0 when it w
 on an error (the last `ERROR` lines of the log say why). `detail` alone has a
 third one, 2, when it found nothing to redraw and wrote no file.
 
+**Ctrl+C** stops a command, which prints `<command>: stopped` and ends with exit code
+130. A generation, a sequence, an upscale and a training stop as with Cancel or Stop in
+the window (no image is written; the training's record says stopped) and print
+`stopping (Ctrl+C again ends it at once)` first; a second Ctrl+C, or ten seconds
+without an end, ends the process at once. The other commands are ended at the first.
+
 A bad command line stops the run before anything is loaded, with `bad command line:`,
 what is wrong and the help line to type: a word that is no command (`unknown command
 generat`), a flag the command does not have (`unknown flag --cfg for generate`: the flag
 is `--guidance`; a flag of another command is refused too), a value flag without its
-value, and a word that is the value of no flag (`unexpected word "stone" after --prompt
-a: a value with spaces needs quotes`): a prompt of several words goes between quotes,
-and the script that starts the app must keep them.
+value, a number that is not one (`--steps: a whole number from 1, not abc`), and a
+word that is the value of no flag (`unexpected word "stone" after --prompt a: a value
+with spaces needs quotes`): a prompt of several words goes between quotes, and the
+script that starts the app must keep them.
 
 Until 2026-12-10 the commands were flags (`--headless-generate`, `--headless-train`...).
 Such a command line is refused with a message that says so. What changed with them:
@@ -122,7 +130,9 @@ Such a command line is refused with a message that says so. What changed with th
 - the commands read the app's settings (below), so a `generate` without `--steps` or
   `--guidance` takes those of the settings and adds the model's quality boosters to
   the prompt: it no longer makes the image it made before;
-- `generate` needs `--out`;
+- `generate` needs `--out`; a path that is not absolute is counted from the folder the
+  command is typed in ("Paths" below); a value that is not a number, and a
+  `--hires-mode` that does not exist, are refused;
 - `--input` and `--output` are gone (`--in`, `--out`); the thresholds of the edges are
   `--canny-low` and `--canny-high` everywhere; `--max` of `detail` is `--max-regions`,
   `--cell` of `sheet` is `--cell-size`; `info` and `train delete` take their file or
@@ -177,8 +187,11 @@ settings file. `--no-config` reads none and takes the built-in values (25 steps,
 no booster, the folders next to the app): for a script whose images must not change
 when a setting does.
 
-A path that is not absolute is taken from the app's folder, not from the folder the
-command is typed in.
+**Paths.** A file or a folder given on the command line that is not absolute is counted
+from the folder the command is typed in (`--out out.png` lands there), as for any
+program. Before 2026-12-10 it was counted from the app's folder: a script that is not
+started from the app's folder and gives paths counted from it has to be changed. The
+folders written in `config.json` are still counted from the app's folder.
 
 On Windows, in PowerShell 5.1, an empty `""` argument is dropped: leave `--neg` out for
 an empty negative prompt. Run one heavy command at a time: two runs at once do not fit

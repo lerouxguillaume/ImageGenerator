@@ -105,6 +105,11 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
     const ConsoleUtf8 consoleUtf8;
 #endif
+    // Where the command was typed: its paths are counted from there, while the
+    // app itself works from its own folder.
+    std::error_code launchError;
+    std::filesystem::path launchDir = std::filesystem::current_path(launchError);
+    if (launchError) launchDir = platform::executableDir();
     std::filesystem::current_path(platform::executableDir());
     Logger::init("Image_generator.log");
 
@@ -115,7 +120,7 @@ int main(int argc, char** argv) {
 
     // With an argument: one command without the window (headless/CommandLine.hpp).
     // Without any: nothing is returned and the window opens.
-    if (auto code = headless::maybeRunHeadless(argc, argv)) {
+    if (auto code = headless::maybeRunHeadless(argc, argv, launchDir)) {
         releaseModelBeforeExit(*code);
         return *code;
     }

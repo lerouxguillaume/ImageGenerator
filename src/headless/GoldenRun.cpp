@@ -27,10 +27,12 @@
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptParser.hpp"
+#include "BuildInfo.hpp"   // generated: cmake/BuildInfo.cmake
 
 #include <atomic>
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -44,11 +46,85 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+#include <onnxruntime_cxx_api.h>
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 
 namespace headless {
 namespace {
+
+// The folder the command was typed in (main() has moved to the app's since).
+std::filesystem::path g_launchDir;
+
+// ── Ctrl+C ───────────────────────────────────────────────────────────────────
+// Before, nothing caught it: the process died without a word, in the middle
+// of whatever it was writing. Now the first one asks the command to stop as
+// Cancel does in the window (g_stop: a generation, an upscale, a sequence, a
+// training), and a second one, or ten seconds without an end, ends the process
+// at once. A command that has no way to stop midway (detail, and the short
+// ones) is ended at the first. Either way the command says "stopped" and the
+// exit code is kStoppedExitCode. The handler only counts: the rest is done by
+// a thread (InterruptWatch), since almost nothing is allowed in a handler.
+volatile std::sig_atomic_t g_interrupts = 0;
+std::stop_source           g_stop;
+
+extern "C" void onInterrupt(int sig) {
+    g_interrupts = g_interrupts + 1;
+    std::signal(sig, onInterrupt);   // Windows takes the handler off at each signal
+}
+
+class InterruptWatch {
+public:
+    InterruptWatch(std::string command, bool canStop)
+        : thread_([command = std::move(command), canStop](const std::stop_token& done) {
+              using Clock = std::chrono::steady_clock;
+              bool              asked = false;
+              Clock::time_point since;
+              while (!done.stop_requested()) {
+                  const int n = g_interrupts;
+                  if (n >= 1 && !asked) {
+                      asked = true;
+                      since = Clock::now();
+                      if (canStop) {
+                          std::cerr << command << ": stopping (Ctrl+C again ends it at once)\n";
+                          g_stop.request_stop();
+                      }
+                  }
+                  if (asked && (!canStop || n >= 2 || Clock::now() - since > std::chrono::seconds(10))) {
+                      Logger::info(command + ": stopped (ended at once)");
+                      std::cerr << command << ": stopped\n";
+                      std::_Exit(kStoppedExitCode);
+                  }
+                  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+              }
+          }) {}
+
+private:
+    std::jthread thread_;
+};
+
+// `image_generator --version`: the commit the binary was built from ("-dirty"
+// when files were changed and not committed), its day, and the kind of build.
+// The project has no version number: the commit is what tells two builds apart.
+std::string versionText() {
+#if defined(USE_CUDA)
+    const char* kind = "CUDA";
+#elif defined(USE_DML)
+    const char* kind = "DirectML";
+#else
+    const char* kind = "CPU";
+#endif
+#if defined(_WIN32)
+    const char* system = "Windows";
+#elif defined(__APPLE__)
+    const char* system = "macOS";
+#else
+    const char* system = "Linux";
+#endif
+    const std::string date = BUILD_COMMIT_DATE;
+    return std::string("image_generator ") + BUILD_COMMIT + (date.empty() ? "" : " (" + date + ")") + ", "
+         + system + ", " + kind + " build, ONNX Runtime " + OrtGetApiBase()->GetVersionString() + "\n";
+}
 
 // Run one synchronous generation. When `cancelAt` is set, a watcher thread
 // requests cancellation once the pipeline's cumulative step counter reaches it —
@@ -63,6 +139,8 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
     std::atomic<int> localStep{0};
     std::atomic<int>& progressStep = progress ? *progress : localStep;
     std::stop_source src;
+    // Ctrl+C stops the run as Cancel does in the window.
+    const std::stop_callback onCtrlC(g_stop.get_token(), [&src] { src.request_stop(); });
     std::jthread watcher;
     if (cancelAt) {
         watcher = std::jthread([&progressStep, &src, n = *cancelAt](std::stop_token wt) {
@@ -114,12 +192,12 @@ int runUpscale(int argc, char** argv) {
     if (!chosen) throw std::invalid_argument("no upscaler (.onnx) in " + dir);
     if (*id && chosen->id != id) throw std::invalid_argument(std::string("no upscaler with id ") + id);
     int scale = chosen->scale;
-    if (auto v = argValue(argc, argv, "--scale")) scale = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--scale")) scale = intOf("--scale", v);
     if (scale < 1 || scale > chosen->scale)
         throw std::invalid_argument("--scale must be between 1 and the upscaler's own scale");
 
     try {
-        sd::upscaleFile(in, out, *chosen, scale);
+        if (!sd::upscaleFile(in, out, *chosen, scale, {}, g_stop.get_token())) return kStoppedExitCode;
     } catch (const std::exception& e) {
         Logger::error(std::string("upscale failed: ") + e.what());
         std::cerr << "upscale failed: " << e.what() << "\n";
@@ -137,7 +215,7 @@ int runSheet(int argc, char** argv) {
     if (in.size() < 2 || !*out)
         throw std::invalid_argument("sheet needs --in with two images or more, and --out");
     int cell = sheet::kDefaultCell;
-    if (auto v = argValue(argc, argv, "--cell-size")) cell = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--cell-size")) cell = intOf("--cell-size", v);
     if (cell < sheet::kMinCell || cell > sheet::kMaxCell)
         throw std::invalid_argument("--cell-size must be between " + std::to_string(sheet::kMinCell) + " and "
                                     + std::to_string(sheet::kMaxCell));
@@ -249,10 +327,10 @@ int runCanny(int argc, char** argv) {
     const cv::Mat photo = cv::imread(in, cv::IMREAD_COLOR);
     if (photo.empty()) throw std::invalid_argument(std::string("could not read ") + in);
     int w = photo.cols, h = photo.rows, low = sd::kCannyLow, high = sd::kCannyHigh;
-    if (auto v = argValue(argc, argv, "--width"))  w    = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--height")) h    = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--canny-low"))  low  = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--canny-high")) high = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--width"))  w    = intOf("--width", v, 1);
+    if (auto v = argValue(argc, argv, "--height")) h    = intOf("--height", v, 1);
+    if (auto v = argValue(argc, argv, "--canny-low"))  low  = intOf("--canny-low", v);
+    if (auto v = argValue(argc, argv, "--canny-high")) high = intOf("--canny-high", v);
     if (!cv::imwrite(out, sd::cannyEdges(photo, w, h, low, high)))
         throw std::invalid_argument(std::string("could not write ") + out);
     std::cout << "canny OK: " << out << "\n";
@@ -295,8 +373,8 @@ int runDetect(int argc, char** argv) {
     const cv::Mat image = cv::imread(in, cv::IMREAD_COLOR);
     if (image.empty()) throw std::invalid_argument(std::string("could not read ") + in);
     int w = image.cols, h = image.rows;
-    if (auto v = argValue(argc, argv, "--width"))  w = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--height")) h = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--width"))  w = intOf("--width", v, 1);
+    if (auto v = argValue(argc, argv, "--height")) h = intOf("--height", v, 1);
 
     if (task == detect::Task::Depth) {
         const detect::DepthMap depth = sd::detectDepth(image, *detector);
@@ -409,7 +487,7 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
     if (name || file) {
         LoraEntry lora;
         lora.path = name ? loraNamed(lorasDir, name) : std::string(file);
-        if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
+        if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = floatOf("--lora-scale", s);
         p.loras.push_back(std::move(lora));
     } else if (record && !record->loras.empty()) {
         for (const auto& l : record->loras) {
@@ -518,15 +596,15 @@ int runDetail(int argc, char** argv) {
     }
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
-    if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = intOf("--steps", v, 1);
     if (auto v = argValue(argc, argv, "--sampler"))     p.sampler       = samplerOf(v);
     if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
-    if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = floatOf("--guidance", v);
+    if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = floatOf("--cfg-rescale", v);
     addLoras(argc, argv, record, folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir), p);
 
-    if (auto v = argValue(argc, argv, "--strength")) request.strength   = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--max-regions")) request.maxRegions = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--strength")) request.strength   = floatOf("--strength", v);
+    if (auto v = argValue(argc, argv, "--max-regions")) request.maxRegions = intOf("--max-regions", v);
     request.what.faces = !hasFlag(argc, argv, "--no-faces");
     request.what.hands = hasFlag(argc, argv, "--hands");
     if (!request.what.faces && !request.what.hands)
@@ -618,21 +696,21 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     else        applyModelSettings(argc, argv, settings, modelId, p, notes);
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
-    if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = intOf("--steps", v, 1);
     if (auto v = argValue(argc, argv, "--sampler"))     p.sampler       = samplerOf(v);
     if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
-    if (auto v = argValue(argc, argv, "--images"))      p.numImages     = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--images"))      p.numImages     = intOf("--images", v, 1);
     // With --images above 1: the images also side by side in "<out>_sheet.png".
     if (hasFlag(argc, argv, "--contact-sheet"))         p.contactSheet  = true;
-    if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = floatOf("--guidance", v);
+    if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = floatOf("--cfg-rescale", v);
     // Debug: the latent the image is decoded from, as a NumPy file (SdPipeline.hpp).
     if (auto v = argValue(argc, argv, "--debug-save-latent")) sd::setDebugLatentPath(v);
     if (auto v = argValue(argc, argv, "--debug-save-cond"))   sd::setDebugCondPath(v);
-    if (auto v = argValue(argc, argv, "--width"))       p.width         = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--height"))      p.height        = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--width"))       p.width         = intOf("--width", v, 1);
+    if (auto v = argValue(argc, argv, "--height"))      p.height        = intOf("--height", v, 1);
     if (auto v = argValue(argc, argv, "--init"))        p.initImagePath = v;
-    if (auto v = argValue(argc, argv, "--strength"))    p.strength      = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--strength"))    p.strength      = floatOf("--strength", v);
     // Inpainting: a grey image, white = regenerate. Needs --init.
     if (auto v = argValue(argc, argv, "--mask"))        p.maskPath      = v;
     // What the painted area starts from: the source (default), the colours
@@ -691,8 +769,8 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
         p.control.image = controlnet::CannyEdges{};
     // The thresholds mean something only when the edges are detected.
     if (auto* canny = std::get_if<controlnet::CannyEdges>(&p.control.image)) {
-        if (auto v = argValue(argc, argv, "--canny-low"))  canny->low  = std::atoi(v);
-        if (auto v = argValue(argc, argv, "--canny-high")) canny->high = std::atoi(v);
+        if (auto v = argValue(argc, argv, "--canny-low"))  canny->low  = intOf("--canny-low", v);
+        if (auto v = argValue(argc, argv, "--canny-high")) canny->high = intOf("--canny-high", v);
     }
     // --control-pose: the image is a photo of people, their pose is detected
     // and drawn first. --control-pose-hands: with the hands. --detector ID:
@@ -718,7 +796,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = controlnetNamed(controlnetsDir, v);
     if (auto v = argValue(argc, argv, "--controlnet-dir"))   p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
-    if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
+    if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = floatOf("--control-strength", v);
     // A control image given as it is to a depth ControlNet is cut to the run's
     // shape (no bars). Not for the ControlNet run of --from-image: that image
     // says how it was made, with bars before 2026-12-08.
@@ -743,13 +821,10 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     }
     if (hasFlag(argc, argv, "--hires"))                    p.hires.enabled  = true;
     if (hasFlag(argc, argv, "--no-hires"))                 p.hires.enabled  = false;
-    if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--hires-strength")) p.hires.strength = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--hires-steps"))    p.hires.steps    = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--hires-mode"))     // "pixel" (default) | "latent" | "upscaler"
-        p.hires.mode = std::string_view(v) == "latent"   ? UpscaleMode::Latent
-                     : std::string_view(v) == "upscaler" ? UpscaleMode::Upscaler
-                                                         : UpscaleMode::Pixel;
+    if (auto v = argValue(argc, argv, "--hires-scale"))    p.hires.scale    = floatOf("--hires-scale", v);
+    if (auto v = argValue(argc, argv, "--hires-strength")) p.hires.strength = floatOf("--hires-strength", v);
+    if (auto v = argValue(argc, argv, "--hires-steps"))    p.hires.steps    = intOf("--hires-steps", v);
+    if (auto v = argValue(argc, argv, "--hires-mode")) p.hires.mode = hiresModeOf(v);   // pixel without it
     // Upscaler mode: --hires-upscaler ID (default: the one chosen in the window),
     // --hires-upscaler-cpu to run it on the CPU.
     if (p.hires.mode == UpscaleMode::Upscaler) {
@@ -785,7 +860,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
 
     // Cancel-restore harness hook: cancel after N cumulative denoise steps.
     std::optional<int> cancelAfter;
-    if (auto v = argValue(argc, argv, "--debug-cancel-after-steps")) cancelAfter = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--debug-cancel-after-steps")) cancelAfter = intOf("--debug-cancel-after-steps", v);
 
     GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}, std::move(notes)};
     if (record)
@@ -941,7 +1016,7 @@ int runSequence(int argc, char** argv) {
     const char* file = operandOf(argc, argv);
     const Settings settings = readSettings(argc, argv);   // of every line
     int repeat = 1;
-    if (auto v = argValue(argc, argv, "--repeat")) repeat = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--repeat")) repeat = intOf("--repeat", v);
     if (repeat < 1) throw std::invalid_argument("--repeat: 1 or more");
     const std::filesystem::path outDir = argValue(argc, argv, "--out-dir", "assets/generated/sequence");
 
@@ -966,6 +1041,9 @@ int runSequence(int argc, char** argv) {
         const int n = static_cast<int>(args.size());
         try {
             requireKnownFlags(kSequenceLine, n, args.data());
+            // A path of a line is counted as one of the command line is.
+            words = withAbsolutePaths(kSequenceLine, n, args.data(), g_launchDir);
+            for (std::size_t k = 0; k < words.size(); ++k) args[k] = words[k].data();
             const bool outGiven = outputArg(n, args.data()) != nullptr;
             GenerateRun run = parseGenerate(n, args.data(), settings, "");
             lines.push_back({number, outGiven, std::move(run)});
@@ -985,8 +1063,9 @@ int runSequence(int argc, char** argv) {
 
     bool allOk = true;
     int  index = 0;
-    for (int r = 1; r <= repeat; ++r) {
+    for (int r = 1; r <= repeat && !g_stop.stop_requested(); ++r) {
         for (Line& line : lines) {
+            if (g_stop.stop_requested()) break;
             ++index;
             GenerateRun run = line.run;
             if (!line.outGiven)
@@ -1009,6 +1088,7 @@ int runSequence(int argc, char** argv) {
             std::cout << row << '\n' << std::flush;   // seen as soon as the run ends
         }
     }
+    if (g_stop.stop_requested()) return kStoppedExitCode;
     std::cout << "sequence " << (allOk ? "OK" : "FAILED (a run failed: see the log)") << "\n";
     return allOk ? 0 : 1;
 }
@@ -1046,18 +1126,22 @@ int runGenerate(int argc, char** argv) {
         Logger::info("cancel-restore: pass 1 self-cancels after "
                      + std::to_string(*cancelAfter) + " steps → " + cancelledOut);
         runOne(prompt, neg, cancelledOut, p, model, cancelAfter);   // may abort mid-hires
+        if (g_stop.stop_requested()) return kStoppedExitCode;
 
         GenerationParams nativeParams = p;
         nativeParams.hires.enabled = false;   // pass 2: native, no hires
         Logger::info("cancel-restore: pass 2 native generation → " + std::string(out));
         if (!runOne(prompt, neg, out, nativeParams, model, std::nullopt))
             return 1;
+        if (g_stop.stop_requested()) return kStoppedExitCode;
         std::cout << "generate OK (cancel-restore): " << out << "\n";
         return 0;
     }
 
     if (!runOne(prompt, neg, out, p, model, std::nullopt))
         return 1;
+    // A run that Ctrl+C stopped wrote no image: it is no "OK".
+    if (g_stop.stop_requested()) return kStoppedExitCode;
     std::cout << "generate OK: " << out << "\n";
 
     // --then-upscale ID: upscale the image just made, in the same process, so
@@ -1070,7 +1154,7 @@ int runGenerate(int argc, char** argv) {
             throw std::invalid_argument(std::string("no upscaler with id ") + id);
         const std::string upOut = std::string(out) + ".upscaled.png";
         try {
-            sd::upscaleFile(out, upOut, *chosen, chosen->scale);
+            if (!sd::upscaleFile(out, upOut, *chosen, chosen->scale, {}, g_stop.get_token())) return kStoppedExitCode;
         } catch (const std::exception& e) {
             Logger::error(std::string("then-upscale failed: ") + e.what());
             std::cerr << "then-upscale failed: " << e.what() << "\n";
@@ -1094,12 +1178,24 @@ constexpr Runner kRunners[] = {
     {"train delete", runTrainDelete}, {"sequence", runSequence},
 };
 
+// The commands that stop when asked (g_stop); the others are ended at once.
+bool canStop(std::string_view command) {
+    return command == "generate" || command == "sequence" || command == "upscale" || command == "train start";
+}
+
 } // namespace
 
-std::optional<int> maybeRunHeadless(int argc, char** argv) {
+bool stopAsked() { return g_stop.stop_requested(); }
+
+std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir) {
     if (argc < 2) return std::nullopt;
+    g_launchDir = launchDir;
     const Command* command = nullptr;
     try {
+        if (std::string_view(argv[1]) == "--version") {
+            std::cout << versionText();
+            return 0;
+        }
         if (const auto help = helpAsked(argc, argv)) {
             std::cout << *help;
             return 0;
@@ -1112,11 +1208,25 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) {
         const int n = static_cast<int>(args.size());
         // A flag the command does not have stops the run here, before anything is loaded.
         requireKnownFlags(*command, n, args.data());
+        // Its paths, counted from the folder the command was typed in.
+        std::vector<std::string> own = withAbsolutePaths(*command, n, args.data(), launchDir);
+        for (std::size_t k = 0; k < own.size(); ++k) args[k] = own[k].data();
         const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),
                                          [&](const Runner& r) { return r.name == command->name; });
         if (runner == std::end(kRunners))
             throw std::logic_error("no runner for the command " + std::string(command->name));
-        return runner->run(n, args.data());
+
+        std::signal(SIGINT, onInterrupt);
+        std::signal(SIGTERM, onInterrupt);
+#if defined(SIGBREAK)
+        std::signal(SIGBREAK, onInterrupt);   // Windows: Ctrl+Break, the console closed
+#endif
+        const InterruptWatch watch(std::string(command->name), canStop(command->name));
+        const int code = runner->run(n, args.data());
+        if (!stopAsked()) return code;
+        Logger::info(std::string(command->name) + ": stopped");
+        std::cout << command->name << ": stopped\n";
+        return kStoppedExitCode;
     } catch (const std::invalid_argument& e) {
         // A bad command line (see argValue): nothing was loaded or generated.
         const std::string hint = command ? "image_generator help " + std::string(command->name)

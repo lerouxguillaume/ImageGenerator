@@ -179,6 +179,16 @@ else()
     add_executable(image_generator ${SOURCES})
 endif()
 
+# The commit the build is made from, for `image_generator --version`: written
+# again at every build, so a build after a commit says the new one.
+add_custom_target(build_info
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
+            -P ${CMAKE_SOURCE_DIR}/cmake/BuildInfo.cmake
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
+    VERBATIM)
+add_dependencies(image_generator build_info)
+target_include_directories(image_generator PRIVATE ${CMAKE_BINARY_DIR}/generated)
+
 if(USE_CUDA)
     target_compile_definitions(image_generator PRIVATE USE_CUDA)
     message(STATUS "CUDA GPU acceleration enabled")

@@ -178,6 +178,70 @@ static void testCommandLine() {
             }
     }
 
+    // A path of the command line that is not absolute is counted from the
+    // folder the command was typed in; a name, a number or a text is left as
+    // it is, and so is a path that is absolute or empty.
+    {
+        const auto resolved = [](const Command& c, std::vector<std::string> words) {
+            std::vector<char*> argv;
+            for (auto& w : words) argv.push_back(w.data());
+            return withAbsolutePaths(c, static_cast<int>(argv.size()), argv.data(), "/work/here");
+        };
+        const auto commandNamed = [](std::string_view name) -> const Command& {
+            return *std::find_if(std::begin(kCommands), std::end(kCommands),
+                                 [&](const Command& c) { return c.name == name; });
+        };
+        using Words = std::vector<std::string>;
+        CHECK(resolved(commandNamed("generate"),
+                       {"app", "--prompt", "out.png", "--out", "out.png", "--init", "../a.png", "--model", "m",
+                        "--model-dir", "/abs/m", "--lora", "kael", "--lora-file", "l/k.safetensors", "--seed", "1",
+                        "--hires", "--neg", ""})
+              == Words({"app", "--prompt", "out.png", "--out", "/work/here/out.png", "--init", "/work/a.png",
+                        "--model", "m", "--model-dir", "/abs/m", "--lora", "kael", "--lora-file",
+                        "/work/here/l/k.safetensors", "--seed", "1", "--hires", "--neg", ""}));
+        CHECK(resolved(commandNamed("sheet"), {"app", "--in", "a.png", "/x/b.png", "c.png", "--out", "s.png"})
+              == Words({"app", "--in", "/work/here/a.png", "/x/b.png", "/work/here/c.png", "--out", "/work/here/s.png"}));
+        // The word after the command: a file for info and sequence, a name for train delete.
+        CHECK(resolved(commandNamed("info"), {"app", "a.png", "--chain"}) == Words({"app", "/work/here/a.png", "--chain"}));
+        CHECK(resolved(commandNamed("train delete"), {"app", "kael", "--loras-dir", "l", "--config", "c.json"})
+              == Words({"app", "kael", "--loras-dir", "/work/here/l", "--config", "/work/here/c.json"}));
+        CHECK(resolved(commandNamed("python-env"), {"app", "cuda"}) == Words({"app", "cuda"}));
+        CHECK(resolved(kSequenceLine, {"app", "--out", "o.png", "--control-image", "e.png", "--controlnet", "canny"})
+              == Words({"app", "--out", "/work/here/o.png", "--control-image", "/work/here/e.png", "--controlnet", "canny"}));
+        // The tables name a value that is a path FILE, DIR, FILE... or PREFIX,
+        // and nothing else that way: a flag whose name says file or folder is one.
+        CHECK(isPathValue("FILE") && isPathValue("DIR") && isPathValue("FILE...") && isPathValue("PREFIX"));
+        CHECK(!isPathValue("NAME") && !isPathValue("ID") && !isPathValue("N") && !isPathValue("TEXT") && !isPathValue(""));
+        for (const Command& c : kCommands)
+            for (const auto& group : c.groups)
+                for (const Flag& f : group) {
+                    const bool namedAsPath = f.name.ends_with("-dir") || f.name.ends_with("-file")
+                                          || f.name == "--in" || f.name == "--out" || f.name == "--config";
+                    if (namedAsPath) CHECK(isPathValue(f.value));
+                }
+    }
+
+    // A number that is not one is refused and the flag named; before, `--steps
+    // abc` ran with 0 steps. So is a hires mode that does not exist (it was
+    // read as pixel).
+    CHECK(intOf("--steps", "12") == 12 && intOf("--seed", "-3") == -3 && intOf("--steps", "1", 1) == 1);
+    for (const char* bad : {"abc", "", "12px", "1.5", " 3", "99999999999"})
+        CHECK(throws([bad] { intOf("--steps", bad); }));
+    CHECK(throws([] { intOf("--steps", "0", 1); }));
+    {
+        std::string what;
+        try { intOf("--steps", "abc", 1); } catch (const std::invalid_argument& e) { what = e.what(); }
+        CHECK(what == "--steps: a whole number from 1, not abc");
+        try { floatOf("--guidance", "high"); } catch (const std::invalid_argument& e) { what = e.what(); }
+        CHECK(what == "--guidance: a number, not high");
+    }
+    CHECK(floatOf("--guidance", "7.5") == 7.5f && floatOf("--strength", "1") == 1.0f && floatOf("--x", "-0.25") == -0.25f);
+    for (const char* bad : {"", "abc", "0.5x", " 1", "nan", "inf", "1,5"})
+        CHECK(throws([bad] { floatOf("--guidance", bad); }));
+    CHECK(hiresModeOf("pixel") == UpscaleMode::Pixel && hiresModeOf("latent") == UpscaleMode::Latent
+          && hiresModeOf("upscaler") == UpscaleMode::Upscaler);
+    CHECK(throws([] { hiresModeOf("Latent"); }) && throws([] { hiresModeOf(""); }));
+
     // The help: asked with `help`, --help or -h; of all the commands, of one,
     // or of those that start with a word. A --debug-... flag is left out.
     const auto help = [](std::initializer_list<const char*> line) {

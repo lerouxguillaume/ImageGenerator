@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -74,6 +76,40 @@ inline bool hasFlag(int argc, char** argv, std::string_view key) {
     for (int i = 1; i < argc; ++i)
         if (key == argv[i]) return true;
     return false;
+}
+
+// The value of a flag that takes a whole number, all of `text` and nothing
+// after it, at least `min`. Throws on anything else: std::atoi read `--steps
+// abc` as 0 and the run went on.
+inline int intOf(std::string_view flag, std::string_view text, int min = std::numeric_limits<int>::min()) {
+    int value = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || end != text.data() + text.size() || value < min)
+        throw std::invalid_argument(std::string(flag) + ": a whole number"
+                                    + (min == std::numeric_limits<int>::min() ? "" : " from " + std::to_string(min))
+                                    + ", not " + std::string(text));
+    return value;
+}
+
+// The same for a number with decimals (0.5, 7, 1e-1). Not a number and
+// infinity are refused.
+inline float floatOf(std::string_view flag, std::string_view text) {
+    const std::string copy(text);
+    char* end = nullptr;
+    const float value = std::strtof(copy.c_str(), &end);
+    if (copy.empty() || copy.front() == ' ' || copy.front() == '\t' || end != copy.c_str() + copy.size()
+        || !std::isfinite(value))
+        throw std::invalid_argument(std::string(flag) + ": a number, not " + copy);
+    return value;
+}
+
+// The value of --hires-mode. Throws on anything else: before, an unknown mode
+// was read as pixel.
+inline UpscaleMode hiresModeOf(std::string_view arg) {
+    if (arg == "pixel")    return UpscaleMode::Pixel;
+    if (arg == "latent")   return UpscaleMode::Latent;
+    if (arg == "upscaler") return UpscaleMode::Upscaler;
+    throw std::invalid_argument("--hires-mode: pixel, latent or upscaler, not " + std::string(arg));
 }
 
 // The value of --seed. "N": that seed (negative = a random one, as before).

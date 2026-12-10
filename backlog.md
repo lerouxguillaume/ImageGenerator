@@ -81,14 +81,3 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
   patch), which every generation goes through. Closing the window during a sheet
   took about 8 s in the same pass (I2), where a training ends at once: thought to be
   the same wait, not confirmed.
-
-From QA pass 33 (2026-12-10, `qa-report-33/report.md`, F1).
-
-- The command line, what is left after the commands of 2026-12-10 (each with its
-  flags and its help, `src/headless/CommandLine.hpp`; the app's settings read by
-  `generate`, `upscale`, `detail`, `detect` and `train`, `CommandSettings.hpp`):
-  a path that is not absolute is taken from the app's folder, not from the folder the
-  command is typed in (the app changes folder at its start), so `--out out.png` lands
-  next to the binary; a command that is stopped prints nothing (Ctrl+C); there is no
-  `--version`, the project has no version number; a number that is not one is read as
-  0 (`--steps abc`, `std::atoi`) and a `--hires-mode` that does not exist as `pixel`.

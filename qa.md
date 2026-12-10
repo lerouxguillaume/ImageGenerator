@@ -158,7 +158,8 @@ LoRA, all exact; `cancel-restore`, `hires-repro`, `detect`) and `sequence.sh` wi
 --model ID` with the steps and the CFG scale of the settings is the golden `c1` byte
 for byte, with `--lora NAME` the golden `c5`, the boosters added give the image of the
 same prompt typed whole with `--no-config`, `--from-image` makes it again, and `info`
-shows the prompt as typed. Not run anywhere: `upscale`, `detail`, `recolour`, `sheet`,
+shows the prompt as typed. A run typed from another folder with `--out outdir/c1.png`
+wrote there, the golden `c1` again. Not run anywhere: `upscale`, `detail`, `recolour`, `sheet`,
 `canny`, `--controlnet NAME`, a training; nothing on Windows.
 
 1. `image_generator help`, `help generate`, `help train`, `generate --help`.
@@ -201,6 +202,29 @@ shows the prompt as typed. Not run anywhere: `upscale`, `detail`, `recolour`, `s
       Expected: found without any folder flag; the upscale uses the one chosen in the
       window (the log names it). A wrong name is refused with the names there are.
    e. `generate` without `--out`. Expected: `bad command line: generate needs --out`.
+
+5. Ctrl+C, in a console on Windows (not tried there; on Linux a generation stopped
+   0.3 s after it, exit code 130, no file):
+   a. during the steps of a `generate` with `--steps 50`.
+      Expected: `generate: stopping (Ctrl+C again ends it at once)`, then `generate:
+      stopped`, exit code 130 (`$LASTEXITCODE`), no image, the card given back.
+   b. during a `train start --length 200`, after `Phase: training`.
+      Expected: `train start: stopped`, exit code 130, no Python process left, and
+      `train list` says the training was stopped and at which step.
+   c. during a `detail`.
+      Expected: `detail: stopped` at once, exit code 130, no file.
+   d. Ctrl+C twice quickly during the load of an SDXL model.
+      Expected: the process ends at once, exit code 130.
+6. Paths counted from the folder the command is typed in: from another folder than
+   the app's, `<app folder>\image_generator.exe generate --model ID --prompt "a" --out
+   out.png`, then `info out.png`; the same started from the app's folder.
+   Expected: `out.png` is in the folder the command was typed in both times; the
+   LoRAs, the upscalers and the detectors of Settings are still found.
+7. `image_generator --version`.
+   Expected: one line with the commit of the deploy (no `-dirty`), its day, `Windows`,
+   `CUDA build` and the ONNX Runtime version.
+8. `generate` with `--steps abc`, `--guidance high`, `--width 0`, `--hires-mode big`.
+   Expected: each a `bad command line:` that names the flag, exit code 1.
 
 ## Left from QA pass 33
 
