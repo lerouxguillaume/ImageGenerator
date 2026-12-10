@@ -4,8 +4,6 @@
 #include <vector>
 #include "Preset.hpp"
 
-class SettingsPanel;
-
 class PresetManager {
 public:
     // Loads presets from filePath on construction. Absent or unparsable file →
@@ -39,8 +37,3 @@ private:
     std::vector<Preset> presets_;
     unsigned            revision_ = 0;
 };
-
-// Replaces ALL relevant SettingsPanel fields with preset values (no merge).
-// Finds preset.modelId in panel.models (by ModelEntry::id) and sets selectedModelIdx accordingly.
-// Logs a warning if modelId is not found; selectedModelIdx is left unchanged.
-void applyPresetToSettings(const Preset& preset, SettingsPanel& panel);

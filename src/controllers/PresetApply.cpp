@@ -1,6 +1,4 @@
-// applyPresetToSettings lives apart from PresetManager.cpp so the preset
-// load/save logic has no UI (SFML) dependency and can be built into domain_tests.
-#include "PresetManager.hpp"
+#include "PresetApply.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../ui/widgets/SettingsPanel.hpp"

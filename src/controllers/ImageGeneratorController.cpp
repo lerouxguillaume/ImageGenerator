@@ -13,6 +13,7 @@
 #include "../sd/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
+#include "PresetApply.hpp"
 #include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
