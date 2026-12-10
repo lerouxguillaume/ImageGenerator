@@ -12,7 +12,7 @@
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "ControlPreviewWorker.hpp"
-#include "DialogTask.hpp"
+#include "../job/DialogTask.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../gallery/WorkQueue.hpp"
@@ -25,7 +25,7 @@
 #include "../presets/PresetManager.hpp"
 #include "../train/EpochSheet.hpp"
 #include "../views/ImageGeneratorView.hpp"
-#include "GenerationService.hpp"
+#include "../job/GenerationService.hpp"
 #include "MenuController.hpp"
 
 class ImageGeneratorController {

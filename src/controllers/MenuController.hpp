@@ -10,7 +10,7 @@
 #include "../import/ModelImporter.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../ui/widgets/ImportModelModal.hpp"
-#include "DialogTask.hpp"
+#include "../job/DialogTask.hpp"
 
 enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator, Train };
 

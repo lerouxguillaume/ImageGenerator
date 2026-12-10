@@ -1,6 +1,6 @@
 #include "TestSupport.hpp"
 
-#include "controllers/DialogTask.hpp"
+#include "job/DialogTask.hpp"
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/ZenityCommand.hpp"

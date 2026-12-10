@@ -1,6 +1,6 @@
 #pragma once
 #include "../config/AppConfig.hpp"
-#include "../controllers/GenerationJob.hpp"
+#include "../job/GenerationJob.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"

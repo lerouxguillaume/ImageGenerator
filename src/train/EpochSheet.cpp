@@ -1,7 +1,7 @@
 #include "EpochSheet.hpp"
 
 #include "TrainRun.hpp"
-#include "../controllers/GenerationJobBuilder.hpp"
+#include "../job/GenerationJobBuilder.hpp"
 #include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptParser.hpp"

@@ -1,6 +1,6 @@
 #include "TestSupport.hpp"
 
-#include "controllers/GenerationJobBuilder.hpp"
+#include "job/GenerationJobBuilder.hpp"
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"

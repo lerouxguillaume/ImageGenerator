@@ -1,6 +1,6 @@
 #include "TestSupport.hpp"
 
-#include "controllers/GenerationJobBuilder.hpp"
+#include "job/GenerationJobBuilder.hpp"
 #include "size/ImageSize.hpp"
 
 #include <cstdint>

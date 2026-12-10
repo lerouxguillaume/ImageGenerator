@@ -5,7 +5,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
-#include "GenerationJobBuilder.hpp"
+#include "../job/GenerationJobBuilder.hpp"
 #include "../sd/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"

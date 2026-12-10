@@ -128,7 +128,7 @@ set(DOMAIN_SOURCES
     src/gpu/GpuMemory.cpp
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
-    src/controllers/GenerationJobBuilder.cpp
+    src/job/GenerationJobBuilder.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp

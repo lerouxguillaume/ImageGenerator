@@ -71,7 +71,7 @@ git show a282991:docs/10_pipeline/controlnet.md   # one file
 # Critical invariants
 
 Rules that live in one headless place; use them, do not re-derive them in a view or a controller:
-- a generation job: `jobbuilder::build()` (`src/controllers/GenerationJobBuilder`)
+- a generation job: `jobbuilder::build()` (`src/job/GenerationJobBuilder`)
 - output and gallery paths: `src/gallery/OutputGallery`
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)

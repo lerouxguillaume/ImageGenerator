@@ -19,8 +19,8 @@
 #include "../train/TrainHistory.hpp"
 #include "../train/TrainSetup.hpp"
 #include "../views/TrainView.hpp"
-#include "DialogTask.hpp"
-#include "GenerationService.hpp"
+#include "../job/DialogTask.hpp"
+#include "../job/GenerationService.hpp"
 #include "MenuController.hpp"   // AppScreen
 
 // The Train screen's events and state: which dataset is open, the datasets
