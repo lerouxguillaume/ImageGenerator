@@ -28,7 +28,7 @@ struct Preset {
     Prompt      dsl;       // source of truth for prompts
     int         steps     = 20;
     float       cfg       = 7.0f;
-    Sampler       sampler  = Sampler::DpmPp2M;        // kept as ids (sd/SdSampler.hpp)
+    Sampler       sampler  = Sampler::DpmPp2M;        // kept as ids (sampling/SdSampler.hpp)
     NoiseSchedule schedule = NoiseSchedule::Karras;
     std::string modelId;   // stable model id (SettingsPanel::ModelEntry::id)
     int         width     = 0;

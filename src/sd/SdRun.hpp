@@ -32,8 +32,8 @@ struct RunHooks {
     bool cancelled() const { return stopToken.stop_requested(); }
 };
 
-// The noise levels of one denoising pass (SdScheduler.hpp) and the sampler
-// that goes down them (SdSampler.hpp).
+// The noise levels of one denoising pass (sampling/SdScheduler.hpp) and the sampler
+// that goes down them (sampling/SdSampler.hpp).
 struct DenoiseSchedule {
     std::vector<float> sigmas;        // steps + 1 values, the last one is 0
     int                steps     = 0;

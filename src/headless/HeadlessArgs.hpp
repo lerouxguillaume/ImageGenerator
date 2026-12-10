@@ -3,7 +3,7 @@
 #include "../import/PythonEnvPlan.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../sd/GenerationParams.hpp"
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -136,7 +136,7 @@ inline pyenv::State pythonEnvStateOf(std::string_view arg) {
     throw std::invalid_argument("python-env: light or cuda, not " + std::string(arg));
 }
 
-// The values of --sampler and --schedule: the ids of sd/SdSampler.hpp. Throw
+// The values of --sampler and --schedule: the ids of sampling/SdSampler.hpp. Throw
 // on anything else.
 inline Sampler samplerOf(std::string_view arg) {
     if (const auto s = sd::samplerFromId(arg)) return *s;

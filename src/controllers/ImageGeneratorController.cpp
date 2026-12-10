@@ -22,7 +22,7 @@
 #include "../sd/ControlImage.hpp"
 #include "../sd/SdLoader.hpp"   // resourceDir()
 #include "../sd/SdPipeline.hpp"
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "../ui/Thumbnail.hpp"
 #include <SFML/Window/Clipboard.hpp>
 

@@ -56,7 +56,7 @@ struct GenerationRecord {
     std::string compiledNegative;
     std::int64_t seed = 0;          // of this image (a batch uses seed + index)
     int   steps       = 0;
-    // Ids of sd/SdSampler.hpp. An image made before the choice existed has
+    // Ids of sampling/SdSampler.hpp. An image made before the choice existed has
     // neither key and reads as these defaults, which is what made it.
     std::string sampler  = "dpmpp_2m";
     std::string schedule = "karras";

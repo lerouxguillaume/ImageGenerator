@@ -5,7 +5,7 @@
 #include "gallery/RecordHistory.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
-#include "sd/SdSampler.hpp"
+#include "sampling/SdSampler.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <algorithm>

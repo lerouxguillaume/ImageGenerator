@@ -1,4 +1,4 @@
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "RecordSummary.hpp"
 #include <algorithm>
 

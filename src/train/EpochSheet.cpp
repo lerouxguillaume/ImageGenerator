@@ -5,7 +5,7 @@
 #include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptParser.hpp"
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
 #include <charconv>

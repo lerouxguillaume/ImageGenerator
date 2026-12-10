@@ -5,7 +5,7 @@
 #include "../../prompt/PromptCompiler.hpp"
 #include "../../prompt/PromptParser.hpp"
 #include "../../prompt/WeightLabel.hpp"
-#include "../../sd/SdSampler.hpp"
+#include "../../sampling/SdSampler.hpp"
 #include "../../inpaint/InpaintMask.hpp"
 #include <algorithm>
 #include <cmath>

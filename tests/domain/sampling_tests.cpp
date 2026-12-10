@@ -1,9 +1,9 @@
 #include "TestSupport.hpp"
 
 #include "sd/GenerationParams.hpp"
-#include "sd/SdScheduler.hpp"
+#include "sampling/SdScheduler.hpp"
 #include "sd/SdNoise.hpp"
-#include "sd/SdSampler.hpp"
+#include "sampling/SdSampler.hpp"
 #include "size/ImageSize.hpp"
 #include "preview/LatentPreview.hpp"
 

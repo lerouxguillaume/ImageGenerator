@@ -1,7 +1,7 @@
 #include "SdHires.hpp"
 #include "SdControlNet.hpp"
 #include "SdDenoise.hpp"
-#include "SdScheduler.hpp"
+#include "../sampling/SdScheduler.hpp"
 #include "SdUNet.hpp"
 #include "SdUtils.hpp"
 #include "SdVae.hpp"

@@ -1,4 +1,4 @@
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "PresetManager.hpp"
 #include "../platform/JsonFileIO.hpp"
 #include "../controlnet/ControlJson.hpp"

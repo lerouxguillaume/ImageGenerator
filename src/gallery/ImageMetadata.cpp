@@ -1,4 +1,4 @@
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "ImageMetadata.hpp"
 
 #include "../controlnet/ControlJson.hpp"

@@ -1,5 +1,5 @@
 #include "SdDenoise.hpp"
-#include "SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "SdUNet.hpp"
 #include "SdUtils.hpp"
 #include "../inpaint/InpaintMask.hpp"

@@ -1,6 +1,6 @@
 #pragma once
 #include "GenerationParams.hpp"
-#include "SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../inpaint/InpaintMask.hpp"
 

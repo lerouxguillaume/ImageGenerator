@@ -64,8 +64,8 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
 # app by the glob, and domain_tests fails to link if a test uses it.
 set(DOMAIN_SOURCES
     src/sd/ClipTokenizer.cpp
-    src/sd/SdScheduler.cpp
-    src/sd/SdSampler.cpp
+    src/sampling/SdScheduler.cpp
+    src/sampling/SdSampler.cpp
     src/prompt/PromptParser.cpp
     src/prompt/WeightedPrompt.cpp
     src/prompt/PromptCompiler.cpp

@@ -10,7 +10,7 @@
 // the hashes) are left.
 #include "ImageMetadata.hpp"
 
-#include "../sd/SdSampler.hpp"
+#include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
 #include <cctype>

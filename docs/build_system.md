@@ -154,7 +154,7 @@ them out.
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
 links the `domain` static library (see "The `domain` library" below) and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
-cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sd/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
+cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sampling/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution, an unreadable file, the rebuild from the folders), the import id / resume / collision rules
 and what is put right at start (`src/import/ImportPlan.cpp`), a cancel during the export (with a stand-in Python), the LoRA folder scan (`src/lora/LoraCatalog.cpp`), the Python venv readiness check
 (`PythonEnvManager::isReady()`, with stand-in interpreters), the two states of that environment and the pip commands between them (`src/import/PythonEnvPlan.cpp`; a whole setup with stand-in Pythons that record each command; the change asked from the window, `PythonEnvSwitch`: done, cancelled, failed, refused during an import, an import waiting for it; the Settings row's text and buttons, `pyenv::switchRow`), `Subprocess` whole-tree kill and

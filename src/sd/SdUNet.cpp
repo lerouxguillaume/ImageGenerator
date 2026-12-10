@@ -1,6 +1,6 @@
 #include "SdUNet.hpp"
 #include "SdTiming.hpp"
-#include "SdScheduler.hpp"
+#include "../sampling/SdScheduler.hpp"
 #include "../managers/Logger.hpp"
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
