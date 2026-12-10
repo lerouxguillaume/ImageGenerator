@@ -57,7 +57,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 - `docs/ui.md`: the UI's patterns, the behaviours that were decided, the traps; the Train screen.
 - `docs/import.md`: the import's rules and their reasons, the two states of the Python packages.
 
-**Writing.** After a change, update `feature_guide.md` when something the user sees or types changed, and one of the four others only when a decision or a trap it holds changed. Do not describe new fields, functions or files in a doc: a reason goes in a comment beside the code. `qa.md`, `backlog.md`, `roadmap.md` and `ideas.md` are working files and are kept up as before.
+**Writing.** After a change, update `feature_guide.md` when something the user sees or types changed, and one of the four others only when a decision or a trap it holds changed. Do not describe new fields, functions or files in a doc: a reason goes in a comment beside the code. `qa.md`, `backlog.md`, `roadmap.md`, `roadmap_ui.md` (the revisit of the window) and `ideas.md` are working files and are kept up as before.
 
 **The docs of before.** Until 2026-12-09 `docs/` had 50 files, one or more per subsystem (pipeline, models, LoRA, ONNX, export, LLM, presets, prompt DSL, debugging). They were removed because nobody read them; a comment or a note that names a `docs/...` file that is not there means that version. To read one when a "why" is missing from the code:
 

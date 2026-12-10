@@ -2,7 +2,8 @@
 
 Planned features and reworks: only what is not built yet. Things to fix or to look at
 are in `backlog.md`, things built but not checked yet in `qa.md`. Ideas that are not
-decided yet are in `ideas.md`. What is built is described in `docs/`.
+decided yet are in `ideas.md`. What is built is described in `docs/`. The revisit of
+the window (the new frame, the toolkit, the order of the work) is in `roadmap_ui.md`.
 
 The sections are in no order of priority. Where a feature is partly built, one line
 says what exists and the rest is what is left: when a feature is built, its section is

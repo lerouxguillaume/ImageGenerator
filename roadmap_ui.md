@@ -1,0 +1,164 @@
+# Roadmap: the UI revisit
+
+The plan for the new window: what was decided, what is open, and the order of the work.
+Nothing of it is built. It follows the rules of `roadmap.md` (only what is not built; a
+step that is built is cut to what is left in the same commit, and the decisions that
+hold go beside the code or in `docs/ui.md`). Unlike `roadmap.md`, the steps here have an
+order: each needs the ones before it.
+
+## The aim
+
+Guillaume, 2026-12-10: the app should feel simple, intuitive and professional, for him
+and for a stranger who opens it for the first time.
+
+- "Calm with advanced options, and it should feel simple intuitive."
+- "Not just an improvement of this UI. A full revisit, with the standard features that
+  would make it better." Many features are coming: the frame must take them.
+- "Text should not be guiding as much as a good layout and feedback, I find our version
+  way too verbose."
+- An assistant that "could basically do what I do with console in the app itself", and
+  seeing the app move as it works.
+
+## The prototype
+
+A clickable canvas, private to Guillaume: https://claude.ai/artifact/JLLg9cpku6ma7G8DVxU9ez
+(slug `8c5e9d2e-1310-43b9-8088-761c57e0b363`). Two boards: `project/Main.dc.html`, the
+prototype (1440 × 900, version 4), and `project/AppMap.dc.html`, where every feature of
+today, of `roadmap.md` and of `ideas.md` goes. Version 4 is the reference for the steps
+below. Before a republish, check that the canvas was not edited on the page since.
+
+## What was decided (four rounds, 2026-12-10)
+
+- **Frame.** A left icon bar (Assistant, Create, Train, Library, Models, Settings) and a
+  top bar (Ctrl K for search and commands, the GPU meter, Activity). A long job goes in
+  Activity. A notice for something done fades, with an action or Undo; an error stays
+  until it is closed and is kept in Activity.
+- **Where a feature goes** (the six rules of the App map): it describes the picture →
+  the prompt; it places something in the picture → a tool beside the image, its options
+  in the row above it; a machine setting → the model's profile, Fine-tune for the
+  exception; it acts on one image → the image's toolbar or More; it takes time → a job
+  in Activity; anything at all → a command in Ctrl K, which the assistant calls too.
+- **Create.** The image in the middle. Its toolbar: Vary and Keep (labelled; Keep stays
+  lit and a chip says the composition is kept), Redraw from this (today's Edit), Sharpen
+  detail (replaces the hires switch), Fix faces (Detail), Upscale ×2 / ×4 with the
+  choice of upscaler, Favourite, More (Info and history, save as a recipe, copy, show in
+  the Library, Delete). Cancel on the progress card. A strip of the session's images
+  under the image, newest first.
+- **Tools beside the image:** Select, Regions (a text in each box on the image), Guide
+  (a picture read as pose, edges or depth: the ControlNet), Paint to redraw (paint or
+  erase, size, where the area starts from, how much may change, soft edge, Recolour),
+  Extend (the sides and how much, the size before and after), Text (meme, caption bar,
+  bubble, with three ideas; saving writes a new file, keeps the original, and keeps the
+  text editable).
+- **Right panel = the prompt.** A recipe (today's presets) at the top. Simple | Blocks,
+  Simple by default; Blocks are today's six fields, stacked, with saved words offered
+  under a focused block. Then Model with its LoRAs, Size, a "+ Fine-tune" fold (steps,
+  guidance), Generate with its count (1 to 4, and one sheet of them).
+- **Out of the panel, at his request:** seed, sampler, schedule, hires, regions and
+  ControlNet as switches. Steps, guidance and sampler live in a profile per model,
+  edited on the Models page.
+- **Library.** Filters (model, LoRA, favourites, with text, other tools). An image opens
+  large with its data and history and "Open in Create" (Reuse). Several selected: Sheet,
+  Add to a dataset, Compare (two side by side, with what differs), Delete. Delete moves
+  to a trash with Undo; the trash is also the record of deletions the agent's
+  preferences need (`roadmap.md`, "A built-in agent", the user's preferences).
+- **Train.** As version 1 of the prototype: one header of four steps (Images, Captions,
+  Train, Pick the best). Checks as ticks and warnings, the details on hover. Stop,
+  Delete and Remove its files ask once, in place, for 4 seconds. "Then make the sheet of
+  its files" beside Start.
+- **Models.** One page, a tab per kind (Checkpoints, LoRAs, Guides, Upscalers), one Add.
+- **The assistant.** A panel on the left, on every screen, hidden in one click. No
+  pointer (his word, round 4): each control it uses is pressed, lit and tagged
+  "Assistant"; a field fills as it types; something out of sight (a closed menu, a fold,
+  another screen) is opened first, in sight; hovering a finished step in the chat lights
+  its control again. Its plan ticks off in the chat, with Pause and Stop. It asks before
+  deleting or training.
+- **Rejected:** a horizontal prompt bar under the image (it overflowed the screen and
+  had no way back to a simple prompt); "Cast" in place of Train; "Stories", a manga page
+  editor ("drop Stories since it's not planned").
+- **The command line stays as it is.** It is also the assistant's way in.
+
+## Open decisions
+
+- **Latent hires.** Sharpen detail works on a kept image, so it cannot use the Latent
+  mode (the latents are gone; Pixel and Upscaler work). Drop Latent from the window, or
+  keep "always sharpen" in the model's profile so that a run can still do it in one go.
+- **The assistant at first start:** open or closed. Proposed: closed until a brain is
+  set up.
+- **Narrow windows.** Proposed: below about 1280 px wide the assistant slides over the
+  image instead of pushing it aside. Today's minimum is 700 × 550.
+- **Profiles.** `ideas.md` says a profile per model was hard to keep by hand. Proposed: a
+  profile starts from the model's known values (`model.json`), and "Save as this
+  model's profile" is offered after a Reuse or a Fine-tune.
+- **A reusable character.** Proposed: "Kael" becomes a character (name, LoRA, reference
+  image) offered in the Character block, when the reusable character of `roadmap.md` is
+  built.
+- **The toolkit** (below): recommended, not decided.
+
+## The toolkit
+
+Recommended: **Qt 6 with Qt Quick (QML)**. Not decided; a spike decides it.
+
+- What desktop image apps in C++ use: Krita, OBS, DaVinci Resolve, Maya (Qt). Dear
+  ImGui is the standard for developer tools and game editors, not for a calm app a
+  stranger opens. Hand-made widgets (SFML today) is what nobody does past this size.
+- What the prototype needs and Qt gives: layers and animation, tooltips, menus,
+  notices, drag and drop on both systems (replaces the Windows-only OLE drop of
+  `platform/FileDrop`), text fields with undo and IME, high-DPI, accessibility, and
+  HTTPS with TLS (Qt Network: settles the library question of the agent's online brain).
+- Staying on SFML: every one of those built by hand. ImGui: can be added screen by
+  screen in the SFML window (the convenient route), but the calm, animated look and
+  wrapped multi-line text with IME fight it.
+
+**What it costs.**
+
+- Rewritten: about 13,000 lines, `src/ui` (7,100), `src/views` (1,200) and the window
+  part of `src/controllers` (5,100). SFML is included by 29 files, all there, plus
+  `app.cpp`. Untouched: the headless rules (the `domain` library and its tests), the
+  job builder, the SD pipeline, the command line. The "action flags" pattern of
+  `docs/ui.md` goes: the controllers become C++ objects that QML reads.
+- The Windows cross-build: Qt's official MinGW libraries for Windows plus the Linux host
+  tools of the same version (`QT_HOST_PATH`), in place of SFML's prebuilt zip in
+  `scripts/build-windows.sh`. The main risk.
+- Licence: LGPLv3, Qt linked as DLLs (fine for a closed program). About 40 to 60 MB of
+  DLLs more in the app folder.
+- QML is a second language, close to JavaScript.
+- Two windows for a while: the SFML one stays buildable until the Qt one does all it
+  does.
+
+## The order of work
+
+Each step ends with a Windows QA pass on what it built (`qa.md`). **(A)** marks a step
+the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
+
+0. **Spike, 2 to 3 days.** A Qt window with the icon bar, the prompt panel and the
+   image. It runs one real generation through `jobbuilder::build()`, with progress and
+   Cancel, presses a named control the assistant's way (pressed, lit, tagged), and shows
+   a notice. Cross-built from Linux, run on Windows. It passes when: the cross-build
+   works; the image is byte-identical to the golden; the animation is smooth; a field
+   takes accented text and undo; an image dropped on the window is read on both
+   systems; the size of the DLLs and the start time are acceptable. Then the toolkit is
+   decided.
+1. **The design system.** Colours, spacing and type from the prototype, in one place
+   (what `Theme::instance()` is today). The components: button, icon button, segmented
+   control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
+   value beside each" of `roadmap.md`), tooltip, menu, notice, progress card, panel. One
+   page that shows them all, for QA.
+2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
+   happened" of `roadmap.md`: success fades, an error stays).
+3. **The command layer (A, blocker 1).** Every action a command, run through the same
+   queue as the buttons (one job at a time, Cancel always works), with its limits; each
+   command names the control it acts on, which is what lets the assistant's click show
+   on it. Ctrl K comes with it. Before the screens, so that every new button calls a
+   command from its first day.
+4. **Create:** the prompt panel, model and LoRAs, size, Fine-tune, recipes, Generate
+   with its count and Cancel, the image's toolbar, the strip.
+5. **Create's tools:** Paint with its options, Extend, Recolour, Regions, Guide, Text.
+6. **Library:** the large view with its data, the selection bar, Compare, the trash with
+   Undo and the record of deletions **(A**, for the preferences**)**.
+7. **Models and profiles, Import, Settings.**
+8. **Train:** a port; its rules are already headless (`src/train/`).
+9. **The SFML window removed.**
+
+Then the assistant, in the order of `roadmap.md`: the test set, the chat panel, the
+visible clicks (need step 3), the online brain (Qt Network), the local brain, its eyes.
