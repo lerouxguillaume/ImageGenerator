@@ -112,6 +112,8 @@ the app must keep them.
 | `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
 | `--headless-python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
 | `--headless-train` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--lora-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
+| `--headless-train-list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--lora-dir` and `--config` as for `--headless-train` |
+| `--headless-train-delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--lora-dir` and `--config` as for `--headless-train` |
 
 The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
 `--output`). Giving both names of one flag stops the run.
@@ -234,7 +236,30 @@ beside each.
   the seed typed stay for that LoRA until the app is closed; the page of another LoRA
   opens on its own proposed prompt and seed 777.
 
-The same training from the command line: `--headless-train --dataset <that folder>`.
+- **The trainings that were run** are listed on the right of the training page, under
+  the checks, the newest first: those of the open dataset, then those whose dataset is
+  not known (trainings made before the app kept a record, when their log does not say).
+  A training of another dataset is on that dataset's page. Each row has the name, what
+  became of it (`in the LoRA list (file 8 of 10)`, `stopped at step 460 of 2,300, 2
+  files, not in the LoRA list`...) with the size it takes on the disk, then the day,
+  the number of images, the length and the model. The wheel moves the list when it is
+  longer than the page. **Check again** reads the folder again.
+  - **Sheet** opens the sheet of that training, with the model it was trained on when
+    the list has it, whatever the Name field holds.
+  - **Try it** opens the Generate screen with that LoRA ticked, as on the sheet's page.
+  - **Delete** removes the training: the files of its epochs, its sheet, its log and
+    record, and its LoRA in the LoRA list. The button asks once more (**Click again to
+    delete "..." (935 MB)**; a click anywhere else takes the question back).
+  - **Remove its files** (a training whose LoRA is in the list) removes the files of the
+    epochs and the sheet, about 850 MB, and keeps the LoRA usable; it asks once more
+    too. The row stays, without **Sheet**: another file can no longer be kept.
+  - Only files the app wrote are removed: a file of yours in the `<name>_epochs\` folder
+    stays, and the folder with it (the page says so). The images of the dataset are
+    never touched, and a LoRA that comes from elsewhere has no row. Nothing is removed
+    while a generation runs.
+
+The same training from the command line: `--headless-train --dataset <that folder>`;
+the list and the removal: `--headless-train-list`, `--headless-train-delete NAME`.
 Trainings from the window and sheets were run on Windows on one dataset (23 images, Animagine XL 4.0, a 12 GB card: 2,300 steps in about 34 minutes, a sheet of ten images in about five and a half).
 
 # Hires fix

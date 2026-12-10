@@ -81,6 +81,68 @@ it was run. The dataset, the model and the packages are those of pass 33.
 11. An upscaler chosen in the list, the app closed with its X, started again.
     Expected: the list has it lit (pass 33 ended the app with Stop-Process there).
 
+## The trainings of a dataset: the list, Delete, Remove its files (written 2026-12-10)
+
+Built on Linux: `ctest`, the two commands run on made-up training folders, and the
+window seen through Xephyr with the same folders (the list, both removals, a
+training's sheet, `Try it`, the wheel). Not seen: a real training writing its record,
+anything on Windows. The `kael` and `kael_2` trainings of the share were made before
+the record; `qa30_*`, `qa32_*` and `qa33_*` are there to remove.
+
+1. `--headless-train-list`, then the same with `--dataset` on the live `kael\dataset\`.
+   Expected: every `<name>_epochs\` folder of the LoRA folder has an entry. `kael` and
+   `kael_2` are under the dataset, with the number of images of their `images.txt`,
+   the length and the day of their log, and no model. An entry whose log names another
+   folder (the `qa3x_*` ones, if trained elsewhere) is not under it; one without a log
+   is under "Other trainings".
+2. A short training from the command line (`--length 10`, a new name), then
+   `--headless-train-list`.
+   Expected: `<name>_epochs\run.json` is there with the dataset, the model, the trigger
+   word, `"outcome": "done"` and `"stepsMade": 10`; the entry is the first of the list
+   and reads `in the LoRA list (file ... of ..., the last)`, with the model's id.
+3. The training page of that dataset in the window.
+   Expected: the same trainings under `Trainings of this dataset`, the newest first,
+   each with its buttons: `Sheet` only with files, `Try it` and `Remove its files`
+   only with a LoRA in the list. Nothing overlaps the checks above at 1280 × 800 and
+   maximized; with more rows than fit, `n more below (the wheel)` and the wheel moves
+   them.
+4. A training started in the window and stopped after its first file; one that fails
+   (the original file renamed after the checks, for instance).
+   Expected: `stopped at step N of 2,300, 1 file, not in the LoRA list`; the failed one
+   `failed before the first step, no file, ...` or with its step. Both rows have
+   `Delete`.
+5. `Sheet` on the row of an earlier training while the Name field holds another name.
+   Expected: the sheet's page of that training, `With the model ... (the one it was
+   trained on)` for a training with a record. `< Training` comes back to the list.
+6. `Delete` clicked once, then a click elsewhere; then `Delete` twice on a `qa3x_*`
+   training.
+   Expected: the button reads `Click again to delete "..." (... MB)`, in red, and the
+   click elsewhere takes it back with nothing removed. After the second click the row
+   is gone, `<name>.safetensors` and the `<name>_epochs\` folder are gone from the LoRA
+   folder, the LoRA is no longer in the LoRA list of the Generate screen, and the log
+   has `Train: training removed: ...` with the number of files and the size. The
+   dataset's folder is as it was.
+7. `Remove its files` twice on a training whose LoRA is in the list.
+   Expected: the row stays and reads `in the LoRA list, its files removed`, without
+   `Sheet`; the folder keeps `run.json`, `train.log` and `images.txt`; the LoRA still
+   generates (`Try it`, one image).
+8. A text file of your own put in a training's `_epochs\` folder, then `Delete`.
+   Expected: the training's files go, the text file and the folder stay, and the page
+   says the folder is left.
+9. `Delete` while a generation runs (started on the Generate screen, then the Train
+   screen opened).
+   Expected: nothing is removed and the page says `A generation is running: ...`.
+10. A LoRA ticked on the Generate screen, an image made with it, then its training
+    deleted on the training page.
+    Expected: no file is reported as not removed (the app does not hold the file
+    open); back on the Generate screen the LoRA is gone from the list and a generation
+    runs without it.
+11. `--headless-train-delete` on: a `qa3x_*` name; the same with `--keep-lora` on
+    another; a name of a LoRA that comes from elsewhere; a name that does not exist.
+    Expected: each file printed after `Removes:`, then `headless-train-delete OK`; with
+    `--keep-lora` the `.safetensors` of the LoRA folder stays; the two last end with
+    `FAILED: no training named ...` and exit code 1, nothing removed.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

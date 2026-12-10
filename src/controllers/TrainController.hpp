@@ -16,6 +16,7 @@
 #include "../train/EpochSheet.hpp"
 #include "../train/LoraTrainer.hpp"
 #include "../train/TrainDataset.hpp"
+#include "../train/TrainHistory.hpp"
 #include "../train/TrainSetup.hpp"
 #include "../views/TrainView.hpp"
 #include "DialogTask.hpp"
@@ -27,8 +28,9 @@
 // ticked in the output folder to copy in, the caption being written.
 // What it writes into a dataset's folder goes through src/train/TrainDataset
 // (addImage, writeCaption, setLeftOut): copies, caption files, dataset.json;
-// it deletes nothing. The rules are headless (src/train/TrainScreen.hpp); the
-// drawing is TrainView.
+// it deletes nothing there. In the LoRA folder it removes a training on the
+// user's second click, through train::removeRun (src/train/TrainHistory.hpp).
+// The rules are headless (src/train/TrainScreen.hpp); the drawing is TrainView.
 class TrainController {
 public:
     // `config` is the app's (the output folder is read, `trainDatasets` written);
@@ -117,7 +119,7 @@ private:
 
     // The training page on the open dataset.
     void openTraining(TrainView& view);
-    void clickTraining(sf::Vector2f pos, TrainView& view);
+    void clickTraining(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
     void showModel(TrainView& view);
     // The settings as the fields have them.
     train::Settings settingsOf(const TrainView& view) const;
@@ -128,8 +130,22 @@ private:
     void startTraining(TrainView& view);
     void updateRun(TrainView& view);
 
-    // The sheet's page for the name and the model of the training page.
-    void openSheet(TrainView& view);
+    // The trainings that were run, read again from the LoRA folder: those of
+    // the open dataset, then those of no known dataset (train::groupRuns).
+    void refreshRuns(TrainView& view);
+    // A click on the list: a row's button, or the second click of a removal.
+    // false when the click was not for it.
+    bool clickRuns(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
+    // Removes the training of row `index`, or its files alone: the yes was the
+    // second click. Refused while a generation runs.
+    void removeRunOf(std::size_t index, train::RunRemoval what, TrainView& view);
+    // The model a training was made on when the list has it, else the one of
+    // the training page.
+    std::size_t modelIndexOf(const std::string& modelId) const;
+
+    // The sheet's page of the training named `name`, with the model it was
+    // trained on (`modelId`; empty or not in the list: the training page's).
+    void openSheet(TrainView& view, const std::string& name, const std::string& modelId = {});
     void clickSheet(sf::Vector2f pos, TrainView& view, AppScreen& appScreen);
     // Which file the LoRA list has, and whether there is a LoRA to try.
     void showKept(TrainView& view);
@@ -186,6 +202,7 @@ private:
     sf::Clock                    dirtyClock_;
     DialogTask<std::string>      checkpointDialog_;
     std::string                  checkpointFor_;   // the model id the chooser was opened for
+    std::vector<train::RunEntry> runs_;            // as view.runRows
 
     sf::Clock                    runClock_;        // since Start
     sf::Clock                    stepClock_;       // since the first step
@@ -197,6 +214,8 @@ private:
     std::function<void(const std::string&, const std::string&, const std::string&)> tryLora_;
     std::filesystem::path          sheetLoraDir_;
     std::string                    sheetName_;        // the LoRA the page is on
+    std::size_t                    sheetModelIndex_ = 0;   // in models_: the model its images are made with
+    bool                           sheetModelOfRun_ = false;   // it is the one the training's record names
     std::string                    sheetProposed_;    // the prompt last proposed: replaced when untouched
     // The sheet's page said "a generation is running": the line goes when it has ended.
     bool                           sheetWaitingForGeneration_ = false;

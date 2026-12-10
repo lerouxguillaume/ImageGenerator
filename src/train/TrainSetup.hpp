@@ -17,6 +17,7 @@ namespace train {
 struct SetupRequest {
     std::filesystem::path dataset;      // absolute
     Settings              settings;
+    std::string           modelId;      // the model of the list, for the run's record
     std::string           modelArch;    // "sdxl" | "sd15", as the registry says
     std::filesystem::path modelDir;     // the imported model's folder
     // The model's original .safetensors when the user named it; empty: the

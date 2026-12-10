@@ -17,7 +17,8 @@
 //             a click opens its caption);
 //   Picker  — the output folder's images as a grid to tick, to copy them in;
 //   Editor  — one image shown large with its caption to write;
-//   Training — the settings of a training, what the checks say, the run;
+//   Training — the settings of a training, what the checks say, the run, and
+//             the trainings that were run, each with its sheet and its removal;
 //   Sheet   — the sheet of the epochs: one image per file a run wrote, on the
 //             same prompt and seed, side by side.
 // It only draws what TrainController puts in it and says where its buttons
@@ -103,6 +104,25 @@ public:
     bool                replaceArmed = false; // Start was clicked once under a name that is taken
     bool                sheetAfter = false;   // the tick: the sheet is made when the training ends
 
+    // Training page: the trainings that were run (train/TrainHistory.hpp), those
+    // of the open dataset first, then those nothing says the dataset of.
+    struct RunRow {
+        std::string name;
+        std::string state;                    // train::runStateLine and the size on the disk
+        std::string facts;                    // train::runFactsLine
+        bool        canSheet       = false;   // it has files
+        bool        canTry         = false;   // its LoRA is in the list
+        bool        canRemoveFiles = false;   // its LoRA is in the list and it has files
+        std::string deleteAsk;                // the second click: "Click again to delete "kael_2" (935 MB)"
+        std::string filesAsk;
+    };
+    enum class RunAsk : std::uint8_t { None, Delete, Files };
+    std::vector<RunRow> runRows;
+    int                 runsOfDataset = 0;    // the first rows; the others are of no known dataset
+    int                 runsFirst     = 0;    // the first row drawn (the wheel)
+    int                 runArmed      = -1;   // the row whose button was clicked once
+    RunAsk              runAsk        = RunAsk::None;
+
     // Sheet page.
     struct SheetCell {
         std::string label;                    // train::epochLabel
@@ -142,6 +162,10 @@ public:
     sf::FloatRect              boxSheetAfter, btnSheet;                     // Training: the sheet's tick, its page
     sf::FloatRect              btnSheetMake, btnSheetStop, btnSheetKeep, btnSheetTry;   // Sheet
     std::vector<sf::FloatRect> sheetCellRects;                              // one per cell of `sheetCells`
+    struct RunRowRects { sf::FloatRect sheet, tryIt, files, del, confirm; };
+    std::vector<RunRowRects>   runRowRects;   // one per row of `runRows`; empty for a row not drawn
+    sf::FloatRect              runsRegion;    // of the list of the trainings
+    int                        runsFit = 0;   // how many rows it drew
     sf::FloatRect              btnPickerAdd, btnPickerCancel;               // Picker
     sf::FloatRect              btnFromPrompt, btnPrevious, btnNext, btnNextWithout, btnSave;   // Editor
     std::vector<sf::FloatRect> recentRects;   // one per row of `recent`
@@ -159,6 +183,7 @@ private:
     void drawEditorPage(sf::RenderWindow& win, float winW, float winH);
     void drawTrainingPage(sf::RenderWindow& win, float winW, float winH);
     void drawRunPanel(sf::RenderWindow& win, float x, float y, float w, float h);
+    void drawRuns(sf::RenderWindow& win, float x, float y, float w, float bottom);
     void drawSheetPage(sf::RenderWindow& win, float winW, float winH);
     void drawRecent(sf::RenderWindow& win, const sf::FloatRect& column);
     void drawGrid(sf::RenderWindow& win, const sf::FloatRect& region, std::vector<Item>& list, float& listScroll);

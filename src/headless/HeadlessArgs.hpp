@@ -118,6 +118,8 @@ inline constexpr KnownFlag kKnownFlags[] = {
     {"--headless-sheet", FlagValues::None},    {"--headless-recolour", FlagValues::None},
     {"--headless-info", FlagValues::Optional}, {"--headless-gpu-info", FlagValues::None},
     {"--headless-python-env", FlagValues::One}, {"--headless-train", FlagValues::None},
+    {"--headless-train-list", FlagValues::None}, {"--headless-train-delete", FlagValues::One},
+    {"--keep-lora", FlagValues::None},
     // a training
     {"--dataset", FlagValues::One}, {"--name", FlagValues::One}, {"--trigger", FlagValues::One},
     {"--preset", FlagValues::One},  {"--check-only", FlagValues::None}, {"--length", FlagValues::One},

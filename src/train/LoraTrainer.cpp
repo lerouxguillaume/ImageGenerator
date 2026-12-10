@@ -1,10 +1,13 @@
 #include "LoraTrainer.hpp"
 
 #include "EpochSheet.hpp"
+#include "TrainHistory.hpp"
 
 #include "import/PythonEnvManager.hpp"
 #include "import/Subprocess.hpp"
 
+#include <chrono>
+#include <ctime>
 #include <fstream>
 #include <optional>
 #include <utility>
@@ -109,9 +112,27 @@ void LoraTrainer::fail(const std::string& text) {
 
 void LoraTrainer::run(const train::TrainRequest& request) {
     const std::string& name = request.settings.name;
+    // What the run says of itself (run.json): written once its folder is
+    // there, and again at each way out after that.
+    train::RunRecord record   = train::recordOf(request, train::timeText(std::time(nullptr)));
+    bool             recorded = false;
+    const auto       begun    = std::chrono::steady_clock::now();
+    const auto ended = [&](train::RunOutcome outcome) {
+        if (!recorded) return;
+        record.outcome   = outcome;
+        record.stepsMade = step_.load();
+        record.seconds   = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - begun).count());
+        train::writeRunRecord(request.loraDir, name, record);
+    };
     const auto cancelled = [&] {
+        ended(train::RunOutcome::Stopped);
         setStatus("Cancelled.");
         state_ = State::Cancelled;
+    };
+    const auto fail = [&](const std::string& text) {
+        ended(train::RunOutcome::Failed);
+        this->fail(text);
     };
     // cancel() gets the process the moment it exists, so it can kill it at
     // once: the flag alone is only seen between output lines.
@@ -159,6 +180,11 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     train::removeEpochFiles(request.loraDir, name);
     if (!writeText(train::imageListFile(request.loraDir, name), train::imageListText(request.images)))
         return fail("Could not write " + train::imageListFile(request.loraDir, name).string());
+    // The record of a training of that name before goes with its files: this
+    // one's takes its place, or none does.
+    fs::remove(train::runRecordFile(request.loraDir, name), ec);
+    recorded = train::writeRunRecord(request.loraDir, name, record);
+    if (!recorded) appendLog("The run's record could not be written: " + train::runRecordFile(request.loraDir, name).string());
 
     std::vector<std::string> args{env.pythonPath().string()};
     for (std::string& arg : train::scriptArguments(request, scriptsDir_ / "train_lora.py"))
@@ -250,6 +276,7 @@ void LoraTrainer::run(const train::TrainRequest& request) {
         std::lock_guard lock(mutex_);
         result_ = result;
     }
+    ended(train::RunOutcome::Done);
     setStatus("Done: " + result.filename().string());
     state_ = State::Done;
 }

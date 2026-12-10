@@ -7,6 +7,7 @@
 #include "train/LoraTrainer.hpp"
 #include "train/TrainChecks.hpp"
 #include "train/TrainDataset.hpp"
+#include "train/TrainHistory.hpp"
 #include "train/TrainImageFacts.hpp"
 #include "train/TrainScreen.hpp"
 
@@ -706,6 +707,242 @@ void testTrainRun() {
     CHECK(parseOutputLine("").kind == Kind::Text && parseOutputLine(" PROGRESS:done").kind == Kind::Text);
 }
 
+// ── The trainings that were run ───────────────────────────────────────────────
+
+void testTrainHistory(const fs::path& tmp) {
+    using namespace train;
+    const fs::path loras   = tmp / "history_loras";
+    const fs::path dataset = tmp / "history_data" / "kael";
+    fs::create_directories(loras);
+    fs::create_directories(dataset);
+
+    // The record: written and read back; what is missing is "not known".
+    RunRecord record;
+    record.dataset = dataset.string();
+    record.modelId = "animagine-xl-4.0";
+    record.trigger = "kael_tw";
+    record.preset  = "character";
+    record.steps   = 2300;
+    record.images  = 34;
+    record.started = "2026-12-10 14:32";
+    CHECK(recordFromText(recordText(record)) == record);
+    record.outcome   = RunOutcome::Stopped;
+    record.stepsMade = 460;
+    record.seconds   = 420;
+    CHECK(recordFromText(recordText(record)) == record);
+    CHECK(!recordFromText("").has_value() && !recordFromText("[1]").has_value() && !recordFromText("{ half").has_value());
+    CHECK(recordFromText("{}") == RunRecord{});
+    CHECK(recordFromText(R"({"steps":"many","images":-3,"outcome":"exploded","dataset":7})") == RunRecord{});
+    CHECK(timeText(0).size() == 16 && timeText(0)[4] == '-' && timeText(0)[10] == ' ' && timeText(0)[13] == ':');
+    {
+        TrainRequest request;
+        request.datasetFolder = dataset;
+        request.images        = {"a.png", "b.png"};
+        request.settings      = {"kael", "kael_tw", Preset::OutfitOrObject, 10};
+        request.modelId       = "noob";
+        const RunRecord made = recordOf(request, "2026-12-10 09:00");
+        CHECK(made.dataset == dataset.string() && made.modelId == "noob" && made.trigger == "kael_tw");
+        CHECK(made.preset == "outfit" && made.steps == 10 && made.images == 2 && made.started == "2026-12-10 09:00");
+        CHECK(made.outcome == RunOutcome::Unknown && made.stepsMade == 0);
+    }
+
+    // A run from before the record: the command at the top of its log.
+    {
+        const RunRecord old = recordFromLogCommand(
+            "$ C:\\py\\python.exe C:\\app\\scripts\\train_lora.py --checkpoint D:\\my models\\a.safetensors "
+            "--images D:\\comic strip\\lora\\kael\\dataset --image-list D:\\l\\kael_epochs\\images.txt "
+            "--output D:\\l\\kael_epochs\\kael.safetensors --rank 16 --alpha 8 --lr 0.0001 --steps 2300 --trigger kael tw");
+        CHECK(old.dataset == "D:\\comic strip\\lora\\kael\\dataset" && old.steps == 2300 && old.trigger == "kael tw");
+        const RunRecord plain = recordFromLogCommand("$ python train_lora.py --images /d/kael --image-list x --output y --steps 10");
+        CHECK(plain.dataset == "/d/kael" && plain.steps == 10 && plain.trigger.empty());
+        CHECK(recordFromLogCommand("$ python train_lora.py --images /d/kael --image-list x").steps == 0);
+        CHECK(recordFromLogCommand("3 images x 10 repeats --images /d --image-list x") == RunRecord{});
+        CHECK(recordFromLogCommand("") == RunRecord{});
+    }
+
+    // The texts.
+    CHECK(sizeText(0) == "0 MB" && sizeText(5000) == "under 1 MB" && sizeText(85ull * 1024 * 1024) == "85 MB");
+    CHECK(sizeText(935ull * 1024 * 1024) == "935 MB" && sizeText(1288490189ull) == "1.2 GB");
+    CHECK(groupedNumber(0) == "0" && groupedNumber(460) == "460" && groupedNumber(2300) == "2,300"
+          && groupedNumber(1234567) == "1,234,567");
+    {
+        RunEntry run;
+        CHECK(runFactsLine(run) == "nothing is known of this training");
+        CHECK(runStateLine(run) == "no file, not in the LoRA list");
+        run.record = record;
+        run.record.outcome = RunOutcome::Done;
+        run.recorded = true;
+        run.when   = record.started;
+        run.files  = 10;
+        run.inList = true;
+        run.kept   = "8 of 10";
+        CHECK(runFactsLine(run) == "2026-12-10 14:32, 34 images, 2,300 steps, on animagine-xl-4.0");
+        CHECK(runStateLine(run) == "in the LoRA list (file 8 of 10)");
+        run.kept.clear();
+        CHECK(runStateLine(run) == "10 files, in the LoRA list (none of these files)");
+        run.files = 0;
+        CHECK(runStateLine(run) == "in the LoRA list, its files removed");
+        run.inList = false;
+        run.files  = 2;
+        run.record.outcome   = RunOutcome::Stopped;
+        run.record.stepsMade = 460;
+        CHECK(runStateLine(run) == "stopped at step 460 of 2,300, 2 files, not in the LoRA list");
+        run.record.outcome = RunOutcome::Failed;
+        run.files = 1;
+        CHECK(runStateLine(run) == "failed at step 460 of 2,300, 1 file, not in the LoRA list");
+        run.record.stepsMade = 0;
+        run.files = 0;
+        CHECK(runStateLine(run) == "failed before the first step, no file, not in the LoRA list");
+        run.files = 1;
+        run.record.outcome = RunOutcome::Unknown;
+        CHECK(runStateLine(run) == "did not end, 1 file, not in the LoRA list");
+        run.recorded = false;   // a run from before the record: nothing is said of its end
+        CHECK(runStateLine(run) == "1 file, not in the LoRA list");
+    }
+
+    // The list. Nothing there, no folder.
+    CHECK(listRuns(loras).empty() && listRuns(tmp / "history_nowhere").empty());
+
+    // kael: a whole run of this dataset, its LoRA in the list (the last file).
+    const auto safetensors = [](const fs::path& file, const std::string& epoch) {
+        writeSafetensors(file, R"({"__metadata__":{"ss_epoch":")" + epoch + R"("}})", std::string(100, 'w'));
+    };
+    const fs::path kael = epochsFolder(loras, "kael");
+    fs::create_directories(kael / "sheet");
+    safetensors(kael / "kael-000001.safetensors", "1");
+    safetensors(kael / "kael.safetensors", "2");
+    safetensors(loras / "kael.safetensors", "2");
+    put(kael / "sheet" / "kael-000001.png", "png");
+    put(kael / "kael_sheet.png", "png");
+    put(kael / "images.txt", "a.png\nb.png\n");
+    put(kael / "train.log", "$ python\n");
+    record.outcome   = RunOutcome::Done;
+    record.stepsMade = 2300;
+    CHECK(writeRunRecord(loras, "kael", record) && !fs::exists(kael / "run.json.partial"));
+    CHECK(recordFromText(textOf(runRecordFile(loras, "kael"))) == record);
+
+    // kael_2: the same dataset written another way, later, stopped; no LoRA.
+    const fs::path kael2 = epochsFolder(loras, "kael_2");
+    fs::create_directories(kael2);
+    safetensors(kael2 / "kael_2-000001.safetensors", "1");
+    RunRecord second = record;
+    second.dataset   = (dataset / ".." / "kael" / "").string();
+    second.started   = "2026-12-11 08:00";
+    second.outcome   = RunOutcome::Stopped;
+    second.stepsMade = 230;
+    CHECK(writeRunRecord(loras, "kael_2", second));
+
+    // old: from before the record, of this dataset by its log; older: its log
+    // names no dataset; elsewhere: another dataset.
+    const fs::path old = epochsFolder(loras, "old");
+    fs::create_directories(old);
+    put(old / "train.log", "$ python train_lora.py --images " + dataset.string() + " --image-list x --output y --steps 50\nmore\n");
+    put(old / "images.txt", "a.png\nb.png\nc.png\n");
+    // Its day is the one its log was last written: years ago here.
+    fs::last_write_time(old / "train.log", fs::file_time_type::clock::now() - std::chrono::hours(24 * 365 * 5));
+    const fs::path older = epochsFolder(loras, "older");
+    fs::create_directories(older);
+    safetensors(older / "older.safetensors", "9");
+    const fs::path elsewhere = epochsFolder(loras, "elsewhere");
+    fs::create_directories(elsewhere);
+    RunRecord other = record;
+    other.dataset = (tmp / "history_data" / "mira").string();
+    CHECK(writeRunRecord(loras, "elsewhere", other));
+    // What is no run: a folder of that name with nothing of a run, a LoRA from
+    // elsewhere, a file named like a run's folder.
+    fs::create_directories(loras / "mine_epochs");
+    put(loras / "mine_epochs" / "notes.txt", "mine");
+    safetensors(loras / "downloaded.safetensors", "1");
+    put(loras / "file_epochs", "a file");
+    fs::create_directories(loras / "_epochs");
+
+    const std::vector<RunEntry> runs = listRuns(loras);
+    std::vector<std::string> names;
+    for (const RunEntry& run : runs) names.push_back(run.name);
+    // The newest first; without a day, last. `old` has its log's day,
+    // `elsewhere` shares kael's.
+    CHECK((names == std::vector<std::string>{"kael_2", "elsewhere", "kael", "old", "older"}));
+    const auto named = [&](const std::string& name) {
+        for (const RunEntry& run : runs)
+            if (run.name == name) return run;
+        return RunEntry{};
+    };
+    {
+        const RunEntry run = named("kael");
+        CHECK(run.recorded && run.record == record && run.when == "2026-12-10 14:32");
+        CHECK(run.files == 2 && run.inList && run.kept == "2 of 2 (the last)");
+        CHECK(run.fileBytes == fs::file_size(kael / "kael.safetensors") * 2 + 6);
+        CHECK(run.bytes == run.fileBytes + fs::file_size(loras / "kael.safetensors") + fs::file_size(kael / "images.txt")
+                               + fs::file_size(kael / "train.log") + fs::file_size(kael / "run.json"));
+        CHECK(runStateLine(run) == "in the LoRA list (file 2 of 2, the last)");
+    }
+    {
+        const RunEntry run = named("kael_2");
+        CHECK(run.recorded && run.files == 1 && !run.inList && run.kept.empty());
+        CHECK(runStateLine(run) == "stopped at step 230 of 2,300, 1 file, not in the LoRA list");
+        const RunEntry log = named("old");
+        CHECK(!log.recorded && log.record.dataset == dataset.string() && log.record.steps == 50 && log.record.images == 3);
+        CHECK(log.when.size() == 16 && log.files == 0 && !log.inList);
+        const RunEntry bare = named("older");
+        CHECK(!bare.recorded && bare.record == RunRecord{} && bare.when.empty() && bare.files == 1);
+    }
+    // The page of a dataset: its own, then those of no known dataset.
+    {
+        const RunGroups groups = groupRuns(runs, dataset);
+        CHECK(groups.ofDataset.size() == 3 && groups.unknown.size() == 1);
+        if (groups.ofDataset.size() == 3 && groups.unknown.size() == 1) {
+            CHECK(groups.ofDataset[0].name == "kael_2" && groups.ofDataset[1].name == "kael"
+                  && groups.ofDataset[2].name == "old" && groups.unknown[0].name == "older");
+        }
+        const RunGroups none = groupRuns(runs, tmp / "history_data" / "nobody");
+        CHECK(none.ofDataset.empty() && none.unknown.size() == 1);
+    }
+
+    // Removing. A name without a run's folder: nothing, whatever is in the
+    // LoRA folder under it.
+    CHECK(runFilesToRemove(loras, "downloaded", RunRemoval::Everything).empty());
+    CHECK(runFilesToRemove(loras, "", RunRemoval::Everything).empty());
+    CHECK(removeRun(loras, "downloaded", RunRemoval::Everything) == RemovedRun{});
+    CHECK(fs::exists(loras / "downloaded.safetensors"));
+    CHECK(removeRun(loras, "file", RunRemoval::Everything) == RemovedRun{} && fs::exists(loras / "file_epochs"));
+
+    // Its files alone: the epochs and the sheet; the LoRA, the log, the list
+    // of images and the record stay, and it is still in the list of the trainings.
+    put(kael / "sheet" / "notes.txt", "kept");
+    {
+        const std::uintmax_t expected = named("kael").fileBytes;
+        const RemovedRun removed = removeRun(loras, "kael", RunRemoval::FilesOnly);
+        CHECK(removed.files == 4 && removed.bytes == expected && removed.failed.empty() && removed.folderLeft);
+        CHECK(epochFiles(loras, "kael").empty() && !sheetExists(loras, "kael"));
+        CHECK(fs::exists(loras / "kael.safetensors") && fs::exists(kael / "run.json") && fs::exists(kael / "train.log")
+              && fs::exists(kael / "images.txt") && textOf(kael / "sheet" / "notes.txt") == "kept");
+        const std::vector<RunEntry> after = listRuns(loras);
+        const auto it = std::find_if(after.begin(), after.end(), [](const RunEntry& r) { return r.name == "kael"; });
+        CHECK(it != after.end());
+        if (it != after.end()) {
+            CHECK(it->files == 0 && it->inList && it->fileBytes == 0);
+            CHECK(runStateLine(*it) == "in the LoRA list, its files removed");
+        }
+    }
+    // The training: everything the app wrote, the LoRA of the list with it.
+    // The folder stays while a file that is not the training's is in it.
+    {
+        const RemovedRun removed = removeRun(loras, "kael", RunRemoval::Everything);
+        CHECK(removed.files == 4 && removed.failed.empty() && removed.folderLeft);
+        CHECK(!fs::exists(loras / "kael.safetensors") && !fs::exists(kael / "run.json") && !fs::exists(kael / "train.log"));
+        CHECK(textOf(kael / "sheet" / "notes.txt") == "kept");
+        CHECK(listRuns(loras).size() == 4);   // nothing of a run is left in it
+    }
+    {
+        const RemovedRun removed = removeRun(loras, "kael_2", RunRemoval::Everything);
+        CHECK(removed.files == 2 && removed.failed.empty() && !removed.folderLeft && !fs::exists(kael2));
+        CHECK(removeRun(loras, "kael_2", RunRemoval::Everything) == RemovedRun{});
+    }
+    // The others are as they were.
+    CHECK(fs::exists(loras / "downloaded.safetensors") && textOf(loras / "mine_epochs" / "notes.txt") == "mine"
+          && fs::exists(older / "older.safetensors") && fs::exists(elsewhere / "run.json"));
+}
+
 // ── The runner, with a stand-in Python ────────────────────────────────────────
 #ifndef _WIN32
 // ── The sheet of the epochs ──────────────────────────────────────────────────
@@ -1199,6 +1436,7 @@ void testLoraTrainer(const fs::path& tmp) {
     request.images        = {"a.png", "b 2.jpg", "c.webp"};
     request.loraDir       = loras;
     request.settings      = {"mira", "mira_tw", train::Preset::Character};
+    request.modelId       = "animagine";
     const fs::path result = loras / "mira.safetensors";
     const fs::path folder = loras / "mira_epochs";
 
@@ -1247,6 +1485,17 @@ void testLoraTrainer(const fs::path& tmp) {
     CHECK((trainer.savedFiles() == std::vector<std::string>{(folder / "mira-000001.safetensors").string(),
                                                             (folder / "mira.safetensors").string()}));
     CHECK(textOf(folder / "images.txt") == "a.png\nb 2.jpg\nc.webp\n");
+    // What the run says of itself, at its end.
+    const auto recordNow = [&] {
+        return train::recordFromText(textOf(folder / "run.json")).value_or(train::RunRecord{});
+    };
+    {
+        const train::RunRecord record = recordNow();
+        CHECK(record.outcome == train::RunOutcome::Done && record.stepsMade == 300 && record.steps == 2300);
+        CHECK(record.dataset == (dir / "dataset").string() && record.modelId == "animagine" && record.images == 3);
+        CHECK(record.trigger == "mira_tw" && record.preset == "character" && record.started.size() == 16);
+        CHECK(!fs::exists(folder / "run.json.partial"));
+    }
     // The command is the one of the rules, started from the scripts folder.
     {
         std::string expected;
@@ -1271,6 +1520,7 @@ void testLoraTrainer(const fs::path& tmp) {
     CHECK(trainer.status() == "The training failed (exit 1): the graphics card ran out of memory");
     CHECK(textOf(result) == "the LoRA of before" && trainer.resultFile().empty());
     CHECK(trainer.savedFiles().size() == 1 && trainer.step() == 150);
+    CHECK(recordNow().outcome == train::RunOutcome::Failed && recordNow().stepsMade == 150);
     // It ends without an error and without saying it is done: not taken for a result.
     put(mode, "silent");
     CHECK(trainer.start(request));
@@ -1296,6 +1546,7 @@ void testLoraTrainer(const fs::path& tmp) {
     CHECK(pid > 0 && ::kill(static_cast<pid_t>(pid), 0) != 0);
     CHECK(textOf(result) == "the LoRA of before");
     CHECK(fs::exists(folder / "mira-000001.safetensors"));     // the epochs written stay
+    CHECK(recordNow().outcome == train::RunOutcome::Stopped && recordNow().stepsMade == 150);
     CHECK(PythonEnvUse::tryAcquire().has_value());
 
     // The light state: refused before anything is started or written.

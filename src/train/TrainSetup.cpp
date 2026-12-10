@@ -57,6 +57,7 @@ TrainRequest trainRequestOf(const SetupRequest& request, const CheckInput& input
     run.images        = report.images;
     run.loraDir       = request.loraDir;
     run.settings      = input.settings;
+    run.modelId       = request.modelId;
     return run;
 }
 

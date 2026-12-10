@@ -29,6 +29,9 @@ void TrainView::render(sf::RenderWindow& win) {
     btnCheckAgain = btnStart = btnStop = {};
     boxSheetAfter = btnSheet = btnSheetMake = btnSheetStop = btnSheetKeep = btnSheetTry = {};
     sheetCellRects.clear();
+    runRowRects.assign(runRows.size(), {});
+    runsRegion = {};
+    runsFit    = 0;
     btnFromPrompt = btnPrevious = btnNext = btnNextWithout = btnSave = {};
     recentRects.clear();
     gridRegion = {};
@@ -407,20 +410,89 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
     ry += 28.f;
     if (checksPending && blockers.empty() && warnings.empty()) {
         Helpers::drawText(win, font, "Reading the images, the Python packages, the card...", colors.muted, rx, ry, type.body);
-        return;
+    } else {
+        for (const std::string& text : blockers) {
+            Helpers::drawText(win, font, "Cannot start", colors.redLt, rx, ry, type.body, true);
+            ry += Helpers::drawWrapped(win, font, text, colors.redLt, rx + 96.f, ry, rw - 96.f, type.body) + 8.f;
+        }
+        for (const std::string& text : warnings) {
+            Helpers::drawText(win, font, "To know", colors.injury, rx, ry, type.body, true);
+            ry += Helpers::drawWrapped(win, font, text, colors.text, rx + 96.f, ry, rw - 96.f, type.body) + 8.f;
+        }
+        if (blockers.empty() && warnings.empty())
+            Helpers::drawText(win, font, "Nothing to say: the training can start.", colors.greenLt, rx, ry, type.body);
+        else if (blockers.empty())
+            Helpers::drawText(win, font, "None of this stops the training.", colors.muted, rx, ry + 4.f, type.helper);
     }
-    for (const std::string& text : blockers) {
-        Helpers::drawText(win, font, "Cannot start", colors.redLt, rx, ry, type.body, true);
-        ry += Helpers::drawWrapped(win, font, text, colors.redLt, rx + 96.f, ry, rw - 96.f, type.body) + 8.f;
+    ry += 34.f;
+    Helpers::drawRect(win, {rx, ry - 10.f, rw, 1.f}, colors.border);
+    drawRuns(win, rx, ry, rw, winH - kPad);
+}
+
+// The trainings that were run, under the checks: a name, what became of it,
+// what is known of it, and its buttons. A button clicked once becomes the
+// question, in place of the row's buttons.
+void TrainView::drawRuns(sf::RenderWindow& win, float x, float y, float w, float bottom) {
+    const auto& colors = Theme::instance().colors();
+    const auto& type   = Theme::instance().typography();
+    constexpr float kRowH = 64.f, kHeadH = 28.f, kNoteH = 18.f, kGap = 6.f;
+    const int count = static_cast<int>(runRows.size());
+    const int first = std::clamp(runsFirst, 0, std::max(0, count - 1));
+
+    Helpers::drawText(win, font, "Trainings of this dataset", colors.gold, x, y, type.sectionTitle, true);
+    if (first > 0)
+        Helpers::drawTextR(win, font, std::to_string(first) + " above (the wheel)", colors.muted, x + w, y + 3.f, type.helper);
+    float ry = y + kHeadH;
+    runsRegion = {x, y, w, std::max(0.f, bottom - y)};
+    if (runsOfDataset == 0 && first == 0) {
+        Helpers::drawText(win, font, "None yet.", colors.muted, x, ry, type.body);
+        ry += 26.f;
     }
-    for (const std::string& text : warnings) {
-        Helpers::drawText(win, font, "To know", colors.injury, rx, ry, type.body, true);
-        ry += Helpers::drawWrapped(win, font, text, colors.text, rx + 96.f, ry, rw - 96.f, type.body) + 8.f;
+
+    for (int i = first; i < count; ++i) {
+        const bool  otherHead = i == runsOfDataset;
+        const float headH     = otherHead ? kHeadH + (i > first ? 10.f : 0.f) : 0.f;   // a gap after the rows above
+        const float need      = kRowH + headH + (i + 1 < count ? kNoteH : 0.f);
+        if (ry + need > bottom) {
+            Helpers::drawText(win, font, std::to_string(count - i) + " more below (the wheel)", colors.muted,
+                              x, bottom - kNoteH + 2.f, type.helper);
+            break;
+        }
+        if (otherHead) {
+            Helpers::drawText(win, font, Helpers::fitText(font, "Other trainings in the LoRA folder (their dataset is not known)",
+                                                         w, type.sectionTitle, true),
+                              colors.gold, x, ry + headH - kHeadH, type.sectionTitle, true);
+            ry += headH;
+        }
+        const RunRow& row   = runRows[static_cast<std::size_t>(i)];
+        RunRowRects&  rects = runRowRects[static_cast<std::size_t>(i)];
+        float right = x + w;
+        if (runArmed == i && runAsk != RunAsk::None) {
+            const std::string& ask = runAsk == RunAsk::Delete ? row.deleteAsk : row.filesAsk;
+            const float askW = std::min(w * 0.7f, 420.f);
+            rects.confirm = {right - askW, ry, askW, 22.f};
+            drawButton(win, rects.confirm, Helpers::fitText(font, ask, askW - 12.f, type.helper), colors.red, colors.text,
+                       false, 11, font);
+            right -= askW + kGap;
+        } else {
+            const auto button = [&](sf::FloatRect& rect, bool shown, const char* label, float bw) {
+                if (!shown) return;
+                rect = {right - bw, ry, bw, 22.f};
+                drawButton(win, rect, label, colors.panel2, colors.text, false, 11, font);
+                right -= bw + kGap;
+            };
+            button(rects.del, true, "Delete", 62.f);
+            button(rects.files, row.canRemoveFiles, "Remove its files", 118.f);
+            button(rects.tryIt, row.canTry, "Try it", 58.f);
+            button(rects.sheet, row.canSheet, "Sheet", 58.f);
+        }
+        Helpers::drawText(win, font, Helpers::fitText(font, row.name, std::max(40.f, right - x - 4.f), type.body, true),
+                          colors.text, x, ry + 3.f, type.body, true);
+        Helpers::drawText(win, font, Helpers::fitText(font, row.state, w, type.body), colors.text, x, ry + 25.f, type.body);
+        Helpers::drawText(win, font, Helpers::fitText(font, row.facts, w, type.helper), colors.muted, x, ry + 44.f, type.helper);
+        ry += kRowH;
+        ++runsFit;
     }
-    if (blockers.empty() && warnings.empty())
-        Helpers::drawText(win, font, "Nothing to say: the training can start.", colors.greenLt, rx, ry, type.body);
-    else if (blockers.empty())
-        Helpers::drawText(win, font, "None of this stops the training.", colors.muted, rx, ry + 4.f, type.helper);
 }
 
 void TrainView::drawRunPanel(sf::RenderWindow& win, float x, float y, float w, float h) {

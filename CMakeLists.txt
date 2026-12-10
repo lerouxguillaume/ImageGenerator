@@ -135,6 +135,7 @@ set(DOMAIN_SOURCES
     src/train/TrainRun.cpp
     src/train/LoraTrainer.cpp
     src/train/EpochSheet.cpp
+    src/train/TrainHistory.cpp
     src/platform/SystemMemory.cpp
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})

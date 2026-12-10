@@ -93,10 +93,3 @@ From QA pass 33 (2026-12-10, `qa-report-33/report.md`, F1).
   the review: which modes read the settings and which must not (the golden harness),
   the same flag meaning the same thing in every mode, a `--help` that lists them, the
   exit codes, and what a mode prints when it is stopped (Ctrl+C prints nothing).
-- The versions of a LoRA cannot be deleted in the app. Since pass 33 a training of the
-  same dataset is proposed under the next free name (`kael`, `kael_2`, `kael_3`...), so
-  they add up: a LoRA of about 85 MB and its `<name>_epochs\` folder of about 850 MB
-  each, removed by hand in the file explorer today. To do: a way to delete a LoRA
-  trained in the app with its run's folder, from the app (where: the LoRA list, the
-  training page or the sheet's page; with what question before; whether a LoRA from
-  elsewhere can be deleted too: to decide).

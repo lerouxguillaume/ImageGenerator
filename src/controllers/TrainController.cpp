@@ -178,6 +178,17 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
         if (view.mode == Mode::Editor) {
             if (view.captionArea.getRect().contains(pos))
                 view.captionArea.handleScroll(e.mouseWheelScroll.delta > 0 ? -1.f : 1.f);
+        } else if (view.mode == Mode::Training) {
+            // The list of the trainings, a row at a time.
+            if (view.runsRegion.contains(pos) && !trainer_.isRunning()) {
+                const int rows = static_cast<int>(view.runRows.size());
+                const int last = std::max(0, rows - std::max(1, view.runsFit));
+                const int to   = view.runsFirst + (e.mouseWheelScroll.delta > 0 ? -1 : 1);
+                // Down only while rows are cut off; up always.
+                view.runsFirst = std::clamp(to, 0, std::max(view.runsFirst, last));
+                view.runArmed  = -1;
+                view.runAsk    = TrainView::RunAsk::None;
+            }
         } else if (view.gridRegion.contains(pos)) {
             float& scroll = view.mode == Mode::Picker ? view.pickerScroll : view.scroll;
             scroll = std::clamp(scroll - e.mouseWheelScroll.delta * kWheelStep, 0.f, view.scrollMax);
@@ -191,7 +202,7 @@ void TrainController::handleEvent(const sf::Event& e, sf::RenderWindow& win, Tra
             case Mode::Dataset: clickDataset(pos, view, appScreen); break;
             case Mode::Picker:  clickPicker(pos, view);             break;
             case Mode::Editor:  clickEditor(pos, view);             break;
-            case Mode::Training: clickTraining(pos, view);          break;
+            case Mode::Training: clickTraining(pos, view, appScreen); break;
             case Mode::Sheet:    clickSheet(pos, view, appScreen);  break;
         }
         return;
@@ -664,6 +675,8 @@ void TrainController::openTraining(TrainView& view) {
     if (!trainer_.isRunning() && view.run != TrainView::Run::None) view.run = TrainView::Run::None;
     view.mode = TrainView::Mode::Training;
     showModel(view);
+    view.runsFirst = 0;
+    refreshRuns(view);
 
     // The card is read with the app's own models given back, or they would
     // count as "in use". While a generation runs they stay, and the checks say
@@ -724,6 +737,7 @@ void TrainController::requestChecks(TrainView& view) {
     setup.venvBaseDir = platform::localDataDir();
     if (!models_.empty()) {
         const ImportedModel& model = models_[modelIndex_];
+        setup.modelId   = model.id;
         setup.modelArch = model.arch;
         setup.modelDir  = model.onnxPath;
         if (const auto named = config_.trainCheckpoints.find(model.id); named != config_.trainCheckpoints.end())
@@ -761,7 +775,7 @@ void TrainController::takeChecks(TrainView& view) {
     }
 }
 
-void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
+void TrainController::clickTraining(sf::Vector2f pos, TrainView& view, AppScreen& appScreen) {
     using Field = TrainView::Field;
     if (trainer_.isRunning()) {
         // Nothing but Stop, asked twice: a click kills hours of work.
@@ -781,6 +795,10 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
 
     // The yes to replacing a name is two clicks on Start with nothing between.
     if (!view.btnStart.contains(pos)) view.replaceArmed = false;
+    if (clickRuns(pos, view, appScreen)) {
+        view.activeField = Field::None;
+        return;
+    }
 
     if (view.btnBack.contains(pos)) {
         view.message.clear();
@@ -795,7 +813,16 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
     if (view.lengthField.contains(pos))  { view.activeField = Field::Length;  view.lengthField.handleClick(pos);  return; }
 
     if (view.boxSheetAfter.contains(pos)) { view.sheetAfter = !view.sheetAfter; return; }
-    if (view.btnSheet.contains(pos))      { openSheet(view); return; }
+    if (view.btnSheet.contains(pos)) {
+        // The sheet of the name in the field, with the model that training was
+        // made on when the list of the trainings knows it.
+        const std::string name = settingsOf(view).name;
+        std::string modelId;
+        for (const train::RunEntry& run : runs_)
+            if (run.name == name) modelId = run.record.modelId;
+        openSheet(view, name, modelId);
+        return;
+    }
 
     const bool several = models_.size() > 1;
     if (several && (view.btnModelPrev.contains(pos) || view.btnModelNext.contains(pos))) {
@@ -826,6 +853,7 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
             if (waitingForGeneration_)
                 view.message = "A generation is running: the card is read as it is, and the training cannot start before it ends.";
             requestChecks(view);
+            refreshRuns(view);   // the LoRA folder may have changed outside the app
         }
     } else if (view.btnStart.contains(pos)) {
         // A name that is taken: asked once more, on the button itself.
@@ -904,16 +932,125 @@ void TrainController::updateRun(TrainView& view) {
                  + "): " + trainer_.status());
     // The checks again: the LoRA of that name is there now, the card is free again.
     requestChecks(view);
+    view.runsFirst = 0;
+    refreshRuns(view);   // this run is the first of the list now
     // The sheet of its files, when it was asked for before the start.
-    if (state == S::Done && view.sheetAfter) {
-        openSheet(view);
+    if (state == S::Done && view.sheetAfter && checked_) {
+        openSheet(view, checked_->setup.settings.name, checked_->setup.modelId);
         startSheet(view);
     }
 }
 
+// ── The trainings that were run ──────────────────────────────────────────────
+
+void TrainController::refreshRuns(TrainView& view) {
+    const std::filesystem::path loraDir = platform::appPath(config_.loraBaseDir);
+    train::RunGroups groups = train::groupRuns(train::listRuns(loraDir), platform::appPath(openFolder_));
+    view.runsOfDataset = static_cast<int>(groups.ofDataset.size());
+    runs_ = std::move(groups.ofDataset);
+    for (train::RunEntry& run : groups.unknown) runs_.push_back(std::move(run));
+
+    view.runRows.clear();
+    for (const train::RunEntry& run : runs_) {
+        TrainView::RunRow row;
+        row.name   = run.name;
+        row.state  = train::runStateLine(run) + ", " + train::sizeText(run.bytes);
+        row.facts  = train::runFactsLine(run);
+        row.canSheet       = run.files > 0;
+        row.canTry         = run.inList && !models_.empty();
+        row.canRemoveFiles = run.inList && run.files > 0;
+        row.deleteAsk = "Click again to delete \"" + run.name + "\" (" + train::sizeText(run.bytes) + ")";
+        row.filesAsk  = "Click again to remove the files of \"" + run.name + "\" (" + train::sizeText(run.fileBytes) + ")";
+        view.runRows.push_back(std::move(row));
+    }
+    view.runsFirst = std::clamp(view.runsFirst, 0, std::max(0, static_cast<int>(runs_.size()) - 1));
+    view.runArmed  = -1;
+    view.runAsk    = TrainView::RunAsk::None;
+}
+
+std::size_t TrainController::modelIndexOf(const std::string& modelId) const {
+    for (std::size_t i = 0; i < models_.size(); ++i)
+        if (models_[i].id == modelId) return i;
+    return modelIndex_;
+}
+
+bool TrainController::clickRuns(sf::Vector2f pos, TrainView& view, AppScreen& appScreen) {
+    using Ask = TrainView::RunAsk;
+    // The yes to a removal is two clicks on the same place with nothing between.
+    const int armed = view.runArmed;
+    const Ask ask   = view.runAsk;
+    view.runArmed = -1;
+    view.runAsk   = Ask::None;
+    const std::size_t rows = std::min(view.runRowRects.size(), runs_.size());
+    if (armed >= 0 && static_cast<std::size_t>(armed) < rows && ask != Ask::None
+        && view.runRowRects[static_cast<std::size_t>(armed)].confirm.contains(pos)) {
+        removeRunOf(static_cast<std::size_t>(armed),
+                    ask == Ask::Delete ? train::RunRemoval::Everything : train::RunRemoval::FilesOnly, view);
+        return true;
+    }
+    for (std::size_t i = 0; i < rows; ++i) {
+        const TrainView::RunRowRects& rects = view.runRowRects[i];
+        const train::RunEntry&        run   = runs_[i];
+        if (rects.del.contains(pos) || rects.files.contains(pos)) {
+            view.message.clear();
+            view.runArmed = static_cast<int>(i);
+            view.runAsk   = rects.del.contains(pos) ? Ask::Delete : Ask::Files;
+            return true;
+        }
+        if (rects.sheet.contains(pos)) {
+            openSheet(view, run.name, run.record.modelId);
+            return true;
+        }
+        if (rects.tryIt.contains(pos)) {
+            if (!tryLora_ || models_.empty()) return true;
+            // The word the file carries, else the one the training's record has.
+            const std::filesystem::path lora = train::loraFile(platform::appPath(config_.loraBaseDir), run.name);
+            std::string trigger = train::triggerWordOf(lora);
+            if (trigger.empty()) trigger = run.record.trigger;
+            const ImportedModel& model = models_[modelIndexOf(run.record.modelId)];
+            Logger::info("Train: \"Try it\": " + lora.string() + ", model " + model.id);
+            tryLora_(model.id, lora.string(), trigger);
+            view.message.clear();
+            appScreen = AppScreen::ImageGenerator;
+            return true;
+        }
+    }
+    return false;
+}
+
+void TrainController::removeRunOf(std::size_t index, train::RunRemoval what, TrainView& view) {
+    if (index >= runs_.size() || trainer_.isRunning() || sheet_.isRunning()) return;
+    // A model kept loaded with that LoRA is given back first; while a
+    // generation runs nothing is removed under it.
+    if (giveBackModels_ && !giveBackModels_()) {
+        view.message = "A generation is running: a training can be removed once it has ended.";
+        waitingForGeneration_ = true;
+        return;
+    }
+    const std::string           name    = runs_[index].name;
+    const std::filesystem::path loraDir = platform::appPath(config_.loraBaseDir);
+    const bool                  all     = what == train::RunRemoval::Everything;
+    const train::RemovedRun     removed = train::removeRun(loraDir, name, what);
+    Logger::info("Train: " + std::string(all ? "training removed: " : "files of the training removed: ") + name + ", "
+                 + std::to_string(removed.files) + " files, " + train::sizeText(removed.bytes)
+                 + (removed.failed.empty() ? "" : ", " + std::to_string(removed.failed.size()) + " could not be removed (first: "
+                                                      + removed.failed.front().string() + ")")
+                 + (all && removed.folderLeft ? ", its folder is left (other files in it)" : ""));
+    view.message.clear();
+    if (!removed.failed.empty())
+        view.message = std::to_string(removed.failed.size()) + (removed.failed.size() == 1 ? " file" : " files")
+                     + " could not be removed (in use, or protected): " + removed.failed.front().string();
+    else if (all && removed.folderLeft)
+        view.message = "The folder " + train::epochsFolder(loraDir, name).string()
+                     + " is left: it holds files that are not the training's.";
+    refreshRuns(view);
+    // The name may be free again, and the disk has more room.
+    requestChecks(view);
+}
+
 // ── The sheet of the epochs ──────────────────────────────────────────────────
 
-void TrainController::openSheet(TrainView& view) {
+void TrainController::openSheet(TrainView& view, const std::string& name, const std::string& modelId) {
     view.message.clear();
     view.activeField = TrainView::Field::None;
     view.mode        = TrainView::Mode::Sheet;
@@ -924,9 +1061,10 @@ void TrainController::openSheet(TrainView& view) {
     sheetLoraDir_ = platform::appPath(config_.loraBaseDir);
     // Another LoRA than the page was on: its own prompt and the usual seed,
     // not what was typed for the one before (its trigger word among it).
-    const std::string name  = settingsOf(view).name;
-    const bool        other = name != sheetName_;
+    const bool other = name != sheetName_;
     sheetName_ = name;
+    sheetModelIndex_ = modelIndexOf(modelId);
+    sheetModelOfRun_ = !models_.empty() && models_[sheetModelIndex_].id == modelId;
 
     // The files of the run.
     sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
@@ -976,7 +1114,7 @@ void TrainController::showKept(TrainView& view) {
                     && std::filesystem::is_regular_file(train::loraFile(sheetLoraDir_, sheetName_), ec);
     const std::size_t kept = there ? train::keptEpoch(sheetLoraDir_, sheetName_, sheetEpochs_) : train::kNoEpoch;
     view.sheetKept   = kept == train::kNoEpoch ? -1 : static_cast<int>(kept);
-    view.sheetCanTry = there && !models_.empty();
+    view.sheetCanTry = there && sheetModelIndex_ < models_.size();
     view.sheetKeptLine = !there ? "No LoRA named \"" + sheetName_ + "\" in the LoRA list."
                        : kept == train::kNoEpoch ? "The LoRA of that name in the LoRA list is none of these files."
                        : "In the LoRA list: file " + train::epochLabel(sheetEpochs_[kept]) + ".";
@@ -1014,15 +1152,16 @@ void TrainController::showSheet(TrainView& view) {
                     : files == 0 ? "No file of a training named \"" + sheetName_ + "\" yet: a training writes them into " + folder + "."
                     : files == 1 ? "Only one file in " + folder + ": a sheet compares two or more."
                                  : std::to_string(files) + " files in " + folder;
-    if (models_.empty()) {
+    if (sheetModelIndex_ >= models_.size()) {
         view.sheetModel = "No SDXL model in the list";
         view.sheetSettings.clear();
         view.sheetNote.clear();
         view.sheetCanStart = false;
         return;
     }
-    const ImportedModel& model = models_[modelIndex_];
-    view.sheetModel = "With the model " + model.id + " (the one of the training page)";
+    const ImportedModel& model = models_[sheetModelIndex_];
+    view.sheetModel = "With the model " + model.id
+                    + (sheetModelOfRun_ ? " (the one it was trained on)" : " (the one of the training page)");
 
     train::SheetBasis basis = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
     // The seed is not part of the line: 0 stands in for one that would be drawn.
@@ -1043,11 +1182,12 @@ void TrainController::showSheet(TrainView& view) {
 }
 
 void TrainController::startSheet(TrainView& view) {
-    if (sheet_.isRunning() || trainer_.isRunning() || models_.empty()) return;
+    if (sheet_.isRunning() || trainer_.isRunning() || sheetModelIndex_ >= models_.size()) return;
     // The files as they are now: a training may have written more since the page opened.
     const std::string prompt = view.sheetPromptField.text();
     const std::string seedText = view.sheetSeedField.text();
-    openSheet(view);
+    openSheet(view, std::string(sheetName_),
+              sheetModelOfRun_ ? std::string(models_[sheetModelIndex_].id) : std::string());
     view.sheetPromptField.setText(prompt);
     view.sheetSeedField.setText(seedText);
     showSheet(view);
@@ -1060,7 +1200,7 @@ void TrainController::startSheet(TrainView& view) {
         return;
     }
 
-    const ImportedModel& model = models_[modelIndex_];
+    const ImportedModel& model = models_[sheetModelIndex_];
     train::SheetAsk ask;
     ask.model  = model;
     ask.basis  = sheetBasis_ ? sheetBasis_(model.id) : train::SheetBasis{};
@@ -1177,13 +1317,13 @@ void TrainController::clickSheet(sf::Vector2f pos, TrainView& view, AppScreen& a
         startSheet(view);
     } else if (view.btnSheetKeep.contains(pos)) {
         keepSelected(view);
-    } else if (view.btnSheetTry.contains(pos) && view.sheetCanTry && tryLora_ && !models_.empty()) {
+    } else if (view.btnSheetTry.contains(pos) && view.sheetCanTry && tryLora_ && sheetModelIndex_ < models_.size()) {
         // The word the file carries, else the one of the training page.
         const std::filesystem::path lora = train::loraFile(sheetLoraDir_, sheetName_);
         std::string trigger = train::triggerWordOf(lora);
         if (trigger.empty()) trigger = view.triggerField.text();
-        Logger::info("Train: \"Try it\": " + lora.string() + ", model " + models_[modelIndex_].id);
-        tryLora_(models_[modelIndex_].id, lora.string(), trigger);
+        Logger::info("Train: \"Try it\": " + lora.string() + ", model " + models_[sheetModelIndex_].id);
+        tryLora_(models_[sheetModelIndex_].id, lora.string(), trigger);
         view.message.clear();
         appScreen = AppScreen::ImageGenerator;
     } else {
@@ -1199,6 +1339,7 @@ void TrainController::leaveSheet(TrainView& view) {
     // The sheet left its model on the card: given back, and the card read again.
     waitingForGeneration_ = giveBackModels_ && !giveBackModels_();
     requestChecks(view);
+    refreshRuns(view);   // a file was kept, a sheet made
 }
 
 // ── Thumbnails ───────────────────────────────────────────────────────────────

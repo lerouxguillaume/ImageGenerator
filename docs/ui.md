@@ -186,7 +186,9 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
   `addIncoming`, `writeCaption`, `setLeftOut`). Nothing deletes an image;
 - `src/train/TrainSetup`: `gatherCheckInput`, what the checks read from the computer,
   shared with `--headless-train`;
-- `src/train/EpochSheet`: the sheet.
+- `src/train/EpochSheet`: the sheet;
+- `src/train/TrainHistory`: the record a training writes (`run.json`), the list of the
+  trainings, what removing one removes.
 
 **Behaviours that were decided**
 
@@ -203,6 +205,16 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
   (`--replace` on the command line), and only then do the files of the training before
   and their sheet go at the start. The LoRA of the list is replaced when the run ends
   well, not before.
+- A dataset has the list of its trainings on the training page (decided 2026-12-10).
+  A training of another dataset is not shown there; those nothing says the dataset of
+  are, in a group of their own, so that nothing in the LoRA folder is hidden. Removing
+  asks for a second click, like Start and Stop, and there are two removals: the whole
+  training with its LoRA, or its files alone (the LoRA stays usable, the row stays).
+  Only files the app wrote go, by their names: a folder with anything else in it is
+  left. A LoRA from elsewhere is not deletable from the app. The command line does the
+  same (`--headless-train-list`, `--headless-train-delete`), the command being the yes.
+- A training's sheet and its `Try it` use the model its record names, not the model of
+  the training page, when the list has that model.
 - The sheet of the epochs is the user's choice (a tick before, a button after). A sheet
   made again replaces the one before only when whole. Its proposed prompt takes the
   trigger word the LoRA's own file carries.

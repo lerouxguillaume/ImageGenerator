@@ -56,13 +56,16 @@ std::filesystem::path sheetMakingImageFile(const std::filesystem::path& loraDir,
                                            const EpochFile& epoch);
 std::filesystem::path sheetMakingFile(const std::filesystem::path& loraDir, std::string_view name);
 
+// The files of the sheet of the run named `name`, whole or not: the .png files
+// of `sheet/` and `sheet.new/` and the file of the sheet. Never throws.
+std::vector<std::filesystem::path> sheetFiles(const std::filesystem::path& loraDir, std::string_view name);
+
 // Whether the run named `name` has a sheet, whole or not: what removeSheet
 // would remove. The checks before a training say so. Never throws.
 bool sheetExists(const std::filesystem::path& loraDir, std::string_view name);
 
-// Removes the sheet of the run named `name`: the .png files of `sheet/` and
-// `sheet.new/`, the two folders when nothing else is in them, and the file of
-// the sheet. A training does it at its start: it writes the run's files anew,
+// Removes the sheet of the run named `name`: its files (sheetFiles), and the
+// two folders when nothing else is in them. A training does it at its start: it writes the run's files anew,
 // and the images of the sheet before would be shown as theirs. Returns how
 // many files went. Never throws.
 int removeSheet(const std::filesystem::path& loraDir, std::string_view name);

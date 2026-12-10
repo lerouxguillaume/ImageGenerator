@@ -17,6 +17,7 @@ struct TrainRequest {
     std::vector<std::string> images;          // CheckReport::images: the file names to train on
     std::filesystem::path    loraDir;         // the app's LoRA folder
     Settings                 settings;
+    std::string              modelId;         // the model of the list; only for the run's record (TrainHistory.hpp)
 };
 
 // The files of a training, for a LoRA named `name` in the LoRA folder:
@@ -28,6 +29,7 @@ struct TrainRequest {
 //       <name>.safetensors                the last epoch
 //       images.txt                        the images it was trained on
 //       train.log                         the script's whole output
+//       run.json                          what the run says of itself (TrainHistory.hpp)
 //
 // The script writes into the folder only. The LoRA of the list is a copy of
 // the last epoch, made once the run has ended well: a run that fails or is

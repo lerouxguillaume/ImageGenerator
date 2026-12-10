@@ -74,7 +74,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - a generation job: `jobbuilder::build()` (`src/controllers/GenerationJobBuilder`)
 - output and gallery paths: `src/gallery/OutputGallery`
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
-- the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`
+- the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)
 - a new command-line flag goes in `kKnownFlags` (`HeadlessArgs.hpp`) with its number of values
 

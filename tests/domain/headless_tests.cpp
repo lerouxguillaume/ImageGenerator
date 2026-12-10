@@ -118,6 +118,16 @@ void testHeadlessArgs() {
                            "--checkpoint", "c.safetensors", "--config", "other.json", "--replace", "--check-only"});
         auto tv    = argvOf(train);
         CHECK(!throws([&] { requireKnownFlags(static_cast<int>(tv.size()), tv.data()); }));
+        // The list of the trainings and the removal of one.
+        auto list = args({"image_generator", "--headless-train-list", "--dataset", "d", "--lora-dir", "l", "--config", "c.json"});
+        auto lv   = argvOf(list);
+        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(lv.size()), lv.data()); }));
+        auto del = args({"image_generator", "--headless-train-delete", "kael_2", "--keep-lora", "--lora-dir", "l"});
+        auto dv  = argvOf(del);
+        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(dv.size()), dv.data()); }));
+        auto two = args({"image_generator", "--headless-train-delete", "kael", "kael_2"});
+        auto wv  = argvOf(two);
+        CHECK(throws([&] { requireKnownFlags(static_cast<int>(wv.size()), wv.data()); }));
         auto cut = args({"image_generator", "--headless-train", "--max-steps", "10"});
         auto cv  = argvOf(cut);
         CHECK(throws([&] { requireKnownFlags(static_cast<int>(cv.size()), cv.data()); }));
