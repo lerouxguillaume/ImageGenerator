@@ -147,3 +147,22 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
   patch), which every generation goes through. Closing the window during a sheet
   took about 8 s in the same pass (I2), where a training ends at once: thought to be
   the same wait, not confirmed.
+
+From QA pass 33 (2026-12-10, `qa-report-33/report.md`, F1).
+
+- The command line as a whole, to review: the modes (`--headless-...`), their flags and
+  what each reads of the app's settings, so that it is one good interface and not a
+  set of flags added one by one. Seen in the pass: `--headless-train` did not read
+  `config.json` (it does since, with `--config FILE` for another file), while the
+  other modes still take the built-in folders whatever Settings says (`--lora-dir`
+  of a generation, the upscaler, the ControlNet folder: `GoldenRun.cpp`). To decide in
+  the review: which modes read the settings and which must not (the golden harness),
+  the same flag meaning the same thing in every mode, a `--help` that lists them, the
+  exit codes, and what a mode prints when it is stopped (Ctrl+C prints nothing).
+- The versions of a LoRA cannot be deleted in the app. Since pass 33 a training of the
+  same dataset is proposed under the next free name (`kael`, `kael_2`, `kael_3`...), so
+  they add up: a LoRA of about 85 MB and its `<name>_epochs\` folder of about 850 MB
+  each, removed by hand in the file explorer today. To do: a way to delete a LoRA
+  trained in the app with its run's folder, from the app (where: the LoRA list, the
+  training page or the sheet's page; with what question before; whether a LoRA from
+  elsewhere can be deleted too: to decide).

@@ -312,6 +312,14 @@ int removeSheet(const fs::path& loraDir, std::string_view name) {
     return removed;
 }
 
+int removeEpochFiles(const fs::path& loraDir, std::string_view name) {
+    int             removed = 0;
+    std::error_code ec;
+    for (const EpochFile& epoch : epochFiles(loraDir, name))
+        if (fs::remove(epoch.file, ec)) ++removed;
+    return removed;
+}
+
 SheetRequest sheetRequest(const fs::path& loraDir, std::string_view name, const std::vector<EpochFile>& epochs) {
     SheetRequest request;
     for (const EpochFile& epoch : epochs)

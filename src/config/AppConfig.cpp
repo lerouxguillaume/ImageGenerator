@@ -87,6 +87,13 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
 
 } // namespace
 
+std::optional<AppConfig> AppConfig::read(const std::string& configPath) {
+    AppConfig cfg;
+    int       skipped = 0;
+    if (!readConfigFile(configPath, cfg, skipped)) return std::nullopt;
+    return cfg;
+}
+
 AppConfig AppConfig::load(const std::string& configPath) {
     AppConfig cfg;
     {

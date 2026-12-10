@@ -652,7 +652,9 @@ void TrainController::openTraining(TrainView& view) {
         if (!p.has_filename()) p = p.parent_path();
         const std::u8string name = p.filename().u8string();
         const std::string   text(name.begin(), name.end());
-        view.nameField.setText(train::validDatasetName(text) ? text : std::string());
+        // The name proposed is one that replaces nothing (kael, then kael_2...).
+        view.nameField.setText(train::validDatasetName(text)
+                                   ? train::freeName(platform::appPath(config_.loraBaseDir), text) : std::string());
         view.triggerField.clear();
         view.lengthField.setText(std::to_string(train::numbersOf(train::Preset::Character).steps));
         view.presetCharacter = true;
@@ -707,6 +709,7 @@ train::Settings TrainController::settingsOf(const TrainView& view) const {
 
 void TrainController::requestChecks(TrainView& view) {
     settingsDirty_ = false;
+    view.replaceArmed = false;   // the yes was to the checks of before
     ++checkAsked_;
     checked_.reset();
     view.checksPending = true;
@@ -776,6 +779,9 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
         return;
     }
 
+    // The yes to replacing a name is two clicks on Start with nothing between.
+    if (!view.btnStart.contains(pos)) view.replaceArmed = false;
+
     if (view.btnBack.contains(pos)) {
         view.message.clear();
         view.activeField = Field::None;
@@ -822,7 +828,10 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view) {
             requestChecks(view);
         }
     } else if (view.btnStart.contains(pos)) {
-        startTraining(view);
+        // A name that is taken: asked once more, on the button itself.
+        const bool ready = !view.checksPending && !settingsDirty_ && checked_ && checked_->report.canStart() && !models_.empty();
+        if (ready && checked_->report.replaces() && !view.replaceArmed) view.replaceArmed = true;
+        else startTraining(view);
     }
 }
 
@@ -842,6 +851,7 @@ void TrainController::startTraining(TrainView& view) {
     view.activeField = TrainView::Field::None;
     view.run       = TrainView::Run::Running;
     view.stopArmed = false;
+    view.replaceArmed = false;
     view.runLog.clear();
     view.runResult.clear();
     runClock_.restart();
@@ -922,11 +932,12 @@ void TrainController::openSheet(TrainView& view) {
     sheetEpochs_ = train::epochFiles(sheetLoraDir_, sheetName_);
 
     // The prompt proposed, unless the user has written one of their own: with
-    // the trigger word of the training page, else the one the run's last file
-    // carries (a training of an earlier session).
-    std::string trigger = view.triggerField.text();
-    if (trigger.find_first_not_of(" \t") == std::string::npos && !sheetEpochs_.empty())
-        trigger = train::triggerWordOf(sheetEpochs_.back().file);
+    // the trigger word the run's last file carries, else the one of the
+    // training page (a file that says none). The file first: the page's field
+    // may hold the word of another LoRA, trained or typed since.
+    std::string trigger;
+    if (!sheetEpochs_.empty()) trigger = train::triggerWordOf(sheetEpochs_.back().file);
+    if (trigger.find_first_not_of(" \t") == std::string::npos) trigger = view.triggerField.text();
     const std::string proposed = train::proposedSheetPrompt(trigger);
     if (other || view.sheetPromptField.empty() || view.sheetPromptField.text() == sheetProposed_)
         view.sheetPromptField.setText(proposed);

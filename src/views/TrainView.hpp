@@ -100,6 +100,7 @@ public:
     std::string         runResult;            // what ended the run
     std::vector<std::string> runLog;          // the script's last lines
     bool                stopArmed = false;    // Stop was clicked once
+    bool                replaceArmed = false; // Start was clicked once under a name that is taken
     bool                sheetAfter = false;   // the tick: the sheet is made when the training ends
 
     // Sheet page.

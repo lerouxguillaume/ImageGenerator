@@ -152,9 +152,11 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     std::error_code ec;
     fs::create_directories(folder, ec);
     if (ec) return fail("Could not make the folder " + folder.string() + ": " + ec.message());
-    // The sheet of a training of that name before: its images are of files
-    // this run writes anew.
+    // The training of that name before: its files, which this run writes anew
+    // one by one, and the sheet made of them. Whoever starts a run under a
+    // name that is taken has asked first (CheckReport::replaces).
     train::removeSheet(request.loraDir, name);
+    train::removeEpochFiles(request.loraDir, name);
     if (!writeText(train::imageListFile(request.loraDir, name), train::imageListText(request.images)))
         return fail("Could not write " + train::imageListFile(request.loraDir, name).string());
 

@@ -92,6 +92,7 @@ struct CheckInput {
     bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state
     bool        datasetIsOutputFolder = false;
     bool        loraExists      = false;   // a file of that name is in the LoRA folder
+    bool        runFilesExist   = false;   // files of a training of that name are there (train::epochFiles): the training removes them
     bool        sheetExists     = false;   // a sheet of that name is there (train::sheetExists): the training removes it
 
     // The card: taken with the app's own models given back, or the app's
@@ -134,6 +135,10 @@ struct CheckReport {
 
     bool canStart() const { return blockers.empty(); }
     bool has(Finding finding) const;
+    // The training would replace a LoRA or remove the files of a training of
+    // that name. It is only said, but a start needs the user's yes to it: a
+    // second click in the window, --replace on the command line.
+    bool replaces() const { return has(Finding::LoraExists); }
 };
 
 CheckReport checkTraining(const CheckInput& input);

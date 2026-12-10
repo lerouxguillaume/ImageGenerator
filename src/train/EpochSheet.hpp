@@ -67,6 +67,14 @@ bool sheetExists(const std::filesystem::path& loraDir, std::string_view name);
 // many files went. Never throws.
 int removeSheet(const std::filesystem::path& loraDir, std::string_view name);
 
+// Removes the files of the run named `name` (epochFiles: the numbered ones and
+// the last). A training does it at its start, after the user agreed to replace
+// the name: it writes them one by one, and stopped half-way it would leave its
+// first files among the later ones of the training before, with nothing to
+// tell them apart on the sheet (QA pass 33, F4). The LoRA of the list is not
+// one of them. Returns how many files went. Never throws.
+int removeEpochFiles(const std::filesystem::path& loraDir, std::string_view name);
+
 // ── What a LoRA file says of itself ──────────────────────────────────────────
 
 // The header's text and its `__metadata__` entries: the readers of the LoRA

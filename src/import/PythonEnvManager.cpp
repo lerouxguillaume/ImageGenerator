@@ -85,7 +85,8 @@ pyenv::Situation PythonEnvManager::situation() const {
     s.switchUsed = std::filesystem::exists(statePath_, ec);
     if (const auto sentinel = pyenv::parseSentinel(readAll(sentinelPath_))) {
         s.installed   = sentinel->installed;
-        s.pinsCurrent = sentinel->signature == requirementsSignature();
+        s.pinsCurrent = std::filesystem::is_regular_file(requirementsFile_, ec)
+                     && pyenv::signatureCurrent(sentinel->signature, readAll(requirementsFile_));
     }
     return s;
 }
@@ -132,21 +133,9 @@ std::filesystem::path PythonEnvManager::pythonPath() const {
 }
 
 std::string PythonEnvManager::requirementsSignature() const {
-    std::ifstream f(requirementsFile_, std::ios::binary);
-    if (!f) return {};
-
-    // Stable FNV-1a over requirements_import.txt. This intentionally keys only
-    // the dependency contract, not installed package state.
-    uint64_t h = 14695981039346656037ull;
-    char c;
-    while (f.get(c)) {
-        h ^= static_cast<unsigned char>(c);
-        h *= 1099511628211ull;
-    }
-
-    std::ostringstream out;
-    out << "requirements-fnv1a:" << std::hex << h;
-    return out.str();
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(requirementsFile_, ec)) return {};
+    return pyenv::pinsSignature(readAll(requirementsFile_));
 }
 
 std::vector<std::string> PythonEnvManager::removePipLeftovers() const {

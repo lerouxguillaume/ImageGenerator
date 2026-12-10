@@ -605,8 +605,22 @@ void testTrainChecks() {
         CHECK(checkTraining(in).warnings.size() == 1
               && checkTraining(in).warnings[0].text == "A LoRA named \"" + in.settings.name
                      + "\" is already there: it will be replaced, and the sheet made of its files removed.");
+        // The files of its training go too, and a start then needs a yes.
+        in.runFilesExist = true;
+        CHECK(checkTraining(in).warnings.size() == 1 && checkTraining(in).replaces() && checkTraining(in).canStart()
+              && checkTraining(in).warnings[0].text == "A LoRA named \"" + in.settings.name
+                     + "\" is already there: it will be replaced, and the files of its training and their sheet removed.");
+        in.sheetExists = false;
+        CHECK(checkTraining(in).warnings[0].text == "A LoRA named \"" + in.settings.name
+                     + "\" is already there: it will be replaced, and the files of its training removed.");
+        // A training stopped before its end: files, no LoRA.
         in.loraExists = false;
-        CHECK(checkTraining(in).warnings.empty());
+        CHECK(checkTraining(in).replaces()
+              && checkTraining(in).warnings[0].text == "A training named \"" + in.settings.name
+                     + "\" was already started: the files of its training will be removed.");
+        in.runFilesExist = false;
+        in.sheetExists   = true;
+        CHECK(checkTraining(in).warnings.empty() && !checkTraining(in).replaces());
     }
     {
         CheckInput in = input(23);
@@ -1209,8 +1223,19 @@ void testLoraTrainer(const fs::path& tmp) {
     put(folder / "mira_sheet.png", "old");
     CHECK(fs::exists(folder / "sheet" / "mira-000001.png") && fs::exists(folder / "sheet.new" / "mira.png"));
     CHECK(train::sheetExists(loras, "mira") && !train::sheetExists(loras, "nobody"));
+    // The files of the training before go too, those this run does not write
+    // among them; what is no file of a run stays.
+    put(folder / "mira-000007.safetensors", "the epoch 7 of before");
+    put(folder / "mira-notes.safetensors", "kept");
+    CHECK(train::nameTaken(loras, "mira") && !train::nameTaken(loras, "nobody"));
+    CHECK(train::freeName(loras, "nobody") == "nobody" && train::freeName(loras, "mira") == "mira_2");
+    fs::create_directories(loras / "mira_2_epochs");
+    CHECK(train::freeName(loras, "mira") == "mira_3");
+    fs::remove(loras / "mira_2_epochs");
     CHECK(trainer.start(request));
     CHECK(wait(trainer) == State::Done);
+    CHECK(!fs::exists(folder / "mira-000007.safetensors") && textOf(folder / "mira-notes.safetensors") == "kept");
+    CHECK(train::removeEpochFiles(loras, "nobody") == 0);
     CHECK(!fs::exists(folder / "sheet" / "mira-000001.png") && !fs::exists(folder / "mira_sheet.png")
           && !fs::exists(folder / "sheet.new") && textOf(folder / "sheet" / "notes.txt") == "kept");
     CHECK(train::removeSheet(loras, "mira") == 0 && train::removeSheet(loras, "nobody") == 0);

@@ -38,6 +38,15 @@ std::filesystem::path runOutputFile(const std::filesystem::path& loraDir, std::s
 std::filesystem::path imageListFile(const std::filesystem::path& loraDir, std::string_view name);
 std::filesystem::path trainLogFile(const std::filesystem::path& loraDir, std::string_view name);
 
+// A name is taken when its LoRA or its run's folder is there: a training under
+// it would replace the one and write into the other.
+bool nameTaken(const std::filesystem::path& loraDir, std::string_view name);
+// The name the app proposes for a training: `base` when it is not taken, else
+// the first of `base_2`, `base_3`... that is not. So a training the user did
+// not name replaces nothing; a name that is taken is the user's own choice,
+// and is asked once more before the start (CheckReport::replaces).
+std::string freeName(const std::filesystem::path& loraDir, std::string_view base);
+
 // The text of images.txt: one file name a line.
 std::string imageListText(const std::vector<std::string>& names);
 

@@ -1068,7 +1068,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 drawTextR(win, font, "re-import for Pixel", colors.muted, cinX + cinW, hy + 5.f, 10);
             if (upscalerLine)
                 drawText(win, font,
-                         fitText(font, "with " + upscalerName + " (chosen beside the Upscale button)", cinW, 10),
+                         // Short: the longest of the three names left no margin with a
+                         // longer hint (QA pass 33, C4); what does not fit is cut at its end.
+                         fitText(font, "with " + upscalerName + " (chosen at Upscale)", cinW, 10),
                          colors.muted, cinX, hy + 28.f, 10);
         } else {
             hiresScaleSliderTrack_    = {};
@@ -1563,7 +1565,15 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (btnModelDropdown_.contains(pos)) {
         showModelDropdown = !showModelDropdown;
         // Open with the current model in view (render clamps to the valid range).
-        if (showModelDropdown) modelListScroll_ = std::max(0, selectedModelIdx - 2);
+        if (showModelDropdown) {
+            modelListScroll_ = std::max(0, selectedModelIdx - 2);
+            // One overlay at a time: the LoRA list is drawn after this menu and
+            // would cover rows that take the click (QA pass 33, B4). The other
+            // way round needs nothing: any click outside the open menu closes it.
+            showLoraPanel      = false;
+            loraWordsOpen      = -1;
+            activeLoraScaleIdx = -1;
+        }
         return true;
     }
     if (showModelDropdown) {

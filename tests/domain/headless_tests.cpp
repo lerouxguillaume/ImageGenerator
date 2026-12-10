@@ -115,7 +115,7 @@ void testHeadlessArgs() {
         // The flags of a training are known; the early stop it had for a day is not.
         auto train = args({"image_generator", "--headless-train", "--dataset", "d", "--model", "m", "--name", "n",
                            "--trigger", "t", "--preset", "outfit", "--lora-dir", "l", "--length", "10",
-                           "--checkpoint", "c.safetensors", "--check-only"});
+                           "--checkpoint", "c.safetensors", "--config", "other.json", "--replace", "--check-only"});
         auto tv    = argvOf(train);
         CHECK(!throws([&] { requireKnownFlags(static_cast<int>(tv.size()), tv.data()); }));
         auto cut = args({"image_generator", "--headless-train", "--max-steps", "10"});

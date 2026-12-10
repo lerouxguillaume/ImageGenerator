@@ -1,6 +1,8 @@
 #include "PythonEnvPlan.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <sstream>
 
 namespace pyenv {
 
@@ -26,6 +28,18 @@ std::vector<std::string_view> linesOf(std::string_view text) {
 }
 
 constexpr std::string_view kStatePrefix = "state:";
+
+// FNV-1a, 64 bits, as `<prefix><hex>`.
+std::string fnv1a(std::string_view prefix, std::string_view bytes) {
+    std::uint64_t h = 14695981039346656037ull;
+    for (const char c : bytes) {
+        h ^= static_cast<unsigned char>(c);
+        h *= 1099511628211ull;
+    }
+    std::ostringstream out;
+    out << prefix << std::hex << h;
+    return out.str();
+}
 
 } // namespace
 
@@ -89,6 +103,31 @@ std::optional<Sentinel> parseSentinel(std::string_view text) {
 
 std::string sentinelText(std::string_view signature, State installed) {
     return std::string(signature) + "\n" + std::string(kStatePrefix) + std::string(stateId(installed)) + "\n";
+}
+
+std::string pinsSignature(std::string_view requirementsText) {
+    std::string pins;
+    for (std::string_view line : linesOf(requirementsText)) {
+        // A comment, as pip reads one: a `#` that starts the line or follows a blank.
+        for (std::size_t i = 0; i < line.size(); ++i)
+            if (line[i] == '#' && (i == 0 || line[i - 1] == ' ' || line[i - 1] == '\t')) {
+                line = line.substr(0, i);
+                break;
+            }
+        std::string kept;
+        for (const char c : line)
+            if (c != ' ' && c != '\t' && c != '\r') kept += c;
+        if (!kept.empty()) pins += kept + "\n";
+    }
+    return fnv1a("pins-fnv1a:", pins);
+}
+
+std::string wholeFileSignature(std::string_view requirementsText) {
+    return fnv1a("requirements-fnv1a:", requirementsText);
+}
+
+bool signatureCurrent(std::string_view recorded, std::string_view requirementsText) {
+    return recorded == pinsSignature(requirementsText) || recorded == wholeFileSignature(requirementsText);
 }
 
 State wantedFromText(std::string_view text) {

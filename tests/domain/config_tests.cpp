@@ -124,6 +124,25 @@ void testAppConfig(const fs::path& tmp) {
         }
     }
 
+    // read(): the same values and nothing touched (a command-line run). A file
+    // that is not there or not a JSON object is none, and stays as it is: no
+    // .corrupt, no values taken from the .bak.
+    {
+        const std::string other = (tmp / "read_only.json").string();
+        CHECK(!AppConfig::read(other) && !fs::exists(other));
+        { std::ofstream(other) << R"({"loraBaseDir": "D:/loras", "outputDir": 7, "trainCheckpoints": {"m": "D:/m.safetensors"}})"; }
+        const auto r = AppConfig::read(other);
+        CHECK(r && r->loraBaseDir == "D:/loras" && r->outputDir == "assets/generated");
+        CHECK(r && r->trainCheckpoints.size() == 1 && r->trainCheckpoints.at("m") == "D:/m.safetensors");
+        CHECK(!fs::exists(other + ".corrupt"));
+        { std::ofstream(other + ".bak") << R"({"loraBaseDir": "from the bak"})"; }
+        { std::ofstream(other) << "{ not json"; }
+        CHECK(!AppConfig::read(other) && !fs::exists(other + ".corrupt"));
+        std::ifstream f(other);
+        const std::string left((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(left == "{ not json");
+    }
+
     // Wrong-typed values cost only themselves; the original is preserved.
     {
         const std::string bad = R"({

@@ -198,9 +198,15 @@ CheckReport checkTraining(const CheckInput& in) {
         warn(Finding::DiskShort, "Only " + gb(in.diskFreeMb) + " is free on the LoRA folder's disk; the "
                                      + std::to_string(files) + (files == 1 ? " file" : " files") + " of the run take about "
                                      + gb(kEpochFileMb * files) + ".");
-    if (in.loraExists)
-        warn(Finding::LoraExists, "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced"
-                                      + (in.sheetExists ? ", and the sheet made of its files removed." : "."));
+    if (in.loraExists || in.runFilesExist) {
+        // What goes: the LoRA of the list at the end of a run that ends well,
+        // the files of the training before and their sheet at the start.
+        const std::string files = std::string("the files of its training") + (in.sheetExists ? " and their sheet" : "");
+        warn(Finding::LoraExists,
+             in.loraExists ? "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced"
+                                 + (in.runFilesExist ? ", and " + files + " removed." : in.sheetExists ? ", and the sheet made of its files removed." : ".")
+                           : "A training named \"" + in.settings.name + "\" was already started: " + files + " will be removed.");
+    }
 
     // ── Steps and time ────────────────────────────────────────────────────────
     if (count > 0) {

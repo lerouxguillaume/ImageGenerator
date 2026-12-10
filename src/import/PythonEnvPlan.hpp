@@ -60,6 +60,19 @@ struct Sentinel {
 std::optional<Sentinel> parseSentinel(std::string_view text);
 std::string             sentinelText(std::string_view signature, State installed);
 
+// The signature of a pins file: of what pip reads in it, and of nothing else.
+// Comments, empty lines, spaces and the kind of line ends are left out, so a
+// reworded comment or a file saved with other line ends is the same pins (QA
+// pass 33: one comment line changed and the app asked for the CUDA install
+// again, every package being the pinned one). The order of the lines counts.
+std::string pinsSignature(std::string_view requirementsText);
+// The signature written until 2026-12-10: of every byte of the file.
+std::string wholeFileSignature(std::string_view requirementsText);
+// The signature a sentinel holds is this pins file's. One of the form of
+// before is accepted while the file is byte for byte the one it was made from,
+// so that the change of form asks nobody for an install.
+bool signatureCurrent(std::string_view recorded, std::string_view requirementsText);
+
 // The wanted state (.state in the environment's folder): "light" or "cuda".
 // Anything else, or no file, is light.
 State wantedFromText(std::string_view text);

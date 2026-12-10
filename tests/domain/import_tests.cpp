@@ -807,6 +807,23 @@ void testPythonEnvPlan() {
     CHECK(!parseSentinel("") && !parseSentinel("\nstate:cuda\n"));
     CHECK(!parseSentinel("sig\nstate:other\n") && !parseSentinel("sig\ncuda\n"));
 
+    // The signature is of the pins alone: comments, empty lines, spaces and
+    // line ends do not count; a version, a package more or the order do.
+    const std::string_view reqA = "# why\ntorch==2.15.0\n\nonnxruntime==1.32.0\n";
+    const std::string_view reqB = "# another reason, on two\r\n# lines\r\ntorch == 2.15.0   # the CPU one\r\nonnxruntime==1.32.0";
+    CHECK(pinsSignature(reqA).starts_with("pins-fnv1a:") && pinsSignature(reqA) == pinsSignature(reqB));
+    CHECK(pinsSignature(reqA) != pinsSignature("torch==2.15.1\nonnxruntime==1.32.0\n"));
+    CHECK(pinsSignature(reqA) != pinsSignature("torch==2.15.0\nonnxruntime==1.32.0\nonnx==1.23.2\n"));
+    CHECK(pinsSignature(reqA) != pinsSignature("onnxruntime==1.32.0\ntorch==2.15.0\n"));
+    CHECK(pinsSignature("pkg==1#2\n") != pinsSignature("pkg==1\n"));   // no blank before it: not a comment
+    // The form of before: the empty text's is the hash's starting value.
+    CHECK(wholeFileSignature("") == "requirements-fnv1a:cbf29ce484222325");
+    CHECK(wholeFileSignature(reqA) != wholeFileSignature(reqB));
+    // A sentinel of before holds while the file is the one it was made from.
+    CHECK(signatureCurrent(pinsSignature(reqB), reqA));
+    CHECK(signatureCurrent(wholeFileSignature(reqA), reqA) && !signatureCurrent(wholeFileSignature(reqB), reqA));
+    CHECK(!signatureCurrent("sig", reqA) && !signatureCurrent("", reqA));
+
     CHECK(wantedFromText("cuda\n") == State::Cuda && wantedFromText(" light \r\n") == State::Light);
     CHECK(wantedFromText("") == State::Light && wantedFromText("gpu") == State::Light);
 

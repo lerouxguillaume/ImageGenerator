@@ -365,8 +365,11 @@ void TrainView::drawTrainingPage(sf::RenderWindow& win, float winW, float winH) 
     } else {
         btnStart = {x, y, colW, kBtnH + 6.f};
         const bool ready = canStart && !checksPending;
-        drawButton(win, btnStart, checksPending ? "Checking..." : "Start the training", colors.blue, colors.goldLt,
-                   !ready, 13, font);
+        if (replaceArmed && ready)
+            drawButton(win, btnStart, "Click again to replace \"" + nameField.text() + "\"", colors.red, colors.text, false, 12, font);
+        else
+            drawButton(win, btnStart, checksPending ? "Checking..." : "Start the training", colors.blue, colors.goldLt,
+                       !ready, 13, font);
     }
     y += kBtnH + 16.f;
 

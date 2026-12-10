@@ -34,6 +34,7 @@ CheckInput gatherCheckInput(const SetupRequest& request) {
     input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();
     input.datasetIsOutputFolder = sameFolder(request.dataset, request.outputDir);
     input.loraExists            = fs::exists(loraFile(request.loraDir, request.settings.name), ec);
+    input.runFilesExist         = !epochFiles(request.loraDir, request.settings.name).empty();
     input.sheetExists           = sheetExists(request.loraDir, request.settings.name);
     input.card                  = gpu::readGpuMemory();
     input.systemFreeMb          = platform::availableSystemMemoryMb();

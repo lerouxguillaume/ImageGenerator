@@ -111,7 +111,7 @@ the app must keep them.
 | `--headless-canny` | makes the edge image of a photo |
 | `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
 | `--headless-python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
-| `--headless-train` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`; `--checkpoint FILE` names the model's original `.safetensors` when the app has no record of it). It first prints its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
+| `--headless-train` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--lora-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
 
 The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
 `--output`). Giving both names of one flag stops the run.
@@ -196,12 +196,19 @@ beside each.
   model to train on, the kind (a character, or an outfit or object) and a length in steps
   (2,300 unless changed; the page says how many times each image is seen and about how
   long it takes). The model's original `.safetensors` file is needed: when the app does
-  not know where it is, **Choose...** names it.
+  not know where it is, **Choose...** names it. The name proposed is the dataset
+  folder's, or the first of `<name>_2`, `<name>_3`... when a LoRA or a training of that
+  name is already there, so a training replaces nothing unless a taken name is typed.
 - The right side lists what was found before the training: "Cannot start" lines must be
   put right (the CUDA Python packages missing, no usable image, the original file not
   found...), "To know" lines do not stop it (images without a caption, a caption too
   long, the card or the memory short...).
-- **Start the training** runs it. The page shows the step, the time left and the files
+- **Start the training** runs it. Under a name that is taken the right side says what
+  goes ("A LoRA named ... is already there: it will be replaced, and the files of its
+  training and their sheet removed") and the button asks once more (**Click again to
+  replace "..."**; a click anywhere else takes the question back). The files of the
+  earlier training and their sheet go when the new one starts; the LoRA of the list is
+  replaced only when the new one ends well. The page shows the step, the time left and the files
   written, and cannot be left until the run ends; no image can be generated meanwhile.
   **Stop**, clicked twice, ends it at once and keeps the files written so far.
 - The LoRA goes to the LoRA folder as `<name>.safetensors` and is then in the LoRA list
@@ -225,9 +232,7 @@ beside each.
   stay, so another can be kept later). **Try it** opens the Generate screen with the
   model selected, the LoRA ticked and its trigger word in the prompt. The prompt and
   the seed typed stay for that LoRA until the app is closed; the page of another LoRA
-  opens on its own proposed prompt and seed 777. A training under a name that has a
-  sheet removes that sheet when it starts (its files are written anew); the line "A
-  LoRA named ... is already there" on the training page says so.
+  opens on its own proposed prompt and seed 777.
 
 The same training from the command line: `--headless-train --dataset <that folder>`.
 Trainings from the window and sheets were run on Windows on one dataset (23 images, Animagine XL 4.0, a 12 GB card: 2,300 steps in about 34 minutes, a sheet of ten images in about five and a half).

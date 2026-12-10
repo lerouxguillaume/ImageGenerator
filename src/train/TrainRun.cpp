@@ -41,6 +41,17 @@ fs::path trainLogFile(const fs::path& loraDir, std::string_view name) {
     return epochsFolder(loraDir, name) / "train.log";
 }
 
+bool nameTaken(const fs::path& loraDir, std::string_view name) {
+    std::error_code ec;
+    return fs::exists(loraFile(loraDir, name), ec) || fs::exists(epochsFolder(loraDir, name), ec);
+}
+
+std::string freeName(const fs::path& loraDir, std::string_view base) {
+    std::string name(base);
+    for (int n = 2; nameTaken(loraDir, name) && n < 10000; ++n) name = std::string(base) + "_" + std::to_string(n);
+    return name;
+}
+
 std::string imageListText(const std::vector<std::string>& names) {
     std::string text;
     for (const std::string& name : names) text += name + "\n";

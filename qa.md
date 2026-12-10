@@ -97,8 +97,8 @@ import the Generate screen cannot be reached, so a change cannot be asked then.
 
 QA pass 30 (2026-12-09, exe `62ffb61`, report `qa-report-30/report.md`) was the first
 look at the Train screen on Windows, real trainings from the window included; what it
-left is the section on `--headless-train` below, and what was written after it was
-checked by pass 31.
+left (the rest of `--headless-train`) was checked by pass 33, and what was written
+after it by pass 31.
 
 QA pass 31 (2026-12-09, exe `b91e042`, report `qa-report-31/report.md`) checked what
 was written after pass 30, the sheet of the epochs and files from outside: 39 of 42
@@ -131,7 +131,32 @@ name removes the sheet a second after its start and nothing else. What it found 
 Stop button moved by a line that came with the first image, the prompt and seed of
 one LoRA's page carried to another's, the check line silent about the sheet a
 training removes, `FEATURES.md` still saying nothing was run for real) was written the
-same day and is the section "Written after QA pass 32" below.
+same day and checked by pass 33.
+
+QA pass 33 (2026-12-10, exe `890a827`, report `qa-report-33/report.md`) checked the
+words of a LoRA, the choice of the upscaler, the new thumbnails, the three checks
+written after pass 32 and the training from the command line: 26 of 27 passed and
+their sections are removed. The marks, the box of a LoRA trained in the app (its
+trigger word) and of one from elsewhere (its 12 most used tags with counts), the copy
+of a word alone and the five ways of closing are as written; the upscaler chosen in
+the list is written to `config.json` at once, used by Upscale and by hires and named
+in the log and in Info, and the list follows the folder of Settings (one, none, three
+again); the thumbnails are the same pictures at the same places, smoother, the mean
+colours within one level; the Stop button of a sheet stays in place. The full
+training from the command line took 34 min 15 s (2,300 steps, ten `Saved:` lines,
+exit code 0, the card at 7,778 MiB, the free system memory down to 9.0 GB while the
+model loaded), left the files of a window training and a LoRA that patches 722 of
+722 layers; Ctrl+C ended a run within 3 s with no process left (the exit code was
+not read); names with a space and with an accent train. The dataset was the 23 images
+of `dataset_old\` (the live folder has 34 since). What failed: the sheet's page of
+another LoRA took its prompt from the Trigger word field. What it found besides: the
+CUDA packages said "not finished" after the deploy (a comment of the pins file had
+changed), the command line not reading `config.json`, a stopped run leaving the files
+of two trainings in one folder, the model menu under the open LoRA list, the hires
+line without a margin. All were written the same day and are the section "Written
+after QA pass 33" below; closed without a change: the gallery strip 2 px higher, the
+seed field and the button's place after a stopped sheet, `upscalerId` kept when the
+folder lacks it, the factor and the selection after a restart.
 
 ## Written after QA passes 28 and 29 (Windows)
 
@@ -141,123 +166,73 @@ same day and is the section "Written after QA pass 32" below.
    python_env_setup.log). The next import finishes it.` whole on the row's two lines
    (pass 28 saw the older text, with the log's full path, cut to `The next ...`).
 
-## Training a LoRA from the command line (Windows; `--headless-train`, written 2026-12-09)
+## Written after QA pass 33 (Windows; written 2026-12-10, not built for Windows)
 
-QA pass 30 passed the plain `--check-only` (23 of 23, exit code 0, nothing made) and
-the ten-step run (`--length 10`: ten files, the LoRA folder's copy the same bytes);
-a dataset folder with an accent was read by `--check-only` there too. What is left
-follows; the header of `scripts/train_lora.py` and the feature guide have the command. The dataset: a folder with the 23 images of the training
-of 2026-12-09 and their `.txt` captions; the model: the Animagine XL 4.0 of the list;
-the Python packages in the CUDA state.
+Built on Linux, `ctest` only: nothing of this was seen in a window, and no command of
+it was run. The dataset, the model and the packages are those of pass 33.
 
-1. `--check-only` with one caption file renamed away, one more image of 200 x 200 pixels
-   with a caption, and a `--name` already in the LoRA folder.
-   Expected: three `WARNING` lines (no caption, under 256 pixels, a LoRA of that name),
-   each naming its file, 22 images go in. Put the caption back afterwards.
-2. `--check-only` with an SD 1.5 model, then with the Python packages in the light
-   state (`--headless-python-env light` before, `cuda` after).
-   Expected: `CANNOT START` with the reason each time, exit code 1.
-3. The training itself, on the 23 images, another new `--name`, the same trigger word.
-   Expected: the phases, a `Step` line every 50 steps, ten `Saved:` lines (one every
-   230 steps), then
-   `headless-train OK: …\<name>.safetensors` after about 33 minutes; in
-   `<name>_epochs\` nine numbered files, `<name>.safetensors`, `images.txt` and
-   `train.log`; the card's peak and the system memory while loading (7.8 GB and
-   about 7 GB on 2026-12-09). Then one image with that LoRA and its trigger word in
-   the app: 722 of 722 layers patched, the character of the 2026-12-09 images.
-4. A training stopped with Ctrl+C after its first `Saved:` line, with a LoRA of that
-   name already in the LoRA folder.
-   Expected: no `python.exe` of the environment left, the LoRA of the LoRA folder
-   unchanged, the first epoch's file in `<name>_epochs\`. (What Ctrl+C does to the
-   app's own process was never tried.)
-5. A dataset path and a LoRA name with a space, then with an accent.
-   Expected: `--check-only` reads the folder, and a run started on it reaches
-   `headless-train OK` with `--length 10`. (Pass 30 read a dataset folder with an
-   accent; a run on one, a space, and an accent in the LoRA's name were not tried.)
+1. The sheet's page of one LoRA while the Trigger word field of the training page
+   holds the word of another (a short training under another name and trigger word
+   first, as E2 of pass 33; then the first name typed, `Sheet...`).
+   Expected: the proposed prompt starts with the trigger word of the LoRA whose files
+   the page shows, not with the field's; seed 777. A prompt typed by hand is kept on
+   the same LoRA's page, as before.
+2. The app started for the first time after the deploy, the Python packages in the
+   CUDA state before it.
+   Expected: Settings says `CUDA (imports are checked on the card)` and the training
+   page has no `Cannot start` for the packages: no install is asked (pass 33 had to
+   run one because a comment of the pins file had changed). `.setup_complete` may keep
+   its `requirements-fnv1a:` line until the next install, which writes `pins-fnv1a:`.
+3. `--headless-train --check-only` with `--dataset`, `--model`, `--trigger` and a
+   `--name` that is in the LoRA folder of Settings, without `--lora-dir` and without
+   `--checkpoint` (the model's original file chosen once with `Choose...` in the
+   window, or known from its import).
+   Expected: the first lines are `Settings: ...\config.json` and `LoRA folder: ` with
+   the folder of Settings; `Model: ... from` the original file; the `WARNING` of the
+   name already there. `config.json` is the same file afterwards (hash).
+4. The same with `--config` naming a copy of `config.json` whose `loraBaseDir` is
+   another folder, then naming a file that is not there, then a file that is not JSON.
+   Expected: the copy's folder on the `LoRA folder:` line; then `no such file` and
+   `the settings cannot be read`, exit code 1 both times, nothing written.
+5. A dataset opened on the Train screen whose folder's name is a LoRA of the LoRA
+   folder (or has a `<name>_epochs\` folder there), `Train...`.
+   Expected: the Name field proposes `<name>_2` (`_3` when `_2` is taken too), and the
+   right side has no line about a name already there. A dataset whose name is free
+   proposes the name itself.
+6. The training page with a name typed that has a LoRA, files of its training and a
+   sheet; then one with a LoRA and no `_epochs` folder (a LoRA from elsewhere).
+   Expected: `A LoRA named "..." is already there: it will be replaced, and the files
+   of its training and their sheet removed.`, whole; then the line ending at `it will
+   be replaced.` A click on `Start the training`: the button turns red and reads
+   `Click again to replace "..."`, nothing starts. A click anywhere else, or a
+   character typed in a field: the button is `Start the training` again. Two clicks
+   in a row start the training.
+7. `--headless-train` (not `--check-only`) with a `--name` that is taken, `--length 10`.
+   Expected: the `WARNING` line, then `CANNOT START: The name "..." is taken, and
+   nothing is replaced unless --replace is given.`, exit code 1, no file changed. With
+   `--replace`: it runs to `headless-train OK`.
+8. A training under a name that has the ten files of a whole run, stopped after its
+   first `Saved:` line (from the window with Stop, and from the command line with
+   `--replace` and Ctrl+C).
+   Expected: `<name>_epochs\` holds the first file of this run, `images.txt` and
+   `train.log`, and none of the files of the run before; the sheet of before is gone;
+   `<name>.safetensors` of the LoRA folder is the same file as before (hash). The
+   sheet's page of that name shows one file.
+9. The LoRA list open with a words box, then a click on the model button.
+   Expected: the list and the box close and the model menu is whole, nothing over it.
+   With the menu open, a click on `LoRA (n)` closes the menu.
+10. `HIRES FIX` on, mode `Upscaler`, with `Real-ESRGAN general x4 v3 (compact)` chosen.
+    Expected: `with Real-ESRGAN general x4 v3 (compact) (chosen at Upscale)`, whole,
+    with a margin before the card's right edge.
+11. An upscaler chosen in the list, the app closed with its X, started again.
+    Expected: the list has it lit (pass 33 ended the app with Stop-Process there).
 
-## Written after QA pass 32 (Windows; written 2026-12-09, not built for Windows)
+## Left from QA pass 33
 
-Built on Linux, `ctest` only: nothing of this was seen in a window.
-
-1. A sheet being made, watched from the click to the second image.
-   Expected: a line `The images being made: 28 steps, ..., seed N.` under the seed
-   from the first moment, the same until the run ends; the `Stop` button stays at the
-   same place the whole time. After the end the line reads `The images shown: ...`.
-2. The sheet's page of one LoRA with a prompt and a seed typed, `< Training`, another
-   name typed that has files (another trigger word), `Sheet...`; then back to the
-   first name.
-   Expected: the second page has its own proposed prompt (its trigger word) and seed
-   777, not what was typed; back on the first name, the proposed prompt and 777 again.
-   Leaving and opening the page of the same LoRA keeps what was typed.
-3. The checks of the training page with a name that has a LoRA and a sheet, then a
-   name that has a LoRA and no sheet.
-   Expected: `A LoRA named "..." is already there: it will be replaced, and the sheet
-   made of its files removed.`, then the line ending at `it will be replaced.`
-
-## Thumbnails (written 2026-12-10; Linux build and `ctest` only, not seen in a window)
-
-1. The gallery strip of the Generate screen with images of fine detail (hair, fabric,
-   line art, 1024 px), beside a capture of the same strip made with exe `5d0c71d`;
-   the same for the dataset grid of the Train screen and the page of a sheet.
-   Expected: the same pictures at the same places and sizes, the colours unchanged,
-   the detail smoother (no grain, no jagged lines) where the earlier ones had some;
-   a small image of the dataset (under the cell's size) as before.
-
-## The words of a LoRA (written 2026-12-10; Linux build and `ctest` only, not seen in a window)
-
-The LoRA folder needs a LoRA trained in the app, one from elsewhere whose file has its
-training tags (most files made with kohya's trainers), and a few-step LoRA (Lightning,
-LCM), all of the selected model's family.
-
-1. The LoRA list open.
-   Expected: a `words` mark between the name and the strength on the first two, none on
-   the few-step LoRA; a long name is cut before the mark; a click on a name still ticks
-   it, the strength field still takes a click.
-2. A click on the mark of the LoRA trained in the app.
-   Expected: a box right of the list, level with the row and whole inside the window:
-   the LoRA's name, `Trigger word, set at training. Click it to copy it.`, one word,
-   the one typed at the training. A click on it: its border lights, `Copied: <word>`
-   under it, and Ctrl+V in the prompt gives the word.
-3. The mark of the LoRA from elsewhere, the first box still open.
-   Expected: the box is now that LoRA's, with no `Copied:` line: `Most used training
-   tags (the trigger word is usually among the first). Click one to copy it.`, at most
-   12 words, each with a count, the largest first. A click on one copies that one.
-4. Closing: the mark again; Escape (the box goes, the list stays; a second Escape
-   closes the list); a click outside both; the wheel over the box (nothing scrolls
-   under it); a model of the other family chosen with a box open.
-   Expected: the box closes each time, and never stays without its list.
-5. The window made narrow and low with a box open on the last row.
-   Expected: the box stays whole inside the window.
-
-## The choice of the upscaler (written 2026-12-10; Linux build and `ctest` only)
-
-The `upscalers\` folder with its three upscalers; an image selected.
-
-1. The `v` button after `Upscale` and the scale button.
-   Expected: a list opens above the button, whole inside the result panel: three rows,
-   each a name and one or two lines saying what it is good at; the one in use lit
-   (`Real-ESRGAN x4plus` on a fresh `config.json`). The button reads `^` while open.
-   Escape, a click on the image, on the rail or on the menu bar closes it.
-2. A click on `Real-ESRGAN x4plus anime`, then `Upscale` on a drawing.
-   Expected: the list closes; the log has `Upscaler: Real-ESRGAN x4plus anime
-   (realesrgan_anime_x4) chosen`, then the upscale runs with that one (the log's
-   `=== upscale ===` line names it), and the `UPSCALE` row of the new image's Info too. `config.json` has
-   `"upscalerId": "realesrgan_anime_x4"`; after a restart the list has it lit.
-3. `HIRES FIX` on, mode `Upscaler`.
-   Expected: a line under the modes, `with Real-ESRGAN x4plus anime (chosen beside the
-   Upscale button)`; it follows a new choice in the list at once; the hires run uses
-   that upscaler (Info: `upscaler Real-ESRGAN x4plus anime`). In `Pixel` and `Latent`
-   the line is not there and the cards below move up by its height.
-4. The window made narrow, so that the action bar's buttons go on two rows.
-   Expected: `Upscale`, the scale button and `v` stay together; the list stays inside
-   the panel.
-5. Settings: a fourth row `Upscaler directory:` with `upscalers` in it, under the LoRA
-   one. Tab goes through the four fields in order; `...` opens the folder chooser on
-   that folder. A copy of the folder with one upscaler only, chosen there, then Save.
-   Expected: the list of check 1 has that one upscaler, lit, and `Upscale` runs it;
-   `config.json` has the new `upscalerDir`. An empty folder chosen: `Upscale` is
-   disabled with `No upscaler installed`, and the hires mode `Upscaler` is greyed.
-   The folder put back afterwards.
+1. The window made narrow, so that the action bar's buttons go on two rows (not in the
+   pass).
+   Expected: `Upscale`, the scale button and `v` stay together; the list of the
+   upscalers stays inside the panel.
 
 ## Left from QA pass 20
 
@@ -314,3 +289,5 @@ These are questions of taste, not checks.
    Expected: the rows scroll and do not pass over the `INFO` header; at the narrowest
    window every row can be reached (pass 17 saw them cut after STEPS there, without a
    wheel to try).
+4. The mouse wheel over the open words box of a LoRA, by hand.
+   Expected: nothing scrolls under it (the list, the rail).

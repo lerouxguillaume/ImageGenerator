@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 #include "../controlnet/ControlImageSpec.hpp"
@@ -94,6 +95,11 @@ struct AppConfig {
     // cannot be read either. In both failure cases the original is first copied
     // to <configPath>.corrupt, because the next save() rewrites the file.
     static AppConfig load(const std::string& configPath = "config.json");
+
+    // The values of the file at configPath, and nothing written, renamed or
+    // logged: for a command-line run, which must leave the app's settings as
+    // they are. None when the file cannot be opened or is not a JSON object.
+    static std::optional<AppConfig> read(const std::string& configPath);
 
     // Persist current values to configPath.
     void save(const std::string& configPath = "config.json") const;
