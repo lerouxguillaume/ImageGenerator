@@ -1,15 +1,13 @@
 #pragma once
 #include "TrainRun.hpp"
+#include "../job/Task.hpp"
 
 #include <atomic>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
-
-class Subprocess;
 
 // One LoRA training: scripts/train_lora.py run in the import's Python
 // environment on a thread of its own, its progress read line by line, and a
@@ -68,8 +66,6 @@ private:
     std::filesystem::path scriptsDir_;
     std::filesystem::path venvBaseDir_;
 
-    std::jthread       thread_;
-    std::atomic<bool>  cancelRequested_{false};
     std::atomic<State> state_{State::Idle};
     std::atomic<int>   step_{0};
     std::atomic<int>   total_{0};
@@ -81,6 +77,6 @@ private:
     std::filesystem::path    result_;
     std::filesystem::path    logFile_;
 
-    std::shared_ptr<Subprocess> active_;
-    std::mutex                  activeMutex_;
+    // Last member: its thread is stopped and joined before the rest goes.
+    jobs::Task task_;
 };

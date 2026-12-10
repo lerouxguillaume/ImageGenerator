@@ -232,19 +232,14 @@ GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item) {
 EpochSheetRunner::EpochSheetRunner(SheetImageMaker makeImage, SheetWriter writeSheet)
     : makeImage_(std::move(makeImage)), writeSheet_(std::move(writeSheet)) {}
 
-EpochSheetRunner::~EpochSheetRunner() {
-    if (thread_.joinable()) {
-        thread_.request_stop();
-        thread_.join();
-    }
-}
+// The run is stopped and waited for by task_, the last member.
+EpochSheetRunner::~EpochSheetRunner() = default;
 
 bool EpochSheetRunner::start(SheetRequest request) {
     if (isRunning() || request.items.size() < 2 || !makeImage_ || !writeSheet_) return false;
     if (request.sheetMaking.empty()) return false;
     for (const SheetItem& item : request.items)
         if (item.making.empty()) return false;
-    if (thread_.joinable()) thread_.join();   // the run before, ended
     {
         std::lock_guard lock(mutex_);
         status_.clear();
@@ -256,14 +251,21 @@ bool EpochSheetRunner::start(SheetRequest request) {
     keptEarlier_ = false;
     count_   = static_cast<int>(request.items.size());
     state_   = State::Running;
-    thread_  = std::jthread([this, request = std::move(request)](const std::stop_token& stop) { run(request, stop); });
+    // run() is not meant to throw; if it does all the same, the run fails.
+    task_.start([this, request = std::move(request)](std::stop_token stop) { run(request, stop); },
+                [this](const std::string& what) {
+                    {
+                        std::lock_guard lock(mutex_);
+                        status_ = what;
+                    }
+                    state_ = State::Failed;
+                });
     return true;
 }
 
 void EpochSheetRunner::cancel() {
-    if (!thread_.joinable()) return;
     if (isRunning()) stopAsked_ = true;
-    thread_.request_stop();
+    task_.cancel();
 }
 
 std::string EpochSheetRunner::status() const {

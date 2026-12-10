@@ -6,12 +6,10 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "SafetensorsInspector.hpp"
-
-class Subprocess;
+#include "../job/Task.hpp"
 
 class ModelImporter {
 public:
@@ -125,8 +123,6 @@ private:
     std::filesystem::path venvBaseDir_;
     std::filesystem::path controlnetDir_;
 
-    std::jthread           thread_;   // start() over a thread that ended joins it
-    std::atomic<bool>      cancelRequested_{false};
     std::atomic<State>     state_{State::Idle};
     std::atomic<State>     stoppedPhase_{State::Idle};
 
@@ -148,7 +144,8 @@ private:
     SafetensorsInfo        inspectionResult_;
     std::vector<VerifyCheck> verifyChecks_;
 
-    // Shared with thread for kill support
-    std::shared_ptr<Subprocess> activeSubprocess_;
-    std::mutex                  subprocessMutex_;
+    // The import's thread, its cancel and the process it runs. Last member:
+    // stopped and joined before the rest goes. start() over a run that ended
+    // waits for its thread.
+    jobs::Task task_;
 };

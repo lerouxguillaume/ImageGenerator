@@ -1,6 +1,7 @@
 #pragma once
 #include "../config/AppConfig.hpp"
 #include "../job/GenerationJob.hpp"
+#include "../job/Task.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
@@ -15,7 +16,6 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 // The sheet of the epochs: one image per file a training wrote along the way,
@@ -258,8 +258,8 @@ private:
     mutable std::mutex mutex_;
     std::string        status_;
     std::vector<std::filesystem::path> images_;
-    // Last member: its thread is stopped before the rest goes.
-    std::jthread       thread_;
+    // Last member: its thread is stopped and joined before the rest goes.
+    jobs::Task         task_;
 };
 
 } // namespace train

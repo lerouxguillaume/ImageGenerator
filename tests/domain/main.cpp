@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
         testJobStatus();
         testRunJob();
         testJobRunner();
+        testTask();
         testOutputDirProblem(tmp);
         testLoggerCrashLine(tmp);
     } catch (const std::exception& e) {

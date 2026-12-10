@@ -4,6 +4,8 @@
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
 #include "job/RunJob.hpp"
+#include "job/Task.hpp"
+#include "platform/Subprocess.hpp"
 #include "size/ImageSize.hpp"
 
 #include <atomic>
@@ -537,4 +539,144 @@ void testJobRunner() {
         }
         CHECK(ended.load());
     }
+}
+
+// The thread of a training, an import, a change of the packages, a sheet
+// (jobs::Task), with stand-in bodies and real processes.
+void testTask() {
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+    const auto waitFor = [](const std::atomic<bool>& flag) {
+        for (int i = 0; i < 5000 && !flag.load(); ++i) std::this_thread::sleep_for(1ms);
+        return flag.load();
+    };
+
+    // Nothing started: cancel and wait do nothing, the flag is not left set
+    // for the next body.
+    {
+        jobs::Task t;
+        t.wait();
+        t.cancel();
+        CHECK(t.cancelRequested());
+        std::atomic<bool> sawCancel{true};
+        std::atomic<bool> ran{false};
+        t.start([&](std::stop_token st) {
+                    sawCancel.store(t.cancelRequested() || st.stop_requested());
+                    ran.store(true);
+                },
+                [](const std::string&) {});
+        t.wait();
+        CHECK(ran.load() && !sawCancel.load());
+    }
+
+    // cancel() during the body: the flag, the stop token, then a body after
+    // it starts clean; start() waits for the body before it.
+    {
+        jobs::Task t;
+        std::atomic<bool> started{false};
+        std::atomic<bool> stopped{false};
+        t.start([&](std::stop_token st) {
+                    started.store(true);
+                    while (!st.stop_requested()) std::this_thread::sleep_for(1ms);
+                    stopped.store(t.cancelRequested());
+                },
+                [](const std::string&) {});
+        CHECK(waitFor(started));
+        t.cancel();
+        t.wait();
+        CHECK(stopped.load());
+        std::atomic<int> order{0};
+        t.start([&](std::stop_token) { std::this_thread::sleep_for(20ms); order.store(1); },
+                [](const std::string&) {});
+        t.start([&](std::stop_token) { order.store(order.load() == 1 ? 2 : -1); },
+                [](const std::string&) {});
+        t.wait();
+        CHECK(order.load() == 2);
+    }
+
+    // An exception out of the body goes to onEscape, on the task's thread.
+    {
+        jobs::Task  t;
+        std::string what;
+        t.start([](std::stop_token) { throw std::runtime_error("disk full"); },
+                [&](const std::string& w) { what = w; });
+        t.wait();
+        CHECK(what == "disk full");
+        t.start([](std::stop_token) { throw 3; }, [&](const std::string& w) { what = w; });
+        t.wait();
+        CHECK(what == "unknown error");
+    }
+
+#ifndef _WIN32   // the processes are sh, as in testSubprocessCancel
+    // A process run through control(): cancel() kills it at once, not at
+    // its next line (sleep prints nothing).
+    {
+        jobs::Task        t;
+        std::atomic<bool> running{false};
+        std::atomic<int>  code{0};
+        t.start([&](std::stop_token) {
+                    const RunControl control = t.control();
+                    code.store(runToCompletion({"sh", "-c", "echo up; sleep 30"},
+                                               [&](const std::string& line) {
+                                                   if (line == "up") running.store(true);
+                                               },
+                                               control));
+                },
+                [](const std::string&) {});
+        CHECK(waitFor(running));
+        const auto t0 = Clock::now();
+        t.cancel();
+        t.wait();
+        CHECK(std::chrono::duration<double>(Clock::now() - t0).count() < 5.0);
+        CHECK(code.load() == kRunCancelled);
+    }
+
+    // Cancelled before the process exists: it is never left running
+    // (runToCompletion looks at the flag before and after the start, the hook
+    // keeps the process for a cancel during it).
+    {
+        jobs::Task        t;
+        std::atomic<bool> go{false};
+        std::atomic<int>  code{0};
+        std::atomic<bool> printed{false};
+        t.start([&](std::stop_token) {
+                    while (!go.load()) std::this_thread::sleep_for(1ms);
+                    const RunControl control = t.control();
+                    code.store(runToCompletion({"sh", "-c", "sleep 30; echo late"},
+                                               [&](const std::string&) { printed.store(true); },
+                                               control));
+                },
+                [](const std::string&) {});
+        t.cancel();
+        go.store(true);
+        const auto t0 = Clock::now();
+        t.wait();
+        CHECK(std::chrono::duration<double>(Clock::now() - t0).count() < 5.0);
+        CHECK(!printed.load());
+        CHECK(code.load() == kRunCancelled);
+    }
+
+    // Destroyed while a process runs: killed and waited for.
+    {
+        std::atomic<bool> running{false};
+        std::atomic<bool> ended{false};
+        const auto        t0 = Clock::now();
+        {
+            jobs::Task t;
+            t.start([&](std::stop_token) {
+                        const RunControl control = t.control();
+                        runToCompletion({"sh", "-c", "echo up; sleep 30"},
+                                        [&](const std::string& line) {
+                                            if (line == "up") running.store(true);
+                                        },
+                                        control);
+                        ended.store(true);
+                    },
+                    [](const std::string&) {});
+            CHECK(waitFor(running));
+        }
+        CHECK(ended.load());
+        CHECK(std::chrono::duration<double>(Clock::now() - t0).count() < 5.0);
+    }
+#endif
 }

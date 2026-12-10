@@ -1,5 +1,6 @@
 #pragma once
 #include "PythonEnvPlan.hpp"
+#include "../job/Task.hpp"
 
 #include <atomic>
 #include <filesystem>
@@ -7,12 +8,10 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 
 // Not included here: PythonEnvManager.hpp brings <windows.h> (through
 // Subprocess.hpp) and its macros into every file that owns a switch.
 class PythonEnvUse;
-class Subprocess;
 
 // The change of the Python environment's state (light / cuda) asked from the
 // window: PythonEnvManager::setup() on a thread of its own, with pip's last
@@ -63,15 +62,15 @@ private:
     std::filesystem::path venvBaseDir_;
     std::filesystem::path requirementsFile_;
 
-    std::jthread             thread_;
     std::atomic<State>       state_{State::Idle};
     std::atomic<pyenv::State> target_{pyenv::State::Light};
-    std::atomic<bool>        cancelRequested_{false};
 
     mutable std::mutex          mutex_;
     std::string                 lastLine_;
     pyenv::Situation            situation_;
-    std::shared_ptr<Subprocess> active_;
+
+    // Last member: its thread is stopped and joined before the rest goes.
+    jobs::Task task_;
 };
 
 // The row of the Settings window: what it says and what its buttons do.

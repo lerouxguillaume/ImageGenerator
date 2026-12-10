@@ -135,6 +135,7 @@ set(DOMAIN_SOURCES
     src/job/GenerationJobBuilder.cpp
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
+    src/job/Task.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp

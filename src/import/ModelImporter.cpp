@@ -39,10 +39,8 @@ ModelImporter::ModelImporter(std::filesystem::path scriptsDir,
     , venvBaseDir_(std::move(venvBaseDir))
 {}
 
-ModelImporter::~ModelImporter() {
-    cancel();
-    if (thread_.joinable()) thread_.join();
-}
+// The import is cancelled and waited for by task_, the last member.
+ModelImporter::~ModelImporter() = default;
 
 // ── Public control ────────────────────────────────────────────────────────────
 
@@ -51,7 +49,6 @@ void ModelImporter::start(const std::filesystem::path& path,
                           std::vector<std::string> registeredIds) {
     if (isRunning()) return;
 
-    cancelRequested_ = false;
     // Mark the run as active BEFORE the thread exists, so isRunning() is true
     // from this point and reset()/close cannot race the thread's first line.
     state_           = State::Analyzing;
@@ -74,29 +71,24 @@ void ModelImporter::start(const std::filesystem::path& path,
     // An exception escaping a thread calls std::terminate. Filesystem calls
     // in the import (create_directories on a read-only / full / flaky share, ...)
     // can throw, so contain everything here and report it as a failed import.
-    thread_ = std::jthread([this, path, archOverride, ids = std::move(registeredIds)] {
-        try {
+    task_.start(
+        [this, path, archOverride, ids = std::move(registeredIds)](std::stop_token) {
             runThread(path, archOverride, ids);
-        } catch (const std::exception& e) {
-            appendLog(std::string("Import failed: ") + e.what());
-            setStatus(std::string("Import failed: ") + e.what());
+        },
+        [this](const std::string& what) {
+            appendLog("Import failed: " + what);
+            setStatus("Import failed: " + what);
             endRun(State::Failed);
-        } catch (...) {
-            setStatus("Import failed: unknown error");
-            endRun(State::Failed);
-        }
-    });
+        });
 }
 
 void ModelImporter::cancel() {
-    cancelRequested_ = true;
-    std::lock_guard lk(subprocessMutex_);
-    if (activeSubprocess_) activeSubprocess_->kill();
+    task_.cancel();
 }
 
 void ModelImporter::reset() {
     if (isRunning()) return;
-    if (thread_.joinable()) thread_.join();
+    task_.wait();
     state_ = State::Idle;
     stoppedPhase_.store(State::Idle);
     std::lock_guard lk(dataMutex_);
@@ -291,7 +283,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     if (archOverride == "auto")
         archOverride = info.archArg(); // use detected arch if possible
 
-    if (cancelRequested_) { endRun(State::Cancelled); return; }
+    if (task_.cancelRequested()) { endRun(State::Cancelled); return; }
 
     // 2. Determine model ID, output dir and whether existing files may be reused.
     // The id is only the sanitized file stem, so an existing directory is reused
@@ -310,7 +302,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
                 shown = percent;
                 setStatus("Reading the model file\xe2\x80\xa6 " + std::to_string(percent) + " %");
             }
-            return !cancelRequested_;
+            return !task_.cancelRequested();
         });
         if (!hash) { endRun(State::Cancelled); return; }
         sourceFp.sha256 = *hash;
@@ -368,7 +360,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     if (!envUse) {
         setStatus("Waiting for the Python packages to finish changing…");
         appendLog("The Python packages are being changed (Settings): the import goes on when that has ended.");
-        envUse = PythonEnvUse::acquire(cancelRequested_);
+        envUse = PythonEnvUse::acquire(task_.cancelFlag());
         if (!envUse) { endRun(State::Cancelled); return; }
     }
     setStatus("Setting up Python environment…");
@@ -382,26 +374,20 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         // Setup can run for minutes (pip downloading several GB). Hand cancel()
         // the process that is running so it can kill it at once; the flag alone
         // is only seen between output lines.
-        RunControl control;
-        control.cancel    = &cancelRequested_;
-        control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
-            std::lock_guard lk(subprocessMutex_);
-            activeSubprocess_ = sub;
-            if (sub && cancelRequested_) sub->kill();
-        };
+        const RunControl control = task_.control();
         bool ok = pyEnv.setup([this](const std::string& line) {
             appendLog(line);
             // Surface errors from setup immediately
             if (line.rfind("ERROR:", 0) == 0)
                 setStatus(line.substr(6));
         }, control);
-        if (!ok || cancelRequested_) {
-            endRun(cancelRequested_ ? State::Cancelled : State::Failed);
+        if (!ok || task_.cancelRequested()) {
+            endRun(task_.cancelRequested() ? State::Cancelled : State::Failed);
             return;
         }
     }
 
-    if (cancelRequested_) { endRun(State::Cancelled); return; }
+    if (task_.cancelRequested()) { endRun(State::Cancelled); return; }
 
     // 4. Run export script ────────────────────────────────────────────────────
     state_ = State::Exporting;
@@ -501,13 +487,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     // waits for the process in every case: after a cancel nothing is still
     // writing into the export folder when the state says Cancelled, and the
     // same file imported again at once plans on a folder that no longer moves.
-    RunControl control;
-    control.cancel    = &cancelRequested_;
-    control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
-        std::lock_guard lk(subprocessMutex_);
-        activeSubprocess_ = sub;
-        if (sub && cancelRequested_) sub->kill();
-    };
+    const RunControl control = task_.control();
     const auto onLine = [&](const std::string& line) {
         if (exportLog) { exportLog << line << "\n"; exportLog.flush(); }
 
@@ -552,14 +532,14 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     RunReport report;
     const int exitCode = runToCompletion(args, onLine, control, scriptsDir_, &report);
 
-    if (!report.started && !cancelRequested_) {
+    if (!report.started && !task_.cancelRequested()) {
         setStatus("Failed to launch Python (error " + std::to_string(report.launchError) + ").");
         appendLog("Launch failed — error " + std::to_string(report.launchError));
         endRun(State::Failed);
         return;
     }
 
-    if (cancelRequested_) { endRun(State::Cancelled); return; }
+    if (task_.cancelRequested()) { endRun(State::Cancelled); return; }
     if (exitCode != 0) {
         // The reason, not only the exit code: "Export failed (exit 1)" alone
         // sent the user to export.log for every failure, and it used to replace

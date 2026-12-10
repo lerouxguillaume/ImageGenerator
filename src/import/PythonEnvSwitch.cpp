@@ -7,14 +7,12 @@
 PythonEnvSwitch::PythonEnvSwitch(std::filesystem::path venvBaseDir, std::filesystem::path requirementsFile)
     : venvBaseDir_(std::move(venvBaseDir)), requirementsFile_(std::move(requirementsFile)) {}
 
-PythonEnvSwitch::~PythonEnvSwitch() {
-    cancel();
-    if (thread_.joinable()) thread_.join();
-}
+// The change is cancelled and waited for by task_, the last member.
+PythonEnvSwitch::~PythonEnvSwitch() = default;
 
 bool PythonEnvSwitch::start(pyenv::State wanted) {
     if (isRunning()) return false;
-    if (thread_.joinable()) thread_.join();   // the run before has ended
+    task_.wait();   // the run before has ended: its thread, before the lock is asked for
 
     std::optional<PythonEnvUse> use = PythonEnvUse::tryAcquire();
     if (!use) {
@@ -22,18 +20,17 @@ bool PythonEnvSwitch::start(pyenv::State wanted) {
         state_ = State::Refused;
         return false;
     }
-    cancelRequested_ = false;
-    target_          = wanted;
+    target_ = wanted;
     setLine("Starting...");
-    state_  = State::Running;
-    thread_ = std::jthread([this, wanted, held = std::move(*use)]() mutable { run(wanted, std::move(held)); });
+    state_ = State::Running;
+    // run() catches what it throws itself.
+    task_.start([this, wanted, held = std::move(*use)](std::stop_token) mutable { run(wanted, std::move(held)); },
+                [this](const std::string& what) { setLine(what); state_ = State::Failed; });
     return true;
 }
 
 void PythonEnvSwitch::cancel() {
-    cancelRequested_ = true;
-    std::lock_guard lock(mutex_);
-    if (active_) active_->kill();
+    task_.cancel();
 }
 
 void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
@@ -44,19 +41,13 @@ void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
         if (!env.setWantedState(wanted)) {
             error = "Could not write the wanted state in the environment's folder.";
         } else {
-            RunControl control;
-            control.cancel    = &cancelRequested_;
-            control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
-                std::lock_guard lock(mutex_);
-                active_ = sub;
-                if (sub && cancelRequested_) sub->kill();
-            };
+            const RunControl control = task_.control();
             const bool ok = env.setup([&](const std::string& line) {
                 if (line.empty()) return;
                 if (line.rfind("ERROR:", 0) == 0) error = line.substr(6);
                 else setLine(line);
             }, control);
-            end = cancelRequested_ ? State::Cancelled : ok ? State::Done : State::Failed;
+            end = task_.cancelRequested() ? State::Cancelled : ok ? State::Done : State::Failed;
         }
     } catch (const std::exception& e) {
         error = e.what();

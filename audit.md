@@ -12,8 +12,9 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
-kept the name `domain`. Then R10 steps 1 to 3: `JobStatus` (which closes R9),
-`jobs::runJob`, the stop in the model load (C1, C2) and `jobs::Runner`; step 4 is open.
+kept the name `domain`. Then R10, its four steps: `JobStatus` (which closes R9),
+`jobs::runJob`, the stop in the model load (C1, C2), `jobs::Runner` and `jobs::Task`;
+what is left of it are the checks (window runs, goldens, QA).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -208,7 +209,15 @@ yes)
   one job at a time, a queue of several is in `ideas.md`) owns the thread and the
   status, `gallery::outputDirProblem` and one `beginJob()` replace the five copies of the
   launch, and a job's success is its outcome (not the panel's `generating` flag); not
-  checked yet by a window run nor by the goldens; (4) the trainer, importer and environment switch use the same task base.
+  checked yet by a window run nor by the goldens; (4) done: `jobs::Task` (`src/job/Task`,
+  in `domain`), held as the last member of `LoraTrainer`, `ModelImporter`,
+  `PythonEnvSwitch` and `EpochSheetRunner`, is their thread, cancel flag, process killed
+  on Cancel, escaped exception and stop-and-join (the sheet's exception, before a
+  terminate, is now a Failed run); each keeps its states, progress and texts; checked by
+  `ctest` (with real processes) only, the window part is in `qa.md`. Not done, on
+  purpose: these four on `jobs::Runner` (one job across the screens is the port's
+  Activity panel), and the LLM's `std::async` (a value that comes back, no Cancel).
+  Owed for R10 as a whole: the Xephyr runs and the goldens of 3a / 3b, the QA pass.
 - Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
   during, failure, nothing-to-do); the golden `verify` and `cancel-restore`; a QA pass on
   every button that starts a job.
@@ -736,7 +745,7 @@ names, flags, kept text, the cancel handle, all public).
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
   `GenerationService::run` and `runDetail`) → once, in the builder.
 - The background task pattern four times (`LoraTrainer`, `ModelImporter`,
-  `PythonEnvSwitch`, the generation thread) → R10.
+  `PythonEnvSwitch`, the generation thread) → R10: done (`jobs::Runner`, `jobs::Task`).
 - The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder
   time, registry file time) → Before the port 20.
 - Python: R16.
@@ -877,7 +886,7 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 | Tool | Catches here | Cost | Fits |
 |---|---|---|---|
 | clang-tidy, more checks: `misc-include-cleaner`, `readability-function-size` (a limit, e.g. 150 lines), `modernize-use-nodiscard`, `cppcoreguidelines-pro-type-member-init`, `concurrency-*` | dead includes (compile time), new god functions, ignored results | a first pass to make the code pass, then nothing | yes, in `scripts/lint.sh` |
-| ThreadSanitizer on `domain_tests` (`WorkQueue`, the task classes once R10 is in `domain`) | R9-like races in the runner | a build folder, a minute | yes, as `asan` is |
+| ThreadSanitizer on `domain_tests` (`WorkQueue`, `jobs::Runner`, `jobs::Task`) | R9-like races in the runner | a build folder, a minute | yes, as `asan` is |
 | ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader (C2-like) | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R10 / R14 |
 | clang-format check (`git diff` through `clang-format --dry-run`) | style drift | seconds | yes, as a pre-commit hook |
 | Pre-commit hook: format check + `ctest` of `domain` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |

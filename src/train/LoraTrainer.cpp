@@ -28,10 +28,8 @@ bool writeText(const fs::path& file, const std::string& text) {
 LoraTrainer::LoraTrainer(fs::path scriptsDir, fs::path venvBaseDir)
     : scriptsDir_(std::move(scriptsDir)), venvBaseDir_(std::move(venvBaseDir)) {}
 
-LoraTrainer::~LoraTrainer() {
-    cancel();
-    if (thread_.joinable()) thread_.join();
-}
+// The training is cancelled and waited for by task_, the last member.
+LoraTrainer::~LoraTrainer() = default;
 
 bool LoraTrainer::isRunning() const {
     const State s = state_.load();
@@ -40,9 +38,6 @@ bool LoraTrainer::isRunning() const {
 
 bool LoraTrainer::start(train::TrainRequest request) {
     if (isRunning()) return false;
-    if (thread_.joinable()) thread_.join();   // the run before has ended
-
-    cancelRequested_ = false;
     step_  = 0;
     total_ = 0;
     {
@@ -53,23 +48,14 @@ bool LoraTrainer::start(train::TrainRequest request) {
         result_.clear();
         logFile_ = train::trainLogFile(request.loraDir, request.settings.name);
     }
-    state_  = State::Preparing;
-    thread_ = std::jthread([this, request = std::move(request)] {
-        try {
-            run(request);
-        } catch (const std::exception& e) {
-            fail(e.what());
-        } catch (...) {
-            fail("unknown error");
-        }
-    });
+    state_ = State::Preparing;
+    task_.start([this, request = std::move(request)](std::stop_token) { run(request); },
+                [this](const std::string& what) { fail(what); });
     return true;
 }
 
 void LoraTrainer::cancel() {
-    cancelRequested_ = true;
-    std::lock_guard lock(activeMutex_);
-    if (active_) active_->kill();
+    task_.cancel();
 }
 
 std::string LoraTrainer::status() const {
@@ -136,13 +122,7 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     };
     // cancel() gets the process the moment it exists, so it can kill it at
     // once: the flag alone is only seen between output lines.
-    RunControl control;
-    control.cancel    = &cancelRequested_;
-    control.onProcess = [this](const std::shared_ptr<Subprocess>& sub) {
-        std::lock_guard lock(activeMutex_);
-        active_ = sub;
-        if (sub && cancelRequested_) sub->kill();
-    };
+    const RunControl control = task_.control();
 
     // 1. The Python environment ───────────────────────────────────────────────
     // Held until the script has ended: a change of the packages (Settings) or
@@ -150,7 +130,7 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     std::optional<PythonEnvUse> envUse = PythonEnvUse::tryAcquire();
     if (!envUse) {
         setStatus("Waiting for the Python environment (an import or a change of the packages is running)...");
-        envUse = PythonEnvUse::acquire(cancelRequested_);
+        envUse = PythonEnvUse::acquire(task_.cancelFlag());
         if (!envUse) return cancelled();
     }
     setStatus("Checking the Python environment...");
@@ -164,7 +144,7 @@ void LoraTrainer::run(const train::TrainRequest& request) {
         const bool ok = env.setup([this](const std::string& line) {
             if (!line.empty()) appendLog(line);
         }, control);
-        if (cancelRequested_) return cancelled();
+        if (task_.cancelRequested()) return cancelled();
         if (!ok) return fail("The Python environment could not be set up (see python_env_setup.log).");
     }
 
@@ -245,7 +225,7 @@ void LoraTrainer::run(const train::TrainRequest& request) {
     RunReport report;
     const int exitCode = runToCompletion(args, onLine, control, scriptsDir_, &report);
 
-    if (cancelRequested_) return cancelled();
+    if (task_.cancelRequested()) return cancelled();
     if (!report.started)
         return fail("Failed to launch Python (error " + std::to_string(report.launchError) + ").");
     if (exitCode != 0 || !done) {

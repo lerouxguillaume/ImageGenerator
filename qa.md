@@ -168,6 +168,29 @@ CUDA), `ctest` only: no golden and no window run.
 3. Windows: close the window during the sheet of the epochs.
    Expected: the app is gone within a few seconds (pass 31: about 8 s).
 
+## A cancel of the long tasks (written 2026-12-10)
+
+R10 step 3b and 4: the Generate screen's job is run by one runner, the training, the
+import, the change of the Python packages and the sheet of the epochs by one task class
+(their thread and their Cancel, the same code for the four). Built on Linux (CPU),
+`ctest` only (it kills real processes): no window run.
+
+1. Windows: Generate, then Cancel during the denoising; then the same with a contact
+   sheet, an upscale, a recolour and a detail.
+   Expected: the generation and the upscale / detail stop, the image before comes back,
+   no banner. A contact sheet or a recolour, which do not stop, may end and show their
+   file (and the sheet clears its marks): that is new and intended.
+2. Windows: a training, Cancel while it says `Loading` and again while `Training`.
+   Expected: `Cancelled.` within a few seconds, the epochs written stay in the run's
+   folder, the run's record says stopped; a new training starts after it.
+3. Windows: an import, Cancel while it reads the file, and again while it exports.
+   Expected: `Cancelled.` within a few seconds, nothing in the model list; the same file
+   imported again at once works.
+4. Windows: Settings, `Python packages`, a change, Cancel while pip runs.
+   Expected: `Cancelled.` within a few seconds; the row says what is installed.
+5. Windows: close the window during a training, then during an import.
+   Expected: the app is gone within a few seconds, no Python process left (Task Manager).
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the
