@@ -1,5 +1,5 @@
 #include "UpscalePlan.hpp"
-#include "../config/JsonFileIO.hpp"
+#include "../platform/JsonFileIO.hpp"
 
 #include <algorithm>
 #include <fstream>

@@ -1,6 +1,6 @@
 #include "ImportedModelRegistry.hpp"
 #include "ImportPlan.hpp"
-#include "../config/JsonFileIO.hpp"
+#include "../platform/JsonFileIO.hpp"
 #include "../managers/Logger.hpp"
 
 #include <algorithm>

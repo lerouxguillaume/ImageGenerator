@@ -1,5 +1,5 @@
 #include "ControlJson.hpp"
-#include "../config/JsonFileIO.hpp"
+#include "../platform/JsonFileIO.hpp"
 
 namespace controlnet {
 

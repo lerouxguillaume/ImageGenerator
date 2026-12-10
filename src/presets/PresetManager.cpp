@@ -1,6 +1,6 @@
 #include "../sd/SdSampler.hpp"
 #include "PresetManager.hpp"
-#include "../config/JsonFileIO.hpp"
+#include "../platform/JsonFileIO.hpp"
 #include "../controlnet/ControlJson.hpp"
 #include "../managers/Logger.hpp"
 #include "../prompt/PromptCompiler.hpp"

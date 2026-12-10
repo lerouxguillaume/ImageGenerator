@@ -1,7 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "config/AppConfig.hpp"
-#include "config/JsonFileIO.hpp"
+#include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "sd/GenerationParams.hpp"
 #include "sd/SdModelConfig.hpp"
