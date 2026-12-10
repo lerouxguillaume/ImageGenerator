@@ -94,6 +94,18 @@ binary (`(not there)` seen). The window was not opened; nothing on Windows.
    only; with `--no-config`, `LoRA folder: C:\...\loras (not there)` when the app's
    folder has no `loras` folder, then `Trainings: 0`.
 
+## The buttons that ask twice (written 2026-12-10)
+
+Built on Linux, `ctest` only; the window was not opened. Before, only Stop went back by
+itself (pass 34 lost two tries to it, the guide did not say it).
+
+1. On the training page: `Delete` clicked once on a training, then nothing for five
+   seconds; the same with `Remove its files`, with `Start the training` under a name
+   that is taken, and with `Stop` during a training.
+   Expected: each button is red with its `Click again ...` text, and is back to its
+   plain text within about 4 seconds without a click; nothing was removed, started or
+   stopped. Two clicks within that time still do the thing.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

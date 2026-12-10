@@ -128,6 +128,7 @@ private:
     void requestChecks(TrainView& view);
     void takeChecks(TrainView& view);
     void startTraining(TrainView& view);
+    void expireAsks(TrainView& view);
     void updateRun(TrainView& view);
 
     // The trainings that were run, read again from the LoRA folder: those of
@@ -207,7 +208,7 @@ private:
     sf::Clock                    runClock_;        // since Start
     sf::Clock                    stepClock_;       // since the first step
     bool                         stepSeen_ = false;
-    sf::Clock                    stopClock_;       // since the first click on Stop
+    sf::Clock                    askClock_;        // since the first click on a button that asks twice
 
     // ── The sheet of the epochs ──────────────────────────────────────────────
     std::function<train::SheetBasis(const std::string&)> sheetBasis_;

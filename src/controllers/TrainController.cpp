@@ -127,6 +127,7 @@ void TrainController::update(TrainView& view) {
         if (settingsDirty_ && dirtyClock_.getElapsedTime().asSeconds() > 0.5f && !trainer_.isRunning())
             requestChecks(view);
         takeChecks(view);
+        expireAsks(view);
         updateRun(view);
     }
     if (view.mode == TrainView::Mode::Sheet) {
@@ -785,7 +786,7 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view, AppScreen
                 view.stopArmed = false;
             } else {
                 view.stopArmed = true;
-                stopClock_.restart();
+                askClock_.restart();
             }
         } else {
             view.stopArmed = false;
@@ -858,8 +859,12 @@ void TrainController::clickTraining(sf::Vector2f pos, TrainView& view, AppScreen
     } else if (view.btnStart.contains(pos)) {
         // A name that is taken: asked once more, on the button itself.
         const bool ready = !view.checksPending && !settingsDirty_ && checked_ && checked_->report.canStart() && !models_.empty();
-        if (ready && checked_->report.replaces() && !view.replaceArmed) view.replaceArmed = true;
-        else startTraining(view);
+        if (ready && checked_->report.replaces() && !view.replaceArmed) {
+            view.replaceArmed = true;
+            askClock_.restart();
+        } else {
+            startTraining(view);
+        }
     }
 }
 
@@ -887,11 +892,24 @@ void TrainController::startTraining(TrainView& view) {
     stepSeen_ = false;
 }
 
+// A button that asks twice (Stop, Start under a name that is taken, Delete,
+// Remove its files) is taken back by a click elsewhere, and by itself after
+// kAskSeconds: left as it is, a click minutes later would stop the training
+// or remove the files. One clock: only one of them asks at a time.
+void TrainController::expireAsks(TrainView& view) {
+    constexpr float kAskSeconds = 4.f;
+    const bool asking = view.stopArmed || view.replaceArmed || view.runArmed >= 0;
+    if (!asking || askClock_.getElapsedTime().asSeconds() <= kAskSeconds) return;
+    view.stopArmed    = false;
+    view.replaceArmed = false;
+    view.runArmed     = -1;
+    view.runAsk       = TrainView::RunAsk::None;
+}
+
 void TrainController::updateRun(TrainView& view) {
     if (view.run != TrainView::Run::Running) return;
     using S = LoraTrainer::State;
     const S state = trainer_.state();
-    if (view.stopArmed && stopClock_.getElapsedTime().asSeconds() > 4.f) view.stopArmed = false;
 
     view.runPhase = phaseOf(state);
     view.runStep  = trainer_.step();
@@ -999,6 +1017,7 @@ bool TrainController::clickRuns(sf::Vector2f pos, TrainView& view, AppScreen& ap
             view.message.clear();
             view.runArmed = static_cast<int>(i);
             view.runAsk   = rects.del.contains(pos) ? Ask::Delete : Ask::Files;
+            askClock_.restart();
             return true;
         }
         if (rects.sheet.contains(pos)) {

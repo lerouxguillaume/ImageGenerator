@@ -205,6 +205,12 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
   (`--replace` on the command line), and only then do the files of the training before
   and their sheet go at the start. The LoRA of the list is replaced when the run ends
   well, not before.
+- A button that asks for a second click (Stop, Start under a taken name, Delete, Remove
+  its files) takes the question back after a click elsewhere and by itself after 4
+  seconds (decided 2026-12-10, one rule for the four; before, only Stop had the
+  timer). A question left open would turn a click minutes later into the removal or
+  the stop. Not made longer: QA's slow second click re-arms, which costs a try, while
+  a longer time is a longer risk.
 - A dataset has the list of its trainings on the training page (decided 2026-12-10).
   A training of another dataset is not shown there; those nothing says the dataset of
   are, in a group of their own, so that nothing in the LoRA folder is hidden. Removing
