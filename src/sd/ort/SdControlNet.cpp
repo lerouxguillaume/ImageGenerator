@@ -44,8 +44,8 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
     Logger::info("Loading controlnet (" + dir + ")...");
     const auto ts = Clock::now();
     auto net = std::make_unique<ControlNet>();
-    // The options of the UNet it runs next to: the same device.
-    net->session       = Ort::Session(ctx.env, onnxPath.c_str(), ctx.session_opts);
+    // On the UNet's device (ExecutionPlan: controlNet is always unet's).
+    net->session       = Ort::Session(ctx.env, onnxPath.c_str(), ctx.optionsFor(ctx.plan.controlNet));
     net->dir           = dir;
     net->downResiduals = info.downResiduals;
 

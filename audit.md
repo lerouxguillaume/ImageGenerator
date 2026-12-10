@@ -204,9 +204,11 @@ yes)
 - Breaks: nothing visible. Makes possible: G1 fixed by the plan, DirectML testable, a
   third family's components listed as data.
 - Step 1 done: `sd::planExecution` (`src/sd/core/ExecutionPlan`, in `domain`, with
-  tests); the loader does not use it yet. Left: (2) `loadModels` follows the plan (G1,
-  the ControlNet's options), (3) `PatchedOptions` (L2), (4) one loop over the
-  components (G4).
+  tests). Step 2 done: `loadModels` makes its options from the plan (`ctx.plan`,
+  `ctx.optionsFor`); the one define left is the build's provider (`addBuildProvider`);
+  G1 closed (no CPU copy of the UNet unless it is on DirectML); the ControlNet takes
+  the UNet's options (with DirectML on SDXL it was on DirectML beside a UNet on the
+  CPU). Left: (3) `PatchedOptions` (L2), (4) one loop over the components (G4).
 
 **R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
 - Now: 899 lines, every command of the command line but the parse of
@@ -330,11 +332,6 @@ telemetry off before the runtime starts.
   `unordered_map` with an xxHash of a canonical string, for a cache cleared before every
   insert. An `std::optional<std::pair<Key, ModelInstance>>` does the same; keep the key
   normalisation. Low / small / yes.
-- **G1. The CPU build loads the UNet twice** (read): `cpu_unet` is loaded under
-  `#ifndef USE_CUDA`, which includes the plain CPU build, where `unet` is already on the
-  CPU. Two copies of a UNet in memory for nothing (the comment says it is the DirectML
-  fallback). Do: `#if defined(USE_DML)` (or the plan of R14). Low (the CPU build is the
-  dev box's) / small / yes.
 - **G2. Failures recognised by their text** (read): `saysOutOfMemory`,
   `saysCannotStart`, the static-encoder case (`describeOrtFailure`) and "terminate"
   (`runUnet` in `SdUNet.cpp`) search ONNX Runtime's messages. A runtime upgrade that

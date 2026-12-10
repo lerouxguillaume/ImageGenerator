@@ -176,6 +176,57 @@ namespace sd {
         }
     }
 
+    // ── The build's provider ──────────────────────────────────────────────────────
+    // The only place a define chooses a device: the rest reads the plan.
+
+#if defined(USE_DML)
+    constexpr Build kBuild = Build::DirectMl;
+#elif defined(USE_CUDA)
+    constexpr Build kBuild = Build::Cuda;
+#else
+    constexpr Build kBuild = Build::Cpu;
+#endif
+
+    // Adds the build's execution provider to `opts`; false on a CPU build or
+    // when it did not start (then every session runs on the CPU).
+    static bool addBuildProvider(Ort::SessionOptions& opts) {
+#if defined(USE_DML)
+        try {
+            // DML requires these flags to avoid E_INVALIDARG on reshape nodes.
+            // ORT_ENABLE_BASIC prevents graph-level rewrites that produce Reshape
+            // patterns DML can't execute; DisableMemPattern + ORT_SEQUENTIAL stop
+            // dynamic memory reuse patterns that also trigger the same error.
+            opts.SetGraphOptimizationLevel(ORT_ENABLE_BASIC);
+            opts.DisableMemPattern();
+            opts.SetExecutionMode(ORT_SEQUENTIAL);
+            Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(opts, 0));
+            Logger::info("EP: DirectML");
+            return true;
+        } catch (const Ort::Exception& e) {
+            Logger::info(std::string("DirectML EP unavailable, falling back to CPU: ") + e.what());
+            return false;
+        }
+#elif defined(USE_CUDA)
+        try {
+            OrtCUDAProviderOptions cuda_options;
+            opts.AppendExecutionProvider_CUDA(cuda_options);
+            Logger::info("EP: CUDA");
+            return true;
+        } catch (const Ort::Exception& e) {
+            // An error, not a note: the app then runs every model on the CPU,
+            // about twenty times slower, and nothing else tells the user why
+            // (QA pass 24: a CUDA runtime too old for the provider).
+            Logger::error(std::string("CUDA EP unavailable, falling back to CPU "
+                                      "(check the CUDA Toolkit and cuDNN this build needs): ") + e.what());
+            return false;
+        }
+#else
+        (void)opts;
+        Logger::info("EP: CPU");
+        return false;
+#endif
+    }
+
     // ── Session loading ───────────────────────────────────────────────────────────
 
     ModelInstance loadModels(const ModelConfig&            cfg,
@@ -201,46 +252,24 @@ namespace sd {
             Logger::info("Model load stopped before " + next + " (" + fmtMs(t0) + ")");
             throw LoadStopped();
         };
-        // True only when the UNet / VAE run on CUDA: the spatial sessions are then
-        // warmed up at the real generation size. On CPU a full-size UNet forward
-        // costs as much as a denoising step (far more in fp16), so it is not run.
-        bool gpuWarmup = false;
         ctx.session_opts.SetIntraOpNumThreads(numThreads);
         ctx.cpu_session_opts.SetIntraOpNumThreads(numThreads);
 
-#if defined(USE_DML)
-        try {
-            // DML requires these flags to avoid E_INVALIDARG on reshape nodes.
-            // ORT_ENABLE_BASIC prevents graph-level rewrites that produce Reshape
-            // patterns DML can't execute; DisableMemPattern + ORT_SEQUENTIAL stop
-            // dynamic memory reuse patterns that also trigger the same error.
-            ctx.session_opts.SetGraphOptimizationLevel(ORT_ENABLE_BASIC);
-            ctx.session_opts.DisableMemPattern();
-            ctx.session_opts.SetExecutionMode(ORT_SEQUENTIAL);
-            Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(ctx.session_opts, 0));
-            Logger::info("EP: DirectML (unet=GPU, vae=CPU, text_encoders=CPU)");
-        } catch (const Ort::Exception& e) {
-            Logger::info(std::string("DirectML EP unavailable, falling back to CPU: ") + e.what());
-        }
-#elif defined(USE_CUDA)
-        try {
-            OrtCUDAProviderOptions cuda_options;
-            ctx.session_opts.AppendExecutionProvider_CUDA(cuda_options);
-            gpuWarmup = true;
-            Logger::info("EP: CUDA (unet=GPU, vae=GPU, text_encoders=GPU)");
-        } catch (const Ort::Exception& e) {
-            // An error, not a note: the app then runs every model on the CPU,
-            // about twenty times slower, and nothing else tells the user why
-            // (QA pass 24: a CUDA runtime too old for the provider).
-            Logger::error(std::string("CUDA EP unavailable, falling back to CPU "
-                                      "(check the CUDA Toolkit and cuDNN this build needs): ") + e.what());
-        }
+        // Where each session runs: decided here, once (ExecutionPlan.hpp).
+        const bool providerLoaded = addBuildProvider(ctx.session_opts);
+        ctx.plan = planExecution(kBuild, cfg.type, providerLoaded);
+        ctx.textEncodersOnGpu = onGpu(ctx.plan.textEncoders);
+        // True only when the UNet / VAE run on CUDA: the spatial sessions are then
+        // warmed up at the real generation size. On CPU a full-size UNet forward
+        // costs as much as a denoising step (far more in fp16), so it is not run.
+        const bool gpuWarmup = ctx.plan.cudaSessions;
+
         // The CPU threads of a session on the card do little (shape nodes, the
         // copies) and by default wait spinning, a core each at full load while
         // the card works. Told to sleep instead. Only the sessions on the card:
         // cpu_session_opts runs whole models on the processor, where spinning
         // pays. Every session made from session_opts or a copy of it gets it.
-        if (gpuWarmup) {
+        if (ctx.plan.cudaSessions) {
             ctx.session_opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
             Logger::info("CUDA: the sessions' CPU threads do not spin");
         }
@@ -250,11 +279,10 @@ namespace sd {
         // takes, without going back to the driver. With a pool per session
         // (ONNX Runtime's default) each kept what it took and they took the
         // room from each other: decodes of 5 to 10 s, runs that spilled.
-        //Every
-        // session below is made from ctx.session_opts or a copy of it, so all
-        // of them use the pool. It lives as long as ctx.env, so as long as
-        // this model is loaded.
-        if (gpuWarmup) {
+        // Every session on the card is made from ctx.session_opts or a copy of
+        // it, so all of them use the pool. It lives as long as ctx.env, so as
+        // long as this model is loaded.
+        if (ctx.plan.cudaSessions) {
             try {
                 Ort::MemoryInfo cudaMemory("Cuda", OrtArenaAllocator, 0, OrtMemTypeDefault);
                 Ort::ArenaCfg   arena(0, -1, -1, -1);   // ONNX Runtime's defaults
@@ -275,9 +303,6 @@ namespace sd {
                              + e.what() + ")");
             }
         }
-#else
-        Logger::info("EP: CPU");
-#endif
 
         // ── Resolve model bundles ─────────────────────────────────────────────────
         // resolveBundle() verifies each .onnx file exists and detects whether a
@@ -363,24 +388,10 @@ namespace sd {
             return loadSession(label, bundle.onnxPath, opts);
         };
 
-        // ── Execution-provider session-option routing ─────────────────────────────
-        // DML: SDXL UNet falls back to CPU (unsupported Reshape nodes at runtime).
-        //      VAE and text encoders always use CPU under DML.
-        // CUDA: all models on GPU.
-        // CPU: UNet uses session_opts (no EP), aux models use cpu_session_opts.
-        // The text encoders are on the card only where they are loaded with the
-        // CUDA options below and CUDA was there (gpuWarmup is only set then).
-        ctx.textEncodersOnGpu = gpuWarmup;
-#ifdef USE_DML
-        auto& unetOpts = (cfg.type == ModelType::SDXL) ? ctx.cpu_session_opts : ctx.session_opts;
-        auto& auxOpts  = ctx.cpu_session_opts;
-#elif defined(USE_CUDA)
-        auto& unetOpts = ctx.session_opts;
-        auto& auxOpts  = ctx.session_opts;
-#else
-        auto& unetOpts = ctx.session_opts;
-        auto& auxOpts  = ctx.cpu_session_opts;
-#endif
+        // The options of each session, from the plan.
+        auto& teOpts   = ctx.optionsFor(ctx.plan.textEncoders);
+        auto& unetOpts = ctx.optionsFor(ctx.plan.unet);
+        auto& vaeOpts  = ctx.optionsFor(ctx.plan.vae);
 
         if (loras.empty()) {
             // ── No-LoRA path ──────────────────────────────────────────────────────
@@ -389,32 +400,31 @@ namespace sd {
             // No bytes are buffered in our process for this path.
             Logger::info("No LoRA adapters — loading models directly from disk");
 
-            ctx.text_encoder = loadSession("text_encoder", teBundle.onnxPath,  auxOpts);
+            ctx.text_encoder = loadSession("text_encoder", teBundle.onnxPath,  teOpts);
             ctx.unet         = loadUnetSession("unet", unetBundle, unetOpts);
 
-            // cpu_unet is the DML GPU→CPU fallback.  Skip under CUDA: loading a
-            // second copy of a multi-GB UNet would OOM.  For DML/CPU builds, wrap
-            // in try-catch so a low-RAM machine degrades gracefully.
-#ifndef USE_CUDA
-            try {
-                ctx.cpu_unet = loadUnetSession("cpu_unet", unetBundle, ctx.cpu_session_opts);
-                ctx.cpuFallbackAvailable = true;
-            } catch (const LoadStopped&) {
-                throw;
-            } catch (const std::exception& e) {
-                Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ") + e.what());
+            // The CPU copy of a UNet on DirectML (plan.cpuUnetCopy), in a
+            // try-catch so a low-RAM machine degrades gracefully.
+            if (ctx.plan.cpuUnetCopy) {
+                try {
+                    ctx.cpu_unet = loadUnetSession("cpu_unet", unetBundle, ctx.cpu_session_opts);
+                    ctx.cpuFallbackAvailable = true;
+                } catch (const LoadStopped&) {
+                    throw;
+                } catch (const std::exception& e) {
+                    Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ") + e.what());
+                }
             }
-#endif
-            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, auxOpts);
+            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, vaeOpts);
             if (hasVaeEncoder) {
                 auto vaeEncBundle = resolveBundle(mdir / "vae_encoder.onnx");
-                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, auxOpts);
+                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, vaeOpts);
                 ctx.vaeEncoderAvailable = true;
             }
 
             if (cfg.type == ModelType::SDXL) {
                 auto te2Bundle = resolveBundle(mdir / "text_encoder_2.onnx");
-                ctx.text_encoder_2 = loadSession("text_encoder_2", te2Bundle.onnxPath, auxOpts);
+                ctx.text_encoder_2 = loadSession("text_encoder_2", te2Bundle.onnxPath, teOpts);
             }
 
         } else {
@@ -490,29 +500,29 @@ namespace sd {
             // Each injector is released as soon as its last session is built, so
             // the base weights of two components are never held together.
             ctx.text_encoder = makeLoraSession("text_encoder", teBundle, teInjector,
-                                               LoraComponent::TextEncoder, auxOpts);
+                                               LoraComponent::TextEncoder, teOpts);
             teInjector.releaseWeights();
             ctx.unet         = makeLoraSession("unet", unetBundle, unetInjector,
                                                LoraComponent::Unet, unetOpts);
-#ifndef USE_CUDA
-            try {
-                // cpu_unet reuses unetInjector — second call is a cache hit.
-                ctx.cpu_unet = makeLoraSession("cpu_unet", unetBundle, unetInjector,
-                                               LoraComponent::Unet, ctx.cpu_session_opts);
-                ctx.cpuFallbackAvailable = true;
-            } catch (const LoadStopped&) {
-                throw;
-            } catch (const std::exception& e) {
-                Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ")
-                             + e.what());
+            if (ctx.plan.cpuUnetCopy) {
+                try {
+                    // cpu_unet reuses unetInjector — second call is a cache hit.
+                    ctx.cpu_unet = makeLoraSession("cpu_unet", unetBundle, unetInjector,
+                                                   LoraComponent::Unet, ctx.cpu_session_opts);
+                    ctx.cpuFallbackAvailable = true;
+                } catch (const LoadStopped&) {
+                    throw;
+                } catch (const std::exception& e) {
+                    Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ")
+                                 + e.what());
+                }
             }
-#endif
             unetInjector.releaseWeights();
             // VAE has no LoRA layers in any known kohya adapter — load natively.
-            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, auxOpts);
+            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, vaeOpts);
             if (hasVaeEncoder) {
                 auto vaeEncBundle = resolveBundle(mdir / "vae_encoder.onnx");
-                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, auxOpts);
+                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, vaeOpts);
                 ctx.vaeEncoderAvailable = true;
             }
 
@@ -521,7 +531,7 @@ namespace sd {
                 LoraInjector& te2Injector = s_injectors[te2Bundle.onnxPath.string()];
                 te2Injector.loadModelMetadata(te2Bundle.onnxPath.string());
                 ctx.text_encoder_2 = makeLoraSession("text_encoder_2", te2Bundle, te2Injector,
-                                                      LoraComponent::TextEncoder2, auxOpts);
+                                                      LoraComponent::TextEncoder2, teOpts);
             }
         }
 
@@ -582,13 +592,11 @@ namespace sd {
         {
             const auto textShape = ctx.unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
             ctx.unetTextLengthFree = textShape.size() == 3 && textShape[1] < 0;
-#ifndef USE_CUDA
             // The CPU fallback session runs the same inputs: both must take them.
             if (ctx.cpuFallbackAvailable) {
                 const auto cpuShape = ctx.cpu_unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
                 ctx.unetTextLengthFree = ctx.unetTextLengthFree && cpuShape.size() == 3 && cpuShape[1] < 0;
             }
-#endif
         }
         Logger::info("UNet text length : " + std::string(ctx.unetTextLengthFree
             ? "free (prompts of up to " + std::to_string(prompt_chunks::kMaxChunks) + " chunks)"
@@ -609,12 +617,10 @@ namespace sd {
                 return mid ? down : 0;
             };
             ctx.unetControlResiduals = controlInputs(ctx.unet, ctx.allocator);
-#ifndef USE_CUDA
             // The CPU fallback session runs the same inputs: both must take them.
             if (ctx.cpuFallbackAvailable
                 && controlInputs(ctx.cpu_unet, ctx.allocator) != ctx.unetControlResiduals)
                 ctx.unetControlResiduals = 0;
-#endif
         }
         Logger::info("UNet ControlNet  : " + (ctx.unetControlResiduals > 0
             ? std::to_string(ctx.unetControlResiduals) + " + 1 inputs"
@@ -625,18 +631,8 @@ namespace sd {
             ? (ctx.vaeEncoderExpectsFp32 ? "float32" : "float16")
             : "not loaded"));
         Logger::info("Latent shape     : [1, 4, " + std::to_string(latent_h) + ", " + std::to_string(latent_w) + "]");
-#ifdef USE_CUDA
-        // What was loaded, not what the build can do: gpuWarmup is only set
-        // once the CUDA provider was added to the session options.
-        Logger::info(gpuWarmup
-            ? "Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA"
-            : "Session EP       : CPU (the CUDA provider did not load)");
-#elif defined(USE_DML)
-        Logger::info("Session EP       : text_encoder=CPU  unet="
-                     + std::string((cfg.type == ModelType::SDXL) ? "CPU" : "DML") + "  vae=CPU");
-#else
-        Logger::info("Session EP       : CPU");
-#endif
+        // What was loaded, not what the build can do.
+        Logger::info("Session EP       : " + describe(ctx.plan, kBuild, providerLoaded));
 
         // Warmup: trigger ORT JIT compilation before first real inference.
         checkStop("the warm-up");
@@ -665,14 +661,6 @@ namespace sd {
     }
 
     // ── Text encoders released for a run, loaded again for the next ──────────
-    // The options the text encoders are loaded with, as in loadModels().
-    static Ort::SessionOptions& auxSessionOptions(GenerationContext& ctx) {
-#if defined(USE_CUDA) && !defined(USE_DML)
-        return ctx.session_opts;
-#else
-        return ctx.cpu_session_opts;
-#endif
-    }
 
     void releaseTextEncoders(GenerationContext& ctx) {
         if (ctx.textEncodersReleased) return;
@@ -688,7 +676,8 @@ namespace sd {
         if (!ctx.textEncodersReleased) return;
         namespace fs = std::filesystem;
         const auto t0 = Clock::now();
-        Ort::SessionOptions& aux = auxSessionOptions(ctx);
+        // The options they were loaded with (the plan of loadModels()).
+        Ort::SessionOptions& aux = ctx.optionsFor(ctx.plan.textEncoders);
         // One encoder: with the LoRAs of this model merged in, as loadModels()
         // does it, or from the file when there are none or none matches.
         // Stopped part-way, the encoders stay marked released: the next run

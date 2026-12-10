@@ -29,7 +29,9 @@ void dropLoraInjectors();
 // loadModelConfig() is declared in SdModelConfig.hpp (included via SdTypes.hpp).
 
 // Creates and returns a fully initialised ModelInstance for cfg.
-// Loads text encoder(s), UNet (GPU + CPU fallback), and VAE decoder.
+// Loads text encoder(s), UNet, VAE decoder (and encoder), each on the device of
+// the model's ExecutionPlan (ctx.plan), with a CPU copy of the UNet when the
+// plan has one.
 // No-LoRA path: sessions are created directly from the .onnx file path so
 // ORT can memory-map the file and resolve .onnx.data natively.
 // LoRA path: external-data tensor metadata is parsed once per .onnx file,

@@ -6,6 +6,7 @@
 #include <vector>
 #include "../../enum/enums.hpp"
 #include "../core/SdModelConfig.hpp"
+#include "../core/ExecutionPlan.hpp"
 #include "../core/TextReuse.hpp"
 #include "../../region/RegionPlan.hpp"
 
@@ -114,13 +115,16 @@ struct ControlNet {
 
 struct GenerationContext {
     Ort::Env              env;
-    Ort::SessionOptions   session_opts;      // primary EP (GPU for UNet)
-    Ort::SessionOptions   vae_session_opts;  // reserved; currently same as cpu for DML
-    Ort::SessionOptions   cpu_session_opts;  // CPU-only (text encoders, fallback UNet)
+    // The two sets of options a session is made from: with the build's
+    // provider, and the CPU's. Which session takes which is `plan`'s
+    // (optionsFor), decided once in loadModels().
+    Ort::SessionOptions   session_opts;      // the build's provider (CUDA / DirectML)
+    Ort::SessionOptions   cpu_session_opts;  // the CPU
+    ExecutionPlan         plan;              // where each session runs (ExecutionPlan.hpp)
     Ort::Session          text_encoder;
     Ort::Session          text_encoder_2;    // SDXL only: OpenCLIP-G
     Ort::Session          unet;
-    Ort::Session          cpu_unet;          // GPU-fallback copy of unet
+    Ort::Session          cpu_unet;          // the CPU copy of unet (plan.cpuUnetCopy)
     Ort::Session          vae_decoder;
     Ort::Session          vae_encoder;       // optional — null when vae_encoder.onnx absent
     Ort::MemoryInfo       memory_info;
@@ -192,6 +196,11 @@ struct GenerationContext {
         , memory_info(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault))
 #endif
     {}
+
+    // The options of a session that runs on `device`.
+    Ort::SessionOptions& optionsFor(Device device) {
+        return device == Device::Cpu ? cpu_session_opts : session_opts;
+    }
 
     // Moved when a loaded model goes into the cache; a moved-from context has a
     // null env and gives nothing back. Not assigned: an assignment would drop

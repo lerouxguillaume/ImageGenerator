@@ -14,7 +14,8 @@ namespace sd {
 
 // Full generation pipeline: model load → text encode → denoise → VAE decode → save.
 // Runs synchronously on the calling thread. The execution provider (CPU / CUDA /
-// DML) is selected at compile time via the USE_CUDA / USE_DML defines.
+// DML) is the build's (USE_CUDA / USE_DML); where each session runs is the
+// model's ExecutionPlan, made at load (SdLoader.cpp).
 // outputPath: destination .png file (its parent directory is created if needed).
 // modelDir:   directory containing text_encoder.onnx, unet.onnx, vae_decoder.onnx,
 //             and optionally text_encoder_2.onnx (SDXL) plus model.json.
