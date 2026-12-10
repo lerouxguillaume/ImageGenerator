@@ -14,6 +14,7 @@
 #include "../sd/ort/Detailer.hpp"
 #include "../sd/ort/PoseDetector.hpp"
 #include "../sd/core/RecordParams.hpp"
+#include "../sd/core/SdModelConfig.hpp"   // loadModelConfig(): the model type a prompt is compiled for
 #include "../sd/ort/DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "../detect/PoseDrawing.hpp"
@@ -25,7 +26,6 @@
 #include "../recolour/RecolourFile.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
-#include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "BuildInfo.hpp"   // generated: cmake/BuildInfo.cmake
 
@@ -532,19 +532,24 @@ void applyModelSettings(int argc, char** argv, const Settings& settings, const s
     }
 }
 
-// `prompt` as --prompt gave it, with the model's quality boosters that it does
-// not have yet at its end. The text typed is kept as it is.
-std::string withBoosters(int argc, char** argv, const Settings& settings, const std::string& modelId,
-                         const std::string& prompt, std::vector<std::string>& notes) {
+// The prompts of a run (commandPrompts, HeadlessArgs.hpp): --prompt with the
+// model's quality boosters of the settings (none with --no-boosters), --neg,
+// or the image's own strings. The model's type is read from its model.json
+// only when --prompt is compiled. `notes` gets the boosters added, for the log.
+CommandPrompts runPrompts(int argc, char** argv, const Settings& settings, const std::string& modelId,
+                          const std::string& modelDir, const gallery::GenerationRecord* record,
+                          std::vector<std::string>& notes) {
+    const char* promptArg = argValue(argc, argv, "--prompt");
+    const char* negArg    = argValue(argc, argv, "--neg");
     const ModelDefaults* defaults = settings.config.modelDefaults(modelId);
-    if (!defaults || defaults->qualityBoosters.empty() || hasFlag(argc, argv, "--no-boosters")) return prompt;
-    std::string boosted = prompt, list;
-    for (const std::string& b : boostersToAdd(PromptParser::parse(prompt), defaults->qualityBoosters)) {
-        boosted += (boosted.empty() ? "" : ", ") + b;
-        list    += (list.empty() ? "" : ", ") + b;
-    }
+    const std::vector<std::string> boosters = defaults && !hasFlag(argc, argv, "--no-boosters")
+                                            ? defaults->qualityBoosters : std::vector<std::string>{};
+    const ModelType type = promptArg ? sd::loadModelConfig(modelDir).type : ModelType::SD15;
+    CommandPrompts prompts = commandPrompts(promptArg, negArg, boosters, type, record);
+    std::string list;
+    for (const std::string& b : prompts.added) list += (list.empty() ? "" : ", ") + b;
     if (!list.empty()) notes.push_back("added to the prompt: " + list + " (--no-boosters leaves them out)");
-    return boosted;
+    return prompts;
 }
 
 // The line of the log that says what a run was not given and took from the
@@ -580,7 +585,6 @@ int runDetail(int argc, char** argv) {
 
     const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
     const char* promptArg = argValue(argc, argv, "--prompt");
-    const char* negArg    = argValue(argc, argv, "--neg");
     if (!record && (!modelArg || !promptArg))
         throw std::invalid_argument(std::string("detail: no generation data in ") + in
                                     + ": give --model (or --model-dir) and --prompt");
@@ -595,11 +599,12 @@ int runDetail(int argc, char** argv) {
                                          : std::filesystem::path(request.modelDir).filename().string();
     const Settings settings = readSettings(argc, argv);
     Logger::info(settingsLine(settings));
-    std::vector<std::string> notes;
-    request.prompt         = promptArg ? withBoosters(argc, argv, settings, modelId, promptArg, notes)
-                                       : record->compiledPrompt;
     // NOLINTEND(bugprone-unchecked-optional-access)
-    request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
+    std::vector<std::string> notes;
+    CommandPrompts prompts = runPrompts(argc, argv, settings, modelId, request.modelDir,
+                                        record ? &*record : nullptr, notes);
+    request.prompt         = std::move(prompts.positive);
+    request.negativePrompt = std::move(prompts.negative);
 
     GenerationParams& p = request.params;
     if (record) {
@@ -701,12 +706,13 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     const std::string model  = modelArg  ? modelArg->dir : record ? modelFolderOf(*record) : "models";
     const std::string modelId = modelArg ? modelArg->id : std::filesystem::path(model).filename().string();
     std::vector<std::string> notes;
-    // --prompt is what was typed: the model's quality boosters are added to it
-    // as the window adds them. The record's string has its own already.
-    const std::string typed  = promptArg ? promptArg : "";
-    const std::string prompt = promptArg ? withBoosters(argc, argv, settings, modelId, typed, notes)
-                             : record    ? record->compiledPrompt : "";
-    const std::string neg    = negArg    ? negArg    : record ? record->compiledNegative : "";
+    // --prompt is what was typed: compiled with the model's quality boosters
+    // as the window does. The record's string has its own already.
+    const std::string typed = promptArg ? promptArg : "";
+    const CommandPrompts prompts = runPrompts(argc, argv, settings, modelId, model,
+                                              record ? &*record : nullptr, notes);
+    const std::string& prompt = prompts.positive;
+    const std::string& neg    = prompts.negative;
     const char* out = outputArg(argc, argv, defaultOut);
     if (!out) throw std::invalid_argument("generate needs --out");
 

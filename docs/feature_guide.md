@@ -215,7 +215,7 @@ image_generator generate --model <id> --prompt "<text>" --out out.png
 
 | Setting | Window | Flag | Notes |
 |---|---|---|---|
-| Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red |
+| Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red. The command line reads `--prompt` and `--neg` as the card does: an empty part between two commas is dropped, a weight keeps two decimals |
 | Seed | `SEED` card | `--seed N` | Unlocked, the window draws a new seed for each run and shows it. Typing a seed locks it. The same seed and settings give the same image |
 | Steps | slider | `--steps N` | 1 to 50 in the window. Without the flag: the model's in the settings, as the window starts from. Below about 10 only a few-step model or LoRA gives a clean image |
 | CFG scale | slider | `--guidance N` | Without the flag: the model's in the settings, as in the window (7 unless the settings say otherwise). At 1 the negative prompt is not used and a step costs half |

@@ -50,8 +50,8 @@ and Cancel)**
    the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
    or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
    needs several chunks. Done for the window and `EpochSheet` by R11 step 1
-   (`prompt::compileForRun`, called by `jobbuilder::build()`); the command line still has
-   its own (H2, R11 step 2).
+   (`prompt::compileForRun`, called by `jobbuilder::build()`), and for the command line
+   by step 2.
 3. **The model list** (`ImageGeneratorController::update`, the `modelsDirty` block, and
    `modelTypeFromArch`): reading the registry, the entries, the missing models, keeping
    the selection by id, coming back on `config.lastModelId`, "defaults applied only when
@@ -244,8 +244,12 @@ yes)
   the typed prompt, the boosters and the tokenizer instead of the compiled strings; the
   window (its run and its token count) and the epoch sheet (no tokenizer, as before) use
   it; nothing changes in what is seen;
-  (2) the command line uses it (images of prompts with weights or blocks may change:
-  golden capture before, then a look); (3) `parseGenerate` returns a `Request`; (4) a
+  (2) done: the command line uses it: `headless::commandPrompts` (`HeadlessArgs.hpp`)
+  reads `--prompt` and `--neg` as the card does and compiles them with the boosters
+  (`withBoosters` is gone), for `generate`, `sequence` and `detail`; an image's own
+  strings are kept as they are; the golden prompts are unchanged by it (a domain
+  test), so no capture was needed; what changes is a prompt with an empty part
+  between commas or a weight of more than two decimals; (3) `parseGenerate` returns a `Request`; (4) a
   domain test that the same settings give the same `GenerationJob` from both.
 - Breaks: the golden harness if (2) changes bytes; `headless_tests`.
 - Makes possible: "the CLI and the window give the same image" by construction (the
@@ -537,7 +541,7 @@ need none.
   `BREAK` between blocks when needed; `withBoosters` (`GoldenRun.cpp`) appends ", " and
   each booster to the raw text and the pipeline gets that. Whether the two give the same
   tokens for a prompt with weights, odd spacing or blocks was not checked (it needs a
-  run). → R11 step 1–2. Medium / small / yes.
+  run). Closed by R11 step 2: one compile for both.
 - **H3. `--then-upscale` is checked after the generation** (read): `runGenerate`
   validates the upscaler id only once the image is made, and an unknown id then throws
   `std::invalid_argument`, printed as "bad command line" with exit code 1 after a

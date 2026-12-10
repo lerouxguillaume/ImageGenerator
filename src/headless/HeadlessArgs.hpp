@@ -2,6 +2,10 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/PythonEnvPlan.hpp"
 #include "../inpaint/InpaintMask.hpp"
+#include "../prompt/PromptBoosters.hpp"
+#include "../prompt/PromptCompiler.hpp"
+#include "../prompt/PromptForRun.hpp"
+#include "../prompt/PromptParser.hpp"
 #include "../sd/core/GenerationParams.hpp"
 #include "../sampling/SdSampler.hpp"
 
@@ -23,6 +27,32 @@
 // a command does in GoldenRun.cpp; the settings of a run taken from an image's
 // data (--from-image) are sd::applyRecord (sd/core/RecordParams.hpp).
 namespace headless {
+
+// The prompts a command gives the text encoders. --prompt and --neg are read
+// as the window reads the PROMPT card (PromptParser::parse) and compiled as it
+// compiles them (prompt::compileForRun, with the model's quality boosters;
+// PromptCompiler::compileNegative); no tokenizer: a prompt typed on a command
+// line has no blocks. One not given is the image's own compiled string when
+// there is an image (`record`: --from-image, detail's source), kept as it is,
+// else empty. `added`: the boosters --prompt did not have, for the log.
+struct CommandPrompts {
+    std::string              positive, negative;
+    std::vector<std::string> added;
+};
+inline CommandPrompts commandPrompts(const char* prompt, const char* neg, const std::vector<std::string>& boosters,
+                                     ModelType type, const gallery::GenerationRecord* record) {
+    CommandPrompts out;
+    if (prompt) {
+        const Prompt typed = PromptParser::parse(prompt);
+        out.positive = prompt::compileForRun(typed, boosters, nullptr, type);
+        out.added    = boostersToAdd(typed, boosters);
+    } else if (record) {
+        out.positive = record->compiledPrompt;
+    }
+    if (neg)         out.negative = PromptCompiler::compileNegative(PromptParser::parse("", neg));
+    else if (record) out.negative = record->compiledNegative;
+    return out;
+}
 
 // Return the value following `key` in argv, or `def` if the flag is absent.
 //
