@@ -191,6 +191,38 @@ import, the change of the Python packages and the sheet of the epochs by one tas
 5. Windows: close the window during a training, then during an import.
    Expected: the app is gone within a few seconds, no Python process left (Task Manager).
 
+## One front door for a generation (written 2026-12-10)
+
+R11: `generate` (and each line of a `sequence`) compiles its prompts as the window does
+and builds its job with the window's rules (`jobbuilder::build`); what those rules change
+of what was asked is run as the window would run it and said as a `warning:` line.
+Checked on Linux: the domain tests (the same job from the window's settings and from the
+flags), golden `verify` exact 6/6 on SD 1.5 and SDXL at step 3 (not run after step 4,
+the card was in use), one Edit with `--hires` and a size on SD 1.5. No window run.
+
+1. Windows: the same prompt with a weight and an empty part, `a stone house,, (snow:1.234)`,
+   with the negative `blurry,,`, the same model, seed, steps, CFG and size, once in the
+   window and once with `generate`.
+   Expected: the same image. `info` on the command line's image gives the prompt as
+   typed.
+2. Windows: `generate --init <an image> --strength 0.5 --width 768 --height 768 --hires`
+   with a prompt and `--out`.
+   Expected: two `warning:` lines (`size 768x768 not used: an Edit has the size of its
+   source`, `hires pass off: an Edit keeps the size of its source`), the image at the
+   size of its source, `generate OK: <file>  (seed N)`.
+3. Windows: `generate` with `--width 700 --height 500` on an SD 1.5 model.
+   Expected: `warning: size 700x500 run at 704x512: ...`, an image of 704 × 512.
+4. Windows: `generate` without `--seed`, then again with the seed `generate OK` gave.
+   Expected: the log's `Defaults:` line says `seed N drawn`; the second run gives the same
+   image, and `info` on the first shows that seed.
+5. Windows: `generate --mask m.png` without `--init`, then `--extend right=256` without
+   `--init`.
+   Expected: `bad command line: --mask needs --init: ...` and `... --extend needs --init:
+   ...`, before any model is loaded, no image.
+6. Windows: `generate --from-image <an image made by the app> --out b.png`, nothing else.
+   Expected: the same image again (the prompts recorded in the image are given as they
+   are; no warning).
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the
