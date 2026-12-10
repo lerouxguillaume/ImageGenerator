@@ -12,9 +12,16 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
 `TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
-kept the name `domain`. Then R10, its four steps: `JobStatus` (which closes R9),
-`jobs::runJob`, the stop in the model load (C1, C2), `jobs::Runner` and `jobs::Task`;
-checked on Linux (goldens, a window run); what is left is the Windows QA.
+kept the name `domain`. Then R10, one job runner (`3efbe66`..`f7ad22e`): `JobStatus`,
+`jobs::runJob`, the stop in the model load, `jobs::Runner` (`src/job/JobRunner`) and
+`jobs::Task` (`src/job/Task`); and R11, one front door for a generation
+(`124bd3c`..`c0fd324`): `prompt::compileForRun` (`src/prompt/PromptForRun`) called by
+`jobbuilder::build()`, the command line's `generate` parsed into a `jobbuilder::Request`
+(`src/headless/GenerateFlags`) and a domain test that it gives the window's job. Their
+items are removed below (R9, C1, C2, H1, H2, "Before the port" 1, 2, 4, 5, 6; T3 says
+what is left of the test); the
+numbers of the other "Before the port" items are kept. What is left of them is checks:
+the Windows QA (`qa.md`), and the golden `verify` after R11 step 4.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -40,18 +47,9 @@ test, before the step that needs it makes the port smaller and lets the port be 
 against the test. In the order of `roadmap_ui.md`.
 
 **For step 0 (the spike runs one generation through `jobbuilder::build()`, with progress
-and Cancel)**
+and Cancel)**. The launch, the prompt's compile and what a job reports are done (R10,
+R11); steps 1 and 2 need nothing more from here.
 
-1. **The launch around the job**: done by R10 step 3b. The folder check is
-   `gallery::outputDirProblem`, the window's part of a start is one `beginJob()`, the
-   thread is `jobs::Runner`'s; each `launch...()` keeps its job and its file name (the
-   file name could still move into the job, with the window's part).
-2. **The prompt the text encoder gets** (`ImageGeneratorController::compilePositive`):
-   the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
-   or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
-   needs several chunks. Done for the window and `EpochSheet` by R11 step 1
-   (`prompt::compileForRun`, called by `jobbuilder::build()`), and for the command line
-   by step 2.
 3. **The model list** (`ImageGeneratorController::update`, the `modelsDirty` block, and
    `modelTypeFromArch`): reading the registry, the entries, the missing models, keeping
    the selection by id, coming back on `config.lastModelId`, "defaults applied only when
@@ -59,22 +57,8 @@ and Cancel)**
    of the controller. A headless `models::Selection` (list, selected id, whether the
    defaults apply) with tests.
 
-**For steps 1 and 2 (design system, shell with Activity and notices)**
-
-4. **What a job reports**: done by R10 steps 1 to 3b. `JobStatus` holds the stage,
-   step / total, image n of m, and the outcome (done, stopped, failed, nothing, with the
-   banner's title and message) behind a mutex; `jobs::Runner` owns it, and a job's
-   success is read from its outcome.
-
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
-5. **One way to build a job** (H1): the command line builds `GenerationParams` by hand
-   in `headless::parseGenerate` and never calls `jobbuilder::build()`; the window does.
-   The command layer needs one `jobbuilder::Request` filled by the window, the command
-   line and the agent alike (R11).
-6. **Cancel during a load** (C1, `backlog.md`): the stop reaches ONNX Runtime only once
-   `runPipelineImpl` has loaded the model and encoded the texts. "Cancel always works"
-   is not true today.
 7. **The end of an import** (`MenuController::handleModalActions`: the registration of a
    finished import in the registry; `MenuController`'s constructor: the rebuild of a
    lost registry from the model folders, and the replace guard): window code. There is
@@ -172,7 +156,7 @@ Advice for the port, so that it does not repeat the faults of the current window
 - **Redraw on change.** Qt Quick does it; the 60 fps loop (old P5) and the strings
   rebuilt each frame (old P2) go with SFML.
 - **Threads talk through queued signals**, not through atomics read by the UI thread and
-  strings written by the worker (R9).
+  strings written by the worker.
 - **One notice model.** An error is a value (title, message, action), raised by the job
   or the command, shown by the shell (step 2); no screen draws its own red line.
 - **The design system is data.** `Theme::instance()` becomes a QML singleton of tokens
@@ -183,95 +167,8 @@ Advice for the port, so that it does not repeat the faults of the current window
 ## Refactors for the long term
 
 Each with its current shape, target, steps, what checks it, what it breaks and what it
-makes possible. Old S1, S5 and R9 are folded into R10.
-
-**R10. One job runner** (before the port, step 0 / 3; high value, large effort; survives:
-yes)
-- Now: five `launch...()` functions (`ImageGeneratorController`), five `run...()` with
-  the same try / catch (`GenerationService`), progress as raw pointers to atomics of a
-  widget (`GenerationProgress` into `ResultPanel`), the error text shared without a
-  lock (R9). Beside it, three more copies of "a thread, an atomic state, a cancel flag,
-  a mutex for the text": `LoraTrainer`, `ModelImporter`, `PythonEnvSwitch`; and the
-  epoch sheet's runner, the LLM's `std::async`.
-- Target: `jobs::Queue` (headless, in `domain` + the runtime library): one worker, one
-  job at a time, each job a value (`Generate`, `Upscale`, `Detail`, `Sheet`, `Recolour`,
-  later `Train`, `Import`) with a name, a `JobStatus` behind a mutex, a `stop_token` that
-  reaches the load (C1), and a finished / failed / stopped / nothing outcome. The window
-  and the command line post jobs; the command line waits on the same queue.
-- Steps: (1) done: `JobStatus` (`src/job/JobStatus`, in `domain`) replaces the atomics
-  of `ResultPanel`; the controller owns it, the panel reads it, the five resets are one
-  `begin()`; `GenerationProgress` is its own headless header, still the pointers the
-  `sd` layer takes; (2) done: `jobs::runJob` (`src/job/RunJob.hpp`, in `domain`)
-  replaces the five try / catch of `GenerationService`, whose runs return a `JobOutcome`
-  (done / stopped / failed / nothing; the callbacks are gone), stored by
-  `JobStatus::finish` only for the latest run; (3) done in two commits: 3a, the stop
-  reaches the model load (C1, C2); 3b, `jobs::Runner` (`src/job/JobRunner`, in `domain`,
-  one job at a time, a queue of several is in `ideas.md`) owns the thread and the
-  status, `gallery::outputDirProblem` and one `beginJob()` replace the five copies of the
-  launch, and a job's success is its outcome (not the panel's `generating` flag); (4) done: `jobs::Task` (`src/job/Task`,
-  in `domain`), held as the last member of `LoraTrainer`, `ModelImporter`,
-  `PythonEnvSwitch` and `EpochSheetRunner`, is their thread, cancel flag, process killed
-  on Cancel, escaped exception and stop-and-join (the sheet's exception, before a
-  terminate, is now a Failed run); each keeps its states, progress and texts; checked by
-  `ctest` (with real processes) only, the window part is in `qa.md`. Not done, on
-  purpose: these four on `jobs::Runner` (one job across the screens is the port's
-  Activity panel), and the LLM's `std::async` (a value that comes back, no Cancel).
-  Checked on all four steps at `f7ad22e`: the CUDA build; golden `verify` exact 6/6
-  and `cancel-restore` on SD 1.5 and SDXL; through Xephyr on the CPU build, generations
-  shown, a Cancel at step 1 back on the image before with no banner, a Cancel during
-  the load stopped before the next session (the run ended 1.6 s after its start) and
-  one during the LoRA merge in the same second, the next run loading again and
-  finishing, the output-folder banner. Owed: the Windows QA (`qa.md`, "A stop during a
-  model load" and "A cancel of the long tasks").
-- Checked by: domain tests of the queue with stand-in jobs (stop before start, stop
-  during, failure, nothing-to-do); the golden `verify` and `cancel-restore`; a QA pass on
-  every button that starts a job.
-- Breaks: `GenerationService`'s API, `ResultPanel`'s fields, `TrainController`'s sheet
-  runner.
-- Makes possible: Activity, Cancel always working, the agent's "one job at a time", a
-  queue of several jobs (`ideas.md`), the Qt port of Create without copying the launch.
-
-**R11. One front door for a generation** (before step 3; high; medium; yes)
-- Now: the window fills `jobbuilder::Request` and calls `build()`; `headless::
-  parseGenerate` fills `GenerationParams` itself (H1), compiles the prompt by string
-  concatenation (H2) and checks other things; `EpochSheet` builds a third request.
-- Target: `jobbuilder::Request` is the only input; `parseGenerate` produces one (with
-  the flags that are deliberate exceptions, such as a LoRA on a model whose capability
-  says no, as named options of the request), and so do the agent and the sheet.
-  `prompt::compileForRun` (Before the port, 2) is called by `build()`.
-- Steps: (1) done: `prompt::compileForRun` (`src/prompt/PromptForRun`, in `domain`) is
-  the controller's `compilePositive` moved out; `build()` calls it, and `Request` carries
-  the typed prompt, the boosters and the tokenizer instead of the compiled strings; the
-  window (its run and its token count) and the epoch sheet (no tokenizer, as before) use
-  it; nothing changes in what is seen;
-  (2) done: the command line uses it: `headless::commandPrompts` (`HeadlessArgs.hpp`)
-  reads `--prompt` and `--neg` as the card does and compiles them with the boosters
-  (`withBoosters` is gone), for `generate`, `sequence` and `detail`; an image's own
-  strings are kept as they are; the golden prompts are unchanged by it (a domain
-  test), so no capture was needed; what changes is a prompt with an empty part
-  between commas or a weight of more than two decimals; (3) done: `parseGenerate` fills
-  a `Request` and `GenerateRun` holds the job `build()` returns (`generate`, `sequence`,
-  the cancel-restore mode); the model's type and capabilities come from `model.json`;
-  the command line's exceptions are named fields of the `Request` (the image's strings,
-  LoRAs as given, no generation data, a mask file, regions as rectangles with their
-  base); `Built::changed` says what the rules changed of what was asked, which the
-  command line prints as warnings (the window ignores it); `--mask` and `--extend`
-  without `--init` are refused; an Edit from the command line has no hires pass and its
-  source's size; golden `verify` exact 6/6 on SD 1.5 and SDXL; (4) done:
-  `parseGenerate` and the flag readers it shares with `detail` are in
-  `src/headless/GenerateFlags` (in `domain`; part of R15), the debug flags are set by
-  the runner before each run (a `sequence` gave every run its last line's), and
-  `GenerationJob` has a defaulted `==`; `testSameJobBothWays` compares the command
-  line's job with a `Request` filled as `launchGeneration` fills it, for a txt2img at a
-  rounded size, the boosters, a LoRA, regions of the card, an Edit with a size and
-  `--hires`, Pixel hires on a fixed VAE encoder. Its limit: the window's side is filled
-  in the test, so the controller's own filling is not checked (it would need that filling
-  out of the controller, with "Before the port" 11). Not comparable by design: the mask
-  (a file / painted bytes), `--region-base` (the window has none), LoRAs on a model that
-  says no.
-- Breaks: the golden harness if (2) changes bytes; `headless_tests`.
-- Makes possible: "the CLI and the window give the same image" by construction (the
-  check of `qa.md`, "Left from QA pass 34", 2, today seen only on "a stone house").
+makes possible. R10 (one job runner) and R11 (one front door for a generation) are done
+and removed; old S1, S5 and R9 were folded into R10.
 
 **R13. A `ModelFamily` description** (before the FLUX.2 klein spike; medium; medium;
 yes)
@@ -308,11 +205,12 @@ yes)
   third family's components listed as data.
 
 **R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
-- Now: 1,267 lines, every command of the command line, the Ctrl+C watch, the sequence
-  timing, the version text. Target: one file per command (`cmd_generate.cpp`,
-  `cmd_detail.cpp`, ...), the shared choosers (`modelChoice`, `addLoras`,
-  `modelFolderOf`) in one file. With R11 the generate parser shrinks to filling a
-  `Request`. Checked by `headless_tests` and the golden harness. Breaks nothing.
+- Now: 899 lines, every command of the command line but the parse of
+  `generate`, the Ctrl+C watch, the sequence timing, the version text. R11 moved the
+  parse of `generate` and the shared choosers (`modelChoice`, `addLoras`,
+  `modelFolderOf`, `readRecord`) to `src/headless/GenerateFlags` (in `domain`). Target:
+  one file per command (`cmd_generate.cpp`, `cmd_detail.cpp`, ...). Checked by
+  `headless_tests` and the golden harness. Breaks nothing.
 
 **R16. The export scripts around one component table** (independent; medium; medium;
 yes)
@@ -335,8 +233,9 @@ yes)
 
 ## Correctness and threading
 
-Solid: one pipeline at a time is enforced twice (`generationThread_.joinable()` in each
-launch, and `pipelineMutex()` held for the whole `runPipelineImpl`); the model cache is
+Solid: one pipeline at a time is enforced twice (`jobs::Runner` refuses a job while one
+is not collected, and `pipelineMutex()` is held for the whole `runPipelineImpl`); a stop
+reaches the model load and the LoRA merge (`sd::LoadStopped`); the model cache is
 never freed during a run (`releaseLoadedModels`, `withLoadedModelsReleased` take the
 same mutex); the live preview slot has its own mutex; JSON settings are written through
 a temporary file and a rename with a `.bak` (`JsonFileIO::atomicWrite`); damaged
@@ -344,15 +243,6 @@ settings, presets and registry are kept as `.corrupt` and read leniently; the PN
 writes through a temporary file (`gallery::writeImageFile`); a failed save is an error,
 never a success (`saveImage`).
 
-- **C1. A stop is not seen during the model load**: changed by R10 step 3a. The load
-  checks the stop before each session and warm-up (`sd::LoadStopped`), the LoRA merge
-  between LoRAs, layers and tensors, the pipeline between the steps before the
-  denoising. To be seen working: `qa.md`, "A stop during a model load".
-- **C2. The stop callback can outlive the model after an out-of-memory error**: closed
-  by R10 step 3a (the callback is an `std::optional` reset before the model is freed).
-- **R9. Error text shared with the worker without a lock**: closed by R10 step 1. The
-  banner's title and text are `JobStatus`'s outcome, behind its mutex; a domain test
-  writes it on one thread while another reads it.
 - **C3. Files written in place, not through a temporary file** (read): the import's
   fingerprint (`import_plan::writeFingerprint`), the wanted state of the Python
   environment (`PythonEnvManager::setWantedState`), the files of
@@ -545,21 +435,6 @@ commands as Cancel does. `CommandSettings.hpp` is followed by every command that
 setting (generate, upscale, detail, detect, sequence, the train commands); the others
 need none.
 
-- **H1. `generate` does not go through `jobbuilder::build()`** (read): `parseGenerate`
-  (`GoldenRun.cpp`) fills `GenerationParams` itself. Rules of `build()` it does not
-  apply: an Edit asks no size and runs no hires pass (the command can run hires on
-  `--init`); the size is not passed through `imagesize::effective` (the pipeline's
-  `applyRequestedSize` does its own); Pixel and Upscaler hires are not turned to Latent
-  on a model whose encoder has a fixed size; an extension is not refused on a model that
-  cannot take it; LoRAs on a model whose capability says no (documented as deliberate in
-  `addLoras`). CLAUDE.md names `jobbuilder::build()` the one place of a job's rules.
-  Closed by R11 step 3 (the LoRAs stay deliberate, a named field of the `Request`).
-- **H2. The prompt is compiled differently** (read): the window parses the typed text
-  into a `Prompt`, injects the boosters and compiles it (`compilePositive`), with
-  `BREAK` between blocks when needed; `withBoosters` (`GoldenRun.cpp`) appends ", " and
-  each booster to the raw text and the pipeline gets that. Whether the two give the same
-  tokens for a prompt with weights, odd spacing or blocks was not checked (it needs a
-  run). Closed by R11 step 2: one compile for both.
 - **H3. `--then-upscale` is checked after the generation** (read): `runGenerate`
   validates the upscaler id only once the image is made, and an unknown id then throws
   `std::invalid_argument`, printed as "bad command line" with exit code 1 after a
@@ -576,7 +451,8 @@ need none.
   port, 3, 7, 10, 13, 18).
 - **H5. The flags are read one by one in each runner** (`argValue` calls in
   `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
-  so the help and the parsing can drift. With R11 the table could carry a setter per
+  so the help and the parsing can drift. Since R11 `generate`'s flags fill a
+  `jobbuilder::Request` (`parseGenerate`); the table could carry a setter per
   flag into the `Request`. Low / medium / yes.
 - R15 (the split of `GoldenRun.cpp`).
 
@@ -603,9 +479,12 @@ rules were moved out; empty where they were not.
   LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
-- **T3. A test that the window and the command line build the same job**: done by R11
-  step 4 (`testSameJobBothWays`), with the limit said there: the window's `Request` is
-  filled in the test.
+- **T3. The window's side of the same-job test is filled in the test**: since R11,
+  `testSameJobBothWays` checks that `parseGenerate` gives the job of a
+  `jobbuilder::Request` filled as `launchGeneration` fills it; the controller's own
+  filling is not run, so a change there is not caught. Do: the filling out of the
+  controller into a headless function of the screen's values, with "Before the port"
+  11. Medium / small / yes.
 - **T4. Hard to test because of globals, not because of the code**: the model cache
   and its mutex (`modelManager()`, `pipelineMutex()` in `SdPipeline.cpp`), the noise
   source (`pipelineNoise()`), `s_injectors`, the debug paths (`g_debugLatentPath`),
@@ -717,8 +596,10 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
   accent. Low / small / yes.
 - **X2. Values of a record are not bounded on the command line** (read): steps, size,
   CFG, hires scale come from the record (`sd::applyRecord`, `recordFromParametersText`)
-  and reach the pipeline without the window's rules (H1); a text with `Steps: 100000`
-  or a size of 20000 px is run as asked. R11 brings the bounds. Low / small / yes.
+  and reach the pipeline; since R11 they go through `jobbuilder::build()`, which rounds
+  the size into what the family takes but bounds neither the steps, the CFG scale nor
+  the hires scale: a text with `Steps: 100000` is run as asked. Do: the bounds in
+  `build()`, said in `Built::changed`. Low / small / yes.
 
 ## Docs and tracking files
 
@@ -765,7 +646,6 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
 
-- The five `launch...()` and the five `run...()` → R10.
 - Seven string-to-`ModelType` conversions → R13.
 - A LoRA looked for by file name in four places (`launchDetail`, `tryLora`,
   `addLoras`, `planReuse`) → `lora_catalog::findByName(list, name)`.
@@ -776,8 +656,6 @@ names, flags, kept text, the cancel handle, all public).
   `applyRequestedSize`) → Before the port 11.
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
   `GenerationService::run` and `runDetail`) → once, in the builder.
-- The background task pattern four times (`LoraTrainer`, `ModelImporter`,
-  `PythonEnvSwitch`, the generation thread) → R10: done (`jobs::Runner`, `jobs::Task`).
 - The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder
   time, registry file time) → Before the port 20.
 - Python: R16.
@@ -852,9 +730,10 @@ the port). Delete the first. No `#if 0`, no TODO left in `src/`. Low / small.
 **Q8. Concurrency design.** Today: `jthread` + `stop_token` for the generation,
 `std::async` futures for the LLM, a `WorkQueue` for thumbnails and checks, a
 `DialogTask` for system dialogs, and the four task classes of Q2, each with its own
-atomics and mutex. Sound piece by piece (no data race found besides R9 and C2); the cost
-is the number of shapes. One `jobs::Queue` for heavy work (R10), the `WorkQueue` for
-light work, the `DialogTask` until Qt's own dialogs: three shapes instead of seven.
+atomics and mutex. Since R10 the Generate screen's job is `jobs::Runner`'s and the four
+long tasks share `jobs::Task`; left: the LLM's `std::async`, the `WorkQueue`, the
+`DialogTask`, and the runner and the tasks being two shapes (one queue across the
+screens is the port's Activity panel, `ideas.md`).
 
 **Q9. Logging**:
 
@@ -864,7 +743,7 @@ light work, the `DialogTask` until Qt's own dialogs: three shapes instead of sev
 - What a QA report lacks: which job a line belongs to when two threads log (the
   thumbnail workers, the generation, the checks); the build commit at the head of the
   log (`--version` prints it, the window's log is not read here, to check).
-- Do: a job id prefix set by the runner (R10); milliseconds; the commit and the build
+- Do: a job id prefix set by the runner (`jobs::Runner`, `jobs::Task`); milliseconds; the commit and the build
   kind as the first line.
 - Low / small / yes.
 
@@ -902,15 +781,16 @@ light work, the `DialogTask` until Qt's own dialogs: three shapes instead of sev
 - The command line prints `userText`, logs `detail`.
 - Nothing is caught and only logged unless the line carries the reason
   (`// NOLINT(bugprone-empty-catch): ...` already does this for empty catches).
-- Cost: medium, file by file, starting with the settings (C4) and the job outcome (R10).
+- Cost: medium, file by file, starting with the settings (C4) and the job outcome
+  (`JobOutcome`, which already carries a title and a message).
 
 **Ownership rules.** No raw `new` / `delete` was found in `src/` (not grepped
 exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 - A lifetime that only a comment enforces becomes a type: `PatchedOptions` (L2),
-  `OrtFeed` owning its data, the stop callback scoped to the context (C2).
-- A pointer handed to another thread is to an object the runner owns: `GenerationProgress`'s
-  raw pointers into a widget go with R10.
+  `OrtFeed` owning its data.
+- A pointer handed to another thread is to an object the runner owns, as
+  `GenerationProgress`'s pointers into the runner's `JobStatus` are since R10.
 - `shared_ptr<void>` backing (`LoraOverrides`) stays private to the injector.
 
 **Tooling to adopt**, for one developer without CI:
@@ -918,8 +798,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 | Tool | Catches here | Cost | Fits |
 |---|---|---|---|
 | clang-tidy, more checks: `misc-include-cleaner`, `readability-function-size` (a limit, e.g. 150 lines), `modernize-use-nodiscard`, `cppcoreguidelines-pro-type-member-init`, `concurrency-*` | dead includes (compile time), new god functions, ignored results | a first pass to make the code pass, then nothing | yes, in `scripts/lint.sh` |
-| ThreadSanitizer on `domain_tests` (`WorkQueue`, `jobs::Runner`, `jobs::Task`) | R9-like races in the runner | a build folder, a minute | yes, as `asan` is |
-| ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader (C2-like) | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R10 / R14 |
+| ThreadSanitizer on `domain_tests` (`WorkQueue`, `jobs::Runner`, `jobs::Task`) | races in the runner and the tasks | a build folder, a minute | yes, as `asan` is |
+| ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R14 |
 | clang-format check (`git diff` through `clang-format --dry-run`) | style drift | seconds | yes, as a pre-commit hook |
 | Pre-commit hook: format check + `ctest` of `domain` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |
 | `-Werror` on `domain` and the tests | warnings left in | none once clean | yes |
@@ -931,17 +811,17 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 ## Old items closed or dropped
 
-- S1. Points 1 and 4 are R10 and "Before the port" 20; point 2 is "Before the port" 13.
-  Changed, not closed: five `launch...()` now, not three.
+- S1. Point 1 closed by R10 (one runner); point 4 is "Before the port" 20; point 2 is
+  "Before the port" 13.
 - S4. `SettingsPanel::render()` in one function: dropped with the port (advice: "Panels
   are views").
-- S5. Panels as data, widget and bus: dropped with the port (advice); the atomics part is
-  R10.
+- S5. Panels as data, widget and bus: dropped with the port (advice); the atomics part
+  closed by R10.
 - S6. `PresetApply.cpp` includes the widget: moved to `controllers/` by R12, still
   window code: "Before the port" 10. `SdUtils.hpp` mixing fp16, RNG and image
   conversion: not split by R12 (moved whole to `sd/ort/`); the RNG is Q4, the fp16 and
   image conversion are open.
-- S7. Kept as R14. S8 kept. R9 kept.
+- S7. Kept as R14. S8 kept. R9 closed by R10.
 - P2. Strings built each frame: dropped with the port.
 - P5. 60 fps when nothing moves: dropped with the port (Qt Quick redraws on change).
 - The two GPU candidates (ControlNet corrections on the card, guidance as one run): in
@@ -957,19 +837,15 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 ## For other files (not written there; yours to decide)
 
-- `backlog.md`, Medium: C1 is the cause of the item "A stop waits for a model load"
-  (read): the item can name `runPipelineImpl`'s callback placement and the
-  `loadModels` without stop checks, and the close during a sheet as the same cause.
 - `backlog.md`, Medium, LoRA memory: L1 as the candidate to measure first.
-- `backlog.md`: C2 (stop callback after an out-of-memory error), I2 (import errors cut
-  to their first line), H3 (`--then-upscale` checked late), X1 (record names as paths)
+- `backlog.md`: I2 (import errors cut to their first line), H3 (`--then-upscale` checked late), X1 (record names as paths)
   as bugs.
 - `backlog.md`, Low: D5's two SFML items marked "closed by the port's step 9 unless seen
   again".
 - `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt
   window open beside an SDXL run (G section), and the deployment of the QML modules from
   Linux (B3).
-- `roadmap_ui.md`, step 3: the command layer's prerequisites of "Before the port" 5–8.
+- `roadmap_ui.md`, step 3: the command layer's prerequisites of "Before the port" 7–8.
 - `roadmap.md`, "A built-in agent": the list of H4 (what the agent can call today and
   what is missing).
 - `roadmap.md`: D4's three SFML assumptions.
@@ -983,8 +859,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
    they would be written a second time without tests, and the two windows of the
    transition would disagree. Moving them first is the cheapest part of the port.
 2. **The agent on a command line that is not the window.** The agent calls commands;
-   the commands build jobs another way (H1, H2), lack the list, import and delete
-   actions (H4), and cannot be cancelled during a load (C1). R10 and R11 are its
+   since R10 and R11 they build the window's job and stop during a load, but they lack
+   the list, import and delete actions (H4) and the window's state; those are its
    blockers as much as the tool layer of `roadmap.md`.
 3. **A third family.** Seven places turn an unknown family into SD 1.5 silently (R13);
    FLUX.2 klein adds a second pipeline on top.

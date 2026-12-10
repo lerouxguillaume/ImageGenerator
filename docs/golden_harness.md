@@ -159,7 +159,12 @@ caller of that command. The commands and the flags of each are one table,
 read; the reading of a value (a flag given twice, `--seed`) is in
 `src/headless/HeadlessArgs.hpp`; the settings taken from an image are `sd::applyRecord`
 (`src/sd/core/RecordParams.hpp`), which the window's Detail uses too. All are covered by
-`domain_tests`. What a command does is in `src/headless/GoldenRun.cpp`.
+`domain_tests`. `generate`'s flags are turned into a `jobbuilder::Request` by
+`src/headless/GenerateFlags.cpp` and its job is built by `jobbuilder::build()`, as the
+window's is (a domain test checks the two give the same job): a change to a rule of
+`build()` or of the prompt's compile (`prompt::compileForRun`) can change a golden's
+bytes, and is checked with a `verify`. What a command does is in
+`src/headless/GoldenRun.cpp`.
 
 A flag that is only for the harness or an investigation is named `--debug-...`
 (`--debug-cancel-after-steps`, `--debug-save-latent`, `--debug-save-cond`): the help

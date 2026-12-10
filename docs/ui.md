@@ -104,7 +104,9 @@ miss.
 - **The job** is built by `jobbuilder::build()` from a `jobbuilder::Request`.
 The controller keeps what needs the window
   or the model: the output folder check, the question about the upscaler
-  (`ChoiceModal`), the compiled prompts, the progress reset, the thread.
+  (`ChoiceModal`), the tokenizer it hands over, the progress reset. The prompts are
+  compiled by `build()` (`prompt::compileForRun`), which the command line's `generate`
+  calls too; the thread is `jobs::Runner`'s.
 - **The primary button** is pinned at the bottom of the rail and never scrolls. Its
   label follows the state (Generate, Edit Image, Inpaint, Outpaint); while a generation
   thread is alive it is disabled.
