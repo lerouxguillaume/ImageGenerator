@@ -1,6 +1,6 @@
 #include "TestSupport.hpp"
 
-#include "sd/ClipTokenizer.hpp"
+#include "prompt/ClipTokenizer.hpp"
 #include "sd/TextReuse.hpp"
 #include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"

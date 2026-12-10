@@ -13,7 +13,7 @@
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/SystemMemory.hpp"
 #include "../prompt/PromptTokenCount.hpp"
-#include "../sd/ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include "../sd/SdLoader.hpp"
 #include "../train/LoraTrainer.hpp"
 #include "../train/TrainChecks.hpp"

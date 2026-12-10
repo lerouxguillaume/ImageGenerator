@@ -1,7 +1,7 @@
 #pragma once
 #include "SdTypes.hpp"
 #include "LoraEntry.hpp"
-#include "ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>

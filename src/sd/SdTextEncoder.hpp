@@ -1,6 +1,6 @@
 #pragma once
 #include "SdTypes.hpp"
-#include "ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include "../prompt/PromptChunks.hpp"
 #include <vector>
 #include <string>

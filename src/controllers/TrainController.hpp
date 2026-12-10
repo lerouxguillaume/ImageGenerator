@@ -11,7 +11,7 @@
 #include "../config/AppConfig.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../gallery/WorkQueue.hpp"
-#include "../sd/ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../train/EpochSheet.hpp"
 #include "../train/LoraTrainer.hpp"

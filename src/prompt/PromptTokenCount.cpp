@@ -1,7 +1,7 @@
 #include "PromptTokenCount.hpp"
 #include "PromptChunks.hpp"
 #include "WeightedPrompt.hpp"
-#include "../sd/ClipTokenizer.hpp"
+#include "ClipTokenizer.hpp"
 
 
 namespace prompt_tokens {

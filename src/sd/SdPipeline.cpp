@@ -16,7 +16,7 @@
 #include "SdTextEncoder.hpp"
 #include "SdUNet.hpp"
 #include "SdVae.hpp"
-#include "ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include "../managers/Logger.hpp"
 #include "../inpaint/InpaintMask.hpp"
 #include "../outpaint/OutpaintPlan.hpp"

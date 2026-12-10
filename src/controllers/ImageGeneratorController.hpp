@@ -20,7 +20,7 @@
 #include "../import/PythonEnvSwitch.hpp"
 #include "../llm/IPromptEnhancer.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
-#include "../sd/ClipTokenizer.hpp"
+#include "../prompt/ClipTokenizer.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../train/EpochSheet.hpp"

@@ -63,7 +63,7 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
 # domain_tests; a headless file that is NOT added here is still built into the
 # app by the glob, and domain_tests fails to link if a test uses it.
 set(DOMAIN_SOURCES
-    src/sd/ClipTokenizer.cpp
+    src/prompt/ClipTokenizer.cpp
     src/sampling/SdScheduler.cpp
     src/sampling/SdSampler.cpp
     src/prompt/PromptParser.cpp
