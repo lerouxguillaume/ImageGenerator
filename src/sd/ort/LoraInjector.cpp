@@ -21,6 +21,7 @@
 //   4.5 GB; with the base weights and a copy for the overrides it was about
 //   18 GB, on top of what ORT allocates.
 #include "LoraInjector.hpp"
+#include "LoadStopped.hpp"
 #include "../core/ParallelFor.hpp"
 #include "../core/SdLoraMatch.hpp"
 #include "../core/SdSafetensors.hpp"
@@ -149,7 +150,15 @@ void LoraInjector::releaseWeights() {
 }
 
 std::vector<LoraInjector::CachedTensor>
-LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent component) {
+LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent component,
+                           const std::stop_token& stop) {
+    // A stop between two LoRAs, two layers or two merged tensors: the partial
+    // merge is dropped (the caller's ReleaseWeightsOnExit frees the base weights).
+    const auto checkStop = [&] {
+        if (!stop.stop_requested()) return;
+        Logger::info("  LoraInjector: merge stopped");
+        throw LoadStopped();
+    };
     // Per matched ONNX name: float32 accumulator (base + all LoRA deltas).
     struct MergedEntry {
         const ExternalTensorMeta* meta  = nullptr;
@@ -164,6 +173,7 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
     const std::filesystem::path onnxDir = std::filesystem::path(onnxPath_).parent_path();
 
     for (const auto& lo : loras) {
+        checkStop();
         Logger::info("  LoraInjector: applying "
                      + std::filesystem::path(lo.path).filename().string()
                      + "  scale=" + std::to_string(lo.scale));
@@ -190,6 +200,7 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         int patched = 0, missed = 0;
 
         for (const auto& [loraBase, layer] : layers) {
+            checkStop();
             if (!layer.down || !layer.up) continue;
 
             // ── 1. Match LoRA key → ONNX initializer via suffix index ──────────
@@ -291,6 +302,7 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
     result.reserve(merged.size());
 
     for (auto& [name, entry] : merged) {
+        checkStop();
         if (!entry.dirty) continue;
 
         // NaN / Inf guard: a corrupted LoRA weight would poison inference.
@@ -383,7 +395,8 @@ void LoraInjector::buildOverrides(const std::shared_ptr<std::vector<CachedTensor
 LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
                                         const std::string&             weightsPath,
                                         const std::vector<LoraEntry>& loras,
-                                        LoraComponent                  component) {
+                                        LoraComponent                  component,
+                                        std::stop_token                stop) {
     if (onnxPath_.empty())
         throw std::logic_error(
             "LoraInjector::applyLoras called before loadModelMetadata");
@@ -409,7 +422,7 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
         if (!ensureBaseWeights(weightsPath)) return result;
 
         auto tensors = std::make_shared<std::vector<CachedTensor>>(
-            computeMerge(loras, component));
+            computeMerge(loras, component, stop));
 
         // The merge has taken what it needed: the base weights go before the
         // session is built, not after. The next miss reads the file again.

@@ -9,6 +9,7 @@
 #include "SdHires.hpp"
 #include "SdRun.hpp"
 #include "SdUtils.hpp"
+#include "LoadStopped.hpp"
 #include "SdLoader.hpp"
 #include "ModelManager.hpp"
 #include "../../sampling/SdScheduler.hpp"
@@ -845,14 +846,29 @@ static void runPipelineImpl(const std::string& prompt,
                          + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h));
         controlImage = makeControlImage(sources.control, controlSpec, cfg.image_w, cfg.image_h,
                                         {detectorDir, stopToken});
-        if (hooks.cancelled()) {
-            Logger::info("=== Pipeline cancelled after " + fmtMs(tTotal) + " ===");
-            return;
-        }
     }
 
+    // A stop before the denoising: between the steps below, each of which
+    // runs to its end once started (the stop callback that ends an ONNX
+    // Runtime call is made only before the denoising).
+    const auto stoppedBefore = [&](const char* step) {
+        if (!hooks.cancelled()) return false;
+        Logger::info(std::string("=== Pipeline cancelled before ") + step + " after " + fmtMs(tTotal) + " ===");
+        return true;
+    };
+    if (stoppedBefore("the model load")) return;
+
     hooks.setStage(GenerationStage::LoadingModel);
-    GenerationContext& ctx = modelManager().get(modelCfg, modelDir, params.loras);
+    // The load checks the stop between its sessions (LoadStopped.hpp).
+    GenerationContext* loaded = nullptr;
+    try {
+        loaded = &modelManager().get(modelCfg, modelDir, params.loras, stopToken);
+    } catch (const LoadStopped&) {
+        Logger::info("=== Pipeline cancelled during the model load after " + fmtMs(tTotal) + " ===");
+        return;
+    }
+    GenerationContext& ctx = *loaded;
+    if (stoppedBefore("the text")) return;
     // What this run conditions the UNet with, and the size of its base pass.
     // Both are local to the run: `ctx` is the cached model and keeps none of it.
     Conditioning cond;
@@ -875,7 +891,12 @@ static void runPipelineImpl(const std::string& prompt,
     // 12 GB card together with the SDXL UNet.
     if (textStep.reload) {
         releaseControl(ctx);
-        reloadTextEncoders(ctx, cfg, modelDir, params.loras);
+        try {
+            reloadTextEncoders(ctx, cfg, modelDir, params.loras, stopToken);
+        } catch (const LoadStopped&) {
+            Logger::info("=== Pipeline cancelled while the text encoders loaded, after " + fmtMs(tTotal) + " ===");
+            return;
+        }
     }
 
     if (params.guidanceScale > 12.0f && params.cfgRescale == 0.0f)
@@ -912,6 +933,7 @@ static void runPipelineImpl(const std::string& prompt,
         basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
     logEmbeddingStats(cond);
     if (textStep.release) releaseTextEncoders(ctx);
+    if (stoppedBefore("the ControlNet")) return;
 
     // ControlNet: its session is loaded next to the model's, or the one of an
     // earlier run released when this run has none. After the text encoders
@@ -924,6 +946,7 @@ static void runPipelineImpl(const std::string& prompt,
     } else {
         releaseControl(ctx);
     }
+    if (stoppedBefore("the source image")) return;
 
     auto alphas_cumprod = buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end);
     DenoiseSchedule baseSchedule{buildSchedule(params.schedule, alphas_cumprod, num_steps), num_steps, 0,
@@ -966,11 +989,16 @@ static void runPipelineImpl(const std::string& prompt,
         }
     }
 
+    if (stoppedBefore("the denoising")) return;
+
     // When request_stop() is called on the owning jthread, this callback fires
     // immediately (no polling delay) and aborts any in-progress ORT Run().
-    std::stop_callback stopCallback(stopToken, [&ctx]() {
+    // Optional: it is removed before the model is freed after an out-of-memory
+    // error (below), since it holds a reference into that model.
+    std::optional<std::stop_callback<std::function<void()>>> stopCallback;
+    stopCallback.emplace(stopToken, std::function<void()>([&ctx]() {
         ctx.run_opts.SetTerminate();
-    });
+    }));
 
     // Constant across the batch: whether the hires pass runs, its size and schedule.
     const HiresPlan hires = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
@@ -1067,6 +1095,7 @@ static void runPipelineImpl(const std::string& prompt,
         // 17). So the model is dropped; the next run loads it again on an empty
         // card. `ctx` is dead from here on: nothing below reads it.
         Logger::info("Out of GPU memory: the loaded model is released, the next run loads it again.");
+        stopCallback.reset();   // a Cancel now would reach a freed RunOptions
         modelManager().clear();
     }
 

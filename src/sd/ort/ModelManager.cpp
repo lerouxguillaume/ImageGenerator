@@ -111,7 +111,8 @@ void ModelManager::clear() {
 
 GenerationContext& ModelManager::get(const ModelConfig&            cfg,
                                       const std::string&            modelDir,
-                                      const std::vector<LoraEntry>& loras) {
+                                      const std::vector<LoraEntry>& loras,
+                                      std::stop_token               stop) {
     const ModelCacheKey key = ModelCacheKey::make(cfg, modelDir, loras);
 
     auto it = cache_.find(key);
@@ -128,7 +129,7 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
             cache_.clear();
         }
         Logger::info("ModelManager: cache miss — loading models.");
-        ModelInstance inst = loadModels(cfg, modelDir, loras);
+        ModelInstance inst = loadModels(cfg, modelDir, loras, std::move(stop));
         inst.config = cfg;
         auto [inserted, ok] = cache_.emplace(key, std::move(inst));
         (void)ok;

@@ -2,6 +2,7 @@
 #include "SdTiming.hpp"
 #include "../core/SdSafetensors.hpp"
 #include "../core/SdOnnxPatcher.hpp"
+#include "LoadStopped.hpp"
 #include "LoraInjector.hpp"
 #include "../core/OnnxTextLength.hpp"
 #include "../core/OnnxControlInputs.hpp"
@@ -179,7 +180,8 @@ namespace sd {
 
     ModelInstance loadModels(const ModelConfig&            cfg,
                              const std::string&            modelDir,
-                             const std::vector<LoraEntry>& loras) {
+                             const std::vector<LoraEntry>& loras,
+                             std::stop_token               stop) {
         const int latent_w = cfg.image_w / 8;
         const int latent_h = cfg.image_h / 8;
         auto t0 = Clock::now();
@@ -192,6 +194,13 @@ namespace sd {
         Logger::info("Model dir: " + modelDir);
         Logger::info("Model type: " + std::string(cfg.type == ModelType::SDXL ? "SDXL" : "SD 1.5"));
         Logger::info("CPU threads: " + std::to_string(numThreads));
+        // A stop asked during the load: before each session and each warm-up
+        // (LoadStopped.hpp). `result` and what it holds are freed on the way out.
+        const auto checkStop = [&](const std::string& next) {
+            if (!stop.stop_requested()) return;
+            Logger::info("Model load stopped before " + next + " (" + fmtMs(t0) + ")");
+            throw LoadStopped();
+        };
         // True only when the UNet / VAE run on CUDA: the spatial sessions are then
         // warmed up at the real generation size. On CPU a full-size UNet forward
         // costs as much as a denoising step (far more in fp16), so it is not run.
@@ -294,6 +303,7 @@ namespace sd {
         auto loadSession = [&](const char* label,
                                const fs::path& fspath,
                                Ort::SessionOptions& opts) {
+            checkStop(label);
             Logger::info("Loading " + std::string(label) + "...");
             auto ts = Clock::now();
             Ort::Session s(ctx.env, fspath.c_str(), opts);
@@ -319,6 +329,7 @@ namespace sd {
         // it; shared options are cloned first.
         auto loadUnetSession = [&](const char* label, const OnnxModelBundle& bundle,
                                    Ort::SessionOptions& opts, bool optsAreOwn = false) -> Ort::Session {
+            checkStop(label);
             try {
                 std::ifstream f(bundle.onnxPath, std::ios::binary);
                 std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
@@ -388,6 +399,8 @@ namespace sd {
             try {
                 ctx.cpu_unet = loadUnetSession("cpu_unet", unetBundle, ctx.cpu_session_opts);
                 ctx.cpuFallbackAvailable = true;
+            } catch (const LoadStopped&) {
+                throw;
             } catch (const std::exception& e) {
                 Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ") + e.what());
             }
@@ -432,11 +445,12 @@ namespace sd {
                                        LoraInjector&          injector,
                                        LoraComponent          component,
                                        Ort::SessionOptions&   baseOpts) -> Ort::Session {
+                checkStop(label);
                 Logger::info("  Preparing " + std::string(label) + " with LoRA...");
 
                 Ort::SessionOptions cloned   = baseOpts.Clone();
                 LoraOverrides       overrides =
-                    injector.applyLoras(cloned, weightsPath(bundle), loras, component);
+                    injector.applyLoras(cloned, weightsPath(bundle), loras, component, stop);
 
                 const bool isUnet = component == LoraComponent::Unet;
                 if (overrides.empty()) {
@@ -486,6 +500,8 @@ namespace sd {
                 ctx.cpu_unet = makeLoraSession("cpu_unet", unetBundle, unetInjector,
                                                LoraComponent::Unet, ctx.cpu_session_opts);
                 ctx.cpuFallbackAvailable = true;
+            } catch (const LoadStopped&) {
+                throw;
             } catch (const std::exception& e) {
                 Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ")
                              + e.what());
@@ -623,18 +639,25 @@ namespace sd {
 #endif
 
         // Warmup: trigger ORT JIT compilation before first real inference.
+        checkStop("the warm-up");
         Logger::info("Warming up sessions...");
         warmupSession("text_encoder", ctx.text_encoder,   ctx.memory_info, ctx.allocator);
+        checkStop("the unet warm-up");
         if (gpuWarmup)
             warmupSession("unet",     ctx.unet,            ctx.memory_info, ctx.allocator, latent_h, latent_w);
         else
             Logger::info("unet warmup not run (no CUDA session)");
+        checkStop("the vae_decoder warm-up");
         warmupSession("vae_decoder",  ctx.vae_decoder,     ctx.memory_info, ctx.allocator);
-        if (ctx.vaeEncoderAvailable && gpuWarmup)
+        if (ctx.vaeEncoderAvailable && gpuWarmup) {
+            checkStop("the vae_encoder warm-up");
             warmupSession("vae_encoder", ctx.vae_encoder,  ctx.memory_info, ctx.allocator,
                           cfg.image_h, cfg.image_w);
-        if (cfg.type == ModelType::SDXL)
+        }
+        if (cfg.type == ModelType::SDXL) {
+            checkStop("the text_encoder_2 warm-up");
             warmupSession("text_encoder_2", ctx.text_encoder_2, ctx.memory_info, ctx.allocator);
+        }
 
         Logger::info("All models loaded in " + fmtMs(t0));
         Logger::info("=================");
@@ -660,14 +683,21 @@ namespace sd {
     }
 
     void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
-                            const std::string& modelDir, const std::vector<LoraEntry>& loras) {
+                            const std::string& modelDir, const std::vector<LoraEntry>& loras,
+                            std::stop_token stop) {
         if (!ctx.textEncodersReleased) return;
         namespace fs = std::filesystem;
         const auto t0 = Clock::now();
         Ort::SessionOptions& aux = auxSessionOptions(ctx);
         // One encoder: with the LoRAs of this model merged in, as loadModels()
         // does it, or from the file when there are none or none matches.
+        // Stopped part-way, the encoders stay marked released: the next run
+        // loads both again.
         const auto load = [&](const char* label, const fs::path& onnx, LoraComponent component) {
+            if (stop.stop_requested()) {
+                Logger::info("Text encoders: reload stopped before " + std::string(label));
+                throw LoadStopped();
+            }
             Logger::info("Loading " + std::string(label) + " again...");
             if (!loras.empty()) {
                 LoraInjector& injector = s_injectors[onnx.string()];
@@ -679,7 +709,7 @@ namespace sd {
                 const std::string weights =
                     (onnx.parent_path() / (onnx.stem().string() + "_weights.safetensors")).string();
                 Ort::SessionOptions cloned    = aux.Clone();
-                LoraOverrides       overrides = injector.applyLoras(cloned, weights, loras, component);
+                LoraOverrides       overrides = injector.applyLoras(cloned, weights, loras, component, stop);
                 // The overrides stay alive until the session is constructed.
                 if (!overrides.empty()) return Ort::Session(ctx.env, onnx.c_str(), cloned);
             }

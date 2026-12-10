@@ -302,25 +302,12 @@ settings, presets and registry are kept as `.corrupt` and read leniently; the PN
 writes through a temporary file (`gallery::writeImageFile`); a failed save is an error,
 never a success (`saveImage`).
 
-- **C1. A stop is not seen during the model load** (read). In `runPipelineImpl`
-  (`SdPipeline.cpp`) the `stop_callback` that calls `SetTerminate()` is made after
-  `modelManager().get()` (the load), the text encoding, the ControlNet preparation and
-  the VAE encode; `loadModels()` has no stop check. This is the cause of the backlog
-  item "a stop waits for a model load" (22 s), of Cancel during a load, and, read in
-  `TrainController`'s and `ImageGeneratorController`'s destructors (their `jthread`s
-  join), of the 8 s close during a sheet (backlog: "thought to be the same wait, not
-  confirmed"; the code agrees). Do: pass the `stop_token` into `loadModels` and check it
-  between sessions and around each LoRA merge; check `hooks.cancelled()` after the load
-  and after the text encoding. High / medium / yes.
-- **C2. The stop callback can outlive the model after an out-of-memory error** (read).
-  In `runPipelineImpl`, when `cardFull`, `modelManager().clear()` frees the context
-  while `stopCallback` (declared earlier in the same scope, capturing `ctx` by
-  reference) lives until the function returns, through the rethrow. A Cancel clicked in
-  that window calls `SetTerminate()` on a freed `RunOptions`. Ruled out: the callback is
-  not removed earlier, and `clear()` does not wait for it. The window is short (between
-  the clear and the end of the function), so rare. Do: put the callback in an
-  `std::optional` reset before `clear()`, or scope the run in a block that ends before
-  it. Medium / small / yes.
+- **C1. A stop is not seen during the model load**: changed by R10 step 3a. The load
+  checks the stop before each session and warm-up (`sd::LoadStopped`), the LoRA merge
+  between LoRAs, layers and tensors, the pipeline between the steps before the
+  denoising. To be seen working: `qa.md`, "A stop during a model load".
+- **C2. The stop callback can outlive the model after an out-of-memory error**: closed
+  by R10 step 3a (the callback is an `std::optional` reset before the model is freed).
 - **R9. Error text shared with the worker without a lock**: closed by R10 step 1. The
   banner's title and text are `JobStatus`'s outcome, behind its mutex; a domain test
   writes it on one thread while another reads it.

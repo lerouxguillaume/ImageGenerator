@@ -148,6 +148,26 @@ the window on it. Never on a real file from another tool.
    Detail is greyed with "Detail needs an image made in the app". `info` prints the
    same.
 
+## A stop during a model load (written 2026-12-10)
+
+R10 step 3a: the load checks the stop between its sessions and warm-ups, the LoRA merge
+between its layers (backlog: "A stop waits for a model load"). Built on Linux (CPU and
+CUDA), `ctest` only: no golden and no window run.
+
+1. Windows: a model not loaded yet (the first run after starting the app, or another
+   model), `Generate`, then `Cancel` while the box says `Loading model`; once without
+   a LoRA, once with one.
+   Expected: the run ends within a few seconds of the click (before: up to the whole
+   load, about 20 s with a LoRA); no image is written, the image shown before comes
+   back, no banner. The log says `Model load stopped before ...` (or `merge stopped`)
+   and `=== Pipeline cancelled during the model load ...`. The next `Generate` loads
+   the model and makes its image.
+2. Windows: on the training page, the sheet of the epochs, `Stop` while its page says
+   `loading its file`.
+   Expected: it stops within a few seconds (pass 31: 22 s).
+3. Windows: close the window during the sheet of the epochs.
+   Expected: the app is gone within a few seconds (pass 31: about 8 s).
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

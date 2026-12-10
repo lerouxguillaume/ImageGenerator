@@ -1,6 +1,7 @@
 #pragma once
 #include "../core/SdOnnxPatcher.hpp"
 #include "../core/LoraEntry.hpp"
+#include <stop_token>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -76,10 +77,13 @@ public:
     // Returns LoraOverrides that must outlive Ort::Session construction.
     // Returns an empty LoraOverrides if nothing matched — opts is not modified.
     // Thread-safe (serialised by internal mutex).
+    // Throws LoadStopped when `stop` is triggered between two LoRAs or two
+    // layers of the merge (not during the read of the base weights).
     LoraOverrides applyLoras(Ort::SessionOptions&          opts,
                              const std::string&             weightsPath,
                              const std::vector<LoraEntry>& loras,
-                             LoraComponent                  component);
+                             LoraComponent                  component,
+                             std::stop_token                stop = {});
 
     // Free the merged tensors (and the base weights, if a merge left any). Call
     // once the sessions that use this injector are built; the next applyLoras()
@@ -121,7 +125,8 @@ private:
     // Reads extSuffixIndex_ and takes the tensors it patches out of
     // baseWeights_; must be called with cacheMutex_ held.
     std::vector<CachedTensor> computeMerge(const std::vector<LoraEntry>& loras,
-                                           LoraComponent                  component);
+                                           LoraComponent                  component,
+                                           const std::stop_token&         stop);
 
     // Build a LoraOverrides: Ort::Value views into the cached tensors, which
     // it then co-owns. Must be called with cacheMutex_ held.

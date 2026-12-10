@@ -3,6 +3,7 @@
 #include "../core/LoraEntry.hpp"
 #include "../../prompt/ClipTokenizer.hpp"
 #include <filesystem>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -41,12 +42,16 @@ void dropLoraInjectors();
 // reloadTextEncoders() brings them back, with the LoRAs of the loaded model,
 // before another text is encoded. Both do nothing when there is nothing to do.
 // `cfg`, `modelDir` and `loras` are those the model was loaded with.
+// Both loads throw LoadStopped (LoadStopped.hpp) when `stop` is triggered
+// between two of their steps.
 void releaseTextEncoders(GenerationContext& ctx);
 void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
-                        const std::string& modelDir, const std::vector<LoraEntry>& loras);
+                        const std::string& modelDir, const std::vector<LoraEntry>& loras,
+                        std::stop_token stop = {});
 
 ModelInstance loadModels(const ModelConfig&            cfg,
                          const std::string&            modelDir,
-                         const std::vector<LoraEntry>& loras = {});
+                         const std::vector<LoraEntry>& loras = {},
+                         std::stop_token               stop  = {});
 
 } // namespace sd

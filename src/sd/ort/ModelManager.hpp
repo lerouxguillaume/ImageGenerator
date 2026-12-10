@@ -2,6 +2,7 @@
 #include "SdTypes.hpp"
 #include "../core/LoraEntry.hpp"
 #include <memory>
+#include <stop_token>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -61,9 +62,12 @@ class ModelManager {
 public:
     // Returns a reference to the context for the requested configuration.
     // Resets run_opts on every call so a previous SetTerminate() never carries over.
+    // A load stopped through `stop` throws LoadStopped and caches nothing (the
+    // model resident before is already evicted then, as for a failed load).
     GenerationContext& get(const ModelConfig&            cfg,
                            const std::string&            modelDir,
-                           const std::vector<LoraEntry>& loras);
+                           const std::vector<LoraEntry>& loras,
+                           std::stop_token               stop = {});
 
     // Drop the resident model and free its GPU sessions. Any reference handed
     // out by get() is dead afterwards: never call it while a generation runs.

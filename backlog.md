@@ -76,8 +76,11 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
   an image), and the first stop check after it is at the start of the denoising
   (`SdPipeline.cpp`). The same wait is there for `Cancel` on the Generate screen
   when it is clicked during a load. Since the pass the sheet's page says so
-  (`loading its file`, `Stopping...`); the wait itself is unchanged. To do: stop
-  checks inside the load (`SdLoader.cpp`, between the sessions and around the LoRA
-  patch), which every generation goes through. Closing the window during a sheet
-  took about 8 s in the same pass (I2), where a training ends at once: thought to be
-  the same wait, not confirmed.
+  (`loading its file`, `Stopping...`). Changed in the code by R10 step 3a
+  (2026-12-10): the load checks the stop before each session and warm-up, the LoRA
+  merge between layers, the pipeline between the steps before the denoising; the
+  wait is now at most one session being built. Not seen working yet: the golden
+  `cancel-restore` and a window run were not done (the card was in use); the check
+  is in `qa.md` ("A stop during a model load"). Remove this item once it passes.
+  Closing the window during a sheet took about 8 s in the same pass (I2), where a
+  training ends at once: thought to be the same wait, not confirmed.
