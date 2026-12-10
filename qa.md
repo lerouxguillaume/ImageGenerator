@@ -231,8 +231,10 @@ and the text encoders loaded again after an SDXL run the same way), and a LoRA m
 comes back with its options as one value. Checked on Linux (CUDA build): golden `verify`
 exact 6/6 on SD 1.5 and SDXL with their LoRAs (SDXL peak 9.41 GB, as before),
 `cancel-restore`, the same image and the same sessions in the load log with a LoRA
-before and after. Not run: the text encoders loaded again with a LoRA (an SDXL run, then
-another prompt in the same process), a ControlNet run, a load on the CPU build.
+before and after; the text encoders loaded again with a LoRA (`sequence` on SDXL: a
+prompt, another, the first again with its seed: the third image is the first byte for
+byte, each reload merges the LoRA into both encoders, peak 9.52 GB). Not run: a
+ControlNet run, a load on the CPU build.
 
 1. Windows: any generation; open the log.
    Expected: `EP: CUDA`, then `Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA
