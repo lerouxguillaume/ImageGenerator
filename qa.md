@@ -223,6 +223,29 @@ the card was in use), one Edit with `--hires` and a size on SD 1.5. No window ru
    Expected: the same image again (the prompts recorded in the image are given as they
    are; no warning).
 
+## One load path and an execution plan (written 2026-12-11)
+
+R14: where each session of a model runs is decided once at load (`sd::planExecution`),
+the sessions are loaded by one loop over a list of components (with or without LoRAs,
+and the text encoders loaded again after an SDXL run the same way), and a LoRA merge
+comes back with its options as one value. Checked on Linux (CUDA build): golden `verify`
+exact 6/6 on SD 1.5 and SDXL with their LoRAs (SDXL peak 9.41 GB, as before),
+`cancel-restore`, the same image and the same sessions in the load log with a LoRA
+before and after. Not run: the text encoders loaded again with a LoRA (an SDXL run, then
+another prompt in the same process), a ControlNet run, a load on the CPU build.
+
+1. Windows: any generation; open the log.
+   Expected: `EP: CUDA`, then `Session EP       : text_encoder=CUDA  unet=CUDA  vae=CUDA
+   controlnet=CUDA`; no `cpu_unet` line.
+2. Windows: in the window, an SDXL model with a LoRA ticked: generate, change the
+   prompt, generate again.
+   Expected: the second run's log has `Preparing text_encoder with LoRA...` and
+   `Preparing text_encoder_2 with LoRA...` before `Text encoders loaded again`; the
+   LoRA's look is in both images; the app's peak memory is no higher than before (about
+   9.5 GB on SDXL with a LoRA).
+3. Windows: a run with a ControlNet (pose or depth) on SD 1.5 and on SDXL.
+   Expected: as before; the log's `Session EP` line says `controlnet=CUDA`.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

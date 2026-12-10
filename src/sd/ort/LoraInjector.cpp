@@ -15,9 +15,10 @@
 //                     loads.
 //
 //   The merged tensors exist once: the Ort::Values of a LoraOverrides point
-//   into the cached buffers, and the LoraOverrides shares their ownership. The
-//   caller keeps it alive until Ort::Session construction completes (ORT holds
-//   pointers into them). While an SDXL UNet session is built that is about
+//   into the cached buffers, and the LoraOverrides shares their ownership. It
+//   is handed out inside a PatchedOptions, with the options that point into
+//   it, so it lives until the session built from them is (ORT holds pointers
+//   into the tensors until then). While an SDXL UNet session is built that is about
 //   4.5 GB; with the base weights and a copy for the overrides it was about
 //   18 GB, on top of what ORT allocates.
 #include "LoraInjector.hpp"
@@ -392,20 +393,18 @@ void LoraInjector::buildOverrides(const std::shared_ptr<std::vector<CachedTensor
     }
 }
 
-LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
-                                        const std::string&             weightsPath,
-                                        const std::vector<LoraEntry>& loras,
-                                        LoraComponent                  component,
-                                        std::stop_token                stop) {
+std::optional<PatchedOptions> LoraInjector::applyLoras(const Ort::SessionOptions&    opts,
+                                                       const std::string&             weightsPath,
+                                                       const std::vector<LoraEntry>& loras,
+                                                       LoraComponent                  component,
+                                                       std::stop_token                stop) {
     if (onnxPath_.empty())
         throw std::logic_error(
             "LoraInjector::applyLoras called before loadModelMetadata");
 
-    LoraOverrides result;
-
     if (extIndex_.empty()) {
         Logger::info("LoraInjector: no external initializers — skipping injection");
-        return result;
+        return std::nullopt;
     }
 
     const size_t key = makeCacheKey(onnxPath_, weightsPath, loras);
@@ -419,7 +418,7 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
         // One entry only: an older LoRA set is never asked for again within a
         // load, and across loads everything is released (releaseWeights()).
         mergeCache_.clear();
-        if (!ensureBaseWeights(weightsPath)) return result;
+        if (!ensureBaseWeights(weightsPath)) return std::nullopt;
 
         auto tensors = std::make_shared<std::vector<CachedTensor>>(
             computeMerge(loras, component, stop));
@@ -431,8 +430,8 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
 
         if (tensors->empty()) {
             // Store the empty result so subsequent calls skip computation.
-            it = mergeCache_.emplace(key, std::move(tensors)).first;
-            return result;
+            mergeCache_.emplace(key, std::move(tensors));
+            return std::nullopt;
         }
         Logger::info("LoraInjector: cache miss — storing "
                      + std::to_string(tensors->size())
@@ -443,13 +442,14 @@ LoraOverrides LoraInjector::applyLoras(Ort::SessionOptions&          opts,
                      + std::to_string(it->second->size()) + " tensor(s))");
     }
 
-    buildOverrides(it->second, result);
-    if (result.empty()) return result;
+    PatchedOptions patched{LoraOverrides{}, opts.Clone()};
+    buildOverrides(it->second, patched.overrides);
+    if (patched.overrides.empty()) return std::nullopt;
 
-    opts.AddExternalInitializers(result.names, result.values);
-    Logger::info("LoraInjector: injected " + std::to_string(result.names.size())
+    patched.options.AddExternalInitializers(patched.overrides.names, patched.overrides.values);
+    Logger::info("LoraInjector: injected " + std::to_string(patched.overrides.names.size())
                  + " override(s) into session options");
-    return result;
+    return patched;
 }
 
 } // namespace sd

@@ -21,7 +21,12 @@ kept the name `domain`. Then R10, one job runner (`3efbe66`..`f7ad22e`): `JobSta
 items are removed below (R9, C1, C2, H1, H2, "Before the port" 1, 2, 4, 5, 6; T3 says
 what is left of the test); the
 numbers of the other "Before the port" items are kept. What is left of them is checks:
-the Windows QA (`qa.md`), and the golden `verify` after R11 step 4.
+the Windows QA (`qa.md`), and the golden `verify` after R11 step 4. Then R14, one load
+path and an execution plan (`7ab0460`..): `sd::planExecution`
+(`src/sd/core/ExecutionPlan`) decides where each session runs, `loadModels` loads a
+list of components in one loop, `applyLoras` returns a `PatchedOptions`; R14, G1, G4
+and L2 are removed below. What is left of it: the Windows QA (`qa.md`), and DirectML
+built and run (G3).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -167,8 +172,9 @@ Advice for the port, so that it does not repeat the faults of the current window
 ## Refactors for the long term
 
 Each with its current shape, target, steps, what checks it, what it breaks and what it
-makes possible. R10 (one job runner) and R11 (one front door for a generation) are done
-and removed; old S1, S5 and R9 were folded into R10.
+makes possible. R10 (one job runner), R11 (one front door for a generation) and R14 (one
+load path and an execution plan) are done and removed; old S1, S5 and R9 were folded
+into R10.
 
 **R13. A `ModelFamily` description** (before the FLUX.2 klein spike; medium; medium;
 yes)
@@ -190,25 +196,6 @@ yes)
   instead of SD 1.5.
 - Makes possible: FLUX.2 klein as a family whose pipeline is another (the roadmap says
   "not a new `ModelType` branch": the description still says which pipeline runs it).
-
-**R14. One load path and an execution plan** (old S7; independent; medium; medium; yes)
-- Now: `loadModels()` (`SdLoader.cpp`) has a no-LoRA branch and a LoRA branch that each
-  load every session; the provider choice is in `#if` blocks in `loadModels` (twice),
-  `auxSessionOptions`, the `#ifndef USE_CUDA` blocks for `cpu_unet` (three), and the
-  `Session EP` log. The LoRA path already falls back to a plain load.
-- Target: an `ExecutionPlan` computed once (which options per component, whether the
-  CPU copy of the UNet exists, whether the pool is shared) and one loop over the
-  components; `applyLoras` returns options and their backing store as one value (L2).
-- Checked by: golden `verify` with and without `--lora`, `cancel-restore`, a DirectML
-  build compiled.
-- Breaks: nothing visible. Makes possible: G1 fixed by the plan, DirectML testable, a
-  third family's components listed as data.
-- Step 1 done: `sd::planExecution` (`src/sd/core/ExecutionPlan`, in `domain`, with
-  tests). Step 2 done: `loadModels` makes its options from the plan (`ctx.plan`,
-  `ctx.optionsFor`); the one define left is the build's provider (`addBuildProvider`);
-  G1 closed (no CPU copy of the UNet unless it is on DirectML); the ControlNet takes
-  the UNet's options (with DirectML on SDXL it was on DirectML beside a UNet on the
-  CPU). Left: (3) `PatchedOptions` (L2), (4) one loop over the components (G4).
 
 **R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
 - Now: 899 lines, every command of the command line but the parse of
@@ -283,12 +270,13 @@ Grepped one by one on `5e65b64`. No breach found:
 - `run_opts` is reset only in `ModelManager::get`; `SdPipeline.cpp` calls only
   `SetTerminate()`.
 - `cpu_unet` is loaded with `cpu_session_opts`.
-- `AddExternalInitializers` only on clones (`makeLoraSession`, `reloadTextEncoders`).
+- `AddExternalInitializers` only on clones (`LoraInjector::applyLoras` clones the
+  options it is given; since R14).
 - The cache uses `emplace` + `std::move`; `s_injectors` uses `operator[]`, which the
   invariant does not cover (the map of injectors, not the cache).
 - No local `LoraInjector`.
-- `LoraOverrides` lives until the session is built (by the structure of
-  `makeLoraSession` and `reloadTextEncoders`, enforced by comment only, L2).
+- `LoraOverrides` lives until the session is built: it comes in a `PatchedOptions`
+  with the options that point into it (since R14).
 - No attention mask (the legacy input is fed ones), the second encoder pads with 0.
 - `getOutputDir()` / `getModelId()` read only after `State::Done`
   (`MenuController::handleModalActions`).
@@ -311,8 +299,8 @@ Which ones the structure could enforce instead of a sentence:
   code cannot reach; the cache returns a context whose `run_opts` is already reset.
 - **`encodeImage` without an encoder**: `std::optional<VaeEncoder>` in the context, so
   the call needs the encoder object; `encodeImage` becomes its method.
-- **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: the
-  execution plan and the `PatchedOptions` value of R14 / L2.
+- **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: done by
+  R14 (the plan gives `cpu_unet` the CPU's options, `applyLoras` clones, `PatchedOptions`).
 - **Cache `operator[]`**: S8 (a `std::optional<Entry>`) has no `operator[]` at all.
 - **Local `LoraInjector`**: a private constructor with `s_injectors`' owner as friend.
 - **Raw prompt string as state**: the panel's text fields are the state today; in Qt the
@@ -327,7 +315,6 @@ encoders released on SDXL and reloaded with their LoRAs; the model dropped after
 out-of-memory error (QA pass 17); `allow_spinning` off only on the card's sessions;
 telemetry off before the runtime starts.
 
-- **S7** → R14 (still there, read).
 - **S8. `ModelManager` is a hash map of one element** (still there, read): an
   `unordered_map` with an xxHash of a canonical string, for a cache cleared before every
   insert. An `std::optional<std::pair<Key, ModelInstance>>` does the same; keep the key
@@ -346,9 +333,6 @@ telemetry off before the runtime starts.
   configure never compiles `USE_DML`. Do: a configure of the Windows DirectML build as
   part of each Windows build (compile only), until the roadmap's run. Medium / small /
   yes.
-- **G4. Injectors of other models are kept on a load without LoRA** (read): the
-  `erase_if` over `s_injectors` is in the LoRA branch only. They hold ONNX metadata, not
-  weights: small. Goes with R14. Low / small / yes.
 - **G5. The cancel and the out-of-memory paths are not covered by a test** (golden
   `cancel-restore` covers the hires cancel only): an out-of-memory run followed by a
   plain run is in `qa.md` (pass 25) and nowhere else.
@@ -386,10 +370,6 @@ Solid: the safetensors loader validates offsets, shapes and sizes before allocat
   float32. Merging tensor by tensor (read the base tensor, merge, keep only the merged
   one) would halve the peak. To measure on Windows before and after; the Windows heap's
   keeping of freed blocks is the other candidate. Medium / medium / yes.
-- **L2. `LoraOverrides` must outlive the session's construction, by comment** (read):
-  `LoraInjector.hpp` and `makeLoraSession`. `applyLoras` returning a `PatchedOptions {
-  Ort::SessionOptions; LoraOverrides; }` that the session constructor takes by
-  reference makes the order structural. Low / small / yes.
 - Formats (LoHa, LoKr), training: in `roadmap.md`, nothing to add.
 
 ## Import and the Python side
@@ -788,8 +768,8 @@ screens is the port's Activity panel, `ideas.md`).
 **Ownership rules.** No raw `new` / `delete` was found in `src/` (not grepped
 exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
-- A lifetime that only a comment enforces becomes a type: `PatchedOptions` (L2),
-  `OrtFeed` owning its data.
+- A lifetime that only a comment enforces becomes a type, as `PatchedOptions` did
+  (R14): `OrtFeed` owning its data.
 - A pointer handed to another thread is to an object the runner owns, as
   `GenerationProgress`'s pointers into the runner's `JobStatus` are since R10.
 - `shared_ptr<void>` backing (`LoraOverrides`) stays private to the injector.
@@ -822,7 +802,7 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
   window code: "Before the port" 10. `SdUtils.hpp` mixing fp16, RNG and image
   conversion: not split by R12 (moved whole to `sd/ort/`); the RNG is Q4, the fp16 and
   image conversion are open.
-- S7. Kept as R14. S8 kept. R9 closed by R10.
+- S7. Kept as R14, done. S8 kept. R9 closed by R10.
 - P2. Strings built each frame: dropped with the port.
 - P5. 60 fps when nothing moves: dropped with the port (Qt Quick redraws on change).
 - The two GPU candidates (ControlNet corrections on the card, guidance as one run): in

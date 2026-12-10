@@ -7,8 +7,10 @@
 #include "../core/OnnxTextLength.hpp"
 #include "../core/OnnxControlInputs.hpp"
 #include "../../prompt/PromptChunks.hpp"
+#include <algorithm>
 #include <iterator>
 #include <optional>
+#include <string_view>
 #include <vector>
 #include <filesystem>
 #include <fstream>
@@ -227,6 +229,166 @@ namespace sd {
 #endif
     }
 
+    // ── Sessions ──────────────────────────────────────────────────────────────────
+    // Takes a filesystem::path so the same code works on Linux (char) and
+    // Windows (wchar_t) — path::c_str() returns the native character type
+    // which matches ORT's ORTCHAR_T overload on both platforms.
+    static Ort::Session loadSession(Ort::Env& env, const char* label,
+                                    const std::filesystem::path& fspath,
+                                    const Ort::SessionOptions& opts) {
+        Logger::info("Loading " + std::string(label) + "...");
+        auto ts = Clock::now();
+        Ort::Session s(env, fspath.c_str(), opts);
+        Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
+        return s;
+    }
+
+    // ── UNet session: the graph edited in memory ──────────────────────────────────
+    // Two things the exports do not have are given to the graph when it is
+    // loaded. The graph file (a few MB, the weights are external) is read,
+    // edited, and the session built from those bytes with the weights still
+    // read from the model folder.
+    //  - The text input is declared 77 tokens long; nothing in the graph
+    //    needs that (OnnxTextLength.hpp). Freed, a prompt of several chunks
+    //    reaches the UNet.
+    //  - The inputs for a ControlNet's corrections (OnnxControlInputs.hpp),
+    //    each with a default of zero: the same session serves runs with and
+    //    without a ControlNet (12 + 1 on SD 1.5, 9 + 1 on SDXL).
+    // Whatever goes wrong, the file is loaded as it is: the model then keeps
+    // prompts of one chunk and runs without ControlNet. `optsAreOwn`: `opts`
+    // is the caller's private clone (a PatchedOptions': it carries the
+    // overrides, which must reach the session), so the entry is added to
+    // it; shared options are cloned first.
+    static Ort::Session loadUnetSession(Ort::Env& env, const char* label,
+                                        const OnnxModelBundle& bundle,
+                                        Ort::SessionOptions& opts, bool optsAreOwn) {
+        try {
+            std::ifstream f(bundle.onnxPath, std::ios::binary);
+            std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
+                                    std::istreambuf_iterator<char>());
+            std::string edits;
+            if (auto freed = freeTextLength(bytes)) {
+                bytes = std::move(*freed);
+                edits = "text length freed";
+            }
+            if (auto controlled = addControlInputs(bytes)) {
+                bytes = std::move(*controlled);
+                edits += std::string(edits.empty() ? "" : ", ") + "ControlNet inputs added";
+            }
+            if (!edits.empty()) {
+                Logger::info("Loading " + std::string(label) + " (" + edits + ")...");
+                auto ts = Clock::now();
+                std::optional<Ort::SessionOptions> clone;
+                if (!optsAreOwn) clone.emplace(opts.Clone());
+                Ort::SessionOptions& own = optsAreOwn ? opts : *clone;
+                const auto folder = bundle.onnxPath.parent_path().u8string();
+                own.AddConfigEntry("session.model_external_initializers_file_folder_path",
+                                   std::string(folder.begin(), folder.end()).c_str());
+                Ort::Session s(env, bytes.data(), bytes.size(), own);
+                Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
+                return s;
+            }
+        } catch (const std::exception& e) {
+            Logger::info(std::string("  ") + label + ": not loaded with the edited graph ("
+                         + e.what() + "), loading the file as it is");
+        }
+        return loadSession(env, label, bundle.onnxPath, opts);
+    }
+
+    // ── The components of a model ─────────────────────────────────────────────────
+    // One session of a model, as data: loadModels() loads the list in order,
+    // reloadTextEncoders() loads its text encoders again the same way.
+    struct Component {
+        const char*                       label;
+        const char*                       file;       // in the model folder
+        Ort::Session GenerationContext::* session;
+        Device                            device;
+        // The adapter's layers it takes; none for the VAE (no LoRA layers in
+        // any known kohya adapter).
+        std::optional<LoraComponent>      lora;
+        bool editedGraph = false;   // the UNet: its graph edited in memory (loadUnetSession)
+        bool canFail     = false;   // a failure is logged and the model loads without it
+    };
+
+    // In load order. The CPU copy of the UNet comes right after the UNet: its
+    // LoRA merge is the cache hit of the UNet's (LoraInjector).
+    static std::vector<Component> componentsOf(ModelType type, const ExecutionPlan& plan,
+                                               bool vaeEncoder) {
+        std::vector<Component> list;
+        list.push_back({.label = "text_encoder", .file = "text_encoder.onnx",
+                        .session = &GenerationContext::text_encoder, .device = plan.textEncoders,
+                        .lora = LoraComponent::TextEncoder});
+        list.push_back({.label = "unet", .file = "unet.onnx",
+                        .session = &GenerationContext::unet, .device = plan.unet,
+                        .lora = LoraComponent::Unet, .editedGraph = true});
+        // In a try-catch: a low-RAM machine runs without the copy.
+        if (plan.cpuUnetCopy)
+            list.push_back({.label = "cpu_unet", .file = "unet.onnx",
+                            .session = &GenerationContext::cpu_unet, .device = Device::Cpu,
+                            .lora = LoraComponent::Unet, .editedGraph = true, .canFail = true});
+        list.push_back({.label = "vae_decoder", .file = "vae_decoder.onnx",
+                        .session = &GenerationContext::vae_decoder, .device = plan.vae,
+                        .lora = std::nullopt});
+        if (vaeEncoder)
+            list.push_back({.label = "vae_encoder", .file = "vae_encoder.onnx",
+                            .session = &GenerationContext::vae_encoder, .device = plan.vae,
+                            .lora = std::nullopt});
+        if (type == ModelType::SDXL)
+            list.push_back({.label = "text_encoder_2", .file = "text_encoder_2.onnx",
+                            .session = &GenerationContext::text_encoder_2, .device = plan.textEncoders,
+                            .lora = LoraComponent::TextEncoder2});
+        return list;
+    }
+
+    // Whatever happens in a load (a session that fails to load included), no
+    // injector keeps its weights past it.
+    struct ReleaseInjectorWeights {
+        ReleaseInjectorWeights() = default;
+        ReleaseInjectorWeights(const ReleaseInjectorWeights&) = delete;
+        ReleaseInjectorWeights& operator=(const ReleaseInjectorWeights&) = delete;
+        ~ReleaseInjectorWeights() {
+            for (auto& [path, injector] : s_injectors) injector.releaseWeights();
+        }
+    };
+
+    // One component's session, on its device, from the file or with the LoRAs
+    // merged in:
+    //   1. LoraInjector::loadModelMetadata() — parse the .onnx for initializer
+    //      metadata (once per file)
+    //   2. LoraInjector::applyLoras() — load the base weights from the
+    //      companion <stem>_weights.safetensors, compute W_merged = W_base +
+    //      Σ deltas, add them to a clone of the options; the clone and the
+    //      merged tensors come back as one value (PatchedOptions)
+    //   3. the session built from it; ORT loads the non-patched weights natively
+    //   4. the PatchedOptions goes once the session is constructed
+    // Without LoRAs, or when none matches (no companion file, no keys for this
+    // component), the session is made from the file path: ORT memory-maps it and
+    // resolves the .onnx.data itself, no bytes buffered in this process.
+    // The injector's merged weights are kept: the caller releases them.
+    static Ort::Session loadComponent(GenerationContext& ctx, const Component& c,
+                                      const OnnxModelBundle& bundle,
+                                      const std::vector<LoraEntry>& loras,
+                                      const std::stop_token& stop) {
+        Ort::SessionOptions& opts = ctx.optionsFor(c.device);
+        std::optional<PatchedOptions> patched;
+        if (!loras.empty() && c.lora) {
+            Logger::info("  Preparing " + std::string(c.label) + " with LoRA...");
+            const std::string onnx = bundle.onnxPath.string();
+            LoraInjector& injector = s_injectors[onnx];
+            injector.loadModelMetadata(onnx);   // idempotent
+            const std::string weights = (bundle.onnxPath.parent_path()
+                                         / (bundle.onnxPath.stem().string() + "_weights.safetensors"))
+                                        .string();
+            patched = injector.applyLoras(opts, weights, loras, *c.lora, stop);
+            if (!patched)
+                Logger::info("  No LoRA matches for " + std::string(c.label) + " — loading from path");
+        }
+        if (c.editedGraph)
+            return patched ? loadUnetSession(ctx.env, c.label, bundle, patched->options, /*optsAreOwn=*/true)
+                           : loadUnetSession(ctx.env, c.label, bundle, opts, /*optsAreOwn=*/false);
+        return loadSession(ctx.env, c.label, bundle.onnxPath, patched ? patched->options : opts);
+    }
+
     // ── Session loading ───────────────────────────────────────────────────────────
 
     ModelInstance loadModels(const ModelConfig&            cfg,
@@ -304,236 +466,59 @@ namespace sd {
             }
         }
 
-        // ── Resolve model bundles ─────────────────────────────────────────────────
+        // ── The components and their files ────────────────────────────────────────
         // resolveBundle() verifies each .onnx file exists and detects whether a
         // .onnx.data companion is present.  It throws immediately on a missing
         // file — before any ORT session is created — with a clear error message.
         Logger::info("Resolving model bundles...");
         namespace fs = std::filesystem;
         const fs::path mdir(modelDir);
-        auto teBundle   = resolveBundle(mdir / "text_encoder.onnx");
-        auto unetBundle = resolveBundle(mdir / "unet.onnx");
-        auto vaeBundle  = resolveBundle(mdir / "vae_decoder.onnx");
         const bool hasVaeEncoder = cfg.vaeEncoderAvailable && fs::exists(mdir / "vae_encoder.onnx");
+        const std::vector<Component> components = componentsOf(cfg.type, ctx.plan, hasVaeEncoder);
+        std::vector<OnnxModelBundle> bundles;
+        bundles.reserve(components.size());
+        for (const Component& c : components) bundles.push_back(resolveBundle(mdir / c.file));
         for (const auto* p : {"vocab.json", "merges.txt"}) {
             const fs::path tok = resourceDir() / "models" / p;
             Logger::info((fs::exists(tok) ? "  [OK] " : "  [MISSING] ") + tok.string());
         }
-        // text_encoder_2 (SDXL only) is resolved at the point of use below.
 
-        // ── Session loader helper ─────────────────────────────────────────────────
-        // Takes a filesystem::path so the same code works on Linux (char) and
-        // Windows (wchar_t) — path::c_str() returns the native character type
-        // which matches ORT's ORTCHAR_T overload on both platforms.
-        auto loadSession = [&](const char* label,
-                               const fs::path& fspath,
-                               Ort::SessionOptions& opts) {
-            checkStop(label);
-            Logger::info("Loading " + std::string(label) + "...");
-            auto ts = Clock::now();
-            Ort::Session s(ctx.env, fspath.c_str(), opts);
-            Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
-            return s;
-        };
+        // Only one model is resident (ModelManager): drop the injectors of any
+        // other model, with or without LoRAs this time.
+        const fs::path folder = bundles.front().onnxPath.parent_path();
+        std::erase_if(s_injectors, [&](const auto& e) {
+            return fs::path(e.first).parent_path() != folder;
+        });
+        const ReleaseInjectorWeights releaseWeightsOnExit;
 
-        // ── UNet session: the graph edited in memory ──────────────────────────────
-        // Two things the exports do not have are given to the graph when it is
-        // loaded. The graph file (a few MB, the weights are external) is read,
-        // edited, and the session built from those bytes with the weights still
-        // read from the model folder.
-        //  - The text input is declared 77 tokens long; nothing in the graph
-        //    needs that (OnnxTextLength.hpp). Freed, a prompt of several chunks
-        //    reaches the UNet.
-        //  - The inputs for a ControlNet's corrections (OnnxControlInputs.hpp),
-        //    each with a default of zero: the same session serves runs with and
-        //    without a ControlNet (12 + 1 on SD 1.5, 9 + 1 on SDXL).
-        // Whatever goes wrong, the file is loaded as it is: the model then keeps
-        // prompts of one chunk and runs without ControlNet. `optsAreOwn`: `opts`
-        // is the caller's private clone (the LoRA path: it carries the
-        // overrides, which must reach the session), so the entry is added to
-        // it; shared options are cloned first.
-        auto loadUnetSession = [&](const char* label, const OnnxModelBundle& bundle,
-                                   Ort::SessionOptions& opts, bool optsAreOwn = false) -> Ort::Session {
-            checkStop(label);
-            try {
-                std::ifstream f(bundle.onnxPath, std::ios::binary);
-                std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
-                                        std::istreambuf_iterator<char>());
-                std::string edits;
-                if (auto freed = freeTextLength(bytes)) {
-                    bytes = std::move(*freed);
-                    edits = "text length freed";
-                }
-                if (auto controlled = addControlInputs(bytes)) {
-                    bytes = std::move(*controlled);
-                    edits += std::string(edits.empty() ? "" : ", ") + "ControlNet inputs added";
-                }
-                if (!edits.empty()) {
-                    Logger::info("Loading " + std::string(label) + " (" + edits + ")...");
-                    auto ts = Clock::now();
-                    std::optional<Ort::SessionOptions> clone;
-                    if (!optsAreOwn) clone.emplace(opts.Clone());
-                    Ort::SessionOptions& own = optsAreOwn ? opts : *clone;
-                    const auto folder = bundle.onnxPath.parent_path().u8string();
-                    own.AddConfigEntry("session.model_external_initializers_file_folder_path",
-                                       std::string(folder.begin(), folder.end()).c_str());
-                    Ort::Session s(ctx.env, bytes.data(), bytes.size(), own);
-                    Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
-                    return s;
-                }
-            } catch (const std::exception& e) {
-                Logger::info(std::string("  ") + label + ": not loaded with the edited graph ("
-                             + e.what() + "), loading the file as it is");
-            }
-            return loadSession(label, bundle.onnxPath, opts);
-        };
-
-        // The options of each session, from the plan.
-        auto& teOpts   = ctx.optionsFor(ctx.plan.textEncoders);
-        auto& unetOpts = ctx.optionsFor(ctx.plan.unet);
-        auto& vaeOpts  = ctx.optionsFor(ctx.plan.vae);
-
-        if (loras.empty()) {
-            // ── No-LoRA path ──────────────────────────────────────────────────────
-            // Load directly from the .onnx path so ORT can memory-map the file and
-            // automatically resolve any .onnx.data companion from the same directory.
-            // No bytes are buffered in our process for this path.
+        if (loras.empty())
             Logger::info("No LoRA adapters — loading models directly from disk");
-
-            ctx.text_encoder = loadSession("text_encoder", teBundle.onnxPath,  teOpts);
-            ctx.unet         = loadUnetSession("unet", unetBundle, unetOpts);
-
-            // The CPU copy of a UNet on DirectML (plan.cpuUnetCopy), in a
-            // try-catch so a low-RAM machine degrades gracefully.
-            if (ctx.plan.cpuUnetCopy) {
-                try {
-                    ctx.cpu_unet = loadUnetSession("cpu_unet", unetBundle, ctx.cpu_session_opts);
-                    ctx.cpuFallbackAvailable = true;
-                } catch (const LoadStopped&) {
-                    throw;
-                } catch (const std::exception& e) {
-                    Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ") + e.what());
-                }
-            }
-            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, vaeOpts);
-            if (hasVaeEncoder) {
-                auto vaeEncBundle = resolveBundle(mdir / "vae_encoder.onnx");
-                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, vaeOpts);
-                ctx.vaeEncoderAvailable = true;
-            }
-
-            if (cfg.type == ModelType::SDXL) {
-                auto te2Bundle = resolveBundle(mdir / "text_encoder_2.onnx");
-                ctx.text_encoder_2 = loadSession("text_encoder_2", te2Bundle.onnxPath, teOpts);
-            }
-
-        } else {
-            // ── LoRA path ─────────────────────────────────────────────────────────
-            // Uses ORT-native external data loading + AddExternalInitializers.
-            //
-            // For each LoRA-capable component:
-            //   1. LoraInjector::loadModelMetadata() — parse .onnx for initializer metadata
-            //   2. LoraInjector::applyLoras()        — load base weights from companion
-            //        <stem>_weights.safetensors, compute W_merged = W_base + Σ deltas,
-            //        validate, inject via AddExternalInitializers, return backing store
-            //   3. Ort::Session(env, path, cloned)   — ORT loads non-patched weights natively
-            //   4. backing store (LoraOverrides) destroyed after session is constructed
+        else
             Logger::info("LoRA mode: " + std::to_string(loras.size()) + " adapter(s)");
 
-            // Helper: companion weights file path for a given .onnx bundle.
-            auto weightsPath = [](const OnnxModelBundle& b) -> std::string {
-                return (b.onnxPath.parent_path()
-                        / (b.onnxPath.stem().string() + "_weights.safetensors"))
-                       .string();
-            };
-
-            // Helper: apply LoRA injection and create session.
-            // If no overrides matched (missing companion file, no LoRA keys for this
-            // component, etc.) falls back to plain loadSession — same result, no injection.
-            auto makeLoraSession = [&](const char*            label,
-                                       const OnnxModelBundle& bundle,
-                                       LoraInjector&          injector,
-                                       LoraComponent          component,
-                                       Ort::SessionOptions&   baseOpts) -> Ort::Session {
-                checkStop(label);
-                Logger::info("  Preparing " + std::string(label) + " with LoRA...");
-
-                Ort::SessionOptions cloned   = baseOpts.Clone();
-                LoraOverrides       overrides =
-                    injector.applyLoras(cloned, weightsPath(bundle), loras, component, stop);
-
-                const bool isUnet = component == LoraComponent::Unet;
-                if (overrides.empty()) {
-                    Logger::info("  No LoRA matches for " + std::string(label)
-                                 + " — loading from path");
-                    return isUnet ? loadUnetSession(label, bundle, baseOpts)
-                                  : loadSession(label, bundle.onnxPath, baseOpts);
-                }
-
-                // overrides (backing buffers) must stay alive until session is constructed.
-                if (isUnet) return loadUnetSession(label, bundle, cloned, /*optsAreOwn=*/true);
-                auto ts = Clock::now();
-                Ort::Session s(ctx.env, bundle.onnxPath.c_str(), cloned);
-                Logger::info("  " + std::string(label) + " loaded in " + fmtMs(ts));
-                return s;
-            };
-
-            // Only one model is resident (ModelManager): drop the injectors of
-            // any other model.
-            std::erase_if(s_injectors, [&](const auto& e) {
-                return std::filesystem::path(e.first).parent_path() != teBundle.onnxPath.parent_path();
-            });
-            // Whatever happens below (a session that fails to load included),
-            // no injector keeps its weights past this load.
-            struct ReleaseWeightsOnExit {
-                ~ReleaseWeightsOnExit() {
-                    for (auto& [path, injector] : s_injectors) injector.releaseWeights();
-                }
-            } releaseWeightsOnExit;
-
-            // Instantiate one injector per component (owns the ONNX metadata).
-            LoraInjector& teInjector   = s_injectors[teBundle.onnxPath.string()];
-            LoraInjector& unetInjector = s_injectors[unetBundle.onnxPath.string()];
-            teInjector.loadModelMetadata(teBundle.onnxPath.string());    // idempotent
-            unetInjector.loadModelMetadata(unetBundle.onnxPath.string()); // idempotent
-
-            // Each injector is released as soon as its last session is built, so
-            // the base weights of two components are never held together.
-            ctx.text_encoder = makeLoraSession("text_encoder", teBundle, teInjector,
-                                               LoraComponent::TextEncoder, teOpts);
-            teInjector.releaseWeights();
-            ctx.unet         = makeLoraSession("unet", unetBundle, unetInjector,
-                                               LoraComponent::Unet, unetOpts);
-            if (ctx.plan.cpuUnetCopy) {
-                try {
-                    // cpu_unet reuses unetInjector — second call is a cache hit.
-                    ctx.cpu_unet = makeLoraSession("cpu_unet", unetBundle, unetInjector,
-                                                   LoraComponent::Unet, ctx.cpu_session_opts);
-                    ctx.cpuFallbackAvailable = true;
-                } catch (const LoadStopped&) {
-                    throw;
-                } catch (const std::exception& e) {
-                    Logger::info(std::string("cpu_unet load failed — GPU fallback disabled: ")
-                                 + e.what());
-                }
+        for (size_t i = 0; i < components.size(); ++i) {
+            const Component& c = components[i];
+            checkStop(c.label);
+            try {
+                ctx.*c.session = loadComponent(ctx, c, bundles[i], loras, stop);
+            } catch (const LoadStopped&) {
+                throw;
+            } catch (const std::exception& e) {
+                if (!c.canFail) throw;
+                Logger::info(std::string(c.label) + " load failed — GPU fallback disabled: " + e.what());
             }
-            unetInjector.releaseWeights();
-            // VAE has no LoRA layers in any known kohya adapter — load natively.
-            ctx.vae_decoder = loadSession("vae_decoder", vaeBundle.onnxPath, vaeOpts);
-            if (hasVaeEncoder) {
-                auto vaeEncBundle = resolveBundle(mdir / "vae_encoder.onnx");
-                ctx.vae_encoder = loadSession("vae_encoder", vaeEncBundle.onnxPath, vaeOpts);
-                ctx.vaeEncoderAvailable = true;
-            }
-
-            if (cfg.type == ModelType::SDXL) {
-                auto te2Bundle = resolveBundle(mdir / "text_encoder_2.onnx");
-                LoraInjector& te2Injector = s_injectors[te2Bundle.onnxPath.string()];
-                te2Injector.loadModelMetadata(te2Bundle.onnxPath.string());
-                ctx.text_encoder_2 = makeLoraSession("text_encoder_2", te2Bundle, te2Injector,
-                                                      LoraComponent::TextEncoder2, teOpts);
-            }
+            // Each injector's weights go as soon as the last session of its file
+            // is built, so the base weights of two components are never held
+            // together.
+            const bool fileUsedLater = std::any_of(
+                components.begin() + static_cast<std::ptrdiff_t>(i) + 1, components.end(),
+                [&](const Component& next) { return std::string_view(next.file) == c.file; });
+            if (!fileUsedLater)
+                if (auto it = s_injectors.find(bundles[i].onnxPath.string()); it != s_injectors.end())
+                    it->second.releaseWeights();
         }
+        ctx.cpuFallbackAvailable = static_cast<OrtSession*>(ctx.cpu_unet) != nullptr;
+        ctx.vaeEncoderAvailable  = hasVaeEncoder;
 
         logModelIO("text_encoder", ctx.text_encoder, ctx.allocator);
         logModelIO("unet",         ctx.unet,         ctx.allocator);
@@ -676,41 +661,24 @@ namespace sd {
         if (!ctx.textEncodersReleased) return;
         namespace fs = std::filesystem;
         const auto t0 = Clock::now();
-        // The options they were loaded with (the plan of loadModels()).
-        Ort::SessionOptions& aux = ctx.optionsFor(ctx.plan.textEncoders);
-        // One encoder: with the LoRAs of this model merged in, as loadModels()
-        // does it, or from the file when there are none or none matches.
-        // Stopped part-way, the encoders stay marked released: the next run
-        // loads both again.
-        const auto load = [&](const char* label, const fs::path& onnx, LoraComponent component) {
+        // Each encoder as loadModels() loads it (loadComponent): on the plan's
+        // device, with the LoRAs of this model merged in, or from the file when
+        // there are none or none matches. Stopped part-way, the encoders stay
+        // marked released: the next run loads both again.
+        const ReleaseInjectorWeights releaseWeightsOnExit;
+        const fs::path dir(modelDir);
+        for (const Component& c : componentsOf(cfg.type, ctx.plan, /*vaeEncoder=*/false)) {
+            if (c.lora != LoraComponent::TextEncoder && c.lora != LoraComponent::TextEncoder2) continue;
             if (stop.stop_requested()) {
-                Logger::info("Text encoders: reload stopped before " + std::string(label));
+                Logger::info("Text encoders: reload stopped before " + std::string(c.label));
                 throw LoadStopped();
             }
-            Logger::info("Loading " + std::string(label) + " again...");
-            if (!loras.empty()) {
-                LoraInjector& injector = s_injectors[onnx.string()];
-                injector.loadModelMetadata(onnx.string());   // idempotent
-                struct Release {
-                    LoraInjector& i;
-                    ~Release() { i.releaseWeights(); }
-                } release{injector};
-                const std::string weights =
-                    (onnx.parent_path() / (onnx.stem().string() + "_weights.safetensors")).string();
-                Ort::SessionOptions cloned    = aux.Clone();
-                LoraOverrides       overrides = injector.applyLoras(cloned, weights, loras, component, stop);
-                // The overrides stay alive until the session is constructed.
-                if (!overrides.empty()) return Ort::Session(ctx.env, onnx.c_str(), cloned);
-            }
-            return Ort::Session(ctx.env, onnx.c_str(), aux);
-        };
-        const fs::path dir(modelDir);
-        ctx.text_encoder = load("text_encoder", resolveBundle(dir / "text_encoder.onnx").onnxPath,
-                                LoraComponent::TextEncoder);
-        if (cfg.type == ModelType::SDXL)
-            ctx.text_encoder_2 = load("text_encoder_2",
-                                      resolveBundle(dir / "text_encoder_2.onnx").onnxPath,
-                                      LoraComponent::TextEncoder2);
+            const OnnxModelBundle bundle = resolveBundle(dir / c.file);
+            ctx.*c.session = loadComponent(ctx, c, bundle, loras, stop);
+            // Its merged weights go before the next encoder's are made.
+            if (auto it = s_injectors.find(bundle.onnxPath.string()); it != s_injectors.end())
+                it->second.releaseWeights();
+        }
         ctx.textEncodersReleased = false;
         Logger::info("Text encoders loaded again in " + fmtMs(t0));
     }
