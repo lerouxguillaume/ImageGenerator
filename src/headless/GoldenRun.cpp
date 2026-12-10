@@ -9,11 +9,13 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/PythonEnvManager.hpp"
+#include "../job/GenerationJobBuilder.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../sd/ort/ControlImage.hpp"
 #include "../sd/ort/Detailer.hpp"
 #include "../sd/ort/PoseDetector.hpp"
 #include "../sd/core/RecordParams.hpp"
+#include "../sd/core/SdNoise.hpp"   // randomSeed(): the seed of a run that gives none
 #include "../sd/core/SdModelConfig.hpp"   // loadModelConfig(): the model type a prompt is compiled for
 #include "../sd/ort/DepthDetector.hpp"
 #include "../detect/DetectorCatalog.hpp"
@@ -26,6 +28,8 @@
 #include "../recolour/RecolourFile.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
+#include "../prompt/PromptBoosters.hpp"
+#include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "BuildInfo.hpp"   // generated: cmake/BuildInfo.cmake
 
@@ -532,23 +536,32 @@ void applyModelSettings(int argc, char** argv, const Settings& settings, const s
     }
 }
 
-// The prompts of a run (commandPrompts, HeadlessArgs.hpp): --prompt with the
-// model's quality boosters of the settings (none with --no-boosters), --neg,
-// or the image's own strings. The model's type is read from its model.json
-// only when --prompt is compiled. `notes` gets the boosters added, for the log.
+// The model's quality boosters of the settings, added to --prompt as the
+// window adds them; none with --no-boosters.
+std::vector<std::string> boostersOf(int argc, char** argv, const Settings& settings, const std::string& modelId) {
+    const ModelDefaults* defaults = settings.config.modelDefaults(modelId);
+    return defaults && !hasFlag(argc, argv, "--no-boosters") ? defaults->qualityBoosters
+                                                             : std::vector<std::string>{};
+}
+
+// The boosters added to --prompt, in the log's "Defaults" line.
+void noteBoosters(const std::vector<std::string>& added, std::vector<std::string>& notes) {
+    std::string list;
+    for (const std::string& b : added) list += (list.empty() ? "" : ", ") + b;
+    if (!list.empty()) notes.push_back("added to the prompt: " + list + " (--no-boosters leaves them out)");
+}
+
+// The prompts of detail (commandPrompts, HeadlessArgs.hpp): --prompt with the
+// model's quality boosters, --neg, or the image's own strings. The model's
+// type is read from its model.json only when --prompt is compiled.
 CommandPrompts runPrompts(int argc, char** argv, const Settings& settings, const std::string& modelId,
                           const std::string& modelDir, const gallery::GenerationRecord* record,
                           std::vector<std::string>& notes) {
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
-    const ModelDefaults* defaults = settings.config.modelDefaults(modelId);
-    const std::vector<std::string> boosters = defaults && !hasFlag(argc, argv, "--no-boosters")
-                                            ? defaults->qualityBoosters : std::vector<std::string>{};
     const ModelType type = promptArg ? sd::loadModelConfig(modelDir).type : ModelType::SD15;
-    CommandPrompts prompts = commandPrompts(promptArg, negArg, boosters, type, record);
-    std::string list;
-    for (const std::string& b : prompts.added) list += (list.empty() ? "" : ", ") + b;
-    if (!list.empty()) notes.push_back("added to the prompt: " + list + " (--no-boosters leaves them out)");
+    CommandPrompts prompts = commandPrompts(promptArg, negArg, boostersOf(argc, argv, settings, modelId), type, record);
+    noteBoosters(prompts.added, notes);
     return prompts;
 }
 
@@ -673,18 +686,22 @@ int runDetail(int argc, char** argv) {
     return 0;
 }
 
-// One generation as the flags of generate describe it.
+// One generation as the flags of generate describe it: the job
+// jobbuilder::build() made of them, as it makes the window's.
 struct GenerateRun {
-    std::string        model, prompt, neg, out;
-    GenerationParams   params;
+    GenerationJob      job;
     std::optional<int> cancelAfter;   // --debug-cancel-after-steps
     std::string        fromImageNote; // what --from-image took, for the log
     std::vector<std::string> notes;   // what was taken from the settings, for the log
+    std::vector<std::string> changed; // what build()'s rules changed of what was asked, said as warnings
 };
 
 // The flags of generate (also those of one line of a sequence file). Nothing is loaded or generated; a bad flag throws
 // std::invalid_argument. `settings`: those of the run (of the sequence, for a
 // line). `defaultOut`: the file written without --out; null when --out is required.
+// The flags fill a jobbuilder::Request and build() applies the window's rules:
+// what they change (an Edit has no hires pass and the size of its source, ...)
+// is run as the window would run it and said as a warning, not refused.
 GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const char* defaultOut) {
     // --from-image FILE: the settings of that image are the starting point of
     // the run, as Reuse does in the window; every flag below still applies and
@@ -706,13 +723,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     const std::string model  = modelArg  ? modelArg->dir : record ? modelFolderOf(*record) : "models";
     const std::string modelId = modelArg ? modelArg->id : std::filesystem::path(model).filename().string();
     std::vector<std::string> notes;
-    // --prompt is what was typed: compiled with the model's quality boosters
-    // as the window does. The record's string has its own already.
-    const std::string typed = promptArg ? promptArg : "";
-    const CommandPrompts prompts = runPrompts(argc, argv, settings, modelId, model,
-                                              record ? &*record : nullptr, notes);
-    const std::string& prompt = prompts.positive;
-    const std::string& neg    = prompts.negative;
+    // The model's type and capabilities, which build()'s rules read; a broken
+    // model.json stops the run here, before anything is loaded.
+    const sd::ModelConfig modelConfig = sd::loadModelConfig(model);
     const char* out = outputArg(argc, argv, defaultOut);
     if (!out) throw std::invalid_argument("generate needs --out");
 
@@ -761,9 +774,14 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // followed by --prompt. --region-base W: the weight of --prompt alone over
     // the whole image.
     // With --from-image: the regions given take the place of all the image's.
+    // A region's text is compiled as the window compiles the REGIONS card's.
     {
         std::vector<region::Region> given;
-        for (const std::string& v : argValues(argc, argv, {"--region"})) given.push_back(regionOf(v));
+        for (const std::string& v : argValues(argc, argv, {"--region"})) {
+            region::Region r = regionOf(v);
+            r.text = PromptCompiler::compile(PromptParser::parse(r.text), modelConfig.type);
+            given.push_back(std::move(r));
+        }
         if (argCount(argc, argv, "--region") != static_cast<int>(given.size()))
             throw std::invalid_argument("--region: one region per flag (--region A --region B)");
         if (!given.empty()) p.regions = std::move(given);
@@ -791,6 +809,11 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     if (record && record->upscale.enabled)
         std::cerr << "from-image: the image is an upscale of " << record->upscale.source
                   << ": the run makes that source image again, not the upscale\n";
+    // A mask and an extension belong to an Edit: build() would drop them.
+    if (p.initImagePath.empty() && !p.maskPath.empty())
+        throw std::invalid_argument("--mask needs --init: the image the mask is painted on");
+    if (p.initImagePath.empty() && p.extend.any())
+        throw std::invalid_argument("--extend needs --init: the image to extend");
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
     // ControlNet: one of the ControlNet folder by its name (--controlnet), or
@@ -871,30 +894,66 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
         p.hires.upscalerOnCpu = hasFlag(argc, argv, "--hires-upscaler-cpu");
     }
 
-    // The PNG carries its generation data, as an image made in the app does
-    // (gallery/ImageMetadata.hpp): with --model, the model's id and name;
-    // else the model's folder name stands in for both. --no-generation-data
-    // leaves it out: the golden harness passes it, its files are compared byte
-    // for byte with goldens that have none.
-    if (!hasFlag(argc, argv, "--no-generation-data")) {
-        const std::string folder = std::filesystem::path(model).filename().string();
-        const std::string id     = modelArg ? modelArg->id   : folder;
-        const std::string name   = modelArg ? modelArg->name : folder;
-        // The prompt as typed is the image's own when neither prompt is given
-        // again: the compiled strings are not what was typed.
-        const bool samePrompt = record && !promptArg && !negArg;
-        // What was typed: --prompt without the boosters added above.
-        p.source = gallery::GenerationSource{samePrompt   ? record->prompt
-                                             : promptArg ? PromptParser::parse(typed, neg)
-                                                         : PromptParser::parse(prompt, neg),
-                                             id, name};
+    // The job, built by jobbuilder::build() as the window's is.
+    jobbuilder::Request request;
+    // --prompt is what was typed: compiled with the model's quality boosters as
+    // the window does. A prompt not given again is the image's own string, as
+    // the text encoders were given it; the image's data then keeps the prompt
+    // as typed when neither is given again.
+    const std::vector<std::string> boosters = boostersOf(argc, argv, settings, modelId);
+    const bool samePrompt = record && !promptArg && !negArg;
+    const std::string recordedPositive = record ? record->compiledPrompt : std::string();
+    const std::string recordedNegative = record ? record->compiledNegative : std::string();
+    request.typedPrompt = samePrompt ? record->prompt
+                                     : PromptParser::parse(promptArg ? promptArg : recordedPositive,
+                                                           negArg ? negArg : recordedNegative);
+    if (promptArg) {
+        request.boosters = boosters;
+        noteBoosters(boostersToAdd(PromptParser::parse(promptArg), boosters), notes);
+    } else {
+        request.givenPrompt = recordedPositive;
     }
+    if (!negArg) request.givenNegative = recordedNegative;
+    request.outputPath   = out;
+    request.modelDir     = model;
+    // With --model, the model's id and name; else the model's folder name
+    // stands in for both.
+    request.modelId      = modelId;
+    request.modelName    = modelArg ? modelArg->name : std::filesystem::path(model).filename().string();
+    request.modelType    = modelConfig.type;
+    request.capabilities = {modelConfig.vaeEncoderAvailable, modelConfig.loraCompatible,
+                            modelConfig.hiresCapable, modelConfig.pixelHiresCapable};
+    // A LoRA is applied as given, whatever the model's capability says (addLoras).
+    request.loras            = std::move(p.loras);
+    request.lorasAsGiven     = true;
+    request.control          = p.control;
+    request.detectorDir      = p.control.detectorDir;
+    request.givenRegions     = std::move(p.regions);
+    request.givenRegionBase  = p.regionBase;
+    request.maskPath         = p.maskPath;
+    // The seed resolved above (of the image, --seed); without one a seed is
+    // drawn, and said.
+    request.seedLocked = p.seed >= 0;
+    request.seedText   = std::to_string(p.seed);
+    request.freshSeed  = sd::randomSeed();
+    if (p.hires.mode == UpscaleMode::Upscaler) {
+        request.hiresUpscaler = &p.hires.upscaler;
+        request.upscalerOnCpu = p.hires.upscalerOnCpu;
+    }
+    // The PNG carries its generation data, as an image made in the app does
+    // (gallery/ImageMetadata.hpp). --no-generation-data leaves it out: the
+    // golden harness passes it, its files are compared byte for byte with
+    // goldens that have none.
+    request.generationData = !hasFlag(argc, argv, "--no-generation-data");
+    request.panel = p;
+    jobbuilder::Built built = jobbuilder::build(request);
+    if (built.seed.drawn) notes.push_back("seed " + std::to_string(built.seed.value) + " drawn");
 
     // Cancel-restore harness hook: cancel after N cumulative denoise steps.
     std::optional<int> cancelAfter;
     if (auto v = argValue(argc, argv, "--debug-cancel-after-steps")) cancelAfter = intOf("--debug-cancel-after-steps", v);
 
-    GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}, std::move(notes)};
+    GenerateRun run{std::move(built.job), cancelAfter, {}, std::move(notes), std::move(built.changed)};
     if (record)
         run.fromImageNote = std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
                           + " (seed " + std::to_string(record->seed) + ")";
@@ -903,7 +962,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
 
 // The log lines of a run, written just before it.
 void logGenerate(const GenerateRun& run) {
-    const GenerationParams& p = run.params;
+    const GenerationParams& p = run.job.params;
     const std::optional<int>& cancelAfter = run.cancelAfter;
     Logger::info("=== generate ===");
     // A photo given to a pose or depth ControlNet without the flag that reads
@@ -919,7 +978,12 @@ void logGenerate(const GenerateRun& run) {
     }
     if (!run.fromImageNote.empty()) Logger::info(run.fromImageNote);
     if (!run.notes.empty()) Logger::info(notesLine(run.notes));
-    Logger::info(std::string("model=") + run.model + "  out=" + run.out
+    // What the window's rules changed of what was asked (jobbuilder::build).
+    for (const std::string& c : run.changed) {
+        Logger::warn(c);
+        std::cerr << "warning: " << c << "\n";
+    }
+    Logger::info(std::string("model=") + run.job.modelDir + "  out=" + run.job.outputPath
                  + "  seed=" + std::to_string(p.seed)
                  + "  steps=" + std::to_string(p.numSteps)
                  + "  images=" + std::to_string(p.numImages)
@@ -969,7 +1033,8 @@ RunTiming runTimed(const GenerateRun& run) {
 
     const Clock::time_point start = Clock::now();
     std::jthread worker([&] {
-        ok = runOne(run.prompt, run.neg, run.out, run.params, run.model, std::nullopt, &step, &stage);
+        ok = runOne(run.job.prompt, run.job.negativePrompt, run.job.outputPath, run.job.params, run.job.modelDir,
+                    std::nullopt, &step, &stage);
         done.store(true);
     });
 
@@ -1101,7 +1166,8 @@ int runSequence(int argc, char** argv) {
             ++index;
             GenerateRun run = line.run;
             if (!line.outGiven)
-                run.out = (outDir / ("r" + std::to_string(r) + "_l" + std::to_string(line.number) + ".png")).string();
+                run.job.outputPath =
+                    (outDir / ("r" + std::to_string(r) + "_l" + std::to_string(line.number) + ".png")).string();
             Logger::info("--- sequence run " + std::to_string(index) + "/" + std::to_string(total)
                          + " (repeat " + std::to_string(r) + ", line " + std::to_string(line.number) + ")");
             logGenerate(run);
@@ -1140,11 +1206,11 @@ int runGenerate(int argc, char** argv) {
     const GenerateRun run = parseGenerate(argc, argv, settings, nullptr);
     Logger::info(settingsLine(settings));
     logGenerate(run);
-    const std::string&        prompt      = run.prompt;
-    const std::string&        neg         = run.neg;
-    const std::string&        model       = run.model;
-    const std::string&        out         = run.out;
-    const GenerationParams&   p           = run.params;
+    const std::string&        prompt      = run.job.prompt;
+    const std::string&        neg         = run.job.negativePrompt;
+    const std::string&        model       = run.job.modelDir;
+    const std::string&        out         = run.job.outputPath;
+    const GenerationParams&   p           = run.job.params;
     const std::optional<int>& cancelAfter = run.cancelAfter;
 
     // Cancel-restore mode: run a first generation that self-cancels mid-pass
@@ -1174,7 +1240,7 @@ int runGenerate(int argc, char** argv) {
         return 1;
     // A run that Ctrl+C stopped wrote no image: it is no "OK".
     if (g_stop.stop_requested()) return kStoppedExitCode;
-    std::cout << "generate OK: " << out << "\n";
+    std::cout << "generate OK: " << out << "  (seed " << p.seed << ")\n";
 
     // --then-upscale ID: upscale the image just made, in the same process, so
     // with the SD model still loaded, as the Upscale button does in the window.

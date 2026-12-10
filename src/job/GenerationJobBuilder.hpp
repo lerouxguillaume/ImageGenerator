@@ -12,6 +12,7 @@
 #include "../upscale/UpscalePlan.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,11 @@ struct Request {
     Prompt                   typedPrompt;
     std::vector<std::string> boosters;
     const ClipTokenizer*     tokenizer = nullptr;
+    // The strings an image recorded, given to the text encoder as they are in
+    // place of the compiled ones (the command line's --from-image, for a
+    // prompt not given again).
+    std::optional<std::string> givenPrompt;
+    std::optional<std::string> givenNegative;
     std::string              outputPath;
 
     // The selected model.
@@ -68,17 +74,29 @@ struct Request {
     // parts as the text encoder gets them.
     bool         regionsOn = false;
     region::Card regionCard;
+    // Regions given as rectangles (the command line), with the weight of the
+    // prompt alone over the whole image: used when the card is off.
+    std::vector<region::Region> givenRegions;
+    float                       givenRegionBase = 0.0f;
 
     // The mask painted on the Edit source; null when nothing is painted.
     const std::vector<std::uint8_t>* maskGrey = nullptr;
     int maskW = 0;
     int maskH = 0;
+    // A mask in a file (the command line's --mask); empty = none.
+    std::string maskPath;
 
     bool         seedLocked = false;
     std::string  seedText;
     std::int64_t freshSeed = 0;   // used only when the field gives no seed
 
     std::vector<LoraEntry> loras;   // tickedLoras()
+    // The LoRAs applied whatever the model's capability says (the command
+    // line's choice: a LoRA given is applied as given).
+    bool lorasAsGiven = false;
+    // The files carry the generation data (gallery/ImageMetadata.hpp); the
+    // command line's --no-generation-data turns it off.
+    bool generationData = true;
 
     // Hires mode "Upscaler": the upscaler to run and where; null = none
     // installed, or the user answered "Pixel this time".
@@ -89,11 +107,16 @@ struct Request {
 struct Built {
     GenerationJob job;
     Seed          seed;
+    // What the rules changed of what was asked, each with its reason. The
+    // window does not show them (its controls do not offer what is changed,
+    // or it is stale state); the command line says them as warnings.
+    std::vector<std::string> changed;
 };
 
 // The rules:
 // - prompt: the typed prompt with the boosters, compiled for the run
-//   (prompt::compileForRun); the negative, the typed one compiled;
+//   (prompt::compileForRun); the negative, the typed one compiled; a given
+//   string (givenPrompt, givenNegative) as it is;
 // - size: an Edit asks for none (the pipeline takes the source's), a model with
 //   one size neither (0 x 0); otherwise the size asked for, as the family can
 //   run it (imagesize::effective);
@@ -101,9 +124,9 @@ struct Built {
 // - extension (outpainting): only with an Edit source, on a model whose UNet
 //   and VAE encoder take other sizes;
 // - regions: those of the card when it is on, one per part with a text (a card
-//   without any text is a plain run); none when it is off. The weight of the
-//   prompt alone is not set from the window: 0;
-// - LoRAs: none on a model that cannot take them;
+//   without any text is a plain run); the given ones when it is off. The weight
+//   of the prompt alone is not set from the window: 0, or the given one;
+// - LoRAs: none on a model that cannot take them, unless lorasAsGiven;
 // - hires: Pixel and Upscaler become Latent on a model whose VAE encoder has a
 //   fixed size (the request is then stale state or a preset, the window does
 //   not offer them); Upscaler without an upscaler becomes Pixel.

@@ -10,6 +10,7 @@
 #include "platform/Subprocess.hpp"
 #include "size/ImageSize.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <optional>
@@ -221,6 +222,95 @@ void testJobBuilder() {
         }
         // Hires off: the settings are left as they are (they are inert).
         CHECK(mode(UpscaleMode::Upscaler, false, false, /*enabled=*/false).mode == UpscaleMode::Upscaler);
+    }
+
+    // ── What the command line gives that the window does not ─────────────────
+    {
+        // The strings an image recorded, as they are; the typed prompt stays
+        // the image's data.
+        Request r = base();
+        r.givenPrompt   = "a fox,  (forest:1.300)";
+        r.givenNegative = "lowres,,";
+        r.boosters      = {"masterpiece"};
+        jobbuilder::Built b = build(r);
+        CHECK(b.job.prompt == "a fox,  (forest:1.300)" && b.job.negativePrompt == "lowres,,");
+        CHECK(b.job.params.source && b.job.params.source->modelId == "m");
+        // No generation data.
+        r = base();
+        r.generationData = false;
+        CHECK(!build(r).job.params.source);
+        // LoRAs as given on a model that says no.
+        r.loras = {{"a.safetensors", 0.5f}};
+        r.capabilities.loraCompatible = false;
+        r.lorasAsGiven = true;
+        b = build(r);
+        CHECK(b.job.params.loras == r.loras && b.job.loraCompatible && b.changed.empty());
+        // Regions as rectangles, with the weight of the prompt alone; the card wins when on.
+        r = base();
+        r.givenRegions    = {{0.0f, 0.0f, 0.5f, 1.0f, "a cat"}, {0.5f, 0.0f, 1.0f, 1.0f, "a dog"}};
+        r.givenRegionBase = 0.3f;
+        b = build(r);
+        CHECK(b.job.params.regions == r.givenRegions && b.job.params.regionBase == 0.3f);
+        r.regionsOn = true;
+        b = build(r);
+        CHECK(b.job.params.regions.empty() && b.job.params.regionBase == 0.0f);   // a card without text
+        // A mask in a file: with an Edit source only.
+        r = base();
+        r.maskPath = "mask.png";
+        b = build(r);
+        CHECK(b.job.params.maskPath.empty() && b.changed.size() == 1);
+        r.panel.initImagePath = "source.png";
+        CHECK(build(r).job.params.maskPath == "mask.png");
+    }
+
+    // ── What the rules changed of what was asked, said ────────────────────────
+    {
+        const auto has = [](const jobbuilder::Built& b, const std::string& start) {
+            return std::any_of(b.changed.begin(), b.changed.end(),
+                               [&](const std::string& c) { return c.rfind(start, 0) == 0; });
+        };
+        // Nothing changed: nothing said.
+        Request r = base();
+        r.panel.width = 512; r.panel.height = 768;
+        CHECK(build(r).changed.empty());
+        r.panel.width = r.panel.height = 0;
+        CHECK(build(r).changed.empty());
+        // A size rounded.
+        r.panel.width = 700; r.panel.height = 500;
+        CHECK(has(build(r), "size 700x500 run at "));
+        // An Edit: no size asked, no hires pass.
+        r = base();
+        r.panel.width = 768; r.panel.height = 512;
+        r.panel.initImagePath = "source.png";
+        r.panel.hires.enabled = true;
+        jobbuilder::Built b = build(r);
+        CHECK(has(b, "size 768x512 not used: an Edit") && has(b, "hires pass off: an Edit") && b.changed.size() == 2);
+        // A model of one size.
+        r = base();
+        r.panel.width = 768; r.panel.height = 512;
+        r.capabilities.hiresCapable = false;
+        CHECK(has(build(r), "size 768x512 not used: this model's UNet"));
+        // An extension without a source, and on a model that cannot extend.
+        r = base();
+        r.panel.extend = {.right = 256};
+        CHECK(has(build(r), "extension not used: it needs an Edit"));
+        r.panel.initImagePath = "source.png";
+        r.capabilities.pixelHiresCapable = false;
+        CHECK(has(build(r), "extension not used: this model"));
+        // LoRAs on a model that says no.
+        r = base();
+        r.loras = {{"a.safetensors", 0.5f}};
+        r.capabilities.loraCompatible = false;
+        CHECK(has(build(r), "LoRAs not applied"));
+        // The hires mode.
+        r = base();
+        r.panel.hires.enabled = true;
+        r.panel.hires.mode    = UpscaleMode::Pixel;
+        r.capabilities.pixelHiresCapable = false;
+        CHECK(has(build(r), "hires mode latent"));
+        r.capabilities.pixelHiresCapable = true;
+        r.panel.hires.mode = UpscaleMode::Upscaler;
+        CHECK(has(build(r), "hires mode pixel"));
     }
 }
 

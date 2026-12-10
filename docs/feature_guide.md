@@ -213,6 +213,13 @@ image_generator generate --model <id> --prompt "<text>" --out out.png
     [--width W --height H] [--sampler NAME] [--schedule NAME] [--cfg-rescale N]
 ```
 
+A `generate` follows the window's rules for a run. What they change of what was asked
+is run as the window would run it and said as a `warning:` line and in the log: a size
+rounded, a size or a hires pass on an Edit (an Edit has the size of its source), Pixel
+or Upscaler hires on a model whose VAE encoder has a fixed size (run as Latent), an
+extension on a model exported at a fixed size. `--mask` and `--extend` without `--init`
+are refused. Without `--seed` a seed is drawn; `generate OK` gives the seed of the run.
+
 | Setting | Window | Flag | Notes |
 |---|---|---|---|
 | Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red. The command line reads `--prompt` and `--neg` as the card does: an empty part between two commas is dropped, a weight keeps two decimals |
@@ -377,7 +384,9 @@ A new image made from an existing one: the strength says how far it may move fro
 strength, write the prompt, **Edit Image**. The result has the size of its source: hires
 fix is not applied to an Edit. The `×` of the card leaves Edit.
 
-**Command line.** `--init <image.png> --strength N` (0.05 to 1).
+**Command line.** `--init <image.png> --strength N` (0.05 to 1). As in the window the
+result has the size of its source and no hires pass: `--width`, `--height` and `--hires`
+are not used, with a warning.
 
 The model needs a VAE encoder (`vae_encoder.onnx`); without it Edit is greyed and the
 headless run stops with an error.

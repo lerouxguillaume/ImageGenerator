@@ -249,7 +249,15 @@ yes)
   (`withBoosters` is gone), for `generate`, `sequence` and `detail`; an image's own
   strings are kept as they are; the golden prompts are unchanged by it (a domain
   test), so no capture was needed; what changes is a prompt with an empty part
-  between commas or a weight of more than two decimals; (3) `parseGenerate` returns a `Request`; (4) a
+  between commas or a weight of more than two decimals; (3) done: `parseGenerate` fills
+  a `Request` and `GenerateRun` holds the job `build()` returns (`generate`, `sequence`,
+  the cancel-restore mode); the model's type and capabilities come from `model.json`;
+  the command line's exceptions are named fields of the `Request` (the image's strings,
+  LoRAs as given, no generation data, a mask file, regions as rectangles with their
+  base); `Built::changed` says what the rules changed of what was asked, which the
+  command line prints as warnings (the window ignores it); `--mask` and `--extend`
+  without `--init` are refused; an Edit from the command line has no hires pass and its
+  source's size; golden `verify` exact 6/6 on SD 1.5 and SDXL; (4) a
   domain test that the same settings give the same `GenerationJob` from both.
 - Breaks: the golden harness if (2) changes bytes; `headless_tests`.
 - Makes possible: "the CLI and the window give the same image" by construction (the
@@ -535,7 +543,7 @@ need none.
   on a model whose encoder has a fixed size; an extension is not refused on a model that
   cannot take it; LoRAs on a model whose capability says no (documented as deliberate in
   `addLoras`). CLAUDE.md names `jobbuilder::build()` the one place of a job's rules.
-  → R11. High / medium / yes.
+  Closed by R11 step 3 (the LoRAs stay deliberate, a named field of the `Request`).
 - **H2. The prompt is compiled differently** (read): the window parses the typed text
   into a `Prompt`, injects the boosters and compiles it (`compilePositive`), with
   `BREAK` between blocks when needed; `withBoosters` (`GoldenRun.cpp`) appends ", " and
