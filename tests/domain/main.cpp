@@ -94,6 +94,7 @@ int main(int argc, char** argv) {
         testHeadlessArgs();
         testSameJobBothWays(tmp);
         testRecordNamesAndThenUpscale(tmp);
+        testModelSelection(tmp);
         testJobBuilder();
         testJobStatus();
         testRunJob();

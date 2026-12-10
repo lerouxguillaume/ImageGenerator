@@ -327,7 +327,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     {
         const float top   = y;
         const float inner = drawCard(top, 106.f, "MODEL & LORA");
-        const ModelEntry* selected = currentModel();
+        const models::Entry* selected = currentModel();
 
         // Full-width dropdown styled as an input, with an inline arch badge.
         btnModelDropdown_ = {cinX, inner, cinW, 30.f};
@@ -361,10 +361,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             drawText(win, font, "No LoRA for this model", colors.muted, cinX, ly + 6.f, 11);
         }
         // Registered models whose folder is missing: right of the LoRA button.
-        if (!unavailableModels.empty()) {
-            const std::string note = unavailableModels.size() == 1
-                ? "Unavailable: " + unavailableModels.front() + " (folder missing)"
-                : std::to_string(unavailableModels.size()) + " models unavailable (folders missing)";
+        if (const auto& unavailable = modelSelection.unavailable(); !unavailable.empty()) {
+            const std::string note = unavailable.size() == 1
+                ? "Unavailable: " + unavailable.front() + " (folder missing)"
+                : std::to_string(unavailable.size()) + " models unavailable (folders missing)";
             drawTextR(win, font, fitText(font, note, cinW - 150.f - 12.f, 11),
                       colors.muted, cinX + cinW, ly + 6.f, 11);
         }
@@ -1325,13 +1325,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // Overlays draw in the default view (unclipped) so a long dropdown / LoRA
     // list can extend past the body region; their anchor rects were captured in
     // screen coordinates above, so no offset is needed.
-    if (showModelDropdown && !models.empty()) {
+    if (showModelDropdown && !modelSelection.list().empty()) {
         constexpr float itemH   = 22.f;
         constexpr float listPad = 2.f;
         const float listX = btnModelDropdown_.left;
         const float listW = btnModelDropdown_.width;
         const float listY = btnModelDropdown_.top + btnModelDropdown_.height + 2.f;
-        const int   count = static_cast<int>(models.size());
+        const int   count = static_cast<int>(modelSelection.list().size());
         // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
         const float roomH   = static_cast<float>(win.getSize().y) - 8.f - listY - listPad * 2.f;
         const int   visible = std::min(count, std::max(3, static_cast<int>(roomH / itemH)));
@@ -1351,10 +1351,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         for (int i = modelListScroll_; i < modelListScroll_ + visible; ++i) {
             const float itemY2 = listY + listPad + static_cast<float>(i - modelListScroll_) * itemH;
             modelDropdownItems_[static_cast<size_t>(i)] = {listX, itemY2, listW, itemH};
-            const bool selected = (i == selectedModelIdx);
+            const bool selected = (i == modelSelection.index());
             if (selected)
                 drawRect(win, modelDropdownItems_[static_cast<size_t>(i)], colors.panel);
-            const ModelEntry& entry = models[static_cast<size_t>(i)];
+            const models::Entry& entry = modelSelection.list()[static_cast<size_t>(i)];
             drawText(win, font, fitText(font, entry.displayName, listW - 60.f, 12),
                      selected ? colors.goldLt : colors.text, listX + 6.f, itemY2 + 4.f, 12);
             const std::string badge = entry.type == ModelType::SDXL ? "SDXL" : "SD1.5";
@@ -1573,7 +1573,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         showModelDropdown = !showModelDropdown;
         // Open with the current model in view (render clamps to the valid range).
         if (showModelDropdown) {
-            modelListScroll_ = std::max(0, selectedModelIdx - 2);
+            modelListScroll_ = std::max(0, modelSelection.index() - 2);
             // One overlay at a time: the LoRA list is drawn after this menu and
             // would cover rows that take the click (QA pass 33, B4). The other
             // way round needs nothing: any click outside the open menu closes it.
@@ -1586,7 +1586,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
     if (showModelDropdown) {
         for (int i = 0; i < static_cast<int>(modelDropdownItems_.size()); ++i) {
             if (modelDropdownItems_[static_cast<size_t>(i)].contains(pos)) {
-                selectedModelIdx  = i;
+                modelPicked       = i;   // selected by the controller (models::Selection)
                 showModelDropdown = false;
                 return true;
             }

@@ -56,7 +56,7 @@ struct AppConfig {
         bool operator==(const ControlCard&) const = default;
     } controlCard;
 
-    // Stable id (ModelEntry::id) of the model selected on the Generate screen,
+    // Stable id (models::Entry::id) of the model selected on the Generate screen,
     // so a restart comes back on it. Empty, or no longer registered: first model.
     std::string lastModelId;
 

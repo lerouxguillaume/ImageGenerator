@@ -11,6 +11,7 @@
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "../../lora/LoraCatalog.hpp"               // Words
+#include "../../models/ModelSelection.hpp"
 #include "../../size/ImageSize.hpp"
 #include "MultiLineTextArea.hpp"
 #include "SingleLineTextField.hpp"
@@ -88,29 +89,18 @@ public:
     GenerationParams generationParams;
 
     // ── Model selection ───────────────────────────────────────────────────────
-    // Single source of truth for the model list, populated by the controller
-    // from ImportedModelRegistry. Persisted references (presets, modelConfigs)
-    // key on ModelEntry::id — the stable id, never the display name.
-    struct ModelEntry {
-        std::string       id;           // stable id == folder name under models/imported/<id>/
-        std::string       displayName;  // shown in the UI
-        std::string       path;         // onnx directory path (see getSelectedModelDir)
-        ModelType         type = ModelType::SD15;
-        ModelCapabilities capabilities;
-    };
-    std::vector<ModelEntry> models;
-    // Display names of registered models whose folder is missing: not in
-    // `models`, named in a note on the Model card. Set by the controller.
-    std::vector<std::string> unavailableModels;
-    int  selectedModelIdx = 0;
+    // The model list and the selected model (models::Selection: its rules).
+    // Changed by the controller only, through its calls, each of which says
+    // whether the model's defaults apply; the panel reads it and asks.
+    models::Selection modelSelection;
+    // A model clicked in the list (its index), for the controller to select by
+    // hand; -1 when none.
+    int  modelPicked = -1;
     bool showModelDropdown = false;
     std::string activePresetId; // empty when no preset is active
 
     // Returns the selected entry, or nullptr when no model is available.
-    const ModelEntry* currentModel() const {
-        const auto idx = static_cast<size_t>(selectedModelIdx);
-        return idx < models.size() ? &models[idx] : nullptr;
-    }
+    const models::Entry* currentModel() const { return modelSelection.current(); }
     bool currentModelVaeEncoderAvailable() const {
         const auto* m = currentModel();
         return !m || m->capabilities.vaeEncoderAvailable;

@@ -77,6 +77,7 @@ void testRunStepCount();
 void testHeadlessArgs();
 void testSameJobBothWays(const fs::path& tmp);
 void testRecordNamesAndThenUpscale(const fs::path& tmp);
+void testModelSelection(const fs::path& tmp);
 void testJobBuilder();
 void testJobStatus();
 void testRunJob();

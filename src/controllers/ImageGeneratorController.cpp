@@ -55,10 +55,6 @@ static std::string outputDirOf(const AppConfig& config) {
     return gallery::absoluteOutputDir(config.outputDir, platform::executableDir());
 }
 
-static ModelType modelTypeFromArch(const std::string& arch) {
-    return arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
-}
-
 // A size that came with another model (a change of model by hand, a preset,
 // Reuse): one of the other family's named sizes becomes this family's, and a
 // size without a name follows imagesize::fitFamily. `from`: the family of the
@@ -154,6 +150,32 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool
     const std::string modelId = sp.currentModel() ? sp.currentModel()->id : std::string();
     sp.generationParams.numSteps      = config.stepsFor(modelId);
     sp.generationParams.guidanceScale = config.guidanceFor(modelId);
+}
+
+// What follows a change of the selected model, from every path (the model
+// list, Try it, a preset, Reuse, the list read again): models::Selection says
+// whether the model's defaults apply. A restore (a preset, Reuse) only marks the
+// prompt to compile again: its caller fits the size to the model itself.
+void ImageGeneratorController::onModelChange(ImageGeneratorView& view, const models::Change& change) {
+    if (!change.changed && !change.applyDefaults) return;
+    auto& sp  = view.settingsPanel;
+    dslDirty_ = true;
+    if (!change.applyDefaults) return;
+    // Seed the prompt fields from the model defaults once. Typed text always
+    // wins; and the seeding only "counts" once a model actually exists, so on
+    // a first launch with an empty registry the first imported model still
+    // seeds its default prompts.
+    const bool seedPrompts = !promptsInitialized_
+                             && sp.positiveText().empty()
+                             && sp.negativeArea.getText().empty();
+    applyModelDefaults(view, /*applyPromptDefaults=*/seedPrompts);
+    if (sp.currentModel() != nullptr || !seedPrompts)
+        promptsInitialized_ = true;
+    // Portrait on SD 1.5 stays Portrait on SDXL; a typed size goes to the
+    // new family's scale (familyBefore: on a change by hand only).
+    sp.cancelSizeFields();
+    fitSizeToModel(sp, change.familyBefore);
+    refreshGallery(view);
 }
 
 // ── LLM async load ────────────────────────────────────────────────────────────
@@ -305,8 +327,8 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
     view.showSettings = false;
 
-    // modelsDirty triggers a full model-list repopulation in update()
-    // (which clears the list and resets selectedModelIdx), so no manual reset here.
+    // modelsDirty reads the model list again in update(), which keeps the
+    // selected model (models::Selection::refill).
     modelsDirty = true;
     lorasDirty  = true;
 
@@ -359,7 +381,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     rp.detailing = false;
 
     // The model's entry, taken once: its folder, id, name and capabilities.
-    const SettingsPanel::ModelEntry* selected = sp.currentModel();
+    const models::Entry* selected = sp.currentModel();
     if (!selected || selected->path.empty()) {
         runner_.status().fail("No model selected — import a model before generating.");
         Logger::error("Generation aborted: no model selected");
@@ -606,9 +628,8 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     const std::optional<gallery::GenerationRecord> record = recordOfShown(rp);
     const detect::DetectorInfo* detector = detect::select(detectors_.detectors, detect::Task::Pose, "");
     if (!record || record->otherTool.enabled || !detector) return;
-    const auto model = std::find_if(sp.models.begin(), sp.models.end(),
-        [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
-    if (model == sp.models.end() || !model->capabilities.vaeEncoderAvailable) return;
+    const models::Entry* model = sp.modelSelection.find(record->modelId);
+    if (!model || !model->capabilities.vaeEncoderAvailable) return;
 
     if (outputDirRefused("Detail")) return;
 
@@ -711,7 +732,7 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     enhanceLaunchPositive_ = posCapture;
     enhanceStop_.source = std::stop_source{};   // a fresh one per run
     enhancementFuture_ = std::async(std::launch::async,
-        [posCapture, effectiveInstruction, modelType = cachedModelType_,
+        [posCapture, effectiveInstruction, modelType = sp.currentModelType(),
          enhCopy, strength = kEnhanceStrength,
          stop = enhanceStop_.source.get_token()]() -> LLMResponse {
             LLMRequest req;
@@ -781,9 +802,7 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     rp.reuseNote.clear();
     shownRecordPath_.clear();   // a selection reads the file again: it may have been replaced
     if (const auto& record = recordOfShown(rp)) {
-        const auto& models = view.settingsPanel.models;
-        const bool installed = std::any_of(models.begin(), models.end(),
-            [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
+        const bool installed = view.settingsPanel.modelSelection.find(record->modelId) != nullptr;
         rp.infoRows = gallery::summarize(*record, installed);
         // Made from another image: the images it came from, back to the first.
         const auto steps = gallery::historyRows(gallery::history(std::filesystem::path(item.path)));
@@ -810,12 +829,10 @@ void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& vie
     rp.detailNote.clear();
     if (rp.displayedImagePath.empty()) return;
     const auto& record = recordOfShown(rp);
-    const auto& models = view.settingsPanel.models;
-    const auto model = !record ? models.end() : std::find_if(models.begin(), models.end(),
-        [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
+    const models::Entry* model = record ? view.settingsPanel.modelSelection.find(record->modelId) : nullptr;
     if (!record || record->otherTool.enabled)
         rp.detailNote = "Detail needs an image made in the app";
-    else if (model == models.end())
+    else if (!model)
         rp.detailNote = "Detail: the image's model is not installed";
     else if (!model->capabilities.vaeEncoderAvailable)
         rp.detailNote = "Detail: the image's model has no VAE encoder";
@@ -836,8 +853,8 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     if (!record) return;
 
     std::vector<gallery::ReuseModel> models;
-    models.reserve(sp.models.size());
-    for (const auto& m : sp.models) models.push_back({m.id, m.capabilities.loraCompatible});
+    models.reserve(sp.modelSelection.list().size());
+    for (const auto& m : sp.modelSelection.list()) models.push_back({m.id, m.capabilities.loraCompatible});
     // ControlNet: the record holds the file name of its image. It is looked
     // for among the generated images, then as the image the card holds now.
     gallery::ReuseControl control;
@@ -856,7 +873,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
             (d.task == detect::Task::Pose ? control.poseDetectorIds : control.depthDetectorIds).push_back(d.id);
     }
     const gallery::ReusePlan plan =
-        gallery::planReuse(*record, models, sp.selectedModelIdx, sp.availableLoras, control);
+        gallery::planReuse(*record, models, sp.modelSelection.index(), sp.availableLoras, control);
 
     // An image made from blocks gives its blocks back; any other one a
     // classic prompt.
@@ -893,14 +910,8 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     sp.seedField.setText(std::to_string(record->seed));
     sp.seedLocked = true;
 
-    // Same as a preset that switches model: sync the tracked index so update()
-    // does not take it for a model change by hand and put the model's default
-    // steps / CFG over the ones just restored.
-    if (plan.modelIndex >= 0 && plan.modelIndex != sp.selectedModelIdx) {
-        sp.selectedModelIdx = plan.modelIndex;
-        if (viewInitialized) lastModelIdx = plan.modelIndex;
-        cachedModelType_ = sp.currentModelType();
-    }
+    // A restore, as a preset is: the steps and CFG just restored stay.
+    onModelChange(view, sp.modelSelection.selectIndex(plan.modelIndex, models::By::Restore));
     // The image's model may not be installed: its size on the model selected.
     sp.cancelSizeFields();
     fitSizeToModel(sp);
@@ -1286,7 +1297,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (!view.menuBar.selectedPresetId.empty()) {
             const auto p = presetManager.getPreset(view.menuBar.selectedPresetId);
             if (p) {
-                applyPresetToSettings(*p, view.settingsPanel);
+                const models::Change modelChange = applyPresetToSettings(*p, view.settingsPanel);
                 // A note left by an earlier preset or Reuse no longer applies.
                 view.resultPanel.reuseNote.clear();
                 // The CONTROLNET card: a preset saved with it puts it back, any
@@ -1313,14 +1324,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                         Logger::info(view.resultPanel.reuseNote);
                     }
                 }
-                // The preset may have switched model. Sync the tracked index so
-                // update() does not treat it as a user model change and overwrite
-                // the preset's steps/CFG with the model defaults.
-                if (viewInitialized && view.settingsPanel.selectedModelIdx != lastModelIdx) {
-                    lastModelIdx     = view.settingsPanel.selectedModelIdx;
-                    cachedModelType_ = view.settingsPanel.currentModelType();
-                    dslDirty_        = true;
-                }
+                // The preset may have switched model: a restore, its steps and CFG stay.
+                onModelChange(view, modelChange);
                 view.settingsPanel.cancelSizeFields();
                 fitSizeToModel(view.settingsPanel);
             }
@@ -1532,94 +1537,33 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         }
     }
 
-    // Populate the model list from the imported-model registry before applying
-    // model-specific defaults, so a valid model is selected on first open.
+    // A model clicked in the list: selected by hand, its defaults apply. Taken
+    // before the list is read again, whose indices it refers to.
+    if (sp.modelPicked >= 0) {
+        const int picked = sp.modelPicked;
+        sp.modelPicked = -1;
+        onModelChange(view, sp.modelSelection.selectIndex(picked, models::By::Hand));
+    }
+
+    // The model list from the imported-model registry (models::Selection keeps
+    // the selection, or comes back on the model of the last session).
     if (modelsDirty) {
-        const std::string previousId = sp.currentModel() ? sp.currentModel()->id : std::string{};
-        sp.models.clear();
         const auto readStart = std::chrono::steady_clock::now();
         ImportedModelRegistry reg(importedRegistryPath());
         Logger::info("Model list read in "
                      + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
                                           std::chrono::steady_clock::now() - readStart).count())
                      + " ms");
-        sp.unavailableModels.clear();
-        for (const auto& gone : reg.missing())
-            sp.unavailableModels.push_back(gone.name);
-        // Most recently imported first: a fresh (re-)import leads the dropdown and
-        // is the default selection on a first open.
-        for (const auto& model : reg.listNewestFirst()) {
-            SettingsPanel::ModelEntry entry;
-            entry.id           = model.id;
-            entry.displayName  = model.name;
-            entry.path         = model.onnxPath.string();
-            entry.type         = modelTypeFromArch(model.arch);
-            entry.capabilities = model.capabilities;
+        sp.showModelDropdown = false;
+        const models::Change change = sp.modelSelection.refill(reg, config.lastModelId);
+        for (const models::Entry& entry : sp.modelSelection.list())
             Logger::info("Model '" + entry.displayName + "' capabilities:"
                          " vae_encoder=" + (entry.capabilities.vaeEncoderAvailable ? "yes" : "no")
                          + " lora=" + (entry.capabilities.loraCompatible ? "yes" : "no")
                          + " hires=" + (entry.capabilities.hiresCapable ? "yes" : "no")
                          + " pixel_hires=" + (entry.capabilities.pixelHiresCapable ? "yes" : "no"));
-            sp.models.push_back(std::move(entry));
-        }
-        // Keep the current selection when the same model is still present (a
-        // Settings save or a new import must not jump back to the first model
-        // and reset steps/CFG). Only a genuinely different selection re-applies
-        // the model defaults.
-        int keepIdx = -1;
-        if (viewInitialized && !previousId.empty()) {
-            for (int i = 0; i < static_cast<int>(sp.models.size()); ++i)
-                if (sp.models[static_cast<size_t>(i)].id == previousId) { keepIdx = i; break; }
-        }
-        sp.showModelDropdown = false;
-        if (keepIdx >= 0) {
-            sp.selectedModelIdx = keepIdx;
-            lastModelIdx        = keepIdx;
-            cachedModelType_    = sp.currentModelType();
-            dslDirty_           = true;
-        } else {
-            // First open (or the selected model is gone): come back on the model
-            // of the last session when it is still registered, else the first.
-            // viewInitialized stays false so the model defaults are applied.
-            sp.selectedModelIdx = 0;
-            if (previousId.empty()) {
-                for (int i = 0; i < static_cast<int>(sp.models.size()); ++i)
-                    if (sp.models[static_cast<size_t>(i)].id == config.lastModelId) {
-                        sp.selectedModelIdx = i;
-                        break;
-                    }
-            }
-            viewInitialized = false;
-            lastModelIdx = -1;
-        }
         modelsDirty = false;
-    }
-
-    // Apply model defaults on first open or model change
-    if (!viewInitialized || sp.selectedModelIdx != lastModelIdx) {
-        // Seed the prompt fields from the model defaults once. Typed text always
-        // wins; and the seeding only "counts" once a model actually exists, so on
-        // a first launch with an empty registry the first imported model still
-        // seeds its default prompts.
-        const bool seedPrompts = !promptsInitialized_
-                                 && sp.positiveText().empty()
-                                 && sp.negativeArea.getText().empty();
-        applyModelDefaults(view, /*applyPromptDefaults=*/seedPrompts);
-        if (sp.currentModel() != nullptr || !seedPrompts)
-            promptsInitialized_ = true;
-        // The family of the model of before, known on a change by hand only
-        // (not at the first open, nor after the list was read again).
-        const std::optional<ModelType> familyBefore =
-            viewInitialized ? std::optional<ModelType>(cachedModelType_) : std::nullopt;
-        lastModelIdx     = sp.selectedModelIdx;
-        viewInitialized  = true;
-        cachedModelType_ = sp.currentModelType();
-        dslDirty_        = true;
-        // Portrait on SD 1.5 stays Portrait on SDXL; a typed size goes to the
-        // new family's scale.
-        sp.cancelSizeFields();
-        fitSizeToModel(sp, familyBefore);
-        refreshGallery(view);
+        onModelChange(view, change);
     }
 
     // Remember the selection for the next launch. Written when it changes (by
@@ -1764,10 +1708,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     if (pendingTry_ && !modelsDirty) {
         const PendingTry asked = *pendingTry_;
         pendingTry_.reset();
-        // The model: selected as by hand, so the change below (next frame)
-        // gives it its own steps and guidance.
-        for (std::size_t i = 0; i < sp.models.size(); ++i)
-            if (sp.models[i].id == asked.modelId) sp.selectedModelIdx = static_cast<int>(i);
+        // The model: selected as by hand, so it gets its own steps and guidance.
+        onModelChange(view, sp.modelSelection.select(asked.modelId, models::By::Hand));
         const auto name = std::filesystem::path(asked.loraFile).filename();
         bool ticked = false;
         for (std::size_t i = 0; i < sp.availableLoras.size() && i < sp.loraSelected.size()
@@ -1992,8 +1934,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const std::string compiled = prompt::compileForRun(
             sp.currentDsl,
             defaults != config.modelConfigs.end() ? defaults->second.qualityBoosters : std::vector<std::string>{},
-            promptTokenizer(), cachedModelType_);
-        sp.compiledPreview = cachedModelType_ == ModelType::SD15 ? compiled : std::string{};
+            promptTokenizer(), sp.currentModelType());
+        sp.compiledPreview = sp.currentModelType() == ModelType::SD15 ? compiled : std::string{};
 
         // Token count, and the chunks the prompt is cut into. Without the
         // tokenizer files the count is not shown.
@@ -2008,7 +1950,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // it, the prompt after it (region::textOf).
         sp.regionTokens = -1;
         if (const ClipTokenizer* tok = promptTokenizer(); tok && sp.regionsOn) {
-            for (const region::Region& r : region::fromCard(compiledRegionCard(sp, cachedModelType_))) {
+            for (const region::Region& r : region::fromCard(compiledRegionCard(sp, sp.currentModelType()))) {
                 const auto st = prompt_tokens::stats(*tok, region::textOf(compiled, r), prompt_chunks::kMaxChunks);
                 if (st.tokens <= sp.regionTokens) continue;
                 sp.regionTokens = st.tokens; sp.regionChunks = st.chunks; sp.regionDropped = st.dropped;

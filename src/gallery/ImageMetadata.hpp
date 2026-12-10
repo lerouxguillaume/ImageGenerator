@@ -30,7 +30,7 @@ inline constexpr int         kRecordVersion     = 1;
 // byte-identical (docs/golden_harness.md).
 struct GenerationSource {
     Prompt      prompt;      // as typed, before the model's quality boosters
-    std::string modelId;     // stable model id (SettingsPanel::ModelEntry::id)
+    std::string modelId;     // stable model id (models::Entry::id)
     std::string modelName;   // display name at the time of the run
     bool operator==(const GenerationSource&) const = default;
 };

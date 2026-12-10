@@ -28,7 +28,8 @@ list of components in one loop, `applyLoras` returns a `PatchedOptions`; R14, G1
 and L2 are removed below. What is left of it: the Windows QA (`qa.md`), and DirectML
 built and run (G3). Then X1, H3 and I2, fixed: the names of a record are looked for
 only inside their folder (`headless::inFolder`), `--then-upscale` finds its upscaler in
-`parseGenerate`, and the import script's `ERROR:` line is one line (`error_line`).
+`parseGenerate`, and the import script's `ERROR:` line is one line (`error_line`). Then "Before the port" 3, the model list: `models::Selection`
+(`src/models/ModelSelection`), every change of the selection through it.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -55,14 +56,8 @@ against the test. In the order of `roadmap_ui.md`.
 
 **For step 0 (the spike runs one generation through `jobbuilder::build()`, with progress
 and Cancel)**. The launch, the prompt's compile and what a job reports are done (R10,
-R11); steps 1 and 2 need nothing more from here.
-
-3. **The model list** (`ImageGeneratorController::update`, the `modelsDirty` block, and
-   `modelTypeFromArch`): reading the registry, the entries, the missing models, keeping
-   the selection by id, coming back on `config.lastModelId`, "defaults applied only when
-   the selection really changes". `docs/ui.md` decided these behaviours; they are code
-   of the controller. A headless `models::Selection` (list, selected id, whether the
-   defaults apply) with tests.
+R11), and the model list (3, `models::Selection`); steps 1 and 2 need nothing more from
+here.
 
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
@@ -75,7 +70,8 @@ R11); steps 1 and 2 need nothing more from here.
    before any dialog action", `docs/import.md`) stays a rule of that code.
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
    upscalers; delete an image; Reuse; apply a preset; Enhance; import. Each needs its
-   rule out of the window first (items 3, 7, 9, 10, 13).
+   rule out of the window first (items 7, 9, 10, 13; the model list is
+   `models::Selection`).
 
 **For step 4 (Create)**
 
@@ -307,8 +303,8 @@ Which ones the structure could enforce instead of a sentence:
 - **Local `LoraInjector`**: a private constructor with `s_injectors`' owner as friend.
 - **Raw prompt string as state**: the panel's text fields are the state today; in Qt the
   prompt object holds a `Prompt`, and strings exist only at the edges.
-- **Display name from the path**: `ModelEntry` built only by `models::Selection` (Before
-  the port, 3).
+- **Display name from the path**: done: `models::Entry` is built only by
+  `models::entryOf()` from the registry.
 
 ## The ONNX / GPU layer
 
@@ -417,7 +413,7 @@ need none.
   `roadmap.md`: listing models, LoRAs, ControlNets and upscalers; importing a model;
   deleting an image; applying a preset; Enhance; anything of the window's state (what
   is selected, the prompt on screen). Each needs its rule moved out first (Before the
-  port, 3, 7, 10, 13, 18).
+  port, 7, 10, 13, 18; the model list is `models::Selection`).
 - **H5. The flags are read one by one in each runner** (`argValue` calls in
   `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
   so the help and the parsing can drift. Since R11 `generate`'s flags fill a
@@ -436,8 +432,7 @@ subprocess), the LLM answer and its merge, the settings and presets, ControlNet 
 detectors' decoding, the ONNX wire parser, the Train screen's rules. Strong where the
 rules were moved out; empty where they were not.
 
-- **T1. Not covered**: everything listed in "Before the port" (the launch, the model
-  list, Reuse applied, presets applied, the size of the card, Classic / Blocks, the
+- **T1. Not covered**: everything listed in "Before the port" (Reuse applied, presets applied, the size of the card, Classic / Blocks, the
   LLM's states, the mask and ControlNet card states, delete); the pipeline itself
   (golden only); `ModelManager` and the loader; the job flow end to end with a stand-in
   pipeline. Each item of "Before the port" should come with its tests before the port,

@@ -5,7 +5,7 @@
 
 // ── applyPresetToSettings ─────────────────────────────────────────────────────
 
-void applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
+models::Change applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
     // The prompt goes back in the form it was saved in: its blocks when it has
     // them, else the one classic field (neutral SDXL text, no model boosters;
     // the compiler re-applies the correct model at generation time).
@@ -22,17 +22,11 @@ void applyPresetToSettings(const Preset& preset, SettingsPanel& panel) {
     panel.generationParams.width         = preset.width;
     panel.generationParams.height        = preset.height;
 
-    bool modelFound = false;
-    for (int i = 0; i < static_cast<int>(panel.models.size()); ++i) {
-        if (panel.models[static_cast<size_t>(i)].id == preset.modelId) {
-            panel.selectedModelIdx = i;
-            modelFound = true;
-            break;
-        }
-    }
-    if (!modelFound)
+    const models::Change change = panel.modelSelection.select(preset.modelId, models::By::Restore);
+    if (!panel.modelSelection.find(preset.modelId))
         Logger::info("applyPresetToSettings: model '" + preset.modelId
-                     + "' not in model list — selectedModelIdx unchanged");
+                     + "' not in model list — the selection is unchanged");
 
     panel.activePresetId = preset.id;
+    return change;
 }

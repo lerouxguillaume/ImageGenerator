@@ -248,6 +248,25 @@ ControlNet run, a load on the CPU build.
 3. Windows: a run with a ControlNet (pose or depth) on SD 1.5 and on SDXL.
    Expected: as before; the log's `Session EP` line says `controlnet=CUDA`.
 
+## The model list (written 2026-12-11)
+
+"Before the port" 3: the model list and the selected model are `models::Selection`; every
+change of the selection goes through it and says whether the model's defaults apply.
+Checked on Linux (CPU build, Xephyr, three models with their own steps): the first open
+on the last session's model with its steps; a model picked by hand gives its steps and
+CFG, and 2:3 on SD 1.5 stays Portrait on SDXL (832 x 1216); a preset that switches model
+keeps its own steps and CFG; Settings saved keeps the model and those steps; a restart
+comes back on the last model; the selected model's folder removed while the app is open
+selects the newest of the others, with its steps, and the note names the missing one.
+Not run: Reuse of an image of another model, Try it from the Train screen.
+
+1. Windows: Reuse on an image made with another installed model than the one selected.
+   Expected: that model is selected, and the steps and CFG are the image's, not the
+   model's.
+2. Windows: Train screen, "Try it" on a finished training.
+   Expected: the training's model is selected with its own steps and CFG, the LoRA
+   ticked at 1, the trigger word in the prompt.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

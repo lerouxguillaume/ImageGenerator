@@ -27,6 +27,7 @@
 #include "../views/ImageGeneratorView.hpp"
 #include "../job/GenerationService.hpp"
 #include "../job/JobRunner.hpp"
+#include "../models/ModelSelection.hpp"
 #include "MenuController.hpp"
 
 class ImageGeneratorController {
@@ -69,6 +70,9 @@ private:
     // (first open only); false preserves whatever the user has typed (every
     // subsequent model change / registry repopulation).
     void applyModelDefaults(ImageGeneratorView& view, bool applyPromptDefaults);
+    // What follows a change of the selected model (its defaults, the size,
+    // the prompt compiled again), as models::Selection's change says.
+    void onModelChange(ImageGeneratorView& view, const models::Change& change);
 
     // ── LLM async load ────────────────────────────────────────────────────────
     void startLlmLoad(const std::string& modelDir);
@@ -170,10 +174,7 @@ private:
     // False until the output folder has been read once (and again after the
     // folder is changed in the settings): that read shows the newest image.
     bool                             galleryRead_      = false;
-    bool                             viewInitialized = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
-    int                              lastModelIdx     = -1;
-    ModelType                        cachedModelType_ = ModelType::SDXL;
     // The Edit source the inpainting mask of the result panel was painted on.
     std::string                      maskSourcePath_;
     std::string                      lastPositiveText_;

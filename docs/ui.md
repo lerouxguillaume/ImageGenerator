@@ -68,17 +68,21 @@ miss.
 
 ## The rail (`SettingsPanel`)
 
-- **The model list.** One `std::vector<ModelEntry> models`, filled by the controller from
-  `ImportedModelRegistry`. Read the selection through `currentModel()` (nullptr when
-  empty) and its helpers (`currentModelType()`, `currentModelLoraCompatible()`,
+- **The model list.** `models::Selection` (`src/models/ModelSelection`, headless, with
+  domain tests): the list read from `ImportedModelRegistry` and the selected model. Read
+  the selection through `currentModel()` (nullptr when empty) and its helpers (`currentModelType()`, `currentModelLoraCompatible()`,
   `currentModelVaeEncoderAvailable()`, `currentModelHiresCapable()`,
   `currentModelPixelHiresCapable()`). `hiresCapable` and `pixelHiresCapable` default to
   false when `model.json` has no such key; the other two default to true. A model
   without the Pixel capability has its hires mode forced to Latent.
 - A list filled again (Settings saved, a new import) keeps the selection by
-  `ModelEntry::id`; the model's defaults are applied only when the selection really
-  changes. The selected model is kept across restarts (`AppConfig::lastModelId`). A
-  registered model whose folder is missing is not in the list; a note names it.
+  `models::Entry::id`. Every change of the selection goes through `models::Selection`,
+  which says whether the model's defaults (steps, CFG) apply: on a change by hand (the
+  list, Try it), at the first open and when the selected model is gone; never on a
+  restore (a preset, Reuse), whose own values stay. The controller acts on that answer
+  in one place (`onModelChange`); nothing compares indices from one frame to the next.
+  The selected model is kept across restarts (`AppConfig::lastModelId`). A registered
+  model whose folder is missing is not in the list; a note names it.
 - **LoRA list.** It shows the files of the selected model's family and those whose
   family could not be read. A tick on a LoRA the list no
   longer shows is kept and does not count: the run takes the shown ones

@@ -30,7 +30,7 @@ struct Preset {
     float       cfg       = 7.0f;
     Sampler       sampler  = Sampler::DpmPp2M;        // kept as ids (sampling/SdSampler.hpp)
     NoiseSchedule schedule = NoiseSchedule::Karras;
-    std::string modelId;   // stable model id (SettingsPanel::ModelEntry::id)
+    std::string modelId;   // stable model id (models::Entry::id)
     int         width     = 0;
     int         height    = 0;
     PresetControl control;

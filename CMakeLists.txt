@@ -83,6 +83,7 @@ set(DOMAIN_SOURCES
     src/llm/LlmAnswer.cpp
     src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
+    src/models/ModelSelection.cpp
     src/import/ImportPlan.cpp
     src/import/Sha256.cpp
     src/import/PythonEnvManager.cpp
@@ -507,6 +508,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         tests/domain/gallery_tests.cpp
         tests/domain/platform_tests.cpp
         tests/domain/import_tests.cpp
+        tests/domain/models_tests.cpp
         tests/domain/text_llm_tests.cpp
         tests/domain/config_tests.cpp
         tests/domain/controlnet_tests.cpp
