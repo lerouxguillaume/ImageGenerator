@@ -1,9 +1,11 @@
 #pragma once
-// The LoRA files of the LoRA folder: which ones the list offers.
+// The LoRA files of the LoRA folder: which ones the list offers, and what each
+// file says of the words to call it with.
 // Headless (filesystem + the safetensors header only), covered by the domain tests.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -16,9 +18,48 @@ inline constexpr std::uintmax_t kMaxLoraFileBytes = 2ull * 1024 * 1024 * 1024;
 
 enum class Family { Unknown, Sd15, Sdxl };
 
+// ── What a LoRA file says of itself ──────────────────────────────────────────
+
+// The header of a .safetensors file as it is on disk (its JSON text), empty
+// when the file is not there, is too short, or its header is over 100 MB.
+// Reads the header alone, whatever the file's size. Never throws.
+std::string safetensorsHeaderText(const std::filesystem::path& file);
+
+// The text entries of the header's `__metadata__` (what a trainer writes; ours:
+// scripts/lora_train_rules.py, `header_metadata`). Empty when there is none or
+// the header is not JSON.
+std::map<std::string, std::string> safetensorsMetadata(const std::filesystem::path& file);
+
+// The key a LoRA trained in the app carries its trigger word under.
+inline constexpr const char* kTriggerWordKey = "imagegen.trigger_word";
+
+// The words a LoRA is called with, as far as its file tells.
+//   - exact: the trigger word of a LoRA trained in the app (kTriggerWordKey),
+//     one word, its count 0;
+//   - not exact: the tags of the images it was trained on, as kohya's trainers
+//     write them (`ss_tag_frequency`: per training folder, how many captions
+//     have each tag), the counts of the folders added, the most used first
+//     (the name decides between equal counts), at most kMaxTrainingTags. The
+//     trigger word is usually among the first, beside tags that say what the
+//     images show ("1girl", "long hair"): a hint, to be shown as one.
+// Empty when the file has neither (a few-step LoRA has no word).
+struct Word {
+    std::string text;
+    long long   count = 0;
+    bool operator==(const Word&) const = default;
+};
+struct Words {
+    bool              exact = false;
+    std::vector<Word> words;
+    bool empty() const { return words.empty(); }
+};
+inline constexpr std::size_t kMaxTrainingTags = 12;
+Words wordsOf(const std::map<std::string, std::string>& metadata);
+
 struct Entry {
     std::string path;                       // as the directory gives it
     Family      family = Family::Unknown;   // from the header; Unknown is listed for every model
+    Words       words;                      // from the header too; empty when it has none
 };
 
 struct Skipped {

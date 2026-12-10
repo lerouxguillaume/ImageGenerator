@@ -5,7 +5,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <fstream>
+#include <string_view>
 #include <system_error>
+
+#include <nlohmann/json.hpp>
 
 namespace lora_catalog {
 
@@ -20,6 +24,80 @@ static std::string gigabytes(std::uintmax_t bytes) {
     char buf[32];
     std::snprintf(buf, sizeof buf, "%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
     return buf;
+}
+
+std::string safetensorsHeaderText(const fs::path& file) {
+    constexpr std::uint64_t kMaxHeader = 100ull * 1024 * 1024;
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return {};
+    unsigned char lengthBytes[8] = {};
+    f.read(reinterpret_cast<char*>(lengthBytes), 8);
+    if (!f) return {};
+    std::uint64_t length = 0;   // little-endian, whatever the machine
+    for (int i = 7; i >= 0; --i) length = (length << 8) | lengthBytes[i];
+    std::error_code ec;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    if (ec || length == 0 || length > kMaxHeader || length > size - 8u) return {};
+    std::string text(static_cast<std::size_t>(length), '\0');
+    f.read(text.data(), static_cast<std::streamsize>(length));
+    return f ? text : std::string();
+}
+
+std::map<std::string, std::string> safetensorsMetadata(const fs::path& file) {
+    std::map<std::string, std::string> out;
+    const std::string text = safetensorsHeaderText(file);
+    if (text.empty()) return out;
+    const auto header = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (header.is_discarded() || !header.is_object()) return out;
+    const auto meta = header.find("__metadata__");
+    if (meta == header.end() || !meta->is_object()) return out;
+    for (const auto& [key, value] : meta->items())
+        if (value.is_string()) out[key] = value.get<std::string>();
+    return out;
+}
+
+// A word as it can be shown on one line and pasted: no control character, no
+// space around it.
+static std::string tidyWord(std::string_view raw) {
+    std::string word(raw);
+    for (char& c : word)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
+    const auto first = word.find_first_not_of(' ');
+    if (first == std::string::npos) return {};
+    return word.substr(first, word.find_last_not_of(' ') - first + 1);
+}
+
+Words wordsOf(const std::map<std::string, std::string>& metadata) {
+    Words out;
+    if (const auto own = metadata.find(kTriggerWordKey); own != metadata.end()) {
+        std::string word = tidyWord(own->second);
+        if (!word.empty()) {
+            out.exact = true;
+            out.words.push_back({std::move(word), 0});
+            return out;
+        }
+    }
+    const auto tags = metadata.find("ss_tag_frequency");
+    if (tags == metadata.end()) return out;
+    const auto folders = nlohmann::json::parse(tags->second, nullptr, /*allow_exceptions=*/false);
+    if (folders.is_discarded() || !folders.is_object()) return out;
+    std::map<std::string, long long> counts;
+    for (const auto& folder : folders) {
+        if (!folder.is_object()) continue;
+        for (const auto& [tag, count] : folder.items()) {
+            if (!count.is_number()) continue;
+            const double n = count.get<double>();
+            if (!(n >= 1.0)) continue;
+            std::string word = tidyWord(tag);
+            if (!word.empty()) counts[std::move(word)] += static_cast<long long>(std::min(n, 1e12));
+        }
+    }
+    for (auto& [word, count] : counts) out.words.push_back({word, count});
+    std::sort(out.words.begin(), out.words.end(), [](const Word& a, const Word& b) {
+        return a.count != b.count ? a.count > b.count : a.text < b.text;
+    });
+    if (out.words.size() > kMaxTrainingTags) out.words.resize(kMaxTrainingTags);
+    return out;
 }
 
 Catalog scan(const fs::path& dir) {
@@ -50,7 +128,7 @@ Catalog scan(const fs::path& dir) {
             if (info.architecture == SafetensorsInfo::Architecture::SDXL)      family = Family::Sdxl;
             else if (info.architecture == SafetensorsInfo::Architecture::SD15) family = Family::Sd15;
         }
-        out.loras.push_back({file.string(), family});
+        out.loras.push_back({file.string(), family, wordsOf(safetensorsMetadata(file))});
     }
     std::sort(out.loras.begin(), out.loras.end(),
               [](const Entry& a, const Entry& b) { return a.path < b.path; });

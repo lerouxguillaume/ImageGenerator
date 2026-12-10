@@ -90,39 +90,9 @@ fs::path sheetFile(const fs::path& loraDir, std::string_view name) {
     return epochsFolder(loraDir, name) / pathOfUtf8(std::string(name) + "_sheet.png");
 }
 
-std::string safetensorsHeaderText(const fs::path& file) {
-    constexpr std::uint64_t kMaxHeader = 100ull * 1024 * 1024;
-    std::ifstream f(file, std::ios::binary);
-    if (!f) return {};
-    unsigned char lengthBytes[8] = {};
-    f.read(reinterpret_cast<char*>(lengthBytes), 8);
-    if (!f) return {};
-    std::uint64_t length = 0;   // little-endian, whatever the machine
-    for (int i = 7; i >= 0; --i) length = (length << 8) | lengthBytes[i];
-    std::error_code ec;
-    const std::uintmax_t size = fs::file_size(file, ec);
-    if (ec || length == 0 || length > kMaxHeader || length > size - 8u) return {};
-    std::string text(static_cast<std::size_t>(length), '\0');
-    f.read(text.data(), static_cast<std::streamsize>(length));
-    return f ? text : std::string();
-}
-
-std::map<std::string, std::string> safetensorsMetadata(const fs::path& file) {
-    std::map<std::string, std::string> out;
-    const std::string text = safetensorsHeaderText(file);
-    if (text.empty()) return out;
-    const auto header = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
-    if (header.is_discarded() || !header.is_object()) return out;
-    const auto meta = header.find("__metadata__");
-    if (meta == header.end() || !meta->is_object()) return out;
-    for (const auto& [key, value] : meta->items())
-        if (value.is_string()) out[key] = value.get<std::string>();
-    return out;
-}
-
 std::string triggerWordOf(const fs::path& loraFile) {
     const auto meta = safetensorsMetadata(loraFile);
-    const auto word = meta.find("imagegen.trigger_word");
+    const auto word = meta.find(lora_catalog::kTriggerWordKey);
     return word == meta.end() ? std::string() : word->second;
 }
 

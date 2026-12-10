@@ -203,6 +203,32 @@ Built on Linux, `ctest` only: nothing of this was seen in a window.
    the detail smoother (no grain, no jagged lines) where the earlier ones had some;
    a small image of the dataset (under the cell's size) as before.
 
+## The words of a LoRA (written 2026-12-10; Linux build and `ctest` only, not seen in a window)
+
+The LoRA folder needs a LoRA trained in the app, one from elsewhere whose file has its
+training tags (most files made with kohya's trainers), and a few-step LoRA (Lightning,
+LCM), all of the selected model's family.
+
+1. The LoRA list open.
+   Expected: a `words` mark between the name and the strength on the first two, none on
+   the few-step LoRA; a long name is cut before the mark; a click on a name still ticks
+   it, the strength field still takes a click.
+2. A click on the mark of the LoRA trained in the app.
+   Expected: a box right of the list, level with the row and whole inside the window:
+   the LoRA's name, `Trigger word, set at training. Click it to copy it.`, one word,
+   the one typed at the training. A click on it: its border lights, `Copied: <word>`
+   under it, and Ctrl+V in the prompt gives the word.
+3. The mark of the LoRA from elsewhere, the first box still open.
+   Expected: the box is now that LoRA's, with no `Copied:` line: `Most used training
+   tags (the trigger word is usually among the first). Click one to copy it.`, at most
+   12 words, each with a count, the largest first. A click on one copies that one.
+4. Closing: the mark again; Escape (the box goes, the list stays; a second Escape
+   closes the list); a click outside both; the wheel over the box (nothing scrolls
+   under it); a model of the other family chosen with a box open.
+   Expected: the box closes each time, and never stays without its list.
+5. The window made narrow and low with a box open on the last row.
+   Expected: the box stays whole inside the window.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape

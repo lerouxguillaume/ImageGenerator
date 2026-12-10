@@ -3,6 +3,7 @@
 #include "../controllers/GenerationJob.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../lora/LoraCatalog.hpp"
 #include "../sd/GenerationParams.hpp"
 
 #include <atomic>
@@ -68,15 +69,10 @@ int removeSheet(const std::filesystem::path& loraDir, std::string_view name);
 
 // ── What a LoRA file says of itself ──────────────────────────────────────────
 
-// The header of a .safetensors file as it is on disk (its JSON text), empty
-// when the file is not there, is too short, or its header is over 100 MB.
-// Reads the header alone, whatever the file's size. Never throws.
-std::string safetensorsHeaderText(const std::filesystem::path& file);
-
-// The text entries of the header's `__metadata__` (what the trainer writes:
-// scripts/lora_train_rules.py, `header_metadata`). Empty when there is none or
-// the header is not JSON.
-std::map<std::string, std::string> safetensorsMetadata(const std::filesystem::path& file);
+// The header's text and its `__metadata__` entries: the readers of the LoRA
+// list (lora/LoraCatalog.hpp), under their names here.
+using lora_catalog::safetensorsHeaderText;
+using lora_catalog::safetensorsMetadata;
 
 // The trigger word a LoRA trained in the app carries (`imagegen.trigger_word`),
 // empty when the file has none.

@@ -1412,6 +1412,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.showSettings)                { view.showSettings = false;          return; }
         if (view.menuBar.showPresetDropdown)  { view.menuBar.showPresetDropdown = false; return; }
         if (view.settingsPanel.showModelDropdown) { view.settingsPanel.showModelDropdown = false; return; }
+        if (view.settingsPanel.loraWordsOpen >= 0) { view.settingsPanel.loraWordsOpen = -1; return; }
         if (view.settingsPanel.showLoraPanel) {
             view.settingsPanel.showLoraPanel      = false;
             view.settingsPanel.activeLoraScaleIdx = -1;
@@ -1907,8 +1908,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         std::vector<SingleLineTextField> fieldsBefore = std::move(sp.loraScaleFields);
         sp.availableLoras.clear();
         sp.loraFamilies.clear();
+        sp.loraWords.clear();
+        sp.loraWordsOpen = -1;   // an index of the list before
         for (const auto& lora : loras.loras) {
             sp.availableLoras.push_back(lora.path);
+            sp.loraWords.push_back(lora.words);
             sp.loraFamilies.push_back(
                   lora.family == lora_catalog::Family::Sdxl ? SettingsPanel::kLoraFamilySdxl
                 : lora.family == lora_catalog::Family::Sd15 ? SettingsPanel::kLoraFamilySd15

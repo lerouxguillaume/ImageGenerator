@@ -175,19 +175,17 @@ Built: LoRA and LoCon (convolution layers).
 
 - LoHa and LoKr are not applied; the log names them.
 
-## LoRA trigger words in the LoRA list (asked 2026-12-09, nothing designed)
+## LoRA trigger words: what is left
 
-On the Generate screen, each LoRA of the list says what its trigger words are (a
-tooltip, or a line under its name), so that with many LoRAs one is reminded how to call
-each. From `ideas.md`, "LoRA trigger words"; useful without any training.
+Built (2026-12-10): a `words` mark on a LoRA of the list opens its words beside it, a
+click copies one: the exact word of a LoRA trained in the app, the 12 most used
+training tags of a LoRA from elsewhere, as a hint.
 
-- A LoRA trained in the app: the word is exact, `imagegen.trigger_word` in the file's
-  header (`scripts/train_lora.py`).
-- A LoRA from elsewhere: many files carry their training tags in the header; the most
-  frequent ones can be shown, as a hint and said to be one. To check first: how many of
-  the LoRAs in use have them, and under which keys.
-- To decide: a click that puts the word in the prompt; the warning "a ticked LoRA's
-  trigger word is not in the prompt" of `ideas.md`, "Checks before generating".
+- A click that puts the word in the prompt (where in the prompt is to decide).
+- The warning "a ticked LoRA's trigger word is not in the prompt" of `ideas.md`,
+  "Checks before generating".
+- `modelspec.trigger_phrase`, a key some newer trainers write: not read, no file with
+  it was at hand to try.
 
 ## Long prompts: what is left
 

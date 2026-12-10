@@ -10,6 +10,7 @@
 #include "../../region/RegionPlan.hpp"
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
+#include "../../lora/LoraCatalog.hpp"               // Words
 #include "../../size/ImageSize.hpp"
 #include "MultiLineTextArea.hpp"
 #include "SingleLineTextField.hpp"
@@ -212,6 +213,13 @@ public:
     static SingleLineTextField newLoraScaleField();
     bool showLoraPanel      = false;
     int  activeLoraScaleIdx = -1;
+    // The words each file is called with, read from its header by the
+    // controller (lora_catalog::wordsOf), by the same index. A row whose file
+    // has some carries a "words" mark: a click on it opens them beside the
+    // list, and a click on a word copies it. loraWordsOpen is the index of the
+    // LoRA whose words are open, -1 when none; they close with the list.
+    std::vector<lora_catalog::Words> loraWords;
+    int loraWordsOpen = -1;
 
     // ── Seed input ────────────────────────────────────────────────────────────
     // Digits with an optional leading '-', 20 characters at most; read with
@@ -356,6 +364,9 @@ public:
     // ── Interface ─────────────────────────────────────────────────────────────
     void setRect(const sf::FloatRect& rect);
     void render(sf::RenderWindow& win, sf::Font& font);
+    // The open words of a LoRA. Drawn by the view after the result panel: they
+    // stand beside the LoRA list, over what is right of the rail.
+    void renderLoraWords(sf::RenderWindow& win, sf::Font& font);
 
     // Returns true if the event was consumed.
     // Also handles mouse-wheel scroll on text areas.
@@ -382,6 +393,11 @@ private:
     std::vector<sf::FloatRect> modelDropdownItems_;
     std::vector<sf::FloatRect> loraRowToggleRects_;
     std::vector<sf::FloatRect> loraScaleRects_;
+    std::vector<sf::FloatRect> loraWordsMarkRects_;   // by LoRA; empty where there is no mark
+    sf::Vector2f               loraWordsAnchor_;      // where the open words go: right of the list, at their row
+    sf::FloatRect              loraWordsRect_;        // the open words' bounds (empty when closed)
+    std::vector<sf::FloatRect> loraWordChipRects_;    // by word of the open LoRA
+    std::string                loraWordCopied_;       // the word last copied there, for its line
     std::array<sf::FloatRect, 4> btnSampler_{};    // SAMPLING card: DPM++ 2M | Euler | Euler a | LCM
     std::array<sf::FloatRect, 3> btnSchedule_{};   // Karras | Normal | SGM uniform
     sf::FloatRect stepsSliderTrack_;

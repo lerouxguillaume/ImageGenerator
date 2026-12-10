@@ -163,6 +163,49 @@ void testLoraCatalog(const fs::path& tmp) {
     CHECK(carriedFrom(was, {"c"}) == (std::vector<std::size_t>{2}));
     CHECK(carriedFrom({}, {"x"}) == (std::vector<std::size_t>{kNotCarried}));
     CHECK(carriedFrom(was, {}).empty());
+
+    // The words of a LoRA, from its header. One trained in the app: its word,
+    // exact, whatever else the header has.
+    const auto words = [](const std::string& key, const std::string& value) {
+        return wordsOf({{key, value}});
+    };
+    const Words own = wordsOf({{"imagegen.trigger_word", " mira_tw\n"}, {"ss_tag_frequency", R"({"img":{"other":9}})"}});
+    CHECK(own.exact && own.words == std::vector<Word>({{"mira_tw", 0}}));
+    // One from elsewhere: the tags of its training folders, the counts added,
+    // the most used first, the name between equal counts.
+    const Words tags = words("ss_tag_frequency",
+        R"({"5_gown":{"hc_gown":122," a woman":60,"armored":3},"5_glam":{"war_glam":72,"a woman ":50,"armored":3,"":4}})");
+    CHECK(!tags.exact && tags.words == std::vector<Word>({{"hc_gown", 122}, {"a woman", 110}, {"war_glam", 72},
+                                                          {"armored", 6}}));
+    // No more than kMaxTrainingTags of them.
+    std::string many = R"({"img":{)";
+    for (int i = 0; i < 30; ++i) many += (i ? "," : "") + ("\"tag" + std::to_string(i) + "\":" + std::to_string(100 - i));
+    const Words cut = words("ss_tag_frequency", many + "}}");
+    CHECK(cut.words.size() == kMaxTrainingTags && cut.words.front() == Word({"tag0", 100})
+          && cut.words.back() == Word({"tag11", 89}));
+    // Nothing to tell: no key, an empty word, a list that is not what it should be.
+    CHECK(wordsOf({}).empty() && words("format", "pt").empty());
+    CHECK(words("imagegen.trigger_word", "  ").empty());
+    CHECK(words("ss_tag_frequency", "not json").empty() && words("ss_tag_frequency", "[1,2]").empty());
+    CHECK(words("ss_tag_frequency", R"({"img":"x","b":{"t":"many","u":-3,"v":0}})").empty());
+
+    // The scan gives each file its words.
+    const fs::path wdir = tmp / "lora_words";
+    fs::create_directories(wdir);
+    writeSafetensors(wdir / "a_own.safetensors",
+                     R"({"__metadata__":{"imagegen.trigger_word":"mira_tw"},)" + loraKeys + "}", "xx");
+    writeSafetensors(wdir / "b_tags.safetensors",
+                     R"({"__metadata__":{"ss_tag_frequency":"{\"10_goblin\":{\"goblin\":278,\"1girl\":239}}"},)"
+                         + loraKeys + "}", "xx");
+    writeSafetensors(wdir / "c_none.safetensors", "{" + loraKeys + "}", "xx");
+    const Catalog withWords = scan(wdir);
+    CHECK(withWords.loras.size() == 3);
+    if (withWords.loras.size() == 3) {
+        CHECK(withWords.loras[0].words.exact && withWords.loras[0].words.words == std::vector<Word>({{"mira_tw", 0}}));
+        CHECK(!withWords.loras[1].words.exact
+              && withWords.loras[1].words.words == std::vector<Word>({{"goblin", 278}, {"1girl", 239}}));
+        CHECK(withWords.loras[2].words.empty() && withWords.loras[0].family == Family::Sd15);
+    }
 }
 
 // ── Output directory / gallery rules ──────────────────────────────────────────

@@ -39,6 +39,7 @@ void ImageGeneratorView::render(sf::RenderWindow& win) {
     const auto& gp = settingsPanel.generationParams;
     const bool edit = !gp.initImagePath.empty();
     resultPanel.render(win, font, edit ? gp.baseSteps() : gp.totalDenoiseSteps());
+    settingsPanel.renderLoraWords(win, font);   // beside the LoRA list, over the result panel
     menuBar.render(win, font);
 
     if (hasLlm) {

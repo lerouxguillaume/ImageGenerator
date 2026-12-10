@@ -13,6 +13,8 @@
 #include <exception>
 #include <filesystem>
 
+#include <SFML/Window/Clipboard.hpp>
+
 using namespace Helpers;
 
 void SettingsPanel::setRect(const sf::FloatRect& rect) {
@@ -1355,6 +1357,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         loraPanelRect_ = {};
         loraRowToggleRects_.clear();
         loraScaleRects_.clear();
+        loraWordsMarkRects_.clear();
+        loraWordsOpen = -1;
     }
     if (showLoraPanel) {
         constexpr float panelW  = 340.f;
@@ -1375,6 +1379,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             // (a click on a stale scale rect would index the now-empty vectors).
             loraRowToggleRects_.clear();
             loraScaleRects_.clear();
+            loraWordsMarkRects_.clear();
+            loraWordsOpen = -1;
             activeLoraScaleIdx = -1;
             loraPanelRect_ = {panelX, panelY, panelW, 30.f};
             drawRect(win, {panelX, panelY, panelW, 30.f}, colors.panel2, colors.borderHi, 1.f);
@@ -1394,6 +1400,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
             loraRowToggleRects_.assign(availableLoras.size(), sf::FloatRect{});
             loraScaleRects_.assign(availableLoras.size(), sf::FloatRect{});
+            loraWordsMarkRects_.assign(availableLoras.size(), sf::FloatRect{});
+            bool wordsRowSeen = false;   // the row of the open words is among the rows drawn
             if (count > visible) {
                 const float trackH = panelH - 4.f;
                 const float thumbH = std::max(12.f, trackH * static_cast<float>(visible) / static_cast<float>(count));
@@ -1415,25 +1423,130 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 const float cbY = rowY2 + (rowH - cbSize) / 2.f;
                 drawRect(win, {cbX, cbY, cbSize, cbSize}, sel ? colors.goldLt : colors.panel2, colors.border, 1.f);
 
+                const float scaleX = panelX + panelW - scaleW - 4.f;
+                // The mark of a file that says its words, between the name and
+                // the strength: the name gives it its room.
+                constexpr float markW = 42.f;
+                const bool hasWords = static_cast<size_t>(i) < loraWords.size()
+                                      && !loraWords[static_cast<size_t>(i)].empty();
                 const std::string name = std::filesystem::path(
                     availableLoras[static_cast<size_t>(i)]).stem().string();
-                drawText(win, font, fitText(font, name, panelW - scaleW - cbSize - 30.f, 11),
+                drawText(win, font,
+                         fitText(font, name, panelW - scaleW - cbSize - 30.f - (hasWords ? markW + 6.f : 0.f), 11),
                          sel ? colors.goldLt : colors.text, cbX + cbSize + 6.f, rowY2 + 5.f, 11);
 
                 loraRowToggleRects_[static_cast<size_t>(i)] = {
                     panelX, rowY2, panelW - scaleW - 4.f, rowH};
+                if (hasWords) {
+                    const bool          open = loraWordsOpen == i;
+                    const sf::FloatRect mark{scaleX - 6.f - markW, rowY2 + 4.f, markW, rowH - 8.f};
+                    drawRect(win, mark, colors.surfaceInset, open ? colors.goldLt : colors.border, 1.f);
+                    drawTextC(win, font, "words", open ? colors.goldLt : colors.muted,
+                              mark.left + mark.width / 2.f, mark.top + 1.f, 10);
+                    loraWordsMarkRects_[static_cast<size_t>(i)] = mark;
+                    if (open) {
+                        wordsRowSeen     = true;
+                        loraWordsAnchor_ = {panelX + panelW + 4.f, rowY2};
+                    }
+                }
 
-                const float scaleX = panelX + panelW - scaleW - 4.f;
                 loraScaleRects_[static_cast<size_t>(i)] = {scaleX, rowY2 + 2.f, scaleW, rowH - 4.f};
                 if (i < static_cast<int>(loraScaleFields.size()))
                     loraScaleFields[static_cast<size_t>(i)].render(
                         win, font, loraScaleRects_[static_cast<size_t>(i)],
                         activeLoraScaleIdx == i, numericFieldStyle());
             }
+            // Open words whose row is no longer in the list (scrolled away,
+            // another family's model chosen) are closed.
+            if (!wordsRowSeen) loraWordsOpen = -1;
         }
     }
 
     (void)y; // suppress unused-variable warning
+}
+
+void SettingsPanel::renderLoraWords(sf::RenderWindow& win, sf::Font& font) {
+    loraWordsRect_ = {};
+    loraWordChipRects_.clear();
+    const auto index = static_cast<size_t>(loraWordsOpen);
+    if (loraWordsOpen < 0 || !showLoraPanel || index >= loraWords.size() || index >= availableLoras.size()
+        || loraWords[index].empty()) {
+        loraWordsOpen = -1;
+        loraWordCopied_.clear();
+        return;
+    }
+    const auto&                colors = Theme::instance().colors();
+    const lora_catalog::Words& words  = loraWords[index];
+
+    constexpr float boxW = 300.f, pad = 10.f, chipH = 22.f, chipGap = 6.f, chipPadX = 7.f, lineH = 15.f;
+    const float innerW = boxW - pad * 2.f;
+    // An exact word is the one typed at the training. Tags are what the
+    // training images were described with: the trigger word is usually among
+    // the first, the others say what the images show.
+    const std::vector<std::string> note = wrapLines(
+        font,
+        words.exact ? "Trigger word, set at training. Click it to copy it."
+                    : "Most used training tags (the trigger word is usually among the first). Click one to copy it.",
+        innerW, 11, 3);
+
+    // The chips, one per word, wrapped: where each goes inside the box.
+    struct Chip { std::string label, count; float x, y, w; };
+    sf::Text measure;
+    measure.setFont(font);
+    measure.setCharacterSize(11);
+    const auto widthOf = [&](const std::string& s) {
+        measure.setString(sf::String::fromUtf8(s.begin(), s.end()));
+        return std::ceil(measure.getLocalBounds().width);
+    };
+    std::vector<Chip> chips;
+    float chipX = 0.f, chipY = 0.f;
+    for (const lora_catalog::Word& word : words.words) {
+        const std::string count  = words.exact ? std::string() : std::to_string(word.count);
+        const float       countW = count.empty() ? 0.f : widthOf(count) + 6.f;
+        const std::string label  = fitText(font, word.text, innerW - chipPadX * 2.f - countW, 11);
+        const float       w      = widthOf(label) + countW + chipPadX * 2.f;
+        if (chipX > 0.f && chipX + w > innerW) {
+            chipX = 0.f;
+            chipY += chipH + chipGap;
+        }
+        chips.push_back({label, count, chipX, chipY, w});
+        chipX += w + chipGap;
+    }
+
+    const float titleH = 20.f;
+    const float noteH  = lineH * static_cast<float>(note.size());
+    const float boxH   = pad + titleH + noteH + 6.f + chipY + chipH + 8.f + lineH + pad;
+    // Right of the list at its row, kept inside the window.
+    const float winW = static_cast<float>(win.getSize().x);
+    const float winH = static_cast<float>(win.getSize().y);
+    const float x = std::round(std::max(8.f, std::min(loraWordsAnchor_.x, winW - 8.f - boxW)));
+    const float y = std::round(std::max(8.f, std::min(loraWordsAnchor_.y, winH - 8.f - boxH)));
+    loraWordsRect_ = {x, y, boxW, boxH};
+    drawRect(win, loraWordsRect_, colors.panel2, colors.borderHi, 1.f);
+
+    float lineY = y + pad;
+    drawText(win, font, fitText(font, std::filesystem::path(availableLoras[index]).stem().string(), innerW, 12),
+             colors.goldLt, x + pad, lineY, 12);
+    lineY += titleH;
+    for (const std::string& line : note) {
+        drawText(win, font, line, colors.muted, x + pad, lineY, 11);
+        lineY += lineH;
+    }
+    lineY += 6.f;
+    for (std::size_t k = 0; k < chips.size(); ++k) {
+        const Chip&         chip = chips[k];
+        const sf::FloatRect box{x + pad + chip.x, lineY + chip.y, chip.w, chipH};
+        const bool          copied = !loraWordCopied_.empty() && words.words[k].text == loraWordCopied_;
+        drawRect(win, box, colors.surfaceInset, copied ? colors.goldLt : colors.border, 1.f);
+        drawText(win, font, chip.label, copied ? colors.goldLt : colors.text, box.left + chipPadX, box.top + 4.f, 11);
+        if (!chip.count.empty())
+            drawTextR(win, font, chip.count, colors.muted, box.left + box.width - chipPadX, box.top + 4.f, 11);
+        loraWordChipRects_.push_back(box);
+    }
+    lineY += chipY + chipH + 8.f;
+    if (!loraWordCopied_.empty())
+        drawText(win, font, fitText(font, "Copied: " + loraWordCopied_, innerW, 11), colors.greenLt,
+                 x + pad, lineY, 11);
 }
 
 // ── Event handling ────────────────────────────────────────────────────────────
@@ -1465,6 +1578,30 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         return true;
     }
     if (showLoraPanel) {
+        // The open words: a click on one copies it, as it is in the file (not
+        // as it is cut to fit); anywhere else on them does nothing.
+        if (loraWordsOpen >= 0 && loraWordsRect_.contains(pos)) {
+            const auto open = static_cast<size_t>(loraWordsOpen);
+            for (size_t k = 0; k < loraWordChipRects_.size(); ++k) {
+                if (!loraWordChipRects_[k].contains(pos) || open >= loraWords.size()
+                    || k >= loraWords[open].words.size())
+                    continue;
+                loraWordCopied_ = loraWords[open].words[k].text;
+                sf::Clipboard::setString(sf::String::fromUtf8(loraWordCopied_.begin(), loraWordCopied_.end()));
+                break;
+            }
+            activeLoraScaleIdx = -1;
+            return true;
+        }
+        // The mark of a row opens its words, closes them when they are open.
+        for (int i = 0; i < static_cast<int>(loraWordsMarkRects_.size()); ++i) {
+            if (loraWordsMarkRects_[static_cast<size_t>(i)].contains(pos)) {
+                loraWordsOpen = loraWordsOpen == i ? -1 : i;
+                loraWordCopied_.clear();
+                activeLoraScaleIdx = -1;
+                return true;
+            }
+        }
         for (int i = 0; i < static_cast<int>(loraScaleRects_.size()); ++i) {
             if (loraScaleRects_[static_cast<size_t>(i)].contains(pos)) {
                 activeLoraScaleIdx = i;
@@ -1486,6 +1623,7 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         // whatever is underneath. Outside: close it and let the click through.
         if (loraPanelRect_.contains(pos)) { activeLoraScaleIdx = -1; return true; }
         showLoraPanel      = false;
+        loraWordsOpen      = -1;
         activeLoraScaleIdx = -1;
     }
 
@@ -1840,6 +1978,8 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
             loraListScroll_ = std::max(0, loraListScroll_ + static_cast<int>(delta));
             return true;
         }
+        // Over the open words of a LoRA: nothing scrolls under them.
+        if (loraWordsOpen >= 0 && loraWordsRect_.contains(pos)) return true;
         // Prompt fields only capture the wheel where they are actually visible
         // (their rects are screen-space and may be scrolled out of the body).
         const bool inBody = bodyRegion_.contains(pos);
@@ -1865,6 +2005,7 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         const sf::Vector2f pos{static_cast<float>(e.mouseButton.x),
                                static_cast<float>(e.mouseButton.y)};
         const bool onOverlay = (showLoraPanel && loraPanelRect_.contains(pos))
+                            || (loraWordsOpen >= 0 && loraWordsRect_.contains(pos))
                             || (showModelDropdown && modelListRect_.contains(pos));
         // A click anywhere but on the seed field takes its focus away, so an
         // emptied field shows its "auto" hint at once.

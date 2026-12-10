@@ -113,7 +113,8 @@ The controller keeps what needs the window
   Scrolling the rail closes the model list and the LoRA panel.
 - **Keys.** `Ctrl+Enter` starts a generation from anywhere (not while a run is alive or
   a modal is open). `Escape` closes, in order: save modal, settings, preset list, model
-  list, LoRA panel, a size field, the seed field, a focused prompt or LLM field; only
+  list, the open words of a LoRA, LoRA panel, a size field, the seed field, a focused
+  prompt or LLM field; only
   then does it go back to the menu, and never while a generation is alive. Tab goes
   round the prompt fields of the current form.
 - Focus is exclusive between the rail's fields and `LlmBar::instructionArea`; the
