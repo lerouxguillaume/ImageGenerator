@@ -75,6 +75,7 @@ set(DOMAIN_SOURCES
     src/prompt/PromptMerge.cpp
     src/prompt/PromptBlocks.cpp
     src/prompt/PromptChunks.cpp
+    src/prompt/PromptForRun.cpp
     src/sd/core/OnnxTextLength.cpp
     src/sd/core/OnnxControlInputs.cpp
     src/prompt/PromptTokenCount.cpp

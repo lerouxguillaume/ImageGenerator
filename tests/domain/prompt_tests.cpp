@@ -4,6 +4,7 @@
 #include "sd/core/TextReuse.hpp"
 #include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"
+#include "prompt/PromptForRun.hpp"
 #include "prompt/PromptJson.hpp"
 #include "prompt/PromptMerge.hpp"
 #include "prompt/PromptParser.hpp"
@@ -372,6 +373,21 @@ void testPromptChunks(const fs::path& modelsDir) {
         Prompt flat = big; flat.blocks.clear();
         flat.positive.insert(flat.positive.end(), boosters.begin(), boosters.end());
         CHECK(p.tokens == prompt_tokens::count(tok, PromptCompiler::compile(flat, ModelType::SD15)) - 1);
+
+        // What a run gets (prompt::compileForRun): the boosters added once, BREAK
+        // between blocks only with the tokenizer and a prompt in blocks.
+        {
+            const std::vector<std::string> names{"masterpiece", "best quality"};
+            CHECK(prompt::compileForRun(PromptParser::parse("a knight, (castle:1.2), masterpiece"), names, &tok,
+                                        ModelType::SD15)
+                  == "a knight, (castle:1.2), masterpiece, best quality");
+            CHECK(prompt::compileForRun(PromptParser::parse("a knight"), {}, nullptr, ModelType::SDXL) == "a knight");
+            CHECK(prompt::compileForRun(big, names, &tok, ModelType::SD15)
+                  == forty + ", (red cape:1.3) BREAK " + forty + ", oil painting, masterpiece, best quality");
+            // Without the tokenizer: the same tokens, no BREAK.
+            CHECK(prompt::compileForRun(big, names, nullptr, ModelType::SD15)
+                  == forty + ", (red cape:1.3), " + forty + ", oil painting, masterpiece, best quality");
+        }
     }
 }
 

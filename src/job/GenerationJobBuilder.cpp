@@ -1,6 +1,8 @@
 #include "GenerationJobBuilder.hpp"
 
 #include "../gallery/ImageMetadata.hpp"
+#include "../prompt/PromptCompiler.hpp"
+#include "../prompt/PromptForRun.hpp"
 #include "../size/ImageSize.hpp"
 
 #include <cstddef>
@@ -86,8 +88,9 @@ Built build(const Request& request) {
         }
     }
 
-    built.job.prompt         = request.prompt;
-    built.job.negativePrompt = request.negativePrompt;
+    built.job.prompt = prompt::compileForRun(request.typedPrompt, request.boosters, request.tokenizer,
+                                             request.modelType);
+    built.job.negativePrompt = PromptCompiler::compileNegative(request.typedPrompt);
     built.job.outputPath     = request.outputPath;
     built.job.params         = std::move(params);
     built.job.modelDir       = request.modelDir;

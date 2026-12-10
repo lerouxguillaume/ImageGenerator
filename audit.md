@@ -49,9 +49,9 @@ and Cancel)**
 2. **The prompt the text encoder gets** (`ImageGeneratorController::compilePositive`):
    the model's quality boosters injected in the `Prompt`, then `PromptCompiler::compile`,
    or `prompt_chunks::compileBlocks` with `BREAK` between blocks when a prompt in blocks
-   needs several chunks. `EpochSheet` does its own (boosters, no block packing) and the
-   command line a third (H2). One function, `prompt::compileForRun(typed, defaults,
-   tokenizer, type)`, used by all three.
+   needs several chunks. Done for the window and `EpochSheet` by R11 step 1
+   (`prompt::compileForRun`, called by `jobbuilder::build()`); the command line still has
+   its own (H2, R11 step 2).
 3. **The model list** (`ImageGeneratorController::update`, the `modelsDirty` block, and
    `modelTypeFromArch`): reading the registry, the entries, the missing models, keeping
    the selection by id, coming back on `config.lastModelId`, "defaults applied only when
@@ -239,7 +239,11 @@ yes)
   the flags that are deliberate exceptions, such as a LoRA on a model whose capability
   says no, as named options of the request), and so do the agent and the sheet.
   `prompt::compileForRun` (Before the port, 2) is called by `build()`.
-- Steps: (1) `compileForRun` out of the controller, the window uses it (no change);
+- Steps: (1) done: `prompt::compileForRun` (`src/prompt/PromptForRun`, in `domain`) is
+  the controller's `compilePositive` moved out; `build()` calls it, and `Request` carries
+  the typed prompt, the boosters and the tokenizer instead of the compiled strings; the
+  window (its run and its token count) and the epoch sheet (no tokenizer, as before) use
+  it; nothing changes in what is seen;
   (2) the command line uses it (images of prompts with weights or blocks may change:
   golden capture before, then a look); (3) `parseGenerate` returns a `Request`; (4) a
   domain test that the same settings give the same `GenerationJob` from both.

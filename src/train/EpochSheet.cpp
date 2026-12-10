@@ -2,8 +2,6 @@
 
 #include "TrainRun.hpp"
 #include "../job/GenerationJobBuilder.hpp"
-#include "../prompt/PromptBoosters.hpp"
-#include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../sampling/SdSampler.hpp"
 
@@ -205,14 +203,10 @@ GenerationJob sheetJob(const SheetAsk& ask, const SheetItem& item) {
     const ModelDefaults* defaults = ask.basis.defaults;
     const std::string negative = ask.basis.sameModel ? ask.basis.negative
                                : defaults ? defaults->negativePrompt : std::string();
-    const Prompt typed   = PromptParser::parse(ask.prompt, negative);
-    Prompt       boosted = typed;
-    if (defaults) injectBoosters(boosted, defaults->qualityBoosters);
-
     jobbuilder::Request request;
-    request.prompt         = PromptCompiler::compile(boosted, ModelType::SDXL);
-    request.negativePrompt = PromptCompiler::compileNegative(typed);
-    request.typedPrompt    = typed;
+    // No tokenizer: the sheet's prompt is one line, never in blocks.
+    request.typedPrompt    = PromptParser::parse(ask.prompt, negative);
+    if (defaults) request.boosters = defaults->qualityBoosters;
     request.outputPath     = item.making.string();
     request.modelDir       = ask.model.onnxPath.string();
     request.modelId        = ask.model.id;

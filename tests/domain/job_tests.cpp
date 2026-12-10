@@ -5,6 +5,8 @@
 #include "job/JobStatus.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
+#include "prompt/PromptCompiler.hpp"
+#include "prompt/PromptParser.hpp"
 #include "platform/Subprocess.hpp"
 #include "size/ImageSize.hpp"
 
@@ -63,8 +65,7 @@ void testJobBuilder() {
     // A model that can do everything, a plain request.
     const auto base = [] {
         Request r;
-        r.prompt         = "a cat";
-        r.negativePrompt = "blurry";
+        r.typedPrompt    = PromptParser::parse("a cat", "blurry");
         r.outputPath     = "out/img_1.png";
         r.modelDir       = "models/imported/m";
         r.modelId        = "m";
@@ -93,6 +94,19 @@ void testJobBuilder() {
               && b.job.params.source->modelName == "Model M");
         CHECK(b.job.params.control.modelDir == "controlnet/canny" && b.job.params.control.strength == 0.8f
               && b.job.params.control.detectorDir == "detectors");
+    }
+    // The prompt: compiled with the model's boosters (prompt::compileForRun),
+    // one not added twice; the image's data keeps it as typed.
+    {
+        Request r = base();
+        r.typedPrompt = PromptParser::parse("a cat, (red cape:1.3), masterpiece", "blurry, (lowres:1.2)");
+        r.boosters    = {"masterpiece", "best quality"};
+        const jobbuilder::Built b = build(r);
+        CHECK(b.job.prompt == "a cat, (red cape:1.3), masterpiece, best quality");
+        CHECK(b.job.negativePrompt == "blurry, (lowres:1.2)");
+        CHECK(b.job.params.source
+              && PromptCompiler::compile(b.job.params.source->prompt, ModelType::SD15)
+                     == "a cat, (red cape:1.3), masterpiece");
     }
     {
         const jobbuilder::Built b = build(base());   // no lock: the fresh seed

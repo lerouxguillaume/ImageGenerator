@@ -103,7 +103,6 @@ private:
     void reuseImageSettings(ImageGeneratorView& view);
     void refreshDetailAvailability(ImageGeneratorView& view);
     const ClipTokenizer* promptTokenizer();
-    std::string compilePositive(const Prompt& typed, const ModelDefaults* defaults);
 
     // ── State ─────────────────────────────────────────────────────────────────
     AppConfig&                       config;

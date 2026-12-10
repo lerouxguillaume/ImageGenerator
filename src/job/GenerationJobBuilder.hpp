@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+class ClipTokenizer;
+
 namespace jobbuilder {
 
 // The seed of a run. With the lock on and a usable value in the field, that
@@ -39,11 +41,14 @@ std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
                                    const std::vector<bool>&        shown = {});
 
 struct Request {
-    // The prompts as the text encoder gets them, and as typed (for the image's data).
-    std::string prompt;
-    std::string negativePrompt;
-    Prompt      typedPrompt;
-    std::string outputPath;
+    // The prompt as typed (also the image's data), the model's quality
+    // boosters, and the tokenizer that packs a prompt in blocks into chunks
+    // (null when its files could not be read): build() compiles the strings
+    // the text encoder gets (prompt::compileForRun).
+    Prompt                   typedPrompt;
+    std::vector<std::string> boosters;
+    const ClipTokenizer*     tokenizer = nullptr;
+    std::string              outputPath;
 
     // The selected model.
     std::string       modelDir;
@@ -87,6 +92,8 @@ struct Built {
 };
 
 // The rules:
+// - prompt: the typed prompt with the boosters, compiled for the run
+//   (prompt::compileForRun); the negative, the typed one compiled;
 // - size: an Edit asks for none (the pipeline takes the source's), a model with
 //   one size neither (0 x 0); otherwise the size asked for, as the family can
 //   run it (imagesize::effective);

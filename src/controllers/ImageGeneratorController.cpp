@@ -14,7 +14,7 @@
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
 #include "PresetApply.hpp"
-#include "../prompt/PromptBoosters.hpp"
+#include "../prompt/PromptForRun.hpp"   // compileForRun(): the token count shows what a run gets
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptChunks.hpp"
@@ -344,22 +344,6 @@ const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
     return promptTokenizer_;
 }
 
-// The positive string given to the text encoder: `typed` with the model's
-// quality boosters. A prompt in blocks that needs more than one chunk gets
-// BREAK between blocks (prompt_chunks::compileBlocks), so that a block is not
-// cut in two where whole blocks fit.
-std::string ImageGeneratorController::compilePositive(const Prompt& typed, const ModelDefaults* defaults) {
-    Prompt boosted = typed;
-    if (defaults) injectBoosters(boosted, defaults->qualityBoosters);
-    const ClipTokenizer* tok = promptTokenizer();
-    if (!tok || !prompt_blocks::valid(typed))
-        return PromptCompiler::compile(boosted, cachedModelType_);
-    const std::vector<Token> extra(boosted.positive.begin()
-                                       + static_cast<std::ptrdiff_t>(typed.positive.size()),
-                                   boosted.positive.end());
-    return prompt_chunks::compileBlocks(*tok, typed, extra, cachedModelType_);
-}
-
 // ── Generation ────────────────────────────────────────────────────────────────
 
 void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresUpscalerRoute route) {
@@ -445,8 +429,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     // In Blocks the prompt carries its cut into blocks, saved with the image.
     Prompt dsl = sp.promptDsl();
     // The prompt as typed, for the generation data saved in the image: the
-    // model's quality boosters are added below and belong to the model's
-    // settings, not to the prompt.
+    // model's quality boosters are added by jobbuilder::build() and belong to
+    // the model's settings, not to the prompt.
     const Prompt& typedPrompt = dsl;
 
     const ModelDefaults* modelDefaults = nullptr;
@@ -459,9 +443,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
 
     // The job, from what the screen holds: the rules are jobbuilder::build's.
     jobbuilder::Request request;
-    request.prompt         = compilePositive(typedPrompt, modelDefaults);
-    request.negativePrompt = PromptCompiler::compileNegative(dsl);
     request.typedPrompt    = typedPrompt;
+    if (modelDefaults) request.boosters = modelDefaults->qualityBoosters;
+    request.tokenizer      = promptTokenizer();
     request.outputPath     = rawOutPath.string();
     request.modelDir       = selected->path;
     request.modelId        = selected->id;
@@ -2005,8 +1989,10 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const auto* selected = sp.currentModel();
         const std::string modelKey = selected ? selected->id : std::string{};
         const auto defaults = config.modelConfigs.find(modelKey);
-        const std::string compiled = compilePositive(
-            sp.currentDsl, defaults != config.modelConfigs.end() ? &defaults->second : nullptr);
+        const std::string compiled = prompt::compileForRun(
+            sp.currentDsl,
+            defaults != config.modelConfigs.end() ? defaults->second.qualityBoosters : std::vector<std::string>{},
+            promptTokenizer(), cachedModelType_);
         sp.compiledPreview = cachedModelType_ == ModelType::SD15 ? compiled : std::string{};
 
         // Token count, and the chunks the prompt is cut into. Without the
