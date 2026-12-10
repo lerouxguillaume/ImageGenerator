@@ -11,7 +11,7 @@
 #include <shobjidl.h>
 #include <atomic>
 #else
-#include "../import/Subprocess.hpp"
+#include "Subprocess.hpp"
 #include "../managers/Logger.hpp"
 #include <filesystem>
 #include <system_error>

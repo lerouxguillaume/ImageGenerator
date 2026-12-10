@@ -4,7 +4,7 @@
 #include "Sha256.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
-#include "Subprocess.hpp"
+#include "../platform/Subprocess.hpp"
 #include "../managers/Logger.hpp"
 
 #include <algorithm>

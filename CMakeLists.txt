@@ -84,7 +84,7 @@ set(DOMAIN_SOURCES
     src/import/PythonEnvManager.cpp
     src/import/PythonEnvPlan.cpp
     src/import/PythonEnvSwitch.cpp
-    src/import/Subprocess.cpp
+    src/platform/Subprocess.cpp
     src/platform/ZenityCommand.cpp
     src/platform/ExecutablePath.cpp
     src/import/ModelImporter.cpp

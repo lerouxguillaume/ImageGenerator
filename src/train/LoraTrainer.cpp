@@ -4,7 +4,7 @@
 #include "TrainHistory.hpp"
 
 #include "import/PythonEnvManager.hpp"
-#include "import/Subprocess.hpp"
+#include "platform/Subprocess.hpp"
 
 #include <chrono>
 #include <ctime>
