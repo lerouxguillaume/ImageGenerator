@@ -7,7 +7,7 @@
 #include "inpaint/MaskCanvas.hpp"
 #include "outpaint/OutpaintPlan.hpp"
 #include "recolour/Recolour.hpp"
-#include "ui/TextEditBuffer.hpp"
+#include "text/TextEditBuffer.hpp"
 
 #include <algorithm>
 #include <cmath>

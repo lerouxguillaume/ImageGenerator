@@ -3,7 +3,7 @@
 #include "llm/EnhancementApply.hpp"
 #include "llm/LlmAnswer.hpp"
 #include "llm/NullPromptEnhancer.hpp"
-#include "ui/TextEditBuffer.hpp"
+#include "text/TextEditBuffer.hpp"
 
 #include <string>
 #include <vector>

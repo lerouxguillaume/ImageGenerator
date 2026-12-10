@@ -77,7 +77,7 @@ set(DOMAIN_SOURCES
     src/prompt/PromptTokenCount.cpp
     src/llm/EnhancementApply.cpp
     src/llm/LlmAnswer.cpp
-    src/ui/TextEditBuffer.cpp
+    src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
     src/import/ImportPlan.cpp
     src/import/Sha256.cpp

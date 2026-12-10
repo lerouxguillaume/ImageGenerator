@@ -1,6 +1,6 @@
 #pragma once
 #include "base/Widget.h"
-#include "../TextEditBuffer.hpp"
+#include "../../text/TextEditBuffer.hpp"
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/System/Clock.hpp>
 #include <SFML/System/Vector2.hpp>

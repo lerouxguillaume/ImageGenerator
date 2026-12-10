@@ -1,5 +1,5 @@
 #pragma once
-#include "../TextEditBuffer.hpp"
+#include "../../text/TextEditBuffer.hpp"
 #include <SFML/Graphics.hpp>
 #include <string>
 
