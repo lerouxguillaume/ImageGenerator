@@ -1,8 +1,8 @@
 # The mid canny ControlNet with hires 1.1 in latent mode, four times in a row
 # (backlog High item: 0.44 s per step in the first pass, 2 s in the hires pass
 # from the first run on Linux, 4.4 s late in a session on Windows).
-# --model: an SDXL folder, e.g. ~/sd_models/juggernautXL_ragnarokBy
---model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
---model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
---model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
---model @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
+# --model-dir: an SDXL folder, e.g. ~/sd_models/juggernautXL_ragnarokBy
+--model-dir @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
+--model-dir @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
+--model-dir @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent
+--model-dir @MODEL@ --prompt "a stone house by a lake, golden hour, detailed" --neg "blurry, lowres" --seed 11 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_canny_mid --control-image @GOLDEN@/control/house_edges.png --hires --hires-scale 1.1 --hires-mode latent

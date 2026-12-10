@@ -1,4 +1,4 @@
-# Two short SD 1.5 runs in one process: checks that --headless-sequence works
-# (about 10 s). --model: an SD 1.5 folder, e.g. ~/sd_models/perfectdeliberate_v5SD15
---model @MODEL@ --prompt "a red house in a field, morning light" --neg "blurry" --seed 1 --steps 10 --width 512 --height 512
---model @MODEL@ --prompt "a red house in a field, morning light" --neg "blurry" --seed 2 --steps 10 --width 512 --height 512 --hires --hires-scale 1.5 --hires-mode latent
+# Two short SD 1.5 runs in one process: checks that the sequence command works
+# (about 10 s). --model-dir: an SD 1.5 folder, e.g. ~/sd_models/perfectdeliberate_v5SD15
+--model-dir @MODEL@ --prompt "a red house in a field, morning light" --neg "blurry" --seed 1 --steps 10 --width 512 --height 512
+--model-dir @MODEL@ --prompt "a red house in a field, morning light" --neg "blurry" --seed 2 --steps 10 --width 512 --height 512 --hires --hires-scale 1.5 --hires-mode latent

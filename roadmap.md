@@ -152,7 +152,7 @@ Built: a painted area given a new colour with its lighting kept.
 
 Built: the Upscale button (x2 / x4), the choice of the upscaler in the window (the `v`
 button beside it) and of its folder in Settings (2026-12-10), the hires mode "Upscaler" and its question,
-`--headless-upscale`.
+`upscale`.
 
 - The Upscale button keeping an SD 1.5 model loaded when there is room (the hires mode
   shows it fits), instead of always releasing it. The same point is under "GPU memory:
@@ -270,7 +270,7 @@ person, train a LoRA on them. The character becomes a card: LoRA, trigger word,
 description block. The training itself is built ("Training a LoRA" below); the card is not.
 
 **4. Detailer.** Built for faces: a Detail button on a finished image and
-`--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs. Left:
+`detail`, with the pose detector, the image's own model, prompt and LoRAs. Left:
 
 - A face detector of its own, with a confidence slider (decided 2026-12-06, after QA
   pass 16). Today the face comes from the face points of the pose detector: the windows
@@ -279,7 +279,7 @@ description block. The training itself is built ("Training a LoRA" below); the c
   missed. To do: choose a small face model that exports to ONNX (the usual one in other
   tools is a YOLO face model, with a confidence of 0.3 by default), a decoder for it in
   `src/detect/`, a "Confidence" slider beside the Detail button and a flag on
-  `--headless-detail`. To find out first: the scores it gives on the faces of 20 to
+  `detail`. To find out first: the scores it gives on the faces of 20 to
   60 px of the comic panels, drawn ones included.
 - Hands: headless only (`--hands`). The boxes are not dependable on drawn characters and
   the gain on a photo is small. To think over rather than tune.
@@ -316,7 +316,7 @@ Related, not experiments of this group:
 ## Training a LoRA: what is left
 
 Built for an SDXL model: the Train screen, the app's own trainer, the sheet of the
-epochs, "Try it" and `--headless-train`, passed on Windows in QA passes 28 to 33.
+epochs, "Try it" and `train start`, passed on Windows in QA passes 28 to 33.
 Measured on a 12 GB card with 23 images: 2,300 steps in about 34 minutes, 7.8 GB on
 the card, about 7 GB of system memory while loading; a sheet of ten images in about
 five and a half minutes. The decisions that hold are in `docs/ui.md` ("Train screen");
@@ -457,7 +457,7 @@ step, and the earlier it starts the more there is to learn from.
 Built on 2026-12-07 and passed on Windows in QA pass 18: one CUDA pool shared by all
 the sessions of a model, giving its free memory back after the last decode of each
 image and after the encode that starts a hires second pass; the harness mode that makes
-several runs in one process (`--headless-sequence`). The plan as it was, with the cause and
+several runs in one process (`sequence`). The plan as it was, with the cause and
 the steps tried and dropped: this file at `f79a66f`; the figures: `backlog.md` at
 `218c65f`, High item. Left: the steps below, each measured over several sessions (one
 session proves nothing):
@@ -479,7 +479,7 @@ session proves nothing):
 
 Then, settings of ONNX Runtime to try (listed 2026-12-07 from its documentation and
 the 1.24.4 headers; decided: in this order, each measured alone against the figures
-of the shared pool with `--headless-sequence`, the ones that can change pixels
+of the shared pool with `sequence`, the ones that can change pixels
 checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
 defaults, the shared pool and its give-back; the upscaler alone uses the `Heuristic`
 cuDNN search.

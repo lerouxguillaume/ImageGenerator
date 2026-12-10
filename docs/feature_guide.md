@@ -44,7 +44,7 @@ the working directory of every run, whatever folder it was started from.
 | Generated images | the output folder of the settings window (default `assets/generated/`), as `img_<timestamp>.png`; a batch writes `img_<timestamp>_1.png` to `_N.png` |
 
 A model is listed only when it is in `registry.json`: copying a folder into
-`models/imported/` is not enough. A headless run takes any model folder with `--model`.
+`models/imported/` is not enough. A command takes any model folder with `--model-dir`.
 
 ---
 
@@ -80,7 +80,7 @@ Home and End go to the newest and the oldest; while a text field has the focus t
 stay with it.
 
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
-LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `--headless-python-env`.
+LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `python-env`.
 
 `Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
 menu; never during a generation.
@@ -89,34 +89,55 @@ menu; never during a generation.
 
 # The command line
 
-Every feature that makes an image can run without the window. A run prints its log to
-the console and to `Image_generator.log`, and ends with exit code 0 when it worked, 1 on
-an error (the last `ERROR` lines of the log say why). `--headless-detail` alone has a
-third one, 2, when it found nothing to redraw and wrote no file. A value flag without its value
-stops the run before anything is loaded, and so does a flag that does not exist
-(`unknown flag --cfg`: the flag is `--guidance`), and so does a word that is the value
-of no flag (`unexpected word "stone" after --prompt a: a value with spaces needs
-quotes`): a prompt of several words goes between quotes, and the script that starts
-the app must keep them.
+Every feature that makes an image can run without the window:
 
-| Mode | What it does |
+```
+image_generator COMMAND [flags]
+image_generator help              the commands
+image_generator help COMMAND      the flags of one command (also COMMAND --help)
+```
+
+Without anything after it, `image_generator` opens the window. A command prints its log
+to the console and to `Image_generator.log`, and ends with exit code 0 when it worked, 1
+on an error (the last `ERROR` lines of the log say why). `detail` alone has a
+third one, 2, when it found nothing to redraw and wrote no file.
+
+A bad command line stops the run before anything is loaded, with `bad command line:`,
+what is wrong and the help line to type: a word that is no command (`unknown command
+generat`), a flag the command does not have (`unknown flag --cfg for generate`: the flag
+is `--guidance`; a flag of another command is refused too), a value flag without its
+value, and a word that is the value of no flag (`unexpected word "stone" after --prompt
+a: a value with spaces needs quotes`): a prompt of several words goes between quotes,
+and the script that starts the app must keep them.
+
+Until 2026-12-10 the commands were flags (`--headless-generate`, `--headless-train`...).
+Such a command line is refused with a message that says so. What changed with them:
+`--model` is the id of a model of the list in every command and `--model-dir` a folder;
+`--input` and `--output` are gone (`--in`, `--out`); the thresholds of the edges are
+`--canny-low` and `--canny-high` everywhere; `--max` of `detail` is `--max-regions`,
+`--cell` of `sheet` is `--cell-size`; `info` and `train delete` take their file or name
+right after the command.
+
+| Command | What it does |
 |---|---|
-| `--headless-generate` | one generation (or a batch), with everything the window can set |
-| `--headless-upscale` | enlarges an image |
-| `--headless-detail` | redraws the small faces of an image made by the app |
-| `--headless-recolour` | gives a masked area a new colour |
-| `--headless-sheet` | makes one image of several, side by side |
-| `--headless-info` | prints the generation data of an image |
-| `--headless-detect` | runs a pose or depth detector on a photo |
-| `--headless-canny` | makes the edge image of a photo |
-| `--headless-gpu-info` | prints what the app reads of the graphics card's memory |
-| `--headless-python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
-| `--headless-train` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--lora-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
-| `--headless-train-list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--lora-dir` and `--config` as for `--headless-train` |
-| `--headless-train-delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--lora-dir` and `--config` as for `--headless-train` |
+| `generate` | one generation (or a batch), with everything the window can set |
+| `upscale` | enlarges an image |
+| `detail` | redraws the small faces of an image made by the app |
+| `recolour` | gives a masked area a new colour |
+| `sheet` | makes one image of several, side by side |
+| `info FILE` | prints the generation data of an image |
+| `detect` | runs a pose or depth detector on a photo |
+| `canny` | makes the edge image of a photo |
+| `gpu-info` | prints what the app reads of the graphics card's memory |
+| `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
+| `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--lora-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
+| `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--lora-dir` and `--config` as for `train start` |
+| `train delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--lora-dir` and `--config` as for `train start` |
 
-The file a mode reads is `--in` (or `--input`), the one it writes `--out` (or
-`--output`). Giving both names of one flag stops the run.
+The file a command reads is `--in`, the one it writes `--out`.
+
+The model of a `generate` or a `detail` is `--model ID`, the id of a model of the list
+(a wrong one is refused with the ids there are), or `--model-dir DIR`, any model folder, in the list or not.
 
 On Windows, in PowerShell 5.1, an empty `""` argument is dropped: leave `--neg` out for
 an empty negative prompt. Run one heavy command at a time: two runs at once do not fit
@@ -131,7 +152,7 @@ on a 12 GB card.
 **Command line.**
 
 ```
-image_generator --headless-generate --model models/imported/<id> --prompt "<text>" --out out.png
+image_generator generate --model <id> --prompt "<text>" --out out.png
     [--neg "<text>"] [--seed N] [--steps N] [--guidance N] [--images N]
     [--width W --height H] [--sampler NAME] [--schedule NAME] [--cfg-rescale N]
 ```
@@ -258,8 +279,8 @@ beside each.
     never touched, and a LoRA that comes from elsewhere has no row. Nothing is removed
     while a generation runs.
 
-The same training from the command line: `--headless-train --dataset <that folder>`;
-the list and the removal: `--headless-train-list`, `--headless-train-delete NAME`.
+The same training from the command line: `train start --dataset <that folder>`;
+the list and the removal: `train list`, `train delete NAME`.
 Trainings from the window and sheets were run on Windows on one dataset (23 images, Animagine XL 4.0, a 12 GB card: 2,300 steps in about 34 minutes, a sheet of ten images in about five and a half).
 
 # Hires fix
@@ -340,7 +361,7 @@ immediate.
 **Window.** Edit an image, Paint mask over the area, type a colour in the Recolour row,
 **Recolour**. A new image is made from the source.
 
-**Command line.** `--headless-recolour --in x.png --mask m.png --colour RRGGBB --out
+**Command line.** `recolour --in x.png --mask m.png --colour RRGGBB --out
 y.png [--mask-feather N]`.
 
 # ControlNet
@@ -362,7 +383,7 @@ then says to try a strength near 0.5.
 
 ```
 --controlnet controlnets/<id> --control-image <image.png> [--control-strength N]
-    [--control-canny [--control-canny-low N --control-canny-high N]]
+    [--control-canny [--canny-low N --canny-high N]]
     [--control-pose [--control-pose-hands]] [--control-depth]
     [--detector ID] [--detector-dir DIR]
 ```
@@ -373,9 +394,9 @@ it is: it must already be an edge image, a skeleton or a depth image.
 To make the control image alone:
 
 ```
-image_generator --headless-canny --in photo.png --out edges.png [--low N --high N] [--width W --height H]
-image_generator --headless-detect --in photo.png --out skeleton.png [--json joints.json] [--hands] [--face]
-image_generator --headless-detect --task depth --in photo.png --out depth.png
+image_generator canny --in photo.png --out edges.png [--canny-low N --canny-high N] [--width W --height H]
+image_generator detect --in photo.png --out skeleton.png [--json joints.json] [--hands] [--face]
+image_generator detect --task depth --in photo.png --out depth.png
 ```
 
 Pose and depth need their detector in `detectors/` (`dwpose`,
@@ -394,7 +415,7 @@ text, so two regions take about one and a half times as long. When the layout is
 changed the texts follow their part: Left and Right stay Left and Right from three
 columns to two (the middle text is put aside and comes back with three columns).
 
-**Command line.** On `--headless-generate`: `--region "left,top,right,bottom:text"`,
+**Command line.** On `generate`: `--region "left,top,right,bottom:text"`,
 once per region, the four numbers in fractions of the image (`0,0,0.5,1` is the left
 half), four regions at most. `--region-base 0.2` gives the prompt alone a weight over
 the whole image, for one more pass per step.
@@ -417,8 +438,8 @@ art, a small fast one). A click on one chooses it: the one in use is lit in the 
 the choice is kept in `config.json` (`upscalerId`) across restarts, and the hires mode
 **Upscaler** uses the same one. Escape or a click elsewhere closes the list.
 
-**Command line.** `--headless-upscale --in a.png --out b.png [--upscaler ID] [--scale N]
-[--upscaler-dir DIR]`. Also `--then-upscale ID` on a `--headless-generate`: the image is
+**Command line.** `upscale --in a.png --out b.png [--upscaler ID] [--scale N]
+[--upscaler-dir DIR]`. Also `--then-upscale ID` on a `generate`: the image is
 upscaled in the same run, to `<out>.upscaled.png`.
 
 # Detail
@@ -430,10 +451,10 @@ rest of the image does not change.
 the settings saved in the image, not with the selected model. "Nothing to detail" when
 no face is found or the faces are large enough.
 
-**Command line.** `--headless-detail --in image.png --out detailed.png [--strength 0.5]
-[--max N] [--boxes boxes.png] [--boxes-only] [--hands] [--no-faces]`. `--boxes` writes
+**Command line.** `detail --in image.png --out detailed.png [--strength 0.5]
+[--max-regions N] [--boxes boxes.png] [--boxes-only] [--hands] [--no-faces]`. `--boxes` writes
 the image with what was found drawn on it. Exit code 2 and no file when nothing was
-redrawn. An image without generation data needs `--model` and `--prompt`.
+redrawn. An image without generation data needs `--model` (or `--model-dir`) and `--prompt`.
 
 Needs the `dwpose` detector and a model with a VAE encoder.
 
@@ -445,9 +466,9 @@ Several images side by side in one, each with a label.
 Images above 1; the sheet is `img_<t>_sheet.png`. For any images: Grid view,
 `Ctrl+click` the images in the order wanted, **Sheet (N)**.
 
-**Command line.** `--images N --contact-sheet` on a `--headless-generate` (writes
-`<out>_sheet.png`), or `--headless-sheet --in a.png b.png c.png --out sheet.png
-[--cell 512]`.
+**Command line.** `--images N --contact-sheet` on a `generate` (writes
+`<out>_sheet.png`), or `sheet --in a.png b.png c.png --out sheet.png
+[--cell-size 512]`.
 
 # What an image remembers
 
@@ -461,8 +482,8 @@ then gives the same image. The source image and the mask of an Edit are not rest
 
 **Command line.**
 
-- `--headless-info <file.png> [--chain]` prints the data, and with `--chain` the history.
-- `--headless-generate --from-image <file.png> --out again.png` runs with the image's
+- `info <file.png> [--chain]` prints the data, and with `--chain` the history.
+- `generate --from-image <file.png> --out again.png` runs with the image's
   settings. Any other flag still applies and wins; `--seed +1` is the next seed;
   `--no-hires` turns a hires pass off. What the image names but does not hold has to be
   given again: `--init` for an Edit, `--mask`, `--control-image`; `--model` when the

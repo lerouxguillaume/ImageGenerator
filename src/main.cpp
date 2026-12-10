@@ -113,16 +113,15 @@ int main(int argc, char** argv) {
     std::signal(SIGABRT, onSignal);
     std::signal(SIGFPE,  onSignal);
 
-    // Golden-run harness: if invoked with --headless-generate, run one scripted
-    // generation and exit without opening the GUI. Returns std::nullopt in the
-    // normal case so the app runs as usual.
+    // With an argument: one command without the window (headless/CommandLine.hpp).
+    // Without any: nothing is returned and the window opens.
     if (auto code = headless::maybeRunHeadless(argc, argv)) {
         releaseModelBeforeExit(*code);
         return *code;
     }
 
 #if defined(_WIN32)
-    // The Windows build is a console program (headless runs print there). Started
+    // The Windows build is a console program (the commands print there). Started
     // from a shortcut or the Explorer, the app gets a console of its own, which
     // covered the window during imports: let it go. Started from a terminal, the
     // console belongs to the terminal too and is kept.

@@ -58,13 +58,13 @@ bool inferenceFailureSeen();
 // stay in use, and on Windows a directory with an open file cannot be renamed.
 void withLoadedModelsReleased(const std::function<void()>& action);
 
-// Debug (`--headless-generate --save-latent FILE`): the latent each image is
+// Debug (`generate --debug-save-latent FILE`): the latent each image is
 // decoded from is also written to FILE as a NumPy array, float32, shape
 // (1, 4, h, w), in the scale the sampler works in (before the VAE's scaling
 // factor). For comparing the app's latent with a reference's value by value,
 // and decoding it elsewhere (docs/golden_harness.md). Empty = off.
 void setDebugLatentPath(std::string path);
-// Debug (`--save-cond PREFIX`): what the UNet is given for the text, as NumPy
+// Debug (`--debug-save-cond PREFIX`): what the UNet is given for the text, as NumPy
 // arrays: PREFIX.cond.npy and PREFIX.uncond.npy (1, 77, dim), and on SDXL
 // PREFIX.pool.npy and PREFIX.unpool.npy (1, 1280). Empty = off.
 void setDebugCondPath(std::string path);

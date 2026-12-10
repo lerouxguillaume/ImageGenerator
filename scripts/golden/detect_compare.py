@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare what --headless-detect gave with what is expected.
+"""Compare what the detect command gave with what is expected.
 
     detect_compare.py EXPECTED.json GOT.json [--tol 0.015] [--score-margin 0.1]
     detect_compare.py --image EXPECTED.png GOT.png [--grey-tol 8] [--max-frac 0.01]

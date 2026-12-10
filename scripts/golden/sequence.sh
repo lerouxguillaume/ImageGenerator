@@ -8,7 +8,7 @@
 #       [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]
 #
 # FILE: a sequence file (scripts/golden/sequences/), one run per line with the
-# flags of --headless-generate. These words in it are replaced first:
+# flags of generate. These words in it are replaced first:
 #   @MODEL@        --model DIR          (no default: required when FILE uses it)
 #   @CONTROLNET@   --controlnet-dir DIR (default ~/sd_models/controlnet)
 #   @DETECTORS@    --detector-dir DIR   (default: build-cuda/detectors)
@@ -68,7 +68,7 @@ cd "$(dirname "$BIN")"
 status=0
 for k in $(seq 1 "$SESSIONS"); do
     echo "── session $k of $SESSIONS ──"
-    if ! "$BIN" --headless-sequence "$SEQ" --repeat "$REPEAT" --out-dir "$OUT/images_s$k" \
+    if ! "$BIN" sequence "$SEQ" --repeat "$REPEAT" --out-dir "$OUT/images_s$k" \
             > "$OUT/session$k.txt" 2>&1; then
         status=1
     fi

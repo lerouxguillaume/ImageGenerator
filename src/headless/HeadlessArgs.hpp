@@ -10,16 +10,16 @@
 #include <cstdlib>
 #include <cstdint>
 #include <initializer_list>
-#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// The command line of the headless modes. No ONNX Runtime, no files: covered by
-// domain_tests. The modes themselves are in GoldenRun.cpp; the settings of a run
-// taken from an image's data (--from-image) are sd::applyRecord (sd/RecordParams.hpp).
+// The readers of a command line's values. No ONNX Runtime, no files: covered by
+// domain_tests. The commands and the flags of each are in CommandLine.hpp, what
+// a command does in GoldenRun.cpp; the settings of a run taken from an image's
+// data (--from-image) are sd::applyRecord (sd/RecordParams.hpp).
 namespace headless {
 
 // Return the value following `key` in argv, or `def` if the flag is absent.
@@ -37,24 +37,6 @@ inline const char* argValue(int argc, char** argv, std::string_view key, const c
         return argv[i + 1];
     }
     return def;
-}
-
-// The same for a flag that has several names (--out / --output): every mode
-// takes the same ones. Throws when two of them are given.
-inline const char* argValueAny(int argc, char** argv, std::initializer_list<std::string_view> keys,
-                               const char* def = nullptr) {
-    const char*      found = nullptr;
-    std::string_view foundKey;
-    for (std::string_view key : keys) {
-        const char* v = argValue(argc, argv, key);
-        if (!v) continue;
-        if (found)
-            throw std::invalid_argument(std::string(foundKey) + " and " + std::string(key)
-                                        + " are the same flag: give one of them");
-        found    = v;
-        foundKey = key;
-    }
-    return found ? found : def;
 }
 
 // Every value that follows one of `keys`, up to the next "--flag" (--in a.png
@@ -94,122 +76,6 @@ inline bool hasFlag(int argc, char** argv, std::string_view key) {
     return false;
 }
 
-// How many values follow a flag on the command line.
-enum class FlagValues {
-    None,      // a switch: --hires
-    One,       // --prompt "a cat"
-    Optional,  // --headless-info [FILE]
-    Many,      // --in a.png b.png c.png
-};
-
-struct KnownFlag {
-    std::string_view name;
-    FlagValues       values;
-};
-
-// Every flag a headless mode reads, whatever the mode, with the number of
-// values it takes. A flag added to a mode goes here too: one that is missing
-// is refused at its first use.
-inline constexpr KnownFlag kKnownFlags[] = {
-    // the modes
-    {"--headless-generate", FlagValues::None}, {"--headless-sequence", FlagValues::One},
-    {"--headless-upscale", FlagValues::None},  {"--headless-detail", FlagValues::None},
-    {"--headless-detect", FlagValues::None},   {"--headless-canny", FlagValues::None},
-    {"--headless-sheet", FlagValues::None},    {"--headless-recolour", FlagValues::None},
-    {"--headless-info", FlagValues::Optional}, {"--headless-gpu-info", FlagValues::None},
-    {"--headless-python-env", FlagValues::One}, {"--headless-train", FlagValues::None},
-    {"--headless-train-list", FlagValues::None}, {"--headless-train-delete", FlagValues::One},
-    {"--keep-lora", FlagValues::None},
-    // a training
-    {"--dataset", FlagValues::One}, {"--name", FlagValues::One}, {"--trigger", FlagValues::One},
-    {"--preset", FlagValues::One},  {"--check-only", FlagValues::None}, {"--length", FlagValues::One},
-    {"--checkpoint", FlagValues::One}, {"--config", FlagValues::One}, {"--replace", FlagValues::None},
-    // the files of a mode
-    {"--in", FlagValues::Many},  {"--input", FlagValues::Many},
-    {"--out", FlagValues::One},  {"--output", FlagValues::One},
-    {"--out-dir", FlagValues::One}, {"--json", FlagValues::One},
-    // a generation
-    {"--model", FlagValues::One},       {"--prompt", FlagValues::One},
-    {"--neg", FlagValues::One},         {"--from-image", FlagValues::One},
-    {"--seed", FlagValues::One},        {"--steps", FlagValues::One},
-    {"--sampler", FlagValues::One},     {"--schedule", FlagValues::One},
-    {"--guidance", FlagValues::One},    {"--cfg-rescale", FlagValues::One},
-    {"--images", FlagValues::One},      {"--contact-sheet", FlagValues::None},
-    {"--width", FlagValues::One},       {"--height", FlagValues::One},
-    {"--init", FlagValues::One},        {"--strength", FlagValues::One},
-    {"--mask", FlagValues::One},        {"--mask-fill", FlagValues::One},
-    {"--mask-feather", FlagValues::One}, {"--extend", FlagValues::One},
-    {"--region", FlagValues::One},      {"--region-base", FlagValues::One},
-    {"--lora", FlagValues::One},        {"--lora-scale", FlagValues::One},
-    {"--lora-dir", FlagValues::One},
-    {"--controlnet", FlagValues::One},        {"--control-image", FlagValues::One},
-    {"--control-strength", FlagValues::One},  {"--control-canny", FlagValues::None},
-    {"--control-canny-low", FlagValues::One}, {"--control-canny-high", FlagValues::One},
-    {"--control-pose", FlagValues::None},     {"--control-pose-hands", FlagValues::None},
-    {"--control-depth", FlagValues::None},
-    {"--detector", FlagValues::One},          {"--detector-dir", FlagValues::One},
-    {"--hires", FlagValues::None},            {"--no-hires", FlagValues::None},
-    {"--hires-scale", FlagValues::One},       {"--hires-strength", FlagValues::One},
-    {"--hires-steps", FlagValues::One},       {"--hires-mode", FlagValues::One},
-    {"--hires-upscaler", FlagValues::One},    {"--hires-upscaler-cpu", FlagValues::None},
-    {"--then-upscale", FlagValues::One},
-    {"--no-generation-data", FlagValues::None}, {"--cancel-after-steps", FlagValues::One},
-    {"--repeat", FlagValues::One},
-    {"--save-latent", FlagValues::One},       {"--save-cond", FlagValues::One},
-    // the other modes
-    {"--upscaler", FlagValues::One}, {"--upscaler-dir", FlagValues::One},
-    {"--scale", FlagValues::One},    {"--cell", FlagValues::One},
-    {"--colour", FlagValues::One},   {"--chain", FlagValues::None},
-    {"--low", FlagValues::One},      {"--high", FlagValues::One},
-    {"--task", FlagValues::One},     {"--hands", FlagValues::None},
-    {"--face", FlagValues::None},    {"--no-faces", FlagValues::None},
-    {"--max", FlagValues::One},      {"--boxes", FlagValues::One},
-    {"--boxes-only", FlagValues::None},
-};
-
-// Throws on an argument that is no part of a headless command line, before
-// anything is loaded:
-// - one that starts with "--" and is no flag of a headless mode. Before, such a
-//   flag was passed over without a word: `--cfg 1` (the flag is --guidance) ran
-//   at the default guidance and ended with exit code 0 (QA pass 23). A value
-//   never starts with "--" (see argValue), so every such argument is a flag;
-// - a word that is the value of no flag. Before, it was passed over too: a
-//   prompt that lost its quotes on the way (`--prompt a stone house by a lake`)
-//   ran with the prompt "a" and the image was taken for a fault of the model
-//   (QA pass 25).
-// A flag without its value is not this function's matter: argValue says so
-// when the flag is read.
-inline void requireKnownFlags(int argc, char** argv) {
-    const KnownFlag* flag   = nullptr;   // the flag the words are read after
-    int              values = 0;         // how many it has got so far
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg.starts_with("--")) {
-            const auto it = std::find_if(std::begin(kKnownFlags), std::end(kKnownFlags),
-                                         [&](const KnownFlag& k) { return k.name == arg; });
-            if (it == std::end(kKnownFlags)) throw std::invalid_argument("unknown flag " + std::string(arg));
-            flag   = it;
-            values = 0;
-            continue;
-        }
-        const std::string word = "unexpected word \"" + std::string(arg) + "\"";
-        if (!flag) throw std::invalid_argument(word + ": it follows no flag");
-        if (flag->values == FlagValues::None)
-            throw std::invalid_argument(word + " after " + std::string(flag->name) + ", which takes no value");
-        if (flag->values != FlagValues::Many && values >= 1)
-            throw std::invalid_argument(word + " after " + std::string(flag->name) + " " + argv[i - 1]
-                                        + ": a value with spaces needs quotes");
-        ++values;
-    }
-}
-
-// True when the command line asks for a headless mode (a --headless-* flag).
-inline bool asksHeadless(int argc, char** argv) {
-    for (int i = 1; i < argc; ++i)
-        if (std::string_view(argv[i]).starts_with("--headless-")) return true;
-    return false;
-}
-
 // The value of --seed. "N": that seed (negative = a random one, as before).
 // "+N": the seed of the image given with --from-image, plus N; `recordSeed` is
 // that seed, absent without --from-image. Throws on anything else.
@@ -227,11 +93,11 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
     return *recordSeed + value;
 }
 
-// The value of --headless-python-env: the state the import's Python
+// The operand of python-env: the state the import's Python
 // environment is brought to. Throws on anything else.
 inline pyenv::State pythonEnvStateOf(std::string_view arg) {
     if (const auto s = pyenv::stateFromId(arg)) return *s;
-    throw std::invalid_argument("--headless-python-env: light or cuda, not " + std::string(arg));
+    throw std::invalid_argument("python-env: light or cuda, not " + std::string(arg));
 }
 
 // The values of --sampler and --schedule: the ids of sd/SdSampler.hpp. Throw
@@ -365,7 +231,7 @@ inline void checkRegions(const std::vector<region::Region>& regions, float base)
     }
 }
 
-// One line of a --headless-sequence file cut into its words, as a shell would
+// One line of a sequence file cut into its words, as a shell would
 // for these cases: words separated by blanks, a word in "double" or 'single'
 // quotes kept whole (an empty "" gives an empty word). A backslash is dropped
 // and keeps the next character as it is only before a double quote (in double

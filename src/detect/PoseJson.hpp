@@ -4,7 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 
-// A pose as JSON: what --headless-detect --json writes, and what a detection
+// A pose as JSON: what detect --json writes, and what a detection
 // is compared with in the checks. Headless, covered by domain_tests.
 namespace detect {
 

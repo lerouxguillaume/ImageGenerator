@@ -3,7 +3,7 @@
 # Golden-run regression harness for the SD pipeline.
 #
 # This is the regression net for the Phase 1 pipeline refactor (and the feature
-# phases after it). It drives the app's --headless-generate mode with fixed,
+# phases after it). It drives the app's generate command with fixed,
 # scripted parameters and hash-compares the PNG outputs of two builds.
 #
 # ONE-COMMAND USAGE
@@ -67,7 +67,7 @@ if [ "$MODE_CMD" = "detect" ]; then
     status=0
     for image in "$HERE"/detect/*.png; do
         name="$(basename "$image" .png)"
-        if ! "$BIN" --headless-detect --in "$image" --out "$WORK/$name.png" --json "$WORK/$name.json" \
+        if ! "$BIN" detect --in "$image" --out "$WORK/$name.png" --json "$WORK/$name.json" \
                 > "$WORK/$name.log" 2>&1; then
             echo "FAIL $name: the run failed"; tail -3 "$WORK/$name.log"; status=1; continue
         fi
@@ -76,7 +76,7 @@ if [ "$MODE_CMD" = "detect" ]; then
     done
     for expected in "$HERE"/detect/expected/*.depth.png; do
         name="$(basename "$expected" .depth.png)"
-        if ! "$BIN" --headless-detect --task depth --in "$HERE/detect/$name.png" --out "$WORK/$name.depth.png" \
+        if ! "$BIN" detect --task depth --in "$HERE/detect/$name.png" --out "$WORK/$name.depth.png" \
                 > "$WORK/$name.depth.log" 2>&1; then
             echo "FAIL $name depth: the run failed"; tail -3 "$WORK/$name.depth.log"; status=1; continue
         fi
@@ -111,7 +111,7 @@ run_combo() {
     local name="$1"; shift
     echo "  [$name] $*"
     # --no-generation-data: the goldens are bare PNGs, compared byte for byte.
-    if ! "$BIN" --headless-generate --no-generation-data --model "$MODEL" --out "$WORK/$name.png" "$@" \
+    if ! "$BIN" generate --no-generation-data --model-dir "$MODEL" --out "$WORK/$name.png" "$@" \
             >>"$WORK/harness.log" 2>&1; then
         # Most modes delete $WORK on exit: keep the log, or the reason is lost.
         local kept; kept="$(mktemp "${TMPDIR:-/tmp}/golden_harness_failed_XXXXXX.log")"
@@ -254,7 +254,7 @@ case "$MODE_CMD" in
         echo "== cancel-restore (cancel mid-hires → native must match c1 golden) =="
         run_combo restore --prompt "a photorealistic portrait of a red fox in a forest" \
                           --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
-                          --hires --hires-scale "$HIRES_SCALE" --hires-strength 0.5 --cancel-after-steps 15
+                          --hires --hires-scale "$HIRES_SCALE" --hires-strength 0.5 --debug-cancel-after-steps 15
         [ -f "$WORK/restore.png" ] || { echo "  native follow-up not produced" >&2; exit 1; }
         verify_one c1.png "$WORK/restore.png" && echo "cancel-restore OK ✅" \
             || { echo "cancel-restore FAILED ❌ — ctx dims not restored on cancel" >&2; exit 1; }

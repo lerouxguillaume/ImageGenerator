@@ -76,7 +76,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)
-- a new command-line flag goes in `kKnownFlags` (`HeadlessArgs.hpp`) with its number of values
+- a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
 
 - Never hard-code fp16 dtype — use `ctx.unetExpectsFp32` / `ctx.vaeExpectsFp32` / `ctx.vaeEncoderExpectsFp32`
 - Never hard-code `0.18215f` as the VAE scaling factor — use `ctx.vaeScalingFactor` (SDXL default is `0.13025`)

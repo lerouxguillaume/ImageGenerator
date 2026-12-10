@@ -9,7 +9,7 @@
 // What the checks before a training are given, gathered from the computer:
 // the dataset's files, the model's original file, the Python packages, the
 // card, the memory, the disk. One place for the window (TrainController) and
-// the command line (--headless-train). It reads files, starts the
+// the command line (train start). It reads files, starts the
 // environment's Python once and reads the card: run it off the UI thread.
 // The rules themselves are train::checkTraining (TrainChecks.hpp).
 namespace train {

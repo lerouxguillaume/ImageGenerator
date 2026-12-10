@@ -185,7 +185,7 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
 - `src/train/TrainDataset`: every write into a dataset (`addImage`, `planIncoming` /
   `addIncoming`, `writeCaption`, `setLeftOut`). Nothing deletes an image;
 - `src/train/TrainSetup`: `gatherCheckInput`, what the checks read from the computer,
-  shared with `--headless-train`;
+  shared with `train start`;
 - `src/train/EpochSheet`: the sheet;
 - `src/train/TrainHistory`: the record a training writes (`run.json`), the list of the
   trainings, what removing one removes.
@@ -212,7 +212,7 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
   training with its LoRA, or its files alone (the LoRA stays usable, the row stays).
   Only files the app wrote go, by their names: a folder with anything else in it is
   left. A LoRA from elsewhere is not deletable from the app. The command line does the
-  same (`--headless-train-list`, `--headless-train-delete`), the command being the yes.
+  same (`train list`, `train delete`), the command being the yes.
 - A training's sheet and its `Try it` use the model its record names, not the model of
   the training page, when the list has that model.
 - The sheet of the epochs is the user's choice (a tick before, a button after). A sheet

@@ -44,7 +44,7 @@ void testTokenizer(const fs::path& modelsDir) {
 
     // Empty prompt: BOS + EOS padding.
     // The ids the pipeline really feeds CLIP for a raw prompt string (this is
-    // the --headless-generate path, which never goes through PromptParser::parse).
+    // the generate command, which never goes through PromptParser::parse).
     // QA passes 1-3 logged 320 7355 281 7750 ("a knight : nan") for the first one.
     for (const char* raw : {"(a knight:nan)", "(a knight:NaN)", "(a knight:-inf)",
                             "(a knight:1.0)", "(a knight:1.4)", "(a knight)",
@@ -112,7 +112,7 @@ void testPrompt() {
     }
 
     // The pipeline's text encoder splits groups through the same function, so
-    // --headless-generate "(a knight:nan)" tokenizes "a knight", not ":nan".
+    // generate --prompt "(a knight:nan)" tokenizes "a knight", not ":nan".
     {
         auto g = PromptParser::splitGroupWeight("a knight:nan");
         CHECK(g.text == "a knight" && g.weight == 1.0f);

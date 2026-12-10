@@ -46,7 +46,7 @@ namespace sd {
 
 namespace {
 
-// Debug dumps (`--save-latent`, `--save-cond`): empty = off.
+// Debug dumps (`--debug-save-latent`, `--debug-save-cond`): empty = off.
 std::string g_debugLatentPath;
 std::string g_debugCondPath;
 

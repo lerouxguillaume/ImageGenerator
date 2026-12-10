@@ -11,7 +11,7 @@ namespace PromptParser {
     // The inside of an A1111 "(...)" group, split into its text and weight.
     // This is the single definition of the weight syntax: the DSL parser and
     // the pipeline's text encoder (SdTextEncoder.cpp) both go through it, so a
-    // prompt means the same thing in the GUI and in --headless-generate.
+    // prompt means the same thing in the GUI and in generate.
     //   "text:1.3"  → {text, 1.3}   (clamped to [0, kMaxTokenWeight])
     //   "text:nan"  → {text, 1.0}   (a weight was meant; non-finite is dropped)
     //   "text"      → {text, 1.1}   (bare group, A1111 convention)

@@ -1,4 +1,5 @@
 #include "GoldenRun.hpp"
+#include "CommandLine.hpp"
 #include "HeadlessArgs.hpp"
 #include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
@@ -52,7 +53,7 @@ namespace {
 // exercising the exact SetTerminate() cancel path the GUI uses. Returns false on
 // a genuine error (cancellation is NOT an error: the pipeline swallows it).
 // `progress` and `stage`, when given, are the pipeline's step counter and
-// stage, read by the caller (--headless-sequence times the passes with them).
+// stage, read by the caller (sequence times the passes with them).
 bool runOne(const std::string& prompt, const std::string& neg, const std::string& out,
             const GenerationParams& params, const std::string& model,
             std::optional<int> cancelAt,
@@ -75,24 +76,24 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
         sd::runPipeline(prompt, neg, out, params, model,
                         &progressStep, nullptr, src.get_token(), stage);
     } catch (const std::exception& e) {
-        Logger::error(std::string("headless-generate failed: ") + e.what());
-        std::cerr << "headless-generate failed: " << e.what() << "\n";
+        Logger::error(std::string("generate failed: ") + e.what());
+        std::cerr << "generate failed: " << e.what() << "\n";
         ok = false;
     }
     if (watcher.joinable()) { watcher.request_stop(); watcher.join(); }
     return ok;
 }
 
-// The file a mode reads and the one it writes have the same names in every
-// mode: --in / --input and --out / --output.
+// The file a command reads and the one it writes have the same names in
+// every command: --in and --out.
 const char* inputArg(int argc, char** argv, const char* def = nullptr) {
-    return argValueAny(argc, argv, {"--in", "--input"}, def);
+    return argValue(argc, argv, "--in", def);
 }
 const char* outputArg(int argc, char** argv, const char* def = nullptr) {
-    return argValueAny(argc, argv, {"--out", "--output"}, def);
+    return argValue(argc, argv, "--out", def);
 }
 
-// --headless-upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
+// upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
 // [--scale N]: one image through an upscaler, to check the upscaler without the
 // window. --scale under the model's own (2 with a x4 model) shrinks the result.
 int runUpscale(int argc, char** argv) {
@@ -101,7 +102,7 @@ int runUpscale(int argc, char** argv) {
     const char* dir = argValue(argc, argv, "--upscaler-dir", "upscalers");
     const char* id  = argValue(argc, argv, "--upscaler", "");
     if (!*in || !*out)
-        throw std::invalid_argument("--headless-upscale needs --in (or --input) and --out (or --output)");
+        throw std::invalid_argument("upscale needs --in and --out");
 
     // Without --upscaler: the app's default one, as a click on Upscale uses.
     const auto list = upscale::scan(dir);
@@ -116,39 +117,38 @@ int runUpscale(int argc, char** argv) {
     try {
         sd::upscaleFile(in, out, *chosen, scale);
     } catch (const std::exception& e) {
-        Logger::error(std::string("headless-upscale failed: ") + e.what());
-        std::cerr << "headless-upscale failed: " << e.what() << "\n";
+        Logger::error(std::string("upscale failed: ") + e.what());
+        std::cerr << "upscale failed: " << e.what() << "\n";
         return 1;
     }
-    std::cout << "headless-upscale OK: " << out << "\n";
+    std::cout << "upscale OK: " << out << "\n";
     return 0;
 }
 
-// --headless-sheet --in FILE FILE ... --out FILE [--cell N]: the images side by
+// sheet --in FILE FILE ... --out FILE [--cell-size N]: the images side by
 // side in one, to compare them. No model.
 int runSheet(int argc, char** argv) {
-    const std::vector<std::string> in = argValues(argc, argv, {"--in", "--input"});
+    const std::vector<std::string> in = argValues(argc, argv, {"--in"});
     const char* out = outputArg(argc, argv, "");
     if (in.size() < 2 || !*out)
-        throw std::invalid_argument("--headless-sheet needs --in (or --input) with two images or more, "
-                                    "and --out (or --output)");
+        throw std::invalid_argument("sheet needs --in with two images or more, and --out");
     int cell = sheet::kDefaultCell;
-    if (auto v = argValue(argc, argv, "--cell")) cell = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--cell-size")) cell = std::atoi(v);
     if (cell < sheet::kMinCell || cell > sheet::kMaxCell)
-        throw std::invalid_argument("--cell must be between " + std::to_string(sheet::kMinCell) + " and "
+        throw std::invalid_argument("--cell-size must be between " + std::to_string(sheet::kMinCell) + " and "
                                     + std::to_string(sheet::kMaxCell));
     try {
         sheet::writeSheet(in, out, cell);
     } catch (const std::exception& e) {
-        Logger::error(std::string("headless-sheet failed: ") + e.what());
-        std::cerr << "headless-sheet failed: " << e.what() << "\n";
+        Logger::error(std::string("sheet failed: ") + e.what());
+        std::cerr << "sheet failed: " << e.what() << "\n";
         return 1;
     }
-    std::cout << "headless-sheet OK: " << out << "  (" << in.size() << " images)\n";
+    std::cout << "sheet OK: " << out << "  (" << in.size() << " images)\n";
     return 0;
 }
 
-// --headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE
+// recolour --in FILE --mask FILE --colour RRGGBB --out FILE
 // [--mask-feather N]: the white area of the mask takes that colour and keeps
 // its lighting. No model.
 int runRecolour(int argc, char** argv) {
@@ -158,8 +158,7 @@ int runRecolour(int argc, char** argv) {
     request.maskPath   = argValue(argc, argv, "--mask", "");
     const char* colour = argValue(argc, argv, "--colour", "");
     if (request.sourcePath.empty() || request.outputPath.empty() || request.maskPath.empty() || !*colour)
-        throw std::invalid_argument("--headless-recolour needs --in (or --input), --mask, --colour RRGGBB "
-                                    "and --out (or --output)");
+        throw std::invalid_argument("recolour needs --in, --mask, --colour RRGGBB and --out");
     const auto parsed = inpaint::colourFromHex(colour);
     if (!parsed) throw std::invalid_argument(std::string("--colour: six hex digits (RRGGBB), not ") + colour);
     request.colour = *parsed;
@@ -167,27 +166,22 @@ int runRecolour(int argc, char** argv) {
     try {
         recolour::recolourFile(request);
     } catch (const std::exception& e) {
-        Logger::error(std::string("headless-recolour failed: ") + e.what());
-        std::cerr << "headless-recolour failed: " << e.what() << "\n";
+        Logger::error(std::string("recolour failed: ") + e.what());
+        std::cerr << "recolour failed: " << e.what() << "\n";
         return 1;
     }
-    std::cout << "headless-recolour OK: " << request.outputPath << "\n";
+    std::cout << "recolour OK: " << request.outputPath << "\n";
     return 0;
 }
 
-// --headless-info FILE (or --in FILE) [--chain]: the generation data of an
-// image as the Info column shows it. --chain: the images it was made from, back
+// info FILE [--chain]: the generation data of an image as the Info column
+// shows it. --chain: the images it was made from, back
 // to the first, read in the image's folder.
 int runInfo(int argc, char** argv) {
-    const char* flagValue = nullptr;
-    for (int i = 1; i + 1 < argc; ++i)
-        if (std::string_view(argv[i]) == "--headless-info" && !std::string_view(argv[i + 1]).starts_with("--"))
-            flagValue = argv[i + 1];
-    const char* in = flagValue ? flagValue : inputArg(argc, argv, "");
-    if (!*in) throw std::invalid_argument("--headless-info needs an image: --headless-info FILE, or --in FILE");
+    const char* in = operandOf(argc, argv);
     std::error_code ec;
     if (!std::filesystem::is_regular_file(in, ec)) {
-        std::cerr << "headless-info: no such file: " << in << "\n";
+        std::cerr << "info: no such file: " << in << "\n";
         return 1;
     }
     const auto record = gallery::readRecord(in);
@@ -206,20 +200,19 @@ int runInfo(int argc, char** argv) {
     return 0;
 }
 
-// --headless-python-env light|cuda: brings the Python environment of the import
+// python-env light|cuda: brings the Python environment of the import
 // to that state, as the import itself would at its next run, and says what it
 // was and what it is (docs/import.md). The CUDA state is for
 // Windows with an NVIDIA card: nothing else was tried.
 int runPythonEnv(int argc, char** argv) {
-    requireAtMostOnce(argc, argv, "--headless-python-env", "the environment has one state");
-    const pyenv::State wanted = pythonEnvStateOf(argValue(argc, argv, "--headless-python-env"));
+    const pyenv::State wanted = pythonEnvStateOf(operandOf(argc, argv));
     if (wanted == pyenv::State::Cuda) {
         if (!pyenv::cudaStateOffered(true)) {
-            std::cerr << "headless-python-env: the CUDA state is for Windows only\n";
+            std::cerr << "python-env: the CUDA state is for Windows only\n";
             return 1;
         }
         if (!pyenv::cudaStateOffered(gpu::readGpuMemory().detected)) {
-            std::cerr << "headless-python-env: the CUDA state needs an NVIDIA card, and none is detected\n";
+            std::cerr << "python-env: the CUDA state needs an NVIDIA card, and none is detected\n";
             return 1;
         }
     }
@@ -232,37 +225,37 @@ int runPythonEnv(int argc, char** argv) {
     std::cout << "Python environment: " << name(env.installedState()) << " installed, "
               << name(env.wantedState()) << " wanted\n";
     if (!env.setWantedState(wanted)) {
-        std::cerr << "headless-python-env: could not write the wanted state\n";
+        std::cerr << "python-env: could not write the wanted state\n";
         return 1;
     }
     const bool ok = env.setup([](const std::string& line) { std::cout << line << "\n" << std::flush; });
-    std::cout << "headless-python-env " << (ok ? "OK: " : "FAILED: ") << name(env.installedState())
+    std::cout << "python-env " << (ok ? "OK: " : "FAILED: ") << name(env.installedState())
               << " installed, " << name(env.wantedState()) << " wanted\n";
     return ok ? 0 : 1;
 }
 
-// --headless-canny --in FILE --out FILE [--width W --height H] [--low N --high N]:
+// canny --in FILE --out FILE [--width W --height H] [--canny-low N --canny-high N]:
 // the edges of a photo as a canny ControlNet reads them, to look at them
 // without a generation. Without a size: the photo's own.
 int runCanny(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("--headless-canny needs --in (or --input) and --out (or --output)");
+        throw std::invalid_argument("canny needs --in and --out");
     const cv::Mat photo = cv::imread(in, cv::IMREAD_COLOR);
     if (photo.empty()) throw std::invalid_argument(std::string("could not read ") + in);
     int w = photo.cols, h = photo.rows, low = sd::kCannyLow, high = sd::kCannyHigh;
     if (auto v = argValue(argc, argv, "--width"))  w    = std::atoi(v);
     if (auto v = argValue(argc, argv, "--height")) h    = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--low"))    low  = std::atoi(v);
-    if (auto v = argValue(argc, argv, "--high"))   high = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--canny-low"))  low  = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--canny-high")) high = std::atoi(v);
     if (!cv::imwrite(out, sd::cannyEdges(photo, w, h, low, high)))
         throw std::invalid_argument(std::string("could not write ") + out);
-    std::cout << "headless-canny OK: " << out << "\n";
+    std::cout << "canny OK: " << out << "\n";
     return 0;
 }
 
-// --headless-detect --in FILE --out FILE [--task pose|depth] [--detector ID]
+// detect --in FILE --out FILE [--task pose|depth] [--detector ID]
 // [--detector-dir DIR] [--width W --height H] [--json FILE] [--hands] [--face]:
 // what a detector finds in an image, drawn as a ControlNet reads it, to look at
 // it without a generation: the pose of the people (the default task), or the
@@ -271,7 +264,7 @@ int runDetect(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("--headless-detect needs --in (or --input) and --out (or --output)");
+        throw std::invalid_argument("detect needs --in and --out");
     const std::string dir = argValue(argc, argv, "--detector-dir") ? argValue(argc, argv, "--detector-dir") : "detectors";
     const char* id       = argValue(argc, argv, "--detector");
     const char* taskArg  = argValue(argc, argv, "--task");
@@ -303,7 +296,7 @@ int runDetect(int argc, char** argv) {
         const detect::DepthMap depth = sd::detectDepth(image, *detector);
         if (!cv::imwrite(out, sd::drawDepth(depth, w, h)))
             throw std::invalid_argument(std::string("could not write ") + out);
-        std::cout << "headless-detect OK: " << out << "  (" << detector->id << ", depth estimated at "
+        std::cout << "detect OK: " << out << "  (" << detector->id << ", depth estimated at "
                   << depth.width << "x" << depth.height << ")\n";
         return 0;
     }
@@ -323,7 +316,7 @@ int runDetect(int argc, char** argv) {
     std::size_t seen = 0;
     for (const detect::Person& p : pose.people)
         for (const detect::Keypoint& k : p.body) seen += detect::visible(k) ? 1 : 0;
-    std::cout << "headless-detect OK: " << out << "  (" << detector->id << ", "
+    std::cout << "detect OK: " << out << "  (" << detector->id << ", "
               << (pose.personFound ? std::to_string(pose.people.size()) + " person(s)"
                                    : std::string("no person found, whole image read as one"))
               << ", " << seen << " of " << pose.people.size() * detect::kBodyPoints << " body joints seen)\n";
@@ -341,8 +334,9 @@ gallery::GenerationRecord readRecord(const char* file) {
 }
 
 // The folder of the model an image was made with: the record has its id only.
-// An imported model is found in the registry; an image of a headless run has
-// the name of its --model folder as id, looked for next to the imported ones.
+// An imported model is found in the registry; an image of a run with
+// --model-dir has the name of that folder as id, looked for next to the
+// imported ones.
 std::string modelFolderOf(const gallery::GenerationRecord& record) {
     namespace fs = std::filesystem;
     const fs::path imported = sd::resourceDir() / "models" / "imported";
@@ -357,18 +351,53 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
     if (!record.modelId.empty() && fs::is_directory(imported / record.modelId, ec))
         return (imported / record.modelId).string();
     throw std::invalid_argument("the model of the image (" + record.modelId
-                                + ") is not installed: give --model");
+                                + ") is not installed: give --model or --model-dir");
 }
 
-// --lora FILE [--lora-scale S]: one LoRA (a second --lora stops the run), applied as given (the headless path
+// The model a command line names: --model ID, one of the app's list, or
+// --model-dir DIR, a folder that need not be in it (its name then stands in
+// for the id and the display name). Nothing when neither is given.
+struct ModelChoice {
+    std::string dir, id, name;
+};
+std::optional<ModelChoice> modelChoice(int argc, char** argv) {
+    namespace fs = std::filesystem;
+    requireAtMostOnce(argc, argv, "--model", "a run has one model");
+    requireAtMostOnce(argc, argv, "--model-dir", "a run has one model");
+    const char* id  = argValue(argc, argv, "--model");
+    const char* dir = argValue(argc, argv, "--model-dir");
+    if (id && dir) throw std::invalid_argument("--model and --model-dir both name the model: give one of them");
+    if (dir) {
+        const std::string folder = fs::path(dir).filename().string();
+        return ModelChoice{dir, folder, folder};
+    }
+    if (!id) return std::nullopt;
+    const fs::path registryPath = sd::resourceDir() / "models" / "imported" / "registry.json";
+    std::string known;
+    try {
+        const ImportedModelRegistry registry(registryPath);
+        for (const auto& m : registry.list()) {
+            if (m.id == id) return ModelChoice{m.onnxPath.string(), m.id, m.name.empty() ? m.id : m.name};
+            known += (known.empty() ? "" : ", ") + m.id;
+        }
+    } catch (const std::exception& e) {
+        throw std::invalid_argument("--model: the model list cannot be read (" + registryPath.string()
+                                    + "): " + e.what());
+    }
+    throw std::invalid_argument(std::string("--model: no model with the id ") + id + " (the ids: "
+                                + (known.empty() ? "none" : known)
+                                + "); a folder that is not in the list is given with --model-dir");
+}
+
+// --lora FILE [--lora-scale S]: one LoRA (a second --lora stops the run), applied as given (a command
 // does not consult the model's lora_compatible capability the way the GUI
 // does). Without it, the LoRAs of `record`: it has the file names, looked for
 // in --lora-dir (default: the app's LoRA folder). One that is missing stops the
 // run: without it the image would be another one.
 void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
               GenerationParams& p) {
-    requireAtMostOnce(argc, argv, "--lora", "the headless run takes one LoRA");
-    requireAtMostOnce(argc, argv, "--lora-scale", "the headless run takes one LoRA");
+    requireAtMostOnce(argc, argv, "--lora", "a run takes one LoRA");
+    requireAtMostOnce(argc, argv, "--lora-scale", "a run takes one LoRA");
     if (auto v = argValue(argc, argv, "--lora")) {
         LoraEntry lora;
         lora.path = v;
@@ -386,15 +415,15 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
     }
 }
 
-// --headless-detail --in FILE --out FILE: the faces of an image redrawn one by
+// detail --in FILE --out FILE: the faces of an image redrawn one by
 // one at the model's size and laid back.
 // The model, the prompts, the steps, the sampler, the guidance, the seed and
 // the LoRAs are those recorded in the image when it has generation data; each
-// can be given and then wins: --model, --prompt, --neg, --steps, --sampler,
+// can be given and then wins: --model (or --model-dir), --prompt, --neg, --steps, --sampler,
 // --schedule, --guidance, --seed, --lora (--lora-scale, --lora-dir). An image
 // without data needs --model and --prompt.
 // --strength S (0.5): of each redraw. --hands: the hands too. --no-faces.
-// --max N: no more than N regions. --detector ID, --detector-dir DIR: the pose
+// --max-regions N: no more than N regions. --detector ID, --detector-dir DIR: the pose
 // detector that finds them. --boxes FILE: also writes the image with what was
 // found drawn on it; with --boxes-only nothing else is done (no model loaded).
 // Exit code 2, and no file, when nothing was redrawn (no face found, or all
@@ -403,25 +432,25 @@ int runDetail(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("--headless-detail needs --in (or --input) and --out (or --output)");
+        throw std::invalid_argument("detail needs --in and --out");
 
     std::optional<gallery::GenerationRecord> record;
     if (const auto text = gallery::readPngText(std::filesystem::path(in), gallery::kRecordKeyword))
         record = gallery::recordFromJson(*text);
 
-    const char* modelArg  = argValue(argc, argv, "--model");
+    const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
     if (!record && (!modelArg || !promptArg))
-        throw std::invalid_argument(std::string("--headless-detail: no generation data in ") + in
-                                    + ": give --model and --prompt");
+        throw std::invalid_argument(std::string("detail: no generation data in ") + in
+                                    + ": give --model (or --model-dir) and --prompt");
 
     sd::DetailRequest request;
     request.sourcePath     = in;
     request.outputPath     = out;
     // Checked above: without a record, both --model and --prompt are given.
     // NOLINTBEGIN(bugprone-unchecked-optional-access)
-    request.modelDir       = modelArg  ? modelArg  : modelFolderOf(*record);
+    request.modelDir       = modelArg  ? modelArg->dir : modelFolderOf(*record);
     request.prompt         = promptArg ? promptArg : record->compiledPrompt;
     // NOLINTEND(bugprone-unchecked-optional-access)
     request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
@@ -439,11 +468,11 @@ int runDetail(int argc, char** argv) {
     addLoras(argc, argv, record, p);
 
     if (auto v = argValue(argc, argv, "--strength")) request.strength   = std::strtof(v, nullptr);
-    if (auto v = argValue(argc, argv, "--max"))      request.maxRegions = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--max-regions")) request.maxRegions = std::atoi(v);
     request.what.faces = !hasFlag(argc, argv, "--no-faces");
     request.what.hands = hasFlag(argc, argv, "--hands");
     if (!request.what.faces && !request.what.hands)
-        throw std::invalid_argument("--headless-detail: --no-faces without --hands leaves nothing to redraw");
+        throw std::invalid_argument("detail: --no-faces without --hands leaves nothing to redraw");
     if (auto v = argValue(argc, argv, "--boxes")) request.boxesPath = v;
     request.boxesOnly = hasFlag(argc, argv, "--boxes-only");
     if (request.boxesOnly && request.boxesPath.empty())
@@ -459,7 +488,7 @@ int runDetail(int argc, char** argv) {
     if (*id && detector->id != id) throw std::invalid_argument(std::string("no pose detector named ") + id);
     request.detector = *detector;
 
-    Logger::info("=== headless-detail ===");
+    Logger::info("=== detail ===");
     Logger::info(std::string("in=") + in + "  out=" + out + "  model=" + request.modelDir
                  + "  strength=" + std::to_string(request.strength)
                  + "  steps=" + std::to_string(p.numSteps) + "  seed=" + std::to_string(p.seed)
@@ -469,35 +498,34 @@ int runDetail(int argc, char** argv) {
     try {
         outcome = sd::detailFile(request);
     } catch (const std::exception& e) {
-        Logger::error(std::string("headless-detail failed: ") + e.what());
-        std::cerr << "headless-detail failed: " << e.what() << "\n";
+        Logger::error(std::string("detail failed: ") + e.what());
+        std::cerr << "detail failed: " << e.what() << "\n";
         return 1;
     }
     const std::string found = std::to_string(outcome.faces) + " face(s), " + std::to_string(outcome.hands)
                             + " hand(s) found";
     if (request.boxesOnly) {
-        std::cout << "headless-detail: boxes written to " << request.boxesPath << " (" << found << ")\n";
+        std::cout << "detail: boxes written to " << request.boxesPath << " (" << found << ")\n";
         return 0;
     }
     if (!outcome.written()) {
-        std::cout << "headless-detail: nothing redrawn, no file written (" << found << ")\n";
+        std::cout << "detail: nothing redrawn, no file written (" << found << ")\n";
         return 2;
     }
-    std::cout << "headless-detail OK: " << out << "  (" << found << "; " << outcome.facesRedrawn
+    std::cout << "detail OK: " << out << "  (" << found << "; " << outcome.facesRedrawn
               << " face(s), " << outcome.handsRedrawn << " hand(s) redrawn)\n";
     return 0;
 }
 
-// One generation as the flags of --headless-generate describe it.
+// One generation as the flags of generate describe it.
 struct GenerateRun {
     std::string        model, prompt, neg, out;
     GenerationParams   params;
-    std::optional<int> cancelAfter;   // --cancel-after-steps
+    std::optional<int> cancelAfter;   // --debug-cancel-after-steps
     std::string        fromImageNote; // what --from-image took, for the log
 };
 
-// The flags of --headless-generate (also those of one line of a
-// --headless-sequence file). Nothing is loaded or generated; a bad flag throws
+// The flags of generate (also those of one line of a sequence file). Nothing is loaded or generated; a bad flag throws
 // std::invalid_argument. `defaultOut`: the file written without --out.
 GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // --from-image FILE: the settings of that image are the starting point of
@@ -506,11 +534,11 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     std::optional<gallery::GenerationRecord> record;
     if (auto v = argValue(argc, argv, "--from-image")) record = readRecord(v);
 
-    const char* modelArg  = argValue(argc, argv, "--model");
+    const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
     // The record's compiled strings are the ones the text encoders were given.
-    const std::string model  = modelArg  ? modelArg  : record ? modelFolderOf(*record)   : "models";
+    const std::string model  = modelArg  ? modelArg->dir : record ? modelFolderOf(*record) : "models";
     const std::string prompt = promptArg ? promptArg : record ? record->compiledPrompt   : "";
     const std::string neg    = negArg    ? negArg    : record ? record->compiledNegative : "";
     const char* out = outputArg(argc, argv, defaultOut);
@@ -530,8 +558,8 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
     // Debug: the latent the image is decoded from, as a NumPy file (SdPipeline.hpp).
-    if (auto v = argValue(argc, argv, "--save-latent")) sd::setDebugLatentPath(v);
-    if (auto v = argValue(argc, argv, "--save-cond"))   sd::setDebugCondPath(v);
+    if (auto v = argValue(argc, argv, "--debug-save-latent")) sd::setDebugLatentPath(v);
+    if (auto v = argValue(argc, argv, "--debug-save-cond"))   sd::setDebugCondPath(v);
     if (auto v = argValue(argc, argv, "--width"))       p.width         = std::atoi(v);
     if (auto v = argValue(argc, argv, "--height"))      p.height        = std::atoi(v);
     if (auto v = argValue(argc, argv, "--init"))        p.initImagePath = v;
@@ -593,8 +621,8 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
         p.control.image = controlnet::CannyEdges{};
     // The thresholds mean something only when the edges are detected.
     if (auto* canny = std::get_if<controlnet::CannyEdges>(&p.control.image)) {
-        if (auto v = argValue(argc, argv, "--control-canny-low"))  canny->low  = std::atoi(v);
-        if (auto v = argValue(argc, argv, "--control-canny-high")) canny->high = std::atoi(v);
+        if (auto v = argValue(argc, argv, "--canny-low"))  canny->low  = std::atoi(v);
+        if (auto v = argValue(argc, argv, "--canny-high")) canny->high = std::atoi(v);
     }
     // --control-pose: the image is a photo of people, their pose is detected
     // and drawn first. --control-pose-hands: with the hands. --detector ID:
@@ -663,22 +691,24 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     }
 
     // The PNG carries its generation data, as an image made in the app does
-    // (gallery/ImageMetadata.hpp); the model's folder name stands in for its id
-    // and display name. --no-generation-data leaves it out: the golden harness
-    // passes it, its files are compared byte for byte with goldens that have
-    // none. (--generation-data, the former opt-in, is still accepted.)
+    // (gallery/ImageMetadata.hpp): with --model, the model's id and name;
+    // else the model's folder name stands in for both. --no-generation-data
+    // leaves it out: the golden harness passes it, its files are compared byte
+    // for byte with goldens that have none.
     if (!hasFlag(argc, argv, "--no-generation-data")) {
         const std::string folder = std::filesystem::path(model).filename().string();
+        const std::string id     = modelArg ? modelArg->id   : folder;
+        const std::string name   = modelArg ? modelArg->name : folder;
         // The prompt as typed is the image's own when neither prompt is given
         // again: the compiled strings are not what was typed.
         const bool samePrompt = record && !promptArg && !negArg;
         p.source = gallery::GenerationSource{samePrompt ? record->prompt : PromptParser::parse(prompt, neg),
-                                             folder, folder};
+                                             id, name};
     }
 
     // Cancel-restore harness hook: cancel after N cumulative denoise steps.
     std::optional<int> cancelAfter;
-    if (auto v = argValue(argc, argv, "--cancel-after-steps")) cancelAfter = std::atoi(v);
+    if (auto v = argValue(argc, argv, "--debug-cancel-after-steps")) cancelAfter = std::atoi(v);
 
     GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}};
     if (record)
@@ -691,7 +721,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
 void logGenerate(const GenerateRun& run) {
     const GenerationParams& p = run.params;
     const std::optional<int>& cancelAfter = run.cancelAfter;
-    Logger::info("=== headless-generate ===");
+    Logger::info("=== generate ===");
     // A photo given to a pose or depth ControlNet without the flag that reads
     // it gave an image that follows nothing, without a word (QA passes 15, 16).
     if (!p.control.modelDir.empty() && !p.control.imagePath.empty()) {
@@ -819,26 +849,25 @@ RunTiming runTimed(const GenerateRun& run) {
     return t;
 }
 
-// --headless-sequence FILE [--repeat N] [--out-dir DIR]: the runs of FILE one
+// sequence FILE [--repeat N] [--out-dir DIR]: the runs of FILE one
 // after the other in this one process, the model cache shared, as runs made
 // one after the other in the window (docs/golden_harness.md, "Several
 // runs in one process"). One run per line, written with the flags of
-// --headless-generate (quoted as in a shell; a line starting with '#' is a
+// generate (quoted as in a shell; a line starting with '#' is a
 // comment). --repeat N: the whole file N times. Without --out on a line its
 // image goes to DIR/r<repeat>_l<line>.png (DIR: assets/generated/sequence).
 // Every line is read before the first run, so a bad one stops nothing midway.
 // For each run one line "SEQ key=value ..." on the standard output.
 // Exit code 1 when a run failed; the runs after it are still made.
 int runSequence(int argc, char** argv) {
-    const char* file = argValue(argc, argv, "--headless-sequence");
-    if (!file) throw std::invalid_argument("--headless-sequence needs a file");
+    const char* file = operandOf(argc, argv);
     int repeat = 1;
     if (auto v = argValue(argc, argv, "--repeat")) repeat = std::atoi(v);
     if (repeat < 1) throw std::invalid_argument("--repeat: 1 or more");
     const std::filesystem::path outDir = argValue(argc, argv, "--out-dir", "assets/generated/sequence");
 
     std::ifstream in(file);
-    if (!in) throw std::invalid_argument(std::string("--headless-sequence: could not read ") + file);
+    if (!in) throw std::invalid_argument(std::string("sequence: could not read ") + file);
 
     struct Line { int number; bool outGiven; GenerateRun run; };
     std::vector<Line> lines;
@@ -851,18 +880,13 @@ int runSequence(int argc, char** argv) {
             throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
         }
         if (words.empty()) continue;
-        for (const std::string& w : words)
-            if (w.starts_with("--headless-") || w == "--cancel-after-steps" || w == "--then-upscale"
-                || w == "--repeat" || w == "--out-dir")
-                throw std::invalid_argument("line " + std::to_string(number) + ": " + w
-                                            + " is not a flag of a run in a sequence");
         words.insert(words.begin(), "image_generator");
         std::vector<char*> args;
         args.reserve(words.size());
         for (std::string& w : words) args.push_back(w.data());
         const int n = static_cast<int>(args.size());
         try {
-            requireKnownFlags(n, args.data());
+            requireKnownFlags(kSequenceLine, n, args.data());
             const bool outGiven = outputArg(n, args.data()) != nullptr;
             GenerateRun run = parseGenerate(n, args.data(), "");
             lines.push_back({number, outGiven, std::move(run)});
@@ -870,14 +894,14 @@ int runSequence(int argc, char** argv) {
             throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
         }
     }
-    if (lines.empty()) throw std::invalid_argument(std::string("--headless-sequence: no run in ") + file);
+    if (lines.empty()) throw std::invalid_argument(std::string("sequence: no run in ") + file);
 
     std::error_code ec;
     std::filesystem::create_directories(outDir, ec);
     const int total = repeat * static_cast<int>(lines.size());
-    Logger::info("=== headless-sequence === " + std::string(file) + ": " + std::to_string(lines.size())
+    Logger::info("=== sequence === " + std::string(file) + ": " + std::to_string(lines.size())
                  + " run(s) x " + std::to_string(repeat));
-    std::cout << "headless-sequence: " << file << ", " << lines.size() << " run(s) x " << repeat << "\n";
+    std::cout << "sequence: " << file << ", " << lines.size() << " run(s) x " << repeat << "\n";
 
     bool allOk = true;
     int  index = 0;
@@ -905,52 +929,21 @@ int runSequence(int argc, char** argv) {
             std::cout << row << '\n' << std::flush;   // seen as soon as the run ends
         }
     }
-    std::cout << "headless-sequence " << (allOk ? "OK" : "FAILED (a run failed: see the log)") << "\n";
+    std::cout << "sequence " << (allOk ? "OK" : "FAILED (a run failed: see the log)") << "\n";
     return allOk ? 0 : 1;
 }
 
-} // namespace
+// gpu-info: what the app detects of the graphics card's memory.
+int runGpuInfo(int, char**) {
+    const gpu::GpuMemory m = gpu::readGpuMemory();
+    std::cout << "GPU memory: " << gpu::describe(m) << "\n";
+    if (m.detected)
+        std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
+                  << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
+    return m.detected ? 0 : 1;
+}
 
-std::optional<int> maybeRunHeadless(int argc, char** argv) try {
-    // A flag no mode knows stops the run here, before anything is loaded. A
-    // --headless-* flag that is no mode is caught by it too.
-    if (asksHeadless(argc, argv)) requireKnownFlags(argc, argv);
-    if (hasFlag(argc, argv, "--headless-upscale"))
-        return runUpscale(argc, argv);
-    if (hasFlag(argc, argv, "--headless-detail"))
-        return runDetail(argc, argv);
-    if (hasFlag(argc, argv, "--headless-canny"))
-        return runCanny(argc, argv);
-    if (hasFlag(argc, argv, "--headless-sheet"))
-        return runSheet(argc, argv);
-    if (hasFlag(argc, argv, "--headless-info"))
-        return runInfo(argc, argv);
-    if (hasFlag(argc, argv, "--headless-recolour"))
-        return runRecolour(argc, argv);
-    if (hasFlag(argc, argv, "--headless-detect"))
-        return runDetect(argc, argv);
-    if (hasFlag(argc, argv, "--headless-sequence"))
-        return runSequence(argc, argv);
-    if (hasFlag(argc, argv, "--headless-train"))
-        return runHeadlessTrain(argc, argv);
-    if (hasFlag(argc, argv, "--headless-train-list"))
-        return runHeadlessTrainList(argc, argv);
-    if (hasFlag(argc, argv, "--headless-train-delete"))
-        return runHeadlessTrainDelete(argc, argv);
-    if (hasFlag(argc, argv, "--headless-python-env"))
-        return runPythonEnv(argc, argv);
-    // --headless-gpu-info: what the app detects of the graphics card's memory.
-    if (hasFlag(argc, argv, "--headless-gpu-info")) {
-        const gpu::GpuMemory m = gpu::readGpuMemory();
-        std::cout << "GPU memory: " << gpu::describe(m) << "\n";
-        if (m.detected)
-            std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
-                      << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
-        return m.detected ? 0 : 1;
-    }
-    if (!hasFlag(argc, argv, "--headless-generate"))
-        return std::nullopt;
-
+int runGenerate(int argc, char** argv) {
     const GenerateRun run = parseGenerate(argc, argv, "assets/generated/golden.png");
     logGenerate(run);
     const std::string&        prompt      = run.prompt;
@@ -977,13 +970,13 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         Logger::info("cancel-restore: pass 2 native generation → " + std::string(out));
         if (!runOne(prompt, neg, out, nativeParams, model, std::nullopt))
             return 1;
-        std::cout << "headless-generate OK (cancel-restore): " << out << "\n";
+        std::cout << "generate OK (cancel-restore): " << out << "\n";
         return 0;
     }
 
     if (!runOne(prompt, neg, out, p, model, std::nullopt))
         return 1;
-    std::cout << "headless-generate OK: " << out << "\n";
+    std::cout << "generate OK: " << out << "\n";
 
     // --then-upscale ID: upscale the image just made, in the same process, so
     // with the SD model still loaded, as the Upscale button does in the window.
@@ -1004,11 +997,52 @@ std::optional<int> maybeRunHeadless(int argc, char** argv) try {
         std::cout << "then-upscale OK: " << upOut << "\n";
     }
     return 0;
-} catch (const std::invalid_argument& e) {
-    // A bad command line (see argValue): nothing was loaded or generated.
-    Logger::error(std::string("headless run, bad command line: ") + e.what());
-    std::cerr << "headless run, bad command line: " << e.what() << "\n";
-    return 1;
+}
+
+// What runs each command of kCommands.
+struct Runner {
+    std::string_view name;
+    int (*run)(int, char**);
+};
+constexpr Runner kRunners[] = {
+    {"generate", runGenerate},     {"upscale", runUpscale},       {"detail", runDetail},
+    {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
+    {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
+    {"python-env", runPythonEnv},  {"train start", runTrainStart}, {"train list", runTrainList},
+    {"train delete", runTrainDelete}, {"sequence", runSequence},
+};
+
+} // namespace
+
+std::optional<int> maybeRunHeadless(int argc, char** argv) {
+    if (argc < 2) return std::nullopt;
+    const Command* command = nullptr;
+    try {
+        if (const auto help = helpAsked(argc, argv)) {
+            std::cout << *help;
+            return 0;
+        }
+        const Asked asked = findCommand(argc, argv);
+        command = asked.command;
+        // The command's own arguments: the program, then what follows the command.
+        std::vector<char*> args{argv[0]};
+        args.insert(args.end(), argv + asked.first, argv + argc);
+        const int n = static_cast<int>(args.size());
+        // A flag the command does not have stops the run here, before anything is loaded.
+        requireKnownFlags(*command, n, args.data());
+        const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),
+                                         [&](const Runner& r) { return r.name == command->name; });
+        if (runner == std::end(kRunners))
+            throw std::logic_error("no runner for the command " + std::string(command->name));
+        return runner->run(n, args.data());
+    } catch (const std::invalid_argument& e) {
+        // A bad command line (see argValue): nothing was loaded or generated.
+        const std::string hint = command ? "image_generator help " + std::string(command->name)
+                                         : std::string("image_generator help");
+        Logger::error(std::string("bad command line: ") + e.what());
+        std::cerr << "bad command line: " << e.what() << "\n(" << hint << ")\n";
+        return 1;
+    }
 }
 
 } // namespace headless

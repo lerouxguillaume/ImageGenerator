@@ -81,7 +81,7 @@ write no pip command anywhere else.
 
 `.state` in the venv folder is the state **wanted**; the second line of the sentinel is
 the state **installed**. Asking for a state writes `.state` only; the packages change at
-the next `setup()`, which an import runs by itself and `--headless-python-env
+the next `setup()`, which an import runs by itself and `python-env
 light|cuda` runs at once.
 
 Why the commands are what they are (`pyenv::pipCommands`):
@@ -114,7 +114,7 @@ click that shows the sizes.
 import holds it from its Python step on, a change or a training for its whole run. A
 change asked during an import is refused; an import started during a change waits, and
 its Cancel works meanwhile. Another process is not seen: do not run
-`--headless-python-env` while the window imports.
+`python-env` while the window imports.
 
 The Train screen has no button of its own: its checks refuse a training in the light
 state.

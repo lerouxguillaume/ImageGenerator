@@ -1,7 +1,7 @@
 # Golden-run regression harness
 
 `scripts/golden/golden_harness.sh` is the bit-for-bit regression net for the SD
-pipeline. It drives the app's headless generation mode with fixed, scripted
+pipeline. It drives the app's `generate` command with fixed, scripted
 parameters and hash-compares the PNG outputs of two builds, so a refactor that is
 meant to be output-preserving can be *proven* so.
 
@@ -142,23 +142,37 @@ of its log (`golden_harness_failed_*.log` in the temp directory).
 
 ---
 
-# Headless flags
+# The command line
 
-The combos are expressed as flags on the binary (`--headless-generate --prompt
---neg --seed --steps --sampler --schedule --guidance --images --init --strength --mask --lora --lora-scale --hires --hires-scale
---hires-strength --cancel-after-steps --no-generation-data --out`), parsed in `src/main.cpp` /
-`src/headless/GoldenRun.cpp`. The harness is the canonical caller of that mode. The
-reading of the command line (a flag's value, a flag with two names, a flag given twice,
-`--seed`) is in `src/headless/HeadlessArgs.hpp`; the settings taken from an image are
-`sd::applyRecord` (`src/sd/RecordParams.hpp`), which the window's Detail uses too. Both are
-covered by `domain_tests`.
+`image_generator COMMAND [flags]` runs one command without the window; `image_generator
+help` lists the commands and `image_generator help COMMAND` the flags of one. Until
+2026-12-10 the commands were flags (`generate`, `train list`...)
+with one list of flags for all of them; a command line of before is refused with a
+message that says so.
 
-The file a mode reads is `--in` or `--input`, the one it writes `--out` or `--output`,
-in every mode (`--headless-generate` writes; `--headless-upscale`, `--headless-canny`,
-`--headless-detect` and `--headless-detail` read and write). Giving both names of one flag
-stops the run.
+The combos are expressed as flags of the `generate` command (`generate --model-dir
+--prompt --neg --seed --steps --sampler --schedule --guidance --images --init --strength
+--mask --lora --lora-scale --hires --hires-scale --hires-strength
+--debug-cancel-after-steps --no-generation-data --out`). The harness is the canonical
+caller of that command. The commands and the flags of each are one table,
+`src/headless/CommandLine.hpp`, which the check of a command line and the help both
+read; the reading of a value (a flag given twice, `--seed`) is in
+`src/headless/HeadlessArgs.hpp`; the settings taken from an image are `sd::applyRecord`
+(`src/sd/RecordParams.hpp`), which the window's Detail uses too. All are covered by
+`domain_tests`. What a command does is in `src/headless/GoldenRun.cpp`.
 
-`--from-image FILE` starts a `--headless-generate` from the settings saved in that image,
+A flag that is only for the harness or an investigation is named `--debug-...`
+(`--debug-cancel-after-steps`, `--debug-save-latent`, `--debug-save-cond`): the help
+leaves it out, and this file is where it is described. It observes or stops the real
+run; it is no other code path.
+
+The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a
+folder that need not be in the list: the harness and the sequence files give a folder.
+
+The file a command reads is `--in`, the one it writes `--out`, in every command
+(`generate` writes; `upscale`, `canny`, `detect` and `detail` read and write).
+
+`--from-image FILE` starts a `generate` from the settings saved in that image,
 as the Reuse button does in the window. Alone it
 is meant to make the same image again; every other flag still applies and wins, and
 `--seed +N` counts from the image's seed (`--seed N` is a plain seed, as before).
@@ -186,8 +200,8 @@ checked: an image made in the window (its model is found through the registry), 
 an Edit, a ControlNet.
 
 A headless run writes the generation data into the PNG, as the app does,
-with the model's folder name as its id and name
-(since 2026-12-04; before, only with `--generation-data`, which is still accepted).
+with the model's id and name when it is given with `--model`, and the folder's name
+for both with `--model-dir` (since 2026-12-04; before, only with `--generation-data`).
 `--no-generation-data` leaves it out. The harness always passes it: its files carry no
 text chunk, which is what keeps them comparable byte for byte with the goldens.
 
@@ -196,74 +210,77 @@ text chunk, which is what keeps them comparable byte for byte with the goldens.
 there, and `--extend left=256,right=128`, which extends the `--init` image and draws
 what is added (outpainting). No golden uses them.
 
-`--save-latent FILE` (debug) also writes the latent the image is decoded from, as a
+`--debug-save-latent FILE` also writes the latent the image is decoded from, as a
 NumPy file: float32, shape (1, 4, h, w), in the sampler's scale, before the VAE's
 scaling factor (`sd::setDebugLatentPath`, `SdPipeline.cpp`). It is what locates a gap
-with PyTorch: the reference script has the same flag, and `--load-latent FILE`, which
-decodes a given latent with its fp32 VAE alone (last section). `--save-cond PREFIX`
-(debug) writes what the UNet is given for the text: `PREFIX.cond.npy` and
+with PyTorch: the reference script has `--save-latent`, and `--load-latent FILE`, which
+decodes a given latent with its fp32 VAE alone (last section). `--debug-save-cond PREFIX`
+writes what the UNet is given for the text: `PREFIX.cond.npy` and
 `PREFIX.uncond.npy` (1, 77, dim), and on SDXL `PREFIX.pool.npy` and
 `PREFIX.unpool.npy` (1, 1280); the reference script's `--save-cond` writes the same
 four and stops before the UNet (a light run).
 
 `--contact-sheet` with `--images` above 1 also writes the images side by side in
-`<out>_sheet.png`; `--headless-sheet --in FILE FILE ... --out FILE` makes such a sheet
+`<out>_sheet.png`; `sheet --in FILE FILE ... --out FILE` makes such a sheet
 from any images.
 
-`--headless-recolour --in FILE --mask FILE --colour RRGGBB --out FILE` gives the white
+`recolour --in FILE --mask FILE --colour RRGGBB --out FILE` gives the white
 area of the mask a new colour.
 
-`--headless-info FILE [--chain]` prints the generation data of an image, and with
+`info FILE [--chain]` prints the generation data of an image, and with
 `--chain` the images it was made from.
 
-`--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). The headless path applies
+`--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). A command applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI
 does.
 
 A value flag with no value (last argument, or followed by another `--flag`) stops the run
-before anything is loaded: `headless-generate: missing value for --neg`, exit code 1.
+before anything is loaded: `bad command line: missing value for --neg`, exit code 1.
 PowerShell drops an empty `""` argument, so leave `--neg` out for an empty negative.
 
-A flag that no headless mode knows stops the run the same way: `headless run, bad command
-line: unknown flag --cfg`, exit code 1 (`requireKnownFlags`, `src/headless/HeadlessArgs.hpp`;
-in a sequence file the line's number is given). The list is one for all the modes
-(`kKnownFlags`): a flag of another mode is not refused, and a flag added to a mode has to
-be added to the list. Before 2026-12-08 an unknown flag was passed over without a word.
+A flag the command does not have stops the run the same way: `bad command line: unknown
+flag --cfg for generate`, exit code 1, followed by the help line to type
+(`requireKnownFlags`, `src/headless/CommandLine.hpp`; in a sequence file the line's
+number is given). Each command has its own flags: a flag of another command is refused
+too, and a flag added to a command goes in its table with its help line. Before
+2026-12-08 an unknown flag was passed over without a word, and until 2026-12-10 a flag
+of another command still was.
 
-A word that is the value of no flag stops the run too, by the same function: `headless
-run, bad command line: unexpected word "stone" after --prompt a: a value with spaces
-needs quotes`. The list gives for each flag how many values it takes (`FlagValues`:
-none for a switch such as `--hires`, one, one or none for `--headless-info`, several
-for `--in` / `--input`), and a word beyond that number, or before any flag, is refused.
+A word that is the value of no flag stops the run too, by the same function: `bad
+command line: unexpected word "stone" after --prompt a: a value with spaces needs
+quotes`. The table gives for each flag how many values it takes (`FlagValues`: none
+for a switch such as `--hires`, one, several for the `--in` of `sheet`), and a word
+beyond that number, or before any flag, is refused. The word that follows `info`,
+`python-env`, `sequence` and `train delete` is the command's own.
 Before, such a word was passed over: in QA pass 25 a script lost the quotes of
 `--prompt "a stone house by a lake"`, the run used the prompt `a`, and its image (a
 portrait) was first taken for a fault of SDXL on the CPU.
 
 ---
 
-# Several runs in one process: `--headless-sequence`
+# Several runs in one process: `sequence`
 
-A headless generation makes one run and exits, so it never shows what a run does to the
+A `generate` makes one run and exits, so it never shows what a run does to the
 next one in the same app (the GPU memory a session keeps: `backlog.md` at `218c65f`, High item;
-`roadmap.md`, "GPU memory: sessions that give back what they took"). This mode makes
+`roadmap.md`, "GPU memory: sessions that give back what they took"). This command makes
 several runs in one process, the model cache shared, as in the window. It changes nothing
 in the pipeline: it only times it.
 
 ```bash
-image_generator --headless-sequence FILE [--repeat N] [--out-dir DIR]
+image_generator sequence FILE [--repeat N] [--out-dir DIR]
 scripts/golden/sequence.sh FILE --model DIR [--sessions N] [--bin PATH] \
     [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]
 ```
 
-- FILE has one run per line, written with the flags of `--headless-generate` and quoted
+- FILE has one run per line, written with the flags of `generate` and quoted
   as in a shell (`"..."`, `'...'`); a `\` keeps the next character only before a `"`,
   and outside quotes before a `'` or a blank: anywhere else it stays, so a Windows path
   is written as it is (`C:\dir\a.png`, `"C:\My Images\a.png"`; a word in double quotes
   cannot end with `\`). A blank line or a line starting with `#` is
   skipped, and so is the byte order mark a Windows tool puts at the start of the file
-  (`headless::splitLine`, in `domain_tests`). `--headless-*`,
-  `--cancel-after-steps`, `--then-upscale`, `--repeat` and `--out-dir` are refused on a
-  line. Every line is read before the first run: a bad one stops the sequence before
+  (`headless::splitLine`, in `domain_tests`). `--then-upscale`,
+  `--debug-cancel-after-steps`, `--repeat` and `--out-dir` are refused on a
+  line, as any flag that is not one of a generation. Every line is read before the first run: a bad one stops the sequence before
   anything is loaded.
 - `--repeat N` runs the whole file N times. A line without `--out` writes
   `DIR/r<repeat>_l<line>.png` (DIR: `assets/generated/sequence`).
@@ -327,9 +344,9 @@ compared pixel by pixel; `--compare <app image>` prints the difference.
   tracked). At 10 steps the images differ by 6.64 on 255 (73.3 % of the pixels within
   8; 11.8 for the prompt of 2026-12-04), and each part was measured alone:
   - the VAE decoder (fp16 in the app, fp32 in the reference): the app's latent
-    (`--save-latent`) decoded by the reference's VAE (`--load-latent`) is the app's
+    (`--debug-save-latent`) decoded by the reference's VAE (`--load-latent`) is the app's
     image, 0.54 on 255, 100 % within 8. Not the cause;
-  - the text encoders: the embeddings the UNet is given (`--save-cond` on both sides)
+  - the text encoders: the embeddings the UNet is given (`--debug-save-cond`, and the script's `--save-cond`)
     differ by 0.02 % of their rms, the pooled ones too, no token above 0.13 %. Not
     the cause, on an old export with the mask input fed with ones;
   - the UNet, one call alone (`--steps 1`: the saved latent is then the UNet's own

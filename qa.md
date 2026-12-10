@@ -37,7 +37,7 @@ it was run. The dataset, the model and the packages are those of pass 33.
    page has no `Cannot start` for the packages: no install is asked (pass 33 had to
    run one because a comment of the pins file had changed). `.setup_complete` may keep
    its `requirements-fnv1a:` line until the next install, which writes `pins-fnv1a:`.
-3. `--headless-train --check-only` with `--dataset`, `--model`, `--trigger` and a
+3. `train start --check-only` with `--dataset`, `--model`, `--trigger` and a
    `--name` that is in the LoRA folder of Settings, without `--lora-dir` and without
    `--checkpoint` (the model's original file chosen once with `Choose...` in the
    window, or known from its import).
@@ -61,10 +61,10 @@ it was run. The dataset, the model and the packages are those of pass 33.
    `Click again to replace "..."`, nothing starts. A click anywhere else, or a
    character typed in a field: the button is `Start the training` again. Two clicks
    in a row start the training.
-7. `--headless-train` (not `--check-only`) with a `--name` that is taken, `--length 10`.
+7. `train start` (not `--check-only`) with a `--name` that is taken, `--length 10`.
    Expected: the `WARNING` line, then `CANNOT START: The name "..." is taken, and
    nothing is replaced unless --replace is given.`, exit code 1, no file changed. With
-   `--replace`: it runs to `headless-train OK`.
+   `--replace`: it runs to `train OK`.
 8. A training under a name that has the ten files of a whole run, stopped after its
    first `Saved:` line (from the window with Stop, and from the command line with
    `--replace` and Ctrl+C).
@@ -89,14 +89,14 @@ training's sheet, `Try it`, the wheel). Not seen: a real training writing its re
 anything on Windows. The `kael` and `kael_2` trainings of the share were made before
 the record; `qa30_*`, `qa32_*` and `qa33_*` are there to remove.
 
-1. `--headless-train-list`, then the same with `--dataset` on the live `kael\dataset\`.
+1. `train list`, then the same with `--dataset` on the live `kael\dataset\`.
    Expected: every `<name>_epochs\` folder of the LoRA folder has an entry. `kael` and
    `kael_2` are under the dataset, with the number of images of their `images.txt`,
    the length and the day of their log, and no model. An entry whose log names another
    folder (the `qa3x_*` ones, if trained elsewhere) is not under it; one without a log
    is under "Other trainings".
 2. A short training from the command line (`--length 10`, a new name), then
-   `--headless-train-list`.
+   `train list`.
    Expected: `<name>_epochs\run.json` is there with the dataset, the model, the trigger
    word, `"outcome": "done"` and `"stepsMade": 10`; the entry is the first of the list
    and reads `in the LoRA list (file ... of ..., the last)`, with the model's id.
@@ -137,11 +137,43 @@ the record; `qa30_*`, `qa32_*` and `qa33_*` are there to remove.
     Expected: no file is reported as not removed (the app does not hold the file
     open); back on the Generate screen the LoRA is gone from the list and a generation
     runs without it.
-11. `--headless-train-delete` on: a `qa3x_*` name; the same with `--keep-lora` on
+11. `train delete` on: a `qa3x_*` name; the same with `--keep-lora` on
     another; a name of a LoRA that comes from elsewhere; a name that does not exist.
-    Expected: each file printed after `Removes:`, then `headless-train-delete OK`; with
+    Expected: each file printed after `Removes:`, then `train delete OK`; with
     `--keep-lora` the `.safetensors` of the LoRA folder stays; the two last end with
     `FAILED: no training named ...` and exit code 1, nothing removed.
+
+## The command line as commands (written 2026-12-10)
+
+The commands are words (`generate`, `train list`...) and each has its own flags; the
+flags before them (`--headless-generate`...) are gone, with a few renamed
+(`FEATURES.md`, "The command line"). The sections above are written with the new
+names. Built on Linux: `ctest`, the help and the refusals below run there; no
+generation, upscale, detection or training was run through the new commands, on Linux
+or on Windows, and the golden harness and the sequence script were changed but not run.
+
+1. `image_generator help`, `help generate`, `help train`, `generate --help`.
+   Expected: the list of the commands, with `sequence` apart under `For testing`; the
+   flags of the command with one line each, no `--debug-...` flag among them; the three
+   `train` commands; exit code 0, nothing loaded, no window.
+2. One run of each command with the lines of `FEATURES.md`: `generate` (with
+   `--model ID`, then with `--model-dir DIR`), `upscale`, `detail`, `recolour`, `sheet`,
+   `info FILE --chain`, `detect` (pose and depth), `canny` with `--canny-low` and
+   `--canny-high`, `gpu-info`, `train list`.
+   Expected: each as before the change, ending with `<command> OK` (`generate OK:
+   out.png`). The image of `generate --model ID` names the model in its Info as an
+   image made in the window does; with `--model-dir` it has the folder's name.
+3. Refusals, each expected to stop before anything is loaded with `bad command line:`,
+   the reason, a `(image_generator help ...)` line and exit code 1:
+   `--headless-generate --prompt a` (says a command is a word now); `generat`;
+   `train` alone (names start, list, delete); `generate --prompt a --hands` (a flag of
+   `detail`); `upscale --input a.png --output b.png`; `generate --model
+   models\imported\<id> --prompt a` (lists the ids and names `--model-dir`); `generate
+   --model X --model-dir Y`; `info` alone; `train delete` alone.
+4. The golden harness (`golden_harness.sh verify`, `detect`, `hires-smoke`) and
+   `sequence.sh` with `sequences/sd15_smoke.txt`, on the Linux CUDA build.
+   Expected: as before the change; `hires-smoke` passes its cancel-restore check, which
+   now goes through `--debug-cancel-after-steps`.
 
 ## Left from QA pass 33
 

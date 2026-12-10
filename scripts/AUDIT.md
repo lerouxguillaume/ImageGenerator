@@ -157,7 +157,7 @@ documented command lines. Keep.
 
 ### 3.5 golden harness (`golden/golden_harness.sh` + `compare.py`)
 Undocumented in `docs/` but a live workflow: every flag it drives
-(`--headless-generate --hires --hires-scale --hires-strength --cancel-after-steps
+(`generate --hires --hires-scale --hires-strength --debug-cancel-after-steps
 --init --strength --images …`) exists in `src/headless/GoldenRun.cpp` /
 `src/main.cpp` (verified by grep). Modes `capture|verify|determinism|hires-repro|
 cancel-restore` all map to real binary behaviour. `goldens/.gitignore` correctly

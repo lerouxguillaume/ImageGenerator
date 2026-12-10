@@ -84,12 +84,12 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
 
 From QA pass 33 (2026-12-10, `qa-report-33/report.md`, F1).
 
-- The command line as a whole, to review: the modes (`--headless-...`), their flags and
-  what each reads of the app's settings, so that it is one good interface and not a
-  set of flags added one by one. Seen in the pass: `--headless-train` did not read
-  `config.json` (it does since, with `--config FILE` for another file), while the
-  other modes still take the built-in folders whatever Settings says (`--lora-dir`
-  of a generation, the upscaler, the ControlNet folder: `GoldenRun.cpp`). To decide in
-  the review: which modes read the settings and which must not (the golden harness),
-  the same flag meaning the same thing in every mode, a `--help` that lists them, the
-  exit codes, and what a mode prints when it is stopped (Ctrl+C prints nothing).
+- The command line and the app's settings. The commands are words since 2026-12-10,
+  each with its own flags and its help (`src/headless/CommandLine.hpp`). Left: what
+  each reads of the settings. The `train` commands read `config.json` (`--config FILE`
+  for another file), while the others still take the built-in folders whatever
+  Settings says (`--lora-dir` of a generation, the upscaler, the detectors, the
+  ControlNet folder: `GoldenRun.cpp`). To decide: which commands read the settings and
+  which must not (the golden harness must not depend on a user's file), and what a
+  command prints when it is stopped (Ctrl+C prints nothing). Also: no `--version`,
+  the project has no version number.

@@ -13,8 +13,8 @@
 // The trainings that were run: what each one writes down about itself, the
 // list of those in the LoRA folder, and what removing one removes. No window,
 // no process: covered by domain_tests. The window's list is on the training
-// page (TrainController), the command line's is --headless-train-list and
-// --headless-train-delete.
+// page (TrainController), the command line's is train list and
+// train delete.
 namespace train {
 
 // ── What a run says of itself ────────────────────────────────────────────────

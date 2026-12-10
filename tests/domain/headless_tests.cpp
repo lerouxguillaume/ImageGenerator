@@ -1,20 +1,195 @@
 #include "TestSupport.hpp"
 
+#include "headless/CommandLine.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "sd/RecordParams.hpp"
 #include "sheet/SheetLayout.hpp"
 
+#include <algorithm>
 #include <filesystem>
 
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// The command line of the headless modes: a flag with two names, the seed
-// counted from an image's, the settings taken from an image's data.
+// The commands and the flags of each (headless/CommandLine.hpp): what a
+// command line is refused for, and the help.
+static void testCommandLine() {
+    using namespace headless;
+    // What is wrong with a command line, "" when nothing is: the command is
+    // found, then its own arguments are checked, as maybeRunHeadless does.
+    const auto refusal = [](std::initializer_list<const char*> line) {
+        std::vector<std::string> words(line.begin(), line.end());
+        std::vector<char*> argv;
+        for (auto& w : words) argv.push_back(w.data());
+        try {
+            const Asked asked = findCommand(static_cast<int>(argv.size()), argv.data());
+            std::vector<char*> own{argv[0]};
+            own.insert(own.end(), argv.begin() + asked.first, argv.end());
+            requireKnownFlags(*asked.command, static_cast<int>(own.size()), own.data());
+        } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    const auto commandOf = [](std::initializer_list<const char*> line) {
+        std::vector<std::string> words(line.begin(), line.end());
+        std::vector<char*> argv;
+        for (auto& w : words) argv.push_back(w.data());
+        return std::string(findCommand(static_cast<int>(argv.size()), argv.data()).command->name);
+    };
+
+    // The command is the first word, or the first two.
+    CHECK(commandOf({"image_generator", "generate", "--prompt", "a cat"}) == "generate");
+    CHECK(commandOf({"image_generator", "train", "list"}) == "train list");
+    CHECK(commandOf({"image_generator", "train", "delete", "kael"}) == "train delete");
+    CHECK(commandOf({"image_generator", "info", "a.png"}) == "info");
+    CHECK(refusal({"image_generator", "generat"}) == "unknown command generat");
+    CHECK(refusal({"image_generator", "train"}) == "train is followed by one of: start, list, delete");
+    CHECK(refusal({"image_generator", "train", "--dataset", "d"}) == "train is followed by one of: start, list, delete");
+    // The commands were --headless-... flags: one of those says what changed.
+    CHECK(refusal({"image_generator", "--headless-generate", "--prompt", "a"}).starts_with(
+        "--headless-generate: a command is a word now"));
+    CHECK(refusal({"image_generator", "--prompt", "a cat"}) == "unknown command --prompt");
+
+    // A flag the command does not have is refused and named; before, `--cfg 1`
+    // ran at the default guidance (QA pass 23). Values are not looked at.
+    CHECK(refusal({"image_generator", "generate", "--prompt", "a cat", "--guidance", "1", "--seed", "-1"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--prompt", "a cat", "--cfg", "1"})
+          == "unknown flag --cfg for generate");
+    CHECK(refusal({"image_generator", "generate", "--hires-mod", "latent"}) != "");
+    // A flag of another command is refused too: before the tables were per
+    // command it was passed over without a word.
+    CHECK(refusal({"image_generator", "generate", "--prompt", "a", "--hands"}) == "unknown flag --hands for generate");
+    CHECK(refusal({"image_generator", "generate", "--in", "a.png"}) == "unknown flag --in for generate");
+    CHECK(refusal({"image_generator", "upscale", "--in", "a.png", "--out", "b.png", "--seed", "1"})
+          == "unknown flag --seed for upscale");
+    CHECK(refusal({"image_generator", "detail", "--in", "a.png", "--out", "b.png", "--hands", "--seed", "1",
+                   "--model", "m", "--max-regions", "2"}) == "");
+    CHECK(refusal({"image_generator", "detail", "--in", "a.png", "--out", "b.png", "--width", "512"}) != "");
+    CHECK(refusal({"image_generator", "gpu-info"}) == "");
+    CHECK(refusal({"image_generator", "gpu-info", "--json", "x"}) != "");
+    // The names of before 2026-12-10 are gone, not kept as second names.
+    CHECK(refusal({"image_generator", "upscale", "--input", "a.png", "--output", "b.png"}) != "");
+    CHECK(refusal({"image_generator", "canny", "--in", "a.png", "--out", "b.png", "--low", "50"}) != "");
+    CHECK(refusal({"image_generator", "canny", "--in", "a.png", "--out", "b.png", "--canny-low", "50"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--control-canny", "--canny-low", "50", "--canny-high", "150"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--model-dir", "models/x", "--debug-cancel-after-steps", "15",
+                   "--debug-save-latent", "l.npy", "--then-upscale", "x4"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--cancel-after-steps", "15"}) != "");
+
+    // The flags of a training; the early stop it had for a day is not one.
+    CHECK(refusal({"image_generator", "train", "start", "--dataset", "d", "--model", "m", "--name", "n",
+                   "--trigger", "t", "--preset", "outfit", "--lora-dir", "l", "--length", "10", "--checkpoint",
+                   "c.safetensors", "--config", "other.json", "--replace", "--check-only"}) == "");
+    CHECK(refusal({"image_generator", "train", "start", "--max-steps", "10"}) != "");
+    CHECK(refusal({"image_generator", "train", "list", "--dataset", "d", "--lora-dir", "l", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "train", "list", "--name", "n"}) != "");
+    CHECK(refusal({"image_generator", "train", "delete", "kael_2", "--keep-lora", "--lora-dir", "l"}) == "");
+    CHECK(refusal({"image_generator", "train", "delete", "kael", "kael_2"}) != "");
+    CHECK(refusal({"image_generator", "train", "delete", "--keep-lora"}) == "train delete needs NAME after it");
+    CHECK(refusal({"image_generator", "train", "delete"}) == "train delete needs NAME after it");
+
+    // The word that follows a command that has one.
+    CHECK(refusal({"image_generator", "info", "a.png", "--chain"}) == "");
+    CHECK(refusal({"image_generator", "info"}) == "info needs FILE after it");
+    CHECK(refusal({"image_generator", "info", "a.png", "b.png"}) != "");
+    CHECK(refusal({"image_generator", "info", "--in", "a.png"}) != "");
+    CHECK(refusal({"image_generator", "python-env", "cuda"}) == "");
+    CHECK(refusal({"image_generator", "python-env"}) == "python-env needs STATE after it");
+    CHECK(refusal({"image_generator", "sequence", "runs.txt", "--repeat", "2", "--out-dir", "o"}) == "");
+    {
+        std::vector<std::string> words = {"image_generator", "info", "a.png", "--chain"};
+        std::vector<char*> own = {words[0].data(), words[2].data(), words[3].data()};
+        CHECK(std::string(operandOf(static_cast<int>(own.size()), own.data())) == "a.png");
+    }
+
+    // A word that is the value of no flag is refused and named; before, a
+    // prompt without its quotes ran with its first word (QA pass 25).
+    CHECK(refusal({"image_generator", "generate", "--prompt", "a", "stone", "house", "--seed", "1"})
+          == "unexpected word \"stone\" after --prompt a: a value with spaces needs quotes");
+    CHECK(refusal({"image_generator", "generate", "--hires", "latent"})
+          == "unexpected word \"latent\" after --hires, which takes no value");
+    CHECK(refusal({"image_generator", "upscale", "cat.png", "--out", "b.png"})
+          == "unexpected word \"cat.png\": it follows no flag");
+    CHECK(refusal({"image_generator", "generate", "--region", "0,0,1,1:a", "0,0,1,1:b"}) != "");
+    // What stays allowed: several files after --in of a sheet, an empty
+    // value, a negative number, and a flag without its value (argValue
+    // refuses that one when it is read).
+    CHECK(refusal({"image_generator", "sheet", "--in", "a.png", "b.png", "c.png", "--out", "s.png"}) == "");
+    CHECK(refusal({"image_generator", "upscale", "--in", "a.png", "b.png", "--out", "s.png"}) != "");
+    CHECK(refusal({"image_generator", "generate", "--neg", "", "--seed", "-1"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--prompt", "--seed", "5"}) == "");
+
+    // A line of a sequence: the flags of generate, without those that make
+    // sense for a run of its own only.
+    {
+        const auto lineRefusal = [](std::vector<std::string> words) {
+            std::vector<char*> argv;
+            for (auto& w : words) argv.push_back(w.data());
+            try { requireKnownFlags(kSequenceLine, static_cast<int>(argv.size()), argv.data()); }
+            catch (const std::invalid_argument& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        CHECK(lineRefusal({"image_generator", "--model-dir", "m", "--prompt", "a", "--out", "o.png", "--hires"}) == "");
+        CHECK(lineRefusal({"image_generator", "--prompt", "a", "--then-upscale", "x4"})
+              == "unknown flag --then-upscale for a line of a sequence");
+        CHECK(lineRefusal({"image_generator", "--prompt", "a", "--debug-cancel-after-steps", "3"}) != "");
+        CHECK(lineRefusal({"image_generator", "--prompt", "a", "--repeat", "3"}) != "");
+    }
+
+    // The tables themselves: no flag twice in a command, every flag with its
+    // help, a value named for every flag that takes one and for no other,
+    // a test-only flag named --debug-... and no other.
+    for (const Command& c : kCommands) {
+        std::vector<std::string_view> seen;
+        CHECK(!c.summary.empty());
+        for (const auto& group : c.groups)
+            for (const Flag& f : group) {
+                CHECK(std::find(seen.begin(), seen.end(), f.name) == seen.end());
+                seen.push_back(f.name);
+                CHECK(f.name.starts_with("--") && !f.help.empty());
+                CHECK(f.value.empty() == (f.values == FlagValues::None));
+                CHECK(f.debug == f.name.starts_with("--debug-"));
+            }
+    }
+
+    // The help: asked with `help`, --help or -h; of all the commands, of one,
+    // or of those that start with a word. A --debug-... flag is left out.
+    const auto help = [](std::initializer_list<const char*> line) {
+        std::vector<std::string> words(line.begin(), line.end());
+        std::vector<char*> argv;
+        for (auto& w : words) argv.push_back(w.data());
+        return helpAsked(static_cast<int>(argv.size()), argv.data());
+    };
+    CHECK(!help({"image_generator"}));
+    CHECK(!help({"image_generator", "generate", "--prompt", "a"}));
+    const std::string all = help({"image_generator", "help"}).value_or("");
+    CHECK(all == overview() && help({"image_generator", "--help"}) == all && help({"image_generator", "-h"}) == all);
+    for (const Command& c : kCommands) CHECK(all.find("  " + std::string(c.name)) != std::string::npos);
+    CHECK(all.find("For testing:\n  sequence FILE") != std::string::npos);
+    const std::string gen = help({"image_generator", "help", "generate"}).value_or("");
+    CHECK(gen.starts_with("image_generator generate [flags]\n"));
+    CHECK(gen.find("  --seed N ") != std::string::npos && gen.find("  --hires ") != std::string::npos);
+    CHECK(gen.find("--debug-") == std::string::npos);
+    CHECK(help({"image_generator", "generate", "--help"}) == gen);
+    CHECK(help({"image_generator", "generate", "--prompt", "a cat", "-h"}) == gen);
+    const std::string del = help({"image_generator", "help", "train", "delete"}).value_or("");
+    CHECK(del.starts_with("image_generator train delete NAME [flags]\n") && del.find("--keep-lora") != std::string::npos);
+    CHECK(help({"image_generator", "train", "delete", "--help"}) == del);
+    const std::string train = help({"image_generator", "help", "train"}).value_or("");
+    CHECK(train.find("train start") != std::string::npos && train.find(del) != std::string::npos);
+    CHECK(help({"image_generator", "train", "--help"}) == train);
+    CHECK(help({"image_generator", "info", "a.png", "--help"}) == help({"image_generator", "help", "info"}));
+    CHECK(help({"image_generator", "help", "gpu-info"}).value_or("").starts_with("image_generator gpu-info\n"));
+    CHECK(throws([&] { help({"image_generator", "help", "generat"}); }));
+    CHECK(throws([&] { help({"image_generator", "help", "train", "remove"}); }));
+}
+
+// The command line: the readers of its values, the seed counted from an
+// image's, the settings taken from an image's data.
 void testHeadlessArgs() {
     using namespace headless;
     const auto args = [](std::vector<std::string> words) {
@@ -25,22 +200,20 @@ void testHeadlessArgs() {
         for (auto& w : words) v.push_back(w.data());
         return v;
     };
-    const std::initializer_list<std::string_view> outNames = {"--out", "--output"};
     {
-        // A flag followed by several values (--headless-sheet --in a b c): all
-        // of them up to the next flag, and those of a second --in after them.
-        auto w = args({"app", "--headless-sheet", "--in", "a.png", "b.png", "--cell", "256", "--input", "c.png",
-                       "--out", "s.png"});
+        // A flag followed by several values (sheet --in a b c): all of them
+        // up to the next flag, and those of a second --in after them.
+        auto w = args({"app", "--in", "a.png", "b.png", "--cell-size", "256", "--in", "c.png", "--out", "s.png"});
         auto v = argvOf(w);
         const int n = static_cast<int>(v.size());
-        CHECK(argValues(n, v.data(), {"--in", "--input"}) == std::vector<std::string>({"a.png", "b.png", "c.png"}));
+        CHECK(argValues(n, v.data(), {"--in"}) == std::vector<std::string>({"a.png", "b.png", "c.png"}));
         CHECK(argValues(n, v.data(), {"--out"}) == std::vector<std::string>({"s.png"}));
         CHECK(argValues(n, v.data(), {"--mask"}).empty());
-        CHECK(argValues(n, v.data(), {"--headless-sheet"}).empty());
+        CHECK(argValues(n, v.data(), {"--cell-size"}) == std::vector<std::string>({"256"}));
     }
     {
         // A flag that makes no sense twice: the second one used to be dropped.
-        auto w = args({"app", "--headless", "--lora", "a.safetensors", "--seed", "1", "--lora", "b.safetensors"});
+        auto w = args({"app", "--lora", "a.safetensors", "--seed", "1", "--lora", "b.safetensors"});
         auto v = argvOf(w);
         const int n = static_cast<int>(v.size());
         CHECK(argCount(n, v.data(), "--lora") == 2 && argCount(n, v.data(), "--seed") == 1);
@@ -48,132 +221,36 @@ void testHeadlessArgs() {
         CHECK(throws([&] { requireAtMostOnce(n, v.data(), "--lora", "one LoRA"); }));
         CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--seed", "one seed"); }));
         CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--mask", "one mask"); }));
-        try { requireAtMostOnce(n, v.data(), "--lora", "the headless run takes one LoRA"); }
+        try { requireAtMostOnce(n, v.data(), "--lora", "a run takes one LoRA"); }
         catch (const std::invalid_argument& e) {
-            CHECK(std::string(e.what()) == "--lora is given 2 times: the headless run takes one LoRA");
+            CHECK(std::string(e.what()) == "--lora is given 2 times: a run takes one LoRA");
         }
     }
     {
-        auto w = args({"app", "--headless-upscale", "--input", "a.png", "--output", "b.png"});
+        auto w = args({"app", "--in", "a.png", "--out", "b.png", "--hires"});
         auto v = argvOf(w);
         const int n = static_cast<int>(v.size());
-        CHECK(std::string(argValueAny(n, v.data(), {"--in", "--input"}, "")) == "a.png");
-        CHECK(std::string(argValueAny(n, v.data(), outNames, "")) == "b.png");
-        CHECK(hasFlag(n, v.data(), "--headless-upscale") && !hasFlag(n, v.data(), "--in"));
+        CHECK(std::string(argValue(n, v.data(), "--in", "")) == "a.png");
+        CHECK(std::string(argValue(n, v.data(), "--out", "")) == "b.png");
+        CHECK(argValue(n, v.data(), "--mask") == nullptr);
+        CHECK(std::string(argValue(n, v.data(), "--mask", "none")) == "none");
+        CHECK(hasFlag(n, v.data(), "--hires") && !hasFlag(n, v.data(), "--no-hires"));
     }
     {
-        auto w = args({"app", "--in", "a.png", "--out", "b.png"});
+        auto w = args({"app", "--out", "--seed", "5"});               // no value
         auto v = argvOf(w);
         const int n = static_cast<int>(v.size());
-        CHECK(std::string(argValueAny(n, v.data(), {"--in", "--input"}, "")) == "a.png");
-        CHECK(std::string(argValueAny(n, v.data(), outNames, "")) == "b.png");
-        CHECK(argValueAny(n, v.data(), {"--mask", "--masks"}) == nullptr);
-        CHECK(std::string(argValueAny(n, v.data(), {"--mask", "--masks"}, "none")) == "none");
-    }
-    {
-        auto w = args({"app", "--out", "a.png", "--output", "b.png"});   // both names
-        auto v = argvOf(w);
-        const int n = static_cast<int>(v.size());
-        CHECK(throws([&] { argValueAny(n, v.data(), outNames); }));
-    }
-    {
-        auto w = args({"app", "--output", "--seed", "5"});               // no value
-        auto v = argvOf(w);
-        const int n = static_cast<int>(v.size());
-        CHECK(throws([&] { argValueAny(n, v.data(), outNames); }));
+        CHECK(throws([&] { argValue(n, v.data(), "--out"); }));
         CHECK(std::string(argValue(n, v.data(), "--seed")) == "5");
     }
 
-    {
-        // --headless-python-env takes one of the two states.
-        CHECK(pythonEnvStateOf("light") == pyenv::State::Light && pythonEnvStateOf("cuda") == pyenv::State::Cuda);
-        CHECK(throws([] { pythonEnvStateOf("gpu"); }));
-        auto line = args({"image_generator", "--headless-python-env", "cuda"});
-        auto v    = argvOf(line);
-        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(v.size()), v.data()); }));
-        auto bare = args({"image_generator", "--headless-python-env"});
-        auto b    = argvOf(bare);
-        CHECK(throws([&] { argValue(static_cast<int>(b.size()), b.data(), "--headless-python-env"); }));
-    }
+    // python-env takes one of the two states.
+    CHECK(pythonEnvStateOf("light") == pyenv::State::Light && pythonEnvStateOf("cuda") == pyenv::State::Cuda);
+    CHECK(throws([] { pythonEnvStateOf("gpu"); }));
 
-    {
-        // A flag no mode knows is refused and named; before, `--cfg 1` ran at
-        // the default guidance (QA pass 23). Values are not looked at.
-        auto ok = args({"image_generator", "--headless-generate", "--prompt", "a cat", "--guidance", "1",
-                        "--seed", "-1", "--in", "a.png", "b.png"});
-        auto v  = argvOf(ok);
-        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(v.size()), v.data()); }));
-        CHECK(asksHeadless(static_cast<int>(v.size()), v.data()));
+    testCommandLine();
 
-        auto bad = args({"image_generator", "--headless-generate", "--prompt", "a cat", "--cfg", "1"});
-        auto w   = argvOf(bad);
-        std::string what;
-        try { requireKnownFlags(static_cast<int>(w.size()), w.data()); }
-        catch (const std::invalid_argument& e) { what = e.what(); }
-        CHECK(what == "unknown flag --cfg");
-
-        // The flags of a training are known; the early stop it had for a day is not.
-        auto train = args({"image_generator", "--headless-train", "--dataset", "d", "--model", "m", "--name", "n",
-                           "--trigger", "t", "--preset", "outfit", "--lora-dir", "l", "--length", "10",
-                           "--checkpoint", "c.safetensors", "--config", "other.json", "--replace", "--check-only"});
-        auto tv    = argvOf(train);
-        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(tv.size()), tv.data()); }));
-        // The list of the trainings and the removal of one.
-        auto list = args({"image_generator", "--headless-train-list", "--dataset", "d", "--lora-dir", "l", "--config", "c.json"});
-        auto lv   = argvOf(list);
-        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(lv.size()), lv.data()); }));
-        auto del = args({"image_generator", "--headless-train-delete", "kael_2", "--keep-lora", "--lora-dir", "l"});
-        auto dv  = argvOf(del);
-        CHECK(!throws([&] { requireKnownFlags(static_cast<int>(dv.size()), dv.data()); }));
-        auto two = args({"image_generator", "--headless-train-delete", "kael", "kael_2"});
-        auto wv  = argvOf(two);
-        CHECK(throws([&] { requireKnownFlags(static_cast<int>(wv.size()), wv.data()); }));
-        auto cut = args({"image_generator", "--headless-train", "--max-steps", "10"});
-        auto cv  = argvOf(cut);
-        CHECK(throws([&] { requireKnownFlags(static_cast<int>(cv.size()), cv.data()); }));
-
-        // A mode that does not exist, and a flag that is the start of another.
-        auto mode = args({"image_generator", "--headless-generat"});
-        auto m    = argvOf(mode);
-        CHECK(asksHeadless(static_cast<int>(m.size()), m.data()));
-        CHECK(throws([&] { requireKnownFlags(static_cast<int>(m.size()), m.data()); }));
-        auto part = args({"image_generator", "--headless-generate", "--hires-mod", "latent"});
-        auto q    = argvOf(part);
-        CHECK(throws([&] { requireKnownFlags(static_cast<int>(q.size()), q.data()); }));
-
-        // A word that is the value of no flag is refused and named; before, a
-        // prompt without its quotes ran with its first word (QA pass 25).
-        const auto refusal = [&](std::initializer_list<const char*> line) {
-            auto words = args(std::vector<std::string>(line.begin(), line.end()));
-            auto ptrs  = argvOf(words);
-            try { requireKnownFlags(static_cast<int>(ptrs.size()), ptrs.data()); }
-            catch (const std::invalid_argument& e) { return std::string(e.what()); }
-            return std::string();
-        };
-        CHECK(refusal({"image_generator", "--headless-generate", "--prompt", "a", "stone", "house", "--seed", "1"})
-              == "unexpected word \"stone\" after --prompt a: a value with spaces needs quotes");
-        CHECK(refusal({"image_generator", "--headless-generate", "--hires", "latent"})
-              == "unexpected word \"latent\" after --hires, which takes no value");
-        CHECK(refusal({"image_generator", "cat.png", "--headless-info"})
-              == "unexpected word \"cat.png\": it follows no flag");
-        CHECK(refusal({"image_generator", "--headless-generate", "--region", "0,0,1,1:a", "0,0,1,1:b"}) != "");
-        // What stays allowed: several files after --in, the file after
-        // --headless-info or none, an empty value, a negative number, and a
-        // flag without its value (argValue refuses that one when it is read).
-        CHECK(refusal({"image_generator", "--headless-sheet", "--in", "a.png", "b.png", "c.png", "--out", "s.png"}) == "");
-        CHECK(refusal({"image_generator", "--headless-info", "a.png", "--chain"}) == "");
-        CHECK(refusal({"image_generator", "--headless-info", "--in", "a.png"}) == "");
-        CHECK(refusal({"image_generator", "--headless-info", "a.png", "b.png"}) != "");
-        CHECK(refusal({"image_generator", "--headless-generate", "--neg", "", "--seed", "-1"}) == "");
-        CHECK(refusal({"image_generator", "--headless-generate", "--prompt", "--seed", "5"}) == "");
-
-        // The window's own start is no headless run.
-        auto gui = args({"image_generator", "--debug-frames"});
-        auto g   = argvOf(gui);
-        CHECK(!asksHeadless(static_cast<int>(g.size()), g.data()));
-    }
-
-    // A line of a --headless-sequence file.
+    // A line of a sequence file.
     using Words = std::vector<std::string>;
     CHECK(splitLine("").empty());
     CHECK(splitLine("   \t ").empty());

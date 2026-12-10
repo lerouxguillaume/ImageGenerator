@@ -1,5 +1,6 @@
 #include "HeadlessTrain.hpp"
 
+#include "CommandLine.hpp"
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -46,7 +47,7 @@ train::Preset presetOf(std::string_view arg) {
 const char* required(int argc, char** argv, std::string_view key) {
     requireAtMostOnce(argc, argv, key, "a training has one");
     const char* value = argValue(argc, argv, key);
-    if (!value || !*value) throw std::invalid_argument("--headless-train needs " + std::string(key));
+    if (!value || !*value) throw std::invalid_argument("train start needs " + std::string(key));
     return value;
 }
 
@@ -114,8 +115,8 @@ void printRun(const train::RunEntry& run) {
 
 } // namespace
 
-int runHeadlessTrainList(int argc, char** argv) {
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "headless-train-list");
+int runTrainList(int argc, char** argv) {
+    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train list");
     if (!folders) return 1;
     printFolders(*folders);
     requireAtMostOnce(argc, argv, "--dataset", "the list is of one dataset, or of all");
@@ -133,14 +134,13 @@ int runHeadlessTrainList(int argc, char** argv) {
         std::cout << "Trainings: " << runs.size() << "\n";
         for (const train::RunEntry& run : runs) printRun(run);
     }
-    std::cout << "headless-train-list OK\n";
+    std::cout << "train list OK\n";
     return 0;
 }
 
-int runHeadlessTrainDelete(int argc, char** argv) {
-    requireAtMostOnce(argc, argv, "--headless-train-delete", "one training is removed at a time");
-    const std::string name = argValue(argc, argv, "--headless-train-delete");
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "headless-train-delete");
+int runTrainDelete(int argc, char** argv) {
+    const std::string name = operandOf(argc, argv);
+    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train delete");
     if (!folders) return 1;
     printFolders(*folders);
     const train::RunRemoval what = hasFlag(argc, argv, "--keep-lora") ? train::RunRemoval::FilesOnly
@@ -150,7 +150,7 @@ int runHeadlessTrainDelete(int argc, char** argv) {
     std::error_code ec;
     const fs::path folder = train::epochsFolder(folders->loraDir, name);
     if (!train::validDatasetName(name) || !fs::is_directory(folder, ec)) {
-        std::cout << "headless-train-delete FAILED: no training named \"" << name << "\" (no folder " << folder.string() << ")\n";
+        std::cout << "train delete FAILED: no training named \"" << name << "\" (no folder " << folder.string() << ")\n";
         return 1;
     }
     for (const fs::path& file : train::runFilesToRemove(folders->loraDir, name, what))
@@ -161,14 +161,14 @@ int runHeadlessTrainDelete(int argc, char** argv) {
     if (what == train::RunRemoval::Everything && removed.folderLeft)
         std::cout << "The folder " << folder.string() << " is left: it holds files that are not the training's.\n";
     if (!removed.failed.empty()) {
-        std::cout << "headless-train-delete FAILED: " << removed.failed.size() << " could not be removed\n";
+        std::cout << "train delete FAILED: " << removed.failed.size() << " could not be removed\n";
         return 1;
     }
-    std::cout << "headless-train-delete OK: " << name << (what == train::RunRemoval::FilesOnly ? " (its files; the LoRA of the list is kept)" : "") << "\n";
+    std::cout << "train delete OK: " << name << (what == train::RunRemoval::FilesOnly ? " (its files; the LoRA of the list is kept)" : "") << "\n";
     return 0;
 }
 
-int runHeadlessTrain(int argc, char** argv) {
+int runTrainStart(int argc, char** argv) {
     // Absolute: the script is started from the scripts folder, where a path
     // counted from here would lead elsewhere. "Here" is the app's folder (the
     // app works from it), not the folder the command was typed in.
@@ -193,14 +193,14 @@ int runHeadlessTrain(int argc, char** argv) {
     const fs::path scripts = exeDir / "scripts";
     std::error_code ec;
 
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "headless-train");
+    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train start");
     if (!folders) return 1;
     const AppConfig& config     = folders->config;
     const fs::path&  loraDir    = folders->loraDir;
     const fs::path   outputDir  = platform::absoluteFrom(config.outputDir, exeDir);
 
     if (!fs::is_directory(dataset, ec)) {
-        std::cerr << "headless-train: no such folder: " << dataset.string() << "\n";
+        std::cerr << "train start: no such folder: " << dataset.string() << "\n";
         return 1;
     }
 
@@ -215,11 +215,11 @@ int runHeadlessTrain(int argc, char** argv) {
             if (m.id == modelId) model = m;
         }
     } catch (const std::exception& e) {
-        std::cerr << "headless-train: the model list cannot be read (" << registryPath.string() << "): " << e.what() << "\n";
+        std::cerr << "train start: the model list cannot be read (" << registryPath.string() << "): " << e.what() << "\n";
         return 1;
     }
     if (!model) {
-        std::cerr << "headless-train: no model with the id " << modelId << " (the ids: "
+        std::cerr << "train start: no model with the id " << modelId << " (the ids: "
                   << (known.empty() ? "none" : known) << ")\n";
         return 1;
     }
@@ -276,11 +276,11 @@ int runHeadlessTrain(int argc, char** argv) {
     if (refused)
         std::cout << "CANNOT START: The name \"" << name << "\" is taken, and nothing is replaced unless --replace is given.\n";
     if (!report.canStart() || refused) {
-        std::cout << "headless-train FAILED: the checks do not pass\n";
+        std::cout << "train FAILED: the checks do not pass\n";
         return 1;
     }
     if (checkOnly) {
-        std::cout << "headless-train OK (checks only, nothing trained)\n";
+        std::cout << "train OK (checks only, nothing trained)\n";
         return 0;
     }
 
@@ -311,10 +311,10 @@ int runHeadlessTrain(int argc, char** argv) {
     std::cout << "Log: " << trainer.logFile().string() << "\n";
 
     if (trainer.state() != LoraTrainer::State::Done) {
-        Logger::error("headless-train failed: " + trainer.status());
-        std::cout << "headless-train FAILED: " << trainer.status() << "\n";
+        Logger::error("train failed: " + trainer.status());
+        std::cout << "train FAILED: " << trainer.status() << "\n";
         return 1;
     }
-    std::cout << "headless-train OK: " << trainer.resultFile().string() << "\n";
+    std::cout << "train OK: " << trainer.resultFile().string() << "\n";
     return 0;
 }

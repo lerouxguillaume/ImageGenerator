@@ -4,7 +4,7 @@
 
 // What the text encoder does to a prompt string before tokenizing it. This is
 // the path every generation takes — the compiled DSL string from the GUI, and
-// the raw --prompt of --headless-generate — so it is kept free of ONNX Runtime
+// the raw --prompt of generate — so it is kept free of ONNX Runtime
 // and covered by the domain tests.
 namespace WeightedPrompt {
 

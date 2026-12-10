@@ -1,7 +1,7 @@
 # The full-size pose ControlNet at 1024 x 1024, four times in a row (backlog
 # High item: on Linux 1.8 s per step on the first run, 7.9 on the three others;
-# on Windows 0.59 on all four). --model: an SDXL folder.
---model @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
---model @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
---model @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
---model @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
+# on Windows 0.59 on all four). --model-dir: an SDXL folder.
+--model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
+--model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
+--model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
+--model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 1024 --height 1024 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
