@@ -1,5 +1,5 @@
 #include "SafetensorsInspector.hpp"
-#include "../sd/SafetensorsLimits.hpp"
+#include "SafetensorsLimits.hpp"
 
 #include <cstdint>
 #include <cstring>
