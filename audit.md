@@ -662,7 +662,13 @@ Solid: PNG text chunks are bounded (4 MB) and CRC-checked; the safetensors heade
 validated before any allocation; JSON files are read leniently and kept when broken;
 `decimal()` refuses non-finite numbers in the A1111 text; the LLM's answer goes through
 `llm::applyEnhancement` and `PromptMerge`, never straight into a field; command-line
-paths are made absolute.
+paths are made absolute. A `.ckpt` (a pickle, whose loading can run code) never reaches
+Python through the import: `ModelImporter::runThread` refuses any file whose
+safetensors header does not parse (`SafetensorsInspector::inspect`) before the script
+starts, and the dialog offers `*.safetensors`. On Windows, paths with accents reach the
+narrow-text calls (`CreateProcessA`, OpenCV, SFML) as UTF-8 because
+`resources/app.manifest` makes UTF-8 the process code page; ONNX Runtime gets wide
+paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
 - **X1. Names from a PNG are used as paths on the command line** (read): with
   `--from-image` or `detail`, a LoRA name of the record becomes `lorasDir / l.file`
@@ -673,6 +679,33 @@ paths are made absolute.
   elsewhere. The window matches names against its lists, so it is not affected. Do:
   keep only `path(name).filename()` and refuse a name with a separator, in one helper
   used by the three. Medium / small / yes.
+- **X3. Training passes any file to Python as the checkpoint** (read): the window's
+  file picker offers "All files" beside `*.safetensors`, `train start --checkpoint`
+  takes any path, and `train::gatherCheckInput` (`TrainSetup.cpp`) only checks that the
+  file exists. `train_lora.py` then calls `from_single_file`, which loads a `.ckpt`
+  with `torch.load`. Ruled out as an open door: torch 2.15 (the pin) unpickles with
+  `weights_only=True` by default, which refuses arbitrary objects; what is left is that
+  restricted unpickler's own flaws, and a file of another kind failing late inside
+  Python with a torch error. Do: refuse a file that is not a safetensors checkpoint of
+  the model's family in `gatherCheckInput`, with the import's
+  `SafetensorsInspector`, as a finding of the check (no training starts). Low / small /
+  yes.
+- **X4. On Windows, Python's output comes back in the wrong encoding** (read, not run):
+  the app's manifest makes the app's process UTF-8, not the Python it starts. Python
+  3.12 writes to a pipe in the system code page (cp1252 on a French Windows), the app
+  reads the lines as UTF-8. Ruled out: `export_console.py` sets `errors="replace"`, not
+  the encoding; no `PYTHONUTF8` or `PYTHONIOENCODING` is set (grepped `src/` and
+  `scripts/`); `import_model.py` reads `verify_model.py`'s output with `text=True`, in the
+  same code page, and prints it again. Effect: a status or `ERROR:` line naming a file
+  or folder with an accent is shown and logged garbled; the training's `saved:` paths are
+  printed garbled by `train start` (the window only counts them). If such a line is ever
+  put into an `nlohmann::json` value, `dump()` throws on invalid UTF-8; no such path was
+  found, not searched exhaustively. The JSON files the scripts write are safe:
+  `json.dump` escapes to ASCII. Do: set `PYTHONUTF8=1` in the environment of every
+  Python the app starts (one place: the subprocess launch or `PythonEnvPlan`), which also
+  makes `open()` without `encoding=` read UTF-8 (`write_capabilities` reads and writes
+  `model.json` without one). A Windows check with a checkpoint whose file name has an
+  accent. Low / small / yes.
 - **X2. Values of a record are not bounded on the command line** (read): steps, size,
   CFG, hires scale come from the record (`sd::applyRecord`, `recordFromParametersText`)
   and reach the pipeline without the window's rules (H1); a text with `Steps: 100000`
@@ -683,8 +716,9 @@ paths are made absolute.
 - **D1. `docs/ui.md` names doc files that are gone**: "Cards with a doc of their own"
   (`image_size.md`, `upscaler.md`, `controlnet.md`, `inpainting.md`, `recolour.md`,
   `scheduler.md`, `cfg_guidance.md`) and "**Detail** and **Upscale**: detailer.md,
-  upscaler.md". Say they are the docs of before (`a282991`) or drop the line. No code
-  comment names a removed doc (checked).
+  upscaler.md". Say they are the docs of before (`a282991`) or drop the line. No comment
+  in `src/` names a removed doc (checked); `resources/app.manifest`'s comment names
+  `docs/00_overview/build_system.md`.
 - **D2. `docs/build_system.md`, Tests**: the list of test files leaves out
   `region_tests`, `job_tests`, `train_tests`; "see The domain library below" points up.
 - **D3. `.clang-tidy`** points to `docs/00_overview/build_system.md`.
@@ -931,7 +965,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 - `roadmap.md`, "A built-in agent": the list of H4 (what the agent can call today and
   what is missing).
 - `roadmap.md`: D4's three SFML assumptions.
-- `qa.md`: nothing new to check by hand from this audit.
+- `qa.md`: one Windows check for X4: import a checkpoint whose file name has an accent,
+  and look at the dialog's status line and the log.
 
 ## What will hurt first as the app grows
 
