@@ -1,7 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "sd/GenerationParams.hpp"
-#include "sd/ControlNetInfo.hpp"
+#include "controlnet/ControlNetInfo.hpp"
 #include "config/AppConfig.hpp"
 #include "controlnet/ControlNetCatalog.hpp"
 #include "controlnet/ControlJson.hpp"

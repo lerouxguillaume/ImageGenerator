@@ -1,5 +1,5 @@
 #include "ControlNetCatalog.hpp"
-#include "../sd/ControlNetInfo.hpp"
+#include "ControlNetInfo.hpp"
 #include "../import/ImportPlan.hpp"
 #include <algorithm>
 #include <regex>

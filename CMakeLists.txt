@@ -93,7 +93,7 @@ set(DOMAIN_SOURCES
     src/config/AppConfig.cpp
     src/presets/PresetManager.cpp
     src/sd/SdModelConfig.cpp
-    src/sd/ControlNetInfo.cpp
+    src/controlnet/ControlNetInfo.cpp
     src/controlnet/ControlNetCatalog.cpp
     src/controlnet/ControlImageSpec.cpp
     src/controlnet/ControlJson.cpp

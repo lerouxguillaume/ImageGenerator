@@ -1,5 +1,5 @@
 #include "SdControlNet.hpp"
-#include "ControlNetInfo.hpp"
+#include "../controlnet/ControlNetInfo.hpp"
 #include "OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
 #include "SdTiming.hpp"
