@@ -6,6 +6,14 @@ gain. A check that needs a tool to run is proposed, not run. The previous audit 
 file at `bd8002a` (it audited `6b919ae`); its open items are checked again below and the
 closed ones are listed at the end.
 
+Done since: R12, the libraries cut along the port's line (`fe22eac`..`ead635a`): its
+items are removed below. The paths in this file are those of `5e65b64`; since R12 the
+`sd` files are in `sd/core/` (headless) or `sd/ort/` (ONNX Runtime, OpenCV), the job, its
+builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
+the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
+`TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
+kept the name `domain`.
+
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
 read; "not read" means it was not, and the point is to be checked before any work. The
@@ -88,7 +96,7 @@ and Cancel)**
    near copy for Detail and `--from-image`. One `gallery::applyReuse(plan, record) ->
    ScreenSettings`.
 10. **A preset applied** (`ImageGeneratorController::handleEvent`, the
-    `selectedPresetId` branch, and `presets/PresetApply.cpp`, which includes the widget
+    `selectedPresetId` branch, and `controllers/PresetApply.cpp`, which includes the widget
     `SettingsPanel.hpp`): the ControlNet kept only when installed and its image there,
     the note, the model index synced. A headless `presets::planApply`.
 11. **The size and hires rules of the panel** (`SettingsPanel::runSize`,
@@ -217,32 +225,6 @@ yes)
 - Breaks: the golden harness if (2) changes bytes; `headless_tests`.
 - Makes possible: "the CLI and the window give the same image" by construction (the
   check of `qa.md`, "Left from QA pass 34", 2, today seen only on "a stone house").
-
-**R12. The libraries cut along the port's line** (before step 0; high; large; yes)
-- Now: one static library `domain` listed by hand (`CMakeLists.txt`, `DOMAIN_SOURCES`)
-  and one binary that globs every other `.cpp`. Headless files sit in window folders
-  (`controllers/GenerationJobBuilder.cpp`, `controllers/GenerationJob.hpp`,
-  `controllers/GenerationService.*`, `controllers/DialogTask.hpp`,
-  `ui/TextEditBuffer.cpp`), and `src/sd` mixes headless files (tokenizer, sampler,
-  scheduler, LoRA parser and maths, ONNX parser) with ONNX Runtime ones. The includes
-  between folders have cycles: `config` ↔ `controlnet`, `sd` ↔ `gallery`, `sd` ↔
-  `prompt`, `sd` ↔ `controlnet`; and layer slips: `train` → `controllers`
-  (`EpochSheet.hpp` includes `controllers/GenerationJob.hpp`), `presets` → `ui`
-  (`PresetApply.cpp`, old S6), `platform` → `import` (`FileDialogs.cpp` uses
-  `Subprocess`).
-- Target: `core` (headless rules, today's `domain`), `runtime` (ONNX Runtime, OpenCV:
-  `sd`, detectors, upscaler, the job runner), `cli` (`src/headless`), `window_sfml`
-  (to be removed at step 9) and `window_qt`. Folders follow the targets: `src/job/`
-  for the builder, the job and the service; `src/sd/core/` and `src/sd/ort/`;
-  `TextEditBuffer` to `src/text/` (or dropped, Qt has its own editing).
-- Steps: one commit per move, no code change; each target lists its sources (the glob
-  goes, see "Decisions to look at again"); the include cycles broken by moving the shared
-  types (`ControlImageSpec`, `SdSampler` ids, `ClipTokenizer`) into `core`.
-- Checked by: the builds (Linux CPU, CUDA, Windows), `ctest`, lint.
-- Breaks: every include path that moves; `docs/build_system.md`; the Windows script's
-  copies.
-- Makes possible: the Qt window links `core` + `runtime` and nothing of SFML; two windows
-  side by side during the port ("Two windows for a while") without `#ifdef`.
 
 **R13. A `ModelFamily` description** (before the FLUX.2 klein spike; medium; medium;
 yes)
@@ -632,13 +614,9 @@ ONNX Runtime by its missing include paths, sanitizers on the tests, a lint profi
 code passes.
 
 - **B1. Warnings**: `-Wall -Wextra -Wpedantic`, no `-Werror`, no `-Wshadow`,
-  `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`. Do: `-Werror` on `core`
+  `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`. Do: `-Werror` on `domain`
   and the tests first (they pass `-Wall -Wextra`, not checked), `-Wshadow` next. Low /
   small / yes.
-- **B2. The glob compiles every `.cpp` under `src/`**, including two files that hold
-  only a comment (`sd/OnnxPatcher.cpp`, `sd/SdOnnxPatcher.cpp`) and the empty
-  `presenters/MenuPresenter.cpp`; and the headless list is kept by hand beside it.
-  → R12 and "Decisions to look at again".
 - **B3. The Windows cross-build with Qt** (`roadmap_ui.md`: "the main risk"):
   `scripts/build-windows.sh` downloads SFML's zip and copies every DLL of three folders
   (`_WIN_DLL_DIRS` glob in `CMakeLists.txt`). With Qt: the MinGW Qt for Windows plus host
@@ -653,8 +631,6 @@ code passes.
 - **B5. Compile time**: `ImageGeneratorController.hpp` includes `SFML/Graphics.hpp` and
   about 25 project headers; every file that includes it rebuilds on any of them. Dropped
   with the port; for the Qt code, keep the objects' headers free of other objects'.
-- **B6. The target cut**: one domain library and one binary is the right first cut and
-  no longer enough for two windows side by side → R12.
 
 ## Inputs from outside
 
@@ -773,11 +749,9 @@ names, flags, kept text, the cancel handle, all public).
   time, registry file time) → Before the port 20.
 - Python: R16.
 
-**Q3. Dead code**: `sd/OnnxPatcher.cpp` and `sd/SdOnnxPatcher.cpp` (a comment each, kept
-"so the split is visible in git history", which git shows without them);
-`presenters/MenuPresenter.*` (an empty class, a member of `MenuController` that is never
-used); `ui/widgets/base/Widget.h` (one user, dropped with the port). Delete the first
-three. No `#if 0`, no TODO left in `src/`. Low / small.
+**Q3. Dead code**: `presenters/MenuPresenter.*` (an empty class, a member of
+`MenuController` that is never used); `ui/widgets/base/Widget.h` (one user, dropped with
+the port). Delete the first. No `#if 0`, no TODO left in `src/`. Low / small.
 
 **Q4. Singletons and globals**, and whether each is justified:
 
@@ -887,7 +861,7 @@ light work, the `DialogTask` until Qt's own dialogs: three shapes instead of sev
 
 **The error policy (R17).** One rule per layer, written in `docs/build_system.md`:
 
-- `core` returns `Result<T>` (a small `expected` of value or `Failure{kind, userText,
+- `domain` returns `Result<T>` (a small `expected` of value or `Failure{kind, userText,
   detail}`) for anything a user can cause (a file, a setting, a record), and throws only
   for a broken invariant.
 - `runtime` throws, and the job runner turns every exception into a `Failure` with a
@@ -911,11 +885,11 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 | Tool | Catches here | Cost | Fits |
 |---|---|---|---|
 | clang-tidy, more checks: `misc-include-cleaner`, `readability-function-size` (a limit, e.g. 150 lines), `modernize-use-nodiscard`, `cppcoreguidelines-pro-type-member-init`, `concurrency-*` | dead includes (compile time), new god functions, ignored results | a first pass to make the code pass, then nothing | yes, in `scripts/lint.sh` |
-| ThreadSanitizer on `domain_tests` (`WorkQueue`, the task classes once R10 is in `core`) | R9-like races in the runner | a build folder, a minute | yes, as `asan` is |
+| ThreadSanitizer on `domain_tests` (`WorkQueue`, the task classes once R10 is in `domain`) | R9-like races in the runner | a build folder, a minute | yes, as `asan` is |
 | ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader (C2-like) | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R10 / R14 |
 | clang-format check (`git diff` through `clang-format --dry-run`) | style drift | seconds | yes, as a pre-commit hook |
-| Pre-commit hook: format check + `ctest` of `core` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |
-| `-Werror` on `core` and the tests | warnings left in | none once clean | yes |
+| Pre-commit hook: format check + `ctest` of `domain` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |
+| `-Werror` on `domain` and the tests | warnings left in | none once clean | yes |
 | Coverage (`--coverage` on `domain_tests`, `gcovr`) | which rules have no test (T1) | a build folder, once per port step | yes, by hand |
 | include-what-you-use | headers included for nothing | noisy; clang-tidy's include-cleaner does most of it | no |
 | ruff + mypy on `scripts/` | the `ort` annotation, unused names, `free()`-like slips | seconds | yes, in the pre-commit hook |
@@ -930,9 +904,10 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
   are views").
 - S5. Panels as data, widget and bus: dropped with the port (advice); the atomics part is
   R10.
-- S6. `PresetApply.cpp` includes the widget: in R12 and "Before the port" 10;
-  `SdUtils.hpp` mixing fp16, RNG and image conversion: in R12 (the `sd` split) and Q4
-  (the RNG).
+- S6. `PresetApply.cpp` includes the widget: moved to `controllers/` by R12, still
+  window code: "Before the port" 10. `SdUtils.hpp` mixing fp16, RNG and image
+  conversion: not split by R12 (moved whole to `sd/ort/`); the RNG is Q4, the fp16 and
+  image conversion are open.
 - S7. Kept as R14. S8 kept. R9 kept.
 - P2. Strings built each frame: dropped with the port.
 - P5. 60 fps when nothing moves: dropped with the port (Qt Quick redraws on change).
@@ -992,11 +967,6 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
   comment). With the agent driving commands, the same job should give the same image
   from the window and from a command; the exception is better as a named flag of the
   request than as a difference of path.
-- **`GLOB_RECURSE` for the app's sources** (`CMakeLists.txt`, "no list to maintain").
-  With three or four targets (R12) the glob cannot say which target a file belongs to,
-  and it already compiles files that hold only a comment. Listed sources per target,
-  with a configure-time check that every `.cpp` belongs to one, keep the convenience
-  without the ambiguity.
 - **The rounding in `latentToImage`** (truncation, every golden changes if fixed): the
   Qt port's spike checks byte identity with the golden; if the goldens are re-captured
   for another reason (a runtime upgrade), that is the time to round.
