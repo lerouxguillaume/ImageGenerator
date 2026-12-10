@@ -237,9 +237,11 @@ void ImageGeneratorController::openSettings(ImageGeneratorView& view) {
     m.outputDirField.setText(config.outputDir);
     m.llmModelDirField.setText(config.promptEnhancer.modelDir);
     m.loraDirField.setText(config.loraBaseDir);
+    m.upscalerDirField.setText(config.upscalerDir);
     m.settingsOutputDirActive     = true;
     m.settingsLlmModelDirActive   = false;
     m.settingsLoraDirActive       = false;
+    m.settingsUpscalerDirActive   = false;
     m.saveRequested               = false;
     m.cancelRequested             = false;
     m.browseTarget                = SettingsModal::BrowseTarget::None;
@@ -292,6 +294,8 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
     const std::string previousOutputDir = config.outputDir;
     config.outputDir                = m.outputDirField.text();
     config.loraBaseDir              = m.loraDirField.text();
+    // The upscalers are read again with the LoRAs (lorasDirty below).
+    config.upscalerDir              = m.upscalerDirField.text();
 
     const std::string newLlmDir  = m.llmModelDirField.text();
     const bool llmDirChanged     = (newLlmDir != config.promptEnhancer.modelDir);
@@ -684,6 +688,17 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
          callbacks = std::move(callbacks)](std::stop_token) mutable {
             generationService->runRecolour(job, progress, callbacks);
         });
+}
+
+void ImageGeneratorController::showUpscalerInUse(ImageGeneratorView& view) {
+    auto& rp = view.resultPanel;
+    const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+    rp.upscaleAvailable = upscaler != nullptr;
+    rp.upscalerChosen   = upscaler ? static_cast<int>(upscaler - upscalers_.data()) : -1;
+    rp.upscaleMaxScale  = upscaler ? upscaler->scale : 4;
+    rp.upscaleScale     = std::min(rp.upscaleScale, rp.upscaleMaxScale);
+    view.settingsPanel.upscalerAvailable = upscaler != nullptr;
+    view.settingsPanel.upscalerName      = upscaler ? upscaler->name : std::string();
 }
 
 void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
@@ -1412,6 +1427,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.showSettings)                { view.showSettings = false;          return; }
         if (view.menuBar.showPresetDropdown)  { view.menuBar.showPresetDropdown = false; return; }
         if (view.settingsPanel.showModelDropdown) { view.settingsPanel.showModelDropdown = false; return; }
+        if (view.resultPanel.showUpscalerList) { view.resultPanel.showUpscalerList = false; return; }
         if (view.settingsPanel.loraWordsOpen >= 0) { view.settingsPanel.loraWordsOpen = -1; return; }
         if (view.settingsPanel.showLoraPanel) {
             view.settingsPanel.showLoraPanel      = false;
@@ -1475,6 +1491,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         return;
     }
+
+    // The list of the upscalers closes on a click anywhere else, the rail's
+    // and the menu bar's included (they take their clicks before the result panel).
+    if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left)
+        view.resultPanel.closeUpscalerListUnless(
+            {static_cast<float>(e.mouseButton.x), static_cast<float>(e.mouseButton.y)});
 
     // MenuBar (handles save modal, preset dropdown, Back, Settings buttons)
     if (view.menuBar.handleEvent(e)) {
@@ -1615,6 +1637,20 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.resultPanel.upscaleRequested) {
             view.resultPanel.upscaleRequested = false;
             launchUpscale(view);
+        }
+        // An upscaler chosen in the list: kept in the config, for the Upscale
+        // button and the hires mode "Upscaler" alike. A run under way keeps
+        // the one it started with.
+        if (const int picked = view.resultPanel.upscalerPicked; picked >= 0) {
+            view.resultPanel.upscalerPicked = -1;
+            if (static_cast<std::size_t>(picked) < upscalers_.size()
+                && upscalers_[static_cast<std::size_t>(picked)].id != config.upscalerId) {
+                config.upscalerId = upscalers_[static_cast<std::size_t>(picked)].id;
+                config.save(platform::appPath("config.json"));
+                showUpscalerInUse(view);
+                Logger::info("Upscaler: " + upscalers_[static_cast<std::size_t>(picked)].name + " ("
+                             + config.upscalerId + ") chosen");
+            }
         }
         if (view.resultPanel.detailRequested) {
             view.resultPanel.detailRequested = false;
@@ -1936,10 +1972,11 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         // The upscalers, on the same occasions.
         upscalers_ = upscale::scan(platform::appPath(config.upscalerDir));
         const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
-        rp.upscaleAvailable = upscaler != nullptr;
-        view.settingsPanel.upscalerAvailable = upscaler != nullptr;
-        rp.upscaleMaxScale  = upscaler ? upscaler->scale : 4;
-        rp.upscaleScale     = rp.upscaleMaxScale;
+        rp.upscalerChoices.clear();
+        for (const auto& one : upscalers_) rp.upscalerChoices.push_back({one.name, one.description});
+        rp.showUpscalerList = false;
+        showUpscalerInUse(view);
+        rp.upscaleScale = rp.upscaleMaxScale;
         Logger::info(upscaler
             ? "Upscaler: " + upscaler->name + " (" + upscaler->id + "), "
                   + std::to_string(upscalers_.size()) + " in " + config.upscalerDir

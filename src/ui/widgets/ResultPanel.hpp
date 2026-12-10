@@ -90,6 +90,22 @@ public:
     bool        upscaleAvailable = false;
     int         upscaleMaxScale  = 4;
     int         upscaleScale     = 4;
+    // Which upscaler: the small "v" button after the scale opens the list of
+    // the installed ones, each with its name and what it is good at (its
+    // description file). Set by the controller: the list and the one in use.
+    // A click on a row sets `upscalerPicked` (the controller reads and clears
+    // it, and saves the choice); the hires mode "Upscaler" uses the same one.
+    struct UpscalerChoice { std::string name, description; };
+    std::vector<UpscalerChoice> upscalerChoices;
+    int  upscalerChosen   = -1;
+    bool showUpscalerList = false;
+    int  upscalerPicked   = -1;
+    // A click anywhere but on the list and its button closes the list; the
+    // controller calls it for every click, the rail's included.
+    void closeUpscalerListUnless(sf::Vector2f clickAt) {
+        if (showUpscalerList && !upscalerListRect_.contains(clickAt) && !btnUpscalerList_.contains(clickAt))
+            showUpscalerList = false;
+    }
 
     // ── Detail: the faces of the shown image redrawn into a new file ──────────.
     //Set by the controller when an image is
@@ -149,6 +165,9 @@ private:
     sf::FloatRect btnDetail_;
     sf::FloatRect btnUpscale_;
     sf::FloatRect btnUpscaleScale_;               // x2 / x4 choice
+    sf::FloatRect btnUpscalerList_;               // opens the list of the upscalers
+    sf::FloatRect upscalerListRect_;              // the open list's bounds (empty when closed)
+    std::vector<sf::FloatRect> upscalerRowRects_; // by upscaler
     sf::FloatRect btnDeselect_;                   // × on the preview → unselect
     sf::FloatRect btnInfoClose_;                  // × in the Info column's header → close it
     sf::FloatRect btnGalleryExpand_;              // strip ⇄ grid toggle

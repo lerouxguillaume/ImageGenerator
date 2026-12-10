@@ -84,7 +84,9 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     constexpr float actionRowGap = 6.f;
     const float actionInnerW = actionBarW - 16.f;
     const int   actionButtons = showImproveButton ? 6 : 5;
-    const float actionLastW = 4.f + actionScaleW;   // what the scale button adds to Upscale
+    constexpr float actionChoiceW = 24.f;
+    // What the scale button and the button of the upscalers' list add to Upscale.
+    const float actionLastW = 4.f + actionScaleW + 4.f + actionChoiceW;
     float actionAuxW = 76.f;
     float actionGap  = 10.f;
     int   actionRows = 1;
@@ -460,6 +462,39 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         drawButton(win, btnUpscaleScale_, "\xc3\x97" + std::to_string(upscaleScale),
                    upscaleAvailable ? colors.panel2 : colors.surfaceInset,
                    upscaleAvailable ? colors.text : colors.muted, false, type.body, font);
+        if (!upscaleAvailable || upscalerChoices.empty()) showUpscalerList = false;
+        btnUpscalerList_ = {btnUpscaleScale_.left + actionScaleW + 4.f, at.y, actionChoiceW, actionButtonH};
+        drawButton(win, btnUpscalerList_, showUpscalerList ? "^" : "v",
+                   upscaleAvailable ? colors.panel2 : colors.surfaceInset,
+                   !upscaleAvailable ? colors.muted : showUpscalerList ? colors.goldLt : colors.text,
+                   false, type.body, font);
+        // The list of the upscalers, above the button: the bar is at the bottom
+        // of the panel. Two lines of description say what each is good at.
+        upscalerListRect_ = {};
+        upscalerRowRects_.clear();
+        if (showUpscalerList) {
+            constexpr float rowH = 56.f, listPad = 4.f;
+            const float listW = std::min(430.f, actionBarW);
+            const float listH = listPad * 2.f + rowH * static_cast<float>(upscalerChoices.size());
+            const float listX = std::round(std::clamp(btnUpscalerList_.left + actionChoiceW - listW,
+                                                      actionBarX, actionBarX + actionBarW - listW));
+            const float listY = std::round(std::max(y + 4.f, btnUpscale_.top - 6.f - listH));
+            upscalerListRect_ = {listX, listY, listW, listH};
+            drawRect(win, upscalerListRect_, colors.panel2, colors.borderHi, 1.f);
+            for (std::size_t i = 0; i < upscalerChoices.size(); ++i) {
+                const sf::FloatRect row{listX, listY + listPad + rowH * static_cast<float>(i), listW, rowH};
+                const bool chosen = static_cast<int>(i) == upscalerChosen;
+                if (chosen) drawRect(win, {row.left + 1.f, row.top, row.width - 2.f, row.height}, colors.panel);
+                drawText(win, font, fitText(font, upscalerChoices[i].name, listW - 20.f, 12),
+                         chosen ? colors.goldLt : colors.text, row.left + 10.f, row.top + 5.f, 12);
+                float lineY = row.top + 23.f;
+                for (const std::string& line : wrapLines(font, upscalerChoices[i].description, listW - 20.f, 11, 2)) {
+                    drawText(win, font, line, colors.muted, row.left + 10.f, lineY, 11);
+                    lineY += 14.f;
+                }
+                upscalerRowRects_.push_back(row);
+            }
+        }
         // The notes go right of the last button, in what is left of its row.
         const float noteX = lx + 4.f;
         const float noteW = actionLeft + actionInnerW - noteX;
@@ -490,6 +525,10 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         btnDetail_  = {};
         btnUpscale_ = {};
         btnUpscaleScale_ = {};
+        btnUpscalerList_ = {};
+        upscalerListRect_ = {};
+        upscalerRowRects_.clear();
+        showUpscalerList = false;
     }
 }
 
@@ -847,6 +886,21 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
                 cancelToken.store(true);
                 generating = false;
             }
+            return true;
+        }
+
+        // The open list of the upscalers is over the image and the gallery: a
+        // click on a row chooses it, anywhere else on the list does nothing.
+        if (showUpscalerList && upscalerListRect_.contains(pos)) {
+            for (std::size_t i = 0; i < upscalerRowRects_.size(); ++i)
+                if (upscalerRowRects_[i].contains(pos)) {
+                    upscalerPicked   = static_cast<int>(i);
+                    showUpscalerList = false;
+                }
+            return true;
+        }
+        if (btnUpscalerList_.contains(pos)) {
+            if (upscaleAvailable && !upscalerChoices.empty()) showUpscalerList = !showUpscalerList;
             return true;
         }
 

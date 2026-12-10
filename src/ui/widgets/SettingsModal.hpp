@@ -13,16 +13,18 @@ public:
     SingleLineTextField outputDirField;
     SingleLineTextField llmModelDirField;
     SingleLineTextField loraDirField;
+    SingleLineTextField upscalerDirField;
 
     bool settingsOutputDirActive    = true;
     bool settingsLlmModelDirActive  = false;
     bool settingsLoraDirActive      = false;
+    bool settingsUpscalerDirActive  = false;
 
     // ── Action flags (read and cleared by controller) ─────────────────────────
     bool saveRequested   = false;
     bool cancelRequested = false;
 
-    enum class BrowseTarget { None, OutputDir, LlmDir, LoraDir };
+    enum class BrowseTarget { None, OutputDir, LlmDir, LoraDir, UpscalerDir };
     BrowseTarget browseTarget = BrowseTarget::None;
     // The path field a browse target fills in; nullptr for None. A new
     // configurable folder needs a value above, its button, and a line here.
@@ -31,6 +33,7 @@ public:
             case BrowseTarget::OutputDir: return &outputDirField;
             case BrowseTarget::LlmDir:    return &llmModelDirField;
             case BrowseTarget::LoraDir:   return &loraDirField;
+            case BrowseTarget::UpscalerDir: return &upscalerDirField;
             case BrowseTarget::None:      break;
         }
         return nullptr;
@@ -65,6 +68,7 @@ private:
     sf::FloatRect settingsBtnBrowseOutput;
     sf::FloatRect settingsBtnBrowseLlm;
     sf::FloatRect settingsBtnBrowseLora;
+    sf::FloatRect settingsBtnBrowseUpscaler;
 
     sf::FloatRect settingsBtnSave;
     sf::FloatRect settingsBtnCancel;
@@ -72,4 +76,6 @@ private:
     sf::FloatRect envBtnSecondary;
 
     SingleLineTextField& activeField();
+    // Gives the keyboard to one of the folder fields and takes it from the others.
+    void focusField(const SingleLineTextField& field);
 };

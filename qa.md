@@ -229,6 +229,36 @@ LCM), all of the selected model's family.
 5. The window made narrow and low with a box open on the last row.
    Expected: the box stays whole inside the window.
 
+## The choice of the upscaler (written 2026-12-10; Linux build and `ctest` only)
+
+The `upscalers\` folder with its three upscalers; an image selected.
+
+1. The `v` button after `Upscale` and the scale button.
+   Expected: a list opens above the button, whole inside the result panel: three rows,
+   each a name and one or two lines saying what it is good at; the one in use lit
+   (`Real-ESRGAN x4plus` on a fresh `config.json`). The button reads `^` while open.
+   Escape, a click on the image, on the rail or on the menu bar closes it.
+2. A click on `Real-ESRGAN x4plus anime`, then `Upscale` on a drawing.
+   Expected: the list closes; the log has `Upscaler: Real-ESRGAN x4plus anime
+   (realesrgan_anime_x4) chosen`, then the upscale runs with that one (the log's
+   `=== upscale ===` line names it), and the `UPSCALE` row of the new image's Info too. `config.json` has
+   `"upscalerId": "realesrgan_anime_x4"`; after a restart the list has it lit.
+3. `HIRES FIX` on, mode `Upscaler`.
+   Expected: a line under the modes, `with Real-ESRGAN x4plus anime (chosen beside the
+   Upscale button)`; it follows a new choice in the list at once; the hires run uses
+   that upscaler (Info: `upscaler Real-ESRGAN x4plus anime`). In `Pixel` and `Latent`
+   the line is not there and the cards below move up by its height.
+4. The window made narrow, so that the action bar's buttons go on two rows.
+   Expected: `Upscale`, the scale button and `v` stay together; the list stays inside
+   the panel.
+5. Settings: a fourth row `Upscaler directory:` with `upscalers` in it, under the LoRA
+   one. Tab goes through the four fields in order; `...` opens the folder chooser on
+   that folder. A copy of the folder with one upscaler only, chosen there, then Save.
+   Expected: the list of check 1 has that one upscaler, lit, and `Upscale` runs it;
+   `config.json` has the new `upscalerDir`. An empty folder chosen: `Upscale` is
+   disabled with `No upscaler installed`, and the hires mode `Upscaler` is greyed.
+   The folder put back afterwards.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape

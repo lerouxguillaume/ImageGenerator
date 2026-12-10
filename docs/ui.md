@@ -163,7 +163,7 @@ The controller keeps what needs the window
 - `MenuBar`: presets, Save, Settings, and the GPU memory meter.
 - `LlmBar`: shown when a prompt enhancer is available or loading. It keeps the prompts
   as they were before an Enhance, the base of the merge.
-- `SettingsModal`: three folders, and on Windows with an NVIDIA card the "Python
+- `SettingsModal`: four folders, and on Windows with an NVIDIA card the "Python
   packages" row. The modal only draws what `ImageGeneratorController::syncEnvRow()`
   gives it from `pyenv::switchRow()`; its buttons act at once and are no part of Save /
   Cancel (docs/import.md, "The two states").

@@ -39,7 +39,7 @@ the working directory of every run, whatever folder it was started from.
 | Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
 | ControlNets | `controlnets/<id>/` |
 | Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
-| Upscalers | `upscalers/` (`.onnx` with a `.json` beside it) |
+| Upscalers | the upscaler folder of the settings window (default `upscalers/`; `.onnx` with a `.json` beside it) |
 | LoRA files | the LoRA folder of the settings window (default `loras/`) |
 | Generated images | the output folder of the settings window (default `assets/generated/`), as `img_<timestamp>.png`; a batch writes `img_<timestamp>_1.png` to `_N.png` |
 
@@ -80,7 +80,7 @@ Home and End go to the newest and the oldest; while a text field has the focus t
 stay with it.
 
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
-LoRA folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `--headless-python-env`.
+LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `--headless-python-env`.
 
 `Escape` closes what is open (a list, a field, a dialog) and only then goes back to the
 menu; never during a generation.
@@ -240,7 +240,8 @@ A second pass at a larger size, for more detail than the model's own size gives.
 scale gives the size of the second pass, and warns when that size is known to be slow
 on the card (SD 1.5, 12 GB or less). **Upscaler** mode
 enlarges with an upscaler model between the two passes; it may ask a question first
-when the card's memory is short.
+when the card's memory is short. A line under the modes names the upscaler it runs: the
+one chosen beside the **Upscale** button (see Upscale).
 
 **Command line.** `--hires [--hires-scale N] [--hires-strength N] [--hires-steps N]
 [--hires-mode pixel|latent|upscaler] [--hires-upscaler ID] [--hires-upscaler-cpu]`.
@@ -380,6 +381,11 @@ Good to know:
 An image enlarged four times (or two) by an upscaler model.
 
 **Window.** Select an image, **Upscale**; the small button beside it switches ×2 / ×4.
+The `v` button after it opens the list of the upscalers of the upscaler folder, each
+with its name and what it is good at (photos and painted styles, drawings with line
+art, a small fast one). A click on one chooses it: the one in use is lit in the list,
+the choice is kept in `config.json` (`upscalerId`) across restarts, and the hires mode
+**Upscaler** uses the same one. Escape or a click elsewhere closes the list.
 
 **Command line.** `--headless-upscale --in a.png --out b.png [--upscaler ID] [--scale N]
 [--upscaler-dir DIR]`. Also `--then-upscale ID` on a `--headless-generate`: the image is

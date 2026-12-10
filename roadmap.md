@@ -148,15 +148,15 @@ Built: a painted area given a new colour with its lighting kept.
 
 ## Upscaler: what is left
 
-Built: the Upscale button (x2 / x4), the hires mode "Upscaler" and its question,
+Built: the Upscale button (x2 / x4), the choice of the upscaler in the window (the `v`
+button beside it) and of its folder in Settings (2026-12-10), the hires mode "Upscaler" and its question,
 `--headless-upscale`.
 
-- A field for the upscaler folder in the settings window (`config.json` only today).
 - The Upscale button keeping an SD 1.5 model loaded when there is room (the hires mode
   shows it fits), instead of always releasing it. The same point is under "GPU memory:
   deciding on what is detected".
-- If wanted: a choice of upscaler in the window (the description and tags are there for
-  it), and a recommendation from the image's SD model.
+- If wanted: a recommendation of the upscaler from the image's SD model (the tags are
+  there for it).
 - The hires mode has not been run on other styles than one portrait and the QA images.
 
 ## Few-step LoRAs: what is left

@@ -84,6 +84,9 @@ private:
                              std::function<void(std::stop_token)> task);
     // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
+    // The upscaler in use (config.upscalerId among upscalers_) told to the two
+    // panels: the button, its list, the scale, the hires card's line.
+    void showUpscalerInUse(ImageGeneratorView& view);
     void launchSheet(ImageGeneratorView& view);
     void launchRecolour(ImageGeneratorView& view);
     // "Detail" on the shown image: its faces redrawn, a new file.

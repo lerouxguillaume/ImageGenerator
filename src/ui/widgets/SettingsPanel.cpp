@@ -990,7 +990,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // The size of the second pass, under the scale slider. Not in an Edit:
         // hires is not applied there (the Edit card says so).
         const bool  passLine = on && generationParams.initImagePath.empty();
-        const float cardH = on ? 32.f + 24.f + 8.f + 34.f + (passLine ? 16.f : 0.f) + 34.f + 30.f + 8.f
+        // Which upscaler the mode "Upscaler" runs, under the modes.
+        const bool  upscalerLine = on && effectiveHiresMode() == UpscaleMode::Upscaler && !upscalerName.empty();
+        const float cardH = on ? 32.f + 24.f + 8.f + 34.f + (passLine ? 16.f : 0.f) + 34.f + 30.f
+                                     + (upscalerLine ? 16.f : 0.f) + 8.f
                                : 32.f + 24.f + 8.f;
         const float top   = y;
         const float inner = drawCard(top, cardH, "HIRES FIX");
@@ -1063,6 +1066,10 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
             if (!pixelCapable)
                 drawTextR(win, font, "re-import for Pixel", colors.muted, cinX + cinW, hy + 5.f, 10);
+            if (upscalerLine)
+                drawText(win, font,
+                         fitText(font, "with " + upscalerName + " (chosen beside the Upscale button)", cinW, 10),
+                         colors.muted, cinX, hy + 28.f, 10);
         } else {
             hiresScaleSliderTrack_    = {};
             hiresStrengthSliderTrack_ = {};

@@ -6,9 +6,17 @@
 using namespace Helpers;
 
 SingleLineTextField& SettingsModal::activeField() {
-    return settingsLoraDirActive     ? loraDirField
+    return settingsUpscalerDirActive ? upscalerDirField
+         : settingsLoraDirActive     ? loraDirField
          : settingsLlmModelDirActive ? llmModelDirField
                                      : outputDirField;
+}
+
+void SettingsModal::focusField(const SingleLineTextField& field) {
+    settingsOutputDirActive   = &field == &outputDirField;
+    settingsLlmModelDirActive = &field == &llmModelDirField;
+    settingsLoraDirActive     = &field == &loraDirField;
+    settingsUpscalerDirActive = &field == &upscalerDirField;
 }
 
 void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
@@ -25,7 +33,7 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     // Modal panel
     constexpr float envRowH = 84.f;
     constexpr float boxW = 560.f;
-    const float     boxH = 282.f + (envRowShown ? envRowH : 0.f);
+    const float     boxH = 330.f + (envRowShown ? envRowH : 0.f);
     const float boxX = (WIN_W_F - boxW) / 2.f;
     const float boxY = (WIN_H_F - boxH) / 2.f;
     drawRect(win, {boxX, boxY, boxW, boxH}, colors.panel2, colors.borderHi, 2.f);
@@ -67,7 +75,15 @@ void SettingsModal::render(sf::RenderWindow& win, sf::Font& font) {
     settingsBtnBrowseLora = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
     drawButton(win, settingsBtnBrowseLora, "...", colors.panel, colors.text, false, 12, font);
 
-    // Row 4: the Python packages of the import. The state, a note of up to two
+    // Row 4: the folder of the upscalers
+    rowY += 48.f;
+    drawText(win, font, "Upscaler directory:", colors.muted, boxX + padX, rowY + 6.f, 12);
+    upscalerDirField.render(win, font, {fieldX, rowY, fieldW, fieldH},
+                            settingsUpscalerDirActive, fieldStyle);
+    settingsBtnBrowseUpscaler = {fieldX + fieldW + browseGap, rowY, browseW, fieldH};
+    drawButton(win, settingsBtnBrowseUpscaler, "...", colors.panel, colors.text, false, 12, font);
+
+    // Row 5: the Python packages of the import. The state, a note of up to two
     // lines under it, then the buttons, right-aligned with the fields.
     envBtnPrimary = envBtnSecondary = {};
     if (envRowShown) {
@@ -118,14 +134,11 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
     if (e.type == sf::Event::KeyPressed) {
         switch (e.key.code) {
         case sf::Keyboard::Tab:
-            // Cycle: OutputDir → LlmDir → LoraDir → OutputDir
-            if (settingsOutputDirActive) {
-                settingsOutputDirActive = false; settingsLlmModelDirActive = true;
-            } else if (settingsLlmModelDirActive) {
-                settingsLlmModelDirActive = false; settingsLoraDirActive = true;
-            } else {
-                settingsLoraDirActive = false; settingsOutputDirActive = true;
-            }
+            // Cycle: OutputDir → LlmDir → LoraDir → UpscalerDir → OutputDir
+            focusField(settingsOutputDirActive     ? llmModelDirField
+                       : settingsLlmModelDirActive ? loraDirField
+                       : settingsLoraDirActive     ? upscalerDirField
+                                                   : outputDirField);
             break;
         case sf::Keyboard::Enter:
             saveRequested = true;
@@ -153,6 +166,7 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
         outputDirField.handleEvent(e);
         llmModelDirField.handleEvent(e);
         loraDirField.handleEvent(e);
+        upscalerDirField.handleEvent(e);
         return false;
     }
 
@@ -169,21 +183,13 @@ bool SettingsModal::handleEvent(const sf::Event& e) {
         if (settingsBtnBrowseOutput.contains(pos)) { browseTarget = BrowseTarget::OutputDir; return true; }
         if (settingsBtnBrowseLlm.contains(pos))    { browseTarget = BrowseTarget::LlmDir;    return true; }
         if (settingsBtnBrowseLora.contains(pos))   { browseTarget = BrowseTarget::LoraDir;   return true; }
+        if (settingsBtnBrowseUpscaler.contains(pos)) { browseTarget = BrowseTarget::UpscalerDir; return true; }
 
         // Clicking a field focuses it and places the caret there.
-        if (outputDirField.contains(pos)) {
-            settingsOutputDirActive = true; settingsLlmModelDirActive = false; settingsLoraDirActive = false;
-            outputDirField.handleClick(pos);
-            return true;
-        }
-        if (llmModelDirField.contains(pos)) {
-            settingsOutputDirActive = false; settingsLlmModelDirActive = true; settingsLoraDirActive = false;
-            llmModelDirField.handleClick(pos);
-            return true;
-        }
-        if (loraDirField.contains(pos)) {
-            settingsOutputDirActive = false; settingsLlmModelDirActive = false; settingsLoraDirActive = true;
-            loraDirField.handleClick(pos);
+        for (SingleLineTextField* field : {&outputDirField, &llmModelDirField, &loraDirField, &upscalerDirField}) {
+            if (!field->contains(pos)) continue;
+            focusField(*field);
+            field->handleClick(pos);
             return true;
         }
         return true; // absorb all clicks while modal is open
