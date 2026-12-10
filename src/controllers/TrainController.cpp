@@ -882,6 +882,7 @@ void TrainController::startTraining(TrainView& view) {
     view.replaceArmed = false;
     view.runLog.clear();
     view.runResult.clear();
+    view.runResultLog.clear();
     runClock_.restart();
     stepSeen_ = false;
 }
@@ -926,7 +927,10 @@ void TrainController::updateRun(TrainView& view) {
                            "LoRA list is as it was.";
     } else {
         view.run       = TrainView::Run::Failed;
-        view.runResult = trainer_.status() + "  The script's whole output: " + log;
+        // Two paragraphs: the reason often ends with a path, and the next
+        // sentence read as a part of it (QA pass 34).
+        view.runResult    = trainer_.status();
+        view.runResultLog = "The script's whole output: " + log;
     }
     Logger::info("Train: training ended (" + std::string(state == S::Done ? "done" : state == S::Cancelled ? "stopped" : "failed")
                  + "): " + trainer_.status());

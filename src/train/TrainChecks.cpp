@@ -84,6 +84,19 @@ bool CheckReport::has(Finding finding) const {
     return std::any_of(blockers.begin(), blockers.end(), is) || std::any_of(warnings.begin(), warnings.end(), is);
 }
 
+namespace {
+std::string runFilesWords(const CheckInput& in) {
+    return std::string("the files of its training") + (in.sheetExists ? " and their sheet" : "");
+}
+} // namespace
+
+std::string whatReplacingTakes(const CheckInput& in) {
+    if (in.loraExists)
+        return std::string("replaces the LoRA")
+             + (in.runFilesExist ? " and removes " + runFilesWords(in) : in.sheetExists ? " and removes the sheet made of its files" : "");
+    return in.runFilesExist ? "removes " + runFilesWords(in) : std::string();
+}
+
 CheckReport checkTraining(const CheckInput& in) {
     CheckReport report;
     const auto block = [&](Finding f, std::string text) { report.blockers.push_back({f, std::move(text)}); };
@@ -201,7 +214,7 @@ CheckReport checkTraining(const CheckInput& in) {
     if (in.loraExists || in.runFilesExist) {
         // What goes: the LoRA of the list at the end of a run that ends well,
         // the files of the training before and their sheet at the start.
-        const std::string files = std::string("the files of its training") + (in.sheetExists ? " and their sheet" : "");
+        const std::string files = runFilesWords(in);
         warn(Finding::LoraExists,
              in.loraExists ? "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced"
                                  + (in.runFilesExist ? ", and " + files + " removed." : in.sheetExists ? ", and the sheet made of its files removed." : ".")

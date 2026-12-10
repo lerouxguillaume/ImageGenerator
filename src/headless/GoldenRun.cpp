@@ -1231,7 +1231,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         // A bad command line (see argValue): nothing was loaded or generated.
         const std::string hint = command ? "image_generator help " + std::string(command->name)
                                          : std::string("image_generator help");
-        Logger::error(std::string("bad command line: ") + e.what());
+        // Said once, to the terminal, and not through the logger, which would
+        // print it a second time with its prefix: a refusal is not a run.
         std::cerr << "bad command line: " << e.what() << "\n(" << hint << ")\n";
         return 1;
     }

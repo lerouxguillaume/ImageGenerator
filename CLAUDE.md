@@ -43,7 +43,7 @@ cmake --build build
 
 Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (the headless rules of every subsystem). Everything else (UI, the SD pipeline itself) is verified by running the binary / the golden harness.
 
-The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
+The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch of the window and at the first log line of a command, so `help`, `--version` and a refused command line leave it as it is; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
 ---
 

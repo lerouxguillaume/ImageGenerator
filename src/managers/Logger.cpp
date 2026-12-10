@@ -92,8 +92,32 @@ static unsigned long currentPid() {
 #endif
 }
 
+// The path of initAtFirstLine() until the first line opens it. Under s_logMutex.
+static std::string s_pendingPath;
+
+static void openLog(const std::string& path);
+
 void Logger::init(const std::string& path) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
+    s_pendingPath.clear();
+    openLog(path);
+}
+
+void Logger::initAtFirstLine(const std::string& path) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    s_pendingPath = path;
+}
+
+// Called with s_logMutex held, before a line is written.
+static void openPending() {
+    if (s_pendingPath.empty()) return;
+    const std::string path = std::move(s_pendingPath);
+    s_pendingPath.clear();
+    openLog(path);
+}
+
+// With s_logMutex held.
+static void openLog(const std::string& path) {
     // A second instance must not truncate the log the first one is writing:
     // it logs to "<stem>.<pid><ext>" next to it instead.
     std::string target = path;
@@ -160,6 +184,7 @@ void Logger::crashLine(const char* text) noexcept {
 
 void Logger::info(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
+    openPending();
     const std::string line = "[" + currentTimestamp() + "][INFO] " + msg;
     std::cout << line << '\n' << std::flush;
     writeLine(line);
@@ -167,6 +192,7 @@ void Logger::info(const std::string& msg) {
 
 void Logger::warn(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
+    openPending();
     const std::string line = "[" + currentTimestamp() + "][WARN] " + msg;
     std::cout << line << '\n' << std::flush;
     writeLine(line);
@@ -174,6 +200,7 @@ void Logger::warn(const std::string& msg) {
 
 void Logger::error(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
+    openPending();
     const std::string line = "[" + currentTimestamp() + "][ERROR] " + msg;
     std::cerr << line << '\n' << std::flush;
     writeLine(line);

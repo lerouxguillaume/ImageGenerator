@@ -505,7 +505,8 @@ void TrainView::drawRunPanel(sf::RenderWindow& win, float x, float y, float w, f
     float ry = y + 26.f;
 
     if (run != Run::Running) {
-        Helpers::drawWrapped(win, font, runResult, colors.text, x, ry, w, type.body);
+        ry += Helpers::drawWrapped(win, font, runResult, colors.text, x, ry, w, type.body);
+        if (!runResultLog.empty()) Helpers::drawWrapped(win, font, runResultLog, colors.muted, x, ry + 8.f, w, type.body);
         return;
     }
     Helpers::drawText(win, font, runPhase, colors.text, x, ry, type.body, true);

@@ -81,7 +81,10 @@ TrainFolders readFolders(int argc, char** argv) {
 
 void printFolders(const TrainFolders& f) {
     std::cout << settingsLine(f.settings) << "\n";
-    std::cout << "LoRA folder: " << f.loraDir.string() << "\n";
+    // A folder that is not there (the built-in one of --no-config, never made)
+    // is said: it is why a list is empty or a name not found.
+    std::error_code ec;
+    std::cout << "LoRA folder: " << shownPath(f.loraDir) << (fs::is_directory(f.loraDir, ec) ? "" : " (not there)") << "\n";
 }
 
 void printRun(const train::RunEntry& run) {
@@ -237,7 +240,12 @@ int runTrainStart(int argc, char** argv) {
               << (input.checkpointPath.empty() ? "" : ", from " + input.checkpointPath) << "\n";
     std::cout << "Card: " << gpu::describe(input.card) << "\n";
     for (const train::Message& m : report.blockers) std::cout << "CANNOT START: " << m.text << "\n";
-    for (const train::Message& m : report.warnings) std::cout << "WARNING: " << m.text << "\n";
+    // A name that is taken: nobody is there to say yes, so the command asks
+    // for --replace. Without it the warning ("it will be replaced") is not
+    // true and is left out: the refusal below says what a replacement takes.
+    const bool refused = report.replaces() && !hasFlag(argc, argv, "--replace");
+    for (const train::Message& m : report.warnings)
+        if (!(refused && m.finding == train::Finding::LoraExists)) std::cout << "WARNING: " << m.text << "\n";
     if (report.steps > 0)
         std::cout << "Steps: " << report.steps << ", " << report.timeText << "; each image is seen about "
                   << std::max(1L, std::lround(report.seenTimes)) << " times; " << report.files
@@ -246,10 +254,8 @@ int runTrainStart(int argc, char** argv) {
 
     if (report.has(train::Finding::CheckpointMissing) && !(checkpointArg && *checkpointArg))
         std::cout << "(--checkpoint FILE names the model's original .safetensors file)\n";
-    // A name that is taken: nobody is there to say yes, so the line says it.
-    const bool refused = report.replaces() && !hasFlag(argc, argv, "--replace");
     if (refused)
-        std::cout << "CANNOT START: The name \"" << name << "\" is taken, and nothing is replaced unless --replace is given.\n";
+        std::cout << "CANNOT START: The name \"" << name << "\" is taken: --replace " << train::whatReplacingTakes(input) << ".\n";
     if (!report.canStart() || refused) {
         std::cout << "train FAILED: the checks do not pass\n";
         return 1;

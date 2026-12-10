@@ -33,7 +33,8 @@ struct RunRecord {
     std::string preset;      // "character" | "outfit"; empty: not known
     int         steps  = 0;  // the length asked for; 0: not known
     int         images = 0;  // how many went in; 0: not known
-    std::string started;     // "2026-12-10 14:32", the computer's own time; empty: not known
+    std::string started;     // "2026-12-10 14:32:05", the computer's own time (a record of before
+                             // 2026-12-11 stops at the minute); empty: not known
     RunOutcome  outcome   = RunOutcome::Unknown;
     int         stepsMade = 0;   // at the end
     int         seconds   = 0;   // from the start to the end
@@ -42,7 +43,9 @@ struct RunRecord {
 
 std::filesystem::path runRecordFile(const std::filesystem::path& loraDir, std::string_view name);
 
-// "2026-12-10 14:32".
+// "2026-12-10 14:32:05": to the second, so that two trainings started in the
+// same minute (one that failed, then the one that replaced it) are listed the
+// newest first. A row shows it to the minute (runFactsLine).
 std::string timeText(std::time_t time);
 
 // The record of a run about to start.

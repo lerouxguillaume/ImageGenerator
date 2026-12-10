@@ -622,6 +622,19 @@ void testTrainChecks() {
         in.runFilesExist = false;
         in.sheetExists   = true;
         CHECK(checkTraining(in).warnings.empty() && !checkTraining(in).replaces());
+        // The same things as words for a line that asks first (the command
+        // line's refusal without --replace); none when the name is free.
+        CHECK(whatReplacingTakes(in).empty());
+        in.runFilesExist = true;
+        CHECK(whatReplacingTakes(in) == "removes the files of its training and their sheet");
+        in.loraExists = true;
+        CHECK(whatReplacingTakes(in) == "replaces the LoRA and removes the files of its training and their sheet");
+        in.sheetExists = false;
+        CHECK(whatReplacingTakes(in) == "replaces the LoRA and removes the files of its training");
+        in.runFilesExist = false;
+        CHECK(whatReplacingTakes(in) == "replaces the LoRA");
+        in.sheetExists = true;
+        CHECK(whatReplacingTakes(in) == "replaces the LoRA and removes the sheet made of its files");
     }
     {
         CheckInput in = input(23);
@@ -733,7 +746,7 @@ void testTrainHistory(const fs::path& tmp) {
     CHECK(!recordFromText("").has_value() && !recordFromText("[1]").has_value() && !recordFromText("{ half").has_value());
     CHECK(recordFromText("{}") == RunRecord{});
     CHECK(recordFromText(R"({"steps":"many","images":-3,"outcome":"exploded","dataset":7})") == RunRecord{});
-    CHECK(timeText(0).size() == 16 && timeText(0)[4] == '-' && timeText(0)[10] == ' ' && timeText(0)[13] == ':');
+    CHECK(timeText(0).size() == 19 && timeText(0)[4] == '-' && timeText(0)[10] == ' ' && timeText(0)[13] == ':' && timeText(0)[16] == ':');
     {
         TrainRequest request;
         request.datasetFolder = dataset;
@@ -777,6 +790,10 @@ void testTrainHistory(const fs::path& tmp) {
         run.inList = true;
         run.kept   = "8 of 10";
         CHECK(runFactsLine(run) == "2026-12-10 14:32, 34 images, 2,300 steps, on animagine-xl-4.0");
+        // A start kept to the second is shown to the minute.
+        run.when = "2026-12-10 14:32:05";
+        CHECK(runFactsLine(run) == "2026-12-10 14:32, 34 images, 2,300 steps, on animagine-xl-4.0");
+        run.when = record.started;
         CHECK(runStateLine(run) == "in the LoRA list (file 8 of 10)");
         run.kept.clear();
         CHECK(runStateLine(run) == "10 files, in the LoRA list (none of these files)");
@@ -882,9 +899,28 @@ void testTrainHistory(const fs::path& tmp) {
         CHECK(runStateLine(run) == "stopped at step 230 of 2,300, 1 file, not in the LoRA list");
         const RunEntry log = named("old");
         CHECK(!log.recorded && log.record.dataset == dataset.string() && log.record.steps == 50 && log.record.images == 3);
-        CHECK(log.when.size() == 16 && log.files == 0 && !log.inList);
+        CHECK(log.when.size() == 19 && log.files == 0 && !log.inList);
         const RunEntry bare = named("older");
         CHECK(!bare.recorded && bare.record == RunRecord{} && bare.when.empty() && bare.files == 1);
+    }
+    // Two trainings started in the same minute: the later one first, whatever
+    // their names (QA pass 34: one that failed, then the one that followed). A
+    // record of before, kept to the minute, counts as that minute's start.
+    {
+        const fs::path sameMinute = tmp / "history_order";
+        fs::remove_all(sameMinute);
+        RunRecord at = record;
+        const auto started = [&](const std::string& name, const std::string& when) {
+            fs::create_directories(epochsFolder(sameMinute, name));
+            at.started = when;
+            CHECK(writeRunRecord(sameMinute, name, at));
+        };
+        started("a_first", "2026-12-10 16:38:00");
+        started("b_then", "2026-12-10 16:38:34");
+        started("c_of_before", "2026-12-10 16:38");
+        std::vector<std::string> order;
+        for (const RunEntry& run : listRuns(sameMinute)) order.push_back(run.name);
+        CHECK((order == std::vector<std::string>{"b_then", "a_first", "c_of_before"}));
     }
     // The page of a dataset: its own, then those of no known dataset.
     {
@@ -1493,7 +1529,7 @@ void testLoraTrainer(const fs::path& tmp) {
         const train::RunRecord record = recordNow();
         CHECK(record.outcome == train::RunOutcome::Done && record.stepsMade == 300 && record.steps == 2300);
         CHECK(record.dataset == (dir / "dataset").string() && record.modelId == "animagine" && record.images == 3);
-        CHECK(record.trigger == "mira_tw" && record.preset == "character" && record.started.size() == 16);
+        CHECK(record.trigger == "mira_tw" && record.preset == "character" && record.started.size() == 19);
         CHECK(!fs::exists(folder / "run.json.partial"));
     }
     // The command is the one of the rules, started from the scripts folder.

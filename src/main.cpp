@@ -111,7 +111,11 @@ int main(int argc, char** argv) {
     std::filesystem::path launchDir = std::filesystem::current_path(launchError);
     if (launchError) launchDir = platform::executableDir();
     std::filesystem::current_path(platform::executableDir());
-    Logger::init("Image_generator.log");
+    // Opening the log empties it. The window opens it at once; a command at
+    // its first log line, so that help, --version or a command line that is
+    // refused before anything is done leave the log of the run before as it is.
+    if (argc < 2) Logger::init("Image_generator.log");
+    else          Logger::initAtFirstLine("Image_generator.log");
 
     std::set_terminate(onTerminate);
     std::signal(SIGSEGV, onSignal);

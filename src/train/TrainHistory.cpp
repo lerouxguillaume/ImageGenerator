@@ -101,6 +101,9 @@ fs::path runRecordFile(const fs::path& loraDir, std::string_view name) {
     return epochsFolder(loraDir, name) / "run.json";
 }
 
+// "2026-12-10 14:32", the part of a time that a row shows.
+constexpr std::size_t kMinuteLength = 16;
+
 std::string timeText(std::time_t time) {
     std::tm tm{};
 #if defined(_WIN32)
@@ -109,7 +112,7 @@ std::string timeText(std::time_t time) {
     localtime_r(&time, &tm);
 #endif
     char buffer[24];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &tm);
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &tm);
     return buffer;
 }
 
@@ -270,7 +273,8 @@ std::string groupedNumber(int value) {
 std::string runFactsLine(const RunEntry& run) {
     std::string line;
     const auto add = [&](const std::string& part) { line += (line.empty() ? "" : ", ") + part; };
-    if (!run.when.empty()) add(run.when);
+    // To the minute: the seconds are there for the order of the list.
+    if (!run.when.empty()) add(run.when.substr(0, kMinuteLength));
     if (run.record.images > 0) add(std::to_string(run.record.images) + (run.record.images == 1 ? " image" : " images"));
     if (run.record.steps > 0) add(groupedNumber(run.record.steps) + (run.record.steps == 1 ? " step" : " steps"));
     if (!run.record.modelId.empty()) add("on " + run.record.modelId);

@@ -11,6 +11,12 @@ public:
     // one writes to "<stem>.<pid><ext>" instead of clobbering it.
     static void init(const std::string& path);
 
+    // The same, put off until the first info(), warn() or error(): a run that
+    // logs nothing (a command's help, a command line refused at once) leaves
+    // the file of the run before as it is. Until then crashLine() writes to
+    // standard error only.
+    static void initAtFirstLine(const std::string& path);
+
     // Append an [INFO] line: "[YYYY-MM-DD HH:MM:SS][INFO] msg\n"
     static void info(const std::string& msg);
 

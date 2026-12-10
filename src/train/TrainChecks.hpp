@@ -115,6 +115,12 @@ enum class Finding {
     SystemMemoryShort, DiskShort, LoraExists,
 };
 
+// What a training under a name that is taken does to what is there, for a
+// line that asks before it: "replaces the LoRA and removes the files of its
+// training and their sheet". Empty when the name is free. The warning of
+// Finding::LoraExists says the same as a thing that will happen.
+std::string whatReplacingTakes(const CheckInput& in);
+
 struct Message {
     Finding     finding;
     std::string text;

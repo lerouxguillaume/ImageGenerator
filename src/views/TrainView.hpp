@@ -99,6 +99,7 @@ public:
     std::string         runTime;              // "4 min so far, about 29 min left"
     std::string         runFiles;             // "3 of 10 files written"
     std::string         runResult;            // what ended the run
+    std::string         runResultLog;         // a failed run: where the script's whole output is, a paragraph of its own
     std::vector<std::string> runLog;          // the script's last lines
     bool                stopArmed = false;    // Stop was clicked once
     bool                replaceArmed = false; // Start was clicked once under a name that is taken

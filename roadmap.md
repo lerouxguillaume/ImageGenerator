@@ -697,6 +697,23 @@ LoRA's strength already have, and as other tools pair each slider with a number.
 - Escape in such a field puts the value of before back, as in the size fields (kept
   as it is, 2026-12-08: Escape cancels an edit).
 
+## Cards that say what happened (asked 2026-12-10, nothing designed)
+
+A card that appears for a time and goes by itself: green for something done, red for
+an error. Asked after QA pass 34, where `Delete` on the training page removed a
+training and its LoRA and the page said nothing, while the block of the last training
+("The training is done ... it is in the LoRA list") stayed for a LoRA that was gone
+(`qa-report-34`, E9). Today each screen has its own line of text for this, drawn in
+red on the training page whatever it says, so a confirmation has no place.
+
+- The first use is the removal of a training: what was removed, with the number of
+  files and the size, in the words `train delete` prints. The block of the last
+  training goes when that training is the one removed.
+- To decide when it is taken up: where the cards are drawn and how long they stay;
+  whether an error stays until it is closed; several at once; which of today's lines
+  become cards (a refusal that names a field may be better left beside it); one place
+  for all the screens.
+
 ## From the comic-strip tests (wishlist of 2026-12-05)
 
 Four comic strips were made on Windows with the headless CLI (robot gardener and elf
