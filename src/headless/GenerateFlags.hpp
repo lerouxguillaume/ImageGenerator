@@ -7,6 +7,7 @@
 #include "HeadlessArgs.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../job/GenerationJob.hpp"
+#include "../upscale/UpscalePlan.hpp"
 
 #include <filesystem>
 #include <optional>
@@ -14,6 +15,10 @@
 #include <vector>
 
 namespace headless {
+
+// `folder / name` when `name` (of a record: a LoRA, a ControlNet, a model id)
+// is a plain file name; nothing when it has a separator, a ':' or is "..".
+std::optional<std::filesystem::path> inFolder(const std::filesystem::path& folder, const std::string& name);
 
 // --from-image FILE: its generation data; throws when it has none.
 gallery::GenerationRecord readRecord(const char* file);
@@ -59,6 +64,8 @@ struct GenerateRun {
     // --debug-save-latent, --debug-save-cond: set by the runner just before
     // this run (pipeline globals), so that each line of a sequence has its own.
     std::string debugLatentPath, debugCondPath;
+    // --then-upscale ID: the upscaler, found before anything is loaded.
+    std::optional<upscale::UpscalerInfo> thenUpscale;
 };
 
 // The flags of generate (also those of one line of a sequence file); see GenerateFlags.cpp.

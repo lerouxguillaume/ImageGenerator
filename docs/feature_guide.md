@@ -515,7 +515,8 @@ the choice is kept in `config.json` (`upscalerId`) across restarts, and the hire
 
 **Command line.** `upscale --in a.png --out b.png [--upscaler ID] [--scale N]
 [--upscalers-dir DIR]`. Also `--then-upscale ID` on a `generate`: the image is
-upscaled in the same run, to `<out>.upscaled.png`.
+upscaled in the same run, to `<out>.upscaled.png`; an id that is not in the upscalers
+folder stops the command before anything is loaded.
 
 # Detail
 
@@ -563,6 +564,8 @@ then gives the same image. The source image and the mask of an Edit are not rest
   `--no-hires` turns a hires pass off. What the image names but does not hold has to be
   given again: `--init` for an Edit, `--mask`, `--control-image`; `--model` when the
   model is not in the registry.
+  The LoRAs, the ControlNet and the model the image names are looked for in their
+  folder by file name only: a name with a folder in it (`../`, `C:`) stops the command.
 - `--no-generation-data` writes a PNG without the data.
 
 **An image made by another tool.** A PNG from A1111, Forge or a tool that writes the
@@ -578,7 +581,8 @@ among yours.
   upscaler is the one chosen here: the line under the buttons and the log say each.
 - `info` prints it, `generate --from-image` takes it with `--model` or `--model-dir`
   (without, it is refused: the file cannot say which of your models it is); a LoRA
-  that is not in the folder is left out with a line on the error output, a sampler
+  that is not in the folder, or named with its subfolder (`style/foo`), is left out
+  with a line on the error output, a sampler
   the app does not have is said and replaced by the image's default (`--sampler`
   chooses).
 - **Detail** is not offered for it (it needs the image's own model).

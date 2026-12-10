@@ -26,7 +26,9 @@ path and an execution plan (`7ab0460`..): `sd::planExecution`
 (`src/sd/core/ExecutionPlan`) decides where each session runs, `loadModels` loads a
 list of components in one loop, `applyLoras` returns a `PatchedOptions`; R14, G1, G4
 and L2 are removed below. What is left of it: the Windows QA (`qa.md`), and DirectML
-built and run (G3).
+built and run (G3). Then X1, H3 and I2, fixed: the names of a record are looked for
+only inside their folder (`headless::inFolder`), `--then-upscale` finds its upscaler in
+`parseGenerate`, and the import script's `ERROR:` line is one line (`error_line`).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -378,14 +380,6 @@ Solid: the subprocess command lines are quoted for Windows (`Subprocess.cpp`, ba
 rules); the whole process tree is killed on cancel; the two states of the environment
 and the pip commands are one headless plan with tests; the venv is on local disk.
 
-- **I2. A multi-line error of an import reaches the dialog as its first line** (the
-  subagent found it; read again here): in `import_model.py`'s `__main__`, the
-  `RuntimeError` and `FileNotFoundError` / `ImportError` branches print `ERROR:{e}`
-  without joining lines, and many messages have several (`export_step`,
-  `verify_export`, `check_dependencies`, `check_model_file`). The C++ side
-  (`ModelImporter::runThread`, `onLine`) takes the `ERROR:` line; the rest goes to the
-  log only. Only the catch-all branch flattens. Do: flatten in one helper used by every
-  branch, with a test in `tests/scripts`. Medium / small / yes.
 - **I1. The first import goes online** (backlog, Medium; now read):
   `export_env.load_single_file_pipeline` tries `from_single_file(...,
   local_files_only=True)` and on any failure calls it again online; no config folder is
@@ -416,12 +410,6 @@ commands as Cancel does. `CommandSettings.hpp` is followed by every command that
 setting (generate, upscale, detail, detect, sequence, the train commands); the others
 need none.
 
-- **H3. `--then-upscale` is checked after the generation** (read): `runGenerate`
-  validates the upscaler id only once the image is made, and an unknown id then throws
-  `std::invalid_argument`, printed as "bad command line" with exit code 1 after a
-  successful generation. The table's promise ("stops the run before anything is
-  loaded") is broken for this flag. Do: resolve the upscaler in `parseGenerate`. Low /
-  small / yes.
 - **H4. What the agent can call today without the window**: `generate` (with img2img,
   inpainting, outpainting, regions, ControlNet, hires, `--from-image`), `upscale`,
   `detail`, `recolour`, `sheet`, `info`, `detect`, `canny`, `gpu-info`, `python-env`,
@@ -539,15 +527,6 @@ narrow-text calls (`CreateProcessA`, OpenCV, SFML) as UTF-8 because
 `resources/app.manifest` makes UTF-8 the process code page; ONNX Runtime gets wide
 paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
-- **X1. Names from a PNG are used as paths on the command line** (read): with
-  `--from-image` or `detail`, a LoRA name of the record becomes `lorasDir / l.file`
-  (`addLoras`), the ControlNet `controlnetsDir / record->control.model`, the model
-  `imported / record.modelId` (`modelFolderOf`). A record (the app's own or another
-  tool's `<lora:...>` tag) can hold `../` or an absolute path: `std::filesystem`'s `/`
-  then leaves the folder, and the command loads a safetensors file or an ONNX model from
-  elsewhere. The window matches names against its lists, so it is not affected. Do:
-  keep only `path(name).filename()` and refuse a name with a separator, in one helper
-  used by the three. Medium / small / yes.
 - **X3. Training passes any file to Python as the checkpoint** (read): the window's
   file picker offers "All files" beside `*.safetensors`, `train start --checkpoint`
   takes any path, and `train::gatherCheckInput` (`TrainSetup.cpp`) only checks that the
@@ -819,8 +798,6 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 ## For other files (not written there; yours to decide)
 
 - `backlog.md`, Medium, LoRA memory: L1 as the candidate to measure first.
-- `backlog.md`: I2 (import errors cut to their first line), H3 (`--then-upscale` checked late), X1 (record names as paths)
-  as bugs.
 - `backlog.md`, Low: D5's two SFML items marked "closed by the port's step 9 unless seen
   again".
 - `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt

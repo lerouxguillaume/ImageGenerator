@@ -165,7 +165,7 @@ void testGallery(const fs::path& tmp) {
 // ── Generation data in the PNG ────────────────────────────────────────────────
 // A PNG with the smallest valid layout: header chunk, one (fake) image data
 // chunk, end chunk. The text chunk code never looks inside the image data.
-static std::vector<unsigned char> tinyPng() {
+std::vector<unsigned char> tinyPng() {
     std::vector<unsigned char> png{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     const auto chunk = [&png](const char* type, const std::vector<unsigned char>& data) {
         const auto be32 = [&png](std::uint32_t v) {

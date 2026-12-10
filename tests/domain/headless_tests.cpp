@@ -799,3 +799,117 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(cli.params.hires.enabled && cli.params.hires.mode == UpscaleMode::Latent);
     }
 }
+
+// The names of a record (--from-image, detail) are looked for only inside
+// their folder: one with a separator, a ':' or ".." is refused, or left out for
+// another tool's LoRA (audit X1). And --then-upscale finds its upscaler before
+// anything is loaded (audit H3).
+void testRecordNamesAndThenUpscale(const fs::path& tmp) {
+    const fs::path root = tmp / "record_names";
+    fs::create_directories(root / "m1");
+    fs::create_directories(root / "loras");
+    fs::create_directories(root / "upscalers");
+    std::ofstream(root / "m1" / "model.json")
+        << R"({"type": "sd15", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
+           R"( "hires_capable": true, "pixel_hires_capable": true}})";
+    std::ofstream(root / "loras" / "style.safetensors") << "not a real LoRA";
+    std::ofstream(root / "upscalers" / "x4.onnx") << "not a real model";
+
+    // The message of what `f` throws as std::invalid_argument; "" when it does not.
+    const auto refusal = [](auto&& f) -> std::string {
+        try { f(); } catch (const std::invalid_argument& e) { return e.what(); }
+        return "";
+    };
+
+    // The helper.
+    {
+        using headless::inFolder;
+        const fs::path dir = root / "loras";
+        CHECK(inFolder(dir, "style.safetensors") == dir / "style.safetensors");
+        CHECK(inFolder(dir, "a b.safetensors") == dir / "a b.safetensors");
+        CHECK(inFolder(dir, "..x.safetensors") == dir / "..x.safetensors");   // a name, not the parent
+        for (const char* bad : {"", ".", "..", "../x.safetensors", "sub/x.safetensors", "sub\\x.safetensors",
+                                "/abs/x.safetensors", "C:x.safetensors", "C:\\x.safetensors"})
+            CHECK(!inFolder(dir, bad));
+    }
+
+    // The LoRAs of a record.
+    {
+        const auto lorasOf = [&](const gallery::GenerationRecord& r) {
+            std::vector<std::string> words = {"image_generator"};
+            std::vector<char*> args;
+            args.reserve(words.size());
+            for (std::string& w : words) args.push_back(w.data());
+            GenerationParams p;
+            headless::addLoras(static_cast<int>(args.size()), args.data(), r, root / "loras", p);
+            return p.loras;
+        };
+        gallery::GenerationRecord own;
+        own.loras = {{"style.safetensors", 0.7f}};
+        const auto kept = lorasOf(own);
+        CHECK(kept.size() == 1 && kept[0].path == (root / "loras" / "style.safetensors").string());
+        own.loras = {{"../loras/style.safetensors", 0.7f}};
+        CHECK(refusal([&] { lorasOf(own); }).find("is not a file name") != std::string::npos);
+        own.loras = {{"/abs/style.safetensors", 0.7f}};
+        CHECK(refusal([&] { lorasOf(own); }).find("is not a file name") != std::string::npos);
+
+        gallery::GenerationRecord other;
+        other.otherTool.enabled = true;
+        other.loras = {{"sub/style.safetensors", 0.7f}, {"style.safetensors", 0.5f}};
+        const auto left = lorasOf(other);   // the first left out, the second kept
+        CHECK(left.size() == 1 && left[0].scale == 0.5f);
+    }
+
+    // The model of a record: an id that is not a folder name is not looked for.
+    {
+        gallery::GenerationRecord r;
+        r.modelId = "../../m1";
+        CHECK(refusal([&] { headless::modelFolderOf(r); }).find("is not installed") != std::string::npos);
+    }
+
+    const std::string m1  = (root / "m1").string();
+    const std::string out = (root / "out.png").string();
+    const auto parse = [&](std::vector<std::string> words) {
+        words.insert(words.begin(), "image_generator");
+        std::vector<char*> args;
+        args.reserve(words.size());
+        for (std::string& w : words) args.push_back(w.data());
+        return headless::parseGenerate(static_cast<int>(args.size()), args.data(), headless::Settings{}, nullptr);
+    };
+
+    // The ControlNet of a record.
+    {
+        gallery::GenerationRecord r;
+        r.modelId = "m1";
+        r.seed = 5; r.steps = 4; r.cfg = 7.0f; r.width = 512; r.height = 512;
+        r.control.enabled = true;
+        r.control.model   = "../controlnets/canny";
+        r.control.source  = "edges.png";
+        std::vector<unsigned char> png = tinyPng();
+        CHECK(gallery::embedRecord(png, r));
+        const fs::path file = root / "with_control.png";
+        std::ofstream(file, std::ios::binary)
+            .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+        const std::string why = refusal([&] {
+            parse({"--model-dir", m1, "--out", out, "--from-image", file.string(), "--control-image", "edges.png"});
+        });
+        CHECK(why.find("is not a folder name") != std::string::npos);
+    }
+
+    // --then-upscale.
+    {
+        const std::string ups = (root / "upscalers").string();
+        const std::vector<std::string> base = {"--model-dir", m1, "--out", out, "--prompt", "a cat", "--seed", "1",
+                                               "--upscalers-dir", ups};
+        auto words = base;
+        words.insert(words.end(), {"--then-upscale", "x2"});
+        const std::string why = refusal([&] { parse(words); });
+        CHECK(why.find("--then-upscale: no upscaler with the id x2") != std::string::npos);
+        CHECK(why.find("x4") != std::string::npos);
+        words = base;
+        words.insert(words.end(), {"--then-upscale", "x4"});
+        const headless::GenerateRun run = parse(words);
+        CHECK(run.thenUpscale && run.thenUpscale->id == "x4");
+        CHECK(!parse(base).thenUpscale);
+    }
+}

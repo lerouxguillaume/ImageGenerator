@@ -26,6 +26,18 @@
 
 namespace headless {
 
+// A record holds names, not paths, but a record is a file anyone can write
+// (another tool's text, or a PNG edited by hand): a name with a separator, a
+// drive or "..", joined to a folder with `/`, would leave the folder and load a
+// file from elsewhere (audit X1). The window matches the names against its
+// lists, so only the command line needs this. A ':' is refused too, so that
+// "C:x" cannot name a drive on Windows.
+std::optional<std::filesystem::path> inFolder(const std::filesystem::path& folder, const std::string& name) {
+    if (name.empty() || name == "." || name == "..") return std::nullopt;
+    if (name.find_first_of("/\\:") != std::string::npos) return std::nullopt;
+    return folder / name;
+}
+
 // --from-image FILE: the generation data of an image made by the app, or
 // the "parameters" text of another tool (otherTool set).
 gallery::GenerationRecord readRecord(const char* file) {
@@ -50,8 +62,8 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
         // no registry, or not readable: the folder is looked for below
     }
     std::error_code ec;
-    if (!record.modelId.empty() && fs::is_directory(imported / record.modelId, ec))
-        return (imported / record.modelId).string();
+    if (const auto dir = inFolder(imported, record.modelId); dir && fs::is_directory(*dir, ec))
+        return dir->string();
     throw std::invalid_argument("the model of the image (" + record.modelId
                                 + ") is not installed: give --model or --model-dir");
 }
@@ -112,7 +124,17 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
         p.loras.push_back(std::move(lora));
     } else if (record && !record->loras.empty()) {
         for (const auto& l : record->loras) {
-            const std::string why = lora_catalog::refusal(lorasDir / l.file);
+            const auto path = inFolder(lorasDir, l.file);
+            // Another tool may name a LoRA with its subfolder ("style/foo"):
+            // not a file of the LoRA folder, left out as a missing one is.
+            if (!path && record->otherTool.enabled) {
+                std::cerr << "from-image: the image's LoRA " << l.file << " is not a file name: left out\n";
+                continue;
+            }
+            if (!path)
+                throw std::invalid_argument("LoRA \"" + l.file + "\" of the image is not a file name"
+                                            " (give --lora or --lora-file)");
+            const std::string why = lora_catalog::refusal(*path);
             // Another tool's LoRA is a name it gave the file: the image is not
             // made again whatever is done, so one that is not here is said and left.
             if (why == lora_catalog::kNotFound && record->otherTool.enabled) {
@@ -125,7 +147,7 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
                                             + lorasDir.string() + " (give --loras-dir, or --lora-file)");
             if (!why.empty())
                 throw std::invalid_argument("LoRA " + l.file + " of the image: " + why);
-            p.loras.push_back({(lorasDir / l.file).string(), l.scale});
+            p.loras.push_back({path->string(), l.scale});
         }
     }
 }
@@ -348,7 +370,11 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // for by its id in the app's ControlNet folder; its image has to be given.
     if (record && record->control.enabled) {
         if (p.control.modelDir.empty()) {
-            const auto dir = controlnetsDir / record->control.model;
+            const auto named = inFolder(controlnetsDir, record->control.model);
+            if (!named)
+                throw std::invalid_argument("--from-image: the image's ControlNet \"" + record->control.model
+                                            + "\" is not a folder name: give --controlnet-dir");
+            const auto& dir = *named;
             std::error_code ec;
             if (!std::filesystem::is_directory(dir, ec))
                 throw std::invalid_argument("--from-image: ControlNet " + record->control.model
@@ -378,6 +404,20 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
             throw std::invalid_argument("--hires-mode upscaler: no such upscaler");
         p.hires.upscaler      = *chosen;
         p.hires.upscalerOnCpu = hasFlag(argc, argv, "--hires-upscaler-cpu");
+    }
+    // --then-upscale ID: found here, so that an unknown id stops the run
+    // before anything is loaded, not after the image is made (audit H3).
+    std::optional<upscale::UpscalerInfo> thenUpscale;
+    if (auto id = argValue(argc, argv, "--then-upscale")) {
+        const auto list = upscale::scan(folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir));
+        const upscale::UpscalerInfo* chosen = upscale::select(list, id);
+        if (!chosen || chosen->id != id) {
+            std::string known;
+            for (const auto& u : list) known += (known.empty() ? "" : ", ") + u.id;
+            throw std::invalid_argument(std::string("--then-upscale: no upscaler with the id ") + id + " (the ids: "
+                                        + (known.empty() ? "none" : known) + ")");
+        }
+        thenUpscale = *chosen;
     }
 
     // The job, built by jobbuilder::build() as the window's is.
@@ -444,6 +484,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     run.cancelAfter = cancelAfter;
     run.notes       = std::move(notes);
     run.changed     = std::move(built.changed);
+    run.thenUpscale = std::move(thenUpscale);
     // Debug: the latent the image is decoded from and the text conditioning,
     // as NumPy files (SdPipeline.hpp).
     run.debugLatentPath = argValue(argc, argv, "--debug-save-latent", "");

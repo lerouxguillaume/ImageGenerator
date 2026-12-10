@@ -93,6 +93,7 @@ int main(int argc, char** argv) {
         testWeightLabel();
         testHeadlessArgs();
         testSameJobBothWays(tmp);
+        testRecordNamesAndThenUpscale(tmp);
         testJobBuilder();
         testJobStatus();
         testRunJob();

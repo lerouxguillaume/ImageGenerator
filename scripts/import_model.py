@@ -603,6 +603,14 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def error_line(e):
+    """The text of `e` on one line: the app reads the ERROR: line alone and
+    sends the lines after it to the log only, so a message of several lines
+    (export_step, verify_export, check_dependencies...) would reach the dialog
+    as its first line."""
+    return " ".join(str(e).split()) or e.__class__.__name__
+
+
 if __name__ == "__main__":
     args = parse_args()
     try:
@@ -611,10 +619,10 @@ if __name__ == "__main__":
         else:
             run_import(args.input, args.output, args.arch, resume=args.resume)
     except (FileNotFoundError, ImportError) as e:
-        print(f"ERROR:{e}", flush=True)
+        print(f"ERROR:{error_line(e)}", flush=True)
         sys.exit(1)
     except RuntimeError as e:
-        print(f"ERROR:{e}", flush=True)
+        print(f"ERROR:{error_line(e)}", flush=True)
         sys.exit(1)
     except KeyboardInterrupt:
         print("ERROR:Import cancelled.", flush=True)
@@ -625,7 +633,7 @@ if __name__ == "__main__":
         # ERROR: on stdout (what the modal parses) and send the full traceback to
         # stderr (captured into the log, not shown as the status message).
         import traceback
-        msg = str(e).replace("\n", " ").strip() or e.__class__.__name__
+        msg = error_line(e)
         if "CERTIFICATE_VERIFY_FAILED" in msg:
             # The raw text is a 300-character MaxRetryError with the cause at
             # the very end; say what happened and what gets past it.

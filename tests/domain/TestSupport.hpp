@@ -56,6 +56,9 @@ inline std::string slurp(const fs::path& p) {
 }
 
 // ── The tests (main.cpp says in which order they run) ────────────────────────
+// A PNG with the smallest valid layout (gallery_tests.cpp), for a record to be embedded in.
+std::vector<unsigned char> tinyPng();
+
 void testTokenizer(const fs::path& modelsDir);
 void testPrompt();
 void testPromptBlocks(const fs::path& modelsDir);
@@ -73,6 +76,7 @@ void testSamplers();
 void testRunStepCount();
 void testHeadlessArgs();
 void testSameJobBothWays(const fs::path& tmp);
+void testRecordNamesAndThenUpscale(const fs::path& tmp);
 void testJobBuilder();
 void testJobStatus();
 void testRunJob();

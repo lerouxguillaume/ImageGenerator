@@ -185,6 +185,21 @@ class VerifierReport(unittest.TestCase):
                           "unet": "fail", "vae_decoder": "not_run"})
 
 
+class ErrorLine(unittest.TestCase):
+    """The app shows the ERROR: line alone: a message of several lines comes
+    out on one (audit I2)."""
+
+    def test_lines_joined(self):
+        e = RuntimeError("export failed: unet\n  the trace stopped\n\nsee the log")
+        self.assertEqual(im.error_line(e), "export failed: unet the trace stopped see the log")
+
+    def test_one_line_kept(self):
+        self.assertEqual(im.error_line(FileNotFoundError("no file x")), "no file x")
+
+    def test_empty_gives_the_type(self):
+        self.assertEqual(im.error_line(ImportError()), "ImportError")
+
+
 class SourceRecord(Dir):
     """`import_source.json` of a command-line import: what the app's import
     dialog reads to recognise the file (ImportPlan.hpp, SourceFingerprint)."""

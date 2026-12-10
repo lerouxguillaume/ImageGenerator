@@ -804,12 +804,9 @@ int runGenerate(int argc, char** argv) {
 
     // --then-upscale ID: upscale the image just made, in the same process, so
     // with the SD model still loaded, as the Upscale button does in the window.
-    // Written next to --out as "<out>.upscaled.png".
-    if (auto id = argValue(argc, argv, "--then-upscale")) {
-        const auto list = upscale::scan(folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir));
-        const upscale::UpscalerInfo* chosen = upscale::select(list, id);
-        if (!chosen || chosen->id != id)
-            throw std::invalid_argument(std::string("no upscaler with id ") + id);
+    // Written next to --out as "<out>.upscaled.png". The upscaler was found by
+    // parseGenerate, before the generation.
+    if (const auto& chosen = run.thenUpscale) {
         const std::string upOut = std::string(out) + ".upscaled.png";
         try {
             if (!sd::upscaleFile(out, upOut, *chosen, chosen->scale, {}, g_stop.get_token())) return kStoppedExitCode;
