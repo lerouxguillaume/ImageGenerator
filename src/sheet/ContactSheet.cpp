@@ -33,12 +33,12 @@ std::string fitted(const std::string& fileName, std::optional<std::int64_t> seed
         int baseline = 0;
         return cv::getTextSize(s, cv::FONT_HERSHEY_SIMPLEX, scale, thickness, &baseline).width > width;
     };
-    const std::string whole = ascii(label(fileName, seed));
+    std::string whole = ascii(label(fileName, seed));
     if (!wide(whole)) return whole;
     const std::string name = ascii(label(fileName, std::nullopt));
     const std::string rest = whole.substr(name.size());   // "  seed N", or nothing
     for (std::size_t cut = 1; cut < name.size(); ++cut) {
-        const std::string shorter = "..." + name.substr(cut) + rest;
+        std::string shorter = "..." + name.substr(cut) + rest;
         if (!wide(shorter)) return shorter;
     }
     return "..." + rest;
@@ -80,8 +80,7 @@ void writeSheet(const std::vector<std::string>& paths, const std::string& output
         try {
             const auto json = gallery::readPngText(bytes, gallery::kRecordKeyword);
             if (const auto record = json ? gallery::recordFromJson(*json) : std::nullopt) seed = record->seed;
-        } catch (const std::exception&) {
-            // No data, or data this build cannot read: the name alone.
+        } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch): no data, or data this build cannot read: the name alone
         }
         const Rect strip = labelBox(l, i);
         const std::string text =

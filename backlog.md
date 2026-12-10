@@ -147,8 +147,3 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
   patch), which every generation goes through. Closing the window during a sheet
   took about 8 s in the same pass (I2), where a training ends at once: thought to be
   the same wait, not confirmed.
-- `scripts/lint.sh` reports 3 findings, in `src/import/Sha256.cpp` (a multiplication
-  widened to a pointer offset) and `src/sheet/ContactSheet.cpp` (a `const` that
-  prevents a move, an empty `catch`). Seen on 2026-12-09 in files that day's changes
-  did not touch; whether they are new (a newer clang-tidy, a changed check list) or
-  were always there was not looked into.
