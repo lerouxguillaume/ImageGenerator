@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();
+        testSameJobBothWays(tmp);
         testJobBuilder();
         testJobStatus();
         testRunJob();

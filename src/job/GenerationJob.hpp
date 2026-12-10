@@ -12,4 +12,5 @@ struct GenerationJob {
     GenerationParams params;
     std::string modelDir;
     bool loraCompatible = true;
+    bool operator==(const GenerationJob&) const = default;
 };

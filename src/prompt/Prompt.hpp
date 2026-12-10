@@ -6,6 +6,7 @@
 struct Token {
     std::string value;
     float       weight = 1.0f;
+    bool operator==(const Token&) const = default;
 };
 
 // One block of a prompt written in blocks (Character, Outfit, ...): its name and
@@ -13,6 +14,7 @@ struct Token {
 struct PromptBlock {
     std::string name;
     int         count = 0;
+    bool operator==(const PromptBlock&) const = default;
 };
 
 struct Prompt {
@@ -23,4 +25,5 @@ struct Prompt {
     // order as one list, are cut into blocks. The flat list stays the prompt:
     // whatever ignores the cut (compiler, merge) reads the same prompt.
     std::vector<PromptBlock> blocks;
+    bool operator==(const Prompt&) const = default;
 };

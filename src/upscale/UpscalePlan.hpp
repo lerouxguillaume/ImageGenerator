@@ -31,6 +31,7 @@ struct UpscalerInfo {
     int vramMb  = 0;
     std::string source;        // where the file comes from
     std::string license;
+    bool operator==(const UpscalerInfo&) const = default;
 };
 
 // The upscaler described by one .onnx file (reads "<stem>.json" if present).

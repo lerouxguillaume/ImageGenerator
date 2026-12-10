@@ -72,6 +72,7 @@ void testLatentPreview();
 void testSamplers();
 void testRunStepCount();
 void testHeadlessArgs();
+void testSameJobBothWays(const fs::path& tmp);
 void testJobBuilder();
 void testJobStatus();
 void testRunJob();

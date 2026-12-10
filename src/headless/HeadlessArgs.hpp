@@ -71,6 +71,15 @@ inline const char* argValue(int argc, char** argv, std::string_view key, const c
     return def;
 }
 
+// The file a command reads and the one it writes have the same names in
+// every command: --in and --out.
+inline const char* inputArg(int argc, char** argv, const char* def = nullptr) {
+    return argValue(argc, argv, "--in", def);
+}
+inline const char* outputArg(int argc, char** argv, const char* def = nullptr) {
+    return argValue(argc, argv, "--out", def);
+}
+
 // Every value that follows one of `keys`, up to the next "--flag" (--in a.png
 // b.png c.png). The flag may be given several times: the values add up, in
 // their order on the command line.

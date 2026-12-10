@@ -1,0 +1,67 @@
+#pragma once
+// The flags of generate turned into the job it runs (parseGenerate), and the
+// readers its flags share with detail. No ONNX Runtime, no OpenCV: in the
+// domain library, so that the domain tests can check that the command line
+// builds the window's job (jobbuilder::build). Running it is GoldenRun.cpp's.
+#include "CommandSettings.hpp"
+#include "HeadlessArgs.hpp"
+#include "../gallery/ImageMetadata.hpp"
+#include "../job/GenerationJob.hpp"
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace headless {
+
+// --from-image FILE: its generation data; throws when it has none.
+gallery::GenerationRecord readRecord(const char* file);
+
+// The folder of the model an image was made with (the registry, else a folder
+// of that name next to the imported models); throws when it is not installed.
+std::string modelFolderOf(const gallery::GenerationRecord& record);
+
+// The model a command line names (--model ID or --model-dir DIR): its folder,
+// id and display name. Nothing when neither is given.
+struct ModelChoice {
+    std::string dir, id, name;
+};
+std::optional<ModelChoice> modelChoice(int argc, char** argv);
+
+// --lora / --lora-file (--lora-scale), else the LoRAs of `record`, into `p`.
+void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
+              const std::filesystem::path& lorasDir, GenerationParams& p);
+
+// The steps and CFG scale of the settings for the model, where no flag gives them.
+void applyModelSettings(int argc, char** argv, const Settings& settings, const std::string& modelId,
+                        GenerationParams& p, std::vector<std::string>& notes);
+
+// The model's quality boosters of the settings; none with --no-boosters.
+std::vector<std::string> boostersOf(int argc, char** argv, const Settings& settings, const std::string& modelId);
+// The boosters added to --prompt, as a note of the log.
+void noteBoosters(const std::vector<std::string>& added, std::vector<std::string>& notes);
+// The prompts of detail (commandPrompts).
+CommandPrompts runPrompts(int argc, char** argv, const Settings& settings, const std::string& modelId,
+                          const std::string& modelDir, const gallery::GenerationRecord* record,
+                          std::vector<std::string>& notes);
+// The log line of what was taken from the settings.
+std::string notesLine(const std::vector<std::string>& notes);
+
+// One generation as the flags of generate describe it: the job
+// jobbuilder::build() made of them, as it makes the window's.
+struct GenerateRun {
+    GenerationJob      job;
+    std::optional<int> cancelAfter;   // --debug-cancel-after-steps
+    std::string        fromImageNote; // what --from-image took, for the log
+    std::vector<std::string> notes;   // what was taken from the settings, for the log
+    std::vector<std::string> changed; // what build()'s rules changed of what was asked, said as warnings
+    // --debug-save-latent, --debug-save-cond: set by the runner just before
+    // this run (pipeline globals), so that each line of a sequence has its own.
+    std::string debugLatentPath, debugCondPath;
+};
+
+// The flags of generate (also those of one line of a sequence file); see GenerateFlags.cpp.
+GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const char* defaultOut);
+
+} // namespace headless

@@ -31,6 +31,7 @@ struct HiresConfig {
     // it is not expected to fit) and can send it to the CPU instead.
     upscale::UpscalerInfo upscaler;
     bool                  upscalerOnCpu = false;
+    bool operator==(const HiresConfig&) const = default;
 };
 
 // Upper bound on the SDXL hires scale. 1.5× (1536px) is the validated max where the
@@ -58,6 +59,7 @@ struct ControlConfig {
     std::string detectorDir;
 
     bool enabled() const { return !modelDir.empty(); }
+    bool operator==(const ControlConfig&) const = default;
 };
 
 // Parameters shared by all generation entry points.
@@ -135,4 +137,8 @@ struct GenerationParams {
     int baseSteps() const { return std::max(numSteps, 1) - baseStartStep(); }
     // Cumulative denoise-step count across the base pass and the hires pass.
     int totalDenoiseSteps() const { return baseSteps() + hiresExtraSteps(); }
+
+    // Every field compared: two runs asked the same (the window's job and the
+    // command line's, domain tests).
+    bool operator==(const GenerationParams&) const = default;
 };

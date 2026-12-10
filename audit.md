@@ -257,8 +257,18 @@ yes)
   base); `Built::changed` says what the rules changed of what was asked, which the
   command line prints as warnings (the window ignores it); `--mask` and `--extend`
   without `--init` are refused; an Edit from the command line has no hires pass and its
-  source's size; golden `verify` exact 6/6 on SD 1.5 and SDXL; (4) a
-  domain test that the same settings give the same `GenerationJob` from both.
+  source's size; golden `verify` exact 6/6 on SD 1.5 and SDXL; (4) done:
+  `parseGenerate` and the flag readers it shares with `detail` are in
+  `src/headless/GenerateFlags` (in `domain`; part of R15), the debug flags are set by
+  the runner before each run (a `sequence` gave every run its last line's), and
+  `GenerationJob` has a defaulted `==`; `testSameJobBothWays` compares the command
+  line's job with a `Request` filled as `launchGeneration` fills it, for a txt2img at a
+  rounded size, the boosters, a LoRA, regions of the card, an Edit with a size and
+  `--hires`, Pixel hires on a fixed VAE encoder. Its limit: the window's side is filled
+  in the test, so the controller's own filling is not checked (it would need that filling
+  out of the controller, with "Before the port" 11). Not comparable by design: the mask
+  (a file / painted bytes), `--region-base` (the window has none), LoRAs on a model that
+  says no.
 - Breaks: the golden harness if (2) changes bytes; `headless_tests`.
 - Makes possible: "the CLI and the window give the same image" by construction (the
   check of `qa.md`, "Left from QA pass 34", 2, today seen only on "a stone house").
@@ -593,8 +603,9 @@ rules were moved out; empty where they were not.
   LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
-- **T3. A test that the window and the command line build the same job** (R11 step 4).
-  High / small once R11 is done / yes.
+- **T3. A test that the window and the command line build the same job**: done by R11
+  step 4 (`testSameJobBothWays`), with the limit said there: the window's `Request` is
+  filled in the test.
 - **T4. Hard to test because of globals, not because of the code**: the model cache
   and its mutex (`modelManager()`, `pipelineMutex()` in `SdPipeline.cpp`), the noise
   source (`pipelineNoise()`), `s_injectors`, the debug paths (`g_debugLatentPath`),

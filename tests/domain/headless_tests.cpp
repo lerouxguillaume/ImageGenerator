@@ -2,6 +2,10 @@
 
 #include "headless/CommandLine.hpp"
 #include "headless/CommandSettings.hpp"
+#include "headless/GenerateFlags.hpp"
+#include "job/GenerationJobBuilder.hpp"
+#include "platform/ExecutablePath.hpp"
+#include "region/RegionPlan.hpp"
 #include "prompt/PromptBoosters.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptForRun.hpp"
@@ -15,6 +19,7 @@
 #include <fstream>
 
 #include <cstdint>
+#include <cstdio>
 #include <initializer_list>
 #include <optional>
 #include <stdexcept>
@@ -621,4 +626,176 @@ void testSheetLayout() {
     CHECK(batchSheetPath("out/img_17.png") == (std::filesystem::path("out") / "img_17_sheet.png").string());
     CHECK(batchSheetPath("golden.png") == "golden_sheet.png");
     CHECK(sheetFileName(123) == "sheet_123.png");
+}
+
+// The window and the command line build the same job for the same settings
+// (audit T3): the command line's flags through headless::parseGenerate, the
+// window's values into the jobbuilder::Request that
+// ImageGeneratorController::launchGeneration fills, both through
+// jobbuilder::build(), compared field by field (GenerationJob's ==). The
+// window's side is filled here as launchGeneration fills it: this checks the
+// command line against build(), not the controller's own filling. Not
+// comparable by design: a mask (a file on the command line, painted bytes in
+// the window), the weight of the prompt alone over regions (the window has
+// none), LoRAs on a model that cannot take them (applied as given on the
+// command line).
+void testSameJobBothWays(const fs::path& tmp) {
+    const fs::path root = tmp / "same_job";
+    fs::create_directories(root / "m1");
+    fs::create_directories(root / "fixed_vae");
+    {
+        std::ofstream(root / "m1" / "model.json")
+            << R"({"type": "sd15", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
+               R"( "hires_capable": true, "pixel_hires_capable": true}})";
+        std::ofstream(root / "fixed_vae" / "model.json")
+            << R"({"type": "sdxl", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
+               R"( "hires_capable": true, "pixel_hires_capable": false}})";
+        std::ofstream(root / "style.safetensors") << "not a real LoRA";
+    }
+    const std::string out = (root / "out.png").string();
+
+    // The command line's job.
+    const auto commandJob = [&](const headless::Settings& settings, std::vector<std::string> words) {
+        words.insert(words.begin(), "image_generator");
+        std::vector<char*> args;
+        args.reserve(words.size());
+        for (std::string& w : words) args.push_back(w.data());
+        return headless::parseGenerate(static_cast<int>(args.size()), args.data(), settings, nullptr).job;
+    };
+    // The window's: a Request as launchGeneration fills it, for a model of
+    // the list whose id and display name are its folder's name (what
+    // --model-dir gives).
+    struct Screen {
+        std::string     model = "m1";
+        ModelType       type  = ModelType::SD15;
+        ModelCapabilities caps{true, true, true, true};
+        std::string     positive, negative;
+        GenerationParams panel;
+        std::string     seed = "42";
+        std::vector<LoraEntry>    loras;
+        std::vector<std::string>  boosters;
+        bool            regionsOn = false;
+        region::Card    card;
+    };
+    const auto windowJob = [&](const Screen& sc) {
+        jobbuilder::Request r;
+        r.typedPrompt  = PromptParser::parse(sc.positive, sc.negative);
+        r.boosters     = sc.boosters;
+        r.outputPath   = out;
+        r.modelDir     = (root / sc.model).string();
+        r.modelId      = sc.model;
+        r.modelName    = sc.model;
+        r.modelType    = sc.type;
+        r.capabilities = sc.caps;
+        r.panel        = sc.panel;
+        r.detectorDir  = platform::appPath(AppConfig{}.detectorDir);
+        r.regionsOn    = sc.regionsOn;
+        r.regionCard   = sc.card;
+        for (std::string& text : r.regionCard.texts)
+            text = PromptCompiler::compile(PromptParser::parse(text), sc.type);
+        r.seedLocked = true;
+        r.seedText   = sc.seed;
+        r.freshSeed  = 99;
+        r.loras      = sc.loras;
+        return jobbuilder::build(r).job;
+    };
+    const headless::Settings none;   // --no-config: the built-in values
+    const std::string m1 = (root / "m1").string();
+
+    // A run from the prompt, at a size that is rounded.
+    {
+        Screen sc;
+        sc.positive = "a red fox,, (snow:1.234)";
+        sc.negative = "blurry, (lowres:1.2)";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.5f;
+        sc.panel.width = 700;   sc.panel.height = 500;
+        const GenerationJob cli = commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                    "--neg", sc.negative, "--seed", "42", "--steps", "12",
+                                                    "--guidance", "7.5", "--width", "700", "--height", "500"});
+        const GenerationJob win = windowJob(sc);
+        CHECK(cli == win);
+        CHECK(cli.params.width % 64 == 0 && cli.prompt == "a red fox, (snow:1.23)");
+    }
+    // The model's quality boosters of the settings.
+    {
+        headless::Settings settings;
+        settings.config.modelConfigs["m1"].qualityBoosters = {"masterpiece", "best quality"};
+        Screen sc;
+        sc.positive = "a red fox, masterpiece";
+        sc.boosters = {"masterpiece", "best quality"};
+        sc.panel.numSteps = settings.config.stepsFor("m1");
+        sc.panel.guidanceScale = settings.config.guidanceFor("m1");
+        const GenerationJob cli = commandJob(settings, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                        "--seed", "42"});
+        CHECK(cli == windowJob(sc));
+        CHECK(cli.prompt == "a red fox, masterpiece, best quality");
+    }
+    // A LoRA at 0.8.
+    {
+        const std::string lora = (root / "style.safetensors").string();
+        Screen sc;
+        sc.positive = "a red fox";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        sc.loras = {{lora, 0.8f}};
+        const GenerationJob cli = commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                    "--seed", "42", "--steps", "12", "--guidance", "7",
+                                                    "--lora-file", lora, "--lora-scale", "0.8"});
+        CHECK(cli == windowJob(sc));
+        CHECK(cli.params.loras.size() == 1);
+    }
+    // A prompt per region: the card's two columns, the same rectangles given.
+    {
+        Screen sc;
+        sc.positive = "a meadow";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        sc.regionsOn = true;
+        sc.card.layout = region::Layout::Columns2;
+        sc.card.texts  = {"(a cat:1.2)", "a dog", ""};
+        const std::vector<region::Region> parts = region::fromCard(sc.card);
+        CHECK(parts.size() == 2);
+        std::vector<std::string> words = {"--model-dir", m1, "--out", out, "--prompt", sc.positive, "--seed", "42",
+                                          "--steps", "12", "--guidance", "7"};
+        for (const region::Region& part : parts) {
+            char rect[96];
+            std::snprintf(rect, sizeof rect, "%g,%g,%g,%g:", static_cast<double>(part.x0),
+                          static_cast<double>(part.y0), static_cast<double>(part.x1), static_cast<double>(part.y1));
+            words.emplace_back("--region");
+            words.push_back(rect + part.text);
+        }
+        const GenerationJob cli = commandJob(none, words);
+        CHECK(cli == windowJob(sc));
+        CHECK(cli.params.regions.size() == 2 && cli.params.regions[0].text == "(a cat:1.2)");
+    }
+    // An Edit asked with a size and a hires pass: neither, on both sides.
+    {
+        Screen sc;
+        sc.positive = "a red fox";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        sc.panel.width = 768; sc.panel.height = 768;
+        sc.panel.initImagePath = (root / "source.png").string();
+        sc.panel.strength      = 0.5f;
+        sc.panel.hires.enabled = true;
+        const GenerationJob cli = commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                    "--seed", "42", "--steps", "12", "--guidance", "7",
+                                                    "--init", sc.panel.initImagePath, "--strength", "0.5",
+                                                    "--width", "768", "--height", "768", "--hires"});
+        CHECK(cli == windowJob(sc));
+        CHECK(!cli.params.hires.enabled && cli.params.width == 0);
+    }
+    // Pixel hires on a model whose VAE encoder has a fixed size: Latent on both.
+    {
+        Screen sc;
+        sc.model = "fixed_vae";
+        sc.type  = ModelType::SDXL;
+        sc.caps  = {true, true, true, false};
+        sc.positive = "a red fox";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        sc.panel.hires.enabled = true;
+        sc.panel.hires.mode    = UpscaleMode::Pixel;
+        const GenerationJob cli = commandJob(none, {"--model-dir", (root / "fixed_vae").string(), "--out", out,
+                                                    "--prompt", sc.positive, "--seed", "42", "--steps", "12",
+                                                    "--guidance", "7", "--hires", "--hires-mode", "pixel"});
+        CHECK(cli == windowJob(sc));
+        CHECK(cli.params.hires.enabled && cli.params.hires.mode == UpscaleMode::Latent);
+    }
 }
