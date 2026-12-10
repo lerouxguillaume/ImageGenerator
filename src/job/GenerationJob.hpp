@@ -1,7 +1,7 @@
 #pragma once
 // One generation as the service runs it. Alone in its header so that the code
 // that builds it (GenerationJobBuilder) needs neither OpenCV nor ONNX Runtime.
-#include "../sd/GenerationParams.hpp"
+#include "../sd/core/GenerationParams.hpp"
 
 #include <string>
 

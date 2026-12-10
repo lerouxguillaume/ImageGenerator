@@ -6,8 +6,8 @@
 #include "headless/HeadlessArgs.hpp"
 #include "presets/PresetManager.hpp"
 #include "region/RegionPlan.hpp"
-#include "sd/RecordParams.hpp"
-#include "sd/TextReuse.hpp"
+#include "sd/core/RecordParams.hpp"
+#include "sd/core/TextReuse.hpp"
 
 #include <cmath>
 #include <cstddef>

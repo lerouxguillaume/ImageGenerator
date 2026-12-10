@@ -158,7 +158,7 @@ caller of that command. The commands and the flags of each are one table,
 `src/headless/CommandLine.hpp`, which the check of a command line and the help both
 read; the reading of a value (a flag given twice, `--seed`) is in
 `src/headless/HeadlessArgs.hpp`; the settings taken from an image are `sd::applyRecord`
-(`src/sd/RecordParams.hpp`), which the window's Detail uses too. All are covered by
+(`src/sd/core/RecordParams.hpp`), which the window's Detail uses too. All are covered by
 `domain_tests`. What a command does is in `src/headless/GoldenRun.cpp`.
 
 A flag that is only for the harness or an investigation is named `--debug-...`

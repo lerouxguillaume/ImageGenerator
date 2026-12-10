@@ -1,8 +1,8 @@
 #include "TestSupport.hpp"
 
-#include "sd/OnnxTextLength.hpp"
-#include "sd/OnnxControlInputs.hpp"
-#include "sd/SdOnnxPatcher.hpp"
+#include "sd/core/OnnxTextLength.hpp"
+#include "sd/core/OnnxControlInputs.hpp"
+#include "sd/core/SdOnnxPatcher.hpp"
 
 #include <cstddef>
 #include <cstdint>

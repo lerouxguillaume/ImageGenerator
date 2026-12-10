@@ -2,7 +2,7 @@
 #include "headless/GoldenRun.hpp"
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
-#include "sd/SdPipeline.hpp"
+#include "sd/ort/SdPipeline.hpp"
 
 #include <csignal>
 #include <cstdlib>

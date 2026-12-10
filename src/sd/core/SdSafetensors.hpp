@@ -1,0 +1,186 @@
+#pragma once
+#include "../../import/SafetensorsLimits.hpp"
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+
+namespace sd {
+
+struct SafeTensor {
+    std::vector<int64_t> shape;
+    std::vector<float>   data;   // always float32 (F16 tensors are upcast on load)
+};
+
+using SafetensorsMap = std::map<std::string, SafeTensor>;
+
+// ── Float16 ↔ Float32 ────────────────────────────────────────────────────────
+
+static inline float fp16ToFloat(uint16_t h) {
+    const uint32_t sign   = (h >> 15) & 1u;
+    const uint32_t exp5   = (h >> 10) & 0x1Fu;
+    const uint32_t mant10 = h & 0x3FFu;
+    uint32_t bits;
+    if (exp5 == 0u) {
+        if (mant10 == 0u) {
+            bits = sign << 31;                                // signed zero
+        } else {
+            uint32_t e = 0u, m = mant10;                    // subnormal → normalise
+            while (!(m & 0x400u)) { m <<= 1; ++e; }
+            bits = (sign << 31) | ((127u - 15u - e + 1u) << 23) | ((m & 0x3FFu) << 13);
+        }
+    } else if (exp5 == 31u) {
+        bits = (sign << 31) | (0xFFu << 23) | (mant10 << 13);  // Inf / NaN
+    } else {
+        bits = (sign << 31) | ((exp5 - 15u + 127u) << 23) | (mant10 << 13);
+    }
+    float result;
+    std::memcpy(&result, &bits, 4);
+    return result;
+}
+
+static inline uint16_t floatToFp16(float f) {
+    uint32_t bits;
+    std::memcpy(&bits, &f, 4);
+    const uint32_t sign   = bits >> 31;
+    const int32_t  exp32  = static_cast<int32_t>((bits >> 23) & 0xFFu) - 127;
+    const uint32_t mant32 = bits & 0x7FFFFFu;
+    if (exp32 > 15)  return static_cast<uint16_t>((sign << 15) | 0x7C00u);  // clamp to Inf
+    if (exp32 < -24) return static_cast<uint16_t>(sign << 15);              // underflow → zero
+    if (exp32 < -14) {                                                        // subnormal fp16
+        // Correct shift: mant10 = (1.mant32) >> (-exp32 - 1)
+        // = (mant32 | 0x800000) >> (13 + (-14 - exp32))
+        // The original used shift=1+(-14-exp32) which was 12 too small, causing
+        // overflow in the lower 16 bits and producing fp16 NaN for ~[6e-8, 6e-5].
+        const uint32_t m = (mant32 | 0x800000u) >> (13u + static_cast<uint32_t>(-14 - exp32));
+        return static_cast<uint16_t>((sign << 15) | (m & 0x3FFu));
+    }
+    const uint32_t exp5   = static_cast<uint32_t>(exp32 + 15);
+    const uint32_t mant10 = (mant32 + 0x1000u) >> 13;  // round-to-nearest
+    return static_cast<uint16_t>((sign << 15) | (exp5 << 10) | (mant10 & 0x3FFu));
+}
+
+// ── BF16 → F32 ───────────────────────────────────────────────────────────────
+// BF16 shares the same exponent layout as F32; conversion is a zero-extend:
+// the 16-bit BF16 value occupies the upper 16 bits of the 32-bit float.
+
+static inline float bf16ToFloat(uint16_t b) {
+    const uint32_t bits = static_cast<uint32_t>(b) << 16;
+    float result;
+    std::memcpy(&result, &bits, 4);
+    return result;
+}
+
+// The JSON types the loader reads from a tensor entry.
+static inline bool isUnsignedArray(const nlohmann::json& v) {
+    if (!v.is_array()) return false;
+    for (const auto& e : v) if (!e.is_number_unsigned()) return false;
+    return true;
+}
+static inline bool isIntegerArray(const nlohmann::json& v) {
+    if (!v.is_array()) return false;
+    for (const auto& e : v) if (!e.is_number_integer()) return false;
+    return true;
+}
+
+// ── Safetensors loader ────────────────────────────────────────────────────────
+// Loads a .safetensors file and returns all F32/F16/BF16 tensors as float32.
+// Integer tensors are silently skipped (not used in LoRA files).
+// Throws std::runtime_error on I/O or format errors.
+
+inline SafetensorsMap loadSafetensors(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot open safetensors: " + path);
+
+    uint64_t headerLen = 0;
+    f.read(reinterpret_cast<char*>(&headerLen), 8);
+    if (!f || headerLen == 0 || headerLen > kSafetensorsMaxHeaderBytes)
+        throw std::runtime_error("Invalid safetensors header in: " + path);
+
+    // Everything below comes from an untrusted file: validate lengths/offsets
+    // against the real file size before allocating or copying anything.
+    f.seekg(0, std::ios::end);
+    const uint64_t fileSize = static_cast<uint64_t>(f.tellg());
+    if (headerLen > fileSize - 8u)
+        throw std::runtime_error("Truncated safetensors header in: " + path);
+    f.seekg(8, std::ios::beg);
+
+    std::string headerJson(headerLen, '\0');
+    f.read(headerJson.data(), static_cast<std::streamsize>(headerLen));
+    if (!f) throw std::runtime_error("Cannot read safetensors header in: " + path);
+    const size_t dataOffset = 8u + static_cast<size_t>(headerLen);
+    const uint64_t dataSize = fileSize - dataOffset;
+
+    // allow_exceptions = false: a header that is not JSON is named with its
+    // file below, not left to the parser's own exception.
+    const auto meta = nlohmann::json::parse(headerJson, nullptr, /*allow_exceptions=*/false);
+    if (meta.is_discarded())
+        throw std::runtime_error("Invalid safetensors header (not JSON) in: " + path);
+    if (!meta.is_object())
+        throw std::runtime_error("Invalid safetensors header (not an object) in: " + path);
+    SafetensorsMap result;
+
+    for (const auto& [name, info] : meta.items()) {
+        if (name == "__metadata__") continue;
+
+        if (!info.is_object() || !info.contains("dtype") || !info.contains("data_offsets")
+            || !info.contains("shape"))
+            throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
+        // A value of the wrong JSON type (a dtype that is not a string, an
+        // offset that is not a number) is the same malformed entry.
+        if (!info["dtype"].is_string() || !isUnsignedArray(info["data_offsets"])
+            || !isIntegerArray(info["shape"]))
+            throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
+        const std::string dtypeStr = info["dtype"].get<std::string>();
+        const bool isF32  = (dtypeStr == "F32");
+        const bool isF16  = (dtypeStr == "F16");
+        const bool isBF16 = (dtypeStr == "BF16");
+        if (!isF32 && !isF16 && !isBF16) continue;  // int types — not in LoRA files
+
+        const auto offsets   = info["data_offsets"].get<std::vector<uint64_t>>();
+        if (offsets.size() != 2 || offsets[0] > offsets[1] || offsets[1] > dataSize)
+            throw std::runtime_error("Tensor '" + name + "' has out-of-range data offsets in: " + path);
+        const size_t begin   = dataOffset + static_cast<size_t>(offsets[0]);
+        const size_t byteLen = static_cast<size_t>(offsets[1] - offsets[0]);
+        const size_t elemSz  = isF32 ? 4u : 2u;  // F16 and BF16 are both 2 bytes
+        const size_t numElems = byteLen / elemSz;
+
+        SafeTensor t;
+        t.shape = info["shape"].get<std::vector<int64_t>>();
+        // The declared shape must describe exactly the stored bytes; downstream
+        // LoRA math indexes the data by shape without re-checking.
+        uint64_t shapeElems = 1;
+        for (const int64_t d : t.shape) {
+            if (d < 0 || (d != 0 && shapeElems > (uint64_t{1} << 40) / static_cast<uint64_t>(d)))
+                throw std::runtime_error("Tensor '" + name + "' has an invalid shape in: " + path);
+            shapeElems *= static_cast<uint64_t>(d);
+        }
+        if (byteLen % elemSz != 0 || shapeElems != numElems)
+            throw std::runtime_error("Tensor '" + name + "' shape does not match its data size in: " + path);
+
+        t.data.resize(numElems);
+        f.seekg(static_cast<std::streamoff>(begin));
+        if (isF32) {
+            // Already the stored form: read where it stays.
+            f.read(reinterpret_cast<char*>(t.data.data()), static_cast<std::streamsize>(byteLen));
+            if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
+        } else {
+            std::vector<uint16_t> raw(numElems);
+            f.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(byteLen));
+            if (!f) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path);
+            if (isF16) {
+                for (size_t i = 0; i < numElems; ++i) t.data[i] = fp16ToFloat(raw[i]);
+            } else {  // BF16
+                for (size_t i = 0; i < numElems; ++i) t.data[i] = bf16ToFloat(raw[i]);
+            }
+        }
+        result[name] = std::move(t);
+    }
+    return result;
+}
+
+} // namespace sd

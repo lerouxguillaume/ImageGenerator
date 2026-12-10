@@ -2,7 +2,7 @@
 
 #include "lora/LoraCatalog.hpp"
 #include "import/ModelImporter.hpp"
-#include "sd/SdLoraMatch.hpp"
+#include "sd/core/SdLoraMatch.hpp"
 
 #include <cmath>
 #include <cstddef>

@@ -1,6 +1,6 @@
 #pragma once
 #include "../controlnet/ControlImageSpec.hpp"
-#include "../sd/ControlImage.hpp"
+#include "../sd/ort/ControlImage.hpp"
 
 #include <condition_variable>
 #include <cstdint>

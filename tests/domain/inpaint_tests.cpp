@@ -2,7 +2,7 @@
 
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
-#include "sd/RecordParams.hpp"
+#include "sd/core/RecordParams.hpp"
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
 #include "outpaint/OutpaintPlan.hpp"

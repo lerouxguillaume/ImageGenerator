@@ -2,8 +2,8 @@
 
 #include "../gallery/OutputGallery.hpp"
 #include "../managers/Logger.hpp"
-#include "../sd/SdPipeline.hpp"
-#include "../sd/Upscaler.hpp"
+#include "../sd/ort/SdPipeline.hpp"
+#include "../sd/ort/Upscaler.hpp"
 #include "../sheet/ContactSheet.hpp"
 
 void GenerationService::run(const GenerationJob& job,

@@ -143,7 +143,7 @@ def ldm_layer_name(module_path: str) -> str:
     The file holds the LDM names, as sd-scripts writes them for SDXL and as
     other programs expect: three LDM blocks make one diffusers block, the
     attention is sub-module 1 (the inverse of ldmUnetKeyToDiffusers in
-    src/sd/LoraParser.cpp, for the attention blocks, which are all a plain
+    src/sd/core/LoraParser.cpp, for the attention blocks, which are all a plain
     LoRA trains).
     """
     body = module_path.replace(".", "_")

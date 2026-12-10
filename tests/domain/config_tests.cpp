@@ -3,8 +3,8 @@
 #include "config/AppConfig.hpp"
 #include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
-#include "sd/GenerationParams.hpp"
-#include "sd/SdModelConfig.hpp"
+#include "sd/core/GenerationParams.hpp"
+#include "sd/core/SdModelConfig.hpp"
 #include "presets/PresetManager.hpp"
 #include "prompt/PromptJson.hpp"
 

@@ -2,9 +2,9 @@
 
 #include "GenerationJob.hpp"
 #include "../enum/enums.hpp"
-#include "../sd/GenerationParams.hpp"
+#include "../sd/core/GenerationParams.hpp"
 #include "../upscale/UpscalePlan.hpp"
-#include "../sd/Detailer.hpp"
+#include "../sd/ort/Detailer.hpp"
 #include "../preview/LatentPreview.hpp"
 #include "../recolour/RecolourFile.hpp"
 

@@ -1,8 +1,8 @@
 #include "LlmBar.hpp"
 #include <algorithm>
-#include "../../ui/Theme.h"
-#include "../../ui/Buttons.hpp"
-#include "../../ui/Helpers.hpp"
+#include "../Theme.h"
+#include "../Buttons.hpp"
+#include "../Helpers.hpp"
 
 using Helpers::drawRect;
 using Helpers::drawText;

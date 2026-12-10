@@ -4,7 +4,7 @@
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
-#include "../sd/SdPipeline.hpp"
+#include "../sd/ort/SdPipeline.hpp"
 
 #include <cstdlib>
 #include <filesystem>

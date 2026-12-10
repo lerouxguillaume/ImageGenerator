@@ -143,7 +143,7 @@ them out.
   mistake cannot pass unseen.
 - OpenCV is included by module (`opencv2/core.hpp`, `imgproc.hpp`, `imgcodecs.hpp`), never
   through the umbrella `opencv2/opencv.hpp`, and a file that only times something includes
-  `sd/SdTiming.hpp` (`Clock`, `fmtMs`), not `SdUtils.hpp`: both keep a rebuild short.
+  `sd/ort/SdTiming.hpp` (`Clock`, `fmtMs`), not `SdUtils.hpp`: both keep a rebuild short.
 - A file of the list must not include SFML, OpenCV or ONNX Runtime headers: the library
   has no include path for them, so it does not compile.
 - `ENABLE_SANITIZERS` builds the library with the sanitizers too.
@@ -257,7 +257,7 @@ with the reason. The code passes it (2026-12-06), so a finding is a new one.
 
 ```bash
 scripts/lint.sh                          # everything under src/, about ten minutes at 4 jobs
-scripts/lint.sh src/sd/Upscaler.cpp      # these files only
+scripts/lint.sh src/sd/ort/Upscaler.cpp      # these files only
 ```
 
 The script lists the findings, counts them per check and exits 1 when there are some.

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
-#include "../../sd/GenerationParams.hpp"  // GenerationParams, LoraEntry
+#include "../../sd/core/GenerationParams.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
 #include "../../prompt/PromptBlocks.hpp"
 #include "../../region/RegionPlan.hpp"

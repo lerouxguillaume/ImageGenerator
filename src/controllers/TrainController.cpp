@@ -14,8 +14,8 @@
 #include "../platform/FileDrop.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../sheet/ContactSheet.hpp"
-#include "../sd/SdLoader.hpp"   // resourceDir()
-#include "../sd/SdNoise.hpp"    // randomSeed()
+#include "../sd/ort/SdLoader.hpp"   // resourceDir()
+#include "../sd/core/SdNoise.hpp"    // randomSeed()
 #include "../train/TrainScreen.hpp"
 #include "../ui/Thumbnail.hpp"
 

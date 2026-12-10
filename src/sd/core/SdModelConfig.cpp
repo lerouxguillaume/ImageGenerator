@@ -1,0 +1,78 @@
+#include "SdModelConfig.hpp"
+#include "../../managers/Logger.hpp"
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+
+namespace sd {
+
+static void validateManifest(const std::string& modelDir, const nlohmann::json& j) {
+    if (!j.contains("components")) return;
+    Logger::info("Validating model manifest...");
+    for (const auto& [compName, comp] : j["components"].items()) {
+        for (const char* key : {"onnx", "weights"}) {
+            if (!comp.contains(key)) continue;
+            const std::string file = comp[key].get<std::string>();
+            const std::string full = modelDir + "/" + file;
+            Logger::info((std::filesystem::exists(full) ? "  [OK]      " : "  [MISSING] ")
+                         + file);
+        }
+    }
+}
+
+ModelConfig loadModelConfig(const std::string& modelDir) {
+    ModelConfig cfg;
+    const std::string jsonPath = modelDir + "/model.json";
+    if (!std::filesystem::exists(jsonPath)) {
+        Logger::info("No model.json found — assuming SD 1.5");
+        return cfg;
+    }
+    try {
+        std::ifstream f(jsonPath);
+        if (!f) throw std::runtime_error("cannot open file");
+        const auto j = nlohmann::json::parse(f);
+        if (!j.is_object()) throw std::runtime_error("top level is not a JSON object");
+        validateManifest(modelDir, j);
+        const std::string type = j.value("type", "sd15");
+        if (type == "sdxl") {
+            cfg.type    = ModelType::SDXL;
+            cfg.image_w = 1024;
+            cfg.image_h = 1024;
+            cfg.vae_scaling_factor = 0.13025f;
+        } else if (type != "sd15") {
+            throw std::runtime_error("unsupported model type \"" + type + "\"");
+        }
+        cfg.vae_scaling_factor = j.value("vae_scaling_factor", cfg.vae_scaling_factor);
+        if (j.contains("capabilities")) {
+            const auto& caps = j.at("capabilities");
+            cfg.vaeEncoderAvailable = caps.value("vae_encoder_available", cfg.vaeEncoderAvailable);
+            cfg.loraCompatible      = caps.value("lora_compatible",        cfg.loraCompatible);
+            cfg.hiresCapable        = caps.value("hires_capable",          cfg.hiresCapable);
+            cfg.pixelHiresCapable   = caps.value("pixel_hires_capable",    cfg.pixelHiresCapable);
+        }
+        // Informational block: a malformed one reads as "not checked" rather than
+        // making an otherwise usable model fail to load.
+        if (const auto v = j.find("verification"); v != j.end() && v->is_object()) {
+            const auto u = v->find("unet");
+            cfg.unetChecked = u != v->end() && u->is_string()
+                              && u->get<std::string>() == "ok";
+        }
+        Logger::info("model.json: type=" + type
+                     + "  resolution=" + std::to_string(cfg.image_w)
+                     + "x" + std::to_string(cfg.image_h)
+                     + "  vae_scaling_factor=" + std::to_string(cfg.vae_scaling_factor)
+                     + "  vae_encoder=" + (cfg.vaeEncoderAvailable ? "yes" : "no")
+                     + "  lora=" + (cfg.loraCompatible ? "yes" : "no")
+                     + "  hires=" + (cfg.hiresCapable ? "yes" : "no")
+                     + "  unet_checked=" + (cfg.unetChecked ? "yes" : "no"));
+    } catch (const std::exception& e) {
+        // Do not guess: a corrupt SDXL model.json read as SD 1.5 fails much later
+        // with unrelated-looking ORT input errors.
+        throw std::runtime_error("Invalid model.json (" + jsonPath + "): " + e.what()
+                                 + ". Re-import the model or restore the file.");
+    }
+    return cfg;
+}
+
+} // namespace sd

@@ -6,11 +6,11 @@
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../job/GenerationJobBuilder.hpp"
-#include "../sd/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
+#include "../sd/core/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
-#include "../sd/SdNoise.hpp"
+#include "../sd/core/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
 #include "PresetApply.hpp"
@@ -20,9 +20,9 @@
 #include "../prompt/PromptChunks.hpp"
 #include "../prompt/PromptMerge.hpp"
 #include "../prompt/PromptTokenCount.hpp"
-#include "../sd/ControlImage.hpp"
-#include "../sd/SdLoader.hpp"   // resourceDir()
-#include "../sd/SdPipeline.hpp"
+#include "../sd/ort/ControlImage.hpp"
+#include "../sd/ort/SdLoader.hpp"   // resourceDir()
+#include "../sd/ort/SdPipeline.hpp"
 #include "../sampling/SdSampler.hpp"
 #include "../ui/Thumbnail.hpp"
 #include <SFML/Window/Clipboard.hpp>

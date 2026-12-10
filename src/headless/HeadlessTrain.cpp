@@ -14,7 +14,7 @@
 #include "../platform/SystemMemory.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../prompt/ClipTokenizer.hpp"
-#include "../sd/SdLoader.hpp"
+#include "../sd/ort/SdLoader.hpp"
 #include "../train/LoraTrainer.hpp"
 #include "../train/TrainChecks.hpp"
 #include "../train/TrainDataset.hpp"

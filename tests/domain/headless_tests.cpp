@@ -5,7 +5,7 @@
 #include "prompt/PromptBoosters.hpp"
 #include "prompt/PromptParser.hpp"
 #include "headless/HeadlessArgs.hpp"
-#include "sd/RecordParams.hpp"
+#include "sd/core/RecordParams.hpp"
 #include "sheet/SheetLayout.hpp"
 
 #include <algorithm>

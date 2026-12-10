@@ -2,7 +2,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/PythonEnvPlan.hpp"
 #include "../inpaint/InpaintMask.hpp"
-#include "../sd/GenerationParams.hpp"
+#include "../sd/core/GenerationParams.hpp"
 #include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
@@ -21,7 +21,7 @@
 // The readers of a command line's values. No ONNX Runtime, no files: covered by
 // domain_tests. The commands and the flags of each are in CommandLine.hpp, what
 // a command does in GoldenRun.cpp; the settings of a run taken from an image's
-// data (--from-image) are sd::applyRecord (sd/RecordParams.hpp).
+// data (--from-image) are sd::applyRecord (sd/core/RecordParams.hpp).
 namespace headless {
 
 // Return the value following `key` in argv, or `def` if the flag is absent.

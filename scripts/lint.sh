@@ -3,7 +3,7 @@
 # given. About ten minutes for everything, at 4 jobs; nothing else heavy beside it.
 #
 #   scripts/lint.sh                              everything under src/
-#   scripts/lint.sh src/sd/Upscaler.cpp ...      these files only
+#   scripts/lint.sh src/sd/ort/Upscaler.cpp ...      these files only
 #   LINT_BUILD_DIR=build-cuda scripts/lint.sh    another build folder's compile commands
 #   LINT_JOBS=2 scripts/lint.sh
 #

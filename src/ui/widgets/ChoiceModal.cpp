@@ -1,7 +1,7 @@
 #include "ChoiceModal.hpp"
-#include "../../ui/Buttons.hpp"
-#include "../../ui/Helpers.hpp"
-#include "../../ui/Theme.h"
+#include "../Buttons.hpp"
+#include "../Helpers.hpp"
+#include "../Theme.h"
 
 #include <algorithm>
 #include <sstream>

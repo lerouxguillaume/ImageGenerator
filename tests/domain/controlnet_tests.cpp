@@ -1,6 +1,6 @@
 #include "TestSupport.hpp"
 
-#include "sd/GenerationParams.hpp"
+#include "sd/core/GenerationParams.hpp"
 #include "controlnet/ControlNetInfo.hpp"
 #include "config/AppConfig.hpp"
 #include "controlnet/ControlNetCatalog.hpp"

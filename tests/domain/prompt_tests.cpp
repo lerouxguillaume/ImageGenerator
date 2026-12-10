@@ -1,7 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "prompt/ClipTokenizer.hpp"
-#include "sd/TextReuse.hpp"
+#include "sd/core/TextReuse.hpp"
 #include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptJson.hpp"

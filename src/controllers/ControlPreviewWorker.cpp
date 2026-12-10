@@ -1,6 +1,6 @@
 #include "ControlPreviewWorker.hpp"
 #include "../managers/Logger.hpp"
-#include "../sd/ControlImage.hpp"
+#include "../sd/ort/ControlImage.hpp"
 
 #include <filesystem>
 #include <opencv2/core.hpp>

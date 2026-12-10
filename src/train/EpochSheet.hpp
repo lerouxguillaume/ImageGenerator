@@ -4,7 +4,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../lora/LoraCatalog.hpp"
-#include "../sd/GenerationParams.hpp"
+#include "../sd/core/GenerationParams.hpp"
 
 #include <atomic>
 #include <cstdint>

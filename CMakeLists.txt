@@ -72,8 +72,8 @@ set(DOMAIN_SOURCES
     src/prompt/PromptMerge.cpp
     src/prompt/PromptBlocks.cpp
     src/prompt/PromptChunks.cpp
-    src/sd/OnnxTextLength.cpp
-    src/sd/OnnxControlInputs.cpp
+    src/sd/core/OnnxTextLength.cpp
+    src/sd/core/OnnxControlInputs.cpp
     src/prompt/PromptTokenCount.cpp
     src/llm/EnhancementApply.cpp
     src/llm/LlmAnswer.cpp
@@ -92,16 +92,16 @@ set(DOMAIN_SOURCES
     src/lora/LoraCatalog.cpp
     src/config/AppConfig.cpp
     src/presets/PresetManager.cpp
-    src/sd/SdModelConfig.cpp
+    src/sd/core/SdModelConfig.cpp
     src/controlnet/ControlNetInfo.cpp
     src/controlnet/ControlNetCatalog.cpp
     src/controlnet/ControlImageSpec.cpp
     src/controlnet/ControlJson.cpp
-    src/sd/OnnxParser.cpp
-    src/sd/OnnxIndex.cpp
-    src/sd/LoraParser.cpp
-    src/sd/LoraMath.cpp
-    src/sd/SdLoraMatch.cpp
+    src/sd/core/OnnxParser.cpp
+    src/sd/core/OnnxIndex.cpp
+    src/sd/core/LoraParser.cpp
+    src/sd/core/LoraMath.cpp
+    src/sd/core/SdLoraMatch.cpp
     src/managers/Logger.cpp
     src/gallery/OutputGallery.cpp
     src/gallery/ImageMetadata.cpp
