@@ -26,7 +26,7 @@ Anything that runs, changes or sends something needs that yes: file edits, build
 # Build commands
 
 ```bash
-# Configure (required after adding/removing .cpp files — project uses GLOB_RECURSE)
+# Configure (a new .cpp goes in its target's list in CMakeLists.txt; the configure refuses one in no list)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 
 # Build (incremental)

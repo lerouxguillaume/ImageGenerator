@@ -48,20 +48,23 @@ else()
     find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
 endif()
 
-# Sources are globbed on purpose: no list to maintain. The price: every .cpp
-# under src/ is compiled, a stray debug file included, and cmake must be re-run
-# after a file is added or removed (docs/build_system.md).
-file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
-        "src/*.cpp"
-        "src/*.h"
-)
+# Sources are listed per target, one list each: domain, runtime, cli, window and
+# the executable. A .cpp that is in no list, or in two, stops the configure with
+# its name (the check after the lists); with CONFIGURE_DEPENDS the next build
+# runs that check again after a file is added or removed.
+#
+# The layers, each linking only the ones below it:
+#   domain   the headless rules: no SFML, OpenCV or ONNX Runtime (no include
+#            path for them, so such an include does not compile); domain_tests
+#   runtime  ONNX Runtime and OpenCV: the pipeline (src/sd/ort), the job service,
+#            the detectors, the upscaler, the sheet, the LLM enhancer
+#   cli      the commands of the command line (src/headless); no SFML
+#   window   the SFML window: app, controllers, views, widgets, OS dialogs
+#   image_generator  main.cpp: the command line or the window, one executable
 
-# ── The headless code: one static library for the app and the tests ───────────
+# ── domain: the headless code, one static library for the app and the tests ───
 # Everything that needs neither SFML, OpenCV nor ONNX Runtime (rules, parsers,
-# the import, the config). Listed by hand: these files sit among others in
-# src/sd/ and elsewhere. A file added here is compiled once, for the app and for
-# domain_tests; a headless file that is NOT added here is still built into the
-# app by the glob, and domain_tests fails to link if a test uses it.
+# the import, the config).
 set(DOMAIN_SOURCES
     src/prompt/ClipTokenizer.cpp
     src/sampling/SdScheduler.cpp
@@ -153,54 +156,146 @@ if(UNIX)
     # As the app: symbols and frame pointers for the crash handler's backtrace.
     target_compile_options(domain PRIVATE -g -fno-omit-frame-pointer)
 endif()
-# The app's glob below must not compile them a second time.
-foreach(_source ${DOMAIN_SOURCES})
-    list(REMOVE_ITEM SOURCES "${CMAKE_SOURCE_DIR}/${_source}")
+# ── runtime: ONNX Runtime and OpenCV ─────────────────────────────────────────
+set(RUNTIME_SOURCES
+    src/sd/ort/ControlImage.cpp
+    src/sd/ort/DepthDetector.cpp
+    src/sd/ort/Detailer.cpp
+    src/sd/ort/LoraInjector.cpp
+    src/sd/ort/ModelManager.cpp
+    src/sd/ort/PoseDetector.cpp
+    src/sd/ort/SdControlNet.cpp
+    src/sd/ort/SdDenoise.cpp
+    src/sd/ort/SdHires.cpp
+    src/sd/ort/SdLoader.cpp
+    src/sd/ort/SdPipeline.cpp
+    src/sd/ort/SdTextEncoder.cpp
+    src/sd/ort/SdUNet.cpp
+    src/sd/ort/SdVae.cpp
+    src/sd/ort/SmallModel.cpp
+    src/sd/ort/Upscaler.cpp
+    src/job/GenerationService.cpp
+    src/llm/OrtLlmEnhancer.cpp
+    src/recolour/RecolourFile.cpp
+    src/sheet/ContactSheet.cpp
+)
+
+# ── cli: the commands of the command line ─────────────────────────────────────
+set(CLI_SOURCES
+    src/headless/GoldenRun.cpp
+    src/headless/HeadlessTrain.cpp
+)
+
+# ── window: the SFML window ───────────────────────────────────────────────────
+set(WINDOW_SOURCES
+    src/app.cpp
+    src/controllers/ControlPreviewWorker.cpp
+    src/controllers/ImageGeneratorController.cpp
+    src/controllers/MenuController.cpp
+    src/controllers/PresetApply.cpp
+    src/controllers/TrainController.cpp
+    src/platform/FileDialogs.cpp
+    src/platform/FileDrop.cpp
+    src/presenters/MenuPresenter.cpp
+    src/ui/Buttons.cpp
+    src/ui/Helpers.cpp
+    src/ui/Theme.cpp
+    src/ui/Thumbnail.cpp
+    src/ui/widgets/ChoiceModal.cpp
+    src/ui/widgets/ImportModelModal.cpp
+    src/ui/widgets/LlmBar.cpp
+    src/ui/widgets/MenuBar.cpp
+    src/ui/widgets/MultiLineTextArea.cpp
+    src/ui/widgets/ResultPanel.cpp
+    src/ui/widgets/SettingsModal.cpp
+    src/ui/widgets/SettingsPanel.cpp
+    src/ui/widgets/SingleLineTextField.cpp
+    src/views/ImageGeneratorView.cpp
+    src/views/MenuView.cpp
+    src/views/Screen.cpp
+    src/views/TrainView.cpp
+)
+
+set(APP_SOURCES src/main.cpp)
+
+# Every .cpp under src/ in exactly one list.
+file(GLOB_RECURSE _found_sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "src/*.cpp")
+set(_listed_sources ${DOMAIN_SOURCES} ${RUNTIME_SOURCES} ${CLI_SOURCES} ${WINDOW_SOURCES} ${APP_SOURCES})
+set(_source_errors "")
+foreach(_source ${_found_sources})
+    set(_count 0)
+    foreach(_listed ${_listed_sources})
+        if(_listed STREQUAL _source)
+            math(EXPR _count "${_count} + 1")
+        endif()
+    endforeach()
+    if(_count EQUAL 0)
+        string(APPEND _source_errors "\n  ${_source}: in no list")
+    elseif(_count GREATER 1)
+        string(APPEND _source_errors "\n  ${_source}: in ${_count} lists")
+    endif()
 endforeach()
-
-# Embed the application icon.
-# Generate all icon assets first with:  python scripts/generate_icon.py
-if(WIN32)
-    # Embeds icon into the .exe via windres.
-    list(APPEND SOURCES resources/app.rc)
-    set_source_files_properties(resources/app.rc PROPERTIES
-        COMPILE_FLAGS "--include-dir \"${CMAKE_SOURCE_DIR}/assets\" --include-dir \"${CMAKE_SOURCE_DIR}/resources\""
-        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/app.manifest")
-elseif(APPLE)
-    # Bundle the .icns and declare it as the app icon.
-    set(MACOSX_BUNDLE_ICON_FILE icon.icns)
-    set_source_files_properties("${CMAKE_SOURCE_DIR}/assets/icon.icns" PROPERTIES
-        MACOSX_PACKAGE_LOCATION Resources)
-    list(APPEND SOURCES "${CMAKE_SOURCE_DIR}/assets/icon.icns")
+foreach(_listed ${_listed_sources})
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/${_listed}")
+        string(APPEND _source_errors "\n  ${_listed}: listed, not there")
+    endif()
+endforeach()
+if(_source_errors)
+    message(FATAL_ERROR "Each .cpp under src/ belongs to one target's list "
+                        "(DOMAIN_SOURCES, RUNTIME_SOURCES, CLI_SOURCES, WINDOW_SOURCES, APP_SOURCES):"
+                        "${_source_errors}")
 endif()
 
-if(APPLE)
-    add_executable(image_generator MACOSX_BUNDLE ${SOURCES})
-    set_target_properties(image_generator PROPERTIES
-        MACOSX_BUNDLE_BUNDLE_NAME      "ImageGenerator"
-        MACOSX_BUNDLE_GUI_IDENTIFIER   "com.imageGenerator.app"
-        MACOSX_BUNDLE_ICON_FILE        "icon.icns")
-else()
-    add_executable(image_generator ${SOURCES})
-endif()
+# The options of the code above domain, as they were for the app: warnings;
+# symbols and frame pointers for the crash handler's backtrace (no PIE on
+# Linux, so its addresses read as they are).
+function(image_generator_options _target)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${_target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(UNIX AND NOT APPLE)
+        target_compile_options(${_target} PRIVATE -g -fno-omit-frame-pointer -fno-pie)
+    elseif(APPLE)
+        target_compile_options(${_target} PRIVATE -g -fno-omit-frame-pointer)
+    endif()
+endfunction()
 
-# The commit the build is made from, for `image_generator --version`: written
-# again at every build, so a build after a commit says the new one.
-add_custom_target(build_info
-    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
-            -P ${CMAKE_SOURCE_DIR}/cmake/BuildInfo.cmake
-    BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
-    VERBATIM)
-add_dependencies(image_generator build_info)
-target_include_directories(image_generator PRIVATE ${CMAKE_BINARY_DIR}/generated)
-
+add_library(runtime STATIC ${RUNTIME_SOURCES})
+image_generator_options(runtime)
+# PUBLIC: the headers of the runtime that the window, the command line and
+# main.cpp include bring ONNX Runtime's and OpenCV's.
+target_include_directories(runtime PUBLIC
+    ${ONNXRUNTIME_ROOT}/include
+    ${OpenCV_INCLUDE_DIRS}
+)
+# Code that is not ours (xxhash, for ModelManager): a SYSTEM include, so that
+# the compiler and clang-tidy keep their warnings for our own files.
+target_include_directories(runtime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
+target_link_libraries(runtime PUBLIC
+    domain
+    ${ONNXRUNTIME_LIB}
+    ${OpenCV_LIBS}
+)
+# PUBLIC: headers of the runtime (SdPipeline.hpp, SdTypes.hpp) read these
+# defines, so every file that includes them must see the same ones.
 if(USE_CUDA)
-    target_compile_definitions(image_generator PRIVATE USE_CUDA)
+    target_compile_definitions(runtime PUBLIC USE_CUDA)
     message(STATUS "CUDA GPU acceleration enabled")
 endif()
 if(USE_DML)
-    target_compile_definitions(image_generator PRIVATE USE_DML)
+    target_compile_definitions(runtime PUBLIC USE_DML)
     message(STATUS "DirectML GPU acceleration enabled")
+endif()
+if(NOT UNIX)
+    # ONNX Runtime Windows headers use MSVC SAL annotations not available in MinGW
+    target_compile_definitions(runtime PUBLIC
+        _Frees_ptr_opt_=
+        _In_=
+        _Out_=
+        _Inout_=
+        _In_opt_=
+        _Out_opt_=
+    )
 endif()
 
 if(USE_GENAI)
@@ -225,72 +320,88 @@ if(USE_GENAI)
     else()
         find_library(ORT_GENAI_LIB onnxruntime-genai PATHS ${ORT_GENAI_ROOT}/lib REQUIRED)
     endif()
-    target_compile_definitions(image_generator PRIVATE USE_GENAI)
-    target_include_directories(image_generator PRIVATE ${ORT_GENAI_ROOT}/include)
-    target_link_libraries(image_generator ${ORT_GENAI_LIB})
-    # Copy the genai DLL next to the binary on Windows.
-    if(WIN32)
-        file(GLOB _genai_dlls "${ORT_GENAI_ROOT}/lib/*.dll")
-        foreach(_dll ${_genai_dlls})
-            add_custom_command(TARGET image_generator POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_dll}" "$<TARGET_FILE_DIR:image_generator>")
-        endforeach()
-    endif()
+    target_compile_definitions(runtime PUBLIC USE_GENAI)
+    # Only OrtLlmEnhancer.cpp includes ort_genai.h.
+    target_include_directories(runtime PRIVATE ${ORT_GENAI_ROOT}/include)
+    target_link_libraries(runtime PUBLIC ${ORT_GENAI_LIB})
     message(STATUS "ORT GenAI prompt enhancement enabled (${ORT_GENAI_ROOT})")
 endif()
 
-if(UNIX AND NOT APPLE)
-    target_compile_options(image_generator PRIVATE -g -fno-omit-frame-pointer -fno-pie)
-    target_link_options(image_generator PRIVATE -rdynamic -no-pie)
-elseif(APPLE)
-    target_compile_options(image_generator PRIVATE -g -fno-omit-frame-pointer)
-else()
-    # Statically link GCC/C++ runtimes so libgcc_s_seh-1.dll / libstdc++-6.dll
-    # don't need to be shipped alongside the executable.
-    target_link_options(image_generator PRIVATE -static-libgcc -static-libstdc++)
+add_library(cli STATIC ${CLI_SOURCES})
+image_generator_options(cli)
+target_link_libraries(cli PUBLIC runtime)
 
-    # ONNX Runtime Windows headers use MSVC SAL annotations not available in MinGW
-    target_compile_definitions(image_generator PRIVATE
-        _Frees_ptr_opt_=
-        _In_=
-        _Out_=
-        _Inout_=
-        _In_opt_=
-        _Out_opt_=
-    )
-endif()
+# The commit the build is made from, for `image_generator --version` (GoldenRun.cpp):
+# written again at every build, so a build after a commit says the new one.
+add_custom_target(build_info
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
+            -P ${CMAKE_SOURCE_DIR}/cmake/BuildInfo.cmake
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp
+    VERBATIM)
+add_dependencies(cli build_info)
+target_include_directories(cli PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(image_generator PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-
-# Code that is not ours (xxhash): a SYSTEM include, so that the compiler and
-# clang-tidy keep their warnings for our own files.
-target_include_directories(image_generator SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
-
-target_include_directories(image_generator PRIVATE
-    ${ONNXRUNTIME_ROOT}/include
-    ${OpenCV_INCLUDE_DIRS}
-)
-
-target_link_libraries(image_generator
-    domain
-    ${CMAKE_DL_LIBS}
+add_library(window STATIC ${WINDOW_SOURCES})
+image_generator_options(window)
+target_link_libraries(window PUBLIC
+    runtime
     sfml-graphics
     sfml-window
     sfml-system
-    nlohmann_json::nlohmann_json
-    ${ONNXRUNTIME_LIB}
-    ${OpenCV_LIBS}
 )
-
 if(WIN32)
     # shell32: SHCreateItemFromParsingName; SHBrowseForFolder / SHGetPathFromIDList (the fallback)
     # ole32:   CoInitialize / CoCreateInstance / CoUninitialize / CoTaskMemFree;
     #          OleInitialize / RegisterDragDrop / ReleaseStgMedium (files dropped on the window)
     # uuid:    CLSID_FileOpenDialog and the dialog's interface ids (IFileOpenDialog, the folder chooser)
     # comdlg32: GetOpenFileName (file picker for import modal)
-    target_link_libraries(image_generator shell32 ole32 comdlg32 uuid)
+    target_link_libraries(window PUBLIC shell32 ole32 comdlg32 uuid)
+endif()
+
+# ── image_generator: the executable ──────────────────────────────────────────
+# Embed the application icon.
+# Generate all icon assets first with:  python scripts/generate_icon.py
+if(WIN32)
+    # Embeds icon into the .exe via windres.
+    list(APPEND APP_SOURCES resources/app.rc)
+    set_source_files_properties(resources/app.rc PROPERTIES
+        COMPILE_FLAGS "--include-dir \"${CMAKE_SOURCE_DIR}/assets\" --include-dir \"${CMAKE_SOURCE_DIR}/resources\""
+        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/app.manifest")
+elseif(APPLE)
+    # Bundle the .icns and declare it as the app icon.
+    set(MACOSX_BUNDLE_ICON_FILE icon.icns)
+    set_source_files_properties("${CMAKE_SOURCE_DIR}/assets/icon.icns" PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND APP_SOURCES "${CMAKE_SOURCE_DIR}/assets/icon.icns")
+endif()
+
+if(APPLE)
+    add_executable(image_generator MACOSX_BUNDLE ${APP_SOURCES})
+    set_target_properties(image_generator PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME      "ImageGenerator"
+        MACOSX_BUNDLE_GUI_IDENTIFIER   "com.imageGenerator.app"
+        MACOSX_BUNDLE_ICON_FILE        "icon.icns")
+else()
+    add_executable(image_generator ${APP_SOURCES})
+endif()
+image_generator_options(image_generator)
+target_link_libraries(image_generator window cli)
+
+if(UNIX AND NOT APPLE)
+    target_link_options(image_generator PRIVATE -rdynamic -no-pie)
+elseif(NOT UNIX)
+    # Statically link GCC/C++ runtimes so libgcc_s_seh-1.dll / libstdc++-6.dll
+    # don't need to be shipped alongside the executable.
+    target_link_options(image_generator PRIVATE -static-libgcc -static-libstdc++)
+endif()
+
+# Copy the genai DLL next to the binary on Windows.
+if(USE_GENAI AND WIN32)
+    file(GLOB _genai_dlls "${ORT_GENAI_ROOT}/lib/*.dll")
+    foreach(_dll ${_genai_dlls})
+        add_custom_command(TARGET image_generator POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_dll}" "$<TARGET_FILE_DIR:image_generator>")
+    endforeach()
 endif()
 
 # Copy default config.json next to the binary only when none exists there yet,

@@ -120,39 +120,44 @@ null enhancer is used and the LLM bar stays hidden.
 
 # Important CMake behavior
 
-The project uses `GLOB_RECURSE ... CONFIGURE_DEPENDS` for source discovery.
-`CONFIGURE_DEPENDS` asks the generator to re-glob on the next build, so newly
-added/removed `.cpp` files are usually picked up automatically. This is not
-100% reliable across all generators, so after adding or removing a `.cpp` the
-safe habit is still to re-run:
+The sources are listed by hand, one list per target, in `CMakeLists.txt`. A new
+`.cpp` goes in the list of its target; the configure stops with the file's name when
+a `.cpp` under `src/` is in no list or in two. The glob (`CONFIGURE_DEPENDS`) is kept
+only for that check, so the next build runs it again after a file is added.
 
-```bash
-cmake -B build
-```
+## The targets
 
-## The `domain` library
+Four static libraries and the executable, each linking only the ones below it. They
+follow the line of the Qt port (`roadmap_ui.md`): the window is the only part
+written again.
 
-The code that needs neither SFML, OpenCV nor ONNX Runtime (the rules, the parsers, the
-import, the config: `DOMAIN_SOURCES` in `CMakeLists.txt`) is built once as the static
-library `domain`, linked by the app and by `domain_tests`. The list is kept by hand,
-because these files sit among others (`src/sd/` has both kinds); the app's glob leaves
-them out.
+| Target | What | Links |
+|---|---|---|
+| `domain` (`DOMAIN_SOURCES`) | the headless rules, parsers, import, config, train rules; `domain_tests` links it | the JSON library |
+| `runtime` (`RUNTIME_SOURCES`) | ONNX Runtime and OpenCV: `src/sd/ort`, the job service, the detectors, the upscaler, the sheet, the LLM enhancer | `domain`, ONNX Runtime, OpenCV (GenAI) |
+| `cli` (`CLI_SOURCES`) | the commands of the command line (`src/headless`) | `runtime` |
+| `window` (`WINDOW_SOURCES`) | the SFML window: app, controllers, views, widgets, OS dialogs | `runtime`, SFML |
+| `image_generator` (`APP_SOURCES`) | `main.cpp`: the command line or the window | `window`, `cli` |
 
-- A new headless `.cpp` that a test uses goes in `DOMAIN_SOURCES`. Forgotten, it is
-  still compiled into the app by the glob, and `domain_tests` fails to link: the
-  mistake cannot pass unseen.
+- `USE_CUDA`, `USE_DML` and `USE_GENAI` are defines of `runtime`, given to every
+  target above it (headers of the runtime read them); `domain` never sees them.
+- A headless file under `src/sd/` goes in `sd/core/` and `DOMAIN_SOURCES`; one that
+  uses ONNX Runtime or OpenCV in `sd/ort/` and `RUNTIME_SOURCES`.
 - OpenCV is included by module (`opencv2/core.hpp`, `imgproc.hpp`, `imgcodecs.hpp`), never
   through the umbrella `opencv2/opencv.hpp`, and a file that only times something includes
   `sd/ort/SdTiming.hpp` (`Clock`, `fmtMs`), not `SdUtils.hpp`: both keep a rebuild short.
-- A file of the list must not include SFML, OpenCV or ONNX Runtime headers: the library
-  has no include path for them, so it does not compile.
+
+## The `domain` library
+
+- A file of `DOMAIN_SOURCES` must not include SFML, OpenCV or ONNX Runtime headers:
+  the library has no include path for them, so it does not compile.
 - `ENABLE_SANITIZERS` builds the library with the sanitizers too.
 
 ## Tests
 
 `domain_tests` (`tests/domain/`, option `BUILD_TESTS`, ON by default, skipped
 when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
-links the `domain` static library (see "The `domain` library" below) and covers the CLIP tokenizer
+links the `domain` static library (see "The `domain` library" above) and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
 cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sampling/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
 relative / legacy path resolution, an unreadable file, the rebuild from the folders), the import id / resume / collision rules
