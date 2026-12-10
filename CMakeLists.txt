@@ -105,6 +105,7 @@ set(DOMAIN_SOURCES
     src/managers/Logger.cpp
     src/gallery/OutputGallery.cpp
     src/gallery/ImageMetadata.cpp
+    src/gallery/ParametersText.cpp
     src/gallery/ImageFile.cpp
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp

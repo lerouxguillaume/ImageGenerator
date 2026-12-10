@@ -61,16 +61,28 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
 
     plan.modelIndex = currentModel;
     bool found = false;
-    for (int i = 0; i < static_cast<int>(models.size()); ++i)
+    for (int i = 0; !r.otherTool.enabled && i < static_cast<int>(models.size()); ++i)
         if (models[static_cast<std::size_t>(i)].id == r.modelId) {
             plan.modelIndex = i;
             found = true;
             break;
         }
-    if (!found) {
+    if (r.otherTool.enabled) {
+        // Another tool's text names its model as that tool calls it: it is
+        // not looked for, the selected model stays.
+        if (!r.modelName.empty())
+            plan.notes.push_back("Model of the image: " + r.modelName + " (the selected one is kept)");
+    } else if (!found) {
         const std::string name = !r.modelName.empty() ? r.modelName : r.modelId;
         plan.notes.push_back(name.empty() ? "Model unknown" : "Model not installed: " + name);
     }
+    plan.keepSize = r.width <= 0 || r.height <= 0;
+    if (!r.otherTool.sampler.empty()) {
+        plan.keepSampler = true;
+        plan.notes.push_back("Sampler not in the app: " + r.otherTool.sampler + " (the selected one is kept)");
+    }
+    if (r.otherTool.enabled && r.hires.enabled && r.hires.mode == "upscaler")
+        plan.notes.push_back("Hires upscaler of the image: " + r.hires.upscalerName + " (the one chosen here is used)");
 
     const bool lorasUsable = plan.modelIndex >= 0 && plan.modelIndex < static_cast<int>(models.size())
                           && models[static_cast<std::size_t>(plan.modelIndex)].loraCompatible;
@@ -101,7 +113,9 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
             plan.notes.push_back("Regions: the weight of the prompt alone (" + number(r.regionBase)
                                  + ") is not restored");
     }
-    if (r.img2img.enabled)
+    if (r.img2img.enabled && r.img2img.source.empty())
+        plan.notes.push_back("Made from an image the text does not name: it is not restored");
+    else if (r.img2img.enabled)
         plan.notes.push_back(r.img2img.inpaint
             ? "Inpainted from " + r.img2img.source + ": the source and the mask are not restored"
             : "Made with Edit from " + r.img2img.source + ": the source is not restored");
@@ -141,6 +155,7 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
     const std::string positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
     const std::string negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
+    if (r.otherTool.enabled) rows.push_back({"MADE BY", "another tool (its \"parameters\" text)"});
     rows.push_back({"PROMPT", positive.empty() ? "(empty)" : positive, true});
     // A prompt per region: where each is, then its text. The weight of the
     // prompt alone, when it has one, is the whole image's: a row of its own
@@ -153,13 +168,16 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
 
     std::string model = !r.modelName.empty() ? r.modelName : r.modelId;
     if (model.empty()) model = "(unknown)";
+    else if (r.otherTool.enabled) model += " (as the other tool names it)";
     else if (!modelInstalled) model += " (not installed)";
     rows.push_back({"MODEL", model});
 
     rows.push_back({"SEED", std::to_string(r.seed)});
     rows.push_back({"STEPS", std::to_string(r.steps)});
-    rows.push_back({"SAMPLER", sd::samplerLabel(sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M),
-                                                sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras))});
+    rows.push_back({"SAMPLER", !r.otherTool.sampler.empty()
+        ? r.otherTool.sampler + " (not in the app)"
+        : sd::samplerLabel(sd::samplerFromId(r.sampler).value_or(Sampler::DpmPp2M),
+                           sd::scheduleFromId(r.schedule).value_or(NoiseSchedule::Karras))});
 
     std::string cfg = number(r.cfg);
     if (r.negativeCfg > 0.0f) cfg += ", negative " + number(r.negativeCfg);
@@ -183,7 +201,8 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     for (const auto& lora : r.loras)
         rows.push_back({"LORA", withoutExtension(lora.file) + "  " + number(lora.scale)});
     if (r.img2img.enabled)
-        rows.push_back({"SOURCE", r.img2img.source + ", strength " + number(r.img2img.strength)
+        rows.push_back({"SOURCE", (r.img2img.source.empty() ? std::string("an image not named") : r.img2img.source)
+                                      + ", strength " + number(r.img2img.strength)
                                       + (r.img2img.extend.any()
                                              ? ", extended by " + outpaint::describe(r.img2img.extend) : "")
                                       + (r.img2img.inpaint ? ", inpainted" : "")

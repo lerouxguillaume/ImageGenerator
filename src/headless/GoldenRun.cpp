@@ -266,7 +266,7 @@ int runInfo(int argc, char** argv) {
         std::cerr << "info: no such file: " << in << "\n";
         return 1;
     }
-    const auto record = gallery::readRecord(in);
+    const auto record = gallery::readAnyRecord(in);
     if (!record) {
         std::cout << "No generation data in " << in << "\n";
     } else {
@@ -407,11 +407,10 @@ int runDetect(int argc, char** argv) {
     return 0;
 }
 
-// --from-image FILE: the generation data of an image made by the app.
+// --from-image FILE: the generation data of an image made by the app, or
+// the "parameters" text of another tool (otherTool set).
 gallery::GenerationRecord readRecord(const char* file) {
-    std::optional<gallery::GenerationRecord> record;
-    if (const auto text = gallery::readPngText(std::filesystem::path(file), gallery::kRecordKeyword))
-        record = gallery::recordFromJson(*text);
+    std::optional<gallery::GenerationRecord> record = gallery::readAnyRecord(std::filesystem::path(file));
     if (!record)
         throw std::invalid_argument(std::string("--from-image: no generation data in ") + file);
     return *record;
@@ -498,6 +497,13 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
     } else if (record && !record->loras.empty()) {
         for (const auto& l : record->loras) {
             const std::string why = lora_catalog::refusal(lorasDir / l.file);
+            // Another tool's LoRA is a name it gave the file: the image is not
+            // made again whatever is done, so one that is not here is said and left.
+            if (why == lora_catalog::kNotFound && record->otherTool.enabled) {
+                std::cerr << "from-image: the image's LoRA " << l.file << " is not in " << lorasDir.string()
+                          << ": left out\n";
+                continue;
+            }
             if (why == lora_catalog::kNotFound)
                 throw std::invalid_argument("LoRA " + l.file + " of the image not found in "
                                             + lorasDir.string() + " (give --loras-dir, or --lora-file)");
@@ -684,6 +690,13 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
+    // Another tool's text names its model as that tool calls it: which model
+    // of the app it is, only the command says.
+    if (record && record->otherTool.enabled && !modelArg)
+        throw std::invalid_argument(std::string("--from-image: ") + argValue(argc, argv, "--from-image")
+                                    + " was made by another tool, its model is a name only ("
+                                    + (record->modelName.empty() ? std::string("none given") : record->modelName)
+                                    + "): give --model or --model-dir");
     // The record's compiled strings are the ones the text encoders were given.
     const std::string model  = modelArg  ? modelArg->dir : record ? modelFolderOf(*record) : "models";
     const std::string modelId = modelArg ? modelArg->id : std::filesystem::path(model).filename().string();
@@ -702,6 +715,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     GenerationParams p;
     if (record) sd::applyRecord(*record, p);
     else        applyModelSettings(argc, argv, settings, modelId, p, notes);
+    if (record && !record->otherTool.sampler.empty() && !hasFlag(argc, argv, "--sampler"))
+        std::cerr << "from-image: the image's sampler " << record->otherTool.sampler << " is not in the app: "
+                  << sd::samplerLabel(p.sampler, p.schedule) << " is used (--sampler and --schedule choose)\n";
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = intOf("--steps", v, 1);
@@ -758,7 +774,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // the mask of an inpainting run not at all.
     if (record && record->img2img.enabled) {
         if (p.initImagePath.empty())
-            throw std::invalid_argument("--from-image: the image was made from " + record->img2img.source
+            throw std::invalid_argument("--from-image: the image was made from "
+                                        + (record->img2img.source.empty() ? std::string("another image, not named")
+                                                                          : record->img2img.source)
                                         + ": give it with --init");
         if (record->img2img.inpaint && p.maskPath.empty() && !record->img2img.extend.any())
             std::cerr << "from-image: the image was an inpainting run and its mask is not recorded: "

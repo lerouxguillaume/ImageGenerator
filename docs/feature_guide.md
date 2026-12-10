@@ -556,6 +556,28 @@ then gives the same image. The source image and the mask of an Edit are not rest
   model is not in the registry.
 - `--no-generation-data` writes a PNG without the data.
 
+**An image made by another tool.** A PNG from A1111, Forge or a tool that writes the
+same `parameters` text (as many images downloaded from Civitai do) is read too: the
+prompt and negative, steps, sampler, CFG scale, seed, size, the hires pass, the model's
+name and the `<lora:name:weight>` tags of its prompt. Info shows it with a first row
+`MADE BY another tool`; the model is the name that tool gave it, never looked for
+among yours.
+
+- **Reuse** fills the prompts and the settings and keeps the model selected; the
+  size is fitted to it. A sampler the app does not have (`DPM++ 2M SDE`...) leaves
+  the one selected, a LoRA that is not in the LoRA folder is not ticked, a hires
+  upscaler is the one chosen here: the line under the buttons and the log say each.
+- `info` prints it, `generate --from-image` takes it with `--model` or `--model-dir`
+  (without, it is refused: the file cannot say which of your models it is); a LoRA
+  that is not in the folder is left out with a line on the error output, a sampler
+  the app does not have is said and replaced by the image's default (`--sampler`
+  chooses).
+- **Detail** is not offered for it (it needs the image's own model).
+- The same picture does not come out: each tool makes its noise from the seed in its
+  own way. What comes is the recipe.
+- Not read: JPEG and WebP (their data is elsewhere in the file), ComfyUI's graph, an
+  image whose text was lost in a copy or a screenshot.
+
 # Presets
 
 A preset keeps the settings of the rail (model, prompt, regions, sampling, hires, ControlNet)

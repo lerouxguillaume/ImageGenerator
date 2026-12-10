@@ -785,7 +785,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     if (source.empty()) return;
     const std::optional<gallery::GenerationRecord> record = recordOfShown(rp);
     const detect::DetectorInfo* detector = detect::select(detectors_.detectors, detect::Task::Pose, "");
-    if (!record || !detector) return;
+    if (!record || record->otherTool.enabled || !detector) return;
     const auto model = std::find_if(sp.models.begin(), sp.models.end(),
         [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
     if (model == sp.models.end() || !model->capabilities.vaeEncoderAvailable) return;
@@ -1023,7 +1023,7 @@ const std::optional<gallery::GenerationRecord>& ImageGeneratorController::record
     if (shownRecordPath_ != rp.displayedImagePath || rp.displayedImagePath.empty()) {
         shownRecordPath_ = rp.displayedImagePath;
         shownRecord_     = rp.displayedImagePath.empty()
-            ? std::nullopt : gallery::readRecord(std::filesystem::path(rp.displayedImagePath));
+            ? std::nullopt : gallery::readAnyRecord(std::filesystem::path(rp.displayedImagePath));
     }
     return shownRecord_;
 }
@@ -1040,7 +1040,7 @@ void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& vie
     const auto& models = view.settingsPanel.models;
     const auto model = !record ? models.end() : std::find_if(models.begin(), models.end(),
         [&](const SettingsPanel::ModelEntry& m) { return m.id == record->modelId; });
-    if (!record)
+    if (!record || record->otherTool.enabled)
         rp.detailNote = "Detail needs an image made in the app";
     else if (model == models.end())
         rp.detailNote = "Detail: the image's model is not installed";
@@ -1093,12 +1093,16 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     auto& gp = sp.generationParams;
     gp.numSteps              = std::max(record->steps, 1);
     gp.guidanceScale         = record->cfg;
-    gp.sampler               = sd::samplerFromId(record->sampler).value_or(Sampler::DpmPp2M);
-    gp.schedule              = sd::scheduleFromId(record->schedule).value_or(NoiseSchedule::Karras);
+    if (!plan.keepSampler) {
+        gp.sampler  = sd::samplerFromId(record->sampler).value_or(Sampler::DpmPp2M);
+        gp.schedule = sd::scheduleFromId(record->schedule).value_or(NoiseSchedule::Karras);
+    }
     gp.negativeGuidanceScale = record->negativeCfg;
     gp.cfgRescale            = record->cfgRescale;
-    gp.width                 = record->width;
-    gp.height                = record->height;
+    if (!plan.keepSize) {
+        gp.width  = record->width;
+        gp.height = record->height;
+    }
     // Hires off keeps the slider values as they are, for the next time it is
     // turned on.
     gp.hires.enabled = record->hires.enabled;

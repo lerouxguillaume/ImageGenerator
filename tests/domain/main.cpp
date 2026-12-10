@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         testSystemMemory();
         testImageFile(tmp);
         testImageMetadata(tmp);
+        testParametersText(tmp);
         testThumbnailQueue();
         testDialogTask();
         testZenityCommand();

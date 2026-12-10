@@ -5,6 +5,7 @@
 #include "gallery/RecordHistory.hpp"
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "sd/SdSampler.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <algorithm>
@@ -632,6 +633,168 @@ void testImageMetadata(const fs::path& tmp) {
         for (const auto& row : gallery::summarize(edit, true))
             if (row.label == "SOURCE") sourceRow = row.value == "img_1.png, strength 0.6, inpainted";
         CHECK(sourceRow);
+    }
+}
+
+// Another tool's "parameters" text read back (ParametersText.cpp).
+void testParametersText(const fs::path& tmp) {
+    using gallery::recordFromParametersText;
+
+    // This app's own text gives back every setting it holds.
+    {
+        gallery::GenerationRecord r;
+        r.compiledPrompt   = "a red fox, (forest:1.2)";
+        r.compiledNegative = "blurry, lowres";
+        r.seed = 42; r.steps = 25; r.cfg = 7.5f; r.cfgRescale = 0.7f;
+        r.width = 512; r.height = 768;
+        r.modelName = "dream shaper";
+        r.loras = {{"goblin_v0.1a.safetensors", 0.8f}, {"style.safetensors", 1.0f}};
+        r.hires.enabled = true; r.hires.mode = "latent"; r.hires.scale = 1.5f; r.hires.strength = 0.45f;
+        const auto back = recordFromParametersText(gallery::recordToParametersText(r));
+        CHECK(back.has_value());
+        if (back) {
+            CHECK(back->otherTool.enabled && back->otherTool.sampler.empty() && back->modelId.empty());
+            CHECK(back->compiledPrompt == r.compiledPrompt && back->compiledNegative == r.compiledNegative);
+            CHECK(back->seed == 42 && back->steps == 25 && back->cfg == 7.5f && back->cfgRescale == 0.7f);
+            CHECK(back->width == 512 && back->height == 768 && back->modelName == "dream shaper");
+            CHECK(back->sampler == "dpmpp_2m" && back->schedule == "karras");
+            CHECK(back->loras.size() == 2 && back->loras[0].file == "goblin_v0.1a.safetensors"
+                  && back->loras[0].scale == 0.8f && back->loras[1].file == "style.safetensors");
+            CHECK(back->hires.enabled && back->hires.mode == "latent" && back->hires.scale == 1.5f
+                  && back->hires.strength == 0.45f && back->hires.steps == 25
+                  && back->hires.width == 768 && back->hires.height == 1152);
+            CHECK(!back->img2img.enabled);
+        }
+        // Each sampler and schedule of the app, by the name it writes.
+        for (Sampler s : sd::kSamplers)
+            for (NoiseSchedule n : sd::kSchedules) {
+                r.sampler = sd::samplerId(s); r.schedule = sd::scheduleId(n);
+                const auto again = recordFromParametersText(gallery::recordToParametersText(r));
+                CHECK(again && again->sampler == r.sampler && again->schedule == r.schedule);
+            }
+        // An upscaler pass, an Edit.
+        r.hires.mode = "upscaler"; r.hires.upscalerName = "4x-UltraSharp";
+        auto up = recordFromParametersText(gallery::recordToParametersText(r));
+        CHECK(up && up->hires.mode == "upscaler" && up->hires.upscalerName == "4x-UltraSharp");
+        r.hires = {};
+        r.img2img.enabled = true; r.img2img.strength = 0.55f;
+        up = recordFromParametersText(gallery::recordToParametersText(r));
+        CHECK(up && up->img2img.enabled && up->img2img.strength == 0.55f && up->img2img.source.empty());
+    }
+
+    // A1111 from 1.9 (the schedule apart, quoted hashes, keys the app has no
+    // setting for, a prompt of two lines with a LoRA tag in it).
+    {
+        const auto r = recordFromParametersText(
+            "masterpiece, 1girl, <lora:goblin_v0.1a:0.7>, forest\nbackground\n"
+            "Negative prompt: lowres, bad hands\n"
+            "Steps: 28, Sampler: DPM++ 2M, Schedule type: Karras, CFG scale: 6.5, Seed: 3141592653, "
+            "Size: 832x1216, Model hash: 1a2b3c, Model: juggernautXL_v9, Denoising strength: 0.4, Clip skip: 2, "
+            "Hires upscale: 1.5, Hires steps: 15, Hires upscaler: 4x-UltraSharp, "
+            "Lora hashes: \"goblin_v0.1a: abc123, other: def456\", Version: v1.9.4");
+        CHECK(r.has_value());
+        if (r) {
+            CHECK(r->compiledPrompt == "masterpiece, 1girl, forest\nbackground");
+            CHECK(r->compiledNegative == "lowres, bad hands");
+            CHECK(r->loras.size() == 1 && r->loras[0].file == "goblin_v0.1a.safetensors" && r->loras[0].scale == 0.7f);
+            CHECK(r->steps == 28 && r->cfg == 6.5f && r->seed == 3141592653LL);
+            CHECK(r->width == 832 && r->height == 1216 && r->modelName == "juggernautXL_v9");
+            CHECK(r->sampler == "dpmpp_2m" && r->schedule == "karras" && r->otherTool.sampler.empty());
+            CHECK(r->hires.enabled && r->hires.scale == 1.5f && r->hires.steps == 15 && r->hires.strength == 0.4f
+                  && r->hires.mode == "upscaler" && r->hires.upscalerName == "4x-UltraSharp");
+        }
+    }
+    // Samplers: one the app does not have is never read as the nearest one.
+    {
+        const auto sampler = [](const std::string& line) {
+            const auto r = recordFromParametersText("a cat\n" + line);
+            return r ? r->sampler + "/" + r->schedule + "/" + r->otherTool.sampler : std::string("none");
+        };
+        CHECK(sampler("Steps: 20, Sampler: DPM++ 2M SDE Karras") == "dpmpp_2m/karras/DPM++ 2M SDE Karras");
+        CHECK(sampler("Steps: 20, Sampler: Euler a, Schedule type: Automatic") == "euler_a/normal/");
+        CHECK(sampler("Steps: 20, Sampler: DPM++ 2M, Schedule type: Automatic") == "dpmpp_2m/karras/");
+        CHECK(sampler("Steps: 20, Sampler: euler") == "euler/normal/");
+        CHECK(sampler("Steps: 20, Sampler: DPM++ 2M, Schedule type: Exponential")
+              == "dpmpp_2m/karras/DPM++ 2M, schedule Exponential");
+        CHECK(sampler("Steps: 20") == "dpmpp_2m/karras/");
+    }
+    // A size of the second pass instead of a scale; no upscaler named: latent.
+    {
+        const auto r = recordFromParametersText("x\nSteps: 20, Size: 512x512, Hires resize: 1024x768");
+        CHECK(r && r->hires.enabled && r->hires.width == 1024 && r->hires.height == 768 && r->hires.scale == 2.0f
+              && r->hires.mode == "latent" && r->hires.strength == 0.7f && r->cfg == 7.0f);
+    }
+    // The tags taken out of the prompt, the commas and spaces left tidy.
+    {
+        const auto prompt = [](const std::string& text, float* weight = nullptr) {
+            const auto r = recordFromParametersText(text + "\nSteps: 1");
+            if (weight && r && !r->loras.empty()) *weight = r->loras[0].scale;
+            return r ? r->compiledPrompt : std::string("none");
+        };
+        float w = 0.0f;
+        CHECK(prompt("<lora:a:1>, a cat") == "a cat");
+        CHECK(prompt("a cat <lora:a:1>") == "a cat");
+        CHECK(prompt("a cat, <lora:a:0.5:0.3>, sitting", &w) == "a cat, sitting" && w == 0.5f);
+        CHECK(prompt("a<lora:x>b", &w) == "a b" && w == 1.0f);
+        CHECK(prompt("a cat, <lora:x:1>") == "a cat");
+        CHECK(prompt("a cat <lyco:loc:0.6> <lora:y:0.4>, night") == "a cat, night");
+        CHECK(prompt("a cat <hypernet:h:1>") == "a cat <hypernet:h:1>");
+    }
+    // Not this format: nothing.
+    CHECK(!recordFromParametersText(""));
+    CHECK(!recordFromParametersText("just a prompt"));
+    CHECK(!recordFromParametersText("a cat\nSteps: abc, Seed: 1"));
+    CHECK(!recordFromParametersText("a cat\nSteps: 0"));
+    CHECK(recordFromParametersText("Steps: 12\n\n").has_value());
+
+    // In a file: the app's record first, the other tool's text otherwise.
+    {
+        const fs::path dir = tmp / "parameters_text";
+        fs::create_directories(dir);
+        const auto write = [&](const fs::path& file, const std::vector<unsigned char>& png) {
+            std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(png.data()),
+                                                        static_cast<std::streamsize>(png.size()));
+        };
+        auto other = tinyPng();
+        CHECK(gallery::insertPngText(other, "parameters", "a cat\nSteps: 20, Seed: 7, Model: someModel"));
+        write(dir / "other.png", other);
+        auto own = tinyPng();
+        gallery::GenerationRecord mine;
+        mine.compiledPrompt = "a dog"; mine.steps = 9; mine.modelId = "m1";
+        CHECK(gallery::embedRecord(own, mine));
+        write(dir / "own.png", own);
+
+        CHECK(!gallery::readRecord(dir / "other.png"));
+        const auto any = gallery::readAnyRecord(dir / "other.png");
+        CHECK(any && any->otherTool.enabled && any->seed == 7 && any->compiledPrompt == "a cat");
+        const auto ownAny = gallery::readAnyRecord(dir / "own.png");
+        CHECK(ownAny && !ownAny->otherTool.enabled && ownAny->modelId == "m1" && ownAny->steps == 9);
+        CHECK(!gallery::readAnyRecord(dir / "missing.png"));
+
+        // Info and Reuse on it: said to be another tool's, its model a name
+        // the selected model stays with, its sampler kept when unknown.
+        if (any) {
+            const auto rows = gallery::summarize(*any, false);
+            CHECK(!rows.empty() && rows[0].label == "MADE BY");
+            bool modelRow = false;
+            for (const auto& row : rows)
+                if (row.label == "MODEL") modelRow = row.value == "someModel (as the other tool names it)";
+            CHECK(modelRow);
+            const std::vector<gallery::ReuseModel> models = {{"someModel", true}, {"other", true}};
+            const auto plan = gallery::planReuse(*any, models, 1, {});
+            CHECK(plan.modelIndex == 1 && !plan.keepSampler && plan.keepSize);
+            CHECK(plan.notes == std::vector<std::string>{"Model of the image: someModel (the selected one is kept)"});
+            auto odd = *any;
+            odd.otherTool.sampler = "Heun";
+            odd.width = 512; odd.height = 512;
+            odd.img2img.enabled = true;
+            const auto oddPlan = gallery::planReuse(odd, models, 0, {});
+            CHECK(oddPlan.keepSampler && !oddPlan.keepSize);
+            CHECK(std::find(oddPlan.notes.begin(), oddPlan.notes.end(),
+                            "Sampler not in the app: Heun (the selected one is kept)") != oddPlan.notes.end());
+            CHECK(std::find(oddPlan.notes.begin(), oddPlan.notes.end(),
+                            "Made from an image the text does not name: it is not restored") != oddPlan.notes.end());
+        }
     }
 }
 

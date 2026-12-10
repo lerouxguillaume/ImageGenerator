@@ -250,7 +250,9 @@ private:
     // rp.displayedImagePath: while rp.resultPending it is the image before.
     // The generation data of rp.displayedImagePath, read from the file once per
     // selection (recordOfShown): the Info column, whether Detail is offered,
-    // Detail and Reuse all read it. Empty for an image not made in the app.
+    // Detail and Reuse all read it (gallery::readAnyRecord: another tool's
+    // "parameters" text too, otherTool set; Detail refuses that one). Empty
+    // for an image with neither.
     std::string                              shownRecordPath_;
     std::optional<gallery::GenerationRecord> shownRecord_;
     const std::optional<gallery::GenerationRecord>& recordOfShown(const ResultPanel& rp);

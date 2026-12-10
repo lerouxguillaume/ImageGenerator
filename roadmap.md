@@ -70,7 +70,8 @@ Decided with it: our own JSON record plus the
   state next to locked / unlocked.
 - Reuse on an image made with Edit restores prompt and settings only. Re-entering Edit on
   the source image (which may be gone) is a separate piece.
-- Drop an image on the window; read the `parameters` text of images made by other tools.
+- Drop an image on the window. (The `parameters` text of other tools is read since
+  2026-12-10, PNG only: JPEG / WebP keep theirs in EXIF, ComfyUI a graph.)
 - Gallery search, variations and a job queue would build on the record.
 
 If a database comes later (Guillaume was considering one): the PNG stays the source of

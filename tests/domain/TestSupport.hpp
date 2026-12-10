@@ -98,6 +98,7 @@ void testTextEditBuffer();
 void testEnhancementApply();
 void testLlmAnswer();
 void testImageMetadata(const fs::path& tmp);
+void testParametersText(const fs::path& tmp);
 void testDialogTask();
 void testLoggerCrashLine(const fs::path& tmp);
 void testZenityCommand();

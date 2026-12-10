@@ -39,6 +39,11 @@ struct ReusePlan {
     // itself (SettingsPanel::setPrompt) and shows its blocks.
     bool        inBlocks = false;
     int         modelIndex = -1;   // model to select; `currentModel` when the record's is not installed
+                                   // or the record is another tool's (its model is a name only)
+    // Another tool's sampler that the app does not have: the panel keeps its own.
+    bool        keepSampler = false;
+    // A record without a size (another tool's text without "Size"): the panel keeps its own.
+    bool        keepSize = false;
     struct Lora { int index; float scale; };
     std::vector<Lora> loras;   // the ones to tick (index in `loraFiles`); all others are unticked
     // ControlNet: true when the record used one and it can be used again (it

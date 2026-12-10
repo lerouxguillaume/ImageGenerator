@@ -132,6 +132,22 @@ the domain tests only.
    `--lora-file <file>: not found` and `--lora-file <file>: a Checkpoint, not a
    LoRA`, and leave no image; the third makes its image as before.
 
+## An image made by another tool (written 2026-12-10)
+
+On Linux: the domain tests (this app's own text read back, an A1111 text written by
+hand from the format), `info` and `--from-image` on a hand-made PNG, Info and Reuse in
+the window on it. Never on a real file from another tool.
+
+1. Windows: a PNG downloaded from Civitai that has its generation data (its page shows
+   the prompt; a PNG, not a JPEG), copied into the output folder, then selected; Info,
+   then Reuse; then `info` on it.
+   Expected: Info starts with `MADE BY another tool`, the prompt has no `<lora:...>`
+   tag, the LoRAs are LORA rows, the model is the name Civitai's page gives with
+   "(as the other tool names it)"; Reuse fills the prompts, steps, CFG and seed, keeps
+   the model selected, and the line under the buttons names what it did not take;
+   Detail is greyed with "Detail needs an image made in the app". `info` prints the
+   same.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

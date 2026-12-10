@@ -489,4 +489,10 @@ std::optional<GenerationRecord> readRecord(const std::filesystem::path& file) {
     return text ? recordFromJson(*text) : std::nullopt;
 }
 
+std::optional<GenerationRecord> readAnyRecord(const std::filesystem::path& file) {
+    if (auto own = readRecord(file)) return own;
+    const auto text = readPngText(file, kParametersKeyword);
+    return text ? recordFromParametersText(*text) : std::nullopt;
+}
+
 } // namespace gallery

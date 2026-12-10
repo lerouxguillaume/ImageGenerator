@@ -142,6 +142,19 @@ struct GenerationRecord {
         std::string source;         // file name of the source image
         std::string colour;         // six hex digits
     } recolour;
+
+    // Set on a record read from another tool's "parameters" text
+    // (recordFromParametersText): the file has no record of the app's. Not
+    // written to JSON: an image made from it has the app's own record. The
+    // model is then a name only (modelName; modelId and modelType empty), the
+    // typed prompt empty (the compiled strings hold the text), a hires
+    // upscaler a name only (hires.upscalerName), the source of an Edit unknown.
+    struct OtherTool {
+        bool        enabled = false;
+        // The sampler as written when the app has none of that name; sampler
+        // and schedule above are then the defaults. Empty when it has.
+        std::string sampler;
+    } otherTool;
 };
 
 // JSON text of a record. Never throws: bytes that are not UTF-8 (a file name in
@@ -156,6 +169,17 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json);
 // tools: prompt (LoRAs appended as <lora:name:strength>), "Negative prompt:"
 // line, then "Steps: .., Sampler: .., CFG scale: .., Seed: .., Size: .., ...".
 std::string recordToParametersText(const GenerationRecord& record);
+
+// The record of a "parameters" text as A1111, Forge and the tools that follow
+// them write it (and recordToParametersText above): the prompt lines, then
+// the lines from "Negative prompt:", then one line of "Key: value" pairs
+// separated by commas, a value with a comma in double quotes. Read: Steps
+// (required), Sampler and Schedule type, CFG scale, Seed, Size, Model, CFG
+// Rescale, Denoising strength, Hires upscale / steps / upscaler / resize, and
+// the <lora:name:weight> tags of the prompt (taken out of it into `loras`,
+// as name.safetensors). Any other key is left. otherTool.enabled is set.
+// nullopt when the last line has no "Steps" with a whole number.
+std::optional<GenerationRecord> recordFromParametersText(const std::string& text);
 
 // Insert a text chunk right after the header chunk of an encoded PNG. Pure
 // ASCII text goes in a tEXt chunk, anything else in an uncompressed iTXt chunk
@@ -178,7 +202,14 @@ std::optional<std::string> readPngText(const std::filesystem::path& file,
 bool embedRecord(std::vector<unsigned char>& png, const GenerationRecord& record);
 
 // The record of a file written by this app; nullopt for any other image.
+// What relies on the image being the app's own (its history, Detail, the
+// epoch sheet, Upscale and Recolour copying it) reads this one.
 std::optional<GenerationRecord> readRecord(const std::filesystem::path& file);
+
+// readRecord(), else the "parameters" text of another tool
+// (recordFromParametersText, otherTool.enabled set). For what shows or reuses
+// the settings: Info, Reuse, info, --from-image.
+std::optional<GenerationRecord> readAnyRecord(const std::filesystem::path& file);
 
 // CRC-32 as PNG uses it (ISO 3309), exposed for the tests.
 std::uint32_t crc32(const unsigned char* data, std::size_t size);
