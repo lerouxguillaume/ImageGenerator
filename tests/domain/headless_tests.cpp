@@ -3,6 +3,8 @@
 #include "headless/CommandLine.hpp"
 #include "headless/CommandSettings.hpp"
 #include "prompt/PromptBoosters.hpp"
+#include "prompt/PromptCompiler.hpp"
+#include "prompt/PromptForRun.hpp"
 #include "prompt/PromptParser.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "sd/core/RecordParams.hpp"
@@ -532,6 +534,21 @@ void testHeadlessArgs() {
         GenerationParams p;
         sd::applyRecord(r, p);
         CHECK((p.control.image == controlnet::ImageSpec{controlnet::CannyEdges{100, 200}}));   // the defaults
+    }
+
+    // The golden harness's prompts and negatives (scripts/golden/golden_harness.sh,
+    // run with --no-config: no boosters) come out of the window's compile as they
+    // were typed: generate compiling them that way (R11 step 2) gives the text
+    // encoders the same strings, and the goldens stay valid.
+    for (const std::string& typed : std::vector<std::string>{"a photorealistic portrait of a red fox in a forest",
+                                                             "a serene mountain lake at sunrise, mist",
+                                                             "a still life of fruit on a wooden table",
+                                                             "a photorealistic portrait of a red fox, autumn palette"}) {
+        for (const std::string& neg : std::vector<std::string>{"blurry, lowres, deformed", ""}) {
+            const Prompt p = PromptParser::parse(typed, neg);
+            CHECK(prompt::compileForRun(p, {}, nullptr, ModelType::SD15) == typed);
+            CHECK(PromptCompiler::compileNegative(p) == neg);
+        }
     }
 }
 
