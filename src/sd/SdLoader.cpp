@@ -217,6 +217,15 @@ namespace sd {
             Logger::error(std::string("CUDA EP unavailable, falling back to CPU "
                                       "(check the CUDA Toolkit and cuDNN this build needs): ") + e.what());
         }
+        // The CPU threads of a session on the card do little (shape nodes, the
+        // copies) and by default wait spinning, a core each at full load while
+        // the card works. Told to sleep instead. Only the sessions on the card:
+        // cpu_session_opts runs whole models on the processor, where spinning
+        // pays. Every session made from session_opts or a copy of it gets it.
+        if (gpuWarmup) {
+            ctx.session_opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+            Logger::info("CUDA: the sessions' CPU threads do not spin");
+        }
         // One pool of card memory for all the sessions of this model, as
         // PyTorch has one per card: what one session frees (the text encoders
         // once released, the decoder, the UNet between runs) the next one

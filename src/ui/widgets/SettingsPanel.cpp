@@ -1494,8 +1494,10 @@ void SettingsPanel::renderLoraWords(sf::RenderWindow& win, sf::Font& font) {
     // the first, the others say what the images show.
     const std::vector<std::string> note = wrapLines(
         font,
-        words.exact ? "Trigger word, set at training. Click it to copy it."
-                    : "Most used training tags (the trigger word is usually among the first). Click one to copy it.",
+        words.declared ? (words.words.size() == 1 ? "Trigger word, as the file gives it. Click it to copy it."
+                                                  : "Trigger words, as the file gives them. Click one to copy it.")
+        : words.exact  ? "Trigger word, set at training. Click it to copy it."
+                       :"Most used training tags (the trigger word is usually among the first). Click one to copy it.",
         innerW, 11, 3);
 
     // The chips, one per word, wrapped: where each goes inside the box.

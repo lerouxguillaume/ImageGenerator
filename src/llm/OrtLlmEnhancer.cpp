@@ -21,6 +21,26 @@ std::string fmtMs(Clock::time_point start) {
         Clock::now() - start).count();
     return std::to_string(ms) + " ms";
 }
+
+// A text of several lines (the chat prompt, an answer), one log line each, so
+// that every line has its timestamp and a line of the text cannot pass for a
+// line of the log. A one-line text stays between [ and ], as before.
+void logText(const std::string& label, const std::string& text) {
+    if (text.find('\n') == std::string::npos) {
+        Logger::info(label + " [" + text + "]");
+        return;
+    }
+    Logger::info(label);
+    std::size_t start = 0;
+    for (;;) {
+        const std::size_t end = text.find('\n', start);
+        std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        Logger::info("    | " + line);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+}
 } // namespace
 
 struct OrtLlmEnhancer::Impl {
@@ -288,7 +308,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
         // ── Build prompt (assistant turn pre-filled with '{') ─────────────────
         const std::string chatPrompt =
             buildTransformPrompt(req.prompt, req.instruction, req.model, req.strength);
-        Logger::info("  chat prompt:\n" + chatPrompt);
+        logText("  chat prompt:", chatPrompt);
 
         // ── Tokenise ──────────────────────────────────────────────────────────
         auto tTok = Clock::now();
@@ -378,7 +398,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
         // Re-attach the prefilled '{' — the generation loop only captures tokens
         // produced after it, so the opening brace must be prepended.
         const std::string full = "{" + result;
-        Logger::info("  raw output: [" + full + "]");
+        logText("  raw output:", full);
 
         // ── Extract and validate ───────────────────────────────────────────────
         if (auto parsed = llm::parseAnswer(full)) {

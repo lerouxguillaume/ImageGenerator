@@ -186,8 +186,6 @@ training tags of a LoRA from elsewhere, as a hint.
 - A click that puts the word in the prompt (where in the prompt is to decide).
 - The warning "a ticked LoRA's trigger word is not in the prompt" of `ideas.md`,
   "Checks before generating".
-- `modelspec.trigger_phrase`, a key some newer trainers write: not read, no file with
-  it was at hand to try.
 
 ## Long prompts: what is left
 
@@ -370,7 +368,6 @@ Smaller points to settle in the same rework:
 - A `negative_prompt:` label inside the prompt string is covered by the domain tests but
   was not seen with the real LLM. (An extra JSON key was seen in QA pass 12, A6, and
   ignored as intended.)
-- The prompt dump of Enhance goes to the log as lines without a timestamp.
 
 ## A built-in agent (to try; discussed 2026-12-05, nothing designed, nothing built)
 
@@ -484,9 +481,13 @@ checked against the goldens). Today the CUDA sessions run with ONNX Runtime's
 defaults, the shared pool and its give-back; the upscaler alone uses the `Heuristic`
 cuDNN search.
 
-7. The CPU threads of the CUDA sessions not spinning (`session.intra_op.allow_spinning`
-   = 0, or fewer than the 16 threads): they wait busy while the card works. Expected:
-   the same speed, less CPU load and heat, the window and other programs less slowed.
+7. The CPU threads of the CUDA sessions not spinning: built 2026-12-10
+   (`allow_spinning` = 0 on the sessions on the card, `SdLoader.cpp`). On Linux with
+   `sd15_smoke.txt`, 3 sessions × 3 repeats: the same seconds per step (0.087 / 0.088
+   base, 0.225 / 0.226 hires), 13 % less CPU time (48.6 s to 42.4 s), mostly load, so
+   the gain during the steps alone is not isolated; the CPU was at 114 % before, far
+   from a core per thread. Left: the CPU during a long generation on Windows (`qa.md`);
+   fewer than the 16 threads only if that still shows a load.
 11. The ControlNet's corrections kept on the card: today each step copies them to the
     CPU and back to the card for the UNet (on SDXL about ten tensors, tens of MB, twice
     a step). ONNX Runtime's I/O binding keeps them there. A few % on ControlNet runs.

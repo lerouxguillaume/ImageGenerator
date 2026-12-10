@@ -170,7 +170,17 @@ void testLoraCatalog(const fs::path& tmp) {
         return wordsOf({{key, value}});
     };
     const Words own = wordsOf({{"imagegen.trigger_word", " mira_tw\n"}, {"ss_tag_frequency", R"({"img":{"other":9}})"}});
-    CHECK(own.exact && own.words == std::vector<Word>({{"mira_tw", 0}}));
+    CHECK(own.exact && !own.declared && own.words == std::vector<Word>({{"mira_tw", 0}}));
+    // The model spec's trigger phrase: split at the commas, each once, in its
+    // order; before the tags, after the app's own word.
+    const Words spec = wordsOf({{"modelspec.trigger_phrase", " mira style, red cloak,,mira style , \n"},
+                                {"ss_tag_frequency", R"({"img":{"other":9}})"}});
+    CHECK(spec.exact && spec.declared
+          && spec.words == std::vector<Word>({{"mira style", 0}, {"red cloak", 0}}));
+    const Words ownFirst = wordsOf({{"imagegen.trigger_word", "mira_tw"}, {"modelspec.trigger_phrase", "other"}});
+    CHECK(!ownFirst.declared && ownFirst.words == std::vector<Word>({{"mira_tw", 0}}));
+    const Words emptySpec = wordsOf({{"modelspec.trigger_phrase", " , "}, {"ss_tag_frequency", R"({"img":{"other":9}})"}});
+    CHECK(!emptySpec.exact && emptySpec.words == std::vector<Word>({{"other", 9}}));
     // One from elsewhere: the tags of its training folders, the counts added,
     // the most used first, the name between equal counts.
     const Words tags = words("ss_tag_frequency",

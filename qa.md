@@ -106,6 +106,20 @@ itself (pass 34 lost two tries to it, the guide did not say it).
    plain text within about 4 seconds without a click; nothing was removed, started or
    stopped. Two clicks within that time still do the thing.
 
+## Enhance's log and the CPU of a CUDA run (written 2026-12-10)
+
+The Enhance code is compiled only in the Windows build with `--genai`: on Linux it was
+not compiled, the line splitting was run alone.
+
+1. Windows: one Enhance, then `Image_generator.log`.
+   Expected: under `chat prompt:` every line of the prompt has its own timestamp and
+   starts with `    | `; the same under `raw output:` when the answer has several
+   lines, a one-line answer still between `[` and `]`. The Enhance itself as before.
+2. Windows: a generation with Task Manager's CPU graph open, the log of the load.
+   Expected: the log says `CUDA: the sessions' CPU threads do not spin`; during the
+   steps the CPU is far from a core per thread at full load; the seconds per step as
+   in pass 34.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

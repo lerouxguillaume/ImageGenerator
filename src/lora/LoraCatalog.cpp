@@ -77,6 +77,21 @@ Words wordsOf(const std::map<std::string, std::string>& metadata) {
             return out;
         }
     }
+    if (const auto spec = metadata.find(kModelSpecTriggerKey); spec != metadata.end()) {
+        std::string_view rest = spec->second;
+        while (!rest.empty()) {
+            const std::size_t comma = rest.find(',');
+            std::string word = tidyWord(rest.substr(0, comma));
+            rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+            const bool seen = std::any_of(out.words.begin(), out.words.end(),
+                                          [&](const Word& w) { return w.text == word; });
+            if (!word.empty() && !seen) out.words.push_back({std::move(word), 0});
+        }
+        if (!out.words.empty()) {
+            out.exact = out.declared = true;
+            return out;
+        }
+    }
     const auto tags = metadata.find("ss_tag_frequency");
     if (tags == metadata.end()) return out;
     const auto folders = nlohmann::json::parse(tags->second, nullptr, /*allow_exceptions=*/false);

@@ -33,9 +33,17 @@ std::map<std::string, std::string> safetensorsMetadata(const std::filesystem::pa
 // The key a LoRA trained in the app carries its trigger word under.
 inline constexpr const char* kTriggerWordKey = "imagegen.trigger_word";
 
-// The words a LoRA is called with, as far as its file tells.
+// The key of the Stability model spec (github.com/Stability-AI/ModelSpec) some
+// newer trainers write the trigger phrase under; several are separated by commas.
+inline constexpr const char* kModelSpecTriggerKey = "modelspec.trigger_phrase";
+
+// The words a LoRA is called with, as far as its file tells, the first found of:
 //   - exact: the trigger word of a LoRA trained in the app (kTriggerWordKey),
 //     one word, its count 0;
+//   - exact and declared: the trigger phrases the file's author wrote under
+//     kModelSpecTriggerKey, split at the commas, in their order, each once,
+//     their count 0. No file with the key was at hand: the format is the
+//     spec's;
 //   - not exact: the tags of the images it was trained on, as kohya's trainers
 //     write them (`ss_tag_frequency`: per training folder, how many captions
 //     have each tag), the counts of the folders added, the most used first
@@ -49,7 +57,8 @@ struct Word {
     bool operator==(const Word&) const = default;
 };
 struct Words {
-    bool              exact = false;
+    bool              exact    = false;
+    bool              declared = false;   // exact, from kModelSpecTriggerKey
     std::vector<Word> words;
     bool empty() const { return words.empty(); }
 };

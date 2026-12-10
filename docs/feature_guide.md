@@ -236,7 +236,9 @@ and back gives the ticks and strengths back (until the app is closed).
 A file that says which words call it has a `words` mark on its row. A click on the mark
 opens the words beside the list; a click on a word copies it (a line `Copied: ...`
 says so), to be pasted in the prompt with Ctrl+V. A LoRA trained in the app shows its
-trigger word. A LoRA from elsewhere shows the 12 most used tags of its training images
+trigger word. A LoRA whose author wrote its trigger words in the file (the
+`modelspec.trigger_phrase` key some newer trainers write) shows those, each phrase
+between commas as one word. Any other LoRA shows the 12 most used tags of its training images
 with their counts, when its file has them: the trigger word is usually among the first,
 the others say what the images showed. A file with neither (a few-step LoRA) has no
 mark. The mark again, Escape, or closing the list closes the words.
