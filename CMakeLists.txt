@@ -126,6 +126,7 @@ set(DOMAIN_SOURCES
     src/outpaint/OutpaintPlan.cpp
     src/region/RegionPlan.cpp
     src/gpu/GpuMemory.cpp
+    src/gpu/GpuMemoryMonitor.cpp
     src/size/ImageSize.cpp
     src/preview/LatentPreview.cpp
     src/job/GenerationJobBuilder.cpp
@@ -133,6 +134,7 @@ set(DOMAIN_SOURCES
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp
     src/train/TrainChecks.cpp
+    src/train/TrainSetup.cpp
     src/train/TrainRun.cpp
     src/train/LoraTrainer.cpp
     src/train/EpochSheet.cpp
@@ -141,7 +143,9 @@ set(DOMAIN_SOURCES
 )
 add_library(domain STATIC ${DOMAIN_SOURCES})
 target_include_directories(domain PUBLIC src)
-target_link_libraries(domain PUBLIC nlohmann_json::nlohmann_json)
+# ${CMAKE_DL_LIBS}: GpuMemoryMonitor opens the NVIDIA management library at run
+# time (dlopen), so the card's memory is read without linking it.
+target_link_libraries(domain PUBLIC nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(domain PRIVATE -Wall -Wextra -Wpedantic)
 endif()
