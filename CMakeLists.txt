@@ -97,6 +97,7 @@ set(DOMAIN_SOURCES
     src/config/AppConfig.cpp
     src/presets/PresetManager.cpp
     src/sd/core/SdModelConfig.cpp
+    src/sd/core/ExecutionPlan.cpp
     src/controlnet/ControlNetInfo.cpp
     src/controlnet/ControlNetCatalog.cpp
     src/controlnet/ControlImageSpec.cpp

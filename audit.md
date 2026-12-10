@@ -203,6 +203,10 @@ yes)
   build compiled.
 - Breaks: nothing visible. Makes possible: G1 fixed by the plan, DirectML testable, a
   third family's components listed as data.
+- Step 1 done: `sd::planExecution` (`src/sd/core/ExecutionPlan`, in `domain`, with
+  tests); the loader does not use it yet. Left: (2) `loadModels` follows the plan (G1,
+  the ControlNet's options), (3) `PatchedOptions` (L2), (4) one loop over the
+  components (G4).
 
 **R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
 - Now: 899 lines, every command of the command line but the parse of

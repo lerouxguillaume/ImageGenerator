@@ -135,6 +135,7 @@ void testControlNetCatalog(const fs::path& tmp);
 void testModelConfig(const fs::path& tmp);
 void testOnnxTextLength();
 void testOnnxControlInputs();
+void testExecutionPlan();
 void testOnnxParser(const fs::path& tmp);
 void testLoraMath();
 void testLoraMatching();

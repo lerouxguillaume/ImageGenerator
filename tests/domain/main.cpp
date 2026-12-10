@@ -70,6 +70,7 @@ int main(int argc, char** argv) {
         testDetailPlan();
         testOnnxTextLength();
         testOnnxControlInputs();
+        testExecutionPlan();
         testModelConfig(tmp);
         testControlNetInfo(tmp);
         testControlNetCatalog(tmp);

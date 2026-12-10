@@ -3,6 +3,7 @@
 #include "sd/core/OnnxTextLength.hpp"
 #include "sd/core/OnnxControlInputs.hpp"
 #include "sd/core/SdOnnxPatcher.hpp"
+#include "sd/core/ExecutionPlan.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -340,4 +341,62 @@ void testOnnxParser(const fs::path& tmp) {
     CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx"); }));
     { std::ofstream(onnx.string() + ".data") << "x"; }
     CHECK(sd::resolveBundle(onnx).hasExternalData());
+}
+
+// Where each session of a model runs (ExecutionPlan.hpp), per build, model
+// type and whether the build's provider loaded.
+void testExecutionPlan() {
+    using sd::Build;
+    using sd::Device;
+    const sd::ExecutionPlan allCpu{};
+
+    // CPU build: everything on the CPU, no second UNet (audit G1).
+    for (ModelType t : {ModelType::SD15, ModelType::SDXL}) {
+        const auto p = sd::planExecution(Build::Cpu, t, false);
+        CHECK(p == allCpu);
+        CHECK(!p.cpuUnetCopy && !p.cudaSessions);
+        CHECK(sd::describe(p, Build::Cpu, false) == "CPU");
+    }
+
+    // CUDA: everything on the card, one pool, no CPU copy.
+    for (ModelType t : {ModelType::SD15, ModelType::SDXL}) {
+        const auto p = sd::planExecution(Build::Cuda, t, true);
+        CHECK(p.textEncoders == Device::Cuda && p.unet == Device::Cuda);
+        CHECK(p.vae == Device::Cuda && p.controlNet == Device::Cuda);
+        CHECK(p.cudaSessions);
+        CHECK(!p.cpuUnetCopy);
+        CHECK(sd::describe(p, Build::Cuda, true)
+              == "text_encoder=CUDA  unet=CUDA  vae=CUDA  controlnet=CUDA");
+    }
+    // CUDA that did not start: the CPU, and the log says why.
+    {
+        const auto p = sd::planExecution(Build::Cuda, ModelType::SDXL, false);
+        CHECK(p == allCpu);
+        CHECK(sd::describe(p, Build::Cuda, false) == "CPU (the CUDA provider did not load)");
+    }
+
+    // DirectML, SD 1.5: the UNet and its ControlNet on DirectML with a CPU
+    // copy of the UNet; the text encoders and the VAE on the CPU.
+    {
+        const auto p = sd::planExecution(Build::DirectMl, ModelType::SD15, true);
+        CHECK(p.unet == Device::DirectMl && p.controlNet == Device::DirectMl);
+        CHECK(p.textEncoders == Device::Cpu && p.vae == Device::Cpu);
+        CHECK(p.cpuUnetCopy);
+        CHECK(!p.cudaSessions);
+        CHECK(sd::describe(p, Build::DirectMl, true)
+              == "text_encoder=CPU  unet=DML  vae=CPU  controlnet=DML  (a CPU copy of the unet)");
+    }
+    // DirectML, SDXL: the UNet on the CPU, so its ControlNet too, and no copy.
+    {
+        const auto p = sd::planExecution(Build::DirectMl, ModelType::SDXL, true);
+        CHECK(p == allCpu);
+        CHECK(p.controlNet == p.unet);
+        CHECK(sd::describe(p, Build::DirectMl, true) == "CPU");
+    }
+    // DirectML that did not start.
+    {
+        const auto p = sd::planExecution(Build::DirectMl, ModelType::SD15, false);
+        CHECK(p == allCpu);
+        CHECK(sd::describe(p, Build::DirectMl, false) == "CPU (the DirectML provider did not load)");
+    }
 }
