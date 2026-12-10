@@ -152,7 +152,7 @@ message that says so.
 
 The combos are expressed as flags of the `generate` command (`generate --model-dir
 --prompt --neg --seed --steps --sampler --schedule --guidance --images --init --strength
---mask --lora --lora-scale --hires --hires-scale --hires-strength
+--mask --lora-file --lora-scale --hires --hires-scale --hires-strength
 --debug-cancel-after-steps --no-generation-data --out`). The harness is the canonical
 caller of that command. The commands and the flags of each are one table,
 `src/headless/CommandLine.hpp`, which the check of a command line and the help both
@@ -168,6 +168,16 @@ run; it is no other code path.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a
 folder that need not be in the list: the harness and the sequence files give a folder.
+A LoRA and a ControlNet are named the same two ways (`--lora NAME` / `--lora-file
+FILE`, `--controlnet NAME` / `--controlnet-dir DIR`), and the harness gives the path.
+
+**The settings.** A command reads the app's `config.json`: the folders, the upscaler
+chosen, the steps and the CFG scale of the model when the flag is left out, the model's
+quality boosters added to `--prompt` (`src/headless/CommandSettings.hpp`; a flag wins
+over the settings, the settings over the built-in value). A golden must not depend on
+the `config.json` that sits next to the binary: the harness and `sequence.sh` pass
+`--no-config`, which reads no file and takes the built-in values. A run made by hand to
+be compared with a golden or with the reference needs it too.
 
 The file a command reads is `--in`, the one it writes `--out`, in every command
 (`generate` writes; `upscale`, `canny`, `detect` and `detail` read and write).
@@ -183,10 +193,11 @@ so they are looked for, and a missing one stops the run before anything is loade
 
 - the model: by its id in `models/imported/registry.json`, then as a folder of
   `models/imported/`; otherwise `--model` has to be given;
-- the LoRAs: in `--lora-dir` (default `loras`); `--lora` replaces them;
+- the LoRAs: in the LoRA folder (`--loras-dir`); `--lora` or `--lora-file` replaces them;
 - the source image of an Edit: `--init` has to be given. The mask of an inpainting run
   is not recorded: without `--mask` the whole image is regenerated, and a line says so;
-- a ControlNet: by its id in `controlnets/`, or `--controlnet`; its image has to be
+- a ControlNet: by its id in the ControlNet folder (`--controlnets-dir`), or
+  `--controlnet-dir`; its image has to be
   given with `--control-image`.
 
 For an image made by the Upscale button the settings are those of its source image: the
@@ -230,7 +241,7 @@ area of the mask a new colour.
 `info FILE [--chain]` prints the generation data of an image, and with
 `--chain` the images it was made from.
 
-`--lora PATH` applies one LoRA at `--lora-scale` (default 1.0). A command applies
+`--lora NAME` or `--lora-file PATH` applies one LoRA at `--lora-scale` (default 1.0). A command applies
 it as given: it does not read the model's `lora_compatible` capability the way the GUI
 does.
 
@@ -269,7 +280,7 @@ in the pipeline: it only times it.
 ```bash
 image_generator sequence FILE [--repeat N] [--out-dir DIR]
 scripts/golden/sequence.sh FILE --model DIR [--sessions N] [--bin PATH] \
-    [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]
+    [--controlnets-dir DIR] [--detectors-dir DIR] [--repeat N] [--out DIR]
 ```
 
 - FILE has one run per line, written with the flags of `generate` and quoted
@@ -300,8 +311,8 @@ scripts/golden/sequence.sh FILE --model DIR [--sessions N] [--bin PATH] \
 `scripts/golden/sequence.sh` runs the file in `--sessions` fresh processes (3 by default:
 one session proves nothing) one after the other, and prints one table of all the runs
 (`OUT/table.tsv`, with each session's output in `OUT/session<k>.txt`). It replaces these
-words in FILE first: `@MODEL@` (`--model`), `@CONTROLNET@` (`--controlnet-dir`, default
-`~/sd_models/controlnet`), `@DETECTORS@` (`--detector-dir`, default
+words in FILE first: `@MODEL@` (`--model`), `@CONTROLNET@` (`--controlnets-dir`, default
+`~/sd_models/controlnet`), `@DETECTORS@` (`--detectors-dir`, default
 `build-cuda/detectors`), `@GOLDEN@` (`scripts/golden`), `@OUT@` (the output folder:
 an image one line makes and a later one reads). The binary defaults to
 `build-cuda/image_generator` and runs from its own folder.

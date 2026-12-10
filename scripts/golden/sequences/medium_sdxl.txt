@@ -6,4 +6,4 @@
 --model-dir @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 41 --steps 25 --width 1024 --height 1024 --out @OUT@/ext_source.png
 --model-dir @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 41 --steps 25 --init @OUT@/ext_source.png --extend right=512
 --model-dir @MODEL@ --prompt "a cosy kitchen, morning light" --neg "blurry, lowres" --seed 42 --steps 25 --width 1024 --height 1024 --hires --hires-scale 1.1 --hires-mode latent
---model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 832 --height 1216 --controlnet @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detector-dir @DETECTORS@
+--model-dir @MODEL@ --prompt "a knight in armour standing in a courtyard" --neg "blurry, lowres" --seed 21 --steps 25 --width 832 --height 1216 --controlnet-dir @CONTROLNET@/control_sdxl_openpose --control-image @GOLDEN@/detect/knight_512.png --control-pose --detectors-dir @DETECTORS@

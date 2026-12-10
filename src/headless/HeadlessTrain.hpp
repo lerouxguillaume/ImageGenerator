@@ -5,8 +5,8 @@
 // `argv` is the command's own (the program, the operand, the flags).
 //
 // The LoRA folder, the output folder and the original file named for a model
-// come from the app's config.json (--config: from another file); --lora-dir
-// and --checkpoint come before it.
+// come from the app's settings (CommandSettings.hpp); --loras-dir and
+// --checkpoint come before them.
 
 // "train start --dataset DIR --model ID --name NAME": a LoRA training.
 //

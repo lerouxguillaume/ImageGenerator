@@ -44,7 +44,7 @@ struct Command {
     std::string_view name;      // one word, or two: "train start"
     std::string_view operand;   // the word that follows the command ("FILE"), "" when it has none
     std::string_view summary;
-    std::array<std::span<const Flag>, 3> groups;
+    std::array<std::span<const Flag>, 4> groups;
     bool             testing = false;   // listed apart by the help
 };
 
@@ -57,19 +57,27 @@ inline constexpr Flag kSamplingFlags[] = {
     {"--prompt", FlagValues::One, "TEXT", "the prompt; several words go between quotes"},
     {"--neg", FlagValues::One, "TEXT", "the negative prompt (leave the flag out for none)"},
     {"--seed", FlagValues::One, "N", "the seed; negative: a random one; +N: the image's seed plus N"},
-    {"--steps", FlagValues::One, "N", "the number of steps"},
+    {"--steps", FlagValues::One, "N", "the number of steps (the model's in the settings)"},
     {"--sampler", FlagValues::One, "NAME", "dpmpp_2m (default), euler, euler_a or lcm"},
     {"--schedule", FlagValues::One, "NAME", "karras (default), normal or sgm_uniform"},
-    {"--guidance", FlagValues::One, "N", "the CFG scale (7); at 1 the negative prompt is not used"},
+    {"--guidance", FlagValues::One, "N", "the CFG scale (the model's in the settings); at 1 the negative prompt is not used"},
     {"--cfg-rescale", FlagValues::One, "N", "the CFG rescale, 0 to 1"},
-    {"--lora", FlagValues::One, "FILE", "one LoRA (.safetensors)"},
+    {"--no-boosters", FlagValues::None, "", "the model's quality boosters of the settings are not added to --prompt"},
+    {"--lora", FlagValues::One, "NAME", "one LoRA, by its name in the LoRA folder"},
+    {"--lora-file", FlagValues::One, "FILE", "one LoRA, by its file (one that is not in the folder)"},
     {"--lora-scale", FlagValues::One, "N", "its weight (1)"},
-    {"--lora-dir", FlagValues::One, "DIR", "where the LoRAs an image names are looked for"},
+    {"--loras-dir", FlagValues::One, "DIR", "the LoRA folder (the one of the settings)"},
+};
+
+// Which settings a command runs with.
+inline constexpr Flag kSettingsFlags[] = {
+    {"--config", FlagValues::One, "FILE", "another settings file than the app's config.json; never written to"},
+    {"--no-config", FlagValues::None, "", "no settings file: the built-in values"},
 };
 
 // The rest of a generation: generate and a line of a sequence.
 inline constexpr Flag kGenerateFlags[] = {
-    {"--out", FlagValues::One, "FILE", "the image written"},
+    {"--out", FlagValues::One, "FILE", "the image written (required)"},
     {"--from-image", FlagValues::One, "FILE", "start from the settings of that image; every other flag wins"},
     {"--images", FlagValues::One, "N", "a batch: the seeds follow each other"},
     {"--contact-sheet", FlagValues::None, "", "with --images: the batch side by side in <out>_sheet.png"},
@@ -83,7 +91,9 @@ inline constexpr Flag kGenerateFlags[] = {
     {"--extend", FlagValues::One, "SIDES", "outpainting: pixels added on each side, as left=256,right=128"},
     {"--region", FlagValues::One, "REGION", "a prompt for a part of the image, as left,top,right,bottom:text; once per region"},
     {"--region-base", FlagValues::One, "N", "the weight of --prompt alone over the whole image"},
-    {"--controlnet", FlagValues::One, "DIR", "the folder of a ControlNet"},
+    {"--controlnet", FlagValues::One, "NAME", "a ControlNet, by its name in the ControlNet folder"},
+    {"--controlnet-dir", FlagValues::One, "DIR", "a ControlNet, by its folder (one that is not in the ControlNet folder)"},
+    {"--controlnets-dir", FlagValues::One, "DIR", "the ControlNet folder (the one of the settings)"},
     {"--control-image", FlagValues::One, "FILE", "the image it follows"},
     {"--control-strength", FlagValues::One, "N", "how closely it is followed"},
     {"--control-canny", FlagValues::None, "", "the control image is a photo: its edges are detected first"},
@@ -93,16 +103,16 @@ inline constexpr Flag kGenerateFlags[] = {
     {"--control-pose-hands", FlagValues::None, "", "the pose with the hands"},
     {"--control-depth", FlagValues::None, "", "the control image is a photo: its depth is estimated first"},
     {"--detector", FlagValues::One, "ID", "the detector of the pose or the depth (the first installed)"},
-    {"--detector-dir", FlagValues::One, "DIR", "where the detectors are (detectors)"},
+    {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
     {"--hires", FlagValues::None, "", "a second pass at a larger size"},
     {"--no-hires", FlagValues::None, "", "no second pass, whatever --from-image says"},
     {"--hires-scale", FlagValues::One, "N", "how much larger"},
     {"--hires-strength", FlagValues::One, "N", "how much the second pass redraws"},
     {"--hires-steps", FlagValues::One, "N", "its number of steps"},
     {"--hires-mode", FlagValues::One, "MODE", "how the image is enlarged between the passes: pixel (default), latent or upscaler"},
-    {"--hires-upscaler", FlagValues::One, "ID", "the upscaler of the upscaler mode (the app's default)"},
+    {"--hires-upscaler", FlagValues::One, "ID", "the upscaler of the upscaler mode (the one chosen in the window)"},
     {"--hires-upscaler-cpu", FlagValues::None, "", "that upscaler runs on the CPU"},
-    {"--upscaler-dir", FlagValues::One, "DIR", "where the upscalers are (upscalers)"},
+    {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
     {"--no-generation-data", FlagValues::None, "", "the image is written without its generation data"},
     {"--debug-save-latent", FlagValues::One, "FILE", "the latent the image is decoded from, as a NumPy file", true},
     {"--debug-save-cond", FlagValues::One, "PREFIX", "what the UNet is given by the text encoders, as NumPy files", true},
@@ -118,9 +128,9 @@ inline constexpr Flag kGenerateOnlyFlags[] = {
 inline constexpr Flag kUpscaleFlags[] = {
     {"--in", FlagValues::One, "FILE", "the image to enlarge"},
     {"--out", FlagValues::One, "FILE", "the image written"},
-    {"--upscaler", FlagValues::One, "ID", "the upscaler (the app's default)"},
+    {"--upscaler", FlagValues::One, "ID", "the upscaler (the one chosen in the window)"},
     {"--scale", FlagValues::One, "N", "from 1 to the upscaler's own scale"},
-    {"--upscaler-dir", FlagValues::One, "DIR", "where the upscalers are (upscalers)"},
+    {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
 };
 
 inline constexpr Flag kDetailFlags[] = {
@@ -133,7 +143,7 @@ inline constexpr Flag kDetailFlags[] = {
     {"--boxes", FlagValues::One, "FILE", "also writes the image with what was found drawn on it"},
     {"--boxes-only", FlagValues::None, "", "with --boxes: nothing is redrawn, no model is loaded"},
     {"--detector", FlagValues::One, "ID", "the pose detector that finds the regions (the first installed)"},
-    {"--detector-dir", FlagValues::One, "DIR", "where the detectors are (detectors)"},
+    {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
 };
 
 inline constexpr Flag kRecolourFlags[] = {
@@ -159,7 +169,7 @@ inline constexpr Flag kDetectFlags[] = {
     {"--out", FlagValues::One, "FILE", "what was found, drawn as a ControlNet reads it"},
     {"--task", FlagValues::One, "TASK", "pose (default) or depth"},
     {"--detector", FlagValues::One, "ID", "the detector (the first installed for the task)"},
-    {"--detector-dir", FlagValues::One, "DIR", "where the detectors are (detectors)"},
+    {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
     {"--width", FlagValues::One, "W", "the width of the image written (the photo's)"},
     {"--height", FlagValues::One, "H", "its height"},
     {"--json", FlagValues::One, "FILE", "pose: also writes the joints"},
@@ -176,10 +186,8 @@ inline constexpr Flag kCannyFlags[] = {
     {"--canny-high", FlagValues::One, "N", "the high threshold"},
 };
 
-// The settings a training command reads.
 inline constexpr Flag kTrainFolderFlags[] = {
-    {"--lora-dir", FlagValues::One, "DIR", "the LoRA folder (the one of the settings)"},
-    {"--config", FlagValues::One, "FILE", "another settings file than the app's config.json; never written to"},
+    {"--loras-dir", FlagValues::One, "DIR", "the LoRA folder (the one of the settings)"},
 };
 
 inline constexpr Flag kTrainStartFlags[] = {
@@ -211,27 +219,28 @@ inline constexpr Flag kSequenceFlags[] = {
 
 inline constexpr Command kCommands[] = {
     {"generate", "", "one generation (or a batch), with everything the window can set",
-     {{kSamplingFlags, kGenerateFlags, kGenerateOnlyFlags}}},
-    {"upscale", "", "enlarges an image", {{kUpscaleFlags}}},
+     {{kSamplingFlags, kGenerateFlags, kGenerateOnlyFlags, kSettingsFlags}}},
+    {"upscale", "", "enlarges an image", {{kUpscaleFlags, kSettingsFlags}}},
     {"detail", "", "redraws the small faces of an image; the flags given win over the image's own settings",
-     {{kDetailFlags, kSamplingFlags}}},
+     {{kDetailFlags, kSamplingFlags, kSettingsFlags}}},
     {"recolour", "", "gives a masked area a new colour", {{kRecolourFlags}}},
     {"sheet", "", "makes one image of several, side by side", {{kSheetFlags}}},
     {"info", "FILE", "prints the generation data of an image", {{kInfoFlags}}},
-    {"detect", "", "runs a pose or depth detector on a photo", {{kDetectFlags}}},
+    {"detect", "", "runs a pose or depth detector on a photo", {{kDetectFlags, kSettingsFlags}}},
     {"canny", "", "makes the edge image of a photo", {{kCannyFlags}}},
     {"gpu-info", "", "prints what the app reads of the graphics card's memory", {}},
     {"python-env", "STATE", "brings the Python packages of the import to a state: light or cuda", {}},
-    {"train start", "", "trains a LoRA on a folder of images", {{kTrainStartFlags, kTrainFolderFlags}}},
-    {"train list", "", "prints the trainings of the LoRA folder", {{kTrainListFlags, kTrainFolderFlags}}},
+    {"train start", "", "trains a LoRA on a folder of images", {{kTrainStartFlags, kTrainFolderFlags, kSettingsFlags}}},
+    {"train list", "", "prints the trainings of the LoRA folder", {{kTrainListFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train delete", "NAME", "removes a training: its files and its LoRA",
-     {{kTrainDeleteFlags, kTrainFolderFlags}}},
+     {{kTrainDeleteFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"sequence", "FILE", "the runs of a file, one per line, in one process, each timed",
-     {{kSequenceFlags}}, true},
+     {{kSequenceFlags, kSettingsFlags}}, true},
 };
 
-// One line of a sequence file: the flags of generate that make sense there.
-// No command of its own, so it is not in kCommands.
+// One line of a sequence file: the flags of generate that make sense there
+// (the settings are the sequence's, not a line's). No command of its own, so
+// it is not in kCommands.
 inline constexpr Command kSequenceLine = {"a line of a sequence", "", "", {{kSamplingFlags, kGenerateFlags}}};
 
 inline const Flag* findFlag(const Command& command, std::string_view name) {

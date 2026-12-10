@@ -1,12 +1,16 @@
 #include "TestSupport.hpp"
 
 #include "headless/CommandLine.hpp"
+#include "headless/CommandSettings.hpp"
+#include "prompt/PromptBoosters.hpp"
+#include "prompt/PromptParser.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "sd/RecordParams.hpp"
 #include "sheet/SheetLayout.hpp"
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 
 #include <cstdint>
 #include <initializer_list>
@@ -80,14 +84,31 @@ static void testCommandLine() {
                    "--debug-save-latent", "l.npy", "--then-upscale", "x4"}) == "");
     CHECK(refusal({"image_generator", "generate", "--cancel-after-steps", "15"}) != "");
 
+    // A thing of a list by its name or by a path, the folder of a list with a
+    // plural flag; the settings on the commands that read them and no other.
+    CHECK(refusal({"image_generator", "generate", "--lora", "kael", "--loras-dir", "l", "--controlnet", "canny",
+                   "--controlnets-dir", "c", "--detectors-dir", "d", "--upscalers-dir", "u", "--no-boosters",
+                   "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "generate", "--lora-file", "k.safetensors", "--controlnet-dir", "c/x",
+                   "--no-config"}) == "");
+    for (const char* old : {"--lora-dir", "--detector-dir", "--upscaler-dir"})
+        CHECK(refusal({"image_generator", "generate", old, "x"}) != "");
+    CHECK(refusal({"image_generator", "upscale", "--upscalers-dir", "u", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "detect", "--detectors-dir", "d", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "detail", "--lora", "kael", "--no-boosters", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "sequence", "runs.txt", "--no-config"}) == "");
+    for (const char* none : {"recolour", "sheet", "canny", "gpu-info"})
+        CHECK(refusal({"image_generator", none, "--no-config"}) != "");
+
     // The flags of a training; the early stop it had for a day is not one.
     CHECK(refusal({"image_generator", "train", "start", "--dataset", "d", "--model", "m", "--name", "n",
-                   "--trigger", "t", "--preset", "outfit", "--lora-dir", "l", "--length", "10", "--checkpoint",
+                   "--trigger", "t", "--preset", "outfit", "--loras-dir", "l", "--length", "10", "--checkpoint",
                    "c.safetensors", "--config", "other.json", "--replace", "--check-only"}) == "");
     CHECK(refusal({"image_generator", "train", "start", "--max-steps", "10"}) != "");
-    CHECK(refusal({"image_generator", "train", "list", "--dataset", "d", "--lora-dir", "l", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "train", "list", "--dataset", "d", "--loras-dir", "l", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "train", "list", "--lora-dir", "l"}) != "");
     CHECK(refusal({"image_generator", "train", "list", "--name", "n"}) != "");
-    CHECK(refusal({"image_generator", "train", "delete", "kael_2", "--keep-lora", "--lora-dir", "l"}) == "");
+    CHECK(refusal({"image_generator", "train", "delete", "kael_2", "--keep-lora", "--loras-dir", "l", "--no-config"}) == "");
     CHECK(refusal({"image_generator", "train", "delete", "kael", "kael_2"}) != "");
     CHECK(refusal({"image_generator", "train", "delete", "--keep-lora"}) == "train delete needs NAME after it");
     CHECK(refusal({"image_generator", "train", "delete"}) == "train delete needs NAME after it");
@@ -138,6 +159,7 @@ static void testCommandLine() {
               == "unknown flag --then-upscale for a line of a sequence");
         CHECK(lineRefusal({"image_generator", "--prompt", "a", "--debug-cancel-after-steps", "3"}) != "");
         CHECK(lineRefusal({"image_generator", "--prompt", "a", "--repeat", "3"}) != "");
+        CHECK(lineRefusal({"image_generator", "--prompt", "a", "--no-config"}) != "");
     }
 
     // The tables themselves: no flag twice in a command, every flag with its
@@ -186,6 +208,100 @@ static void testCommandLine() {
     CHECK(help({"image_generator", "help", "gpu-info"}).value_or("").starts_with("image_generator gpu-info\n"));
     CHECK(throws([&] { help({"image_generator", "help", "generat"}); }));
     CHECK(throws([&] { help({"image_generator", "help", "train", "remove"}); }));
+}
+
+// What a command takes from the settings and how it names a thing of a list
+// (headless/CommandSettings.hpp).
+static void testCommandSettings() {
+    using namespace headless;
+    namespace fs = std::filesystem;
+    const auto run = [](std::vector<std::string> words, auto&& f) {
+        std::vector<char*> argv;
+        for (auto& w : words) argv.push_back(w.data());
+        return f(static_cast<int>(argv.size()), argv.data());
+    };
+    const auto refused = [&](std::vector<std::string> words) {
+        try { run(std::move(words), [](int n, char** v) { return readSettings(n, v); }); }
+        catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    const fs::path dir = fs::temp_directory_path() / "ig_command_settings_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "loras");
+    fs::create_directories(dir / "controlnets");
+    const auto put = [](const fs::path& file, const std::string& text) { std::ofstream(file, std::ios::binary) << text; };
+
+    // --no-config: the built-in values, no file. --config: that file, which
+    // has to be there and to be a JSON object. Both: refused.
+    {
+        const Settings none = run({"app", "--no-config"}, [](int n, char** v) { return readSettings(n, v); });
+        CHECK(none.file.empty() && !none.read && none.config.upscalerDir == AppConfig{}.upscalerDir);
+        CHECK(settingsLine(none) == "Settings: none (--no-config), the built-in values");
+
+        put(dir / "c.json", R"({"loraBaseDir": "my_loras", "defaultNumSteps": 31, "defaultGuidanceScale": 5.5,
+                               "upscalerId": "x2", "modelConfigs": {"m1": {"numSteps": 12,
+                               "qualityBoosters": ["masterpiece", "best quality"]}}})");
+        const Settings named = run({"app", "--config", (dir / "c.json").string()},
+                                   [](int n, char** v) { return readSettings(n, v); });
+        CHECK(named.read && named.config.loraBaseDir == "my_loras" && named.config.upscalerId == "x2");
+        CHECK(settingsLine(named) == "Settings: " + (dir / "c.json").string());
+        // The steps and the CFG scale a model starts from: its own, else the global ones.
+        CHECK(named.config.stepsFor("m1") == 12 && named.config.stepsFor("other") == 31);
+        CHECK(named.config.guidanceFor("m1") == 5.5f && named.config.guidanceFor("other") == 5.5f);
+        CHECK(named.config.modelDefaults("other") == nullptr);
+        CHECK(AppConfig{}.stepsFor("m1") == AppConfig{}.defaultNumSteps);
+
+        // The folder of a list: the flag, else the settings'; absolute either way.
+        const fs::path fromSettings = run({"app"}, [&](int n, char** v) {
+            return folderOf(n, v, "--loras-dir", named.config.loraBaseDir); });
+        CHECK(fromSettings.is_absolute() && fromSettings.filename() == "my_loras");
+        const fs::path fromFlag = run({"app", "--loras-dir", (dir / "loras").string()}, [&](int n, char** v) {
+            return folderOf(n, v, "--loras-dir", named.config.loraBaseDir); });
+        CHECK(fromFlag == dir / "loras");
+
+        CHECK(refused({"app", "--config", (dir / "c.json").string(), "--no-config"}) != "");
+        CHECK(refused({"app", "--config", (dir / "missing.json").string()}).starts_with("--config: no such file"));
+        put(dir / "bad.json", "[1, 2]");
+        CHECK(refused({"app", "--config", (dir / "bad.json").string()}).starts_with("the settings cannot be read"));
+        CHECK(refused({"app", "--config", (dir / "c.json").string(), "--config", "x"}) != "");
+    }
+
+    // One thing, two flags: at most one of them.
+    CHECK(throws([&] { run({"app", "--lora", "a", "--lora-file", "b"},
+                           [](int n, char** v) { requireOneOf(n, v, "--lora", "--lora-file"); return 0; }); }));
+    CHECK(throws([&] { run({"app", "--lora", "a", "--lora", "b"},
+                           [](int n, char** v) { requireOneOf(n, v, "--lora", "--lora-file"); return 0; }); }));
+    CHECK(!throws([&] { run({"app", "--lora-file", "b"},
+                            [](int n, char** v) { requireOneOf(n, v, "--lora", "--lora-file"); return 0; }); }));
+
+    // A LoRA by its name: a file of the folder, with or without its extension;
+    // a wrong name is refused with the names there are.
+    put(dir / "loras" / "kael.safetensors", "not a header");
+    put(dir / "loras" / "mira.safetensors", "not a header");
+    CHECK(fs::path(loraNamed(dir / "loras", "kael")).filename() == "kael.safetensors");
+    CHECK(fs::path(loraNamed(dir / "loras", "mira.safetensors")).filename() == "mira.safetensors");
+    {
+        std::string what;
+        try { loraNamed(dir / "loras", "loras/kael.safetensors"); }
+        catch (const std::invalid_argument& e) { what = e.what(); }
+        CHECK(what.find("(there: kael, mira)") != std::string::npos && what.find("--lora-file") != std::string::npos);
+        CHECK(throws([&] { loraNamed(dir / "none", "kael"); }));
+    }
+    // A ControlNet by its name: nothing in an empty folder, and the refusal says so.
+    {
+        std::string what;
+        try { controlnetNamed(dir / "controlnets", "canny"); }
+        catch (const std::invalid_argument& e) { what = e.what(); }
+        CHECK(what.find("(there: none)") != std::string::npos && what.find("--controlnet-dir") != std::string::npos);
+    }
+
+    // The boosters a prompt does not have yet, in their order.
+    using List = std::vector<std::string>;
+    CHECK(boostersToAdd(PromptParser::parse("a cat, best quality"), {"masterpiece", "best quality"}) == List({"masterpiece"}));
+    CHECK(boostersToAdd(PromptParser::parse("a cat"), {"masterpiece", "best quality"}) == List({"masterpiece", "best quality"}));
+    CHECK(boostersToAdd(PromptParser::parse("a cat"), {}).empty());
+
+    fs::remove_all(dir);
 }
 
 // The command line: the readers of its values, the seed counted from an
@@ -249,6 +365,7 @@ void testHeadlessArgs() {
     CHECK(throws([] { pythonEnvStateOf("gpu"); }));
 
     testCommandLine();
+    testCommandSettings();
 
     // A line of a sequence file.
     using Words = std::vector<std::string>;

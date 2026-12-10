@@ -112,11 +112,21 @@ and the script that starts the app must keep them.
 
 Until 2026-12-10 the commands were flags (`--headless-generate`, `--headless-train`...).
 Such a command line is refused with a message that says so. What changed with them:
-`--model` is the id of a model of the list in every command and `--model-dir` a folder;
-`--input` and `--output` are gone (`--in`, `--out`); the thresholds of the edges are
-`--canny-low` and `--canny-high` everywhere; `--max` of `detail` is `--max-regions`,
-`--cell` of `sheet` is `--cell-size`; `info` and `train delete` take their file or name
-right after the command.
+- `--model` is the id of a model of the list in every command and `--model-dir` a
+  folder; in the same way `--lora` is the name of a LoRA of the LoRA folder and
+  `--lora-file` a file, `--controlnet` the name of a ControlNet of the ControlNet
+  folder and `--controlnet-dir` a folder;
+- the folder of a whole list has a plural flag: `--loras-dir`, `--upscalers-dir`,
+  `--detectors-dir`, `--controlnets-dir` (before: `--lora-dir`, `--upscaler-dir`,
+  `--detector-dir`);
+- the commands read the app's settings (below), so a `generate` without `--steps` or
+  `--guidance` takes those of the settings and adds the model's quality boosters to
+  the prompt: it no longer makes the image it made before;
+- `generate` needs `--out`;
+- `--input` and `--output` are gone (`--in`, `--out`); the thresholds of the edges are
+  `--canny-low` and `--canny-high` everywhere; `--max` of `detail` is `--max-regions`,
+  `--cell` of `sheet` is `--cell-size`; `info` and `train delete` take their file or
+  name right after the command.
 
 | Command | What it does |
 |---|---|
@@ -130,14 +140,45 @@ right after the command.
 | `canny` | makes the edge image of a photo |
 | `gpu-info` | prints what the app reads of the graphics card's memory |
 | `python-env light` or `cuda` | brings the Python environment of the import to that state: `cuda` (Windows, NVIDIA card; about 2.1 GB to download) lets an import check the model on the card, `light` goes back |
-| `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--lora-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--lora-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
-| `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--lora-dir` and `--config` as for `train start` |
-| `train delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--lora-dir` and `--config` as for `train start` |
+| `train start` | trains a LoRA on a folder of images with their captions, for an SDXL model of the list (`--dataset DIR --model ID --name NAME`, and `--trigger WORD`, `--preset character` or `outfit`, `--loras-dir DIR`, `--checkpoint FILE`, `--config FILE`, `--replace`). A name that is taken (its LoRA or the files of its training are there) stops it with `CANNOT START`, unless `--replace` is given: the earlier training's files then go at the start, as in the window. The LoRA folder and the model's original `.safetensors` are the app's own, read from `config.json` (the folder of Settings, the file chosen on the Train screen, else the one the import recorded); `--loras-dir` and `--checkpoint` come before them, and `--config FILE` reads another settings file, which is never written to. It first prints the settings file and the LoRA folder it uses, then its checks (`CANNOT START: …` stops it, `WARNING: …` does not), the number of steps and about how long; `--check-only` stops there and makes no file. The training is 2,300 steps whatever the number of images, or the number `--length N` gives (`--length 10` for a short trial), and writes ten files along the way. It needs the CUDA Python packages. The LoRA goes to the LoRA folder as `NAME.safetensors`, the file of each epoch and the log to `NAME_epochs\` beside it. Run on Windows with `--length 10` only; the full length was run from the window |
+| `train list` | prints the trainings of the LoRA folder, as the training page lists them: for each its name, what became of it (in the LoRA list and with which file, stopped or failed and at which step, how many files are left) with the size it takes, then the day, the number of images, the length and the model, then its dataset. `--dataset DIR` gives those of that dataset, then those whose dataset is not known; without it, all of them. `--loras-dir` and `--config` as for `train start` |
+| `train delete NAME` | removes a training, as **Delete** on the training page: the files of its epochs, its sheet, its log and record, and the LoRA of that name in the LoRA folder. It prints each file it removes; the command itself is the yes. `--keep-lora` removes the files of the epochs and the sheet only and leaves the LoRA of the list (as **Remove its files**). A name that has no `NAME_epochs\` folder stops it with exit code 1: a LoRA that comes from elsewhere is never removed. A file in that folder that the app did not write stays, and the folder with it. `--loras-dir` and `--config` as for `train start` |
 
 The file a command reads is `--in`, the one it writes `--out`.
 
-The model of a `generate` or a `detail` is `--model ID`, the id of a model of the list
-(a wrong one is refused with the ids there are), or `--model-dir DIR`, any model folder, in the list or not.
+**A thing of a list** is named in one of two ways: by its name in the app's list, or by
+a path with another flag. A wrong name is refused with the names there are.
+
+| | In the app's list | By a path |
+|---|---|---|
+| the model (`generate`, `detail`) | `--model ID` | `--model-dir DIR` |
+| a LoRA | `--lora NAME` (the file's name, with or without `.safetensors`) | `--lora-file FILE` |
+| a ControlNet | `--controlnet NAME` (its folder's name) | `--controlnet-dir DIR` |
+| an upscaler, a detector | `--upscaler ID`, `--hires-upscaler ID`, `--then-upscale ID`, `--detector ID` | |
+
+**The settings.** `generate`, `upscale`, `detail`, `detect` and the `train` commands are
+the window without the window: they read the app's `config.json` and never write to it.
+The order is always the same: a flag wins over the settings, the settings win over the
+built-in value. Taken from the settings:
+
+- the folders of the LoRAs, the upscalers, the ControlNets and the detectors (each has
+  its flag: `--loras-dir`, `--upscalers-dir`, `--controlnets-dir`, `--detectors-dir`),
+  and the upscaler chosen in the window;
+- the steps and the CFG scale the model starts from in the window, when `--steps` or
+  `--guidance` is left out: the model's own (`modelConfigs`), else the global ones;
+- the model's quality boosters, added at the end of `--prompt` when it does not have
+  them, as the window adds them at a generation. `--no-boosters` leaves them out. The
+  image's data keeps the prompt as it was typed.
+
+The log says which settings file is read (`Settings: ...`) and what was taken from it
+(`Defaults: steps 25; guidance 7; added to the prompt: ...`). With `--from-image` the
+image's own values are the start, not the settings'. `--config FILE` reads another
+settings file. `--no-config` reads none and takes the built-in values (25 steps, CFG 7,
+no booster, the folders next to the app): for a script whose images must not change
+when a setting does.
+
+A path that is not absolute is taken from the app's folder, not from the folder the
+command is typed in.
 
 On Windows, in PowerShell 5.1, an empty `""` argument is dropped: leave `--neg` out for
 an empty negative prompt. Run one heavy command at a time: two runs at once do not fit
@@ -153,7 +194,7 @@ on a 12 GB card.
 
 ```
 image_generator generate --model <id> --prompt "<text>" --out out.png
-    [--neg "<text>"] [--seed N] [--steps N] [--guidance N] [--images N]
+    [--neg "<text>"] [--seed N] [--steps N] [--guidance N] [--images N] [--no-boosters]
     [--width W --height H] [--sampler NAME] [--schedule NAME] [--cfg-rescale N]
 ```
 
@@ -161,8 +202,8 @@ image_generator generate --model <id> --prompt "<text>" --out out.png
 |---|---|---|---|
 | Prompt | `PROMPT` card | `--prompt`, `--neg` | `(text:1.3)` gives a weight (0 to 2), `(text)` is 1.1. A long prompt is cut into chunks of 75 tokens at commas; past three chunks the end is not read and the count turns red |
 | Seed | `SEED` card | `--seed N` | Unlocked, the window draws a new seed for each run and shows it. Typing a seed locks it. The same seed and settings give the same image |
-| Steps | slider | `--steps N` | 1 to 50 in the window. Below about 10 only a few-step model or LoRA gives a clean image |
-| CFG scale | slider | `--guidance N` | 7 when the flag is left out, as in the window (8 before 2026-12-08). At 1 the negative prompt is not used and a step costs half |
+| Steps | slider | `--steps N` | 1 to 50 in the window. Without the flag: the model's in the settings, as the window starts from. Below about 10 only a few-step model or LoRA gives a clean image |
+| CFG scale | slider | `--guidance N` | Without the flag: the model's in the settings, as in the window (7 unless the settings say otherwise). At 1 the negative prompt is not used and a step costs half |
 | Images | slider | `--images N` | A batch: seeds follow each other |
 | Size | `SIZE` card | `--width`, `--height` | Rounded to multiples of 64 and kept within what the model family takes; the log says so when the size run differs from the one asked. Named sizes: SD 1.5 512 × 512, 512 × 768, 768 × 512, 448 × 768, 768 × 448; SDXL 1024 × 1024, 832 × 1216, 1216 × 832, 768 × 1344, 1344 × 768. When the model is changed to one of the other family, a named size becomes the size of that name (Portrait stays Portrait) and a typed size goes to the new family's scale with its shape (1536 × 1024 on SDXL becomes 768 × 512 on SD 1.5) |
 | Sampler | buttons | `--sampler dpmpp_2m\|euler\|euler_a\|lcm` | Default DPM++ 2M |
@@ -185,8 +226,9 @@ with their counts, when its file has them: the trigger word is usually among the
 the others say what the images showed. A file with neither (a few-step LoRA) has no
 mark. The mark again, Escape, or closing the list closes the words.
 
-**Command line.** `--lora <file.safetensors> [--lora-scale N]`. One LoRA per run: a
-second `--lora` stops the run.
+**Command line.** `--lora <name> [--lora-scale N]` for a LoRA of the LoRA folder, or
+`--lora-file <file.safetensors>` for a file from elsewhere. One LoRA per run: a second
+one stops the run.
 
 **Training one in the window.** **Train a LoRA** on the first screen opens the
 Train screen, where a dataset is put together: a folder of images with a `.txt` caption
@@ -382,10 +424,10 @@ then says to try a strength near 0.5.
 **Command line.**
 
 ```
---controlnet controlnets/<id> --control-image <image.png> [--control-strength N]
+--controlnet <id> --control-image <image.png> [--control-strength N]
     [--control-canny [--canny-low N --canny-high N]]
     [--control-pose [--control-pose-hands]] [--control-depth]
-    [--detector ID] [--detector-dir DIR]
+    [--detector ID] [--detectors-dir DIR]
 ```
 
 Without `--control-canny`, `--control-pose` or `--control-depth` the image is used as
@@ -439,7 +481,7 @@ the choice is kept in `config.json` (`upscalerId`) across restarts, and the hire
 **Upscaler** uses the same one. Escape or a click elsewhere closes the list.
 
 **Command line.** `upscale --in a.png --out b.png [--upscaler ID] [--scale N]
-[--upscaler-dir DIR]`. Also `--then-upscale ID` on a `generate`: the image is
+[--upscalers-dir DIR]`. Also `--then-upscale ID` on a `generate`: the image is
 upscaled in the same run, to `<out>.upscaled.png`.
 
 # Detail

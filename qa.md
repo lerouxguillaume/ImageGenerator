@@ -38,7 +38,7 @@ it was run. The dataset, the model and the packages are those of pass 33.
    run one because a comment of the pins file had changed). `.setup_complete` may keep
    its `requirements-fnv1a:` line until the next install, which writes `pins-fnv1a:`.
 3. `train start --check-only` with `--dataset`, `--model`, `--trigger` and a
-   `--name` that is in the LoRA folder of Settings, without `--lora-dir` and without
+   `--name` that is in the LoRA folder of Settings, without `--loras-dir` and without
    `--checkpoint` (the model's original file chosen once with `Choose...` in the
    window, or known from its import).
    Expected: the first lines are `Settings: ...\config.json` and `LoRA folder: ` with
@@ -151,6 +151,8 @@ flags before them (`--headless-generate`...) are gone, with a few renamed
 names. Built on Linux: `ctest`, the help and the refusals below run there; no
 generation, upscale, detection or training was run through the new commands, on Linux
 or on Windows, and the golden harness and the sequence script were changed but not run.
+The same day the commands were made to read the app's settings (check 4): a `generate`
+without `--steps` or `--guidance` no longer makes the image it made before.
 
 1. `image_generator help`, `help generate`, `help train`, `generate --help`.
    Expected: the list of the commands, with `sequence` apart under `For testing`; the
@@ -169,11 +171,34 @@ or on Windows, and the golden harness and the sequence script were changed but n
    `train` alone (names start, list, delete); `generate --prompt a --hands` (a flag of
    `detail`); `upscale --input a.png --output b.png`; `generate --model
    models\imported\<id> --prompt a` (lists the ids and names `--model-dir`); `generate
-   --model X --model-dir Y`; `info` alone; `train delete` alone.
-4. The golden harness (`golden_harness.sh verify`, `detect`, `hires-smoke`) and
+   --model X --model-dir Y`; `generate --lora A --lora-file B`; `upscale --config
+   missing.json`; `sheet --no-config`; `info` alone; `train delete` alone.
+4. The settings (`FEATURES.md`, "The settings"), with a model that has `numSteps`,
+   `guidanceScale` and `qualityBoosters` under `modelConfigs` in `config.json`:
+   a. `generate --model ID --prompt "a stone house" --seed 1 --out a.png`, no
+      `--steps`, no `--guidance`.
+      Expected: the log has `Settings: ...\config.json` and `Defaults: steps N; guidance
+      G; added to the prompt: ...` with the model's values; the image is the one the
+      window makes with the same prompt and seed on that model; its Info shows the
+      prompt as typed, without the boosters.
+   b. The same with `--no-boosters`, then with `--steps 12 --guidance 5`, then with
+      `--no-config`.
+      Expected: no `added to the prompt`; the flags' values and no `Defaults:` for
+      them; `Settings: none (--no-config), the built-in values` and `steps 25; guidance
+      7`, no booster.
+   c. `generate --from-image a.png --out b.png`.
+      Expected: no `Defaults:` line; `b.png` is `a.png` again.
+   d. `--lora NAME` for a LoRA of the LoRA folder of Settings (with and without
+      `.safetensors`), `--controlnet NAME` for one of the ControlNet folder, `upscale`
+      without `--upscaler` after another upscaler was chosen in the window.
+      Expected: found without any folder flag; the upscale uses the one chosen in the
+      window (the log names it). A wrong name is refused with the names there are.
+   e. `generate` without `--out`. Expected: `bad command line: generate needs --out`.
+5. The golden harness (`golden_harness.sh verify`, `detect`, `hires-smoke`) and
    `sequence.sh` with `sequences/sd15_smoke.txt`, on the Linux CUDA build.
-   Expected: as before the change; `hires-smoke` passes its cancel-restore check, which
-   now goes through `--debug-cancel-after-steps`.
+   Expected: as before the change, with a `config.json` next to the binary that has
+   other steps and boosters (the scripts pass `--no-config`); `hires-smoke` passes its
+   cancel-restore check, which now goes through `--debug-cancel-after-steps`.
 
 ## Left from QA pass 33
 

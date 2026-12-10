@@ -1,5 +1,6 @@
 #include "GoldenRun.hpp"
 #include "CommandLine.hpp"
+#include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
 #include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
@@ -24,6 +25,7 @@
 #include "../recolour/RecolourFile.hpp"
 #include "../upscale/UpscalePlan.hpp"
 #include "../managers/Logger.hpp"
+#include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptParser.hpp"
 
 #include <atomic>
@@ -93,21 +95,23 @@ const char* outputArg(int argc, char** argv, const char* def = nullptr) {
     return argValue(argc, argv, "--out", def);
 }
 
-// upscale --in FILE --out FILE [--upscaler-dir DIR] [--upscaler ID]
+// upscale --in FILE --out FILE [--upscalers-dir DIR] [--upscaler ID]
 // [--scale N]: one image through an upscaler, to check the upscaler without the
 // window. --scale under the model's own (2 with a x4 model) shrinks the result.
 int runUpscale(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
-    const char* dir = argValue(argc, argv, "--upscaler-dir", "upscalers");
     const char* id  = argValue(argc, argv, "--upscaler", "");
     if (!*in || !*out)
         throw std::invalid_argument("upscale needs --in and --out");
+    const Settings settings = readSettings(argc, argv);
+    Logger::info(settingsLine(settings));
+    const std::string dir = folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir).string();
 
-    // Without --upscaler: the app's default one, as a click on Upscale uses.
+    // Without --upscaler: the one chosen in the window, as a click on Upscale uses.
     const auto list = upscale::scan(dir);
-    const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : AppConfig{}.upscalerId);
-    if (!chosen) throw std::invalid_argument(std::string("no upscaler (.onnx) in ") + dir);
+    const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : settings.config.upscalerId);
+    if (!chosen) throw std::invalid_argument("no upscaler (.onnx) in " + dir);
     if (*id && chosen->id != id) throw std::invalid_argument(std::string("no upscaler with id ") + id);
     int scale = chosen->scale;
     if (auto v = argValue(argc, argv, "--scale")) scale = std::atoi(v);
@@ -256,7 +260,7 @@ int runCanny(int argc, char** argv) {
 }
 
 // detect --in FILE --out FILE [--task pose|depth] [--detector ID]
-// [--detector-dir DIR] [--width W --height H] [--json FILE] [--hands] [--face]:
+// [--detectors-dir DIR] [--width W --height H] [--json FILE] [--hands] [--face]:
 // what a detector finds in an image, drawn as a ControlNet reads it, to look at
 // it without a generation: the pose of the people (the default task), or the
 // depth. --json (pose) also writes the joints. Without a size: the image's own.
@@ -265,7 +269,9 @@ int runDetect(int argc, char** argv) {
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
         throw std::invalid_argument("detect needs --in and --out");
-    const std::string dir = argValue(argc, argv, "--detector-dir") ? argValue(argc, argv, "--detector-dir") : "detectors";
+    const Settings settings = readSettings(argc, argv);
+    Logger::info(settingsLine(settings));
+    const std::string dir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
     const char* id       = argValue(argc, argv, "--detector");
     const char* taskArg  = argValue(argc, argv, "--task");
     detect::Task task = detect::Task::Pose;
@@ -389,30 +395,72 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
                                 + "); a folder that is not in the list is given with --model-dir");
 }
 
-// --lora FILE [--lora-scale S]: one LoRA (a second --lora stops the run), applied as given (a command
-// does not consult the model's lora_compatible capability the way the GUI
-// does). Without it, the LoRAs of `record`: it has the file names, looked for
-// in --lora-dir (default: the app's LoRA folder). One that is missing stops the
-// run: without it the image would be another one.
+// --lora NAME (a file of the LoRA folder) or --lora-file FILE, with
+// --lora-scale S: one LoRA, applied as given (a command does not consult the
+// model's lora_compatible capability the way the GUI does). Without either,
+// the LoRAs of `record`: it has the file names, looked for in the LoRA folder.
+// One that is missing stops the run: without it the image would be another one.
 void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
-              GenerationParams& p) {
-    requireAtMostOnce(argc, argv, "--lora", "a run takes one LoRA");
+              const std::filesystem::path& lorasDir, GenerationParams& p) {
+    requireOneOf(argc, argv, "--lora", "--lora-file");
     requireAtMostOnce(argc, argv, "--lora-scale", "a run takes one LoRA");
-    if (auto v = argValue(argc, argv, "--lora")) {
+    const char* name = argValue(argc, argv, "--lora");
+    const char* file = argValue(argc, argv, "--lora-file");
+    if (name || file) {
         LoraEntry lora;
-        lora.path = v;
+        lora.path = name ? loraNamed(lorasDir, name) : std::string(file);
         if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = std::strtof(s, nullptr);
         p.loras.push_back(std::move(lora));
     } else if (record && !record->loras.empty()) {
-        const std::filesystem::path dir = argValue(argc, argv, "--lora-dir", AppConfig{}.loraBaseDir.c_str());
         for (const auto& l : record->loras) {
             std::error_code ec;
-            if (!std::filesystem::is_regular_file(dir / l.file, ec))
+            if (!std::filesystem::is_regular_file(lorasDir / l.file, ec))
                 throw std::invalid_argument("LoRA " + l.file + " of the image not found in "
-                                            + dir.string() + " (give --lora-dir, or --lora)");
-            p.loras.push_back({(dir / l.file).string(), l.scale});
+                                            + lorasDir.string() + " (give --loras-dir, or --lora-file)");
+            p.loras.push_back({(lorasDir / l.file).string(), l.scale});
         }
     }
+}
+
+// What a run without the image's own settings starts from: the steps and the
+// CFG scale the settings have for the model, and its quality boosters added
+// to the prompt, all as the window does (AppConfig, PromptBoosters.hpp). A
+// flag wins over each. `notes` gets what was taken, for the log.
+void applyModelSettings(int argc, char** argv, const Settings& settings, const std::string& modelId,
+                        GenerationParams& p, std::vector<std::string>& notes) {
+    if (!hasFlag(argc, argv, "--steps")) {
+        p.numSteps = settings.config.stepsFor(modelId);
+        notes.push_back("steps " + std::to_string(p.numSteps));
+    }
+    if (!hasFlag(argc, argv, "--guidance")) {
+        p.guidanceScale = settings.config.guidanceFor(modelId);
+        char text[32];
+        std::snprintf(text, sizeof text, "guidance %g", static_cast<double>(p.guidanceScale));
+        notes.emplace_back(text);
+    }
+}
+
+// `prompt` as --prompt gave it, with the model's quality boosters that it does
+// not have yet at its end. The text typed is kept as it is.
+std::string withBoosters(int argc, char** argv, const Settings& settings, const std::string& modelId,
+                         const std::string& prompt, std::vector<std::string>& notes) {
+    const ModelDefaults* defaults = settings.config.modelDefaults(modelId);
+    if (!defaults || defaults->qualityBoosters.empty() || hasFlag(argc, argv, "--no-boosters")) return prompt;
+    std::string boosted = prompt, list;
+    for (const std::string& b : boostersToAdd(PromptParser::parse(prompt), defaults->qualityBoosters)) {
+        boosted += (boosted.empty() ? "" : ", ") + b;
+        list    += (list.empty() ? "" : ", ") + b;
+    }
+    if (!list.empty()) notes.push_back("added to the prompt: " + list + " (--no-boosters leaves them out)");
+    return boosted;
+}
+
+// The line of the log that says what a run was not given and took from the
+// settings (the built-in values without a settings file).
+std::string notesLine(const std::vector<std::string>& notes) {
+    std::string line;
+    for (const std::string& n : notes) line += (line.empty() ? "Defaults: " : "; ") + n;
+    return line;
 }
 
 // detail --in FILE --out FILE: the faces of an image redrawn one by
@@ -420,10 +468,10 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
 // The model, the prompts, the steps, the sampler, the guidance, the seed and
 // the LoRAs are those recorded in the image when it has generation data; each
 // can be given and then wins: --model (or --model-dir), --prompt, --neg, --steps, --sampler,
-// --schedule, --guidance, --seed, --lora (--lora-scale, --lora-dir). An image
+// --schedule, --guidance, --seed, --lora or --lora-file (--lora-scale). An image
 // without data needs --model and --prompt.
 // --strength S (0.5): of each redraw. --hands: the hands too. --no-faces.
-// --max-regions N: no more than N regions. --detector ID, --detector-dir DIR: the pose
+// --max-regions N: no more than N regions. --detector ID, --detectors-dir DIR: the pose
 // detector that finds them. --boxes FILE: also writes the image with what was
 // found drawn on it; with --boxes-only nothing else is done (no model loaded).
 // Exit code 2, and no file, when nothing was redrawn (no face found, or all
@@ -451,13 +499,23 @@ int runDetail(int argc, char** argv) {
     // Checked above: without a record, both --model and --prompt are given.
     // NOLINTBEGIN(bugprone-unchecked-optional-access)
     request.modelDir       = modelArg  ? modelArg->dir : modelFolderOf(*record);
-    request.prompt         = promptArg ? promptArg : record->compiledPrompt;
+    const std::string modelId = modelArg ? modelArg->id
+                                         : std::filesystem::path(request.modelDir).filename().string();
+    const Settings settings = readSettings(argc, argv);
+    Logger::info(settingsLine(settings));
+    std::vector<std::string> notes;
+    request.prompt         = promptArg ? withBoosters(argc, argv, settings, modelId, promptArg, notes)
+                                       : record->compiledPrompt;
     // NOLINTEND(bugprone-unchecked-optional-access)
     request.negativePrompt = negArg    ? negArg    : record ? record->compiledNegative : "";
 
     GenerationParams& p = request.params;
-    if (record) sd::applyRecord(*record, p);
-    else        p.seed = 0;   // a run that can be made again
+    if (record) {
+        sd::applyRecord(*record, p);
+    } else {
+        p.seed = 0;   // a run that can be made again
+        applyModelSettings(argc, argv, settings, modelId, p, notes);
+    }
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
@@ -465,7 +523,7 @@ int runDetail(int argc, char** argv) {
     if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = std::strtof(v, nullptr);
-    addLoras(argc, argv, record, p);
+    addLoras(argc, argv, record, folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir), p);
 
     if (auto v = argValue(argc, argv, "--strength")) request.strength   = std::strtof(v, nullptr);
     if (auto v = argValue(argc, argv, "--max-regions")) request.maxRegions = std::atoi(v);
@@ -478,7 +536,7 @@ int runDetail(int argc, char** argv) {
     if (request.boxesOnly && request.boxesPath.empty())
         throw std::invalid_argument("--boxes-only needs --boxes FILE");
 
-    const std::string dir = argValue(argc, argv, "--detector-dir", "detectors");
+    const std::string dir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
     const char*       id  = argValue(argc, argv, "--detector", "");
     const detect::Catalog catalog = detect::scan(dir);
     for (const detect::Rejected& r : catalog.rejected)
@@ -489,6 +547,7 @@ int runDetail(int argc, char** argv) {
     request.detector = *detector;
 
     Logger::info("=== detail ===");
+    if (!notes.empty()) Logger::info(notesLine(notes));
     Logger::info(std::string("in=") + in + "  out=" + out + "  model=" + request.modelDir
                  + "  strength=" + std::to_string(request.strength)
                  + "  steps=" + std::to_string(p.numSteps) + "  seed=" + std::to_string(p.seed)
@@ -523,11 +582,13 @@ struct GenerateRun {
     GenerationParams   params;
     std::optional<int> cancelAfter;   // --debug-cancel-after-steps
     std::string        fromImageNote; // what --from-image took, for the log
+    std::vector<std::string> notes;   // what was taken from the settings, for the log
 };
 
 // The flags of generate (also those of one line of a sequence file). Nothing is loaded or generated; a bad flag throws
-// std::invalid_argument. `defaultOut`: the file written without --out.
-GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
+// std::invalid_argument. `settings`: those of the run (of the sequence, for a
+// line). `defaultOut`: the file written without --out; null when --out is required.
+GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const char* defaultOut) {
     // --from-image FILE: the settings of that image are the starting point of
     // the run, as Reuse does in the window; every flag below still applies and
     // wins. Without any other flag the run makes the same image again.
@@ -539,14 +600,22 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     const char* negArg    = argValue(argc, argv, "--neg");
     // The record's compiled strings are the ones the text encoders were given.
     const std::string model  = modelArg  ? modelArg->dir : record ? modelFolderOf(*record) : "models";
-    const std::string prompt = promptArg ? promptArg : record ? record->compiledPrompt   : "";
+    const std::string modelId = modelArg ? modelArg->id : std::filesystem::path(model).filename().string();
+    std::vector<std::string> notes;
+    // --prompt is what was typed: the model's quality boosters are added to it
+    // as the window adds them. The record's string has its own already.
+    const std::string typed  = promptArg ? promptArg : "";
+    const std::string prompt = promptArg ? withBoosters(argc, argv, settings, modelId, typed, notes)
+                             : record    ? record->compiledPrompt : "";
     const std::string neg    = negArg    ? negArg    : record ? record->compiledNegative : "";
     const char* out = outputArg(argc, argv, defaultOut);
+    if (!out) throw std::invalid_argument("generate needs --out");
 
     // seed must be explicit for a golden run — the default -1 would be random.
     // With --from-image, "+N" counts from the image's seed.
     GenerationParams p;
     if (record) sd::applyRecord(*record, p);
+    else        applyModelSettings(argc, argv, settings, modelId, p, notes);
     if (auto v = argValue(argc, argv, "--seed"))
         p.seed = resolveSeed(v, record ? std::optional<std::int64_t>(record->seed) : std::nullopt);
     if (auto v = argValue(argc, argv, "--steps"))       p.numSteps      = std::atoi(v);
@@ -597,7 +666,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     }
     checkRegions(p.regions, p.regionBase);
 
-    addLoras(argc, argv, record, p);
+    addLoras(argc, argv, record, folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir), p);
 
     // An image made from another one: that file is recorded by name only, and
     // the mask of an inpainting run not at all.
@@ -614,7 +683,8 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
                   << ": the run makes that source image again, not the upscale\n";
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
-    // ControlNet: an exported ControlNet folder and its control image (for
+    // ControlNet: one of the ControlNet folder by its name (--controlnet), or
+    // an exported ControlNet folder (--controlnet-dir), and its control image (for
     // canny, the edges: white on black). --control-canny: the image is a
     // photo, its edges are detected first.
     if (hasFlag(argc, argv, "--control-canny") && !std::holds_alternative<controlnet::CannyEdges>(p.control.image))
@@ -626,8 +696,8 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     }
     // --control-pose: the image is a photo of people, their pose is detected
     // and drawn first. --control-pose-hands: with the hands. --detector ID:
-    // which pose detector (the first installed without it). --detector-dir:
-    // where the detectors are ("detectors" next to the binary without it).
+    // which pose detector (the first installed without it). --detectors-dir:
+    // where the detectors are (the folder of the settings without it).
     if (hasFlag(argc, argv, "--control-pose") && !std::holds_alternative<controlnet::PoseOf>(p.control.image))
         p.control.image = controlnet::PoseOf{};
     if (auto* pose = std::get_if<controlnet::PoseOf>(&p.control.image)) {
@@ -635,14 +705,18 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
         if (auto v = argValue(argc, argv, "--detector")) pose->detector = v;
     }
     // --control-depth: the image is a photo, its depth is estimated first.
-    // --detector ID and --detector-dir as for a pose.
+    // --detector ID and --detectors-dir as for a pose.
     if (hasFlag(argc, argv, "--control-depth") && !std::holds_alternative<controlnet::DepthOf>(p.control.image))
         p.control.image = controlnet::DepthOf{};
     if (auto* depth = std::get_if<controlnet::DepthOf>(&p.control.image)) {
         if (auto v = argValue(argc, argv, "--detector")) depth->detector = v;
     }
-    if (auto v = argValue(argc, argv, "--detector-dir"))     p.control.detectorDir = v;
-    if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = v;
+    p.control.detectorDir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
+    const std::filesystem::path controlnetsDir =
+        folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir);
+    requireOneOf(argc, argv, "--controlnet", "--controlnet-dir");
+    if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = controlnetNamed(controlnetsDir, v);
+    if (auto v = argValue(argc, argv, "--controlnet-dir"))   p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
     if (auto v = argValue(argc, argv, "--control-strength")) p.control.strength  = std::strtof(v, nullptr);
     // A control image given as it is to a depth ControlNet is cut to the run's
@@ -655,12 +729,12 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     // for by its id in the app's ControlNet folder; its image has to be given.
     if (record && record->control.enabled) {
         if (p.control.modelDir.empty()) {
-            const auto dir = std::filesystem::path(AppConfig{}.controlnetDir) / record->control.model;
+            const auto dir = controlnetsDir / record->control.model;
             std::error_code ec;
             if (!std::filesystem::is_directory(dir, ec))
                 throw std::invalid_argument("--from-image: ControlNet " + record->control.model
                                             + " not found in " + dir.parent_path().string()
-                                            + ": give --controlnet");
+                                            + ": give --controlnet-dir, or --controlnets-dir");
             p.control.modelDir = dir.string();
         }
         if (p.control.imagePath.empty())
@@ -676,14 +750,14 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
         p.hires.mode = std::string_view(v) == "latent"   ? UpscaleMode::Latent
                      : std::string_view(v) == "upscaler" ? UpscaleMode::Upscaler
                                                          : UpscaleMode::Pixel;
-    // Upscaler mode: --hires-upscaler ID (default: the app's default upscaler),
+    // Upscaler mode: --hires-upscaler ID (default: the one chosen in the window),
     // --hires-upscaler-cpu to run it on the CPU.
     if (p.hires.mode == UpscaleMode::Upscaler) {
         // With --from-image: the upscaler of the image, unless another is given.
         const std::string recorded = record && record->hires.enabled ? record->hires.upscaler : std::string();
         const char* id = argValue(argc, argv, "--hires-upscaler", recorded.c_str());
-        const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
-        const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : AppConfig{}.upscalerId);
+        const auto list = upscale::scan(folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir));
+        const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : settings.config.upscalerId);
         if (!chosen || (*id && chosen->id != id))
             throw std::invalid_argument("--hires-mode upscaler: no such upscaler");
         p.hires.upscaler      = *chosen;
@@ -702,7 +776,10 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
         // The prompt as typed is the image's own when neither prompt is given
         // again: the compiled strings are not what was typed.
         const bool samePrompt = record && !promptArg && !negArg;
-        p.source = gallery::GenerationSource{samePrompt ? record->prompt : PromptParser::parse(prompt, neg),
+        // What was typed: --prompt without the boosters added above.
+        p.source = gallery::GenerationSource{samePrompt   ? record->prompt
+                                             : promptArg ? PromptParser::parse(typed, neg)
+                                                         : PromptParser::parse(prompt, neg),
                                              id, name};
     }
 
@@ -710,7 +787,7 @@ GenerateRun parseGenerate(int argc, char** argv, const char* defaultOut) {
     std::optional<int> cancelAfter;
     if (auto v = argValue(argc, argv, "--debug-cancel-after-steps")) cancelAfter = std::atoi(v);
 
-    GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}};
+    GenerateRun run{model, prompt, neg, out, std::move(p), cancelAfter, {}, std::move(notes)};
     if (record)
         run.fromImageNote = std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
                           + " (seed " + std::to_string(record->seed) + ")";
@@ -734,6 +811,7 @@ void logGenerate(const GenerateRun& run) {
         }
     }
     if (!run.fromImageNote.empty()) Logger::info(run.fromImageNote);
+    if (!run.notes.empty()) Logger::info(notesLine(run.notes));
     Logger::info(std::string("model=") + run.model + "  out=" + run.out
                  + "  seed=" + std::to_string(p.seed)
                  + "  steps=" + std::to_string(p.numSteps)
@@ -849,7 +927,7 @@ RunTiming runTimed(const GenerateRun& run) {
     return t;
 }
 
-// sequence FILE [--repeat N] [--out-dir DIR]: the runs of FILE one
+// sequence FILE [--repeat N] [--out-dir DIR] [--config FILE | --no-config]: the runs of FILE one
 // after the other in this one process, the model cache shared, as runs made
 // one after the other in the window (docs/golden_harness.md, "Several
 // runs in one process"). One run per line, written with the flags of
@@ -861,6 +939,7 @@ RunTiming runTimed(const GenerateRun& run) {
 // Exit code 1 when a run failed; the runs after it are still made.
 int runSequence(int argc, char** argv) {
     const char* file = operandOf(argc, argv);
+    const Settings settings = readSettings(argc, argv);   // of every line
     int repeat = 1;
     if (auto v = argValue(argc, argv, "--repeat")) repeat = std::atoi(v);
     if (repeat < 1) throw std::invalid_argument("--repeat: 1 or more");
@@ -888,7 +967,7 @@ int runSequence(int argc, char** argv) {
         try {
             requireKnownFlags(kSequenceLine, n, args.data());
             const bool outGiven = outputArg(n, args.data()) != nullptr;
-            GenerateRun run = parseGenerate(n, args.data(), "");
+            GenerateRun run = parseGenerate(n, args.data(), settings, "");
             lines.push_back({number, outGiven, std::move(run)});
         } catch (const std::invalid_argument& e) {
             throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
@@ -899,6 +978,7 @@ int runSequence(int argc, char** argv) {
     std::error_code ec;
     std::filesystem::create_directories(outDir, ec);
     const int total = repeat * static_cast<int>(lines.size());
+    Logger::info(settingsLine(settings));
     Logger::info("=== sequence === " + std::string(file) + ": " + std::to_string(lines.size())
                  + " run(s) x " + std::to_string(repeat));
     std::cout << "sequence: " << file << ", " << lines.size() << " run(s) x " << repeat << "\n";
@@ -944,7 +1024,9 @@ int runGpuInfo(int, char**) {
 }
 
 int runGenerate(int argc, char** argv) {
-    const GenerateRun run = parseGenerate(argc, argv, "assets/generated/golden.png");
+    const Settings settings = readSettings(argc, argv);
+    const GenerateRun run = parseGenerate(argc, argv, settings, nullptr);
+    Logger::info(settingsLine(settings));
     logGenerate(run);
     const std::string&        prompt      = run.prompt;
     const std::string&        neg         = run.neg;
@@ -982,7 +1064,7 @@ int runGenerate(int argc, char** argv) {
     // with the SD model still loaded, as the Upscale button does in the window.
     // Written next to --out as "<out>.upscaled.png".
     if (auto id = argValue(argc, argv, "--then-upscale")) {
-        const auto list = upscale::scan(argValue(argc, argv, "--upscaler-dir", "upscalers"));
+        const auto list = upscale::scan(folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir));
         const upscale::UpscalerInfo* chosen = upscale::select(list, id);
         if (!chosen || chosen->id != id)
             throw std::invalid_argument(std::string("no upscaler with id ") + id);

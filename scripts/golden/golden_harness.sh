@@ -67,7 +67,7 @@ if [ "$MODE_CMD" = "detect" ]; then
     status=0
     for image in "$HERE"/detect/*.png; do
         name="$(basename "$image" .png)"
-        if ! "$BIN" detect --in "$image" --out "$WORK/$name.png" --json "$WORK/$name.json" \
+        if ! "$BIN" detect --no-config --in "$image" --out "$WORK/$name.png" --json "$WORK/$name.json" \
                 > "$WORK/$name.log" 2>&1; then
             echo "FAIL $name: the run failed"; tail -3 "$WORK/$name.log"; status=1; continue
         fi
@@ -76,7 +76,7 @@ if [ "$MODE_CMD" = "detect" ]; then
     done
     for expected in "$HERE"/detect/expected/*.depth.png; do
         name="$(basename "$expected" .depth.png)"
-        if ! "$BIN" detect --task depth --in "$HERE/detect/$name.png" --out "$WORK/$name.depth.png" \
+        if ! "$BIN" detect --no-config --task depth --in "$HERE/detect/$name.png" --out "$WORK/$name.depth.png" \
                 > "$WORK/$name.depth.log" 2>&1; then
             echo "FAIL $name depth: the run failed"; tail -3 "$WORK/$name.depth.log"; status=1; continue
         fi
@@ -111,7 +111,9 @@ run_combo() {
     local name="$1"; shift
     echo "  [$name] $*"
     # --no-generation-data: the goldens are bare PNGs, compared byte for byte.
-    if ! "$BIN" generate --no-generation-data --model-dir "$MODEL" --out "$WORK/$name.png" "$@" \
+    # --no-config: the built-in values, so that a golden never depends on the
+    # config.json that sits next to the binary.
+    if ! "$BIN" generate --no-config --no-generation-data --model-dir "$MODEL" --out "$WORK/$name.png" "$@" \
             >>"$WORK/harness.log" 2>&1; then
         # Most modes delete $WORK on exit: keep the log, or the reason is lost.
         local kept; kept="$(mktemp "${TMPDIR:-/tmp}/golden_harness_failed_XXXXXX.log")"
@@ -138,7 +140,7 @@ run_all() {
     if [ -n "$LORA" ]; then
         run_combo c5 --prompt "a photorealistic portrait of a red fox in a forest" \
                      --neg "blurry, lowres, deformed" --seed 42 --steps 12 --guidance 7.5 \
-                     --lora "$LORA" --lora-scale 0.8
+                     --lora-file "$LORA" --lora-scale 0.8
     fi
 }
 

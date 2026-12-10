@@ -1,6 +1,7 @@
 #include "HeadlessTrain.hpp"
 
 #include "CommandLine.hpp"
+#include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -62,47 +63,23 @@ const char* phaseOf(LoraTrainer::State state) {
     }
 }
 
-// The app's settings, as the window has them: the LoRA folder, the output
-// folder and the original file named for a model. A training from here is
-// the window's without the window, so its LoRA goes where the app lists it
-// (QA pass 33: without them a run looked in the built-in folders and did
-// not know a file chosen in the window). --config names another file; one
-// that is named and cannot be read stops the run, where the app's own file
-// missing is a first start: the built-in values. Nothing is written to it.
-// --lora-dir comes before the settings' folder.
+// The app's settings, as the window has them (CommandSettings.hpp): the LoRA
+// folder, the output folder and the original file named for a model. A
+// training from here is the window's without the window, so its LoRA goes
+// where the app lists it. --loras-dir comes before the settings' folder.
 struct TrainFolders {
-    fs::path  configPath;
-    bool      configRead = false;
-    AppConfig config;
-    fs::path  loraDir;
+    Settings settings;
+    fs::path loraDir;
 };
-std::optional<TrainFolders> readFolders(int argc, char** argv, const char* mode) {
-    const fs::path& exeDir = platform::executableDir();
-    std::error_code ec;
-    requireAtMostOnce(argc, argv, "--config", "a run has one");
-    requireAtMostOnce(argc, argv, "--lora-dir", "a run has one");
-    const char* configArg   = argValue(argc, argv, "--config");
-    const bool  configNamed = configArg && *configArg;
+TrainFolders readFolders(int argc, char** argv) {
     TrainFolders f;
-    f.configPath = configNamed ? fs::absolute(configArg) : fs::path(platform::appPath("config.json"));
-    if (fs::exists(f.configPath, ec)) {
-        std::optional<AppConfig> read = AppConfig::read(f.configPath.string());
-        if (!read) {
-            std::cerr << mode << ": the settings cannot be read (not a JSON object): " << f.configPath.string() << "\n";
-            return std::nullopt;
-        }
-        f.config     = std::move(*read);
-        f.configRead = true;
-    } else if (configNamed) {
-        std::cerr << mode << ": no such file: " << f.configPath.string() << "\n";
-        return std::nullopt;
-    }
-    f.loraDir = platform::absoluteFrom(argValue(argc, argv, "--lora-dir", f.config.loraBaseDir.c_str()), exeDir);
+    f.settings = readSettings(argc, argv);
+    f.loraDir  = folderOf(argc, argv, "--loras-dir", f.settings.config.loraBaseDir);
     return f;
 }
 
 void printFolders(const TrainFolders& f) {
-    std::cout << "Settings: " << (f.configRead ? f.configPath.string() : "none (" + f.configPath.string() + " is not there)") << "\n";
+    std::cout << settingsLine(f.settings) << "\n";
     std::cout << "LoRA folder: " << f.loraDir.string() << "\n";
 }
 
@@ -116,12 +93,11 @@ void printRun(const train::RunEntry& run) {
 } // namespace
 
 int runTrainList(int argc, char** argv) {
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train list");
-    if (!folders) return 1;
-    printFolders(*folders);
+    const TrainFolders folders = readFolders(argc, argv);
+    printFolders(folders);
     requireAtMostOnce(argc, argv, "--dataset", "the list is of one dataset, or of all");
     const char* datasetArg = argValue(argc, argv, "--dataset");
-    std::vector<train::RunEntry> runs = train::listRuns(folders->loraDir);
+    std::vector<train::RunEntry> runs = train::listRuns(folders.loraDir);
     if (datasetArg && *datasetArg) {
         const fs::path dataset = fs::absolute(datasetArg);
         std::cout << "Dataset: " << dataset.string() << "\n";
@@ -140,22 +116,21 @@ int runTrainList(int argc, char** argv) {
 
 int runTrainDelete(int argc, char** argv) {
     const std::string name = operandOf(argc, argv);
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train delete");
-    if (!folders) return 1;
-    printFolders(*folders);
+    const TrainFolders folders = readFolders(argc, argv);
+    printFolders(folders);
     const train::RunRemoval what = hasFlag(argc, argv, "--keep-lora") ? train::RunRemoval::FilesOnly
                                                                       : train::RunRemoval::Everything;
     // Only a training: a LoRA of that name without a run's folder comes from
     // elsewhere and is not removed from here.
     std::error_code ec;
-    const fs::path folder = train::epochsFolder(folders->loraDir, name);
+    const fs::path folder = train::epochsFolder(folders.loraDir, name);
     if (!train::validDatasetName(name) || !fs::is_directory(folder, ec)) {
         std::cout << "train delete FAILED: no training named \"" << name << "\" (no folder " << folder.string() << ")\n";
         return 1;
     }
-    for (const fs::path& file : train::runFilesToRemove(folders->loraDir, name, what))
+    for (const fs::path& file : train::runFilesToRemove(folders.loraDir, name, what))
         std::cout << "Removes: " << file.string() << "\n";
-    const train::RemovedRun removed = train::removeRun(folders->loraDir, name, what);
+    const train::RemovedRun removed = train::removeRun(folders.loraDir, name, what);
     for (const fs::path& file : removed.failed) std::cout << "NOT REMOVED: " << file.string() << "\n";
     std::cout << "Removed: " << removed.files << (removed.files == 1 ? " file, " : " files, ") << train::sizeText(removed.bytes) << "\n";
     if (what == train::RunRemoval::Everything && removed.folderLeft)
@@ -193,10 +168,9 @@ int runTrainStart(int argc, char** argv) {
     const fs::path scripts = exeDir / "scripts";
     std::error_code ec;
 
-    const std::optional<TrainFolders> folders = readFolders(argc, argv, "train start");
-    if (!folders) return 1;
-    const AppConfig& config     = folders->config;
-    const fs::path&  loraDir    = folders->loraDir;
+    const TrainFolders folders = readFolders(argc, argv);
+    const AppConfig& config     = folders.settings.config;
+    const fs::path&  loraDir    = folders.loraDir;
     const fs::path   outputDir  = platform::absoluteFrom(config.outputDir, exeDir);
 
     if (!fs::is_directory(dataset, ec)) {
@@ -255,7 +229,7 @@ int runTrainStart(int argc, char** argv) {
     const train::CheckInput input = train::gatherCheckInput(setup);
 
     const train::CheckReport report = train::checkTraining(input);
-    printFolders(*folders);
+    printFolders(folders);
     std::cout << "Dataset: " << dataset.string() << "  (" << input.dataset.images.size() << " images, "
               << report.images.size() << " go into the training)\n";
     std::cout << "Model: " << model->id << " (" << model->arch << ")"

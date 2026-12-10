@@ -149,11 +149,10 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool
         (sp.blocksMode ? sp.blockAreas[0] : sp.positiveArea).setActive(true);
     }
 
-    sp.generationParams.numSteps = (md && md->numSteps > 0)
-        ? md->numSteps : config.defaultNumSteps;
-
-    sp.generationParams.guidanceScale = (md && md->guidanceScale > 0.f)
-        ? md->guidanceScale : config.defaultGuidanceScale;
+    // The same rule as a command without --steps or --guidance (AppConfig).
+    const std::string modelId = sp.currentModel() ? sp.currentModel()->id : std::string();
+    sp.generationParams.numSteps      = config.stepsFor(modelId);
+    sp.generationParams.guidanceScale = config.guidanceFor(modelId);
 }
 
 // ── LLM async load ────────────────────────────────────────────────────────────

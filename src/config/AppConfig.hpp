@@ -103,4 +103,21 @@ struct AppConfig {
 
     // Persist current values to configPath.
     void save(const std::string& configPath = "config.json") const;
+
+    // What a model starts from, for the window when the model is selected and
+    // for a command that is given no --steps or --guidance: the model's own
+    // value when it has one, else the global one. `modelDefaults`: the model's
+    // entry, null when it has none.
+    const ModelDefaults* modelDefaults(const std::string& modelId) const {
+        const auto it = modelConfigs.find(modelId);
+        return it != modelConfigs.end() ? &it->second : nullptr;
+    }
+    int stepsFor(const std::string& modelId) const {
+        const ModelDefaults* md = modelDefaults(modelId);
+        return md && md->numSteps > 0 ? md->numSteps : defaultNumSteps;
+    }
+    float guidanceFor(const std::string& modelId) const {
+        const ModelDefaults* md = modelDefaults(modelId);
+        return md && md->guidanceScale > 0.f ? md->guidanceScale : defaultGuidanceScale;
+    }
 };

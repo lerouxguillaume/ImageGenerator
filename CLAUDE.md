@@ -76,6 +76,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)
+- what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`
 - a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
 
 - Never hard-code fp16 dtype — use `ctx.unetExpectsFp32` / `ctx.vaeExpectsFp32` / `ctx.vaeEncoderExpectsFp32`

@@ -5,13 +5,13 @@
 # (docs/golden_harness.md, "Several runs in one process").
 #
 #   scripts/golden/sequence.sh FILE [--sessions N] [--bin PATH] [--model DIR]
-#       [--controlnet-dir DIR] [--detector-dir DIR] [--repeat N] [--out DIR]
+#       [--controlnets-dir DIR] [--detectors-dir DIR] [--repeat N] [--out DIR]
 #
 # FILE: a sequence file (scripts/golden/sequences/), one run per line with the
 # flags of generate. These words in it are replaced first:
 #   @MODEL@        --model DIR          (no default: required when FILE uses it)
-#   @CONTROLNET@   --controlnet-dir DIR (default ~/sd_models/controlnet)
-#   @DETECTORS@    --detector-dir DIR   (default: build-cuda/detectors)
+#   @CONTROLNET@   --controlnets-dir DIR (default ~/sd_models/controlnet)
+#   @DETECTORS@    --detectors-dir DIR   (default: build-cuda/detectors)
 #   @GOLDEN@       this folder (scripts/golden), for its test images
 #   @OUT@          the output folder, for an image one line makes and a later one reads
 # --sessions N (3): the whole file is run in N processes one after the other;
@@ -41,8 +41,8 @@ while [ $# -gt 0 ]; do
         --sessions)       SESSIONS="$2"; shift 2 ;;
         --bin)            BIN="$2"; shift 2 ;;
         --model)          MODEL="$2"; shift 2 ;;
-        --controlnet-dir) CONTROLNET="$2"; shift 2 ;;
-        --detector-dir)   DETECTORS="$2"; shift 2 ;;
+        --controlnets-dir) CONTROLNET="$2"; shift 2 ;;
+        --detectors-dir)   DETECTORS="$2"; shift 2 ;;
         --repeat)         REPEAT="$2"; shift 2 ;;
         --out)            OUT="$2"; shift 2 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
@@ -68,7 +68,7 @@ cd "$(dirname "$BIN")"
 status=0
 for k in $(seq 1 "$SESSIONS"); do
     echo "── session $k of $SESSIONS ──"
-    if ! "$BIN" sequence "$SEQ" --repeat "$REPEAT" --out-dir "$OUT/images_s$k" \
+    if ! "$BIN" sequence "$SEQ" --no-config --repeat "$REPEAT" --out-dir "$OUT/images_s$k" \
             > "$OUT/session$k.txt" 2>&1; then
         status=1
     fi

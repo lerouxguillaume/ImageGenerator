@@ -556,7 +556,7 @@ is tested: no QA pass has run a DirectML build, and it is left out of the passes
 edited with the rest, compiled and never run: the processor fallback of the UNet now
 takes the same input list as the run on the card, and the ControlNet's session uses
 the UNet's options. Before the app is given to anyone without an NVIDIA card, make
-that build and run on it: an SD 1.5 generation; one with `--controlnet <folder>
+that build and run on it: an SD 1.5 generation; one with `--controlnet-dir <folder>
 --control-image <edges.png>`; a run where the UNet fails on the card, to see the
 fallback to the processor; the window. Known
 limits: the VAE decoder and the SDXL UNet run on the processor.
