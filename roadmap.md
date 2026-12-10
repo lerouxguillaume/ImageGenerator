@@ -5,7 +5,9 @@ are in `backlog.md`, things built but not checked yet in `qa.md`. Ideas that are
 decided yet are in `ideas.md`. What is built is described in `docs/`.
 
 The sections are in no order of priority. Where a feature is partly built, one line
-says what exists and the rest is what is left. The experiments on reusable characters
+says what exists and the rest is what is left: when a feature is built, its section is
+cut to that in the same commit (the decisions that hold go beside the code or in
+`docs/`), and what a trial found stays only while it helps what is left. The experiments on reusable characters
 are trials, not planned features.
 
 ## ControlNet: what is left
@@ -204,29 +206,25 @@ pass 20. The regions say which text counts where;
 the model still chooses where it draws. In the order to take them:
 
 1. **Placing what is not a person.** With a pose the traits stay with their figure (6
-   of 6 in the pass), and a pose cannot place a wolf. Run on 2026-12-08 (the doc,
-   "more seeds, three regions, a depth or an edge ControlNet"): with the depth or the
-   edges of an image that has the layout, an elf and a wolf are in their place at
-   every seed (SD 1.5 15 of 15, SDXL 3 of 3), where the regions alone give both in 5
-   of 7 and 2 of 3; and the regions keep the traits of one off the other, which the
-   depth with one prompt does not (a leak in 1 of 5 on SD 1.5, 2 of 3 on SDXL). But
-   the picture came from a finished image and wins over the text: its shapes, its
-   poses and its trees are kept, a knight asked on the depth of a cloaked elf is a
-   cloaked figure. To try next, with nothing to build: a rough picture made by hand
-   (grey shapes where each subject goes) as the depth image. If it places the
-   subjects and leaves the rest to the text, what to build is a way to sketch where
-   things go on the card.
-2. **Three regions and the weight of the prompt alone**: run on five seeds each on
-   SD 1.5 the same day. Three regions: all three subjects in 0 of 5 at 768 x 512 and
-   1 of 5 at 1024 x 576. A base weight of 0.2 changes nothing, 0.4 loses a subject
-   more often; regions that do not touch do not place better (both subjects in 1 of
-   5). Nothing to change in the weights came out of it; why a subject is missing or
-   merged was not looked into, and what point 1 finds comes first. Read the same day
-   (the doc, "what others found on this method"): the method is known to place
-   little and to lose or fuse subjects; its authors' answer is a "bootstrapping"
-   phase in the first steps, not built here. Two things to try came out of it, in
-   the doc's "To see": that phase, and a subject drawn in its place by a second run
-   with a mask.
+   of 6 in QA pass 20), and a pose cannot place a wolf. Found on 2026-12-08: with the
+   depth or the edges of an image that has the layout, an elf and a wolf are in their
+   place at every seed (SD 1.5 15 of 15, SDXL 3 of 3; the regions alone 5 of 7 and 2
+   of 3), and the regions keep the traits of one off the other, which the depth with
+   one prompt does not. But a picture taken from a finished image wins over the text:
+   its shapes and poses are kept (a knight asked on the depth of a cloaked elf is a
+   cloaked figure). To try next, with nothing to build: a rough picture made by hand
+   (grey shapes where each subject goes) as the depth image. If it places the subjects
+   and leaves the rest to the text, what to build is a way to sketch where things go
+   on the card.
+2. **Three regions and the weight of the prompt alone.** Found on five seeds each on
+   SD 1.5: three regions give all three subjects in 0 of 5 at 768 x 512 and 1 of 5 at
+   1024 x 576; a base weight of 0.2 changes nothing and 0.4 loses a subject more
+   often; regions that do not touch do not place better. So nothing to change in the
+   weights. The method is known to place little and to lose or fuse subjects; its
+   authors' answer is a "bootstrapping" phase in the first steps, not built here. To
+   try, after point 1: that phase, and a subject drawn in its place by a second run
+   with a mask. (The runs and the reading are in the doc of before:
+   `git show a282991:docs/10_pipeline/regional_prompt.md`.)
 3. **The card.** Not in the window: the weight of the prompt alone, parts of unequal
    size, painted regions. Not built at all: a weight per region, a negative prompt per
    region.
@@ -269,7 +267,7 @@ Tells how much each level buys, and whether the text block alone is ever enough.
 **3. A LoRA from picked images.** Not run. The route to a character of one's own:
 generate many images from the character block, pick about twenty that look like the same
 person, train a LoRA on them. The character becomes a card: LoRA, trigger word,
-description block. It is step 1 of "Training a LoRA" below, which holds the plan.
+description block. The training itself is built ("Training a LoRA" below); the card is not.
 
 **4. Detailer.** Built for faces: a Detail button on a finished image and
 `--headless-detail`, with the pose detector, the image's own model, prompt and LoRAs. Left:
@@ -315,43 +313,17 @@ Related, not experiments of this group:
   an instruction ("put this character in a café"). Not verified for the 4B version; to
   check first in the klein spike below, because it would change the weight of that spike.
 
-## Training a LoRA (planned 2026-12-08; built and passed on Windows 2026-12-09)
+## Training a LoRA: what is left
 
-A LoRA trained from images chosen in the app, for an SDXL model. Steps 1 to 4 of the
-plan are done: the experiment with kohya `sd-scripts`, the CUDA state of the Python
-packages, the app's own trainer, the Train screen with the sheet of the epochs and
-"Try it". QA passes 28 to 32 passed them on Windows. The plan as it was written, with
-every trial and figure, is this file at `f79a66f`. Measured on a 12 GB card with 23
-images: 2,300 steps in about 33 minutes, 7.8 GB on the card, about 7 GB of system
-memory while loading; a sheet of ten images in about five and a half minutes. The
-script's own header (`scripts/train_lora.py`) says what it takes and does; the two
-states of the Python packages are in docs/import.md.
+Built for an SDXL model: the Train screen, the app's own trainer, the sheet of the
+epochs, "Try it" and `--headless-train`, passed on Windows in QA passes 28 to 33.
+Measured on a 12 GB card with 23 images: 2,300 steps in about 34 minutes, 7.8 GB on
+the card, about 7 GB of system memory while loading; a sheet of ten images in about
+five and a half minutes. The decisions that hold are in `docs/ui.md` ("Train screen");
+the plan as it was written, with every trial and figure, is this file at `f79a66f`.
 
-Decisions that hold (Guillaume, 2026-12-08 and 09):
-
-- Train is a screen of its own, reached from the menu; nothing of it on the Generate
-  screen, and the contact sheet's marks are not used for it.
-- A dataset is any folder chosen with the folder chooser, never the output folder; the
-  screen deletes no image file (a tick takes an image out).
-- A caption is a file the user has seen, never the image's prompt taken silently; an
-  image without one is greyed and left out, and the screen says how many.
-- The caption's length is the exact token count of the app's tokenizer.
-- The length of a training is a number of steps the user sets (2,300 by default),
-  derived from nothing; ten files evenly spaced.
-- The light state of the Python packages stays the default; the CUDA state is installed
-  by the Settings row.
-- Our own loop on the pinned `diffusers`, not `sd-scripts` (its pins are not the
-  import's); no new package, no pin change for training.
-- The sheet of the epochs is the user's choice (a tick before, a button after); a sheet
-  made again replaces the one before only when whole; a training removes the sheet of
-  its name.
-
-What is left:
-
-- The three checks written after QA pass 32 (`qa.md`), not seen on Windows.
 - Not tried: another dataset, another rank or learning rate, a computer with less
-  memory, an outfit or a style (the style preset's numbers are not decided), the full
-  2,300 steps from the command line (`qa.md`).
+  memory, an outfit or a style (the style preset's numbers are not decided).
 - Not known: which length suits how many images, and from how few or how many times
   seen a warning should be said; none is written.
 - Later, not designed: a tagger model that writes the captions from the images (the
@@ -602,8 +574,7 @@ is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
   (e.g. `hlhc/FLUX.2-klein-4B-onnx`, `-int4`, `julienkay/FLUX.2-klein-4B-onnx`); measure peak
   VRAM and s/image. Open questions: is int8 `MatMulNBits` fast on CUDA vs fp16; does
   load-encoder → release → load-transformer work; is an ORT upgrade needed (one export pins
-  1.30; the Linux builds are on 1.32.0 since 2026-12-08, the Windows build still on
-  1.24.4). Also: does the 4B version take reference images
+  1.30; every build is on 1.32.0 since 2026-12-08). Also: does the 4B version take reference images
   (a character put in a new scene, see the experiments above), and do the exports keep
   that input.
 - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.

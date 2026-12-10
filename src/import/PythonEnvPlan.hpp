@@ -15,7 +15,7 @@
 // onnxruntime-gpu in place of onnxruntime. pip does not swap either by itself:
 // "2.15.0+cpu" satisfies "torch==2.15.0", and onnxruntime and onnxruntime-gpu
 // install into the same folder, so each is uninstalled before the other goes in
-// (roadmap.md, "Training a LoRA", step 2: the trial of 2026-12-09 on Windows).
+// (roadmap.md at f79a66f, "Training a LoRA", step 2: the trial of 2026-12-09 on Windows).
 namespace pyenv {
 
 enum class State { Light, Cuda };

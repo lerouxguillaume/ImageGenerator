@@ -14,7 +14,7 @@
 // The checks before a LoRA training: what cannot be passed, what is only said,
 // which images go in, how many steps and about how long. One function of what
 // it is given: no file is read, no reading is taken here, so every case is a
-// domain test. roadmap.md, "Training a LoRA", step 4.
+// domain test. roadmap.md at f79a66f, "Training a LoRA", step 4.
 namespace train {
 
 // What is trained. A style (many images, no trigger word) is not offered yet:
@@ -22,7 +22,7 @@ namespace train {
 enum class Preset { Character, OutfitOrObject };
 
 // The settings of scripts/train_lora.py that the presets set: those of the one
-// training that was run (roadmap.md, "Training a LoRA", steps 1 and 3).
+// training that was run (roadmap.md at f79a66f, "Training a LoRA", steps 1 and 3).
 struct PresetNumbers {
     int   rank    = 16;
     float alpha   = 8.0f;

@@ -10,7 +10,7 @@
 // beside each, a `.txt` holding its caption. It is the format
 // scripts/train_lora.py reads (scripts/lora_train_rules.py, `list_pairs`) and
 // that of other training tools. No window, no process: covered by
-// domain_tests. roadmap.md, "Training a LoRA", step 4.
+// domain_tests. roadmap.md at f79a66f, "Training a LoRA", step 4.
 //
 // - What is in the folder is what trains: a caption is a file the user has
 //   seen, never a rule applied when the training starts.

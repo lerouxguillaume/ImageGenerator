@@ -174,7 +174,7 @@ The controller keeps what needs the window
 
 `TrainView` + `TrainController`, five pages under one bar (`TrainView::Mode`): the
 dataset, adding from the output folder, a caption, the training, the sheet of the
-epochs. The decisions behind it and what is left: `roadmap.md`, "Training a LoRA".
+epochs. What is left: `roadmap.md`, "Training a LoRA".
 
 **Where the rules are.** The view only draws what the controller puts in it. The rules
 are headless and tested in `domain_tests`; use them, do not re-derive them:
@@ -190,6 +190,22 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
 
 **Behaviours that were decided**
 
+- Train is a screen of its own, reached from the menu; nothing of it is on the Generate
+  screen, and the contact sheet's marks are not used for it.
+- The trainer is the app's own loop on the import's pinned `diffusers`, not kohya's
+  `sd-scripts` (its pins are not the import's): no new package, no pin change for a
+  training. The light state of the Python packages stays the default; the CUDA state
+  is installed by the Settings row.
+- The length of a training is a number of steps the user sets (2,300 by default),
+  derived from nothing; ten files evenly spaced.
+- Nothing is replaced or removed without a yes. The name proposed is the first free
+  one (`kael`, `kael_2`...); under a name that is taken, Start asks for a second click
+  (`--replace` on the command line), and only then do the files of the training before
+  and their sheet go at the start. The LoRA of the list is replaced when the run ends
+  well, not before.
+- The sheet of the epochs is the user's choice (a tick before, a button after). A sheet
+  made again replaces the one before only when whole. Its proposed prompt takes the
+  trigger word the LoRA's own file carries.
 - A dataset is any folder but the output folder itself (a folder inside it is accepted).
   Opening writes nothing into it. The last six are kept in `config.json`
   (`trainDatasets`); the first is opened again with the screen.
@@ -221,5 +237,5 @@ are headless and tested in `domain_tests`; use them, do not re-derive them:
 - Thumbnails are decoded only for the rows in view. SFML does not read WebP: such an
   image has its cell and `No preview`.
 
-Seen on Windows in QA passes 30 to 32 with real trainings and sheets. Not seen: a window
+Seen on Windows in QA passes 30 to 33 with real trainings and sheets. Not seen: a window
 narrower than about 900 px, an output folder of hundreds of images.

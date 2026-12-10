@@ -21,7 +21,7 @@ It needs the CUDA state of the import's Python environment
 (docs/import.md, "The two states") and an NVIDIA card.
 
 What it does, and the settings it starts from, are those of the experiment of
-2026-12-09 (roadmap.md, "Training a LoRA", step 1): rank 16, alpha 8, the UNet
+2026-12-09 (roadmap.md at f79a66f, "Training a LoRA", step 1): rank 16, alpha 8, the UNet
 only, every linear layer of its transformer blocks, batch 1, learning rate 1e-4
 constant, squared error on the noise, bf16 with gradient checkpointing. The
 rules that need no model are in lora_train_rules.py.
