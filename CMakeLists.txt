@@ -152,6 +152,7 @@ set(DOMAIN_SOURCES
     src/job/GenerationJobBuilder.cpp
     src/job/DetailJobBuilder.cpp
     src/headless/GenerateFlags.cpp
+    src/headless/ListOutput.cpp
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
     src/job/Task.cpp
@@ -208,6 +209,7 @@ set(CLI_SOURCES
     src/headless/GoldenRun.cpp
     src/headless/HeadlessTrain.cpp
     src/headless/HeadlessImport.cpp
+    src/headless/HeadlessList.cpp
 )
 
 # ── window: the SFML window ───────────────────────────────────────────────────

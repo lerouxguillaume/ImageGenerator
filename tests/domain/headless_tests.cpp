@@ -11,6 +11,8 @@
 #include "prompt/PromptForRun.hpp"
 #include "prompt/PromptParser.hpp"
 #include "headless/HeadlessArgs.hpp"
+#include "headless/ListOutput.hpp"
+#include "presets/PresetManager.hpp"
 #include "sd/core/RecordParams.hpp"
 #include "sheet/SheetLayout.hpp"
 
@@ -98,6 +100,11 @@ static void testCommandLine() {
                    "--config", "c.json"}) == "");
     CHECK(refusal({"image_generator", "generate", "--lora-file", "k.safetensors", "--controlnet-dir", "c/x",
                    "--no-config"}) == "");
+    // list WHAT: its folders, its file, and no flag of a run.
+    CHECK(commandOf({"image_generator", "list", "models"}) == "list");
+    CHECK(refusal({"image_generator", "list", "loras", "--loras-dir", "l", "--json", "l.json", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "list", "presets", "--presets", "p.json", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "list", "models", "--prompt", "x"}) != "");
     for (const char* old : {"--lora-dir", "--detector-dir", "--upscaler-dir"})
         CHECK(refusal({"image_generator", "generate", old, "x"}) != "");
     CHECK(refusal({"image_generator", "upscale", "--upscalers-dir", "u", "--no-config"}) == "");
@@ -599,6 +606,127 @@ void testHeadlessArgs() {
 }
 
 // Contact sheet: the grid, where each image goes, the names.
+// ── The `list` command's output ───────────────────────────────────────────────
+void testListOutput(const fs::path& tmp) {
+    using namespace headless;
+    using listing::Json;
+
+    CHECK(listing::listNames() == "models, loras, controlnets, upscalers, detectors, presets");
+
+    // Models: the id first; a family this version does not run is listed and
+    // said not to run.
+    {
+        ImportedModel a;
+        a.id = "anything_v5"; a.name = "Anything v5"; a.arch = "sd15"; a.onnxPath = "models/imported/anything_v5";
+        a.capabilities = {true, true, true, false};
+        ImportedModel b;
+        b.id = "klein"; b.arch = "flux2"; b.capabilities = {false, false, false, false};
+        const Json doc = listing::models({a, b});
+        CHECK(doc.at("items").size() == 2);
+        const Json& first = doc.at("items")[0];
+        CHECK(first.begin().key() == "id" && first.at("id") == "anything_v5" && first.at("name") == "Anything v5");
+        CHECK(first.at("family") == "sd15" && first.at("runs") == true && first.at("inputImage") == true
+              && first.at("loras") == true && first.at("anySize") == true && first.at("pixelHires") == false);
+        CHECK(doc.at("items")[1].at("name") == "klein" && doc.at("items")[1].at("runs") == false);
+        const std::string text = listing::lines(doc, listing::kJsonOnly);
+        CHECK(text == "  anything_v5  name: Anything v5; family: sd15; runs: yes; inputImage: yes; loras: yes; "
+                      "anySize: yes; pixelHires: no\n"
+                      "  klein  name: klein; family: flux2; runs: no; inputImage: no; loras: no; anySize: no; "
+                      "pixelHires: no\n");
+        CHECK(listing::lines(doc).find("folder: models/imported/anything_v5") != std::string::npos);
+        CHECK(listing::models({}).at("items").empty() && listing::lines(listing::models({})).empty());
+    }
+
+    // LoRAs: the name --lora takes, the words, the files left out.
+    {
+        lora_catalog::Catalog catalog;
+        lora_catalog::Words   words;
+        words.exact = true;
+        words.words = {{"mira", 0}, {"red coat", 0}};
+        catalog.loras   = {{"loras/mira_v2.safetensors", lora_catalog::Family::Sdxl, words},
+                           {"loras/style.safetensors", lora_catalog::Family::Unknown, {}}};
+        catalog.skipped = {{"model.safetensors", "a checkpoint, not a LoRA"}};
+        const Json doc = listing::loras(catalog);
+        CHECK(doc.at("items")[0].at("name") == "mira_v2" && doc.at("items")[0].at("family") == "sdxl");
+        CHECK(doc.at("items")[0].at("words") == Json({"mira", "red coat"}) && doc.at("items")[0].at("wordsExact") == true);
+        CHECK(doc.at("items")[1].at("family") == "unknown" && doc.at("items")[1].at("words").empty());
+        CHECK(doc.at("notListed")[0].at("name") == "model.safetensors");
+        CHECK(listing::lines(doc, listing::kJsonOnly)
+              == "  mira_v2  family: sdxl; words: mira, red coat; wordsExact: yes\n"
+                 "  style  family: unknown; wordsExact: no\n"
+                 "  not listed: model.safetensors (a checkpoint, not a LoRA)\n");
+        CHECK(!listing::loras({}).contains("notListed"));
+    }
+
+    // ControlNets, upscalers (the one a run takes), detectors.
+    {
+        const Json nets = listing::controlNets({{"control_v11p_sd15_canny", "controlnets/control_v11p_sd15_canny",
+                                                 "canny", ModelType::SD15, controlnet::Reads::Edges},
+                                                {"my_net", "controlnets/my_net", "my_net", ModelType::SDXL,
+                                                 controlnet::Reads::Unknown}});
+        CHECK(listing::lines(nets, listing::kJsonOnly)
+              == "  control_v11p_sd15_canny  name: canny; family: sd15; reads: edges\n"
+                 "  my_net  name: my_net; family: sdxl; reads: unknown\n");
+
+        upscale::UpscalerInfo a, b;
+        a.id = "anime_x4"; a.name = "Anime"; a.tags = {"anime"}; a.description = "Line art.";
+        b.id = "sharp_x2"; b.name = "Sharp"; b.scale = 2;
+        Json ups = listing::upscalers({a, b}, "sharp_x2");
+        CHECK(ups.at("items")[0].at("inUse") == false && ups.at("items")[1].at("inUse") == true);
+        CHECK(ups.at("items")[1].at("scale") == 2 && ups.at("items")[0].at("tags") == Json({"anime"}));
+        ups = listing::upscalers({a, b}, "gone");               // not there: the first is the one a run takes
+        CHECK(ups.at("items")[0].at("inUse") == true && ups.at("items")[1].at("inUse") == false);
+        CHECK(listing::lines(ups, listing::kJsonOnly)
+              == "  anime_x4  name: Anime; scale: 4; inUse: yes; tags: anime; description: Line art.\n"
+                 "  sharp_x2  name: Sharp; scale: 2; inUse: no\n");
+
+        detect::Catalog   catalog;
+        detect::DetectorInfo pose;
+        pose.id = "dwpose"; pose.name = "DWPose"; pose.task = detect::Task::Pose; pose.dir = "detectors/dwpose";
+        catalog.detectors = {pose};
+        catalog.rejected  = {{"broken", "detector.json is not JSON"}};
+        const Json dets = listing::detectors(catalog);
+        CHECK(dets.at("items")[0].at("task") == detect::taskName(detect::Task::Pose));
+        CHECK(dets.at("notListed")[0].at("reason") == "detector.json is not JSON");
+    }
+
+    // Presets: the name first, then what it sets; the prompts in the JSON only.
+    {
+        Preset p;
+        p.id = "preset_1"; p.name = "Portrait"; p.modelId = "anything_v5"; p.steps = 28; p.cfg = 6.5f;
+        p.width = 512; p.height = 768;
+        p.dsl = PromptParser::parse("a portrait, soft light");
+        p.control.enabled     = true;
+        p.control.settings.id = "control_v11p_sd15_canny";
+        const Json doc = listing::presets({p, Preset{}});
+        const Json& item = doc.at("items")[0];
+        CHECK(item.begin().key() == "name" && item.at("id") == "preset_1" && item.at("model") == "anything_v5");
+        CHECK(item.at("steps") == 28 && item.at("size") == "512x768" && item.at("controlnet") == "control_v11p_sd15_canny");
+        CHECK(item.at("prompt") == "a portrait, soft light" && !item.contains("regions"));
+        CHECK(!doc.at("items")[1].contains("size") && !doc.at("items")[1].contains("controlnet"));
+        const std::string text = listing::lines(doc, listing::kJsonOnly);
+        CHECK(text.find("  Portrait  id: preset_1; model: anything_v5; steps: 28; guidance: 6.5; sampler: ") == 0);
+        CHECK(text.find("a portrait") == std::string::npos);
+    }
+
+    // PresetManager::read: the presets of a file, nothing written beside it.
+    {
+        const fs::path file = tmp / "list_presets.json";
+        CHECK(!PresetManager::read(file.string()));                          // no file
+        { std::ofstream(file) << "{ not an array"; }
+        CHECK(!PresetManager::read(file.string()));
+        { std::ofstream(file) << R"([{"id": "p1", "name": "One", "steps": "many"}, 7, {"id": "p2", "name": "Two", "steps": 9}])"; }
+        const auto read = PresetManager::read(file.string());
+        CHECK(read && read->size() == 2);
+        if (read && read->size() == 2) {
+            CHECK((*read)[0].name == "One" && (*read)[0].steps == 20);       // a wrong-typed value: the default
+            CHECK((*read)[1].id == "p2" && (*read)[1].steps == 9);
+        }
+        CHECK(!fs::exists(file.string() + ".corrupt") && !fs::exists(file.string() + ".bak"));
+        fs::remove(file);
+    }
+}
+
 void testSheetLayout() {
     using namespace sheet;
     // As square as it can be, wider than tall when it cannot.

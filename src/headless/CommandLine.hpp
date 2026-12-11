@@ -220,6 +220,15 @@ inline constexpr Flag kImportFlags[] = {
     {"--controlnets-dir", FlagValues::One, "DIR", "where a ControlNet goes (the ControlNet folder of the settings)"},
 };
 
+inline constexpr Flag kListFlags[] = {
+    {"--json", FlagValues::One, "FILE", "also writes the list to that file, as JSON"},
+    {"--loras-dir", FlagValues::One, "DIR", "the LoRA folder (the one of the settings)"},
+    {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
+    {"--controlnets-dir", FlagValues::One, "DIR", "the ControlNet folder (the one of the settings)"},
+    {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
+    {"--presets", FlagValues::One, "FILE", "another presets file than the app's presets.json; never written to"},
+};
+
 inline constexpr Flag kSequenceFlags[] = {
     {"--repeat", FlagValues::One, "N", "the whole file N times"},
     {"--out-dir", FlagValues::One, "DIR", "where the image of a line without --out goes"},
@@ -236,6 +245,8 @@ inline constexpr Command kCommands[] = {
     {"recolour", "", "gives a masked area a new colour", {{kRecolourFlags}}},
     {"sheet", "", "makes one image of several, side by side", {{kSheetFlags}}},
     {"info", "FILE", "prints the generation data of an image", {{kInfoFlags}}},
+    {"list", "WHAT", "prints what is installed: models, loras, controlnets, upscalers, detectors or presets",
+     {{kListFlags, kSettingsFlags}}},
     {"detect", "", "runs a pose or depth detector on a photo", {{kDetectFlags, kSettingsFlags}}},
     {"canny", "", "makes the edge image of a photo", {{kCannyFlags}}},
     {"gpu-info", "", "prints what the app reads of the graphics card's memory", {}},

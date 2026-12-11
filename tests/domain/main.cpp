@@ -105,6 +105,7 @@ int main(int argc, char** argv) {
         testTextReuse();
         testWeightLabel();
         testHeadlessArgs();
+        testListOutput(tmp);
         testSameJobBothWays(tmp);
         testRecordNamesAndThenUpscale(tmp);
         testModelSelection(tmp);

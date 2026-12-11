@@ -4,6 +4,7 @@
 #include "GenerateFlags.hpp"
 #include "HeadlessArgs.hpp"
 #include "HeadlessImport.hpp"
+#include "HeadlessList.hpp"
 #include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gallery/ImageMetadata.hpp"
@@ -859,7 +860,7 @@ constexpr Runner kRunners[] = {
     {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
     {"python-env", runPythonEnv},  {"import", runImport, true}, {"train start", runTrainStart, true},
-    {"train list", runTrainList},
+    {"train list", runTrainList},  {"list", runList},
     {"train delete", runTrainDelete}, {"sequence", runSequence, true},
 };
 

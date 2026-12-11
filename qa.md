@@ -487,6 +487,27 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The list command (written 2026-12-11)
+
+"Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux
+(CPU build, a scratch app folder): the six lists (2 models and one whose folder is
+missing, 4 LoRAs with their words, 7 ControlNets, 3 upscalers with the one in use, 2
+detectors, 1 preset), `--json FILE` for each, `list things` (refused with the six
+names, exit code 1), `help list`. Not run: Windows, the real app folder, an empty
+folder, a model list that cannot be read.
+
+1. Windows: `image_generator.exe list models`, then `generate --model` with an id it
+   printed. Expected: every model of the window's list, each with its id first; the
+   generation runs.
+2. Windows: `list loras`, `list controlnets`, `list upscalers`, `list detectors`.
+   Expected: what the window's lists show; the upscaler chosen in the window has
+   `inUse: yes`; a LoRA trained in the app has its trigger word and `wordsExact: yes`.
+3. Windows: `list presets --json p.json` from another folder than the app's. Expected:
+   the presets of the window's menu; `p.json` is written in the folder the command was
+   typed in and holds each preset's prompt; `presets.json` is untouched (its date).
+4. Windows: `list models` on a copy of the app folder with no `registry.json`.
+   Expected: `models: 0`, `list OK`.
+
 ## The LoRA ticks in one place (written 2026-12-11)
 
 The LoRA list, its ticks and its strengths are one object (`lora_catalog::Picks`);

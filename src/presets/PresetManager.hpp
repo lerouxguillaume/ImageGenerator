@@ -12,6 +12,13 @@ public:
     // first, because the next save() rewrites the file.
     explicit PresetManager(std::string filePath = "presets.json");
 
+    // The presets of the file at filePath, and nothing written, renamed or
+    // logged: for a command-line run, which leaves the app's files as they
+    // are. None when the file cannot be opened or is not a JSON array; a
+    // wrong-typed value costs only that field, an entry that is not an object
+    // is left out.
+    static std::optional<std::vector<Preset>> read(const std::string& filePath);
+
     // Create a new preset from a Generation snapshot, append and persist it.
     Preset createFromGeneration(const GenerationSettings& gen, const std::string& name);
 

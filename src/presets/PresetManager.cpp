@@ -123,6 +123,18 @@ PresetManager::PresetManager(std::string filePath)
     load();
 }
 
+std::optional<std::vector<Preset>> PresetManager::read(const std::string& filePath) {
+    std::ifstream f(filePath);
+    if (!f.is_open()) return std::nullopt;
+    const auto j = nlohmann::json::parse(f, nullptr, /*allow_exceptions=*/false);
+    if (!j.is_array()) return std::nullopt;
+    std::vector<Preset> presets;
+    int skipped = 0;
+    for (const auto& item : j)
+        if (item.is_object()) presets.push_back(presetFromJson(item, skipped));
+    return presets;
+}
+
 void PresetManager::load() {
     int  skipped  = 0;      // wrong-typed values / non-object entries dropped
     bool unusable = false;  // not JSON at all / not an array
