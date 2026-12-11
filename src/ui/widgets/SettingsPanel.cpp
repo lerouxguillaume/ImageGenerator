@@ -208,21 +208,33 @@ SingleLineTextField SettingsPanel::newLoraScaleField() {
 }
 
 imagesize::Size SettingsPanel::runSize() const {
-    const ModelType type = currentModelType();
-    if (!sizeChoiceAvailable()) return imagesize::native(type);
-    if (extendOn() && editSourceSize.w > 0)
-        return outpaint::plan(editSourceSize.w, editSourceSize.h, generationParams.extend, type).canvas;
-    if (!generationParams.initImagePath.empty())
-        return currentModelPixelHiresCapable() && editSourceSize.w > 0
-            ? imagesize::forSource(editSourceSize.w, editSourceSize.h, type) : imagesize::native(type);
-    return imagesize::effective({generationParams.width, generationParams.height}, type);
+    imagesize::SizeInput in;
+    in.family  = currentModelType();
+    in.own     = imagesize::native(in.family);
+    in.capable = currentCapable();
+    in.edit    = !generationParams.initImagePath.empty();
+    in.asked   = imagesize::askedOf({generationParams.width, generationParams.height}, in.edit, in.capable)
+                     .value_or(imagesize::Size{});
+    in.source  = editSourceSize;
+    in.extend  = generationParams.extend;
+    return imagesize::runSize(in).size;
 }
 
-float SettingsPanel::hiresScaleMax() const {
-    if (currentModelType() != ModelType::SDXL) return 2.0f;
-    // Whole steps of the slider only: 1.22 allowed gives 1.20.
-    return imagesize::hiresSliderMax(imagesize::hiresScaleAllowed(runSize(), kSdxlMaxHiresScale, ModelType::SDXL));
+imagesize::HiresRun SettingsPanel::hiresNow() const {
+    imagesize::HiresInput in;
+    const auto& hires = generationParams.hires;
+    in.enabled = hires.enabled;
+    in.scale   = hires.scale;
+    in.mode    = hires.mode;
+    in.family  = currentModelType();
+    in.capable = currentCapable();
+    in.upscalerInstalled = upscalerAvailable;
+    in.edit    = !generationParams.initImagePath.empty();
+    in.base    = runSize();
+    return imagesize::hiresRun(in);
 }
+
+float SettingsPanel::hiresScaleMax() const { return hiresNow().sliderMax; }
 
 imagesize::Size SettingsPanel::typedSize() const {
     const ModelType type = currentModelType();
@@ -1025,13 +1037,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             hy += 34.f;
 
             if (passLine) {
-                // The scale as the run takes it (SdHires.cpp): SDXL's ceiling,
-                // then the rule of the size. A warning where the pass was
-                // measured slow on a card of this size (imagesize::hiresPassSlow).
+                // The pass as the run has it (imagesize::hiresRun): SDXL's
+                // ceiling, then the rule of the size. A warning where the pass
+                // was measured slow on a card of this size (imagesize::hiresPassSlow).
                 const ModelType type = currentModelType();
-                const float runScale = type == ModelType::SDXL ? std::min(hires.scale, kSdxlMaxHiresScale)
-                                                               : hires.scale;
-                const imagesize::Size pass = imagesize::hiresPassSize(runSize(), runScale, type);
+                const imagesize::Size pass = hiresNow().pass;
                 const std::string size = std::to_string(pass.w) + " \xc3\x97 " + std::to_string(pass.h);
                 const bool slow = imagesize::hiresPassSlow(pass, type, gpuTotalMb);
                 drawText(win, font,
@@ -1948,7 +1958,7 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
             static_cast<int>(std::lround(t * static_cast<float>(inpaint::kMaxFeather + 1))) - 1;
     } else if (draggingSlider_ == DraggingSlider::HiresScale) {
         const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
-        // Per-arch max: SDXL capped at kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
+        // Per-arch max: SDXL capped at imagesize::kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
         // Steps of 0.05 (imagesize::kHiresScaleStep); the end of the track
         // gives the maximum itself.
         generationParams.hires.scale = imagesize::hiresSliderScale(t, hiresScaleMax());

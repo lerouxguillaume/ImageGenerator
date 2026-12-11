@@ -34,16 +34,6 @@ struct HiresConfig {
     bool operator==(const HiresConfig&) const = default;
 };
 
-// Upper bound on the SDXL hires scale. 1.5× (1536px) is the validated max where the
-// fp16 UNet + VAE fit *in isolation* (~12.2 GB each). NOTE: in-app the UNet session's
-// CUDA arena stays resident during the VAE decode, so on a ~12 GB card the 1536px
-// mid-block self-attention (O(N²), ~2.7 GB) can OOM — the user then gets a clear
-// "out of GPU memory" error and can lower the scale. A VRAM-aware UI (warn / cap to
-// what fits) and tiled VAE decode are backlogged rather than hard-capping here, which
-// would penalise larger-VRAM cards. SD1.5 keeps the full 1.0–2.0 range. Shared by the
-// pipeline clamp + UI slider.
-inline constexpr float kSdxlMaxHiresScale = 1.5f;
-
 // ControlNet: the composition follows a control image (edges, depth, a pose).
 // `modelDir` empty = off.
 struct ControlConfig {

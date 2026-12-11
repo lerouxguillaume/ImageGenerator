@@ -8,6 +8,7 @@
 #include "Upscaler.hpp"
 #include "../../managers/Logger.hpp"
 #include "../../size/ImageSize.hpp"
+#include "../../size/RunPlan.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -70,48 +71,52 @@ HiresPlan planHires(const GenerationParams&   params,
                     const GenerationContext&  ctx,
                     bool                      inpaintOn,
                     const std::vector<float>& alphas_cumprod) {
-    bool hiresOn = params.hires.enabled;
-    if (hiresOn && !cfg.hiresCapable) {
-        // The UI gates on this, but a preset could still carry hires.enabled onto
-        // a model whose UNet/VAE decoder is static-shape (any pre-dynamic export,
-        // SD1.5 or SDXL). Refuse rather than crash the UNet/decode on the larger
-        // latent. hiresCapable is derived from the actual graphs at import time.
-        Logger::warn("Hires fix requested but this model is not hires-capable "
-                     "(static-shape UNet/VAE) — ignoring. Re-import to enable hires.");
-        hiresOn = false;
+    // The rules are imagesize::hiresRun, which the settings panel shows. The
+    // mode was decided by jobbuilder::build (the panel's, the selected model's
+    // capabilities); what the run records stays params.hires.mode.
+    imagesize::HiresInput in;
+    in.enabled = params.hires.enabled;
+    in.scale   = params.hires.scale;
+    in.mode    = params.hires.mode;
+    in.family  = cfg.type;
+    in.capable = {cfg.hiresCapable, cfg.pixelHiresCapable, cfg.vaeEncoderAvailable};
+    in.edit    = !params.initImagePath.empty();
+    in.inpaint = inpaintOn;
+    in.base    = {cfg.image_w, cfg.image_h};
+    const imagesize::HiresRun run = imagesize::hiresRun(in);
+    const bool hiresOn = run.on;
+    switch (run.off) {
+        case imagesize::HiresRun::Off::NotCapable:
+            // A preset or a command can carry hires onto a model whose UNet or
+            // VAE decoder has a fixed shape (read from the graphs at import):
+            // refused rather than crash on the larger latent.
+            Logger::warn("Hires fix requested but this model is not hires-capable "
+                         "(static-shape UNet/VAE) — ignoring. Re-import to enable hires.");
+            break;
+        case imagesize::HiresRun::Off::Inpaint:
+            // A mask has the size of the base image: no second pass on top.
+            Logger::info("Hires fix is not applied to an inpainting run - ignoring.");
+            break;
+        case imagesize::HiresRun::Off::Edit:
+            Logger::info("Hires fix is not applied to an Edit (the image has the size of its source) - ignoring.");
+            break;
+        case imagesize::HiresRun::Off::No:
+            break;
     }
-    if (hiresOn && (inpaintOn || !params.initImagePath.empty())) {
-        // An Edit has the size of its source, and a mask has the size of the
-        // base image: no second pass at another size on top of either.
-        Logger::info(inpaintOn ? "Hires fix is not applied to an inpainting run - ignoring."
-                               : "Hires fix is not applied to an Edit (the image has the size of its source) - ignoring.");
-        hiresOn = false;
-    }
-    // Clamp the SDXL hires scale to the VRAM-validated ceiling (see kSdxlMaxHiresScale).
-    // The UI slider maxes here too, but a preset could carry a larger factor.
-    float hiresScale = params.hires.scale;
-    if (hiresOn && cfg.type == ModelType::SDXL && hiresScale > kSdxlMaxHiresScale) {
-        Logger::warn("SDXL hires scale " + std::to_string(hiresScale)
-                     + " exceeds the " + std::to_string(kSdxlMaxHiresScale)
+    if (hiresOn && run.scaleCeiled < params.hires.scale)
+        Logger::warn("SDXL hires scale " + std::to_string(params.hires.scale)
+                     + " exceeds the " + std::to_string(imagesize::kSdxlMaxHiresScale)
                      + " ceiling (measured ~12.2 GB VRAM peak at 1536px on a 12 GB card) — clamping.");
-        hiresScale = kSdxlMaxHiresScale;
-    }
-    // The same ceiling counted in pixels: a base that is larger than the
-    // model's own size reaches it at a smaller scale.
-    if (hiresOn) {
-        const float allowed = imagesize::hiresScaleAllowed({cfg.image_w, cfg.image_h}, hiresScale, cfg.type);
-        if (allowed < hiresScale) {
-            Logger::info("Hires scale " + std::to_string(hiresScale) + " on a base of "
-                         + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h)
-                         + " is over the size validated for SDXL: run at " + std::to_string(allowed));
-            hiresScale = allowed;
-        }
-    }
+    if (hiresOn && run.scale < run.scaleCeiled)
+        Logger::info("Hires scale " + std::to_string(run.scaleCeiled) + " on a base of "
+                     + std::to_string(cfg.image_w) + "x" + std::to_string(cfg.image_h)
+                     + " is over the size validated for SDXL: run at " + std::to_string(run.scale));
+    const float hiresScale = run.scale;
     int hiresLatentW = 0, hiresLatentH = 0, hiresEff = 0, hiresStart = 0;
     std::vector<float> hiresSigmas;
     if (hiresOn) {
         // Each side to a multiple of 64, above the base's (imagesize::hiresPassSize).
-        const imagesize::Size pass = imagesize::hiresPassSize({cfg.image_w, cfg.image_h}, hiresScale, cfg.type);
+        const imagesize::Size pass = run.pass;
         const int hiresPxW = pass.w;
         const int hiresPxH = pass.h;
         hiresLatentW = hiresPxW / 8;

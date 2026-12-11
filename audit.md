@@ -44,7 +44,12 @@ of the SFML panel now. Then 10, a preset applied: `presets::planApply`
 (`src/presets/PresetPlan`) decides every value the panel takes, the size on the family
 of the model it selects, the ControlNet card (installed, its image there, its detector)
 and the notes, now also for a model or a detector not installed;
-`controllers/PresetApply.cpp` is gone and the window only writes the plan.
+`controllers/PresetApply.cpp` is gone and the window only writes the plan. Then 11, the
+size and hires rules: `imagesize::runSize`, `askedOf`, `canExtend` and `hiresRun`
+(`src/size/RunPlan`) are the one statement of the size a run has and of its hires pass
+(on or off and why, the mode, the scale, the pass size, the slider's end); the panel,
+`jobbuilder::build`, `applyRequestedSize` and `planHires` call them, and
+`kSdxlMaxHiresScale` moved to `imagesize`.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -85,11 +90,6 @@ here.
 
 **For step 4 (Create)**
 
-11. **The size and hires rules of the panel** (`SettingsPanel::runSize`,
-    `hiresScaleMax`, `typedSize`, `effectiveHiresMode`, `extendAvailable`): which size a
-    run will have is computed here for the card, again in `jobbuilder::build` and again
-    in the pipeline (`applyRequestedSize`). Move into `jobbuilder` / `imagesize`; the
-    card shows what the job builder says.
 12. **Classic and Blocks** (`SettingsPanel::setBlocksMode`, `setPrompt`,
     `blocksJoinedAtSwitch_`): "Classic → Blocks gives the blocks back when the text has
     not changed since, else the whole text goes to Character" is widget code. A small
@@ -603,8 +603,6 @@ names, flags, kept text, the cancel handle, all public).
 - A LoRA looked for by file name in four places (`launchDetail`, `tryLora`,
   `addLoras`, `planReuse`) → `lora_catalog::findByName(list, name)`.
 - The detail request built twice (`launchDetail`, `runDetail`) → Before the port 17.
-- The size of a run computed three times (`SettingsPanel::runSize`, `jobbuilder::build`,
-  `applyRequestedSize`) → Before the port 11.
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
   `GenerationService::run` and `runDetail`) → once, in the builder.
 - The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder

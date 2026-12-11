@@ -136,6 +136,7 @@ set(DOMAIN_SOURCES
     src/gpu/GpuMemory.cpp
     src/gpu/GpuMemoryMonitor.cpp
     src/size/ImageSize.cpp
+    src/size/RunPlan.cpp
     src/preview/LatentPreview.cpp
     src/job/GenerationJobBuilder.cpp
     src/headless/GenerateFlags.cpp

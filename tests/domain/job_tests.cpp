@@ -311,6 +311,24 @@ void testJobBuilder() {
         r.capabilities.pixelHiresCapable = true;
         r.panel.hires.mode = UpscaleMode::Upscaler;
         CHECK(has(build(r), "hires mode pixel"));
+
+        // The mode the job runs is the one the panel shows (imagesize::hiresRun).
+        const upscale::UpscalerInfo upscaler{};
+        for (const bool pixel : {false, true})
+            for (const bool installed : {false, true})
+                for (const UpscaleMode mode : {UpscaleMode::Pixel, UpscaleMode::Latent, UpscaleMode::Upscaler}) {
+                    r = base();
+                    r.panel.hires.enabled = true;
+                    r.panel.hires.mode    = mode;
+                    r.capabilities.pixelHiresCapable = pixel;
+                    r.hiresUpscaler = installed ? &upscaler : nullptr;
+                    imagesize::HiresInput in;
+                    in.enabled = true;
+                    in.mode    = mode;
+                    in.capable = jobbuilder::capableOf(r.capabilities);
+                    in.upscalerInstalled = installed;
+                    CHECK(build(r).job.params.hires.mode == imagesize::hiresRun(in).mode);
+                }
     }
 }
 

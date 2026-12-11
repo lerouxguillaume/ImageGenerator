@@ -5,6 +5,7 @@
 #include "sd/core/SdNoise.hpp"
 #include "sampling/SdSampler.hpp"
 #include "size/ImageSize.hpp"
+#include "size/RunPlan.hpp"
 #include "preview/LatentPreview.hpp"
 
 #include <algorithm>
@@ -167,6 +168,96 @@ void testImageSize() {
     CHECK(hiresPassSlow({1536, 1536}, xl, card12));
     CHECK(!hiresPassSlow({1536, 1536}, xl, card16));
     CHECK(!hiresPassSlow({1536, 1536}, xl, 0));
+}
+
+// The size a run has and its hires pass (size/RunPlan): the panel, the job
+// builder and the pipeline each call these.
+void testRunPlan() {
+    using namespace imagesize;
+    const ModelType sd = ModelType::SD15, xl = ModelType::SDXL;
+    const Capable any{true, true, true};          // a model of any size
+    const Capable fixedUnet{false, false, true};  // exported at one size
+    const Capable fixedEncoder{true, false, true};   // UNet any size, VAE encoder one
+
+    // What the panel asks for: nothing in an Edit or on a model of one size.
+    CHECK(!askedOf({768, 512}, true, any) && !askedOf({768, 512}, false, fixedUnet));
+    CHECK((askedOf({768, 512}, false, any) == Size{768, 512}));
+    CHECK((askedOf({0, 0}, false, any) == Size{0, 0}));   // the model's own
+
+    const auto run = [&](ModelType family, Capable c, Size asked, bool edit, Size source,
+                         outpaint::Sides extend = {}) {
+        SizeInput in;
+        in.family = family; in.own = native(family); in.capable = c;
+        in.asked = asked; in.edit = edit; in.source = source; in.extend = extend;
+        return runSize(in);
+    };
+    // Nothing asked: the model's own.
+    RunSize r = run(sd, any, {}, false, {});
+    CHECK((r.size == Size{512, 512}) && r.from == RunSize::From::Own && !r.fixedByModel);
+    // A size asked, as the family can run it.
+    r = run(sd, any, {700, 500}, false, {});
+    CHECK((r.size == effective({700, 500}, sd)) && r.from == RunSize::From::Asked);
+    CHECK((run(xl, any, {832, 1216}, false, {}).size == Size{832, 1216}));
+    // A model of one size runs its own, and says so.
+    r = run(sd, fixedUnet, {768, 512}, false, {});
+    CHECK((r.size == Size{512, 512}) && (r.wanted == Size{768, 512}) && r.fixedByModel);
+    // An Edit: the source's size as the family runs it.
+    r = run(sd, any, {}, true, {1000, 1500});
+    CHECK((r.size == forSource(1000, 1500, sd)) && r.from == RunSize::From::Source);
+    // ... the model's own when the source is not known yet, or the VAE encoder has one size.
+    CHECK((run(sd, any, {}, true, {}).size == Size{512, 512}));
+    r = run(sd, fixedEncoder, {}, true, {1000, 1500});
+    CHECK((r.size == Size{512, 512}) && r.fixedByModel);
+    r = run(xl, fixedUnet, {}, true, {1000, 1500});
+    CHECK((r.size == Size{1024, 1024}) && r.fixedByModel);
+    // A size asked wins over the source (the detailer's run on a crop).
+    CHECK((run(sd, any, {640, 640}, true, {1000, 1500}).size == Size{640, 640}));
+    // An extension: the canvas of outpaint::plan, on a model that can extend.
+    r = run(sd, any, {}, true, {512, 512}, {.right = 256});
+    CHECK((r.size == outpaint::plan(512, 512, {.right = 256}, sd).canvas) && r.from == RunSize::From::Extended);
+    CHECK((r.size == Size{768, 512}));
+    r = run(sd, fixedEncoder, {}, true, {512, 512}, {.right = 256});
+    CHECK((r.size == Size{512, 512}) && r.from == RunSize::From::Source);
+    CHECK(canExtend(any) && !canExtend(fixedEncoder) && !canExtend(fixedUnet));
+    // The pipeline asks with the canvas as the source: the same size.
+    CHECK((run(sd, any, {}, true, {768, 512}).size == Size{768, 512}));
+
+    // ── The hires pass ──
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+    const auto hires = [&](ModelType family, Capable c, float scale, UpscaleMode mode, Size base,
+                           bool edit = false, bool inpaint = false, bool upscaler = true) {
+        HiresInput in;
+        in.enabled = true; in.scale = scale; in.mode = mode; in.family = family; in.capable = c;
+        in.upscalerInstalled = upscaler; in.edit = edit; in.inpaint = inpaint; in.base = base;
+        return hiresRun(in);
+    };
+    HiresRun h = hires(sd, any, 1.5f, UpscaleMode::Pixel, {512, 768});
+    CHECK(h.on && h.off == HiresRun::Off::No && h.mode == UpscaleMode::Pixel);
+    CHECK(near(h.scale, 1.5f) && (h.pass == Size{768, 1152}) && near(h.sliderMax, 2.0f));
+    // Off, with its reason: the model, an inpainting run, an Edit (in that order).
+    CHECK(hires(sd, fixedUnet, 1.5f, UpscaleMode::Latent, {512, 512}, true).off == HiresRun::Off::NotCapable);
+    CHECK(hires(sd, any, 1.5f, UpscaleMode::Pixel, {512, 512}, true, true).off == HiresRun::Off::Inpaint);
+    h = hires(sd, any, 1.5f, UpscaleMode::Pixel, {512, 512}, true);
+    CHECK(!h.on && h.off == HiresRun::Off::Edit);
+    {
+        HiresInput in;
+        in.capable = any;   // not asked: off, and no reason
+        CHECK(!hiresRun(in).on && hiresRun(in).off == HiresRun::Off::No);
+    }
+    // The mode: Latent without an encoder of any size, Pixel without an upscaler.
+    CHECK(hires(sd, fixedEncoder, 1.5f, UpscaleMode::Pixel, {512, 512}).mode == UpscaleMode::Latent);
+    CHECK(hires(sd, fixedEncoder, 1.5f, UpscaleMode::Upscaler, {512, 512}).mode == UpscaleMode::Latent);
+    CHECK(hires(sd, any, 1.5f, UpscaleMode::Upscaler, {512, 512}, false, false, false).mode == UpscaleMode::Pixel);
+    CHECK(hires(sd, any, 1.5f, UpscaleMode::Upscaler, {512, 512}).mode == UpscaleMode::Upscaler);
+    // SDXL: at most 1.5, then under the pixels of 1536 x 1536 on a large base.
+    h = hires(xl, any, 2.0f, UpscaleMode::Pixel, {1024, 1024});
+    CHECK(near(h.scaleCeiled, 1.5f) && near(h.scale, 1.5f) && (h.pass == Size{1536, 1536}) && near(h.sliderMax, 1.5f));
+    h = hires(xl, any, 1.5f, UpscaleMode::Pixel, {1536, 1024});
+    CHECK(near(h.scaleCeiled, 1.5f) && h.scale > 1.22f && h.scale < 1.23f && near(h.sliderMax, 1.20f));
+    CHECK((h.pass == hiresPassSize({1536, 1024}, 1.5f, xl)));
+    // SD 1.5 has no ceiling; a scale under 1 stays as asked (the pass is still larger).
+    h = hires(sd, any, 0.8f, UpscaleMode::Pixel, {512, 512});
+    CHECK(near(h.scale, 0.8f) && (h.pass == hiresPassSize({512, 512}, 1.0f, sd)));
 }
 
 // Live preview: the latent of a step as a small picture, and the slot the

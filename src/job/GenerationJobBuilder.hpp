@@ -9,6 +9,7 @@
 #include "../import/ImportedModelRegistry.hpp"   // ModelCapabilities
 #include "../prompt/Prompt.hpp"
 #include "../region/RegionPlan.hpp"
+#include "../size/RunPlan.hpp"
 #include "../upscale/UpscalePlan.hpp"
 
 #include <cstdint>
@@ -118,8 +119,8 @@ struct Built {
 //   (prompt::compileForRun); the negative, the typed one compiled; a given
 //   string (givenPrompt, givenNegative) as it is;
 // - size: an Edit asks for none (the pipeline takes the source's), a model with
-//   one size neither (0 x 0); otherwise the size asked for, as the family can
-//   run it (imagesize::effective);
+//   one size neither (0 x 0, imagesize::askedOf); otherwise the size asked for,
+//   as the family can run it (imagesize::effective);
 // - mask: only with an Edit source;
 // - extension (outpainting): only with an Edit source, on a model whose UNet
 //   and VAE encoder take other sizes;
@@ -127,9 +128,13 @@ struct Built {
 //   without any text is a plain run); the given ones when it is off. The weight
 //   of the prompt alone is not set from the window: 0, or the given one;
 // - LoRAs: none on a model that cannot take them, unless lorasAsGiven;
-// - hires: Pixel and Upscaler become Latent on a model whose VAE encoder has a
-//   fixed size (the request is then stale state or a preset, the window does
-//   not offer them); Upscaler without an upscaler becomes Pixel.
+// - hires: off in an Edit; Pixel and Upscaler become Latent on a model whose
+//   VAE encoder has a fixed size (the request is then stale state or a preset,
+//   the window does not offer them); Upscaler without an upscaler becomes Pixel
+//   (imagesize::hiresRun, which the panel shows).
 Built build(const Request& request);
+
+// A model's capabilities as the size and hires rules take them.
+imagesize::Capable capableOf(const ModelCapabilities& c);
 
 } // namespace jobbuilder

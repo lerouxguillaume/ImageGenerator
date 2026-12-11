@@ -24,6 +24,7 @@
 #include "../../region/RegionPlan.hpp"
 #include "../../sheet/ContactSheet.hpp"
 #include "../../size/ImageSize.hpp"
+#include "../../size/RunPlan.hpp"
 #include <fstream>
 #include <mutex>
 #include <filesystem>
@@ -207,29 +208,33 @@ outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params,
     return plan.added;
 }
 
-// The size of the run: the one asked for, or
-// for an Edit with none asked the source's own, as the family can run it
-// (imagesize::snap); the model's own when nothing is asked, and when the model
+// The size of the run (imagesize::runSize, which the settings panel shows):
+// the one asked for, or for an Edit with none asked the source's own, as the
+// family can run it; the model's own when nothing is asked, and when the model
 // cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a
 // fixed size). `extended`: the source is an outpainting canvas, which decides
 // the size; one asked for is not followed.
 void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const cv::Mat& init,
                         bool extended) {
     const imagesize::Size own{cfg.image_w, cfg.image_h};
-    const bool asked = !extended && (params.width > 0 || params.height > 0);
     if (extended && (params.width > 0 || params.height > 0))
         Logger::warn("Size " + std::to_string(params.width) + "x" + std::to_string(params.height)
                      + " not followed: the extended image decides the size");
-    imagesize::Size want = own;
-    if (asked)              want = imagesize::effective({params.width, params.height}, cfg.type);
-    else if (!init.empty()) want = imagesize::forSource(init.cols, init.rows, cfg.type);
+    imagesize::SizeInput in;
+    in.family  = cfg.type;
+    in.own     = own;
+    in.capable = {cfg.hiresCapable, cfg.pixelHiresCapable, cfg.vaeEncoderAvailable};
+    in.asked   = extended ? imagesize::Size{} : imagesize::Size{params.width, params.height};
+    in.edit    = !init.empty();
+    in.source  = {init.cols, init.rows};
+    const imagesize::RunSize run = imagesize::runSize(in);
+    const imagesize::Size want = run.wanted;
     if (want == own) return;
 
-    const bool edit    = !init.empty();
-    const bool canRun  = cfg.hiresCapable && (!edit || !cfg.vaeEncoderAvailable || cfg.pixelHiresCapable);
+    const bool asked = run.from == imagesize::RunSize::From::Asked;
     const std::string wanted = std::to_string(want.w) + "x" + std::to_string(want.h);
     const std::string mine   = std::to_string(own.w) + "x" + std::to_string(own.h);
-    if (!canRun) {
+    if (run.fixedByModel) {
         // An Edit that asked for nothing is not a mistake of the user's: said
         // without the warning mark.
         const std::string msg = "Size " + wanted + " not run: this model's "

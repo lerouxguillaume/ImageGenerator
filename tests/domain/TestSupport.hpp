@@ -72,6 +72,7 @@ void testRecordHistory();
 void testRecordedSettings();
 void testRecolour();
 void testImageSize();
+void testRunPlan();
 void testLatentPreview();
 void testSamplers();
 void testRunStepCount();

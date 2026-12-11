@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
         testMaskCanvas();
         testRunStepCount();
         testImageSize();
+        testRunPlan();
         testLatentPreview();
         testSamplers();
         testTextReuse();

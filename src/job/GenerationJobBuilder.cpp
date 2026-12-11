@@ -4,6 +4,7 @@
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptForRun.hpp"
 #include "../size/ImageSize.hpp"
+#include "../size/RunPlan.hpp"
 
 #include <cstddef>
 #include <exception>
@@ -39,21 +40,29 @@ std::string sizeText(int w, int h) { return std::to_string(w) + "x" + std::to_st
 
 } // namespace
 
+imagesize::Capable capableOf(const ModelCapabilities& c) {
+    return {c.hiresCapable, c.pixelHiresCapable, c.vaeEncoderAvailable};
+}
+
 Built build(const Request& request) {
     Built built;
     std::vector<std::string>& changed = built.changed;
     GenerationParams params = request.panel;
     const bool edit = !params.initImagePath.empty();
     const bool sizeAsked = params.width > 0 || params.height > 0;
+    const imagesize::Capable capable = capableOf(request.capabilities);
 
-    if (edit || !request.capabilities.hiresCapable) {
+    // What the run asks for; the pipeline then decides the size from it and
+    // the source (imagesize::runSize, which the panel shows).
+    const std::optional<imagesize::Size> asked = imagesize::askedOf({params.width, params.height}, edit, capable);
+    if (!asked) {
         if (sizeAsked)
             changed.push_back("size " + sizeText(params.width, params.height) + " not used: "
                               + (edit ? std::string("an Edit has the size of its source")
                                       : std::string("this model's UNet has a fixed size")));
         params.width = params.height = 0;
     } else {
-        const imagesize::Size size = imagesize::effective({params.width, params.height}, request.modelType);
+        const imagesize::Size size = imagesize::effective(*asked, request.modelType);
         if (params.width > 0 && params.height > 0 && (size.w != params.width || size.h != params.height))
             changed.push_back("size " + sizeText(params.width, params.height) + " run at "
                               + sizeText(size.w, size.h) + ": multiples of " + std::to_string(imagesize::kStep)
@@ -70,7 +79,7 @@ Built build(const Request& request) {
     params.regionBase = request.regionsOn ? 0.0f : request.givenRegionBase;
 
     // An extension belongs to an Edit, on a model that takes other sizes.
-    if (!edit || !request.capabilities.hiresCapable || !request.capabilities.pixelHiresCapable) {
+    if (!edit || !imagesize::canExtend(capable)) {
         if (params.extend.any())
             changed.push_back(!edit ? std::string("extension not used: it needs an Edit source")
                                     : std::string("extension not used: this model has a fixed size"));
@@ -101,24 +110,31 @@ Built build(const Request& request) {
     // An Edit has the size of its source: no second pass on top of it (a 768 px
     // source at 1.5 went to 1152 px and out of GPU memory, QA pass 16, K4). The
     // other hires settings stay as they are, for the next run from the prompt.
+    // The rules are imagesize::hiresRun's, which the panel shows. A model that
+    // cannot run hires keeps it on here: the pipeline says it is ignored.
+    imagesize::HiresInput hin;
+    hin.enabled = params.hires.enabled;
+    hin.scale   = params.hires.scale;
+    hin.mode    = params.hires.mode;
+    hin.family  = request.modelType;
+    hin.capable = capable;
+    hin.upscalerInstalled = request.hiresUpscaler != nullptr;
+    hin.edit    = edit;
+    const imagesize::HiresRun hires = imagesize::hiresRun(hin);
+    // An Edit asks for no second pass, on any model (as it asks for no size).
     if (edit && params.hires.enabled) {
         changed.push_back("hires pass off: an Edit keeps the size of its source");
         params.hires.enabled = false;
     }
-
-    if (params.hires.enabled && params.hires.mode != UpscaleMode::Latent
-        && !request.capabilities.pixelHiresCapable) {
-        changed.push_back("hires mode latent: this model's VAE encoder has a fixed size");
-        params.hires.mode = UpscaleMode::Latent;
+    if (params.hires.enabled && hires.mode != params.hires.mode) {
+        changed.push_back(hires.mode == UpscaleMode::Latent
+                              ? "hires mode latent: this model's VAE encoder has a fixed size"
+                              : "hires mode pixel: no upscaler installed");
+        params.hires.mode = hires.mode;
     }
     if (params.hires.enabled && params.hires.mode == UpscaleMode::Upscaler) {
-        if (request.hiresUpscaler) {
-            params.hires.upscaler      = *request.hiresUpscaler;
-            params.hires.upscalerOnCpu = request.upscalerOnCpu;
-        } else {
-            changed.push_back("hires mode pixel: no upscaler installed");
-            params.hires.mode = UpscaleMode::Pixel;
-        }
+        params.hires.upscaler      = *request.hiresUpscaler;
+        params.hires.upscalerOnCpu = request.upscalerOnCpu;
     }
 
     built.job.prompt = request.givenPrompt

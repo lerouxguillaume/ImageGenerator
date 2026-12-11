@@ -13,6 +13,7 @@
 #include "../../lora/LoraCatalog.hpp"               // Words
 #include "../../models/ModelSelection.hpp"
 #include "../../size/ImageSize.hpp"
+#include "../../size/RunPlan.hpp"
 #include "MultiLineTextArea.hpp"
 #include "SingleLineTextField.hpp"
 #include "../SliderTypes.hpp"
@@ -126,14 +127,16 @@ public:
     // The card's whole memory in MiB, 0 when no card is detected (set by the
     // controller). The line under the hires scale slider warns from it.
     long long gpuTotalMb = 0;
-    // The hires mode as it will run on the selected model: Pixel and Upscaler
-    // fall back to Latent without a dynamic VAE encoder, Upscaler to Pixel
-    // without an upscaler.
-    UpscaleMode effectiveHiresMode() const {
-        const UpscaleMode m = generationParams.hires.mode;
-        if (!currentModelPixelHiresCapable()) return UpscaleMode::Latent;
-        if (m == UpscaleMode::Upscaler && !upscalerAvailable) return UpscaleMode::Pixel;
-        return m;
+    // The hires pass as a run started now would have it (imagesize::hiresRun,
+    // the rules the job builder and the pipeline use): its mode (Pixel and
+    // Upscaler fall back to Latent without a dynamic VAE encoder, Upscaler to
+    // Pixel without an upscaler), its scale and size, the slider's end.
+    imagesize::HiresRun hiresNow() const;
+    UpscaleMode effectiveHiresMode() const { return hiresNow().mode; }
+    // The selected model's capabilities as the size and hires rules take them;
+    // no model: none.
+    imagesize::Capable currentCapable() const {
+        return {currentModelHiresCapable(), currentModelPixelHiresCapable(), currentModelVaeEncoderAvailable()};
     }
     bool currentModelPixelHiresCapable() const {
         const auto* m = currentModel();
@@ -163,8 +166,9 @@ public:
     void cancelSizeFields() { sizeFieldActive = 0; }
     // Set by the controller: the size of the Edit source (0 = not known).
     imagesize::Size editSourceSize;
-    // The size a run started now would have: the choice above, the source's
-    // in Edit, and the model's own on a model exported at a fixed size.
+    // The size a run started now would have (imagesize::runSize, the rule of
+    // the pipeline): the choice above, the source's in Edit, and the model's
+    // own on a model exported at a fixed size.
     imagesize::Size runSize() const;
     // Whether the selected model takes another size than its own.
     bool sizeChoiceAvailable() const { return currentModelHiresCapable(); }
@@ -244,7 +248,7 @@ public:
     static constexpr int kExtendMin = 64;
     static constexpr int kExtendMax = 512;
     // The model can run an image of another size than its own, source included.
-    bool  extendAvailable() const { return currentModelHiresCapable() && currentModelPixelHiresCapable(); }
+    bool  extendAvailable() const { return imagesize::canExtend(currentCapable()); }
     // An Edit run started now would extend its source.
     bool  extendOn() const {
         return !generationParams.initImagePath.empty() && generationParams.extend.any()

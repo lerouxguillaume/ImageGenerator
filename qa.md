@@ -323,6 +323,24 @@ missing gave both sentences (cut with "…" at the panel's edge, as a long Reuse
    `presets.json`) and apply it. Expected: the selected model stays, and the note says
    `Preset: Model not installed: <id>`; an image must be shown for the note to be seen.
 
+## The size and hires rules in one place (written 2026-12-11)
+
+"Before the port" 11: the size a run has and its hires pass are `imagesize::runSize` and
+`hiresRun` (`src/size/RunPlan`), called by the panel, the job builder and the pipeline;
+nothing the user sees was meant to change. Checked on Linux: golden `verify` exact 6/6
+on SD 1.5 and on SDXL (CUDA build); Xephyr on the CPU build: an SDXL preset at
+1536 x 1024 with hires on showed the slider ending at 1.20x and "1856 x 1280: slow, may
+run out of memory", Upscaler greyed without an upscaler; an Edit of a 512 x 768 image on
+SD 1.5 showed "512 x 768, from the source image", and Right at 256 px "768 x 768, the
+source image extended". Not run: a hires image against one of the code before (the
+goldens have no hires combo), Windows.
+
+1. Windows, SDXL: a size of 1536 x 1024, hires on at the end of the slider, Generate.
+   Expected: the line under the slider gives the size the log's `Hires fix: ... target=`
+   gives, and the image is that size.
+2. Windows, SD 1.5: Edit an image, extend it on one side, Generate. Expected: the
+   image has the size the SIZE card said.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the
