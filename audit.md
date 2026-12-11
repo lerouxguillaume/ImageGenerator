@@ -265,6 +265,20 @@ Then the last command of "Before the port" 8: `enhance` (`src/headless/HeadlessE
 with the request of an Enhance in one headless place (`llm::requestFor`,
 `src/llm/EnhanceRequest.hpp`) that the window's bar calls too. Never run: the Linux
 builds have no language model, its first run is `qa.md`'s.
+Then R16, the export scripts, not as one table of data: the frame the SD 1.5 and the
+SDXL exports share is `export_family` (`scripts/export_family.py`: the checks, the
+load, the steps numbered and run in order, `model.json`), each family gives its list of
+steps, and a step is a function that makes its component's description when its turn
+comes, because the casts and their order are part of what is exported and each has its
+reason beside it. One maker for a text encoder's description and one for a VAE
+decoder's, one entry point for the three scripts run by hand (`run_cli`), and the
+SD 1.5 policy says what is done for the Resize fix (the encoder only) where the
+exporter passed `False` by hand. Before it, `tests/scripts/test_export_specs.py`
+records what each export asks of every step (on a stand-in pipeline, nothing traced);
+it passed on the scripts as they were and passes unchanged on the new ones. Left as
+they are: `export_common.free()`, which frees nothing (Q11), and the two other writers
+of a model's description (`write_capabilities`, `controlnet.json`), which write other
+things. Not run: a real import with the new scripts.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -346,20 +360,6 @@ makes possible. R10 (one job runner), R11 (one front door for a generation), R13
 `ModelFamily` description), R14 (one load path and an execution plan) and R15 (the
 split of `GoldenRun.cpp`) are done and removed; old S1, S5 and R9 were folded
 into R10.
-
-**R16. The export scripts around one component table** (independent; medium; medium;
-yes)
-- Now (subagent's sweep): `export_sd15` (~175 lines) and `export_sdxl` (~250) repeat
-  the text encoder and VAE specs, the loading steps (`check_dependencies`,
-  `check_model_file`, `prepare_libraries_for_export`, `load_single_file_pipeline`),
-  the trace size; `model.json` is written in three places; the `__main__` blocks repeat.
-  `SD15ExportPolicy.should_fix_resize_fp16` returns True and `export_sd15` passes False:
-  that policy answer is dead.
-- Target: a per-family table of components (name, wrapper, axes, policy), one
-  `load_for_export`, one `run_cli(fn)` that prints the protocol lines, one writer of
-  `model.json`.
-- Checked by: `tests/scripts`, then an import of each family compared file by file with
-  the export before. Breaks nothing visible if the files are the same.
 
 **R17. An error policy carried by types** (independent; medium; medium; yes). See
 "Practice and tooling".
@@ -607,10 +607,6 @@ each now a headless module it calls), `SettingsPanel` (widget, message bus and w
 left of the state), `GenerationContext` (`SdTypes.hpp`: sessions, options,
 names, flags, kept text, the cancel handle, all public).
 
-**Q2. Duplication** (each with the one shape that replaces it):
-
-- Python: R16.
-
 **Q4. Singletons and globals**, and whether each is justified:
 
 - `Theme::instance()`: justified for the SFML window; becomes the QML token singleton.
@@ -681,7 +677,6 @@ screens is the port's Activity panel, `ideas.md`).
 - `export_common.free()` deletes only its own local name, so it frees nothing but its
   `gc.collect()`.
 - `train_lora`'s argparse errors exit 2 without an `ERROR:` line.
-- R16 for the duplication.
 
 ---
 

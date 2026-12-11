@@ -102,7 +102,10 @@ class SD15ExportPolicy(ExportPolicy):
         return "legacy"
 
     def should_fix_resize_fp16(self, component_name: str) -> bool:
-        return component_name in {"unet", "vae_decoder", "vae_encoder"}
+        # The encoder is the one fp16 graph traced in fp16. The UNet is traced
+        # in fp32 and converted after, and the converter keeps Resize in fp32
+        # itself; the decoder is fp32.
+        return component_name == "vae_encoder"
 
 
 class SDXLExportPolicy(ExportPolicy):

@@ -26,7 +26,6 @@ import argparse
 import gc
 import json
 import os
-import sys
 import time
 
 import torch
@@ -41,6 +40,7 @@ from export_env import (
 )
 from export_policy import SD15ExportPolicy, SDXLExportPolicy
 from export_common import ExportComponentSpec, export_component_to_dir
+from export_family import default_output_dir, run_cli
 
 
 class ControlNetWrapper(torch.nn.Module):
@@ -249,15 +249,5 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = parse_args()
-    name = args.name or os.path.splitext(os.path.basename(args.model_file))[0]
-    out  = args.output_dir or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "models", "controlnet", name)
-    try:
-        export_controlnet(args.model_file, out, resume=args.resume,
-                          validate=args.validate, fp32=args.fp32)
-    except (FileNotFoundError, ImportError) as e:
-        print(f"\n{e}", file=sys.stderr)
-        sys.exit(1)
-    except RuntimeError as e:
-        print(f"\nExport failed: {e}", file=sys.stderr)
-        sys.exit(1)
+    run_cli(lambda: export_controlnet(args.model_file, default_output_dir(args, "controlnet"),
+                                      resume=args.resume, validate=args.validate, fp32=args.fp32))

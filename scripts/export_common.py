@@ -300,6 +300,61 @@ class VAEEncoderWrapper(torch.nn.Module):
         return self.vae.quant_conv(h)
 
 
+SEQ_LEN = 77   # the tokens of a CLIP prompt
+
+
+def make_text_encoder_spec(
+    *,
+    step_name: str,
+    component_name: str,
+    model: torch.nn.Module,
+    vocab_size: int,
+    output_names: list[str],
+    release_after: tuple[Any, ...] = (),
+) -> ExportComponentSpec:
+    """A CLIP text encoder: the token ids in, a free batch, its weights saved for LoRAs."""
+    return ExportComponentSpec(
+        step_name=step_name,
+        component_name=component_name,
+        filename=f"{component_name}.onnx",
+        model=model,
+        dummy_inputs=(torch.randint(0, vocab_size, (1, SEQ_LEN), dtype=torch.int64),),
+        input_names=["input_ids"],
+        output_names=output_names,
+        dynamic_axes={name: {0: "batch"} for name in ["input_ids", *output_names]},
+        export_lora_weights=True,
+        release_after=release_after,
+    )
+
+
+def make_vae_decoder_spec(
+    *,
+    step_name: str,
+    vae,
+    dummy_latent: torch.Tensor,
+    exporter: str,
+    component_name: str = "vae_decoder",
+    dynamic_axes: dict[str, dict[int, str]] | None = None,
+    fix_fp32_constants: bool = False,
+    fix_resize_fp16: bool = False,
+    simplify: bool = False,
+) -> ExportComponentSpec:
+    return ExportComponentSpec(
+        step_name=step_name,
+        component_name=component_name,
+        filename=f"{component_name}.onnx",
+        model=VAEDecoderWrapper(vae).eval(),
+        dummy_inputs=(dummy_latent,),
+        input_names=["latent"],
+        output_names=["image"],
+        dynamic_axes=dynamic_axes,
+        exporter=exporter,
+        fix_fp32_constants=fix_fp32_constants,
+        fix_resize_fp16=fix_resize_fp16,
+        simplify=simplify,
+    )
+
+
 def make_vae_encoder_spec(
     *,
     step_name: str,

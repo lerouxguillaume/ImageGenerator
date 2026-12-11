@@ -30,8 +30,8 @@ class SD15(unittest.TestCase):
         for name in COMPONENTS:
             self.assertFalse(self.p.should_fix_fp32_constants(name), name)
             self.assertFalse(self.p.should_fix_attention_sqrt_cast(name), name)
-        self.assertEqual([n for n in COMPONENTS if self.p.should_fix_resize_fp16(n)],
-                         ["unet", "vae_decoder", "vae_encoder"])
+        # Of the encoder only: the UNet is converted from fp32, the decoder is fp32.
+        self.assertEqual([n for n in COMPONENTS if self.p.should_fix_resize_fp16(n)], ["vae_encoder"])
 
 
 class SDXL(unittest.TestCase):

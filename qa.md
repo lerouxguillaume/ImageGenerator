@@ -684,6 +684,38 @@ The descriptions of SD 1.5, SDXL and the ControlNets come with the app
 3. Windows, network cut: a LoRA training started on an SDXL model. Expected: it loads
    its model and starts (the same log line).
 
+## The export scripts around one frame (written 2026-12-11)
+
+Audit R16. The SD 1.5 and the SDXL exports share one frame (`scripts/export_family.py`)
+and each family lists its steps; nothing an import writes was meant to change. Ran on
+Linux: a test that records what each export asks of every step, the same before and
+after for both families, and a real import of `perfectdeliberate_v5SD15` with the
+scripts of before and with the new ones: the 16 files have the same bytes. An SDXL
+import does not fit on the Linux box: the checks below are its only real run.
+
+1. Windows, BEFORE the deploy: copy the folder of an imported SDXL model
+   (`models\imported\<id>`) aside, and make one image with it from a command with a
+   fixed seed (`generate --model ID --prompt "a stone house" --seed 7 --no-config
+   --out before.png`).
+2. After the deploy: import the same checkpoint again from the window (the same id
+   comes back), with the progress dialog watched.
+   Expected: the five steps named and counted as before (`1/5  Text encoder (CLIP-L)`
+   ... `5/5  VAE encoder`), the bar and the remaining time moving, about four minutes,
+   "Import complete".
+3. The same command as in check 1, to `after.png`.
+   Expected: the same image, byte for byte (`certutil -hashfile` on both). This is the
+   check that decides.
+4. The files of the new folder against the copy of check 1 (`certutil -hashfile` on
+   each `.onnx`, `.onnx.data`, `_weights.safetensors` and `model.json`).
+   Expected: the same hashes, as on Linux. To report, not a fault by itself, if a
+   graph file differs while check 3 passes: it would mean the Windows export is not
+   reproducible file for file, which nobody has measured.
+5. The same three steps on an SD 1.5 model (four steps, about a minute and a half),
+   and one ControlNet file imported (its one step, then "Import complete").
+6. A LoRA ticked on the re-imported SDXL model, one generation.
+   Expected: it applies as before (the weights file of the UNet and of both text
+   encoders is written by the same step).
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is
