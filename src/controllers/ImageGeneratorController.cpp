@@ -17,7 +17,9 @@
 #include "../presets/PresetManager.hpp"
 #include "../presets/PresetPlan.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
-#include "../prompt/PromptForRun.hpp"   // compileForRun(): the token count shows what a run gets
+#include "../prompt/PromptCardCounts.hpp"   // the token counts show what a run gets
+#include "../edit/EditStart.hpp"
+#include "../upscale/HiresUpscalerFit.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptChunks.hpp"
@@ -87,14 +89,6 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     if (sp.regionsActive()) gs.regions = {true, sp.regionCard()};
     gs.presetId = sp.activePresetId;
     return gs;
-}
-
-// The REGIONS card with its texts as the text encoder gets them: each one
-// parsed and compiled like the prompt (weights written one way).
-static region::Card compiledRegionCard(const SettingsPanel& sp, ModelType type) {
-    region::Card card = sp.regionCard();
-    for (std::string& text : card.texts) text = PromptCompiler::compile(PromptParser::parse(text), type);
-    return card;
 }
 
 
@@ -325,10 +319,6 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
 // ── Prompt helpers ────────────────────────────────────────────────────────────
 
-// The answers to the question "the hires upscaler may not fit on the card"
-// (asked in launchGeneration, read in handleEvent).
-enum HiresUpscalerAnswer : int { kHiresOnCpu, kHiresAsPixel, kHiresCancel };
-
 // The CLIP tokenizer, for the token count of the PROMPT card and the packing of
 // blocks into chunks: the process's one (sd::clipTokenizer()); nullptr when its
 // files cannot be read (logged once, not tried again).
@@ -346,7 +336,7 @@ const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
 
 // ── Generation ────────────────────────────────────────────────────────────────
 
-void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresUpscalerRoute route) {
+void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscale::HiresRoute route) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
 
@@ -366,39 +356,22 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
         return;
     }
 
-    // Hires mode "Upscaler": the upscaler runs with the SD model loaded. When it
-    // is not expected to fit on the card the user decides, before anything
-    // starts: the click is dropped here and their answer starts the run again
-    // (handleEvent). Nothing detected, or no memory figure for the upscaler:
-    // no question, it runs on the GPU.
+    // Hires mode "Upscaler": when the upscaler is not expected to fit on the
+    // card beside the model (upscale::hiresFitQuestion) the user decides,
+    // before anything starts: the click is dropped here and their answer
+    // starts the run again (handleEvent).
     const upscale::UpscalerInfo* hiresUpscaler = nullptr;
     if (sp.generationParams.hires.enabled && sp.currentModelHiresCapable()
-        && sp.effectiveHiresMode() == UpscaleMode::Upscaler && route != HiresUpscalerRoute::Pixel) {
+        && sp.effectiveHiresMode() == UpscaleMode::Upscaler && route != upscale::HiresRoute::Pixel) {
         hiresUpscaler = upscale::select(upscalers_, config.upscalerId);
-        if (hiresUpscaler && route == HiresUpscalerRoute::Ask && hiresUpscaler->vramMb > 0) {
-            const gpu::GpuMemory mem = gpuMemory_.latest();
-            const std::int64_t other   = std::max<std::int64_t>(gpuOtherUsedMb_, 0);
-            const std::int64_t modelMb = modelfamily::of(sp.currentModelType()).modelMb;
-            if (gpu::fitsBeside(mem, other, modelMb, hiresUpscaler->vramMb) == gpu::Fit::No) {
-                const auto gb = [](std::int64_t mb) {
-                    char buf[32];
-                    std::snprintf(buf, sizeof buf, "%.1f GB", static_cast<double>(mb) / 1024.0);
-                    return std::string(buf);
-                };
-                Logger::info("Hires upscaler not expected to fit on the GPU: card " + gb(mem.totalMb)
-                             + ", other programs " + gb(other) + ", model " + gb(modelMb)
-                             + ", upscaler " + gb(hiresUpscaler->vramMb) + " - asking");
-                view.choiceModal.ask(
-                    "The upscaler may not fit on the graphics card",
-                    hiresUpscaler->name + " needs about " + gb(hiresUpscaler->vramMb)
-                        + " next to the image model (about " + gb(modelMb) + "). The card has "
-                        + gb(mem.totalMb) + (other > 0 ? ", " + gb(other) + " of it used by other programs." : ".")
-                        + "\nWhen it does not fit the run does not fail, it becomes very slow."
-                        + "\nOn the processor the upscale step takes one to three minutes instead of a few seconds; "
-                          "the result is the same. Pixel is the plain resize, for this image only.",
-                    {{"Upscaler on the processor", true, kHiresOnCpu},
-                     {"Use Pixel this time", false, kHiresAsPixel},
-                     {"Cancel", false, kHiresCancel}});
+        if (hiresUpscaler && route == upscale::HiresRoute::Ask) {
+            if (const auto question = upscale::hiresFitQuestion(gpuMemory_.latest(), gpuOtherUsedMb_,
+                                                                sp.currentModelType(), *hiresUpscaler)) {
+                Logger::info(question->logLine);
+                std::vector<ChoiceModal::Option> options;
+                for (const auto& answer : question->answers)
+                    options.push_back({answer.label, answer.primary, static_cast<int>(answer.route)});
+                view.choiceModal.ask(question->title, question->text, std::move(options));
                 return;
             }
         }
@@ -457,7 +430,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     request.detectorDir    = platform::appPath(config.detectorDir);
     // A prompt per region: the REGIONS card.
     request.regionsOn      = sp.regionsOn;
-    request.regionCard     = compiledRegionCard(sp, selected->type);
+    request.regionCard     = prompt::compiledCard(sp.regionCard(), selected->type);
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (!rp.maskCanvas.empty()) {
         request.maskGrey = &rp.maskCanvas.grey();
@@ -473,7 +446,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
                                                  sp.lorasShown());
     // Upscaler mode: the upscaler chosen above and where it runs.
     request.hiresUpscaler = hiresUpscaler;
-    request.upscalerOnCpu = route == HiresUpscalerRoute::Cpu;
+    request.upscalerOnCpu = route == upscale::HiresRoute::Cpu;
 
     jobbuilder::Built built = jobbuilder::build(request);
     if (built.seed.drawn) {
@@ -625,16 +598,15 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     // The image's LoRAs: the record has the file names. Without one of them the
     // faces would be redrawn in another style than the rest of the image.
     for (const auto& lora : record->loras) {
-        const auto file = std::find_if(sp.availableLoras.begin(), sp.availableLoras.end(),
-            [&](const std::string& path) { return std::filesystem::path(path).filename().string() == lora.file; });
-        if (file == sp.availableLoras.end()) {
+        const int file = lora_catalog::findByName(sp.availableLoras, lora.file);
+        if (file < 0) {
             const std::string message = "This image was made with the LoRA " + lora.file
                 + ", which is not in the LoRA folder: its faces cannot be redrawn in the same style.";
             runner_.status().fail(message);
             Logger::error("Detail aborted: " + message);
             return;
         }
-        request.params.loras.push_back({*file, lora.scale});
+        request.params.loras.push_back({sp.availableLoras[static_cast<std::size_t>(file)], lora.scale});
     }
 
     enhancerSession_.park();   // leave the LLM's VRAM to the image model
@@ -1184,10 +1156,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         const int answer = view.choiceModal.answer();
         if (answer >= 0) {
             // The only question so far: where the hires upscaler runs
-            // (launchGeneration, which names the answers).
+            // (launchGeneration; the answers are upscale::HiresRoute values).
             view.choiceModal.close();
-            if (answer == kHiresOnCpu)        launchGeneration(view, HiresUpscalerRoute::Cpu);
-            else if (answer == kHiresAsPixel) launchGeneration(view, HiresUpscalerRoute::Pixel);
+            const auto route = static_cast<upscale::HiresRoute>(answer);
+            if (route == upscale::HiresRoute::Cpu || route == upscale::HiresRoute::Pixel)
+                launchGeneration(view, route);
         }
         return;
     }
@@ -1358,9 +1331,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 // The Edit runs at the source's size: the SIZE card says which.
                 const auto shown = view.resultPanel.resultTexture.getSize();
                 view.settingsPanel.editSourceSize = {static_cast<int>(shown.x), static_cast<int>(shown.y)};
-                if (view.settingsPanel.generationParams.strength <= 0.f
-                    || view.settingsPanel.generationParams.strength >= 1.f)
-                    view.settingsPanel.generationParams.strength = 0.5f;
+                view.settingsPanel.generationParams.strength =
+                    edit::startStrength(view.settingsPanel.generationParams.strength);
             }
         }
         if (view.resultPanel.reuseRequested) {
@@ -1636,17 +1608,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         pendingTry_.reset();
         // The model: selected as by hand, so it gets its own steps and guidance.
         onModelChange(view, sp.modelSelection.select(asked.modelId, models::By::Hand));
-        const auto name = std::filesystem::path(asked.loraFile).filename();
-        bool ticked = false;
-        for (std::size_t i = 0; i < sp.availableLoras.size() && i < sp.loraSelected.size()
-                                && i < sp.loraScales.size() && i < sp.loraScaleFields.size(); ++i) {
-            if (std::filesystem::path(sp.availableLoras[i]).filename() != name) continue;
+        const int  found = lora_catalog::findByName(sp.availableLoras, asked.loraFile);
+        const auto i     = static_cast<std::size_t>(found);
+        if (found >= 0 && i < sp.loraSelected.size() && i < sp.loraScales.size() && i < sp.loraScaleFields.size()) {
             sp.loraSelected[i]    = true;
             sp.loraScales[i]      = 1.0f;
             sp.loraScaleFields[i] = SettingsPanel::newLoraScaleField();
-            ticked = true;
+        } else {
+            Logger::warn("Try it: " + asked.loraFile + " is not in the LoRA list");
         }
-        if (!ticked) Logger::warn("Try it: " + asked.loraFile + " is not in the LoRA list");
         // The trigger word, as an edit Ctrl+Z takes back. In Blocks: the first block.
         MultiLineTextArea& area = sp.blocksMode() ? sp.blockAreas[0] : sp.positiveArea;
         const std::string  now  = area.getText();
@@ -1824,30 +1794,22 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const auto* selected = sp.currentModel();
         const std::string modelKey = selected ? selected->id : std::string{};
         const auto defaults = config.modelConfigs.find(modelKey);
-        const std::string compiled = prompt::compileForRun(
+        const prompt::CardCounts counts = prompt::cardCounts(
             sp.currentDsl,
             defaults != config.modelConfigs.end() ? defaults->second.qualityBoosters : std::vector<std::string>{},
-            promptTokenizer(), sp.currentModelType());
-        sp.compiledPreview = sp.currentModelType() == ModelType::SD15 ? compiled : std::string{};
-
-        // Token count, and the chunks the prompt is cut into. Without the
-        // tokenizer files the count is not shown.
-        if (const ClipTokenizer* tok = promptTokenizer()) {
-            const auto st = prompt_tokens::stats(*tok, compiled, prompt_chunks::kMaxChunks);
-            sp.promptTokens = st.tokens; sp.promptChunks = st.chunks; sp.promptDropped = st.dropped;
-        } else {
-            sp.promptTokens = -1;
+            promptTokenizer(), sp.currentModelType(),
+            sp.regionsOn ? std::optional<region::Card>(sp.regionCard()) : std::nullopt);
+        sp.compiledPreview = counts.compiled;
+        // -1: not shown.
+        sp.promptTokens = -1;
+        if (counts.prompt) {
+            sp.promptTokens = counts.prompt->tokens; sp.promptChunks = counts.prompt->chunks;
+            sp.promptDropped = counts.prompt->dropped;
         }
-
-        // The REGIONS card: the longest of its texts as the text encoder gets
-        // it, the prompt after it (region::textOf).
         sp.regionTokens = -1;
-        if (const ClipTokenizer* tok = promptTokenizer(); tok && sp.regionsOn) {
-            for (const region::Region& r : region::fromCard(compiledRegionCard(sp, sp.currentModelType()))) {
-                const auto st = prompt_tokens::stats(*tok, region::textOf(compiled, r), prompt_chunks::kMaxChunks);
-                if (st.tokens <= sp.regionTokens) continue;
-                sp.regionTokens = st.tokens; sp.regionChunks = st.chunks; sp.regionDropped = st.dropped;
-            }
+        if (counts.regions) {
+            sp.regionTokens = counts.regions->tokens; sp.regionChunks = counts.regions->chunks;
+            sp.regionDropped = counts.regions->dropped;
         }
     }
 }

@@ -3,6 +3,7 @@
 #include "prompt/ClipTokenizer.hpp"
 #include "sd/core/TextReuse.hpp"
 #include "prompt/PromptBlocks.hpp"
+#include "prompt/PromptCardCounts.hpp"
 #include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptForRun.hpp"
@@ -474,6 +475,51 @@ void testPromptChunks(const fs::path& modelsDir) {
             // Without the tokenizer: the same tokens, no BREAK.
             CHECK(prompt::compileForRun(big, names, nullptr, ModelType::SD15)
                   == forty + ", (red cape:1.3), " + forty + ", oil painting, masterpiece, best quality");
+        }
+    }
+
+    // What the PROMPT and REGIONS cards say (prompt::cardCounts).
+    {
+        const std::vector<std::string> names{"masterpiece", "best quality"};
+        const Prompt typed = PromptParser::parse("a knight, (castle:1.2)");
+        // The compiled line is the run's text, the same for every family.
+        for (const ModelType type : {ModelType::SD15, ModelType::SDXL}) {
+            const prompt::CardCounts c = prompt::cardCounts(typed, names, &tok, type, std::nullopt);
+            CHECK(c.compiled == prompt::compileForRun(typed, names, &tok, type));
+            CHECK(c.compiled == "a knight, (castle:1.2), masterpiece, best quality");
+            CHECK(c.prompt.has_value() && !c.regions);
+            if (c.prompt) {
+                CHECK(c.prompt->tokens == prompt_tokens::count(tok, c.compiled));
+                CHECK(c.prompt->chunks == 1 && c.prompt->dropped == 0);
+            }
+        }
+        // Without the tokenizer files: the text, no count.
+        {
+            region::Card card;
+            card.texts[0] = "a cat";
+            const prompt::CardCounts c = prompt::cardCounts(typed, names, nullptr, ModelType::SDXL, card);
+            CHECK(c.compiled == "a knight, (castle:1.2), masterpiece, best quality" && !c.prompt && !c.regions);
+        }
+        // The REGIONS card: the longest of its texts with the prompt after it,
+        // each text compiled like the prompt.
+        {
+            region::Card card;
+            card.layout   = region::Layout::Columns2;
+            card.texts[0] = "a cat";
+            card.texts[1] = "a very large brown dog, ( wet fur : 1.3 ), running on the beach";
+            const prompt::CardCounts c = prompt::cardCounts(typed, names, &tok, ModelType::SDXL, card);
+            const region::Card compiled = prompt::compiledCard(card, ModelType::SDXL);
+            CHECK(compiled.layout == card.layout && compiled.texts[0] == "a cat");
+            CHECK(compiled.texts[1] == PromptCompiler::compile(PromptParser::parse(card.texts[1]), ModelType::SDXL));
+            int longest = -1;
+            for (const region::Region& r : region::fromCard(compiled))
+                longest = std::max(longest, prompt_tokens::count(tok, region::textOf(c.compiled, r)));
+            CHECK(c.regions.has_value() && longest > 0);
+            const int regionTokens = c.regions.value_or(prompt_tokens::Stats{-1, 0, 0}).tokens;
+            const int promptTokens = c.prompt.value_or(prompt_tokens::Stats{-1, 0, 0}).tokens;
+            CHECK(regionTokens == longest && promptTokens > 0 && regionTokens > promptTokens);
+            // A card with no text has no region: no count.
+            CHECK(!prompt::cardCounts(typed, names, &tok, ModelType::SDXL, region::Card{}).regions);
         }
     }
 }

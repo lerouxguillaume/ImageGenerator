@@ -45,7 +45,7 @@ consequence: a rectangle scrolled out of sight still exists, so a click is first
 against the visible region (`bodyRegion_` in the rail). Rows hidden in an overlay list
 keep an empty rectangle, so row indices never shift.
 
-**Reserved space.** The chip row and the compiled line (SD 1.5) keep their height when
+**Reserved space.** The chip row and the compiled line keep their height when
 empty, so the cards below do not move when the first text is typed.
 
 **Text fields.** `MultiLineTextArea` for prompts and captions;

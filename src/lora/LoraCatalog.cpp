@@ -13,6 +13,18 @@
 
 namespace lora_catalog {
 
+int findByName(const std::vector<std::string>& files, std::string_view name) {
+    const auto fileName = [](std::string_view path) {
+        const auto slash = path.find_last_of("/\\");
+        return slash == std::string_view::npos ? path : path.substr(slash + 1);
+    };
+    const std::string_view wanted = fileName(name);
+    if (wanted.empty()) return -1;
+    for (std::size_t i = 0; i < files.size(); ++i)
+        if (fileName(files[i]) == wanted) return static_cast<int>(i);
+    return -1;
+}
+
 namespace fs = std::filesystem;
 
 static std::string lower(std::string s) {

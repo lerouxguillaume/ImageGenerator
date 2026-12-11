@@ -74,6 +74,14 @@ the preview, the upscaler question and the Train checks, and one parse,
 The record summary's two conversions decided nothing (`PromptCompiler::compile` does
 not use its family) and are gone. Not put in the table: the text encoders and the
 pipeline's branches of `src/sd`, which are behaviour. "SD 1.5" is the one spelling.
+Then 14, the small rules of the controller: `edit::startStrength` (`src/edit/EditStart.hpp`),
+`lora_catalog::findByName` (Try it, Detail and `planReuse`; `addLoras` looks in the
+folder, not in a list, and stays), `upscale::hiresFitQuestion`
+(`src/upscale/HiresUpscalerFit`: whether the question is asked, its words, its log line
+and its answers as `upscale::HiresRoute`) and `prompt::cardCounts`
+(`src/prompt/PromptCardCounts`: the compiled prompt and the token counts of the PROMPT
+and REGIONS cards). One visible change, asked for: the compiled line under the positive
+field is shown for every family (it was SD 1.5 only).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -112,14 +120,7 @@ here.
    `applyRecordedSettings`, a preset's `presets::planApply`; the model list is
    `models::Selection`, the end of an import is the importer's).
 
-**For step 4 (Create)**
-
-14. **Small rules of the controller**: Edit sets the strength to 0.5 when it is 0 or 1
-    (`handleEvent`, `improveRequested`); `tryLora` (the model selected, the LoRA ticked
-    at 1, the trigger word put in); the question "the hires upscaler may not fit" (its
-    decision is `gpu::fitsBeside`, its text and its three answers are in
-    `launchGeneration`); the token counts of the PROMPT and REGIONS cards (end of
-    `update()`).
+Step 4 (Create) needs nothing more: its small rules (14) are done.
 
 **For step 5 (Create's tools)**
 
@@ -579,8 +580,6 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
 
-- A LoRA looked for by file name in four places (`launchDetail`, `tryLora`,
-  `addLoras`, `planReuse`) → `lora_catalog::findByName(list, name)`.
 - The detail request built twice (`launchDetail`, `runDetail`) → Before the port 17.
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
   `GenerationService::run` and `runDetail`) → once, in the builder.

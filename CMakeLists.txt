@@ -76,6 +76,7 @@ set(DOMAIN_SOURCES
     src/prompt/PromptBlocks.cpp
     src/prompt/PromptChunks.cpp
     src/prompt/PromptForRun.cpp
+    src/prompt/PromptCardCounts.cpp
     src/sd/core/OnnxTextLength.cpp
     src/sd/core/OnnxControlInputs.cpp
     src/prompt/PromptTokenCount.cpp
@@ -120,6 +121,7 @@ set(DOMAIN_SOURCES
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp
+    src/upscale/HiresUpscalerFit.cpp
     src/detect/DetectorCatalog.cpp
     src/detect/ImageFit.cpp
     src/detect/DepthFit.cpp

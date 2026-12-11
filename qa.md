@@ -390,6 +390,30 @@ SD 1.5 generation with its preview.
 3. Windows: SDXL with hires on at 1024 x 1024. Expected: the slider ends at 1.50x as
    before; on SD 1.5 at 2.00x.
 
+## The small rules of the controller (written 2026-12-11)
+
+"Before the port" 14: Edit's starting strength, the LoRA found by file name (Try it,
+Detail, Reuse), the question "the upscaler may not fit" and the token counts of the
+PROMPT and REGIONS cards are headless functions with domain tests. One visible change:
+the grey line under the positive field (the prompt as the model gets it) is shown on
+SDXL too. Ran on Linux (CPU build, Xephyr): on SDXL with two boosters the line shows
+the prompt with them and the count is theirs (13 / 75), a region text gives "23 / 75
+tokens with the prompt", Edit on an image opens at strength 0.50. Not run: Try it, the
+upscaler question, Detail and Reuse with a LoRA.
+
+1. Windows: an SDXL model with quality boosters in its settings, a prompt typed.
+   Expected: the grey "→" line under the positive field shows the prompt with the
+   boosters; without boosters it shows the prompt as typed; the cards below do not move
+   when the first text is typed, in Classic and in Blocks.
+2. Windows: Train screen, "Try it" on a finished training. Expected: as before (the
+   model selected, the LoRA ticked at 1, the trigger word in the prompt).
+3. Windows: hires on, mode Upscaler, on SDXL with a 12 GB card. Expected: the question
+   "The upscaler may not fit on the graphics card" with its three buttons; "Upscaler on
+   the processor" runs with the upscale on the CPU, "Use Pixel this time" runs as
+   Pixel, Cancel runs nothing.
+4. Windows: Detail, then Reuse, on an image made with a LoRA. Expected: Detail runs
+   with that LoRA; Reuse ticks it at its strength.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

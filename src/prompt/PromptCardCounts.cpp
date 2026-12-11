@@ -1,0 +1,31 @@
+#include "PromptCardCounts.hpp"
+#include "PromptChunks.hpp"
+#include "PromptCompiler.hpp"
+#include "PromptForRun.hpp"
+#include "PromptParser.hpp"
+
+namespace prompt {
+
+region::Card compiledCard(region::Card card, ModelType type) {
+    for (std::string& text : card.texts) text = PromptCompiler::compile(PromptParser::parse(text), type);
+    return card;
+}
+
+CardCounts cardCounts(const Prompt& dsl, const std::vector<std::string>& qualityBoosters,
+                      const ClipTokenizer* tokenizer, ModelType type,
+                      const std::optional<region::Card>& regionCard) {
+    CardCounts counts;
+    counts.compiled = compileForRun(dsl, qualityBoosters, tokenizer, type);
+    if (!tokenizer) return counts;
+    counts.prompt = prompt_tokens::stats(*tokenizer, counts.compiled, prompt_chunks::kMaxChunks);
+    if (regionCard) {
+        for (const region::Region& r : region::fromCard(compiledCard(*regionCard, type))) {
+            const prompt_tokens::Stats st =
+                prompt_tokens::stats(*tokenizer, region::textOf(counts.compiled, r), prompt_chunks::kMaxChunks);
+            if (!counts.regions || st.tokens > counts.regions->tokens) counts.regions = st;
+        }
+    }
+    return counts;
+}
+
+} // namespace prompt

@@ -58,7 +58,7 @@ The Generate screen has a rail of cards on the left and the result on the right.
 | Card | What it holds |
 |---|---|
 | `MODEL & LORA` | the model, and a LoRA button that opens the list of LoRA files of the model's family, each with a tick and a strength |
-| `PROMPT` | the positive and negative prompts; **Classic** (one field) or **Blocks** (Character, Outfit, Pose, Scene, Lighting, Style); the token count |
+| `PROMPT` | the positive and negative prompts; **Classic** (one field) or **Blocks** (Character, Outfit, Pose, Scene, Lighting, Style); the token count; under the positive field, a grey line starting with "→": the prompt as the model gets it, with the model's quality boosters |
 | `EDITING SOURCE` | only after **Edit** on an image: strength, mask tools, Recolour, "Extend the image" |
 | `SIZE` | five named sizes and two fields, width × height |
 | `SAMPLING` | sampler, schedule, steps, CFG scale, number of images, the Contact sheet switch |

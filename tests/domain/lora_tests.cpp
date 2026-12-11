@@ -87,6 +87,16 @@ void testSafetensors(const fs::path& tmp) {
 // ── LoRA folder: which files the list offers ──────────────────────────────────
 void testLoraCatalog(const fs::path& tmp) {
     using namespace lora_catalog;
+    // A LoRA of a list found by its file name, whatever the folders and the slashes.
+    {
+        const std::vector<std::string> files{"/loras/style.safetensors", "C:\\loras\\goblin.safetensors",
+                                             "sub/goblin.safetensors", "plain.safetensors"};
+        CHECK(findByName(files, "style.safetensors") == 0 && findByName(files, "goblin.safetensors") == 1);
+        CHECK(findByName(files, "/other/place/plain.safetensors") == 3);
+        CHECK(findByName(files, "D:\\x\\style.safetensors") == 0);
+        CHECK(findByName(files, "Style.safetensors") == -1 && findByName(files, "style") == -1);
+        CHECK(findByName(files, "") == -1 && findByName(files, "folder/") == -1 && findByName({}, "a") == -1);
+    }
     const fs::path dir = tmp / "lora_folder";
     fs::create_directories(dir / "folder.safetensors");            // a directory, not a file
     const std::string t = R"(:{"dtype":"F16","shape":[1],"data_offsets":[0,2]})";

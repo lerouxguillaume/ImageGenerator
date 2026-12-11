@@ -232,7 +232,7 @@ public:
 
     // ── DSL display (set by controller each update) ───────────────────────────
     Prompt      currentDsl;       // parsed DSL — drives token chip display
-    std::string compiledPreview;  // non-empty only for SD1.5 (shows compiled positive)
+    std::string compiledPreview;  // the positive prompt as the text encoder gets it, shown under the field
 
     // ── Inpainting mask ──────────────────────
     // The Edit card's mask tools. The mask itself is in the result panel; the

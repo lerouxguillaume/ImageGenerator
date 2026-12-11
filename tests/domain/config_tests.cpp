@@ -1,6 +1,8 @@
 #include "TestSupport.hpp"
 
 #include "family/ModelFamily.hpp"
+#include "edit/EditStart.hpp"
+#include "upscale/HiresUpscalerFit.hpp"
 
 #include "config/AppConfig.hpp"
 #include "platform/JsonFileIO.hpp"
@@ -329,6 +331,44 @@ void testGpuMemory() {
         CHECK(fitsBeside(card, 2000, kSdxlModelMb, 2300) == Fit::Yes);
         CHECK(fitsBeside(GpuMemory{}, 0, kSd15ModelMb, 2300) == Fit::Unknown);
     }
+
+    // The question of the hires mode "Upscaler" (upscale::hiresFitQuestion):
+    // asked only when the upscaler is not expected to fit beside the model.
+    {
+        using upscale::HiresRoute;
+        GpuMemory card; card.detected = true; card.totalMb = 12282; card.usedMb = 11000;
+        upscale::UpscalerInfo up;
+        up.name = "RealESRGAN x4plus"; up.vramMb = 2300;
+        CHECK(!upscale::hiresFitQuestion(card, 900, ModelType::SD15, up));    // fits
+        CHECK(!upscale::hiresFitQuestion(card, 3970, ModelType::SD15, up));   // just
+        CHECK(!upscale::hiresFitQuestion(GpuMemory{}, 0, ModelType::SDXL, up));   // no card detected
+        upscale::UpscalerInfo unknown = up; unknown.vramMb = 0;
+        CHECK(!upscale::hiresFitQuestion(card, 0, ModelType::SDXL, unknown));     // no memory figure
+        const auto q = upscale::hiresFitQuestion(card, 0, ModelType::SDXL, up);
+        CHECK(q.has_value());
+        if (q) {
+            CHECK(q->title == "The upscaler may not fit on the graphics card");
+            CHECK(q->text.rfind("RealESRGAN x4plus needs about 2.2 GB next to the image model (about 11.2 GB). "
+                                "The card has 12.0 GB.\n", 0) == 0);
+            CHECK(q->logLine == "Hires upscaler not expected to fit on the GPU: card 12.0 GB, other programs 0.0 GB, "
+                                "model 11.2 GB, upscaler 2.2 GB - asking");
+            CHECK(q->answers.size() == 3 && q->answers[0].primary && !q->answers[1].primary && !q->answers[2].primary);
+            if (q->answers.size() == 3) {
+                CHECK(q->answers[0].route == HiresRoute::Cpu && q->answers[0].label == "Upscaler on the processor");
+                CHECK(q->answers[1].route == HiresRoute::Pixel && q->answers[2].route == HiresRoute::Cancel);
+            }
+        }
+        // What other programs hold is said, and a negative reading counts as none.
+        const auto shared = upscale::hiresFitQuestion(card, 3971, ModelType::SD15, up);
+        CHECK(shared && shared->text.find("The card has 12.0 GB, 3.9 GB of it used by other programs.") != std::string::npos);
+        const auto negative = upscale::hiresFitQuestion(card, -50, ModelType::SDXL, up);
+        CHECK(negative && negative->text.find("The card has 12.0 GB.\n") != std::string::npos);
+    }
+
+    // An Edit's starting strength (edit::startStrength): the panel's, the middle at an end.
+    CHECK(edit::startStrength(0.35f) == 0.35f && edit::startStrength(0.99f) == 0.99f);
+    CHECK(edit::startStrength(0.0f) == 0.5f && edit::startStrength(1.0f) == 0.5f
+          && edit::startStrength(-0.2f) == 0.5f && edit::startStrength(1.5f) == 0.5f);
 
     // A detected card with no total is treated as not detected.
     const GpuMemory odd{true, "x", 0, 0};

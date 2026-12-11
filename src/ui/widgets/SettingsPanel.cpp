@@ -408,21 +408,20 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
         }
 
-        // One chip row and, on SD 1.5, the compiled line are reserved even while
+        // One chip row and the compiled line are reserved even while
         // they are empty: the Negative field and the cards below must not move when
         // the first text is typed. Only a second chip row still shifts them.
         // +6: breathing room between the last chip row and the "Negative" label.
         const int   reservedRows   = std::max(chipRows, 1);
         const float chipsBlockH    = 6.f + static_cast<float>(reservedRows) * chipStep + 6.f;
         const bool  hasCompiled    = !compiledPreview.empty();
-        const bool  reserveCompiled = hasCompiled || currentModelType() == ModelType::SD15;
         // Blocks: one two-line field per block in place of the Positive field
         // and its chips (the fields are the structure the chips showed).
         constexpr float blockFieldH = 46.f, blockStep = 16.f + blockFieldH + 6.f;
         const float positiveH = blocksMode()
             ? static_cast<float>(prompt_blocks::kCount) * blockStep
             : 16.f + fieldH + chipsBlockH;
-        const float contentH = positiveH + 16.f + fieldH_sm + (reserveCompiled ? 18.f : 0.f);
+        const float contentH = positiveH + 16.f + fieldH_sm + 18.f;
         const float cardH    = 32.f + contentH + 10.f;
 
         const float top   = y;
@@ -470,7 +469,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             iy += fieldH;
         }
 
-        // Compiled positive (SD 1.5): directly under the field it belongs to.
+        // Compiled positive: directly under the field it belongs to.
         if (hasCompiled) {
             measure.setCharacterSize(10);
             std::string txt = compiledPreview;
@@ -481,7 +480,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             if (txt.size() < compiledPreview.size()) txt += "\xe2\x80\xa6";
             drawText(win, font, "\xe2\x86\x92 " + txt, colors.muted, cinX, iy + 2.f, 10);
         }
-        if (reserveCompiled) iy += 18.f;
+        iy += 18.f;
 
         if (!blocksMode() && chipRows > 0) {
             float cx = cinX, cy = iy + 6.f; int rows = 1;

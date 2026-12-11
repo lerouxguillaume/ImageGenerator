@@ -2,6 +2,7 @@
 #include "RecordSummary.hpp"
 #include <algorithm>
 
+#include "../lora/LoraCatalog.hpp"
 #include "../prompt/PromptBlocks.hpp"
 #include "../prompt/PromptCompiler.hpp"
 
@@ -35,11 +36,6 @@ std::string fillPhrase(const std::string& fill, const std::string& colour) {
 std::string withoutExtension(const std::string& fileName) {
     const auto dot = fileName.find_last_of('.');
     return dot == std::string::npos || dot == 0 ? fileName : fileName.substr(0, dot);
-}
-
-std::string fileNameOf(const std::string& path) {
-    const auto slash = path.find_last_of("/\\");
-    return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
 bool hasTypedPrompt(const GenerationRecord& r) {
@@ -96,9 +92,7 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     } else {
         std::string missing;
         for (const auto& lora : r.loras) {
-            int index = -1;
-            for (int i = 0; i < static_cast<int>(loraFiles.size()); ++i)
-                if (fileNameOf(loraFiles[static_cast<std::size_t>(i)]) == lora.file) { index = i; break; }
+            const int index = lora_catalog::findByName(loraFiles, lora.file);
             if (index >= 0) plan.loras.push_back({index, lora.scale});
             else missing += (missing.empty() ? "" : ", ") + withoutExtension(lora.file);
         }

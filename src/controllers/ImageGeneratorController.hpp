@@ -24,6 +24,7 @@
 #include "../platform/ExecutablePath.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../train/EpochSheet.hpp"
+#include "../upscale/HiresUpscalerFit.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "../job/GenerationService.hpp"
 #include "../job/JobRunner.hpp"
@@ -83,9 +84,8 @@ private:
     // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
     // it is expected to fit next to the SD model, else the user is asked (the
     // generation starts again with their answer).
-    enum class HiresUpscalerRoute { Ask, Cpu, Pixel };
     void launchGeneration(ImageGeneratorView& view,
-                          HiresUpscalerRoute route = HiresUpscalerRoute::Ask);
+                          upscale::HiresRoute route = upscale::HiresRoute::Ask);
     // The output folder before a job: true when it cannot be used, with the
     // banner shown and the log line (`what`: the job, "Upscale").
     bool outputDirRefused(const char* what);
