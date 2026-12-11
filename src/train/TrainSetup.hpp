@@ -31,6 +31,16 @@ struct SetupRequest {
     std::function<int(const std::string&)> countTokens;
 };
 
+// What a file is, by its header alone, as the import reads it
+// (SafetensorsInspector): nothing of its weights is read, and a file that is
+// not a safetensors one (a .ckpt, a text file) is NotSafetensors. The family
+// of a checkpoint, when its header says it.
+struct CheckpointFile {
+    CheckpointKind           kind = CheckpointKind::NotKnown;
+    std::optional<ModelType> family;
+};
+CheckpointFile readCheckpointFile(const std::filesystem::path& file);
+
 // Takes the readings now. The card is read as it is: the caller gives the
 // app's own models back first, or they count as "in use".
 CheckInput gatherCheckInput(const SetupRequest& request);

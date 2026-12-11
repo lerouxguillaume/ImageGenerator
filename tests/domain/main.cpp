@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
         testTrainIncoming(tmp);
         testTrainImageFacts(tmp);
         testTrainChecks();
+        testTrainCheckpointFile(tmp);
         testTrainRun();
         testEpochSheet(tmp);
         testTrainHistory(tmp);

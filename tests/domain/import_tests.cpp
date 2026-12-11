@@ -1195,6 +1195,10 @@ void testRunToCompletion(const fs::path& tmp) {
     lines.clear();
     CHECK(runToCompletion({"sh", "-c", "printf '%s|%s\\n' \"$1\" \"$2\"", "sh", "a b", "c'd"}, collect) == 0);
     CHECK(lines == std::vector<std::string>({"a b|c'd"}));
+    // Every child has PYTHONUTF8=1 on top of the app's environment, and its own children too.
+    lines.clear();
+    CHECK(runToCompletion({"sh", "-c", "echo \"$PYTHONUTF8|${HOME:+home}\"; sh -c 'echo \"$PYTHONUTF8\"'"}, collect) == 0);
+    CHECK(lines == std::vector<std::string>({std::getenv("HOME") ? "1|home" : "1|", "1"}));
 }
 
 // ── Importer: a cancel during the export waits for the process ────────────────

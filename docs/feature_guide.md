@@ -311,7 +311,8 @@ beside each.
   name is already there, so a training replaces nothing unless a taken name is typed.
 - The right side lists what was found before the training: "Cannot start" lines must be
   put right (the CUDA Python packages missing, no usable image, the original file not
-  found...), "To know" lines do not stop it (images without a caption, a caption too
+  found, or one that is not a `.safetensors` model of the model's family: a `.ckpt`, a
+  LoRA, an SD 1.5 file for an SDXL model...), "To know" lines do not stop it (images without a caption, a caption too
   long, the card or the memory short...).
 - **Start the training** runs it. Under a name that is taken the right side says what
   goes ("A LoRA named ... is already there: it will be replaced, and the files of its

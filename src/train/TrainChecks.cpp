@@ -144,6 +144,23 @@ CheckReport checkTraining(const CheckInput& in) {
               in.checkpointPath.empty()
                   ? "The model's original .safetensors file is not known: the training reads it, not the app's export."
                   : "The model's original file is no longer there: " + in.checkpointPath);
+    else if (in.checkpointKind != CheckpointKind::Checkpoint) {
+        const char* is = "not a model the app knows";
+        switch (in.checkpointKind) {
+            case CheckpointKind::NotSafetensors: is = "not a .safetensors file"; break;
+            case CheckpointKind::Lora:           is = "a LoRA, not a model"; break;
+            case CheckpointKind::Vae:            is = "a VAE, not a model"; break;
+            case CheckpointKind::ControlNet:     is = "a ControlNet, not a model"; break;
+            case CheckpointKind::Checkpoint:
+            case CheckpointKind::NotKnown:       break;
+        }
+        block(Finding::CheckpointNotAModel,
+              std::string("The model's original file is ") + is + ": " + in.checkpointPath);
+    } else if (in.checkpointFamily && in.modelType && *in.checkpointFamily != *in.modelType)
+        block(Finding::CheckpointOtherFamily,
+              std::string("The model's original file is of another family (")
+                  + modelfamily::of(*in.checkpointFamily).name + ", the model is "
+                  + modelfamily::of(*in.modelType).name + "): " + in.checkpointPath);
     if (!in.cudaPackages)
         block(Finding::LightPackages,
               "The training needs the CUDA Python packages (Settings, \"Python packages\").");

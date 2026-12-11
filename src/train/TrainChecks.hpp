@@ -82,6 +82,9 @@ inline constexpr std::int64_t kDiskMarginMb   = 200;
 inline constexpr double       kSecondsPerStep = 0.85;
 inline constexpr double       kSecondsAround  = 30.0;   // loading, the captions and images encoded
 
+// What the header of the model's original file says the file is.
+enum class CheckpointKind { Checkpoint, NotSafetensors, Lora, Vae, ControlNet, NotKnown };
+
 struct CheckInput {
     Dataset                 dataset;
     std::vector<ImageFacts> facts;      // one per image of the dataset, in its order
@@ -90,6 +93,13 @@ struct CheckInput {
     std::optional<ModelType> modelType = ModelType::SDXL;   // nothing: a family the app does not know
     bool        checkpointFound = false;   // the .safetensors is where import_source.json says
     std::string checkpointPath;            // for the message
+    // Of a file that is found, read from its header (train::gatherCheckInput,
+    // with the import's SafetensorsInspector). The trainer's Python loads the
+    // file itself: one that is not a safetensors checkpoint failed late in
+    // there with a torch error, and a .ckpt is a pickle, which the import
+    // never gives to Python either.
+    CheckpointKind           checkpointKind = CheckpointKind::Checkpoint;
+    std::optional<ModelType> checkpointFamily;   // nothing: the header does not say
     bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state
     bool        datasetIsOutputFolder = false;
     bool        loraExists      = false;   // a file of that name is in the LoRA folder
@@ -109,7 +119,7 @@ struct CheckInput {
 
 enum class Finding {
     // What cannot be passed.
-    NameNotValid, NotSdxl, CheckpointMissing, LightPackages, DatasetIsOutputFolder, NoUsableImage,
+    NameNotValid, NotSdxl, CheckpointMissing, CheckpointNotAModel, CheckpointOtherFamily, LightPackages, DatasetIsOutputFolder, NoUsableImage,
     // What is only said.
     NoCaption, TooSmallToTrain, NotReadable, TooFewImages, TooManyImages, CaptionTooLong,
     CaptionsAllTheSame, NoTriggerWord, SmallImages, SameFileTwice, CardSmall, CardBusy,

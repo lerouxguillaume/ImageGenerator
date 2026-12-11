@@ -143,6 +143,12 @@ Then item 8, three of its four commands (`7116809`, `bfd624c` and the next commi
 (`HeadlessDelete`, through `gallery::deleteImage`) and `generate --preset NAME`
 (`presets::planApply` on the model of the run). Enhance has no command yet.
 
+Then X3 and X4 (2026-12-11): the training's checks read the header of the model's
+original file (`train::readCheckpointFile`, `src/train/TrainSetup`) and refuse one
+that is not a safetensors checkpoint or is of another family than the model; every
+process the app starts has `PYTHONUTF8=1` (`Subprocess::start`). X4's Windows check
+is in `qa.md`.
+
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
 read; "not read" means it was not, and the point is to be checked before any work. The
@@ -450,11 +456,9 @@ subprocess), the LLM answer and its merge, the settings and presets, ControlNet 
 detectors' decoding, the ONNX wire parser, the Train screen's rules. Strong where the
 rules were moved out; empty where they were not.
 
-- **T1. Not covered**: everything listed in "Before the port" (presets applied, the size of the card, Classic / Blocks, the
-  LLM's states, the mask and ControlNet card states, delete); the pipeline itself
-  (golden only); `ModelManager` and the loader; the job flow end to end with a stand-in
-  pipeline. Each item of "Before the port" should come with its tests before the port,
-  so that the Qt screen is checked against them.
+- **T1. Not covered**: the pipeline itself (golden only); `ModelManager` and the
+  loader; the job flow end to end with a stand-in pipeline. The rules of "Before the
+  port" each came with their domain test, which the Qt screen is checked against.
 - **T2. What the golden harness does not cover** (`docs/golden_harness.md` and the
   combos): ControlNet, regions, detectors, the upscaler and the Upscaler hires mode,
   inpainting and outpainting, Recolour, Detail, the samplers other than the default and
@@ -465,8 +469,7 @@ rules were moved out; empty where they were not.
   `testSameJobBothWays` checks that `parseGenerate` gives the job of a
   `jobbuilder::Request` filled as `launchGeneration` fills it; the controller's own
   filling is not run, so a change there is not caught. Do: the filling out of the
-  controller into a headless function of the screen's values, with "Before the port"
-  11. Medium / small / yes.
+  controller into a headless function of the screen's values. Medium / small / yes.
 - **T4. Hard to test because of globals, not because of the code**: the model cache
   and its mutex (`modelManager()`, `pipelineMutex()` in `SdPipeline.cpp`), the noise
   source (`pipelineNoise()`), `s_injectors`, the debug paths (`g_debugLatentPath`),
@@ -538,34 +541,6 @@ narrow-text calls (`CreateProcessA`, OpenCV, SFML) as UTF-8 because
 `resources/app.manifest` makes UTF-8 the process code page; ONNX Runtime gets wide
 paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
-- **X3. Training passes any file to Python as the checkpoint** (read): the window's
-  file picker offers "All files" beside `*.safetensors`, `train start --checkpoint`
-  takes any path, and `train::gatherCheckInput` (`TrainSetup.cpp`) only checks that the
-  file exists. `train_lora.py` then calls `from_single_file`, which loads a `.ckpt`
-  with `torch.load`. Ruled out as an open door: torch 2.15 (the pin) unpickles with
-  `weights_only=True` by default, which refuses arbitrary objects; what is left is that
-  restricted unpickler's own flaws, and a file of another kind failing late inside
-  Python with a torch error. Do: refuse a file that is not a safetensors checkpoint of
-  the model's family in `gatherCheckInput`, with the import's
-  `SafetensorsInspector`, as a finding of the check (no training starts). Low / small /
-  yes.
-- **X4. On Windows, Python's output comes back in the wrong encoding** (read, not run):
-  the app's manifest makes the app's process UTF-8, not the Python it starts. Python
-  3.12 writes to a pipe in the system code page (cp1252 on a French Windows), the app
-  reads the lines as UTF-8. Ruled out: `export_console.py` sets `errors="replace"`, not
-  the encoding; no `PYTHONUTF8` or `PYTHONIOENCODING` is set (grepped `src/` and
-  `scripts/`); `import_model.py` reads `verify_model.py`'s output with `text=True`, in the
-  same code page, and prints it again. Effect: a status or `ERROR:` line naming a file
-  or folder with an accent is shown and logged garbled; the training's `saved:` paths are
-  printed garbled by `train start` (the window only counts them). If such a line is ever
-  put into an `nlohmann::json` value, `dump()` throws on invalid UTF-8; no such path was
-  found, not searched exhaustively. The JSON files the scripts write are safe:
-  `json.dump` escapes to ASCII. Do: set `PYTHONUTF8=1` in the environment of every
-  Python the app starts (one place: the subprocess launch or `PythonEnvPlan`), which also
-  makes `open()` without `encoding=` read UTF-8 (`write_capabilities` reads and writes
-  `model.json` without one). A Windows check with a checkpoint whose file name has an
-  accent. Low / small / yes.
-
 ## Docs and tracking files
 
 - **D1. `docs/ui.md` names doc files that are gone**: "Cards with a doc of their own"
@@ -595,18 +570,18 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
 | File | Lines | Split proposed | Port |
 |---|---|---|---|
-| `controllers/ImageGeneratorController.cpp` | 2,242 | Before the port 1–21 | rewritten |
-| `ui/widgets/SettingsPanel.cpp` | 2,206 | old S4 / S5: dropped with the port | rewritten |
-| `controllers/TrainController.cpp` | 1,406 | glue; nothing to move | rewritten |
-| `headless/GoldenRun.cpp` | 1,267 | R15 | kept |
-| `sd/SdPipeline.cpp` | 1,108 | the record building (`buildRecord`), the saving and the failure classification (G2) out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
-| `ui/widgets/ResultPanel.cpp` | 971 | dropped with the port | rewritten |
+| `controllers/ImageGeneratorController.cpp` | 1,709 | its rules are out (Before the port); what is left is glue | rewritten |
+| `ui/widgets/SettingsPanel.cpp` | 2,136 | old S4 / S5: dropped with the port | rewritten |
+| `controllers/TrainController.cpp` | 1,404 | glue; nothing to move | rewritten |
+| `headless/GoldenRun.cpp` | 933 | R15 | kept |
+| `sd/ort/SdPipeline.cpp` | 1,143 | the record building (`buildRecord`), the saving and the failure classification (G2) out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
+| `ui/widgets/ResultPanel.cpp` | 987 | dropped with the port | rewritten |
 | `views/TrainView.cpp` | 812 | dropped with the port | rewritten |
-| `tests/domain/import_tests.cpp`, `train_tests.cpp` | 1,729, 1,634 | one file per module tested | kept |
+| `tests/domain/import_tests.cpp`, `train_tests.cpp`, `gallery_tests.cpp`, `headless_tests.cpp`, `config_tests.cpp`, `job_tests.cpp` | 1,864, 1,635, 1,363, 1,200, 1,070, 926 | one file per module tested | kept |
 
-Classes with too many jobs: `ImageGeneratorController` (eight: settings, LLM, jobs,
-gallery, catalogs, ControlNet card, mask, Reuse / presets), `SettingsPanel` (state,
-widget, rules, message bus), `GenerationContext` (`SdTypes.hpp`: sessions, options,
+Classes with too many jobs: `ImageGeneratorController` (the glue of eight concerns,
+each now a headless module it calls), `SettingsPanel` (widget, message bus and what is
+left of the state), `GenerationContext` (`SdTypes.hpp`: sessions, options,
 names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
@@ -614,8 +589,6 @@ names, flags, kept text, the cancel handle, all public).
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
   `GenerationService::run`; Detail's is in `detail::requestFromRecord` since 17) → once,
   in the builder.
-- The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder
-  time, registry file time) → Before the port 20.
 - Python: R16.
 
 **Q4. Singletons and globals**, and whether each is justified:
@@ -642,8 +615,7 @@ names, flags, kept text, the cancel handle, all public).
 - `std::optional` for "absent or broken" (records, the A1111 text).
 - `bool` returns (`writeText`, `setWantedState`, `upscaleFile`'s "stopped").
 - Strings: `lora_catalog::refusal` returns "" for success.
-- Errors logged and dropped: `AppConfig::save` (C4); `PresetManager`'s saves (not
-  read); `warmupSession` (deliberate); the registry add (logged as error, deliberate);
+- Errors logged and dropped: `PresetManager`'s saves (not read); `warmupSession` (deliberate); the registry add (logged as error, deliberate);
   the Python swallowed exceptions the subagent listed (`ort_probe.import_ort`,
   `_graph_has_dynamic_spatial`, `load_single_file_pipeline`'s first attempt).
 
@@ -660,10 +632,7 @@ names, flags, kept text, the cancel handle, all public).
 - Out-parameters in `fitSizeToModel` and `applyModelSettings(..., GenerationParams& p,
   std::vector<std::string>& notes)`.
 - Public fields that need an invariant: `GenerationContext` (a session and its name
-  strings must agree), `SettingsPanel`'s three parallel vectors `availableLoras`,
-  `loraSelected`, `loraScales` (+ `loraScaleFields`, `loraFamilies`, `loraWords`; their
-  lengths are checked by hand at each use in the controller) → a vector of one
-  `LoraRow` struct.
+  strings must agree).
 - `OrtFeed`: names and float32 data must outlive the feed, by comment.
 
 **Q7. Modern C++ where it removes a bug class**:
@@ -682,8 +651,7 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q8. Concurrency design.** Today: `jthread` + `stop_token` for the generation,
 `std::async` futures for the LLM, a `WorkQueue` for thumbnails and checks, a
-`DialogTask` for system dialogs, and the four task classes of Q2, each with its own
-atomics and mutex. Since R10 the Generate screen's job is `jobs::Runner`'s and the four
+`DialogTask` for system dialogs. Since R10 the Generate screen's job is `jobs::Runner`'s and the four
 long tasks share `jobs::Task`; left: the LLM's `std::async`, the `WorkQueue`, the
 `DialogTask`, and the runner and the tasks being two shapes (one queue across the
 screens is the port's Activity panel, `ideas.md`).
@@ -703,7 +671,7 @@ screens is the port's Activity panel, `ideas.md`).
 **Q10. Naming and consistency**:
 
 - `Theme.h` among `.hpp`.
-- `managers/` holds only the logger; `enum/` one header; `presenters/` an empty class.
+- `managers/` holds only the logger; `enum/` one header.
 - `GoldenRun.cpp` holds every command, not the golden run.
 - `ModelType::SD15` vs `"sd15"` vs "SD 1.5".
 - Comments are mostly reasons, with the QA pass that found them, which is what the
@@ -734,7 +702,7 @@ screens is the port's Activity panel, `ideas.md`).
 - The command line prints `userText`, logs `detail`.
 - Nothing is caught and only logged unless the line carries the reason
   (`// NOLINT(bugprone-empty-catch): ...` already does this for empty catches).
-- Cost: medium, file by file, starting with the settings (C4) and the job outcome
+- Cost: medium, file by file, starting with the job outcome
   (`JobOutcome`, which already carries a title and a message).
 
 **Ownership rules.** No raw `new` / `delete` was found in `src/` (not grepped
@@ -796,23 +764,21 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 - `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt
   window open beside an SDXL run (G section), and the deployment of the QML modules from
   Linux (B3).
-- `roadmap_ui.md`, step 3: the command layer's prerequisites of "Before the port" 7–8.
+- `roadmap_ui.md`, step 3: the command layer's one prerequisite left, the `enhance`
+  command ("Before the port" 8).
 - `roadmap.md`, "A built-in agent": the list of H4 (what the agent can call today and
   what is missing).
 - `roadmap.md`: D4's three SFML assumptions.
-- `qa.md`: one Windows check for X4: import a checkpoint whose file name has an accent,
-  and look at the dialog's status line and the log.
 
 ## What will hurt first as the app grows
 
-1. **The port itself, if the rules move with it instead of before it.** About 20 rules
-   live in the controller and the panels ("Before the port"); copied into QML objects
-   they would be written a second time without tests, and the two windows of the
-   transition would disagree. Moving them first is the cheapest part of the port.
+1. **The port itself, if a rule is written again in a QML object.** The rules are out
+   of the window code, each with its domain test ("Before the port"); the port stays
+   small only while every Qt object calls them and adds none of its own.
 2. **The agent on a command line that is not the window.** The agent calls commands;
-   since R10 and R11 they build the window's job and stop during a load, but they lack
-   the list, import and delete actions (H4) and the window's state; those are its
-   blockers as much as the tool layer of `roadmap.md`.
+   they build the window's job, stop during a load, list, import and delete, but they
+   lack Enhance (H4) and the window's state; those are its blockers as much as the tool
+   layer of `roadmap.md`.
 3. **A third family.** The figures are one table and an unknown family is refused
    (R13, done); FLUX.2 klein still adds a second pipeline on top.
 4. **A large output folder.** A full scan at start and a texture per image (the decode

@@ -39,11 +39,22 @@ std::string windowsCommandLine(const std::vector<std::string>& args) {
     return cmd;
 }
 
+// The variable every child is given (see the header).
+static constexpr const char* kUtf8Variable = "PYTHONUTF8";
+
 #ifdef _WIN32
 // ═══════════════════════════════════════════════════════════════════════════
 // Windows implementation
 // ═══════════════════════════════════════════════════════════════════════════
+#include <mutex>
 #include <sstream>
+
+// Set once in this process's own environment, which CreateProcess hands to the
+// child: the app itself is no Python and reads the variable nowhere.
+static void giveChildrenUtf8() {
+    static std::once_flag once;
+    std::call_once(once, [] { SetEnvironmentVariableA(kUtf8Variable, "1"); });
+}
 
 Subprocess::~Subprocess() {
     kill();
@@ -97,6 +108,7 @@ bool Subprocess::start(const std::vector<std::string>& args,
     si.hStdInput  = (hNullIn != INVALID_HANDLE_VALUE) ? hNullIn : nullptr;
 
     std::string cmd = windowsCommandLine(args);
+    giveChildrenUtf8();
 
     // Keep wdStr alive for the duration of CreateProcessA — workDir.string()
     // returns a temporary which would be destroyed before the call otherwise.
@@ -177,8 +189,11 @@ int Subprocess::wait() {
 // ═══════════════════════════════════════════════════════════════════════════
 #include <cerrno>
 #include <csignal>
+#include <cstring>
 #include <sys/wait.h>
 #include <unistd.h>
+
+extern char** environ;   // NOLINT(readability-redundant-declaration): POSIX asks the program to declare it
 
 // Signal the child's whole process group (the child is its leader, see start());
 // fall back to the single process if the group does not exist yet.
@@ -227,6 +242,17 @@ bool Subprocess::start(const std::vector<std::string>& args,
     for (auto& a : argStorage) argv.push_back(a.data());
     argv.push_back(nullptr);
     const std::string workDirStr = workDir.string();
+    // The child's environment: this process's, with the UTF-8 variable. A copy
+    // given to exec, not a setenv() here: other threads read the environment.
+    const std::string utf8Prefix = std::string(kUtf8Variable) + "=";
+    std::vector<std::string> envStorage;
+    for (char** e = environ; e && *e; ++e)
+        if (std::strncmp(*e, utf8Prefix.c_str(), utf8Prefix.size()) != 0) envStorage.emplace_back(*e);
+    envStorage.push_back(utf8Prefix + "1");
+    std::vector<char*> envp;
+    envp.reserve(envStorage.size() + 1);
+    for (auto& e : envStorage) envp.push_back(e.data());
+    envp.push_back(nullptr);
 
     pid_t child = ::fork();
     if (child < 0) {
@@ -249,7 +275,7 @@ bool Subprocess::start(const std::vector<std::string>& args,
         if (!workDirStr.empty() && ::chdir(workDirStr.c_str()) != 0)
             ::_exit(127);
 
-        ::execvp(argv[0], argv.data());
+        ::execvpe(argv[0], argv.data(), envp.data());
         ::_exit(127);
     }
 

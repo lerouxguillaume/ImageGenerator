@@ -10,6 +10,7 @@
 #include "train/TrainHistory.hpp"
 #include "train/TrainImageFacts.hpp"
 #include "train/TrainScreen.hpp"
+#include "train/TrainSetup.hpp"
 
 #include <chrono>
 #include <functional>
@@ -472,6 +473,27 @@ void testTrainChecks() {
     CHECK(blockedBy(F::NotSdxl, [](CheckInput& in) { in.modelType = ModelType::SD15; }));
     CHECK(blockedBy(F::NotSdxl, [](CheckInput& in) { in.modelType.reset(); }));   // a family the app does not know
     CHECK(blockedBy(F::CheckpointMissing, [](CheckInput& in) { in.checkpointFound = false; }));
+    // The original file is there and is not what the trainer can load.
+    for (const auto kind : {train::CheckpointKind::NotSafetensors, train::CheckpointKind::Lora, train::CheckpointKind::Vae,
+                            train::CheckpointKind::ControlNet, train::CheckpointKind::NotKnown})
+        CHECK(blockedBy(F::CheckpointNotAModel, [kind](CheckInput& in) { in.checkpointKind = kind; }));
+    CHECK(blockedBy(F::CheckpointOtherFamily, [](CheckInput& in) { in.checkpointFamily = ModelType::SD15; }));
+    CHECK(checkTraining([&] { CheckInput in = input(23); in.checkpointFamily = ModelType::SDXL; return in; }()).canStart());
+    // A file that is not there is said once, whatever is left in the kind.
+    CHECK(blockedBy(F::CheckpointMissing, [](CheckInput& in) {
+        in.checkpointFound = false;
+        in.checkpointKind  = train::CheckpointKind::Lora;
+    }));
+    {
+        CheckInput in = input(23);
+        in.checkpointPath = "D:\\models\\mira.safetensors";
+        in.checkpointKind = train::CheckpointKind::Lora;
+        CHECK(checkTraining(in).blockers[0].text == "The model's original file is a LoRA, not a model: D:\\models\\mira.safetensors");
+        in.checkpointKind   = train::CheckpointKind::Checkpoint;
+        in.checkpointFamily = ModelType::SD15;
+        CHECK(checkTraining(in).blockers[0].text
+              == "The model's original file is of another family (SD 1.5, the model is SDXL): D:\\models\\mira.safetensors");
+    }
     CHECK(blockedBy(F::LightPackages, [](CheckInput& in) { in.cudaPackages = false; }));
     CHECK(blockedBy(F::DatasetIsOutputFolder, [](CheckInput& in) { in.datasetIsOutputFolder = true; }));
     CHECK(blockedBy(F::NoUsableImage, [](CheckInput& in) { in.dataset.images.clear(); in.facts.clear(); }));
@@ -664,6 +686,48 @@ void testTrainChecks() {
 }
 
 // ── A run of the training script: its files, its arguments, its lines ─────────
+// The model's original file, read by its header (TrainSetup).
+void testTrainCheckpointFile(const fs::path& tmp) {
+    using namespace train;
+    const fs::path dir = tmp / "train_checkpoint";
+    fs::create_directories(dir);
+    const auto tensor = [](const std::string& name, const std::string& shape = "[1]") {
+        return "\"" + name + R"(":{"dtype":"F16","shape":)" + shape + R"(,"data_offsets":[0,2]})";
+    };
+    const auto file = [&](const std::string& name, const std::string& tensors) {
+        writeSafetensors(dir / name, "{" + tensors + "}", "xx");
+        return readCheckpointFile(dir / name);
+    };
+    const std::string unet = tensor("model.diffusion_model.input_blocks.0.0.weight");
+
+    // A checkpoint of each family, by the names of its parts.
+    CheckpointFile f = file("xl.safetensors", unet + "," + tensor("conditioner.embedders.1.model.ln_final.weight"));
+    CHECK(f.kind == CheckpointKind::Checkpoint && f.family == ModelType::SDXL);
+    f = file("15.safetensors", unet + "," + tensor("cond_stage_model.transformer.text_model.final_layer_norm.weight"));
+    CHECK(f.kind == CheckpointKind::Checkpoint && f.family == ModelType::SD15);
+
+    // What is a safetensors file and not a model.
+    std::string lora;
+    for (int i = 0; i < 3; ++i)
+        lora += std::string(i ? "," : "") + tensor("lora_unet_b" + std::to_string(i) + ".lora_up.weight") + ","
+              + tensor("lora_unet_b" + std::to_string(i) + ".lora_down.weight");
+    CHECK(file("lora.safetensors", lora).kind == CheckpointKind::Lora);
+    CHECK(file("vae.safetensors", tensor("encoder.conv_in.weight") + "," + tensor("decoder.conv_in.weight")).kind
+          == CheckpointKind::Vae);
+    CHECK(file("cn.safetensors", tensor("control_model.input_hint_block.0.weight")).kind == CheckpointKind::ControlNet);
+    f = file("other.safetensors", tensor("some.tensor"));
+    CHECK(f.kind == CheckpointKind::NotKnown && !f.family);
+
+    // What is not a safetensors file, whatever its name: a pickle, nothing, no file.
+    put(dir / "old.ckpt", std::string("\x80\x02}q\x00(X\x0a\x00\x00\x00state_dict", 20) + std::string(200, 'p'));
+    CHECK(readCheckpointFile(dir / "old.ckpt").kind == CheckpointKind::NotSafetensors);
+    put(dir / "named.safetensors", "PK\x03\x04 a zip of pickles" + std::string(200, 'p'));
+    CHECK(readCheckpointFile(dir / "named.safetensors").kind == CheckpointKind::NotSafetensors);
+    put(dir / "empty.safetensors", "");
+    CHECK(readCheckpointFile(dir / "empty.safetensors").kind == CheckpointKind::NotSafetensors);
+    CHECK(readCheckpointFile(dir / "nowhere.safetensors").kind == CheckpointKind::NotSafetensors);
+}
+
 void testTrainRun() {
     using namespace train;
     using Kind = OutputLine::Kind;

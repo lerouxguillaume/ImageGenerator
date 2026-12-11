@@ -7,6 +7,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportPlan.hpp"
 #include "../import/PythonEnvManager.hpp"
+#include "../import/SafetensorsInspector.hpp"
 #include "../platform/SystemMemory.hpp"
 
 #include <system_error>
@@ -14,6 +15,20 @@
 namespace fs = std::filesystem;
 
 namespace train {
+
+CheckpointFile readCheckpointFile(const fs::path& file) {
+    const SafetensorsInfo info = SafetensorsInspector::inspect(file);
+    using Type = SafetensorsInfo::ModelType;
+    CheckpointFile out;
+    out.kind = !info.valid                         ? CheckpointKind::NotSafetensors
+             : info.modelType == Type::Checkpoint ? CheckpointKind::Checkpoint
+             : info.modelType == Type::LoRA       ? CheckpointKind::Lora
+             : info.modelType == Type::VAE        ? CheckpointKind::Vae
+             : info.modelType == Type::ControlNet ? CheckpointKind::ControlNet
+             :                                      CheckpointKind::NotKnown;
+    if (out.kind == CheckpointKind::Checkpoint) out.family = modelfamily::fromId(info.archArg());
+    return out;
+}
 
 CheckInput gatherCheckInput(const SetupRequest& request) {
     std::error_code ec;
@@ -30,6 +45,11 @@ CheckInput gatherCheckInput(const SetupRequest& request) {
     else if (const auto source = import_plan::readFingerprint(request.modelDir))
         input.checkpointPath = source->path;
     input.checkpointFound = !input.checkpointPath.empty() && fs::is_regular_file(input.checkpointPath, ec);
+    if (input.checkpointFound) {
+        const CheckpointFile file = readCheckpointFile(input.checkpointPath);
+        input.checkpointKind   = file.kind;
+        input.checkpointFamily = file.family;
+    }
 
     const PythonEnvManager env(request.venvBaseDir, request.scriptsDir / "requirements_import.txt");
     input.cudaPackages          = env.wantedState() == pyenv::State::Cuda && env.isReady();

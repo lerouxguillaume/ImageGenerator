@@ -487,6 +487,30 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The training's original file and Python's accents (written 2026-12-11)
+
+Audit X3 and X4. The checks before a training read the header of the model's original
+file and refuse one that is not a `.safetensors` model, or is of another family than
+the model. Every process the app starts (the import, the training, the Python setup)
+has `PYTHONUTF8=1`, so a Python's lines come back in UTF-8 on Windows. Ran on Linux:
+the domain tests (each kind of file by a header written by hand, a pickle, the
+variable in a child and in its child). Not run: Windows, a real checkpoint, a real
+`.ckpt`, an import or a training after the change.
+
+1. Windows: on the Train screen, **Choose...** a LoRA file as the model's original
+   file. Expected: a "Cannot start" line "The model's original file is a LoRA, not a
+   model: ...", and the training does not start. The same with an SD 1.5 checkpoint
+   ("of another family (SD 1.5, the model is SDXL)") and with any other file ("not a
+   .safetensors file").
+2. Windows: `train start --check-only` with `--checkpoint` on the model's real
+   original file. Expected: no `CANNOT START` line about the file, as before.
+3. Windows: copy a checkpoint to a folder and a name with accents (`modèles\été.safetensors`)
+   and import it. Expected: the status lines and `Image_generator.log` show the name
+   with its accents, not `Ã©` or `?`; the import ends as with a plain name.
+4. Windows: a short training (`--length 10`) and an import of a plain-named checkpoint.
+   Expected: both end as before (the Python setup, pip and the checks run with the
+   variable set).
+
 ## generate --preset (written 2026-12-11)
 
 "Before the port" 8, third part: `generate --preset NAME` starts from a preset of

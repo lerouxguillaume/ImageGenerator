@@ -21,6 +21,14 @@
 // kill() takes down the WHOLE TREE. Killing only the direct child left its own
 // children running (pip's workers, verify_model.py under import_model.py), and
 // those kept the output pipe open, so readLine() went on blocking after a cancel.
+//
+// Every child is started with PYTHONUTF8=1 in its environment, which its own
+// children inherit (pip, verify_model.py). On Windows a Python writes to a pipe
+// in the system code page (cp1252 on a French Windows) and this app reads the
+// lines as UTF-8: a status or ERROR: line that names a file with an accent
+// came back garbled. The variable makes every Python write, and read what
+// another Python wrote, in UTF-8, and open() without an encoding too. It is
+// set here and not by each caller so that no Python the app starts is left out.
 class Subprocess {
 public:
     Subprocess() = default;

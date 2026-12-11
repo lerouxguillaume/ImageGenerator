@@ -108,6 +108,7 @@ void testTrainScreen(const fs::path& tmp);
 void testTrainIncoming(const fs::path& tmp);
 void testTrainImageFacts(const fs::path& tmp);
 void testTrainChecks();
+void testTrainCheckpointFile(const fs::path& tmp);
 void testTrainRun();
 void testEpochSheet(const fs::path& tmp);
 void testTrainHistory(const fs::path& tmp);
