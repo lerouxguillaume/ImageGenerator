@@ -31,7 +31,7 @@ int runDelete(int argc, char** argv) {
     const fs::path outputDir = given ? fs::path(given)
                                      : fs::path(gallery::absoluteOutputDir(settings.config.outputDir,
                                                                            platform::executableDir()));
-    std::cout << "Output folder: " << shownPath(outputDir) << "\n";
+    std::cout << "Output folder: " << outputDir.string() << "\n";
 
     if (undo) {
         const gallery::Restored restored = gallery::restoreLastDeleted(outputDir);
@@ -40,7 +40,7 @@ int runDelete(int argc, char** argv) {
             return 1;
         }
         Logger::info("delete --undo: restored " + restored.path);
-        std::cout << "Restored: " << shownPath(restored.path) << "\n"
+        std::cout << "Restored: " << restored.path << "\n"
                   << "delete OK: 1 image back in the output folder\n";
         return 0;
     }
@@ -51,10 +51,10 @@ int runDelete(int argc, char** argv) {
         if (result.ok) {
             ++deleted;
             Logger::info("delete: " + file + " moved to " + result.trashed);
-            std::cout << "Deleted: " << shownPath(file) << " (in the trash as " << shownPath(result.trashed) << ")"
+            std::cout << "Deleted: " << file << " (in the trash as " << result.trashed << ")"
                       << (result.recorded ? "" : "; the record of deletions could not be written") << "\n";
         } else {
-            std::cout << "NOT DELETED: " << shownPath(file) << " ("
+            std::cout << "NOT DELETED: " << file << " ("
                       << (result.refused ? "not an image of the output folder" : result.error) << ")\n";
         }
     }

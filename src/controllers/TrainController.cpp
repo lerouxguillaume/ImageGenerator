@@ -644,6 +644,10 @@ void TrainController::openTraining(TrainView& view) {
     bool listUnreadable = false;
     try {
         const ImportedModelRegistry registry(model_store::registryPath());
+        // A file that is not JSON does not throw: the registry logs it, lists
+        // nothing and says so here (QA pass 35b: the page read as "no SDXL
+        // model imported").
+        listUnreadable = registry.unreadable();
         for (const ImportedModel& m : registry.list())
             if (const auto type = modelfamily::fromId(m.arch); type && modelfamily::of(*type).trainable)
                 models_.push_back(m);
@@ -695,7 +699,8 @@ void TrainController::showModel(TrainView& view) {
     if (models_.empty()) {
         view.modelName.clear();
         view.modelPosition.clear();
-        view.checkpoint      = "Import an SDXL model first (Import Model, on the first screen).";
+        // One line, cut at the column's width: short enough to be read whole.
+        view.checkpoint      = "Import an SDXL model first.";
         view.checkpointKnown = false;
         return;
     }

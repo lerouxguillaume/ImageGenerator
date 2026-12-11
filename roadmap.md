@@ -73,6 +73,20 @@ Decided with it: our own JSON record plus the
   the source image (which may be gone) is a separate piece.
 - Drop an image on the window. (The `parameters` text of other tools is read since
   2026-12-10, PNG only: JPEG / WebP keep theirs in EXIF, ComfyUI a graph.)
+- Read the generation data of more sources than the A1111 `parameters` text (asked by
+  Guillaume on 2026-12-11, after QA pass 35b; nothing designed). What sent it: a PNG
+  from Civitai whose `parameters` text is a JSON object (`prompt`, `negative_prompt`,
+  `resolution`, `guidance_scale`, `num_inference_steps`, `sampler`, `seed`, `Model`,
+  `style_preset`, `use_upscaler`), which Info, `info` and Reuse answer with "No
+  generation data in this file"; it looks like the output of the Animagine demo page
+  (not checked), a copy is in `qa-report-35b\tmp\I4_civitai_parameters.txt` on the
+  share. The other forms known: the EXIF of a JPEG or a WebP (the A1111 text in
+  `UserComment`, what most Civitai downloads are), ComfyUI's graph (`prompt` and
+  `workflow` chunks), NovelAI's JSON (`Comment` chunk). To decide then: which sources,
+  one reader per source behind the one that exists (`src/gallery/ParametersText`), and
+  what Info says of a file whose data is there in a form the app does not read (today
+  the same line as for a file with none). Until then the check of `qa.md` "An image
+  made by another tool" stays owed, with a PNG in the A1111 form.
 - Gallery search, variations and a job queue would build on the record.
 
 If a database comes later (Guillaume was considering one): the PNG stays the source of
@@ -745,10 +759,47 @@ red on the training page whatever it says, so a confirmation has no place.
 - The first use is the removal of a training: what was removed, with the number of
   files and the size, in the words `train delete` prints. The block of the last
   training goes when that training is the one removed.
+- The title of a failure names the job, and a refusal is not a failure: today every
+  job of the Generate screen ends under the one title "Generation failed"
+  (`JobOutcome::kFailedTitle`), a failed Upscale and a Detail refused before its start
+  included (QA pass 35b, I3: a Detail on an image whose LoRA is gone; the text under
+  the title was right).
 - To decide when it is taken up: where the cards are drawn and how long they stay;
   whether an error stays until it is closed; several at once; which of today's lines
   become cards (a refusal that names a field may be better left beside it); one place
   for all the screens.
+
+## The log: rotation, and what hangs on it (asked 2026-12-12, nothing designed)
+
+Asked by Guillaume after QA pass 35b: the logs are to be improved, with a rotation
+among other things. Today there is one `Image_generator.log`, emptied at each start of
+the window and at the first log line of each command, and a second instance writes
+`Image_generator.<pid>.log`, never removed. What that cost in pass 35b, and what a
+design has to settle:
+
+- A log written over is lost. The window's log of a check (K5) was gone when a command
+  ran after the window was closed, and the finding could not be settled; the `<pid>`
+  logs pile up in the app's folder (16 after the pass). To decide: how many logs of
+  earlier runs are kept and under what names, whether a command writes in the
+  window's log or in one of its own, a size above which a log is cut, who removes the
+  old ones.
+- "Am I the first instance?" is answered by the opening of the log
+  (`Logger::isPrimaryInstance`, true until then). Since a command opens its log at its
+  first line, a command asks too early. Seen: the busy-card text of `enhance` lacks
+  "Another Image Generator is running" (J1). Read in the code and not tried: the
+  cleanup at a command's start (`model_store::repairAtStart`, called by `generate`,
+  `detail`, `import`, `train start` and `enhance` before their first line) believes
+  it is alone beside a window, and would remove the `.staging` folder of a re-import
+  the window is running; in L2 the command's log has no "another instance is running"
+  line. This is a fault of today, kept here at Guillaume's word because its cure
+  belongs to this design: the claim (a named mutex on Windows, a lock file elsewhere)
+  taken when the logger is set up, apart from the file. Until then: no command beside
+  a window that is importing.
+- The crash on close of pass 35b left no `[CRASH]` line in the log (`backlog.md`):
+  whether the handler ran is not known.
+- What holds and stays: `help`, `--version` and a refused command line leave the log
+  as it is; the second line names the build; a job's lines carry its name; a command
+  prints its log on the console.
 
 ## From the comic-strip tests (wishlist of 2026-12-05)
 

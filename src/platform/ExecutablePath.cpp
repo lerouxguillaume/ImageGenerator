@@ -63,11 +63,15 @@ std::filesystem::path localDataDir() {
     return executableDir();
 }
 
+std::string systemPath(const std::string& path) {
+    return std::filesystem::path(path).make_preferred().string();
+}
+
 std::string absoluteFrom(const std::string& configured, const std::filesystem::path& base) {
     if (configured.empty()) return {};
     const std::filesystem::path path(configured);
-    if (path.is_absolute()) return configured;
-    return (base / path).lexically_normal().generic_string();
+    if (path.is_absolute()) return systemPath(configured);
+    return systemPath((base / path).lexically_normal().string());
 }
 
 std::string dialogStartFolder(const std::string& configured, const std::filesystem::path& base) {

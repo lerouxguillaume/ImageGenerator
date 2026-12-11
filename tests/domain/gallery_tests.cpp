@@ -7,6 +7,7 @@
 #include "gallery/ThumbCache.hpp"
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "platform/ExecutablePath.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sd/core/RecordParams.hpp"
 #include "prompt/PromptJson.hpp"
@@ -159,11 +160,20 @@ void testGallery(const fs::path& tmp) {
     // The output directory never depends on the working directory: a relative
     // one is taken from the folder given, an absolute one is kept as typed.
     CHECK(gallery::absoluteOutputDir("assets/generated", out)
-          == (out / "assets" / "generated").generic_string());
-    CHECK(gallery::absoluteOutputDir("./assets/../shots", out) == (out / "shots").generic_string());
+          == (out / "assets" / "generated").string());
+    CHECK(gallery::absoluteOutputDir("./assets/../shots", out) == (out / "shots").string());
     CHECK(std::filesystem::path(gallery::absoluteOutputDir("assets/generated", out)).is_absolute());
     CHECK(gallery::absoluteOutputDir(out.string(), tmp) == out.string());
     CHECK(gallery::absoluteOutputDir("", out).empty());
+    // The system's separators, given where a path enters the app: only Windows
+    // has two forms, and only its build can show the change.
+    CHECK(platform::systemPath("").empty());
+#ifdef _WIN32
+    CHECK(platform::systemPath("C:/a/b\\c d/e.png") == "C:\\a\\b\\c d\\e.png");
+    CHECK(gallery::absoluteOutputDir("C:/a/b", out) == "C:\\a\\b");
+#else
+    CHECK(platform::systemPath("/a/b c/e.png") == "/a/b c/e.png");
+#endif
 }
 
 // ── Gallery thumbnails: bounded worker queue + reuse across refreshes ─────────

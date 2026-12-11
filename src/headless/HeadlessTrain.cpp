@@ -86,7 +86,7 @@ void printFolders(const TrainFolders& f) {
     // A folder that is not there (the built-in one of --no-config, never made)
     // is said: it is why a list is empty or a name not found.
     std::error_code ec;
-    std::cout << "LoRA folder: " << shownPath(f.loraDir) << (fs::is_directory(f.loraDir, ec) ? "" : " (not there)") << "\n";
+    std::cout << "LoRA folder: " << f.loraDir.string() << (fs::is_directory(f.loraDir, ec) ? "" : " (not there)") << "\n";
 }
 
 void printRun(const train::RunEntry& run) {
@@ -271,6 +271,11 @@ int runTrainStart(int argc, char** argv) {
 
     const train::TrainRequest request = train::trainRequestOf(setup, input, report);
 
+    // The training is in the log as on the console: a training that worked
+    // logged nothing, and the log stayed the one of the command before (QA
+    // pass 35b). The steps stay on the console only.
+    Logger::info("Training " + name + ": " + std::to_string(report.images.size()) + " images, "
+                 + std::to_string(report.steps) + " steps, model " + model->id);
     LoraTrainer trainer(scripts, platform::localDataDir());
     trainer.start(request);
     LoraTrainer::State shown = LoraTrainer::State::Idle;
@@ -286,7 +291,7 @@ int runTrainStart(int argc, char** argv) {
         }
         const LoraTrainer::State state = trainer.state();
         if (state != shown && *phaseOf(state)) {
-            std::cout << "Phase: " << phaseOf(state) << "\n" << std::flush;
+            Logger::info(std::string("Phase: ") + phaseOf(state));
             shown = state;
         }
         const int step = trainer.step(), total = trainer.total();
@@ -295,11 +300,11 @@ int runTrainStart(int argc, char** argv) {
             shownStep = step;
         }
         const std::vector<std::string> saved = trainer.savedFiles();
-        for (; shownFiles < saved.size(); ++shownFiles) std::cout << "Saved: " << saved[shownFiles] << "\n" << std::flush;
+        for (; shownFiles < saved.size(); ++shownFiles) Logger::info("Saved: " + saved[shownFiles]);
     }
     const std::vector<std::string> saved = trainer.savedFiles();
-    for (; shownFiles < saved.size(); ++shownFiles) std::cout << "Saved: " << saved[shownFiles] << "\n";
-    std::cout << "Log: " << trainer.logFile().string() << "\n";
+    for (; shownFiles < saved.size(); ++shownFiles) Logger::info("Saved: " + saved[shownFiles]);
+    Logger::info("Log: " + trainer.logFile().string());
 
     if (headless::stopAsked()) return headless::kStoppedExitCode;
     if (trainer.state() != LoraTrainer::State::Done) {
@@ -307,6 +312,7 @@ int runTrainStart(int argc, char** argv) {
         std::cout << "train FAILED: " << trainer.status() << "\n";
         return 1;
     }
+    Logger::info("Training done: " + trainer.resultFile().string());
     std::cout << "train OK: " << trainer.resultFile().string() << "\n";
     return 0;
 }

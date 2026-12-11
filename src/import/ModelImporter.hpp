@@ -100,6 +100,9 @@ public:
     // Sub-progress within the Exporting phase, parsed from "N/M" export lines.
     // total == 0 means "unknown" (bar shows the phase midpoint).
     void getExportProgress(int& step, int& total) const;
+    // The name the script gives the step it is in ("UNet"); empty before the
+    // first one.
+    std::string getExportStepName() const;
 
     static constexpr size_t kMaxLogLines = 200;
 
@@ -111,7 +114,7 @@ private:
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);
     void recordVerify(const std::string& payload); // parse "status:name:detail"
-    void parseExportStep(const std::string& line); // parse leading "N/M"
+    void parseExportStep(const std::string& line); // import_plan::exportStepOf
     // End the run as Failed or Cancelled, remembering the phase it was in.
     void endRun(State terminal);
     static bool isTerminal(State s) {
@@ -139,6 +142,7 @@ private:
 
     mutable std::mutex     dataMutex_;
     std::string            statusMsg_;
+    std::string            exportStepName_;
     std::vector<std::string> logLines_;
     std::filesystem::path  outputDir_;
     std::filesystem::path  exportLogPath_;

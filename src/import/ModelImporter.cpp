@@ -70,6 +70,7 @@ void ModelImporter::start(const std::filesystem::path& path, const std::string& 
     {
         std::lock_guard lk(dataMutex_);
         statusMsg_.clear();
+        exportStepName_.clear();
         logLines_.clear();
         outputDir_.clear();
         exportLogPath_.clear();
@@ -192,27 +193,20 @@ void ModelImporter::getExportProgress(int& step, int& total) const {
     total = exportTotal_.load();
 }
 
+std::string ModelImporter::getExportStepName() const {
+    std::lock_guard lk(dataMutex_);
+    return exportStepName_;
+}
+
 void ModelImporter::parseExportStep(const std::string& line) {
-    // Export step lines look like "[N/M  Text encoder]" (see export_step() in
-    // scripts/export_common.py). Parse the leading "[N/M" pattern; tolerate the
-    // bracket and surrounding whitespace so we don't match ratios elsewhere.
-    size_t i = 0;
-    while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) ++i;
-    if (i < line.size() && line[i] == '[') ++i;
-    while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) ++i;
-    size_t d0 = i;
-    while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i]))) ++i;
-    if (i == d0 || i >= line.size() || line[i] != '/') return;
-    const int step = std::atoi(line.substr(d0, i - d0).c_str());
-    ++i;
-    size_t d1 = i;
-    while (i < line.size() && std::isdigit(static_cast<unsigned char>(line[i]))) ++i;
-    if (i == d1) return;
-    const int total = std::atoi(line.substr(d1, i - d1).c_str());
-    if (total > 0 && total <= 12 && step >= 0 && step <= total) {
-        exportStep_.store(step);
-        exportTotal_.store(total);
+    const std::optional<import_plan::ExportStep> step = import_plan::exportStepOf(line);
+    if (!step) return;
+    {
+        std::lock_guard lk(dataMutex_);
+        exportStepName_ = step->name;
     }
+    exportStep_.store(step->step);
+    exportTotal_.store(step->total);
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────

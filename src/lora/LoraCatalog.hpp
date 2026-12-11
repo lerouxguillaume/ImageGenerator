@@ -90,10 +90,11 @@ struct Catalog {
 
 // Every `.safetensors` file of `dir` (the extension in any case) that can be a
 // LoRA:
-//   - at most kMaxLoraFileBytes;
-//   - its header is a LoRA's, or cannot be told (unreadable header, no known
-//     key): those are listed under Family::Unknown, as before. A file the
-//     header shows to be a checkpoint, a VAE or a ControlNet is left out.
+//   - its header is a LoRA's, or cannot be told (no known key): those are
+//     listed under Family::Unknown, as before. A file the header shows to be a
+//     checkpoint, a VAE or a ControlNet is left out, and so is one whose
+//     header cannot be read;
+//   - at most kMaxLoraFileBytes.
 // What is left out goes to `skipped` with the reason. A missing folder gives an
 // empty catalog. Never throws.
 Catalog scan(const std::filesystem::path& dir);

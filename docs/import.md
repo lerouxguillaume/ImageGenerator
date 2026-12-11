@@ -234,6 +234,10 @@ cannot be moved in, the old model is moved back.
   is an unfinished export.
 - Both are done by `model_store::repairAtStart()`, at the window's start and before a
   command that reads the model list.
+- An `import` command that is stopped (Ctrl+C) does both as it ends: its process has no
+  session to resume in, and a stopped SDXL re-import left up to 16 GB until the next
+  start. Not after a failure: `export.log`, which says why, is in the staging folder
+  (decided 2026-12-12, after QA pass 35b).
 - **The cleanup at start is done by the first instance only**
   (`Logger::isPrimaryInstance()`): a second instance could delete the folder an import
   of the first is writing.

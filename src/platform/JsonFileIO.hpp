@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -49,6 +50,19 @@ inline bool backupHeld(const std::filesystem::path& path) {
     return detail::held().count(detail::heldKey(path)) > 0;
 }
 
+namespace detail {
+// Why a step of the write failed, for the log: the step, the file and the
+// system's own reason when it gave one (errno, which the streams set in
+// practice and do not promise). The stream's own exception said only
+// "basic_ios::clear: iostream error", under a banner that sends the user to
+// the log for the reason (QA pass 35b).
+inline std::string writeFailure(const char* step, const std::filesystem::path& file, int error) {
+    std::string text = std::string(step) + " " + file.string();
+    if (error != 0) text += ": " + std::generic_category().message(error);
+    return text;
+}
+} // namespace detail
+
 inline void atomicWrite(const std::filesystem::path& path,
                         const nlohmann::json&       json,
                         int                         indent,
@@ -67,12 +81,15 @@ inline void atomicWrite(const std::filesystem::path& path,
 
     try {
         {
-            std::ofstream f;
-            f.exceptions(std::ios::badbit | std::ios::failbit);
-            f.open(tmp, std::ios::out | std::ios::trunc);
-            f << json.dump(indent);
+            const std::string text = json.dump(indent);
+            errno = 0;
+            std::ofstream f(tmp, std::ios::out | std::ios::trunc);
+            if (!f) throw std::runtime_error(detail::writeFailure("cannot open for writing", tmp, errno));
+            f << text;
             f.flush();
+            if (!f) throw std::runtime_error(detail::writeFailure("cannot write", tmp, errno));
             f.close();
+            if (f.fail()) throw std::runtime_error(detail::writeFailure("cannot write", tmp, errno));
         }
 
         // A file that is not JSON at all (cut short, emptied) is not a backup:

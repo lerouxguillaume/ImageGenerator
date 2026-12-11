@@ -69,20 +69,20 @@ int runList(int argc, char** argv) {
     }
 
     const std::size_t count = document.at("items").size();
-    std::cout << "From: " << shownPath(from) << "\n"
+    std::cout << "From: " << from.string() << "\n"
               << what << ": " << count << "\n"
               << listing::lines(document, listing::kJsonOnly);
 
     if (const char* jsonFile = argValue(argc, argv, "--json")) {
         listing::Json whole;
         whole["list"] = what;
-        whole["from"] = shownPath(from);
+        whole["from"] = from.string();
         for (auto& [key, value] : document.items()) whole[key] = std::move(value);
         if (!platform::writeFileAtomic(jsonFile, whole.dump(2) + "\n")) {
             std::cout << "list FAILED: " << jsonFile << " could not be written\n";
             return 1;
         }
-        std::cout << "Written: " << shownPath(jsonFile) << "\n";
+        std::cout << "Written: " << jsonFile << "\n";
     }
     std::cout << "list OK\n";
     return 0;

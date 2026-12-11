@@ -69,8 +69,6 @@ int runEnhance(int argc, char** argv) {
         // The language model takes about 3 GB of the card.
         if (busyCardRefused(argc, argv, "enhance")) return kBusyCardExitCode;
 
-        // The name the window's Enhance gives its lines (EnhancerSession).
-        const Logger::ThreadTag tag("llm");
         Logger::info("=== enhance ===");
         Logger::info("model=" + model.id + "  llm=" + llmDir.string() + "  instruction=\""
                      + request.instruction + "\"" + (instruction.empty() && !modelHint.empty() ? " (the model's hint)" : ""));
@@ -79,7 +77,7 @@ int runEnhance(int argc, char** argv) {
         const std::unique_ptr<IPromptEnhancer> enhancer = PromptEnhancerFactory::create(true, llmDir.string());
         if (!enhancer->isAvailable()) {
             Logger::error("enhance failed: the language model could not be loaded from " + llmDir.string());
-            std::cerr << "enhance failed: the language model could not be loaded from " << shownPath(llmDir)
+            std::cerr << "enhance failed: the language model could not be loaded from " << llmDir.string()
                       << " (the log says why)\n";
             return 1;
         }
@@ -114,7 +112,7 @@ int runEnhance(int argc, char** argv) {
                 std::cout << "enhance FAILED: " << jsonFile << " could not be written\n";
                 return 1;
             }
-            std::cout << "Written: " << shownPath(jsonFile) << "\n";
+            std::cout << "Written: " << jsonFile << "\n";
         }
     } catch (const BadCommandLine&) {
         throw;

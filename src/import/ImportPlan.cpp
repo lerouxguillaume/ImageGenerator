@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -372,6 +373,33 @@ ArchRow archRow(const SafetensorsInfo& info) {
     if (isControlNet) text = "ControlNet  \xc2\xb7  ";
     if (familyKnown)  text += std::string(info.architectureName()) + "  \xc2\xb7  ";
     return {text + info.dtype + "   (auto-detected)", true};
+}
+
+std::optional<ExportStep> exportStepOf(const std::string& line) {
+    const auto space = [&](std::size_t i) { return std::isspace(static_cast<unsigned char>(line[i])) != 0; };
+    const auto digit = [&](std::size_t i) { return std::isdigit(static_cast<unsigned char>(line[i])) != 0; };
+    std::size_t i = 0;
+    while (i < line.size() && space(i)) ++i;
+    if (i < line.size() && line[i] == '[') ++i;
+    while (i < line.size() && space(i)) ++i;
+    const std::size_t d0 = i;
+    while (i < line.size() && digit(i)) ++i;
+    if (i == d0 || i >= line.size() || line[i] != '/') return std::nullopt;
+    ExportStep out;
+    out.step = std::atoi(line.substr(d0, i - d0).c_str());
+    ++i;
+    const std::size_t d1 = i;
+    while (i < line.size() && digit(i)) ++i;
+    if (i == d1) return std::nullopt;
+    out.total = std::atoi(line.substr(d1, i - d1).c_str());
+    if (out.total <= 0 || out.total > 12 || out.step < 0 || out.step > out.total) return std::nullopt;
+    // The name: what follows, up to the closing bracket, without the spaces around it.
+    while (i < line.size() && space(i)) ++i;
+    std::size_t end = line.find(']', i);
+    if (end == std::string::npos) end = line.size();
+    while (end > i && space(end - 1)) --end;
+    out.name = line.substr(i, end - i);
+    return out;
 }
 
 } // namespace import_plan

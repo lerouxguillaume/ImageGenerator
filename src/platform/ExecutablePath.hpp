@@ -15,9 +15,17 @@ const std::filesystem::path& executableDir();
 // symlinks). Elsewhere, and on Windows without that variable, executableDir().
 std::filesystem::path localDataDir();
 
+// A path with the system's separators (backslashes on Windows, where one typed
+// with forward slashes, or made from a name of the settings, came out mixed in
+// every line that printed it: "C:/app/controlnets\name", QA pass 35b). The two
+// doors a path enters the app through call it, absoluteFrom() for the settings
+// and withAbsolutePaths() for a command line, so that nothing that prints a
+// path has to. Nothing else of the path changes; empty stays empty.
+std::string systemPath(const std::string& path);
+
 // A path of the app (config.json, presets.json, a folder of the settings) as an
-// absolute one: `configured` as it is when it is absolute, else taken from
-// `base`. Empty stays empty. Forward slashes.
+// absolute one: `configured` when it is absolute, else taken from `base`; with
+// the system's separators (systemPath). Empty stays empty.
 std::string absoluteFrom(const std::string& configured, const std::filesystem::path& base);
 
 // The same from the executable's folder. Every file or folder the app opens by

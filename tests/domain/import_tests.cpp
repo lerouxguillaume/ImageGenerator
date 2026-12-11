@@ -259,6 +259,20 @@ void testSourceHash(const fs::path& tmp) {
 
 // ── Import plan: model id, resume and collision rules ─────────────────────────
 void testImportPlan(const fs::path& tmp) {
+    // A step of the export, as its script announces it: the numbers and the name.
+    {
+        using import_plan::exportStepOf;
+        const auto unet = exportStepOf("[2/4  UNet]");
+        CHECK(unet && unet->step == 2 && unet->total == 4 && unet->name == "UNet");
+        const auto clip = exportStepOf("  [1/5  Text encoder (CLIP-L)]  ");
+        CHECK(clip && clip->step == 1 && clip->total == 5 && clip->name == "Text encoder (CLIP-L)");
+        const auto bare = exportStepOf("3/4");
+        CHECK(bare && bare->step == 3 && bare->total == 4 && bare->name.empty());
+        // Not a step: a ratio elsewhere in a line, a total that is no count of
+        // steps, a step past its total, a line of text.
+        CHECK(!exportStepOf("  Done in 3/4 of the time") && !exportStepOf("[2/40  UNet]"));
+        CHECK(!exportStepOf("[5/4  UNet]") && !exportStepOf("[0/0]") && !exportStepOf("Exporting") && !exportStepOf(""));
+    }
     using namespace import_plan;
     const fs::path managed = tmp / "plan_managed";
     const fs::path srcDir  = tmp / "plan_src";
@@ -1840,6 +1854,23 @@ void testModelStoreRepair(const fs::path& tmp) {
     // An export that did not end: not registered.
     fs::create_directories(managed / "half");
     { std::ofstream(managed / "half" / "model.json") << R"({"type":"sd15"})"; }
+
+    // After a stopped import command: the staging folders go, nothing else is
+    // touched (no registry is made, an unfinished new model stays for the resume).
+    {
+        const fs::path m = tmp / "store_stop", c = tmp / "store_stop_cn";
+        finished(m / "alpha", "sd15");
+        fs::create_directories(m / "alpha.staging");
+        import_plan::writeFingerprint(m / "alpha.staging", import_plan::fingerprintOf(m / "alpha" / "model.json")).orThrow();
+        fs::create_directories(c / "canny.staging");
+        import_plan::writeFingerprint(c / "canny.staging", import_plan::fingerprintOf(m / "alpha" / "model.json")).orThrow();
+        fs::create_directories(m / "half");
+        { std::ofstream(m / "half" / "model.json") << R"({"type":"sd15"})"; }
+        model_store::removeUnfinishedImports(m, c);
+        CHECK(!fs::exists(m / "alpha.staging") && !fs::exists(c / "canny.staging"));
+        CHECK(fs::exists(m / "alpha" / "model.json") && fs::exists(m / "half" / "model.json"));
+        CHECK(!fs::exists(m / "registry.json"));
+    }
 
     // No registry: the finished exports are registered again.
     model_store::repairAtStart(managed, cnets);

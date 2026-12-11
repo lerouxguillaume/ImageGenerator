@@ -60,6 +60,11 @@ static void testCommandLine() {
     CHECK(commandOf({"image_generator", "train", "list"}) == "train list");
     CHECK(commandOf({"image_generator", "train", "delete", "kael"}) == "train delete");
     CHECK(commandOf({"image_generator", "info", "a.png"}) == "info");
+    // The name on a command's log lines: the one the window's same task has.
+    CHECK(logTagOf("import") == "import");
+    CHECK(logTagOf("train start") == "train");
+    CHECK(logTagOf("enhance") == "llm");
+    CHECK(logTagOf("generate") == "" && logTagOf("train list") == "" && logTagOf("sequence") == "");
     CHECK(refusal({"image_generator", "generat"}) == "unknown command generat");
     CHECK(refusal({"image_generator", "train"}) == "train is followed by one of: start, list, delete");
     CHECK(refusal({"image_generator", "train", "--dataset", "d"}) == "train is followed by one of: start, list, delete");

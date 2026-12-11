@@ -301,4 +301,16 @@ constexpr ScriptStep scriptStepOf(std::string_view what) {
     return ScriptStep::Other;
 }
 
+// ── The export scripts' step lines ───────────────────────────────────────────
+// A step of the export as its script announces it: "[2/4  UNet]" (export_step()
+// in scripts/export_common.py). None for any other line: the numbers must lead
+// the line, after the bracket, so that a ratio elsewhere is not a step, and a
+// total over 12 is not one.
+struct ExportStep {
+    int         step  = 0;
+    int         total = 0;
+    std::string name;      // "UNet"; empty when the line gives none
+};
+std::optional<ExportStep> exportStepOf(const std::string& line);
+
 } // namespace import_plan

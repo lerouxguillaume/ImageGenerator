@@ -4,7 +4,7 @@
 // runs it, each calling here with what it knows (the panel and the job builder
 // the selected model's capabilities and the source's size when it is read; the
 // pipeline the loaded model's config and the source image itself). Before
-// "Before the port" 11 of audit.md each of the three wrote the rules again.
+// 2026-12-11 each of the three wrote the rules again.
 // Plain fields only, so that size/ stays below import/ and sd/.
 #include "ImageSize.hpp"
 #include "../enum/enums.hpp"

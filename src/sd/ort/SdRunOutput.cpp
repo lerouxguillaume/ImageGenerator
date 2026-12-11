@@ -121,27 +121,24 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
 
 void saveImage(const cv::Mat& img, const std::string& outPath,
                const gallery::GenerationRecord* record, failure::Notes* notes) {
-    // Normalise separators so cv::imwrite gets a consistent path on Windows.
-    std::string normPath = outPath;
-    std::replace(normPath.begin(), normPath.end(), '\\', '/');
     // A failed save must surface as a generation error — never report success
     // for an image that is not on disk (disk full, unwritable output dir, ...).
     std::vector<uchar> encBuf;
     if (!cv::imencode(".png", img, encBuf))
-        throw std::runtime_error("Could not encode the image as PNG: " + normPath);
+        throw std::runtime_error("Could not encode the image as PNG: " + outPath);
     // Generation data, as text chunks in the encoded file. An image without
     // them is still a good image: a failure here is logged and noted for the
     // user, never thrown.
     if (record) {
         try {
             if (!gallery::embedRecord(encBuf, *record))
-                gallery::recordNotWritten(normPath, gallery::kUnexpectedPngLayout, notes);
+                gallery::recordNotWritten(outPath, gallery::kUnexpectedPngLayout, notes);
         } catch (const std::exception& e) {
-            gallery::recordNotWritten(normPath, e.what(), notes);
+            gallery::recordNotWritten(outPath, e.what(), notes);
         }
     }
-    gallery::writeImageFile(normPath, encBuf.data(), encBuf.size()).orThrow();
-    Logger::info("Image saved: " + normPath);
+    gallery::writeImageFile(outPath, encBuf.data(), encBuf.size()).orThrow();
+    Logger::info("Image saved: " + outPath);
 }
 
 } // namespace sd

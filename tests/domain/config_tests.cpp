@@ -548,6 +548,10 @@ void testSettingsStore(const fs::path& tmp) {
         CHECK(store.saveError().empty());
         CHECK(store.change([](AppConfig& c) { c.lastModelId = "model_c"; }));
         CHECK(store.get().lastModelId == "model_c" && !store.saveError().empty());
+        // The reason names the step and the file, in words (the log's line):
+        // not the stream's own "basic_ios::clear: iostream error".
+        CHECK(store.saveError().starts_with("cannot open for writing " + blocked.string()));
+        CHECK(store.saveError().find("basic_ios") == std::string::npos);
         CHECK(fileJson().at("lastModelId") != "model_c");
         CHECK(store.change([](AppConfig& c) { c.importDir = "files"; }));
         CHECK(!store.saveError().empty());

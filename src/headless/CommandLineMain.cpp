@@ -57,11 +57,23 @@ extern "C" void onInterrupt(int sig) {
     std::signal(sig, onInterrupt);   // Windows takes the handler off at each signal
 }
 
+// The command's name on the log lines of the thread that makes one (logTagOf).
+class CommandTag {
+public:
+    explicit CommandTag(std::string_view command) {
+        if (const std::string_view tag = logTagOf(command); !tag.empty()) tag_.emplace(std::string(tag));
+    }
+
+private:
+    std::optional<Logger::ThreadTag> tag_;
+};
+
 class InterruptWatch {
 public:
     InterruptWatch(std::string command, bool canStop)
         : thread_([command = std::move(command), canStop](const std::stop_token& done) {
               using Clock = std::chrono::steady_clock;
+              const CommandTag  tag(command);
               bool              asked = false;
               Clock::time_point since;
               while (!done.stop_requested()) {
@@ -182,6 +194,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         std::signal(SIGBREAK, onInterrupt);   // Windows: Ctrl+Break, the console closed
 #endif
         const InterruptWatch watch(std::string(command->name), canStop(command->name));
+        const CommandTag     tag(command->name);
         if (sequence || runner->readsModels)
             model_store::repairAtStart(
                 model_store::modelsDir(), folderOf(n, args.data(), "--controlnets-dir", readSettings(n, args.data()).config.controlnetDir));

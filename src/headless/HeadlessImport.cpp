@@ -55,16 +55,16 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     // Built as MenuController builds the window's.
     ModelImporter importer(platform::executableDir() / "scripts", model_store::modelsDir(),
                            platform::localDataDir());
-    importer.setControlNetDir(folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir));
+    const std::filesystem::path controlnetDir = folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir);
+    importer.setControlNetDir(controlnetDir);
     // Nothing is loaded by this command; the guard is the window's, so that a
     // re-import replaces a model the same way wherever it was started.
     importer.setReplaceGuard(
         [&pipeline](const std::function<void()>& replace) { pipeline.withModelsReleased(replace); });
 
-    // The command's own lines carry the name the importer's thread gives its
-    // lines, and the file and the phases are in the log as on the console: an
-    // import's log named neither (QA pass 35).
-    const Logger::ThreadTag tag("import");
+    // The file and the phases are in the log as on the console: an import's
+    // log named neither (QA pass 35). The lines carry the command's name
+    // (logTagOf), the one the importer's thread gives its own.
     Logger::info("Importing " + file.string());
     importer.start(file);
     State       shownPhase = State::Idle;
@@ -80,7 +80,11 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
         int step = 0, total = 0;
         importer.getExportProgress(step, total);
         if (total > 0 && step != shownStep) {
-            std::cout << "Export step " << step << " / " << total << "\n";
+            // In the log too, with its name: it says where an import's time
+            // went without opening export.log (QA pass 35b).
+            const std::string name = importer.getExportStepName();
+            Logger::info("Export step " + std::to_string(step) + " / " + std::to_string(total)
+                         + (name.empty() ? "" : ": " + name));
             shownStep = step;
         }
         if (const std::string status = importer.getStatusMsg(); !status.empty() && status != shownStatus) {
@@ -106,9 +110,15 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     // Only when an export wrote it (a file already exported has none to show).
     std::error_code ec;
     if (const std::filesystem::path log = importer.getExportLogPath(); !log.empty() && std::filesystem::exists(log, ec))
-        std::cout << "Export log: " << shownPath(log) << "\n";
+        std::cout << "Export log: " << log.string() << "\n";
 
-    if (stopAsked() || importer.getState() == State::Cancelled) return kStoppedExitCode;
+    if (stopAsked() || importer.getState() == State::Cancelled) {
+        // The import has ended (its process too): what a stopped re-import
+        // exported so far is removed now, not at the next start. A failure
+        // keeps its folder: the export's log is in it.
+        model_store::removeUnfinishedImports(model_store::modelsDir(), controlnetDir);
+        return kStoppedExitCode;
+    }
     if (importer.getState() != State::Done) {
         Logger::error("import failed: " + importer.getStatusMsg());
         std::cout << "import FAILED: " << importer.getStatusMsg() << "\n";

@@ -66,15 +66,10 @@ inline Settings readSettings(int argc, char** argv) {
     return s;
 }
 
-// A path as a command prints it: in the system's own form (backslashes on
-// Windows, where a path built from the app's folder has forward slashes), so
-// that every path of an output reads the same and can be pasted back.
-inline std::string shownPath(std::filesystem::path path) { return path.make_preferred().string(); }
-
 // What a command prints first: which settings it runs with.
 inline std::string settingsLine(const Settings& s) {
     if (s.file.empty()) return "Settings: none (--no-config), the built-in values";
-    return "Settings: " + (s.read ? shownPath(s.file) : "none (" + shownPath(s.file) + " is not there), the built-in values");
+    return "Settings: " + (s.read ? s.file.string() : "none (" + s.file.string() + " is not there), the built-in values");
 }
 
 // The folder of a list: the one `flag` names, else the one of the settings.
@@ -144,7 +139,7 @@ inline Preset presetNamed(const std::filesystem::path& presetsFile, const std::s
         throw BadCommandLine("--preset: " + std::to_string(named.size()) + " presets are named " + name
                                     + ": give the id of one (" + ids + ")");
     }
-    throw BadCommandLine("--preset: no preset named " + name + " in " + shownPath(presetsFile) + " (there: "
+    throw BadCommandLine("--preset: no preset named " + name + " in " + presetsFile.string() + " (there: "
                                 + (known.empty() ? "none" : known) + ")");
 }
 

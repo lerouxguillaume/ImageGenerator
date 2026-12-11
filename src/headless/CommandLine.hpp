@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BadCommandLine.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include <array>
 #include <algorithm>
 #include <filesystem>
@@ -54,6 +55,17 @@ struct Command {
     std::array<std::span<const Flag>, 4> groups;
     bool             testing = false;   // listed apart by the help
 };
+
+// The name the log puts on the lines of a command (Logger::ThreadTag), the
+// one the window's same task gives its own: "" for a command that has none (a
+// generation's lines carry their job's). Set around the whole command, so that
+// its last line ("import: stopped") carries it too (QA pass 35b).
+constexpr std::string_view logTagOf(std::string_view command) {
+    if (command == "import")      return "import";
+    if (command == "train start") return "train";
+    if (command == "enhance")     return "llm";
+    return "";
+}
 
 // ── The flags ────────────────────────────────────────────────────────────────
 
@@ -384,12 +396,14 @@ inline bool isPathValue(std::string_view value) {
 // is counted from `launchDir`, the folder the command was typed in. The app
 // works from its own folder (main() moves there, and the paths of the settings
 // are counted from it), so without this `--out out.png` landed next to the
-// binary. An empty value stays empty. Call after requireKnownFlags.
+// binary. Every path gets the system's separators (platform::systemPath). An
+// empty value stays empty. Call after requireKnownFlags.
 inline std::vector<std::string> withAbsolutePaths(const Command& command, int argc, char** argv,
                                                   const std::filesystem::path& launchDir) {
     const auto absolute = [&](const std::string& value) {
         const std::filesystem::path p(value);
-        return value.empty() || p.is_absolute() ? value : (launchDir / p).lexically_normal().string();
+        if (value.empty()) return value;
+        return platform::systemPath(p.is_absolute() ? value : (launchDir / p).lexically_normal().string());
     };
     std::vector<std::string> out;
     out.reserve(static_cast<std::size_t>(argc));

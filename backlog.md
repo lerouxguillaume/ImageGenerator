@@ -13,13 +13,6 @@ Nothing open (QA pass 19 closed the last two).
 
 ## Medium Priority
 
-- An import fails behind an antivirus that scans HTTPS (QA pass 14, C2, Avast): the
-  first import of an architecture fetched a small config from huggingface.co, the
-  request failed with CERTIFICATE_VERIFY_FAILED and the dialog said "Export failed
-  (exit 1) ... Can't load config for ..." after 36 s. Fixed on Linux: the configs of
-  SD 1.5, SDXL and the ControlNets are shipped (`scripts/hf_configs/`,
-  `load_single_file_pipeline`); waits for the Windows check of `qa.md` ("An import
-  without the network").
 - LoCon LoRAs (convolution layers) are applied; what is not checked:
   - the values against a reference implementation (a PyTorch run with the same file);
     the three-part formula is only tested against the sum written out;
@@ -27,11 +20,31 @@ Nothing open (QA pass 19 closed the last two).
     hand; the translation of the LDM resnet / sampler names has run in the domain
     tests only. The one file run is `Warrior_Couture.safetensors` (SD 1.5, LyCORIS
     three-part convolutions; 278 of 278 UNet layers, clean image, Linux and Windows).
-  - Not explained, memory while a LoRA is merged (SDXL, 722 of 722 layers): the app
-    stays at about 9.3 GB once the merged tensors are released; on Windows the same
-    run peaks at 19.4 GB of private bytes (9.3 GB of working set) and takes 123 s
-    against about 50 s on Linux, 61 s of it loading the UNet with the LoRA. The base
+  - Not explained, memory while a LoRA is merged (SDXL, 722 of 722 layers): on
+    Windows the run peaks at 15.9 GB of private bytes for 10.6 GB of working set (QA
+    pass 35b, G8, build `e0b9390`; the peak is at the end of the decode, 13.0 GB
+    during the load). The time is no longer in question: 31.9 s for the run, 21.2 s
+    of it loading the UNet with the LoRA (the merge 14.3 s), where pass 34 had 123 s
+    and 61 s with 19.4 GB, before the merge went one tensor at a time. The base
     weights are freed before the session is built and the merged tensors not copied.
+- The window crashed once when it was closed (QA pass 35b, build `e0b9390`, Windows):
+  an access violation in `onnxruntime_providers_cuda.dll` (0xc0000005, offset
+  0xd11a8f), right after `ModelManager: releasing 1 cached model(s) on request.`, the
+  log's last line. Known from the log: the SDXL model and the LLM were both loaded,
+  which no other close of that day had. That state is reached in one way: after a
+  generation (the image model loaded, the LLM unloaded), a change of the LLM folder in
+  Settings loads the LLM without giving the image model back
+  (`EnhancerSession::setFolder` does not call the release that `enhance()` calls). It
+  is also against the rule that the LLM is never kept beside the image model. At the
+  close the window goes first, the LLM with it, then `main()` releases the image
+  model. Not known: whether the crash comes each time in that state (to try by hand:
+  one SDXL image, another LLM folder saved in Settings, wait for the Enhance bar,
+  close with the X); whether it is the order of the two releases or the two having
+  been loaded together; why the app's crash line is not in the log. To do, proposed
+  and not decided: `setFolder` gives the image model back before it loads the LLM,
+  with a domain test; cost, the generation after a change of the LLM folder loads its
+  model again (10 to 25 s). The event's text is in
+  `qa-report-35b\logs\N_close_crash_events.txt` on the share.
 
 ## Low Priority
 
@@ -69,23 +82,6 @@ Nothing open (QA pass 19 closed the last two).
   - Found on the way and still there: the text fields place their text between
     pixels (`SingleLineTextField.cpp`, not looked at further); button labels are on
     whole pixels since. Of the SFML window too: closed by step 9 unless seen again.
-
-From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
-
-- A stop waits for a model load that has begun. `Stop` on the sheet of the epochs
-  took 22 s: the click came one second into the load of the next file (the base
-  weights read, the LoRA patched, the UNet session made: about 20 s of the 32 s of
-  an image), and the first stop check after it is at the start of the denoising
-  (`SdPipeline.cpp`). The same wait is there for `Cancel` on the Generate screen
-  when it is clicked during a load. Since the pass the sheet's page says so
-  (`loading its file`, `Stopping...`). Changed in the code by R10 step 3a
-  (2026-12-10): the load checks the stop before each session and warm-up, the LoRA
-  merge between layers, the pipeline between the steps before the denoising; the
-  wait is now at most one session being built. Not seen working yet: the golden
-  `cancel-restore` and a window run were not done (the card was in use); the check
-  is in `qa.md` ("A stop during a model load"). Remove this item once it passes.
-  Closing the window during a sheet took about 8 s in the same pass (I2), where a
-  training ends at once: thought to be the same wait, not confirmed.
 
 From the audit of 2026-12-10 (read, nothing measured).
 
@@ -137,3 +133,14 @@ From the audit of 2026-12-10 (read, nothing measured).
   run first, the app's settings file compared before and after, and at the end a
   comparison of `scripts/` between the build and the share; `docs/build_system.md`
   then names it.
+- The window lags with a long prompt in the prompt field (QA pass 35b, O3; seen and
+  confirmed by Guillaume, Windows, build `e0b9390`). The prompt that showed it is the
+  one of `img_1797025172591258600.png` in the output folder: 2000 characters as
+  compiled (exactly 2000, which may be a limit of the field: not checked), 279 words,
+  127 items between commas, on an SDXL model. Not measured: the time of a frame, from
+  what length it shows, whether Blocks does it too. Not read for this: the code. The
+  likely causes are things done again at each frame on the whole text (the wrap of the
+  field's lines, the count of tokens under it, the parse of the prompt). To do: the
+  time of a frame against the prompt's length in the running window, in Classic and
+  in Blocks, then what the measure names. The window's code is what `roadmap_ui.md`
+  replaces: a fix in today's text field may not be worth it.

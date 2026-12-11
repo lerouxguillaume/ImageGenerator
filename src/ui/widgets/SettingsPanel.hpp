@@ -175,11 +175,17 @@ public:
     // panel paints into its mask.
     edit::Session editSession;
     // The run's parameters as a job takes them: the panel's, with the Edit's
-    // source and extension.
+    // source and extension, and the hires scale as the run has it (hiresNow(),
+    // which the slider and the line of the second pass show). The panel keeps
+    // the scale as it was set, so that 2.00 set on SD 1.5 comes back after an
+    // SDXL model; handed over as kept, every SDXL run logged a warning for a
+    // limit the panel had already applied (QA pass 35b). Not the slider's
+    // rounded end (1.20 where the run is at 1.2247): the pass would change.
     GenerationParams runParams() const {
         GenerationParams p = generationParams;
         p.initImagePath = editSession.source();
         p.extend        = editSession.extend();
+        p.hires.scale   = hiresNow().scale;
         return p;
     }
     // The size a run started now would have (imagesize::runSize, the rule of

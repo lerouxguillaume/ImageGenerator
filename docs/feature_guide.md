@@ -207,8 +207,12 @@ built-in value. Taken from the settings:
 - the steps and the CFG scale the model starts from in the window, when `--steps` or
   `--guidance` is left out: the model's own (`modelConfigs`), else the global ones;
 - the model's quality boosters, added at the end of `--prompt` when it does not have
-  them, as the window adds them at a generation. `--no-boosters` leaves them out. The
-  image's data keeps the prompt as it was typed.
+  them, as the window adds them at a generation. `--no-boosters` leaves them out.
+
+The image's data keeps the prompt as the app read it, not letter for letter as it was
+typed: without the boosters, an empty part between two commas dropped, a weight written
+with two decimals (`a house,, (snow:1.234)` is kept as `a house, (snow:1.23)`). `info`,
+the Info column and Reuse show that text, in the window as from a command.
 
 The log says which settings file is read (`Settings: ...`) and what was taken from it
 (`Defaults: steps 25; guidance 7; added to the prompt: ...`). With `--from-image` the
@@ -289,8 +293,9 @@ LoRAs an image's data names with `--from-image`: a file that is not there, over 
 that is a checkpoint, a VAE or a ControlNet, or that is not a safetensors file at all
 (`not a safetensors file`; the list leaves such a file out too) stops the command
 before anything is loaded, with the reason the list gives (`--lora-file FILE: a
-Checkpoint, not a LoRA`). The size is looked at first: a checkpoint over 2 GB is
-refused for its size.
+Checkpoint, not a LoRA`). What the file is comes first: a checkpoint over 2 GB is
+refused as a checkpoint, and the size is the reason only for a file that is not known
+to be something else.
 
 **A LoRA file that cannot be read.** A LoRA of the run whose file is no longer there
 (removed, or on a share that went away) stops the run before the model is loaded:

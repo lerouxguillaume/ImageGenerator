@@ -265,6 +265,13 @@ void testLoraCatalog(const fs::path& tmp) {
     writeSafetensors(dir / "huge.safetensors", "{" + loraKeys + "}", "xx");
     std::error_code ec;
     fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes + 1, ec);
+    // A checkpoint over the size: named for what it is, not for its size (QA
+    // pass 35 gave a checkpoint of 2.1 GB and read "over the 2.0 GB").
+    writeSafetensors(dir / "huge_model.safetensors", "{" + checkpoint + "}", "xx");
+    std::error_code ecModel;
+    fs::resize_file(dir / "huge_model.safetensors", kMaxLoraFileBytes + 1, ecModel);
+    if (!ecModel) CHECK(refusal(dir / "huge_model.safetensors") == "a Checkpoint, not a LoRA");
+    fs::remove(dir / "huge_model.safetensors");
 
     const Catalog c = scan(dir);
     std::vector<std::string> names;

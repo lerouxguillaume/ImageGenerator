@@ -21,4 +21,13 @@ std::filesystem::path registryPath();
 // is logged. Never throws.
 void repairAtStart(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir);
 
+// The first part of repairAtStart alone, under the same rule (first instance
+// only): the `.staging` and `<id>.old` folders are put right, the registry is
+// not looked at. For an import command that was stopped, once its import has
+// ended: the staging of a stopped re-import is up to 16 GB that nothing would
+// resume from (the next start removes it). Not after a failure: the script's
+// whole output, which says why, is in that folder (QA pass 35b). A new model's
+// unfinished folder is no staging and stays, for the resume. Never throws.
+void removeUnfinishedImports(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir);
+
 } // namespace model_store

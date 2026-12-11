@@ -39,13 +39,21 @@ void cleanUp(const std::filesystem::path& dir, const char* what, const char* unf
 
 } // namespace
 
-void repairAtStart(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir) {
+void removeUnfinishedImports(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir) {
     if (!Logger::isPrimaryInstance()) {
         Logger::info("Import: another instance is running; what earlier imports left is not touched");
-    } else {
+        return;
+    }
+    try {
         cleanUp(managedDir, "model", "unfinished re-import");
         cleanUp(controlnetDir, "ControlNet", "unfinished ControlNet import");
+    } catch (const std::exception& ex) {
+        Logger::error(std::string("Import: what earlier imports left could not be put right: ") + ex.what());
     }
+}
+
+void repairAtStart(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir) {
+    removeUnfinishedImports(managedDir, controlnetDir);
 
     // A registry that cannot be read, or that is gone while model folders are
     // there: the finished exports are registered again (the unreadable file was

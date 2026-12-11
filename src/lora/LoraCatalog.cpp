@@ -127,29 +127,28 @@ Words wordsOf(const std::map<std::string, std::string>& metadata) {
     return out;
 }
 
-// The rules of the list for one file, the header given when it was read.
-static std::string refusalOf(const fs::path& file, const SafetensorsInfo* info) {
+// The rules of the list for one file, its header read. What the header names
+// comes before the size: a checkpoint of 2.1 GB given as a LoRA was refused for
+// its size, which does not say what the file is (QA pass 35). The size is then
+// for a file the header does not name, or names a LoRA.
+static std::string refusalOf(const fs::path& file, const SafetensorsInfo& info) {
+    using Type = SafetensorsInfo::ModelType;
+    if (info.valid && info.modelType != Type::LoRA && info.modelType != Type::Unknown)
+        return std::string("a ") + info.modelTypeName() + ", not a LoRA";
     std::error_code ec;
     const std::uintmax_t size = fs::file_size(file, ec);
     if (!ec && size > kMaxLoraFileBytes)
         return gigabytes(size) + ", over the " + gigabytes(kMaxLoraFileBytes) + " a LoRA file can be";
-    if (!info) return {};
     // A file whose header cannot be read is no LoRA: it was listed, and a run
     // with it failed at the model's load (QA pass 35, a text file).
-    if (!info->valid) return kNotSafetensors;
-    using Type = SafetensorsInfo::ModelType;
-    if (info->valid && info->modelType != Type::LoRA && info->modelType != Type::Unknown)
-        return std::string("a ") + info->modelTypeName() + ", not a LoRA";
+    if (!info.valid) return kNotSafetensors;
     return {};
 }
 
 std::string refusal(const fs::path& file) {
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) return kNotFound;
-    std::string why = refusalOf(file, nullptr);
-    if (!why.empty()) return why;
-    const SafetensorsInfo info = SafetensorsInspector::inspect(file);
-    return refusalOf(file, &info);
+    return refusalOf(file, SafetensorsInspector::inspect(file));
 }
 
 Catalog scan(const fs::path& dir) {
@@ -162,13 +161,8 @@ Catalog scan(const fs::path& dir) {
         if (lower(file.extension().string()) != ".safetensors") continue;
         const std::string name = file.filename().string();
 
-        // The size first: the header of a file over the limit is not read.
-        if (std::string why = refusalOf(file, nullptr); !why.empty()) {
-            out.skipped.push_back({name, std::move(why)});
-            continue;
-        }
         const SafetensorsInfo info = SafetensorsInspector::inspect(file);
-        if (std::string why = refusalOf(file, &info); !why.empty()) {
+        if (std::string why = refusalOf(file, info); !why.empty()) {
             out.skipped.push_back({name, std::move(why)});
             continue;
         }
