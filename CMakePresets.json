@@ -22,15 +22,25 @@
       "description": "Build only the domain_tests target of this one: cmake --build --preset asan",
       "binaryDir": "${sourceDir}/build-asan",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "ENABLE_SANITIZERS": "ON" }
+    },
+    {
+      "name": "tsan",
+      "displayName": "Linux, domain_tests under the thread sanitizer",
+      "description": "Build only the domain_tests target of this one: cmake --build --preset tsan",
+      "binaryDir": "${sourceDir}/build-tsan",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "ENABLE_THREAD_SANITIZER": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "cpu",  "configurePreset": "cpu" },
     { "name": "cuda", "configurePreset": "cuda" },
-    { "name": "asan", "configurePreset": "asan", "targets": ["domain_tests"] }
+    { "name": "asan", "configurePreset": "asan", "targets": ["domain_tests"] },
+    { "name": "tsan", "configurePreset": "tsan", "targets": ["domain_tests"] }
   ],
   "testPresets": [
     { "name": "cpu",  "configurePreset": "cpu",  "output": { "outputOnFailure": true } },
-    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } }
+    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true },
+      "filter": { "include": { "name": "^domain\\." } } }
   ]
 }

@@ -8,6 +8,7 @@
 /build-windows/
 /build-cuda/
 /build-asan/
+/build-tsan/
 /cache_dir/
 
 /scripts/*.safetensors

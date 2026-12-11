@@ -6,11 +6,20 @@
 #   scripts/lint.sh src/sd/ort/Upscaler.cpp ...      these files only
 #   LINT_BUILD_DIR=build-cuda scripts/lint.sh    another build folder's compile commands
 #   LINT_JOBS=2 scripts/lint.sh
+#   scripts/lint.sh --python                     ruff (ruff.toml) over scripts/ and tests/scripts/,
+#                                                a few seconds; LINT_RUFF=/path/to/ruff, else the one
+#                                                on the PATH, else ~/sd_models/.lint_venv/bin/ruff
 #
 # Exit status 0 when there is no finding, 1 when there are some (listed, then
 # counted per check).
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [ "${1:-}" = "--python" ]; then
+    ruff="${LINT_RUFF:-$(command -v ruff || echo "$HOME/sd_models/.lint_venv/bin/ruff")}"
+    [ -x "$ruff" ] || { echo "lint: ruff not found (pip install ruff, in an environment that is not the import's)" >&2; exit 2; }
+    cd "$root" && exec "$ruff" check --output-format concise scripts tests/scripts
+fi
 build="${LINT_BUILD_DIR:-build}"
 jobs="${LINT_JOBS:-4}"
 case "$build" in /*) ;; *) build="$root/$build" ;; esac

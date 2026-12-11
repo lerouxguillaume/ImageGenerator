@@ -84,9 +84,9 @@ def main():
     if len(expected["people"]) != len(got["people"]):
         problems.append(f"{len(expected['people'])} people expected, {len(got['people'])} found")
     compared, worst = 0, 0.0
-    for n, (e, g) in enumerate(zip(expected["people"], got["people"])):
+    for n, (e, g) in enumerate(zip(expected["people"], got["people"], strict=False)):
         for group in GROUPS:
-            for i, (pe, pg) in enumerate(zip(e[group], g[group])):
+            for i, (pe, pg) in enumerate(zip(e[group], g[group], strict=False)):
                 if pe[2] >= VISIBLE + args.score_margin:
                     compared += 1
                     if pg[2] < VISIBLE:

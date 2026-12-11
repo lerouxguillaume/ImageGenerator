@@ -232,11 +232,11 @@ CheckReport checkTraining(const CheckInput& in) {
     if (in.loraExists || in.runFilesExist) {
         // What goes: the LoRA of the list at the end of a run that ends well,
         // the files of the training before and their sheet at the start.
-        const std::string files = runFilesWords(in);
+        const std::string runFiles = runFilesWords(in);
         warn(Finding::LoraExists,
              in.loraExists ? "A LoRA named \"" + in.settings.name + "\" is already there: it will be replaced"
-                                 + (in.runFilesExist ? ", and " + files + " removed." : in.sheetExists ? ", and the sheet made of its files removed." : ".")
-                           : "A training named \"" + in.settings.name + "\" was already started: " + files + " will be removed.");
+                                 + (in.runFilesExist ? ", and " + runFiles + " removed." : in.sheetExists ? ", and the sheet made of its files removed." : ".")
+                           : "A training named \"" + in.settings.name + "\" was already started: " + runFiles + " will be removed.");
     }
 
     // ── Steps and time ────────────────────────────────────────────────────────

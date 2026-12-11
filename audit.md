@@ -239,6 +239,15 @@ the debug dump), the text of a run in `SdTextEncoder`, and `runPipelineImpl` cut
 failure handling (159). Left of it: a `Latent` that knows whether it is scaled,
 `run_opts` private to a UNet runner, the other sessions grouped with their names as
 the encoder is, a private constructor for `LoraInjector`.
+Then four small ones. `-Wshadow` is on for every target (17 findings on the Linux CPU
+build, all a local hiding a local: 2 in `src`, 12 in the domain tests, renamed; 3 in
+ONNX Runtime's headers, now system includes). ThreadSanitizer on `domain_tests`: the
+`tsan` preset, clean. ruff on `scripts/` and `tests/scripts/` (`ruff.toml`,
+`scripts/lint.sh --python`): 11 findings, none a live bug, fixed; mypy left out, the
+scripts being mostly untyped calls into torch and diffusers. I5: tests of the
+exporters' routing (`test_export_policy.py`, `test_export_routing.py`), which found
+that `export_trace` has no retry from dynamo to the legacy exporter, on purpose: only
+one without constant folding.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -468,10 +477,6 @@ and the pip commands are one headless plan with tests; the venv is on local disk
   file, and `pip install --upgrade pip` is unpinned too. Fix as before: a constraints
   file from the validated environment, and pip pinned. Low / small (plus a re-validation)
   / yes.
-- **I5. The exporters are not covered by a test of their routing**: `export_trace`
-  (the dynamo retry), `export_policy`, `export_component_to_dir` and its resume,
-  `write_model_json`, `controlnet_family` and `skip_connection_count` (pure, easy).
-  Low / small / yes.
 
 ## Headless and the command line
 
@@ -517,7 +522,7 @@ rules were moved out; empty where they were not.
   ControlNet, regions, Detail, outpainting, a LoRA on a text encoder and a LoCon, two
   LoRAs at once, the fp16 paths, the job flow through `GenerationService`.
   Low / medium / yes.
-- **T6. The Python side** (I5, and the training loop, which only a real training
+- **T6. The Python side** (the training loop, which only a real training
   checks).
 
 ## Performance
@@ -547,8 +552,7 @@ ONNX Runtime by its missing include paths, sanitizers on the tests, a lint profi
 code passes.
 
 - **B1. Warnings**: `-Werror` is on for `domain` and the tests (done). Left: no
-  `-Wshadow`, `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`; `-Wshadow`
-  next, after a count of what it finds. Low / small / yes.
+  `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`. Low / small / yes.
 - **B3. The Windows cross-build with Qt** (`roadmap_ui.md`: "the main risk"):
   `scripts/build-windows.sh` downloads SFML's zip and copies every DLL of three folders
   (`_WIN_DLL_DIRS` glob in `CMakeLists.txt`). With Qt: the MinGW Qt for Windows plus host
@@ -767,13 +771,11 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 | Tool | Catches here | Cost | Fits |
 |---|---|---|---|
 | clang-tidy, more checks: `misc-include-cleaner`, `readability-function-size` (a limit, e.g. 150 lines), `modernize-use-nodiscard`, `cppcoreguidelines-pro-type-member-init`, `concurrency-*` | dead includes (compile time), new god functions, ignored results | a first pass to make the code pass, then nothing | yes, in `scripts/lint.sh` |
-| ThreadSanitizer on `domain_tests` (`WorkQueue`, `jobs::Runner`, `jobs::Task`) | races in the runner and the tasks | a build folder, a minute | yes, as `asan` is |
 | ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R14 |
 | clang-format check (`git diff` through `clang-format --dry-run`) | style drift | seconds | yes, as a pre-commit hook |
 | Pre-commit hook: format check + `ctest` of `domain` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |
 | Coverage (`--coverage` on `domain_tests`, `gcovr`) | which rules have no test (T1) | a build folder, once per port step | yes, by hand |
 | include-what-you-use | headers included for nothing | noisy; clang-tidy's include-cleaner does most of it | no |
-| ruff + mypy on `scripts/` | the `ort` annotation, unused names, `free()`-like slips | seconds | yes, in the pre-commit hook |
 
 ---
 

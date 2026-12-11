@@ -204,7 +204,7 @@ def check_external_data_layout(model: Any, base_dir: str, name: str) -> None:
 
     for location, items in by_file.items():
         items.sort()
-        for (offset, length, tensor_name), (next_offset, _, next_name) in zip(items, items[1:]):
+        for (offset, length, tensor_name), (next_offset, _, next_name) in zip(items, items[1:], strict=False):
             if next_offset < offset + length:
                 raise RuntimeError(
                     f"verify: {name}: tensor '{tensor_name}' "

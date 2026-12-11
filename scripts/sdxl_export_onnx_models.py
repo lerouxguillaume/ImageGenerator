@@ -144,7 +144,7 @@ def export_sdxl(model_file: str, output_dir: str, *, optimize_memory: bool = Fal
 
     hidden_dim      = pipe.unet.config.cross_attention_dim  # 2048
     pooled_dim      = 1280
-    latent_h, latent_w = 128, 128  # SDXL native latent (1024 px) — encoder + static exports
+    latent_h = 128  # SDXL native latent (1024 px) — encoder + static exports
 
     # In dynamic-spatial mode the UNet and VAE decoder carry dynamic H/W axes, so
     # the traced spatial size does not change the exported graph — only the legacy

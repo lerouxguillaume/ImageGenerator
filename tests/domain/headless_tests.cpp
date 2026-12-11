@@ -597,15 +597,15 @@ void testHeadlessArgs() {
         c = commandPrompts("a knight", nullptr, {}, ModelType::SDXL, nullptr);
         CHECK(c.positive == "a knight" && c.negative.empty() && c.added.empty());
         // An image's own strings, kept as they are, for what is not given again.
-        gallery::GenerationRecord r;
-        r.compiledPrompt   = "a fox,  (forest:1.300)";
-        r.compiledNegative = "lowres,,";
-        c = commandPrompts(nullptr, nullptr, boosters, ModelType::SD15, &r);
-        CHECK(c.positive == r.compiledPrompt && c.negative == r.compiledNegative && c.added.empty());
-        c = commandPrompts(nullptr, "deformed", boosters, ModelType::SD15, &r);
-        CHECK(c.positive == r.compiledPrompt && c.negative == "deformed");
-        c = commandPrompts("a cat", nullptr, boosters, ModelType::SD15, &r);
-        CHECK(c.positive == "a cat, masterpiece, best quality" && c.negative == r.compiledNegative);
+        gallery::GenerationRecord image;
+        image.compiledPrompt   = "a fox,  (forest:1.300)";
+        image.compiledNegative = "lowres,,";
+        c = commandPrompts(nullptr, nullptr, boosters, ModelType::SD15, &image);
+        CHECK(c.positive == image.compiledPrompt && c.negative == image.compiledNegative && c.added.empty());
+        c = commandPrompts(nullptr, "deformed", boosters, ModelType::SD15, &image);
+        CHECK(c.positive == image.compiledPrompt && c.negative == "deformed");
+        c = commandPrompts("a cat", nullptr, boosters, ModelType::SD15, &image);
+        CHECK(c.positive == "a cat, masterpiece, best quality" && c.negative == image.compiledNegative);
         // Nothing given and no image: empty.
         c = commandPrompts(nullptr, nullptr, boosters, ModelType::SD15, nullptr);
         CHECK(c.positive.empty() && c.negative.empty());

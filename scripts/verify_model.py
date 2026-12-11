@@ -140,7 +140,7 @@ def _ids_and_mask(content: list[int], np_ids_dtype, np_mask_dtype):
 
 # ── text encoder ──────────────────────────────────────────────────────────────
 
-def _run_text_encoder(sess: ort.InferenceSession, content: list[int]):
+def _run_text_encoder(sess, content: list[int]):
     """Run a CLIP text encoder. Returns (hidden_states[1,77,dim], pooled|None)."""
     inputs = {i.name: i for i in sess.get_inputs()}
     ids_meta = inputs.get("input_ids")
@@ -157,11 +157,10 @@ def _run_text_encoder(sess: ort.InferenceSession, content: list[int]):
         feed[mask_meta.name] = mask
 
     outputs = sess.run(None, feed)
-    out_meta = sess.get_outputs()
 
     hidden = None
     pooled = None
-    for arr, meta in zip(outputs, out_meta):
+    for arr in outputs:
         if arr.ndim == 3:  # [batch, seq, dim] hidden states
             if hidden is None:
                 hidden = arr

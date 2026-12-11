@@ -498,11 +498,11 @@ def run_import(model_file: str, output_dir: str, arch: str, resume: bool = False
 
     t0 = time.time()
     if arch == "sd15":
-        print(f"PROGRESS:exporting_sd15", flush=True)
+        print("PROGRESS:exporting_sd15", flush=True)
         from export_onnx_models import export_sd15
         export_sd15(model_file, output_dir, resume=resume, validate=False)
     elif arch == "sdxl":
-        print(f"PROGRESS:exporting_sdxl", flush=True)
+        print("PROGRESS:exporting_sdxl", flush=True)
         from sdxl_export_onnx_models import export_sdxl
         # dynamic_spatial=True is the in-app default for SDXL: it exports the UNet +
         # VAE decoder with dynamic H/W axes (enabling hires), is far faster than the

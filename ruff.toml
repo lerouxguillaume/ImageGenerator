@@ -1,0 +1,9 @@
+# The Python of the import, the training and the tests (scripts/lint.sh --python).
+# Rules for mistakes, not for style: names that are not defined or not used, the
+# usual traps (B), what the interpreter would refuse (E9, PLE).
+target-version = "py311"
+line-length = 120
+extend-exclude = ["scripts/hf_configs"]
+
+[lint]
+select = ["F", "E9", "B", "PLE"]

@@ -187,10 +187,10 @@ void testRegionPlan(const fs::path& tmp) {
             const region::Region half{0.0f, 0.0f, 0.5f, 1.0f, "an elf"};
             const region::Region corner{0.0f, 0.0f, 0.3f, 0.3f, "a bird"};
             const std::vector<region::Region> both{half, corner};
-            const region::Region* at = region::regionAt(both, 0.4f, 0.5f);
-            CHECK(at && at->text == "an elf");
-            at = region::regionAt(both, 0.1f, 0.1f);
-            CHECK(at && at->text == "a bird");
+            const region::Region* found = region::regionAt(both, 0.4f, 0.5f);
+            CHECK(found && found->text == "an elf");
+            found = region::regionAt(both, 0.1f, 0.1f);
+            CHECK(found && found->text == "a bird");
             CHECK(region::regionAt(both, 0.8f, 0.5f) == nullptr);
             CHECK(region::regionAt({}, 0.5f, 0.5f) == nullptr);
             // One region that is no layout's part: the note in the singular.

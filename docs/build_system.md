@@ -123,6 +123,7 @@ are not typed each time:
 cmake --preset cpu   && cmake --build --preset cpu  && ctest --preset cpu    # build/
 cmake --preset cuda  && cmake --build --preset cuda                          # build-cuda/
 cmake --preset asan  && cmake --build --preset asan && ctest --preset asan   # build-asan/, domain_tests only
+cmake --preset tsan  && cmake --build --preset tsan && ctest --preset tsan   # build-tsan/, domain_tests only
 ```
 
 They are the same builds as the command lines of `CLAUDE.md`; a folder configured by
@@ -203,7 +204,8 @@ written again.
 
 ## Warnings
 
-Every target is compiled with `-Wall -Wextra -Wpedantic`. In `domain` and
+Every target is compiled with `-Wall -Wextra -Wpedantic -Wshadow` (the headers of ONNX
+Runtime and OpenCV are system includes: their warnings are not shown). In `domain` and
 `domain_tests` a warning stops the build (`-Werror`, option `WARNINGS_AS_ERRORS`): ON
 for the native builds, OFF when cross-compiling (the Windows build has another
 compiler version, and its own warnings must not stop a deploy: read them in its
@@ -303,6 +305,13 @@ compile prints `-Wmaybe-uninitialized` warnings from the standard library's `<re
 they come with the sanitizer flags on GCC 13 and say nothing about the project's code
 (this build turns `-Werror` off for itself).
 
+The same tests under the thread sanitizer (option `ENABLE_THREAD_SANITIZER`, the `tsan`
+preset, `build-tsan/`; a folder cannot have both sanitizers): the job runner, the long
+tasks, the work queue and the reader of a child process have threads. About a minute to
+build. The tests are started through `setarch -R`: GCC 13's thread sanitizer stops at
+start with "unexpected memory mapping" under the kernel's address randomisation. The
+preset runs the `domain.` entries only. Clean on 2026-12-11.
+
 Pipeline output itself is covered by the golden harness (`docs/golden_harness.md`),
 which needs a real model.
 
@@ -361,6 +370,12 @@ It is not part of the build: the full run is heavy (every file is parsed with th
 ONNX Runtime and OpenCV headers), so it is run alone, after a change of some size.
 `LINT_BUILD_DIR` picks another build folder's compile commands, `LINT_JOBS` the
 number of jobs.
+
+The Python of `scripts/` and `tests/scripts/` has its own profile, the repo-root
+`ruff.toml` (rules for mistakes, not for style), run in a few seconds by
+`scripts/lint.sh --python`. ruff is not one of the import's packages: it is taken from
+`LINT_RUFF`, else the `PATH`, else `~/sd_models/.lint_venv/bin/ruff`. The scripts pass
+it (2026-12-11).
 
 Rules of the profile:
 

@@ -185,7 +185,7 @@ target_include_directories(domain PUBLIC src)
 # time (dlopen), so the card's memory is read without linking it.
 target_link_libraries(domain PUBLIC nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(domain PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(domain PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
     if(WARNINGS_AS_ERRORS)
         target_compile_options(domain PRIVATE -Werror)
     endif()
@@ -299,7 +299,7 @@ endif()
 # Linux, so its addresses read as they are).
 function(image_generator_options _target)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(${_target} PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${_target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
     endif()
     if(UNIX AND NOT APPLE)
         target_compile_options(${_target} PRIVATE -g -fno-omit-frame-pointer -fno-pie)
@@ -312,7 +312,9 @@ add_library(runtime STATIC ${RUNTIME_SOURCES})
 image_generator_options(runtime)
 # PUBLIC: the headers of the runtime that the window, the command line and
 # main.cpp include bring ONNX Runtime's and OpenCV's.
-target_include_directories(runtime PUBLIC
+# SYSTEM: a warning inside these headers is not ours to fix (-Wshadow finds
+# three in ONNX Runtime 1.32.0's).
+target_include_directories(runtime SYSTEM PUBLIC
     ${ONNXRUNTIME_ROOT}/include
     ${OpenCV_INCLUDE_DIRS}
 )
@@ -550,7 +552,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         DETECTORS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/detectors")
     target_link_libraries(domain_tests domain nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
         if(WARNINGS_AS_ERRORS)
             target_compile_options(domain_tests PRIVATE -Werror)
         endif()
@@ -578,11 +580,39 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
             message(WARNING "ENABLE_SANITIZERS is only wired for GCC and Clang")
         endif()
     endif()
+    # The tests under ThreadSanitizer: the job runner, the long tasks, the work
+    # queue and the reader of a child process have threads. A build folder of
+    # its own, as above (the two sanitizers cannot be in one build):
+    #   cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan
+    # Only domain_tests: ONNX Runtime is not built for it, and a report from
+    # inside it would say nothing of the app's code.
+    option(ENABLE_THREAD_SANITIZER "Build domain_tests with the thread sanitizer" OFF)
+    if(ENABLE_THREAD_SANITIZER)
+        if(ENABLE_SANITIZERS)
+            message(FATAL_ERROR "ENABLE_THREAD_SANITIZER and ENABLE_SANITIZERS need a build folder each")
+        endif()
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            foreach(_target domain domain_tests)
+                target_compile_options(${_target} PRIVATE
+                    -fsanitize=thread -fno-omit-frame-pointer -Wno-error)
+            endforeach()
+            target_link_options(domain_tests PRIVATE -fsanitize=thread)
+            # GCC 13's thread sanitizer stops at start ("unexpected memory
+            # mapping") under the address randomisation of recent kernels:
+            # the tests are started without it.
+            find_program(SETARCH_PROGRAM setarch)
+            if(SETARCH_PROGRAM)
+                set(_domain_test_launcher "${SETARCH_PROGRAM}" -R)
+            endif()
+        else()
+            message(WARNING "ENABLE_THREAD_SANITIZER is only wired for GCC and Clang")
+        endif()
+    endif()
     # `domain_tests <models dir> <area>` runs one area; without the area, all
     # of them in one process (the count of every check).
     foreach(_area ${DOMAIN_TEST_AREAS})
         add_test(NAME domain.${_area}
-                 COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models" ${_area})
+                 COMMAND ${_domain_test_launcher} $<TARGET_FILE:domain_tests> "${CMAKE_SOURCE_DIR}/models" ${_area})
     endforeach()
 
     # ── Runtime tests (the real loader, cache and pipeline, on toy models) ────

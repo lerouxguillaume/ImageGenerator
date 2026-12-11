@@ -340,18 +340,18 @@ void testImageMetadata(const fs::path& tmp) {
               != std::string::npos);
         // Info row and Reuse note.
         bool row = false;
-        for (const auto& r : gallery::summarize(controlled, true))
-            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, edges of photo.png";
+        for (const auto& line : gallery::summarize(controlled, true))
+            if (line.label == "CONTROL") row = line.value == "canny, strength 0.8, edges of photo.png";
         CHECK(row);
         controlled.control.image = controlnet::AsGiven{};
         row = false;
-        for (const auto& r : gallery::summarize(controlled, true))
-            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, photo.png";
+        for (const auto& line : gallery::summarize(controlled, true))
+            if (line.label == "CONTROL") row = line.value == "canny, strength 0.8, photo.png";
         CHECK(row);
         controlled.control.image = controlnet::PoseOf{"dwpose", false};
         row = false;
-        for (const auto& r : gallery::summarize(controlled, true))
-            if (r.label == "CONTROL") row = r.value == "canny, strength 0.8, pose of photo.png";
+        for (const auto& line : gallery::summarize(controlled, true))
+            if (line.label == "CONTROL") row = line.value == "canny, strength 0.8, pose of photo.png";
         CHECK(row);
         {
             const auto posed = gallery::recordFromJson(gallery::recordToJson(controlled));
@@ -373,23 +373,23 @@ void testImageMetadata(const fs::path& tmp) {
             CHECK(depthGone.controlOtherDetector && depthGone.notes.back() == "Depth detector not installed: da");
             CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {"da"}}).controlOtherDetector);
             bool depthRow = false;
-            for (const auto& r : gallery::summarize(controlled, true))
-                if (r.label == "CONTROL")
-                    depthRow = r.value == "canny, strength 0.8, depth of photo.png, cut to the image's shape";
+            for (const auto& line : gallery::summarize(controlled, true))
+                if (line.label == "CONTROL")
+                    depthRow = line.value == "canny, strength 0.8, depth of photo.png, cut to the image's shape";
             CHECK(depthRow);
             // An image of before 2026-12-08 (black bars): the row as it was.
             controlled.control.image = controlnet::DepthOf{"da", true};
             depthRow = false;
-            for (const auto& r : gallery::summarize(controlled, true))
-                if (r.label == "CONTROL") depthRow = r.value == "canny, strength 0.8, depth of photo.png";
+            for (const auto& line : gallery::summarize(controlled, true))
+                if (line.label == "CONTROL") depthRow = line.value == "canny, strength 0.8, depth of photo.png";
             CHECK(depthRow);
             // A depth map given as it is and cut to the shape says so too; with bars, nothing.
             for (const bool crop : {true, false}) {
                 controlled.control.image = controlnet::AsGiven{crop};
-                std::string row;
-                for (const auto& r : gallery::summarize(controlled, true))
-                    if (r.label == "CONTROL") row = r.value;
-                CHECK(row == std::string("canny, strength 0.8, photo.png") + (crop ? ", cut to the image's shape" : ""));
+                std::string said;
+                for (const auto& line : gallery::summarize(controlled, true))
+                    if (line.label == "CONTROL") said = line.value;
+                CHECK(said == std::string("canny, strength 0.8, photo.png") + (crop ? ", cut to the image's shape" : ""));
             }
             controlled.control.image = controlnet::PoseOf{};      // no detector recorded: nothing to look for
             CHECK(!gallery::planReuse(controlled, {}, 0, {}, {{"control_v11p_sd15_canny"}, true, {}, {}}).controlOtherDetector);
@@ -544,14 +544,14 @@ void testImageMetadata(const fs::path& tmp) {
               "FROM=img_7.png\n");
         CHECK(gallery::recordToParametersText(up).ends_with(
               "Size: 512x512, Postprocess upscale by: 2, Postprocess upscaler: Real-ESRGAN x4plus"));
-        const auto back = gallery::recordFromJson(gallery::recordToJson(up));
-        CHECK(back && back->upscale.enabled && back->upscale.model == "realesrgan_x4plus"
-              && back->upscale.modelName == "Real-ESRGAN x4plus" && back->upscale.scale == 2
-              && back->upscale.source == "img_7.png"
-              && back->upscale.width == 1024 && back->upscale.height == 1024);
+        const auto upBack = gallery::recordFromJson(gallery::recordToJson(up));
+        CHECK(upBack && upBack->upscale.enabled && upBack->upscale.model == "realesrgan_x4plus"
+              && upBack->upscale.modelName == "Real-ESRGAN x4plus" && upBack->upscale.scale == 2
+              && upBack->upscale.source == "img_7.png"
+              && upBack->upscale.width == 1024 && upBack->upscale.height == 1024);
         // A record written before the upscaler existed has no such block.
-        const auto plain = gallery::recordFromJson(gallery::recordToJson(edit));
-        CHECK(plain && !plain->upscale.enabled);
+        const auto editBack = gallery::recordFromJson(gallery::recordToJson(edit));
+        CHECK(editBack && !editBack->upscale.enabled);
         CHECK(gallery::recordToJson(edit).find("upscale") == std::string::npos);
 
         // A detailed copy: the source's data, plus what the detailer did.
@@ -566,7 +566,7 @@ void testImageMetadata(const fs::path& tmp) {
         CHECK(detBack && detBack->detail.enabled && detBack->detail.source == "img_7.png"
               && detBack->detail.detector == "dwpose" && std::fabs(detBack->detail.strength - 0.4f) < 1e-4f
               && detBack->detail.faces == 2 && detBack->detail.hands == 1);
-        CHECK(plain && !plain->detail.enabled);
+        CHECK(editBack && !editBack->detail.enabled);
         CHECK(gallery::recordToJson(edit).find("detail") == std::string::npos);
     }
 
@@ -593,9 +593,9 @@ void testImageMetadata(const fs::path& tmp) {
             gallery::GenerationRecord blocks = r;
             prompt_blocks::Texts t; t[0] = "a knight"; t[3] = "(château:1.3), night";
             blocks.prompt = prompt_blocks::fromTexts(t, "blurry");
-            const auto back = gallery::recordFromJson(gallery::recordToJson(blocks));
-            CHECK(back && prompt_blocks::valid(back->prompt) && prompt_blocks::toTexts(back->prompt) == t);
-            const auto bp = gallery::planReuse(*back, models, 0, loraFiles);
+            const auto blocksBack = gallery::recordFromJson(gallery::recordToJson(blocks));
+            CHECK(blocksBack && prompt_blocks::valid(blocksBack->prompt) && prompt_blocks::toTexts(blocksBack->prompt) == t);
+            const auto bp = gallery::planReuse(*blocksBack, models, 0, loraFiles);
             CHECK(bp.inBlocks && bp.positive == "a knight, (château:1.3), night" && bp.negative == "blurry");
         }
 

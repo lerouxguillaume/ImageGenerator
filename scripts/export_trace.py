@@ -208,7 +208,7 @@ def validate_with_ort(
 
     inputs = _normalize_dummy_inputs(dummy_inputs)
     feed: dict[str, Any] = {}
-    for name, tensor in zip(input_names, inputs):
+    for name, tensor in zip(input_names, inputs, strict=False):
         if isinstance(tensor, torch.Tensor):
             feed[name] = tensor.detach().cpu().numpy()
         else:

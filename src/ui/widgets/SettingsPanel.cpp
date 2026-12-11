@@ -1203,9 +1203,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 const std::size_t at = card.detectorIndex();
                 drawText(win, font, "Detector", colors.muted, cinX, cy + 5.f, 10);
                 btnControlDetector_ = {cinX + 62.f, cy, cinW - 62.f, 22.f};
-                const std::string label = detectorChoices[at].name + "   (" + std::to_string(at + 1) + " of "
+                const std::string detectorLabel = detectorChoices[at].name + "   (" + std::to_string(at + 1) + " of "
                                         + std::to_string(detectorChoices.size()) + ")";
-                drawButton(win, btnControlDetector_, fitText(font, label, btnControlDetector_.width - 12.f, 11),
+                drawButton(win, btnControlDetector_, fitText(font, detectorLabel, btnControlDetector_.width - 12.f, 11),
                            colors.surfaceInset, colors.text, false, 11, font);
                 cy += 30.f;
             }
