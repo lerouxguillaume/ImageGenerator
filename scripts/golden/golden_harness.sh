@@ -20,6 +20,12 @@
 # scripts/golden/goldens/<model folder name>/, one set per model; only each
 # hashes.txt is committed.
 #
+# A second set, the feature combos (f_*), has its own manifest
+# (hashes_features.txt) and its own modes: capture-features, verify-features,
+# and verify-all (verify, then verify-features). One combo per feature that the
+# first set does not run: the other samplers, a ControlNet, the regions,
+# inpainting, outpainting, the three hires modes, the upscaler, Recolour, Detail.
+#
 # IMPORTANT: goldens must be captured from a build made BEFORE the Step 2
 # refactor. Git makes this easy — capture at the harness commit, then verify
 # after the refactor commit.
@@ -40,6 +46,12 @@ CMP_MODE="exact"         # exact | tolerance
 TOL=2                    # tolerance mode: max per-channel abs diff
 MAX_FRAC=0.001           # tolerance mode: max fraction of pixels over TOL
 HIRES_SCALE=1.5          # hires-repro / cancel-restore: scale of the hires pass
+HIRES_SCALE_GIVEN=0      # the feature combos take the family's scale unless it is given
+# The feature combos: the folders of what they run beside the model. A combo whose
+# folder is not there is skipped, and said.
+CONTROLNETS_DIR="$HOME/sd_models/controlnet"
+UPSCALERS_DIR="$REPO/build-cuda/upscalers"
+DETECTORS_DIR="$REPO/build-cuda/detectors"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -49,7 +61,10 @@ while [ $# -gt 0 ]; do
         --mode)      CMP_MODE="$2"; shift 2 ;;
         --tol)       TOL="$2"; shift 2 ;;
         --max-frac)  MAX_FRAC="$2"; shift 2 ;;
-        --hires-scale) HIRES_SCALE="$2"; shift 2 ;;
+        --hires-scale) HIRES_SCALE="$2"; HIRES_SCALE_GIVEN=1; shift 2 ;;
+        --controlnets-dir) CONTROLNETS_DIR="$2"; shift 2 ;;
+        --upscalers-dir)   UPSCALERS_DIR="$2"; shift 2 ;;
+        --detectors-dir)   DETECTORS_DIR="$2"; shift 2 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -144,6 +159,178 @@ run_all() {
     fi
 }
 
+# ── The feature combos ───────────────────────────────────────────────────────
+# run_tool <name> <command> <args...>: a command that is not generate (upscale,
+# recolour, detail). Same log and same kept copy as run_combo.
+run_tool() {
+    local name="$1"; shift
+    echo "  [$name] $*"
+    if ! "$BIN" "$@" >>"$WORK/harness.log" 2>&1; then
+        local kept; kept="$(mktemp "${TMPDIR:-/tmp}/golden_harness_failed_XXXXXX.log")"
+        cp "$WORK/harness.log" "$kept"
+        echo "  [$name] FAILED — log kept at $kept" >&2
+        grep -a "ERROR\|error:" "$kept" | tail -n 3 | cut -c1-400 >&2 || true
+        return 1
+    fi
+}
+
+# What depends on the model's family: the sizes, the ControlNets by the names
+# they have in the ControlNet folder, the hires scale (SDXL at 1.5 does not fit a
+# 12 GB card, see docs/golden_harness.md).
+MODEL_TYPE="$(grep -o '"type"[^,]*' "$MODEL/model.json" 2>/dev/null | head -n1 | grep -o '[a-z0-9]*"$' | tr -d '"' || true)"
+if [ "$MODEL_TYPE" = "sdxl" ]; then
+    F_BASE=1024; F_WIDE="--width 1216 --height 832"; F_EXTEND=256; F_HIRES=1.125
+    F_CN_CANNY=control_sdxl_canny_mid; F_CN_POSE=control_sdxl_openpose; F_CN_DEPTH=control_sdxl_depth_mid
+else
+    F_BASE=512; F_WIDE="--width 768 --height 512"; F_EXTEND=128; F_HIRES=1.5
+    F_CN_CANNY=control_v11p_sd15_canny; F_CN_POSE=control_v11p_sd15_openpose; F_CN_DEPTH=control_v11f1p_sd15_depth
+fi
+[ "$HIRES_SCALE_GIVEN" = 0 ] || F_HIRES="$HIRES_SCALE"
+F_MASK="$HERE/control/mask_$F_BASE.png"
+F_EDGES="$HERE/control/house_edges.png"
+F_PHOTO="$HERE/detect/knight_512.png"
+F_UPSCALER=realesr_general_x4
+
+have_controlnet() { [ -f "$CONTROLNETS_DIR/$1/controlnet.onnx" ]; }
+have_upscaler()   { [ -f "$UPSCALERS_DIR/$F_UPSCALER.onnx" ]; }
+have_detectors()  { [ -d "$DETECTORS_DIR/dwpose" ] && [ -d "$DETECTORS_DIR/depth_anything_v2_small" ]; }
+
+# The files the feature combos give, in the order they are run. A combo left out
+# (its ControlNet, the upscaler or the detectors are not there) is not expected.
+FEATURES=(f_euler.png f_euler_a.png f_rescale.png f_wide.png f_region.png
+          f_inpaint.png f_inpaint_noise.png f_outpaint.png
+          f_hires_pixel.png f_hires_latent.png f_sheet_sheet.png f_recolour.png)
+have_controlnet "$F_CN_CANNY" && FEATURES+=(f_canny.png f_canny_photo.png)
+have_upscaler && FEATURES+=(f_hires_upscaler.png f_upscale.png)
+if have_detectors; then
+    have_controlnet "$F_CN_POSE"  && FEATURES+=(f_pose.png)
+    have_controlnet "$F_CN_DEPTH" && FEATURES+=(f_depth.png)
+    FEATURES+=(f_detail.png)
+fi
+
+run_features() {
+    local fox="a photorealistic portrait of a red fox in a forest"
+    local house="a stone house by a lake, golden hour, detailed"
+    local knight="a knight in armour standing in a field, full body"
+    local neg="blurry, lowres, deformed"
+    local skipped=()
+
+    # The source of the Edits, the upscale and the recolour: c1's inputs.
+    run_combo f_src --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5
+
+    # Samplers and guidance.
+    run_combo f_euler   --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5 \
+                        --sampler euler --schedule normal
+    run_combo f_euler_a --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5 \
+                        --sampler euler_a --schedule sgm_uniform
+    run_combo f_rescale --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 9.0 \
+                        --cfg-rescale 0.7
+    # A size that is not the family's square.
+    # shellcheck disable=SC2086
+    run_combo f_wide    --prompt "$house" --neg "$neg" --seed 11 --steps 10 --guidance 7.0 $F_WIDE
+    # A prompt per region.
+    run_combo f_region  --prompt "two animals in a meadow" --neg "$neg" --seed 21 --steps 10 --guidance 7.0 \
+                        --region "0,0,0.5,1:a red fox sitting" --region "0.5,0,1,1:a white rabbit sitting" \
+                        --region-base 0.2
+
+    # Inpainting (the default fill, then noise with a soft edge) and outpainting.
+    run_combo f_inpaint       --prompt "a red fox wearing a blue scarf" --neg "$neg" --seed 42 --steps 12 \
+                              --guidance 7.5 --init "$WORK/f_src.png" --mask "$F_MASK" --strength 0.8
+    run_combo f_inpaint_noise --prompt "a red fox wearing a blue scarf" --neg "$neg" --seed 42 --steps 12 \
+                              --guidance 7.5 --init "$WORK/f_src.png" --mask "$F_MASK" --strength 1.0 \
+                              --mask-fill noise --mask-feather 12
+    run_combo f_outpaint      --prompt "a red fox in a forest, wide view" --neg "$neg" --seed 42 --steps 12 \
+                              --guidance 7.5 --init "$WORK/f_src.png" --strength 0.9 \
+                              --extend "left=$F_EXTEND,right=$F_EXTEND"
+
+    # The hires pass: its three ways of enlarging.
+    run_combo f_hires_pixel  --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5 \
+                             --hires --hires-scale "$F_HIRES" --hires-strength 0.5 --hires-mode pixel
+    run_combo f_hires_latent --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5 \
+                             --hires --hires-scale "$F_HIRES" --hires-strength 0.6 --hires-mode latent
+    if have_upscaler; then
+        run_combo f_hires_upscaler --prompt "$fox" --neg "$neg" --seed 42 --steps 12 --guidance 7.5 \
+                                   --hires --hires-scale "$F_HIRES" --hires-strength 0.4 --hires-mode upscaler \
+                                   --hires-upscaler "$F_UPSCALER" --upscalers-dir "$UPSCALERS_DIR"
+        run_tool f_upscale upscale --no-config --in "$WORK/f_src.png" --out "$WORK/f_upscale.png" \
+                                   --upscaler "$F_UPSCALER" --upscalers-dir "$UPSCALERS_DIR"
+    else
+        skipped+=("f_hires_upscaler, f_upscale (no $F_UPSCALER in $UPSCALERS_DIR)")
+    fi
+
+    # A batch's contact sheet (the batch itself is c3).
+    run_combo f_sheet --prompt "a still life of fruit on a wooden table" --neg "" --seed 100 --steps 8 \
+                      --images 2 --guidance 7.0 --contact-sheet
+    # Recolour: no model runs.
+    run_tool f_recolour recolour --in "$WORK/f_src.png" --out "$WORK/f_recolour.png" \
+                                 --mask "$F_MASK" --colour 2060c0 --mask-feather 8
+
+    # A ControlNet: on a ready control image, then on a photo whose edges are detected.
+    if have_controlnet "$F_CN_CANNY"; then
+        run_combo f_canny       --prompt "$house" --neg "$neg" --seed 11 --steps 10 --guidance 7.0 \
+                                --controlnet-dir "$CONTROLNETS_DIR/$F_CN_CANNY" --control-image "$F_EDGES"
+        run_combo f_canny_photo --prompt "$knight" --neg "$neg" --seed 11 --steps 10 --guidance 7.0 \
+                                --controlnet-dir "$CONTROLNETS_DIR/$F_CN_CANNY" --control-image "$F_PHOTO" \
+                                --control-canny --control-strength 0.8
+    else
+        skipped+=("f_canny, f_canny_photo (no $F_CN_CANNY in $CONTROLNETS_DIR)")
+    fi
+
+    # The detectors run on the CPU: these three hold on one machine, and may not
+    # give the same bytes on another (the detect mode compares within a tolerance).
+    if have_detectors; then
+        if have_controlnet "$F_CN_POSE"; then
+            run_combo f_pose --prompt "$knight" --neg "$neg" --seed 11 --steps 10 --guidance 7.0 \
+                             --controlnet-dir "$CONTROLNETS_DIR/$F_CN_POSE" --control-image "$F_PHOTO" \
+                             --control-pose --detectors-dir "$DETECTORS_DIR"
+        else
+            skipped+=("f_pose (no $F_CN_POSE in $CONTROLNETS_DIR)")
+        fi
+        if have_controlnet "$F_CN_DEPTH"; then
+            run_combo f_depth --prompt "$knight" --neg "$neg" --seed 11 --steps 10 --guidance 7.0 \
+                              --controlnet-dir "$CONTROLNETS_DIR/$F_CN_DEPTH" --control-image "$F_PHOTO" \
+                              --control-depth --detectors-dir "$DETECTORS_DIR"
+        else
+            skipped+=("f_depth (no $F_CN_DEPTH in $CONTROLNETS_DIR)")
+        fi
+        # Detail reads the settings from its image's generation data, so its source
+        # is the one image here written with it. That data holds names and
+        # settings, no date and no path: the two files compare byte for byte.
+        echo "  [f_person] the source of f_detail, with its generation data"
+        "$BIN" generate --no-config --model-dir "$MODEL" --out "$WORK/f_person.png" \
+               --prompt "$knight" --neg "$neg" --seed 5 --steps 12 --guidance 7.5 \
+               >>"$WORK/harness.log" 2>&1 || { echo "  [f_person] FAILED" >&2; return 1; }
+        run_tool f_detail detail --no-config --in "$WORK/f_person.png" --out "$WORK/f_detail.png" \
+                                 --model-dir "$MODEL" --detectors-dir "$DETECTORS_DIR" --steps 10
+    else
+        skipped+=("f_pose, f_depth, f_detail (no detectors in $DETECTORS_DIR)")
+    fi
+
+    local s; for s in ${skipped[@]+"${skipped[@]}"}; do echo "  SKIPPED: $s"; done
+}
+
+FEATURES_MANIFEST="$GOLDENS/hashes_features.txt"
+
+verify_features() {
+    [ -f "$FEATURES_MANIFEST" ] || { echo "ERROR: no feature goldens; run 'capture-features' first" >&2; return 2; }
+    WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+    echo "== verifying the feature combos against $GOLDENS (mode=$CMP_MODE) =="
+    run_features
+    local fails=0 f
+    MANIFEST="$FEATURES_MANIFEST"   # verify_one reads the hash of a name from it
+    for f in "${FEATURES[@]}"; do
+        [ -f "$WORK/$f" ] || { echo "  $f: NOT PRODUCED" >&2; fails=$((fails+1)); continue; }
+        verify_one "$f" "$WORK/$f" || fails=$((fails+1))
+    done
+    # A golden of the manifest that this run did not make (its folder is missing
+    # here) is said, so that a short run is not read as a whole one.
+    while read -r _ f; do
+        case " ${FEATURES[*]} " in *" $f "*) ;; *) echo "  $f: in the manifest, not run here" ;; esac
+    done <"$FEATURES_MANIFEST"
+    echo "-----"
+    if [ "$fails" -eq 0 ]; then echo "ALL FEATURE GOLDENS MATCH ✅"; else echo "$fails MISMATCH(ES) ❌"; return 1; fi
+}
+
 # Files each run_all is expected to produce (c3 is a 2-image batch → _1/_2).
 # c5 is expected only when --lora is given; a capture without it writes a manifest
 # without c5.
@@ -230,6 +417,30 @@ case "$MODE_CMD" in
         echo "-----"
         if [ "$fails" -eq 0 ]; then echo "ALL GOLDENS MATCH ✅"; else echo "$fails MISMATCH(ES) ❌"; exit 1; fi
         ;;
+    capture-features)
+        mkdir -p "$GOLDENS"; WORK="$GOLDENS"; : >"$WORK/harness.log"
+        echo "== capturing the feature goldens into $GOLDENS =="
+        run_features
+        : >"$FEATURES_MANIFEST"
+        echo "captured:"; for f in "${FEATURES[@]}"; do
+            [ -f "$GOLDENS/$f" ] || { echo "  MISSING $f" >&2; exit 1; }
+            printf "%s  %s\n" "$(sha_of "$GOLDENS/$f")" "$f" >>"$FEATURES_MANIFEST"
+            echo "  $f  $(sha_of "$GOLDENS/$f" | cut -c1-16)"
+        done
+        echo "manifest: $FEATURES_MANIFEST"
+        ;;
+    verify-features)
+        verify_features
+        ;;
+    verify-all)
+        # The first set, then the feature combos; both are run even when the first
+        # has a mismatch, so that one run says everything that moved.
+        status=0
+        "$0" verify --bin "$BIN" --model "$MODEL" ${LORA:+--lora "$LORA"} \
+             --mode "$CMP_MODE" --tol "$TOL" --max-frac "$MAX_FRAC" || status=1
+        verify_features || status=1
+        exit "$status"
+        ;;
     hires-repro)
         # Reproducibility: same seed + hires ON, twice → identical bytes.
         WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -262,7 +473,8 @@ case "$MODE_CMD" in
             || { echo "cancel-restore FAILED ❌ — ctx dims not restored on cancel" >&2; exit 1; }
         ;;
     *)
-        echo "usage: $0 {capture|verify|determinism|hires-repro|cancel-restore|detect}" >&2
+        echo "usage: $0 {capture|verify|capture-features|verify-features|verify-all|determinism|hires-repro|cancel-restore|detect}" >&2
         echo "       [--model DIR] [--bin PATH] [--lora FILE] [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S]" >&2
+        echo "       [--controlnets-dir DIR] [--upscalers-dir DIR] [--detectors-dir DIR]" >&2
         exit 2 ;;
 esac

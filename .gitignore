@@ -25,6 +25,7 @@
 !/scripts/golden/compare.py
 !/scripts/golden/detect_compare.py
 !/scripts/golden/detect/
+!/scripts/golden/control/
 !/scripts/golden/goldens/
 /models/*/*.onnx
 /models/*/*.data

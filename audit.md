@@ -218,6 +218,14 @@ Then I1: the descriptions of the families the app imports are shipped
 diffusers the shipped folder, so an import of SD 1.5, SDXL or a ControlNet makes no
 network call; another checkpoint goes through the cache, then the network, as before.
 Its Windows check is in `qa.md`.
+Then T2: the golden harness has a second set, the feature combos
+(`capture-features`, `verify-features`, `verify-all`; `docs/golden_harness.md`): the
+other samplers, the CFG rescale, a size that is not square, the regions, inpainting
+with two fills, outpainting, the three hires modes, the contact sheet, the `upscale`,
+`recolour` and `detail` commands, a ControlNet on edges, a pose and a depth. The 19
+combos give the same bytes twice on the SD 1.5 and the SDXL model. T2 and D9 are
+removed below. `scripts/golden/control/` (the control image of the sequence files) was
+not tracked and is now.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -491,12 +499,6 @@ rules were moved out; empty where they were not.
   `ModelManager`, the loader and a plain run are, since T7's step 1. The rules of
   "Before the port" each came with their domain test, which the Qt screen is checked
   against.
-- **T2. What the golden harness does not cover** (`docs/golden_harness.md` and the
-  combos): ControlNet, regions, detectors, the upscaler and the Upscaler hires mode,
-  inpainting and outpainting, Recolour, Detail, the samplers other than the default and
-  LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
-  checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
-  combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
 - **T7. What the runtime tests do not run yet** (`tests/runtime/`, a toy SD 1.5 model on
   ONNX Runtime's CPU provider; done: the model cache, a run end to end, a stop, the
   refusals, `sd::Pipeline`, an Edit, inpainting, the hires pass, a LoRA merge, a NaN
@@ -572,8 +574,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
   port unless seen in the Qt window.
 - **D6. `docs/ui.md` as a whole** describes the SFML patterns (action flags, hit
   rectangles, clipped views); at step 9 it is rewritten; until then, a line saying so.
-- **D9. `docs/golden_harness.md`**: "Not run with 1.32.0: a ControlNet, the regions, the
-  detectors, the upscaler" is still true (T2).
 
 ## Code quality
 

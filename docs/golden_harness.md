@@ -24,7 +24,8 @@ init, CFG, the img2img encode path, or the hires second pass.
 
 ```bash
 scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] [--lora FILE] \
-    [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S]
+    [--mode exact|tolerance] [--tol N] [--max-frac F] [--hires-scale S] \
+    [--controlnets-dir DIR] [--upscalers-dir DIR] [--detectors-dir DIR]
 ```
 
 | Mode | What it does |
@@ -32,6 +33,9 @@ scripts/golden/golden_harness.sh <mode> [--model DIR] [--bin PATH] [--lora FILE]
 | `determinism` | Runs the same inputs twice and checks the two PNGs are byte-identical. **Run this first** — it tells you whether this machine/EP is bit-deterministic at all, i.e. whether to use `exact` or `tolerance` compare. |
 | `capture` | Generates the golden combos and writes them to `goldens/<model folder name>/` plus a `hashes.txt` manifest. Capture from a build made **before** the change under test. |
 | `verify` | Re-runs the combos on the current build and compares against the goldens (PNG byte/tolerance compare when the PNG is present, else the committed `hashes.txt`). Non-zero exit on any mismatch. |
+| `capture-features` | Generates the feature combos (below) into the same folder, with their own manifest, `hashes_features.txt`. `capture` and `hashes.txt` are not touched. |
+| `verify-features` | Re-runs the feature combos and compares them, as `verify` does. |
+| `verify-all` | `verify`, then `verify-features`; both are run even when the first has a mismatch. |
 | `hires-repro` | Same seed + hires ON, twice → must be byte-identical (hires reproducibility). |
 | `cancel-restore` | Cancels mid-hires-pass, then generates native in the **same process** and compares against the `c1` golden — proves a cancel in the hires pass leaves nothing behind for the next generation. |
 
@@ -43,6 +47,57 @@ without it.
 
 Each model has its own golden set, in `goldens/<model folder name>/`, so the same
 commands work for an SD 1.5 and an SDXL model.
+
+## The feature combos
+
+A second set, one combo per feature the first set does not run, so that a mismatch
+names its feature. `verify` stays the quick check after a change; `verify-all` is for a
+change that can reach one of these.
+
+| Combo | What it runs |
+|---|---|
+| `f_euler`, `f_euler_a` | Euler with the normal schedule; Euler a with `sgm_uniform` |
+| `f_rescale` | CFG 9 with a CFG rescale of 0.7 |
+| `f_wide` | a size that is not the family's square (768 × 512, SDXL 1216 × 832) |
+| `f_region` | two regions and a base weight |
+| `f_inpaint`, `f_inpaint_noise` | a mask with the default fill; with the noise fill and a soft edge |
+| `f_outpaint` | `--extend` on the left and the right (a quarter of the size each) |
+| `f_hires_pixel`, `f_hires_latent`, `f_hires_upscaler` | the three ways the hires pass enlarges |
+| `f_sheet_sheet` | the contact sheet of a batch of two |
+| `f_upscale` | the `upscale` command (`realesr_general_x4`) |
+| `f_recolour` | the `recolour` command (no model runs) |
+| `f_canny`, `f_canny_photo` | a ControlNet on a ready edge image; on a photo with `--control-canny` |
+| `f_pose`, `f_depth` | a ControlNet with `--control-pose` and `--control-depth` on the test photo |
+| `f_detail` | the `detail` command on a generated knight (one face found and redrawn) |
+
+- What depends on the family is chosen from the model's `model.json`: the sizes, the
+  hires scale (1.5; SDXL 1.125, the 12 GB limit below; `--hires-scale` wins) and the
+  ControlNets by the names of their folders (`control_v11p_sd15_canny`,
+  `control_v11p_sd15_openpose`, `control_v11f1p_sd15_depth`; `control_sdxl_canny_mid`,
+  `control_sdxl_openpose`, `control_sdxl_depth_mid`).
+- The folders: `--controlnets-dir` (`~/sd_models/controlnet`), `--upscalers-dir`
+  (`build-cuda/upscalers`), `--detectors-dir` (`build-cuda/detectors`). A combo whose
+  ControlNet, upscaler or detectors are not there is skipped with a `SKIPPED:` line,
+  and `verify-features` then says which goldens of the manifest it did not run.
+- The control images and the masks are in `scripts/golden/control/`, the photo is the
+  one of the `detect` mode.
+- `f_pose`, `f_depth` and `f_detail` run a detector on the CPU: their bytes hold on
+  one machine and may differ on another (the `detect` mode compares the detectors
+  themselves within a tolerance for that reason).
+- `f_detail`'s source is the one image written with its generation data (Detail reads
+  its settings there). That data holds names and settings, no date and no path, so
+  the two files still compare byte for byte.
+- Captured on 2026-12-11 (Linux CUDA, ONNX Runtime 1.32.0, the two models of the
+  table below), each capture followed by a `verify-features`: the 19 combos give the
+  same bytes twice on both models. A capture or a verify takes 1 min 20 s on the
+  SD 1.5 model and 4 min on the SDXL one.
+- The goldens say that an image did not change, not that it is good. Seen in the
+  captured images and left as they are: `f_rescale` is harsher than the plain run on
+  both models, the SDXL `f_pose` has a green halo round the helmet, and the default
+  fill of `f_inpaint` draws little of the scarf it is asked for.
+- Still not covered: the LCM sampler, a LoRA together with a ControlNet or a hires
+  pass, `--then-upscale`, outpainting at the top or the bottom, the hands of Detail,
+  and the Windows build's bytes.
 
 ---
 
@@ -118,7 +173,8 @@ Against PyTorch (`pytorch_reference.py`, the SD 1.5 fox of `c1`, 12 steps): 1.24
 model; SDXL was not compared. With 1.32.0 `verify`, `hires-repro` and `cancel-restore`
 pass on both models (SDXL at `--hires-scale 1.125`). The UNet of SDXL loaded in 2.5 s
 against 10.9 s, not measured cleanly (1.32.0 ran second, the files already read once).
-Not run with 1.32.0: a ControlNet, the regions, the detectors, the upscaler.
+A ControlNet, the regions, the detectors and the upscaler were first run with 1.32.0 by
+the feature combos (2026-12-11); they were never compared with 1.24.4.
 
 ```bash
 cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
@@ -225,7 +281,7 @@ text chunk, which is what keeps them comparable byte for byte with the goldens.
 `--mask FILE` with `--init` regenerates only the white area of the mask;
 `--mask-fill` and `--mask-feather` are described
 there, and `--extend left=256,right=128`, which extends the `--init` image and draws
-what is added (outpainting). No golden uses them.
+what is added (outpainting). The feature combos use them.
 
 `--debug-save-latent FILE` also writes the latent the image is decoded from, as a
 NumPy file: float32, shape (1, 4, h, w), in the sampler's scale, before the VAE's
