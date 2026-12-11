@@ -15,6 +15,7 @@
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
 #include "../presets/PresetPlan.hpp"
+#include "../llm/PromptEnhancerFactory.hpp"
 #include "../prompt/PromptForRun.hpp"   // compileForRun(): the token count shows what a run gets
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
@@ -179,41 +180,19 @@ void ImageGeneratorController::onModelChange(ImageGeneratorView& view, const mod
     refreshGallery(view);
 }
 
-// ── LLM async load ────────────────────────────────────────────────────────────
+// ── The prompt enhancer's model ───────────────────────────────────────────────
 
-void ImageGeneratorController::startLlmLoad(const std::string& modelDir) {
-    if (llmLoadFuture.valid()) {
-        // Never assigned over: see llmNextDir_.
-        llmNextDir_ = modelDir;
-        return;
-    }
-    if (modelDir.empty()) return;
-    llmLoadFuture = std::async(std::launch::async,
-        [modelDir]() -> std::unique_ptr<IPromptEnhancer> {
-            return PromptEnhancerFactory::create(true, platform::appPath(modelDir));
-        });
+std::unique_ptr<IPromptEnhancer> ImageGeneratorController::loadEnhancer(const std::string& modelDir) {
+    return PromptEnhancerFactory::create(true, platform::appPath(modelDir));
 }
 
-// Frees the LLM before a generation. The enhancer keeps about 3.2 GB of VRAM;
-// SDXL alone peaks at 11.9 of 12 GB, so with both resident the UNet spilled
-// into shared memory and ran 20x slower (7.0 s/step against 0.37, QA pass 4).
-// The model is reloaded by the next Enhance (a few seconds). An enhancement
-// still running holds its own reference, so it is stopped here (it returns
-// within one token) and its answer is dropped when collected in update(): left
-// to finish, it kept the LLM next to SDXL for 30 s at 1.5 s/step and then
-// changed a prompt the run had already read (QA pass 5, D5).
-void ImageGeneratorController::parkLlm() {
-    if (enhancementFuture_.valid() && enhanceStop_.source.request_stop())
-        Logger::info("Enhancement stopped: a generation was started");
-    if (!enhancer->isAvailable()) return;
-    enhancer   = std::make_shared<NullPromptEnhancer>();
-    llmParked_ = true;
-    Logger::info("LLM unloaded for the generation (reloaded on the next Enhance)");
-}
+// The LLM is loaded again by an Enhance after a generation: the image model,
+// still cached, goes first (the next Generate loads it again).
+void ImageGeneratorController::freeImageModels() { sd::releaseLoadedModels(); }
 
 bool ImageGeneratorController::giveBackModels() {
     if (runner_.busy() && !runner_.status().finished()) return false;
-    parkLlm();
+    enhancerSession_.park();
     // After a failed inference call, freeing the sessions can throw from inside
     // ONNX Runtime where nothing catches it (see main()): the model is left.
     if (sd::inferenceFailureSeen()) {
@@ -334,11 +313,8 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
     lorasDirty  = true;
 
     if (llmDirChanged) {
-        enhancer = std::make_shared<NullPromptEnhancer>();
-        llmParked_        = false;
-        enhanceAfterLoad_ = false;
         view.llmBar.promptEnhancerAvailable = false;
-        startLlmLoad(newLlmDir);   // an empty folder cancels a load that is waiting
+        enhancerSession_.setFolder(newLlmDir);   // an empty folder cancels a load that is waiting
     }
     if (config.outputDir != previousOutputDir) {
         galleryRead_ = false;   // another folder: its newest image is shown
@@ -446,7 +422,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
     batchBasePath_ = rawOutPath.string();
     batchTotal_    = sp.generationParams.numImages;
 
-    parkLlm();   // leave the LLM's VRAM to the image model
+    enhancerSession_.park();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
 
     // In Blocks the prompt carries its cut into blocks, saved with the image.
@@ -602,7 +578,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     job.upscaler   = *upscaler;
     job.scale      = std::clamp(rp.upscaleScale, 1, upscaler->scale);
 
-    parkLlm();   // leave the LLM's VRAM to the upscaler
+    enhancerSession_.park();   // leave the LLM's VRAM to the upscaler
     Logger::info("GPU memory at the start of the upscale: " + gpu::describe(gpuMemory_.latest()));
     Logger::info("Upscale requested: " + source + " x" + std::to_string(job.scale)
                  + " with " + upscaler->id);
@@ -661,7 +637,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
         request.params.loras.push_back({*file, lora.scale});
     }
 
-    parkLlm();   // leave the LLM's VRAM to the image model
+    enhancerSession_.park();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the detail: " + gpu::describe(gpuMemory_.latest()));
     Logger::info("Detail requested: " + source + " with " + model->id + ", strength "
                  + std::to_string(request.strength) + ", detector " + detector->id);
@@ -728,21 +704,13 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
             effectiveInstruction = it->second.llmHint;
     }
 
-    std::shared_ptr<IPromptEnhancer> enhCopy = enhancer;
-
     enhanceLaunchPositive_ = posCapture;
-    enhanceStop_.source = std::stop_source{};   // a fresh one per run
-    enhancementFuture_ = std::async(std::launch::async,
-        [posCapture, effectiveInstruction, modelType = sp.currentModelType(),
-         enhCopy, strength = kEnhanceStrength,
-         stop = enhanceStop_.source.get_token()]() -> LLMResponse {
-            LLMRequest req;
-            req.prompt      = posCapture;
-            req.instruction = effectiveInstruction;
-            req.model       = modelType;
-            req.strength    = strength;
-            return enhCopy->transform(req, stop);
-        });
+    LLMRequest req;
+    req.prompt      = posCapture;
+    req.instruction = effectiveInstruction;
+    req.model       = sp.currentModelType();
+    req.strength    = kEnhanceStrength;
+    enhancerSession_.start(req);
 }
 
 void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int index) {
@@ -1468,24 +1436,12 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         if (view.llmBar.enhanceRequested && !view.llmBar.enhancing) {
             view.llmBar.enhanceRequested = false;
-            if (runner_.busy()) {
-                // Refused while a run is alive (the bar draws it disabled):
-                // loading the LLM now would take the VRAM the run is using.
-            } else if (llmParked_ && !enhancer->isAvailable()) {
-                // Unloaded for an earlier generation: load, then enhance.
-                view.llmBar.lastError.clear();
-                enhanceAfterLoad_ = true;
-                if (!llmLoadFuture.valid()) {
-                    // The image model is still cached from that generation; the
-                    // LLM loaded next to it spilled into shared GPU memory and
-                    // an Enhance took 11-32 s after an SDXL run (QA pass 5). It
-                    // goes first; the next Generate reloads it. No generation
-                    // thread is alive here (checked above), so nothing uses it.
-                    sd::releaseLoadedModels();
-                    startLlmLoad(config.promptEnhancer.modelDir);
-                }
-            } else {
-                launchEnhancement(view);
+            // Refused while a run is alive (the bar draws it disabled); after a
+            // generation the model is loaded again first (the session).
+            switch (enhancerSession_.enhance(runner_.busy())) {
+                case llm::EnhancerSession::Ask::Refused:   break;
+                case llm::EnhancerSession::Ask::AfterLoad: view.llmBar.lastError.clear(); break;
+                case llm::EnhancerSession::Ask::StartNow:  launchEnhancement(view); break;
             }
         }
         return;
@@ -1563,56 +1519,40 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     flushPendingThumbs(view);
     takeShownImage(view);
 
-    // Poll async LLM load
-    if (llmLoadFuture.valid()) {
-        view.llmBar.llmLoading = true;
-        if (llmLoadFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            std::shared_ptr<IPromptEnhancer> loaded = llmLoadFuture.get();
-            if (llmNextDir_) {
-                // Another folder was chosen meanwhile: this model is not the
-                // one wanted. An empty folder leaves no LLM.
-                const std::string next = std::move(*llmNextDir_);
-                llmNextDir_.reset();
-                loaded.reset();
-                Logger::info("LLM load dropped: the folder changed while it was loading");
-                startLlmLoad(next);
-            }
-            // Still loading when the folder asked for meanwhile was started.
-            if (!llmLoadFuture.valid()) {
-                view.llmBar.llmLoading = false;
-                const bool usable  = loaded && loaded->isAvailable();
-                const bool running = runner_.busy();
-                if (usable && running) {
-                    // A generation started while the model was loading: do not keep
-                    // it next to the image model (see parkLlm()).
-                    loaded.reset();
-                    llmParked_ = true;
-                    Logger::info("LLM load finished during a generation: unloaded again");
-                } else if (usable) {
-                    enhancer   = std::move(loaded);
-                    llmParked_ = false;
-                } else {
-                    enhancer = std::make_shared<NullPromptEnhancer>();
-                    // A failed reload keeps the bar, so the reason stays visible and
-                    // Enhance can be tried again; a failed first load hides it as before.
-                    llmParked_ = llmParked_ && enhanceAfterLoad_;
-                }
-                if (enhanceAfterLoad_) {
-                    enhanceAfterLoad_ = false;
-                    if (enhancer->isAvailable()) {
-                        launchEnhancement(view);
-                    } else {
-                        view.llmBar.lastError = running
-                            ? "a generation started first, try again when it is done"
-                            : "the language model could not be loaded";
-                        Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
-                    }
-                }
-            }
+    // The enhancer's model and the Enhance that runs.
+    const llm::EnhancerSession::Polled polled = enhancerSession_.poll(runner_.busy());
+    if (polled.wantsRequest) launchEnhancement(view);
+    if (!polled.error.empty()) view.llmBar.lastError = polled.error;
+    if (polled.ended && view.llmBar.enhancing) {
+        // The answer replaces the positive text it was made from; what was typed
+        // while the model was running is kept. A failure changes nothing and is
+        // shown in the bar. No answer: stopped by a Generate, nothing to do.
+        if (polled.answer && sp.blocksMode()) {
+            // The prompt was put in blocks while the model ran: the answer is one
+            // text and has no block to go to.
+            Logger::info("Enhance: answer not applied, the prompt is now in blocks");
+        } else if (!polled.answer) {
+            // Stopped: dropped.
+        } else if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
+                                                     sp.positiveArea.getText(),
+                                                     sp.negativeArea.getText(), *polled.answer,
+                                                     enhanceLastRewrite_,
+                                                     enhanceModelNegatives_)) {
+            enhanceLastRewrite_    = polled.answer->prompt;
+            enhanceModelNegatives_ = texts->modelNegatives;
+            for (const auto& d : texts->droppedNegatives)
+                Logger::info("Enhance: negative left out (sentence or subject): " + d);
+            // Undoable: Ctrl+Z in a field brings back its text from before.
+            sp.positiveArea.replaceTextUndoable(texts->positive);
+            sp.negativeArea.replaceTextUndoable(texts->negative);
+        } else {
+            view.llmBar.lastError = polled.answer->error.empty() ? "unknown error" : polled.answer->error;
+            Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
         }
+        view.llmBar.enhancing = false;
     }
-    view.llmBar.promptEnhancerAvailable =
-        !view.llmBar.llmLoading && (enhancer->isAvailable() || llmParked_);
+    view.llmBar.llmLoading = enhancerSession_.loading();
+    view.llmBar.promptEnhancerAvailable = enhancerSession_.offered();
     view.llmBar.generationBusy = runner_.busy();
     view.llmBar.promptInBlocks = view.settingsPanel.blocksMode();
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
@@ -1742,39 +1682,6 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         refreshDetailAvailability(view);   // it depends on the pose detector
         controlPreviewKey_.clear();
         controlNetsDirty_ = false;
-    }
-
-    // Collect enhancement result — merge LLM patch into original DSL
-    if (view.llmBar.enhancing && enhancementFuture_.valid() &&
-        enhancementFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        const LLMResponse result = enhancementFuture_.get();
-        // The answer replaces the positive text it was made from; what was typed
-        // while the model was running is kept. A failure changes nothing and is
-        // shown in the bar.
-        if (enhanceStop_.source.stop_requested()) {
-            // Stopped by a Generate (see parkLlm()): not an error, and an answer
-            // that still came through is not applied behind the run's back.
-        } else if (sp.blocksMode()) {
-            // The prompt was put in blocks while the model ran: the answer is one
-            // text and has no block to go to.
-            Logger::info("Enhance: answer not applied, the prompt is now in blocks");
-        } else if (const auto texts = llm::applyEnhancement(enhanceLaunchPositive_,
-                                                     sp.positiveArea.getText(),
-                                                     sp.negativeArea.getText(), result,
-                                                     enhanceLastRewrite_,
-                                                     enhanceModelNegatives_)) {
-            enhanceLastRewrite_    = result.prompt;
-            enhanceModelNegatives_ = texts->modelNegatives;
-            for (const auto& d : texts->droppedNegatives)
-                Logger::info("Enhance: negative left out (sentence or subject): " + d);
-            // Undoable: Ctrl+Z in a field brings back its text from before.
-            sp.positiveArea.replaceTextUndoable(texts->positive);
-            sp.negativeArea.replaceTextUndoable(texts->negative);
-        } else {
-            view.llmBar.lastError = result.error.empty() ? "unknown error" : result.error;
-            Logger::error("Prompt enhancement failed: " + view.llmBar.lastError);
-        }
-        view.llmBar.enhancing = false;
     }
 
     // A file added to or removed from the output folder by something else (a

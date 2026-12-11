@@ -81,6 +81,7 @@ set(DOMAIN_SOURCES
     src/prompt/PromptTokenCount.cpp
     src/llm/EnhancementApply.cpp
     src/llm/LlmAnswer.cpp
+    src/llm/EnhancerSession.cpp
     src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
     src/import/ModelStore.cpp

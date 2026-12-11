@@ -53,7 +53,12 @@ size and hires rules: `imagesize::runSize`, `askedOf`, `canExtend` and `hiresRun
 `prompt_blocks::Form` (`src/prompt/PromptBlocks`) holds the form and the text the
 blocks were last joined into, and says what a switch, a prompt loaded or the model's
 default prompt writes in the fields; the panel keeps the fields and the focus, and its
-`blocksMode()` is read-only.
+`blocksMode()` is read-only. Then 13, the LLM's life: `llm::EnhancerSession`
+(`src/llm/EnhancerSession`) owns the load, the folder asked for during a load, the
+parking before a run, the reload by an Enhance (the image model given back first), the
+Enhance that waits for it and the one that runs, with the stop when it is closed; the
+window gives it the loader and the image model's release, builds the request and applies
+the answer. Its window checks are Windows only (the Linux builds have no LLM).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -88,16 +93,12 @@ here.
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
    upscalers; delete an image; Reuse; apply a preset; Enhance (import is the `import`
    command). Each needs its
-   rule out of the window first (item 13; Reuse's are `planReuse` and
+   rule out of the window first (Enhance's model is `llm::EnhancerSession`; Reuse's are `planReuse` and
    `applyRecordedSettings`, a preset's `presets::planApply`; the model list is
    `models::Selection`, the end of an import is the importer's).
 
 **For step 4 (Create)**
 
-13. **The LLM's life** (`ImageGeneratorController`: `startLlmLoad`, `parkLlm`,
-    `llmNextDir_`, `llmParked_`, `enhanceAfterLoad_`, the collection in `update()`): old
-    S1 point 2, now also needed by Enhance as a command. A headless `EnhancerSession`
-    (`Unloaded, Loading, Ready, Parked, Enhancing`) whose transitions are tested.
 14. **Small rules of the controller**: Edit sets the strength to 0.5 when it is 0 or 1
     (`handleEvent`, `improveRequested`); `tryLora` (the model selected, the LoRA ticked
     at 1, the trigger word put in); the question "the hires upscaler may not fit" (its
@@ -759,8 +760,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 ## Old items closed or dropped
 
-- S1. Point 1 closed by R10 (one runner); point 4 is "Before the port" 20; point 2 is
-  "Before the port" 13.
+- S1. Point 1 closed by R10 (one runner); point 4 is "Before the port" 20; point 2 was
+  "Before the port" 13, done (`llm::EnhancerSession`).
 - S4. `SettingsPanel::render()` in one function: dropped with the port (advice: "Panels
   are views").
 - S5. Panels as data, widget and bus: dropped with the port (advice); the atomics part

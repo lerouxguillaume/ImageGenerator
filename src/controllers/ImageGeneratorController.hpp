@@ -19,7 +19,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/PythonEnvSwitch.hpp"
 #include "../llm/IPromptEnhancer.hpp"
-#include "../llm/PromptEnhancerFactory.hpp"
+#include "../llm/EnhancerSession.hpp"
 #include "../prompt/ClipTokenizer.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../presets/PresetManager.hpp"
@@ -35,10 +35,9 @@ public:
     explicit ImageGeneratorController(AppConfig& cfg)
         : config(cfg)
         , presetManager(platform::appPath("presets.json"))
-        , enhancer(std::make_shared<NullPromptEnhancer>())
+        , enhancerSession_(&loadEnhancer, &freeImageModels)
     {
-        if (!config.promptEnhancer.modelDir.empty())
-            startLlmLoad(config.promptEnhancer.modelDir);
+        enhancerSession_.setFolder(config.promptEnhancer.modelDir);
     }
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
@@ -74,9 +73,11 @@ private:
     // the prompt compiled again), as models::Selection's change says.
     void onModelChange(ImageGeneratorView& view, const models::Change& change);
 
-    // ── LLM async load ────────────────────────────────────────────────────────
-    void startLlmLoad(const std::string& modelDir);
-    void parkLlm();
+    // ── The prompt enhancer's model (llm::EnhancerSession) ────────────────────
+    // What the session is given: the model of a folder, and the image model
+    // given back before the LLM is loaded again.
+    static std::unique_ptr<IPromptEnhancer> loadEnhancer(const std::string& modelDir);
+    static void freeImageModels();
 
     // ── Generation ────────────────────────────────────────────────────────────
     // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
@@ -116,7 +117,6 @@ private:
     // meter of the top bar, the line of the settings window, the log lines at
     // the start of a generation or an upscale.
     gpu::GpuMemoryMonitor            gpuMemory_;
-    std::shared_ptr<IPromptEnhancer> enhancer;
     bool                             modelsDirty     = true;
     bool                             lorasDirty      = true;
     struct PendingTry {
@@ -188,21 +188,9 @@ private:
     // config.promptBlocks was given to the settings panel (once, at startup).
     bool                             promptFormRestored_    = false;
 
-    // Async LLM model load
-    std::future<std::unique_ptr<IPromptEnhancer>> llmLoadFuture;
-    // A folder asked for while a load was running (empty: no LLM wanted). The
-    // running load cannot be stopped and its future must not be written over
-    // (that waits for it, on the UI thread): its result is dropped when it is
-    // collected and this folder is loaded then. The newest request wins.
-    std::optional<std::string> llmNextDir_;
-    // The configured LLM is unloaded on purpose: a generation needs its VRAM
-    // (see parkLlm()). The Enhance bar stays offered; the next Enhance reloads.
-    bool llmParked_        = false;
-    // Enhance was clicked while parked: start the enhancement once the load ends.
-    bool enhanceAfterLoad_ = false;
-
-    // Async LLM enhancement (owned — result polled in update())
-    std::future<LLMResponse> enhancementFuture_;
+    // The prompt enhancer's model: its load, its parking before a run, the
+    // Enhance that runs (llm/EnhancerSession).
+    llm::EnhancerSession enhancerSession_;
     // Positive text the running enhancement was given: its answer rewrites this.
     std::string enhanceLaunchPositive_;
     // Positive answer of the last enhancement applied to the field (see
@@ -211,13 +199,6 @@ private:
     // Negatives the enhancer added since the last new prompt (see
     // llm::applyEnhancement): removed when the next Enhance is on a new prompt.
     std::vector<std::string> enhanceModelNegatives_;
-    // Declared AFTER the future on purpose: members are destroyed in reverse
-    // order, so this requests stop before the future's destructor blocks on the
-    // worker. Closing the app mid-enhance then waits for one token, not the run.
-    struct StopOnDestroy {
-        std::stop_source source;
-        ~StopOnDestroy() { source.request_stop(); }
-    } enhanceStop_;
 
     // The Generate screen's jobs, one at a time, and their status (shown by the
     // result panel). After generationService_, which its job uses: destroyed

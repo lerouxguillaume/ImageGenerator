@@ -1,11 +1,17 @@
 #include "TestSupport.hpp"
 
 #include "llm/EnhancementApply.hpp"
+#include "llm/EnhancerSession.hpp"
 #include "llm/LlmAnswer.hpp"
 #include "llm/NullPromptEnhancer.hpp"
 #include "text/TextEditBuffer.hpp"
 
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 // ── Text field editing: selection, clipboard edits, UTF-8, undo ───────────────
@@ -464,5 +470,202 @@ void testLlmAnswer() {
     {
         const auto r = llm::parseAnswer(R"({"note":"x"} {"prompt":"first"} {"prompt":"second"})");
         CHECK(r && r->prompt == "first");
+    }
+}
+
+// ── The enhancer's model: load, park, Enhance (llm::EnhancerSession) ──────────
+namespace {
+
+// What the stand-ins share with the test: the folders asked, how many loads
+// may end, whether a load gives a usable model, and an Enhance held until stopped.
+struct FakeLlm {
+    std::mutex              m;
+    std::condition_variable cv;
+    std::vector<std::string> dirs;
+    int  allowed = 0;
+    bool usable  = true;
+    bool holdEnhance = false;
+    int  freed   = 0;
+    void release(int n = 1) {
+        { std::lock_guard lock(m); allowed += n; }
+        cv.notify_all();
+    }
+};
+
+class FakeEnhancer final : public IPromptEnhancer {
+public:
+    FakeEnhancer(std::shared_ptr<FakeLlm> llm, bool available) : llm_(std::move(llm)), available_(available) {}
+    LLMResponse transform(const LLMRequest& req, std::stop_token stop) override {
+        bool hold = false;
+        { std::lock_guard lock(llm_->m); hold = llm_->holdEnhance; }
+        while (hold && !stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (stop.stop_requested()) return LLMResponse::failure("stopped");
+        return {"better " + req.prompt, "blurry", true, {}};
+    }
+    bool isAvailable() const override { return available_; }
+private:
+    std::shared_ptr<FakeLlm> llm_;
+    bool available_;
+};
+
+llm::EnhancerSession makeSession(const std::shared_ptr<FakeLlm>& fake) {
+    return llm::EnhancerSession(
+        [fake](const std::string& dir) -> std::unique_ptr<IPromptEnhancer> {
+            std::unique_lock lock(fake->m);
+            fake->dirs.push_back(dir);
+            const int me = static_cast<int>(fake->dirs.size());
+            fake->cv.wait(lock, [&] { return fake->allowed >= me; });
+            return std::make_unique<FakeEnhancer>(fake, fake->usable && dir != "bad");
+        },
+        [fake] { std::lock_guard lock(fake->m); ++fake->freed; });
+}
+
+// Polls until no load runs, gathering what the polls said.
+llm::EnhancerSession::Polled settle(llm::EnhancerSession& s, bool busy) {
+    llm::EnhancerSession::Polled all;
+    for (int i = 0; i < 5000; ++i) {
+        const auto p = s.poll(busy);
+        all.wantsRequest = all.wantsRequest || p.wantsRequest;
+        if (!p.error.empty()) all.error = p.error;
+        if (p.ended) { all.ended = true; all.answer = p.answer; }
+        if (!s.loading()) return all;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return all;
+}
+
+// Polls until the Enhance has ended.
+llm::EnhancerSession::Polled finish(llm::EnhancerSession& s) {
+    for (int i = 0; i < 5000; ++i) {
+        const auto p = s.poll(false);
+        if (p.ended) return p;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return {};
+}
+
+LLMRequest request(const std::string& prompt) { return {prompt, "", ModelType::SD15, 1.0f}; }
+
+} // namespace
+
+void testEnhancerSession() {
+    using S = llm::EnhancerSession;
+
+    // No folder: nothing loaded, the bar not offered.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("");
+        CHECK(s.state() == S::State::Unloaded && !s.offered() && !s.loading());
+    }
+    // A folder: loading (not offered), then ready; an Enhance gives its answer.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("llm");
+        CHECK(s.state() == S::State::Loading && !s.offered());
+        fake->release();
+        const auto p = settle(s, false);
+        CHECK(s.state() == S::State::Ready && s.offered() && !p.wantsRequest && p.error.empty());
+        CHECK(fake->dirs == std::vector<std::string>{"llm"});
+        CHECK(s.enhance(true) == S::Ask::Refused);      // a run is alive
+        CHECK(s.enhance(false) == S::Ask::StartNow);
+        s.start(request("a cat"));
+        CHECK(s.state() == S::State::Enhancing);
+        const auto done = finish(s);
+        CHECK(done.ended && done.answer && done.answer->prompt == "better a cat");
+        CHECK(s.state() == S::State::Ready);
+
+        // Parked before a run: offered still; the next Enhance gives the image
+        // model back, loads again, then asks for the request.
+        s.park();
+        CHECK(s.state() == S::State::Parked && s.offered());
+        CHECK(s.enhance(false) == S::Ask::AfterLoad);
+        CHECK(fake->freed == 1 && s.loading() && !s.offered());
+        CHECK(s.enhance(false) == S::Ask::AfterLoad && fake->freed == 1);   // one load, one release
+        fake->release();
+        const auto reload = settle(s, false);
+        CHECK(reload.wantsRequest && reload.error.empty() && s.state() == S::State::Ready);
+        CHECK((fake->dirs == std::vector<std::string>{"llm", "llm"}));
+    }
+    // A load that ends during a run: given back at once, the waiting Enhance told why.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("llm");
+        fake->release();
+        settle(s, false);
+        s.park();
+        CHECK(s.enhance(false) == S::Ask::AfterLoad);
+        fake->release();
+        const auto p = settle(s, true);
+        CHECK(!p.wantsRequest && p.error == "a generation started first, try again when it is done");
+        CHECK(s.state() == S::State::Parked && s.offered());
+    }
+    // A first load that fails hides the bar; a reload that fails keeps it, with the reason.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("bad");
+        fake->release();
+        settle(s, false);
+        CHECK(s.state() == S::State::Unloaded && !s.offered());
+
+        s.setFolder("llm");
+        fake->release();
+        settle(s, false);
+        s.park();
+        { std::lock_guard lock(fake->m); fake->usable = false; }
+        CHECK(s.enhance(false) == S::Ask::AfterLoad);
+        fake->release();
+        const auto p = settle(s, false);
+        CHECK(p.error == "the language model could not be loaded" && !p.wantsRequest);
+        CHECK(s.state() == S::State::Parked && s.offered());
+    }
+    // Another folder during a load: that load is dropped, the new one loaded;
+    // an empty one leaves no model.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("a");
+        s.setFolder("b");
+        fake->release(2);
+        settle(s, false);
+        CHECK((fake->dirs == std::vector<std::string>{"a", "b"}) && s.state() == S::State::Ready);
+
+        auto fake2 = std::make_shared<FakeLlm>();
+        S s2 = makeSession(fake2);
+        s2.setFolder("a");
+        s2.setFolder("");
+        fake2->release();
+        settle(s2, false);
+        CHECK(fake2->dirs == std::vector<std::string>{"a"} && s2.state() == S::State::Unloaded && !s2.offered());
+    }
+    // A run started during an Enhance stops it: its answer is not given.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("llm");
+        fake->release();
+        settle(s, false);
+        { std::lock_guard lock(fake->m); fake->holdEnhance = true; }
+        s.start(request("a cat"));
+        s.park();
+        const auto p = finish(s);
+        CHECK(p.ended && !p.answer && s.state() == S::State::Parked);
+    }
+    // Closed during an Enhance: it is stopped, not waited for.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        const auto t0 = std::chrono::steady_clock::now();
+        {
+            S s = makeSession(fake);
+            s.setFolder("llm");
+            fake->release();
+            settle(s, false);
+            { std::lock_guard lock(fake->m); fake->holdEnhance = true; }
+            s.start(request("a cat"));
+        }
+        CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(3));
     }
 }

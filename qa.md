@@ -354,6 +354,25 @@ came back in Blocks with its two blocks; a restart opened in Blocks.
    word in two blocks. Expected: Classic shows them joined, Blocks gives back each block
    as typed.
 
+## The LLM's life in one place (written 2026-12-11)
+
+"Before the port" 13: the enhancer's model (its load, its parking before a run, the
+reload by an Enhance, the Enhance that runs) is `llm::EnhancerSession`; nothing the user
+sees was meant to change. The Linux builds have no LLM: only the domain test with a
+stand-in model ran (every transition, five runs in a row), and on the CPU build through
+Xephyr a generation with the bar hidden. Each check below needs the build with `--genai`
+and an LLM folder set in Settings.
+
+1. Windows: Generate on SDXL, then Enhance. Expected: the log says "LLM unloaded for the
+   generation", then the Enhance loads the LLM again (the bar shows it loading) and
+   rewrites the prompt; it takes a few seconds, not 11-32 s.
+2. Windows: Enhance, and Generate while it runs. Expected: "Enhancement stopped: a
+   generation was started" in the log, the prompt not changed by its answer, the image
+   made with the prompt as it was.
+3. Windows: in Settings, change the LLM folder to another one and save, then at once
+   back to the first and save, while it loads. Expected: "LLM load dropped: the folder
+   changed while it was loading", then the bar offered with the first folder's model.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

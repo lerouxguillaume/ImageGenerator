@@ -111,6 +111,7 @@ void testRegistryOrder(const fs::path& tmp);
 void testTextEditBuffer();
 void testEnhancementApply();
 void testLlmAnswer();
+void testEnhancerSession();
 void testImageMetadata(const fs::path& tmp);
 void testParametersText(const fs::path& tmp);
 void testDialogTask();

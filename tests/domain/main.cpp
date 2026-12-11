@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
         testDialogStartFolder(tmp);
         testEnhancementApply();
         testLlmAnswer();
+        testEnhancerSession();
         testTextEditBuffer();
         testAppConfig(tmp);
         testUpscalePlan(tmp);
