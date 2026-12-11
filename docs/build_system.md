@@ -231,6 +231,27 @@ the areas side by side:
   `TestSupport.hpp`, its line in `main.cpp`'s table. A new area: a new file, and its
   name in `DOMAIN_TEST_AREAS` in `CMakeLists.txt`.
 
+`runtime_tests` (`tests/runtime/`) links the `runtime` library: the real loader, model
+cache and pipeline run on ONNX Runtime's CPU provider with a **toy model**
+(`tests/runtime/models/toy_sd15`: the files, inputs and outputs of an SD 1.5 export,
+about 2 kB, a run in milliseconds). No card and no real model; the whole program runs
+in about a second. Built only in a build without a GPU provider (`build/`): with one the
+loader would put the toy sessions on the card. Its `ctest` entries are `runtime.cache`
+and `runtime.run`; `./build/runtime_tests tests/runtime/models [AREA]` runs it by hand.
+
+- It checks the path of a run, not its image: a toy model's pixels mean nothing and are
+  compared only with each other (the same seed, another seed, before and after a stop),
+  never with a stored hash, which another ONNX Runtime version could change. The images
+  of the real models are the golden harness's.
+- The toy model's files are checked in, so the tests need no Python.
+  `tests/runtime/make_toy_models.py` makes them (with the import environment's Python:
+  `onnx`, `numpy`); run it only to change a toy model, and commit the files it writes.
+- Each test makes its own `sd::Pipeline` or `ModelManager` and has its own temporary
+  folder. Another model for the cache is a copy of the toy's folder (`copyOfToy`).
+- It shares `tests/domain/TestSupport.hpp` (the `CHECK` macro and its counters); its own
+  tests are declared in `RuntimeTests.hpp` and listed in its `main.cpp`. A new area: a new
+  file, and its name in `RUNTIME_TEST_AREAS`.
+
 The same tests under the address and undefined-behaviour sanitizers (option
 `ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app
 links ONNX Runtime and SFML, which are not built for it). The parsers the tests cover read

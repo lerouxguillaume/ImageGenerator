@@ -582,6 +582,38 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
                  COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models" ${_area})
     endforeach()
 
+    # ── Runtime tests (the real loader, cache and pipeline, on toy models) ────
+    # They link `runtime`: ONNX Runtime's CPU provider runs the toy models of
+    # tests/runtime/models (a few kB, checked in; make_toy_models.py makes
+    # them), so no card and no real model is needed. Only in a build without a
+    # GPU provider: with one, the loader would put the toy sessions on the card.
+    # One file per area (tests/runtime/<area>_tests.cpp) and one ctest entry
+    # each, as for the domain tests.
+    if(NOT USE_CUDA AND NOT USE_DML)
+        set(RUNTIME_TEST_AREAS cache run)
+        set(_runtime_test_sources tests/runtime/main.cpp)
+        foreach(_area ${RUNTIME_TEST_AREAS})
+            list(APPEND _runtime_test_sources tests/runtime/${_area}_tests.cpp)
+        endforeach()
+        add_executable(runtime_tests ${_runtime_test_sources})
+        target_include_directories(runtime_tests PRIVATE src tests/domain)
+        target_link_libraries(runtime_tests runtime nlohmann_json::nlohmann_json)
+        # As the app, which the runtime library is compiled for (no PIE on Linux).
+        image_generator_options(runtime_tests)
+        if(UNIX AND NOT APPLE)
+            target_link_options(runtime_tests PRIVATE -no-pie)
+        endif()
+        # The tokenizer's files are read from beside the binary, as the app's.
+        add_custom_command(TARGET runtime_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/models"
+            "$<TARGET_FILE_DIR:runtime_tests>/models")
+        foreach(_area ${RUNTIME_TEST_AREAS})
+            add_test(NAME runtime.${_area}
+                     COMMAND runtime_tests "${CMAKE_SOURCE_DIR}/tests/runtime/models" ${_area})
+        endforeach()
+    endif()
+
     # The import scripts' own tests (tests/scripts, Python unittest). They need
     # a Python with onnx, numpy and onnxconverter-common (not torch): the one
     # given with -DIMPORT_TEST_PYTHON=, else the import environment the app

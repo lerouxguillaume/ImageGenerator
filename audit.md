@@ -207,7 +207,11 @@ generate, upscale or import; it owns the model cache, the mutex of a run and the
 model's files. The noise source is a local of the run, passed to the passes that draw;
 the two debug dumps are `GenerationParams::debug`; the detectors folder a run reads is
 the one `jobbuilder::build()` gives it (the app's `detectors` when the settings name
-none). T4 and Q4's four lines are removed below. It gave no test: see T7.
+none). T4 and Q4's four lines are removed below. It gave no test: the globals were not
+what kept the pipeline untested. Then T7, step 1: `runtime_tests` (`tests/runtime/`,
+`docs/build_system.md`, "Tests") links the runtime and runs the real loader, model cache
+and pipeline on a toy SD 1.5 model of about 2 kB, on the CPU, in a second; T7 below
+keeps what it does not run yet.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -483,24 +487,23 @@ subprocess), the LLM answer and its merge, the settings and presets, ControlNet 
 detectors' decoding, the ONNX wire parser, the Train screen's rules. Strong where the
 rules were moved out; empty where they were not.
 
-- **T1. Not covered**: the pipeline itself (golden only); `ModelManager` and the
-  loader; the job flow end to end with a stand-in pipeline. The rules of "Before the
-  port" each came with their domain test, which the Qt screen is checked against.
+- **T1. Not covered**: the job flow end to end (`GenerationService` on a toy model: T7).
+  `ModelManager`, the loader and a plain run are, since T7's step 1. The rules of
+  "Before the port" each came with their domain test, which the Qt screen is checked
+  against.
 - **T2. What the golden harness does not cover** (`docs/golden_harness.md` and the
   combos): ControlNet, regions, detectors, the upscaler and the Upscaler hires mode,
   inpainting and outpainting, Recolour, Detail, the samplers other than the default and
   LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
-- **T7. No test runs the pipeline** (found while doing T4, which did not give one: the
-  globals were not what kept it untested): no test target links `runtime`, and there is
-  no model small enough to run. ONNX Runtime on the CPU runs a hand-made graph of a few
-  kB in milliseconds (`tests/scripts/graphs.py` makes such graphs for the script tests),
-  so the real loader, cache, LoRA merge and passes could run on toy models, each test
-  with its own `sd::Pipeline`, with no seam at the session. To read first: what the
-  loader asks of a graph (input names, `model.json`, the text-length and ControlNet
-  patches at load, the companion safetensors). Covers T1's `ModelManager`, loader and
-  job flow. Medium / medium / yes.
+- **T7. What the runtime tests do not run yet** (`tests/runtime/`, a toy SD 1.5 model on
+  ONNX Runtime's CPU provider; step 1 is done: the model cache, a run end to end, a stop,
+  the refusals, `sd::Pipeline`): an Edit and inpainting (a toy VAE encoder), a hires
+  pass, a NaN from the UNet (the skipped image), a LoRA merge (weights in an external
+  data file, the companion safetensors, an adapter of 5 layers or more), SDXL (a second
+  text encoder, the pooled text, the time ids), ControlNet, regions, Detail, the job
+  flow through `GenerationService`. Medium / medium / yes.
 - **T6. The Python side** (I5, and the training loop, which only a real training
   checks).
 
