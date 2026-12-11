@@ -18,6 +18,7 @@ int main(int argc, char** argv) {
         testTokenizer(modelsDir);
         testPrompt();
         testPromptBlocks(modelsDir);
+        testPromptForm();
         testPromptChunks(modelsDir);
         testNoise();
         testScheduler();

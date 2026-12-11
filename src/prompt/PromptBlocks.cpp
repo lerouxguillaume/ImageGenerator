@@ -90,3 +90,59 @@ std::string join(const Texts& texts) {
 }
 
 } // namespace prompt_blocks
+
+namespace prompt_blocks {
+
+Prompt Form::prompt(const Fields& f) const {
+    return blocks_ ? fromTexts(f.blocks, f.negative) : PromptParser::parse(f.classic, f.negative);
+}
+
+std::string Form::positiveText(const Fields& f) const {
+    return blocks_ ? join(f.blocks) : f.classic;
+}
+
+Fields Form::switchTo(bool blocks, Fields current) {
+    if (blocks == blocks_) return current;
+    if (blocks) {
+        if (current.classic != joinedAtSwitch_) {
+            current.blocks    = {};
+            current.blocks[0] = current.classic;
+        }
+    } else {
+        joinedAtSwitch_  = join(current.blocks);
+        current.classic  = joinedAtSwitch_;
+    }
+    blocks_ = blocks;
+    return current;
+}
+
+Fields Form::load(const Prompt& p) {
+    // Without a cut: the classic text it compiles to (neutral, no model
+    // boosters; the compiler applies the model at generation time).
+    if (!valid(p)) return loadClassic(PromptCompiler::compile(p, ModelType::SDXL), PromptCompiler::compileNegative(p));
+    Fields f;
+    f.blocks        = toTexts(p);
+    joinedAtSwitch_ = join(f.blocks);
+    f.classic       = joinedAtSwitch_;
+    f.negative      = PromptCompiler::compileNegative(p);
+    blocks_         = true;
+    return f;
+}
+
+Fields Form::loadClassic(const std::string& positive, const std::string& negative) {
+    joinedAtSwitch_.clear();
+    blocks_ = false;
+    return {positive, {}, negative};
+}
+
+Fields Form::withPositive(Fields current, const std::string& positive) const {
+    if (!blocks_) {
+        current.classic = positive;
+        return current;
+    }
+    current.blocks    = {};
+    current.blocks[0] = positive;
+    return current;
+}
+
+} // namespace prompt_blocks

@@ -341,6 +341,19 @@ goldens have no hires combo), Windows.
 2. Windows, SD 1.5: Edit an image, extend it on one side, Generate. Expected: the
    image has the size the SIZE card said.
 
+## Classic and Blocks (written 2026-12-11)
+
+"Before the port" 12: what a switch of the PROMPT card's form does is
+`prompt_blocks::Form`; nothing the user sees was meant to change. Checked on Linux (CPU
+build, Xephyr): two blocks typed (Character, Scene), Classic showed them joined with the
+focus kept, Blocks again gave them back; a preset saved in Blocks; ", night" typed in
+Classic then Blocks put the whole text in Character; that preset applied from Classic
+came back in Blocks with its two blocks; a restart opened in Blocks.
+
+1. Windows: the same round trip with a prompt in Blocks that has weights and an accented
+   word in two blocks. Expected: Classic shows them joined, Blocks gives back each block
+   as typed.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

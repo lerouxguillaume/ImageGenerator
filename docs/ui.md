@@ -94,7 +94,8 @@ miss.
   `blockAreas`: the card has two forms, Classic and Blocks (six fields joined in order).
   Blocks → Classic puts the joined text in the classic
   field; Classic → Blocks gives the blocks back when the text has not changed since,
-  else the whole text goes to Character. The form is kept in `config.json`
+  else the whole text goes to Character (the rules are `prompt_blocks::Form`; the panel
+  keeps the fields and the focus). The form is kept in `config.json`
   (`promptBlocks`); a preset or a Reuse sets the form of the prompt it loads. Enhance is
   disabled in Blocks, and an answer that arrives after the switch is not applied.
 - **Token count** in the PROMPT card's header: the compiled positive prompt with the

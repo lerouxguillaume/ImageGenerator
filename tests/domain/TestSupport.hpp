@@ -62,6 +62,7 @@ std::vector<unsigned char> tinyPng();
 void testTokenizer(const fs::path& modelsDir);
 void testPrompt();
 void testPromptBlocks(const fs::path& modelsDir);
+void testPromptForm();
 void testPromptChunks(const fs::path& modelsDir);
 void testInpaintMask();
 void testMaskFill();

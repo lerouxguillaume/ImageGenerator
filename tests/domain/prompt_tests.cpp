@@ -2,6 +2,7 @@
 
 #include "prompt/ClipTokenizer.hpp"
 #include "sd/core/TextReuse.hpp"
+#include "prompt/PromptBlocks.hpp"
 #include "prompt/PromptChunks.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptForRun.hpp"
@@ -251,6 +252,92 @@ void testPromptBlocks(const fs::path& modelsDir) {
         std::string longPrompt;
         for (int i = 0; i < 100; ++i) longPrompt += "castle, ";
         CHECK(prompt_tokens::count(tok, longPrompt) == 200);
+    }
+}
+
+// ── The PROMPT card's form ────────────────────────────────────────────────────
+// Classic or Blocks, and what a switch or a prompt loaded does to the fields
+// (prompt_blocks::Form; the panel keeps only the fields and the focus).
+void testPromptForm() {
+    using prompt_blocks::Fields;
+    using prompt_blocks::Form;
+    using prompt_blocks::Texts;
+    const Texts texts = {"a knight", "plate armour", "", "castle gate", "", "oil painting"};
+    const std::string joined = prompt_blocks::join(texts);
+
+    // A round trip without an edit gives the blocks back.
+    {
+        Form form;
+        form.restore(true);
+        Fields f{"", texts, "blurry"};
+        f = form.switchTo(false, f);
+        CHECK(!form.blocks() && f.classic == joined && f.blocks == texts && f.negative == "blurry");
+        f = form.switchTo(true, f);
+        CHECK(form.blocks() && f.blocks == texts && f.classic == joined);
+        // The same form again changes nothing.
+        CHECK(form.switchTo(true, f) == f && form.blocks());
+    }
+    // An edit in between: the whole text goes to the first block.
+    {
+        Form form;
+        form.restore(true);
+        Fields f = form.switchTo(false, {"", texts, ""});
+        f.classic += ", at night";
+        f = form.switchTo(true, f);
+        Texts expected{};
+        expected[0] = joined + ", at night";
+        CHECK(form.blocks() && f.blocks == expected);
+    }
+    // At start in Classic: nothing typed keeps the (empty) blocks; something typed goes to Character.
+    {
+        Form form;
+        form.restore(false);
+        CHECK(form.switchTo(true, Fields{}).blocks == Texts{});
+        form.restore(false);
+        const Fields f = form.switchTo(true, {"a cat", {}, ""});
+        CHECK(f.blocks[0] == "a cat" && f.blocks[1].empty());
+    }
+    // A prompt with a cut is loaded in Blocks, the classic field holding the
+    // same text: a switch to Classic and back keeps the blocks.
+    {
+        Form form;
+        Fields f = form.load(prompt_blocks::fromTexts(texts, "blurry"));
+        CHECK(form.blocks() && f.blocks == texts && f.classic == joined && f.negative == "blurry");
+        f = form.switchTo(true, form.switchTo(false, f));
+        CHECK(f.blocks == texts);
+        // Without a cut: Classic, its text compiled, the blocks empty.
+        f = form.load(PromptParser::parse("a cat, (night:1.2)", "blurry"));
+        CHECK(!form.blocks() && f.classic == "a cat, (night:1.2)" && f.blocks == Texts{} && f.negative == "blurry");
+    }
+    // A classic prompt loaded forgets the blocks: going back to Blocks puts its text in Character.
+    {
+        Form form;
+        form.load(prompt_blocks::fromTexts(texts, ""));
+        Fields f = form.loadClassic(joined, "neg");
+        CHECK(!form.blocks() && f.classic == joined && f.blocks == Texts{} && f.negative == "neg");
+        f = form.switchTo(true, f);
+        CHECK(f.blocks[0] == joined && f.blocks[1].empty());
+    }
+    // The model's default prompt keeps the form.
+    {
+        Form form;
+        Fields f = form.withPositive({"old", texts, "neg"}, "a portrait");
+        CHECK(f.classic == "a portrait" && f.blocks == texts && f.negative == "neg");
+        form.restore(true);
+        f = form.withPositive({"old", texts, "neg"}, "a portrait");
+        CHECK(f.classic == "old" && f.blocks[0] == "a portrait" && f.blocks[1].empty() && f.negative == "neg");
+    }
+    // The prompt and the positive text of the fields, in each form.
+    {
+        Form form;
+        const Fields f{"a cat", texts, "blurry"};
+        CHECK(form.positiveText(f) == "a cat");
+        CHECK(PromptCompiler::compile(form.prompt(f), ModelType::SDXL) == "a cat");
+        CHECK(!prompt_blocks::valid(form.prompt(f)));
+        form.restore(true);
+        CHECK(form.positiveText(f) == joined);
+        CHECK(prompt_blocks::valid(form.prompt(f)) && prompt_blocks::toTexts(form.prompt(f)) == texts);
+        CHECK(PromptCompiler::compileNegative(form.prompt(f)) == "blurry");
     }
 }
 

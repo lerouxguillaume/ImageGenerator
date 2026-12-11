@@ -47,7 +47,7 @@ prompt_blocks::Texts blockTexts(const std::array<MultiLineTextArea, prompt_block
 
 std::vector<MultiLineTextArea*> SettingsPanel::promptAreas() {
     std::vector<MultiLineTextArea*> areas;
-    if (blocksMode) for (auto& a : blockAreas) areas.push_back(&a);
+    if (blocksMode()) for (auto& a : blockAreas) areas.push_back(&a);
     else            areas.push_back(&positiveArea);
     areas.push_back(&negativeArea);
     // The REGIONS card is under the PROMPT card: its fields come after.
@@ -96,61 +96,47 @@ void SettingsPanel::setRegionLayout(region::Layout layout) {
         regionAreas[i].setActive(false);
 }
 
-std::string SettingsPanel::positiveText() const {
-    return blocksMode ? prompt_blocks::join(blockTexts(blockAreas)) : positiveArea.getText();
+prompt_blocks::Fields SettingsPanel::promptFields() const {
+    return {positiveArea.getText(), blockTexts(blockAreas), negativeArea.getText()};
 }
 
-Prompt SettingsPanel::promptDsl() const {
-    return blocksMode ? prompt_blocks::fromTexts(blockTexts(blockAreas), negativeArea.getText())
-                      : PromptParser::parse(positiveArea.getText(), negativeArea.getText());
+void SettingsPanel::writePromptFields(const prompt_blocks::Fields& f) {
+    const auto write = [](MultiLineTextArea& area, const std::string& text) {
+        if (area.getText() != text) area.setText(text);
+    };
+    write(positiveArea, f.classic);
+    for (std::size_t i = 0; i < blockAreas.size(); ++i) write(blockAreas[i], f.blocks[i]);
+    write(negativeArea, f.negative);
 }
+
+std::string SettingsPanel::positiveText() const { return promptForm_.positiveText(promptFields()); }
+
+Prompt SettingsPanel::promptDsl() const { return promptForm_.prompt(promptFields()); }
 
 void SettingsPanel::setPrompt(const Prompt& p) {
-    if (!prompt_blocks::valid(p)) {
-        setClassicPrompt(PromptCompiler::compile(p, ModelType::SDXL), PromptCompiler::compileNegative(p));
-        return;
-    }
-    const prompt_blocks::Texts texts = prompt_blocks::toTexts(p);
-    for (std::size_t i = 0; i < blockAreas.size(); ++i) blockAreas[i].setText(texts[i]);
-    // The classic field holds the same prompt, so a switch to Classic and back
-    // keeps the blocks.
-    blocksJoinedAtSwitch_ = prompt_blocks::join(texts);
-    positiveArea.setText(blocksJoinedAtSwitch_);
-    negativeArea.setText(PromptCompiler::compileNegative(p));
-    positiveArea.setActive(false);
-    blocksMode = true;
+    writePromptFields(promptForm_.load(p));
+    if (blocksMode()) positiveArea.setActive(false);
+    else              for (auto& a : blockAreas) a.setActive(false);
 }
 
 void SettingsPanel::setClassicPrompt(const std::string& positive, const std::string& negative) {
-    for (auto& a : blockAreas) { a.setText({}); a.setActive(false); }
-    blocksJoinedAtSwitch_.clear();
-    positiveArea.setText(positive);
-    negativeArea.setText(negative);
-    blocksMode = false;
+    writePromptFields(promptForm_.loadClassic(positive, negative));
+    for (auto& a : blockAreas) a.setActive(false);
 }
 
 void SettingsPanel::setPositiveKeepingForm(const std::string& positive) {
-    if (!blocksMode) { positiveArea.setText(positive); return; }
-    for (auto& a : blockAreas) a.setText({});
-    blockAreas[0].setText(positive);
+    writePromptFields(promptForm_.withPositive(promptFields(), positive));
 }
 
 void SettingsPanel::setBlocksMode(bool on) {
-    if (on == blocksMode) return;
+    if (on == blocksMode()) return;
     const bool hadFocus = promptFieldActive() && !negativeArea.isActive();
+    writePromptFields(promptForm_.switchTo(on, promptFields()));
     if (on) {
-        if (positiveArea.getText() != blocksJoinedAtSwitch_) {
-            for (auto& a : blockAreas) a.setText({});
-            blockAreas[0].setText(positiveArea.getText());
-        }
         positiveArea.setActive(false);
-        blocksMode = true;
         if (hadFocus) blockAreas[0].setActive(true);
     } else {
-        blocksJoinedAtSwitch_ = prompt_blocks::join(blockTexts(blockAreas));
-        positiveArea.setText(blocksJoinedAtSwitch_);
         for (auto& a : blockAreas) a.setActive(false);
-        blocksMode = false;
         if (hadFocus) positiveArea.setActive(true);
     }
 }
@@ -432,7 +418,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         // Blocks: one two-line field per block in place of the Positive field
         // and its chips (the fields are the structure the chips showed).
         constexpr float blockFieldH = 46.f, blockStep = 16.f + blockFieldH + 6.f;
-        const float positiveH = blocksMode
+        const float positiveH = blocksMode()
             ? static_cast<float>(prompt_blocks::kCount) * blockStep
             : 16.f + fieldH + chipsBlockH;
         const float contentH = positiveH + 16.f + fieldH_sm + (reserveCompiled ? 18.f : 0.f);
@@ -459,12 +445,12 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnPromptBlocks_  = {cinX + cinW - formW,              top + 7.f, formW, formH};
         btnPromptClassic_ = {cinX + cinW - formW * 2.f - 4.f,  top + 7.f, formW, formH};
         drawButton(win, btnPromptClassic_, "Classic", colors.surfaceInset,
-                   blocksMode ? colors.text : colors.goldLt, false, 10, font);
+                   blocksMode() ? colors.text : colors.goldLt, false, 10, font);
         drawButton(win, btnPromptBlocks_,  "Blocks",  colors.surfaceInset,
-                   blocksMode ? colors.goldLt : colors.text, false, 10, font);
+                   blocksMode() ? colors.goldLt : colors.text, false, 10, font);
 
         float iy = inner;
-        if (blocksMode) {
+        if (blocksMode()) {
             // A hidden field keeps no rect: clicks and the wheel cannot reach it.
             positiveArea.setRect({});
             for (std::size_t b = 0; b < blockAreas.size(); ++b) {
@@ -496,7 +482,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         }
         if (reserveCompiled) iy += 18.f;
 
-        if (!blocksMode && chipRows > 0) {
+        if (!blocksMode() && chipRows > 0) {
             float cx = cinX, cy = iy + 6.f; int rows = 1;
             // The size of the labels again: the compiled line above set the
             // measuring text to its own, smaller one, and each box came out a
@@ -515,7 +501,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 cx += cw + chipGap;
             }
         }
-        if (!blocksMode) iy += chipsBlockH;
+        if (!blocksMode()) iy += chipsBlockH;
 
         drawText(win, font, "Negative", colors.muted, cinX, iy, 11);
         iy += 16.f;

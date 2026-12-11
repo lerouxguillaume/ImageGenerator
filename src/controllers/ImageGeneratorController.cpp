@@ -144,7 +144,7 @@ void ImageGeneratorController::applyModelDefaults(ImageGeneratorView& view, bool
         sp.setPositiveKeepingForm((md && !md->positivePrompt.empty()) ? md->positivePrompt : std::string{});
         sp.negativeArea.setText((md && !md->negativePrompt.empty()) ? md->negativePrompt : std::string{});
         sp.clearPromptFocus();
-        (sp.blocksMode ? sp.blockAreas[0] : sp.positiveArea).setActive(true);
+        (sp.blocksMode() ? sp.blockAreas[0] : sp.positiveArea).setActive(true);
     }
 
     // The same rule as a command without --steps or --guidance (AppConfig).
@@ -711,7 +711,7 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
 
     // Enhance rewrites one text: not on a prompt in blocks (the bar says so).
     // Reached when the form changed while the LLM was loading for an Enhance.
-    if (sp.blocksMode) return;
+    if (sp.blocksMode()) return;
 
     llm.enhancing = true;
     llm.lastError.clear();
@@ -1501,7 +1501,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
 
     // The PROMPT card opens in the form it was left in (Classic or Blocks).
     if (!promptFormRestored_) {
-        sp.blocksMode       = config.promptBlocks;
+        sp.restorePromptForm(config.promptBlocks);
         promptFormRestored_ = true;
     }
 
@@ -1614,7 +1614,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     view.llmBar.promptEnhancerAvailable =
         !view.llmBar.llmLoading && (enhancer->isAvailable() || llmParked_);
     view.llmBar.generationBusy = runner_.busy();
-    view.llmBar.promptInBlocks = view.settingsPanel.blocksMode;
+    view.llmBar.promptInBlocks = view.settingsPanel.blocksMode();
     view.settingsModal.llmLoading       = view.llmBar.llmLoading;
     syncEnvRow(view.settingsModal);
 
@@ -1708,7 +1708,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         }
         if (!ticked) Logger::warn("Try it: " + asked.loraFile + " is not in the LoRA list");
         // The trigger word, as an edit Ctrl+Z takes back. In Blocks: the first block.
-        MultiLineTextArea& area = sp.blocksMode ? sp.blockAreas[0] : sp.positiveArea;
+        MultiLineTextArea& area = sp.blocksMode() ? sp.blockAreas[0] : sp.positiveArea;
         const std::string  now  = area.getText();
         const std::string  with = train::withTriggerWord(now, asked.trigger);
         if (with != now) area.replaceTextUndoable(with);
@@ -1754,7 +1754,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         if (enhanceStop_.source.stop_requested()) {
             // Stopped by a Generate (see parkLlm()): not an error, and an answer
             // that still came through is not applied behind the run's back.
-        } else if (sp.blocksMode) {
+        } else if (sp.blocksMode()) {
             // The prompt was put in blocks while the model ran: the answer is one
             // text and has no block to go to.
             Logger::info("Enhance: answer not applied, the prompt is now in blocks");
@@ -1888,8 +1888,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
 
     // The form of the PROMPT card is kept across restarts, written when it
     // changes (the switch, a preset, Reuse).
-    if (sp.blocksMode != config.promptBlocks) {
-        config.promptBlocks = sp.blocksMode;
+    if (sp.blocksMode() != config.promptBlocks) {
+        config.promptBlocks = sp.blocksMode();
         config.save(platform::appPath("config.json"));
     }
 

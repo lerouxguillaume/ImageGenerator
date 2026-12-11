@@ -49,7 +49,11 @@ size and hires rules: `imagesize::runSize`, `askedOf`, `canExtend` and `hiresRun
 (`src/size/RunPlan`) are the one statement of the size a run has and of its hires pass
 (on or off and why, the mode, the scale, the pass size, the slider's end); the panel,
 `jobbuilder::build`, `applyRequestedSize` and `planHires` call them, and
-`kSdxlMaxHiresScale` moved to `imagesize`.
+`kSdxlMaxHiresScale` moved to `imagesize`. Then 12, Classic and Blocks:
+`prompt_blocks::Form` (`src/prompt/PromptBlocks`) holds the form and the text the
+blocks were last joined into, and says what a switch, a prompt loaded or the model's
+default prompt writes in the fields; the panel keeps the fields and the focus, and its
+`blocksMode()` is read-only.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -90,10 +94,6 @@ here.
 
 **For step 4 (Create)**
 
-12. **Classic and Blocks** (`SettingsPanel::setBlocksMode`, `setPrompt`,
-    `blocksJoinedAtSwitch_`): "Classic → Blocks gives the blocks back when the text has
-    not changed since, else the whole text goes to Character" is widget code. A small
-    `prompt_blocks::Form` state with tests.
 13. **The LLM's life** (`ImageGeneratorController`: `startLlmLoad`, `parkLlm`,
     `llmNextDir_`, `llmParked_`, `enhanceAfterLoad_`, the collection in `update()`): old
     S1 point 2, now also needed by Enhance as a command. A headless `EnhancerSession`

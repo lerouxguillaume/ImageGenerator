@@ -31,8 +31,11 @@ public:
     // (positiveArea) and Blocks (one field per block, joined in order when the
     // prompt is compiled). The negative field is the same in both. Read and
     // write the prompt through the functions below, not through the fields:
-    // only the fields of the current form are shown and take input.
-    bool blocksMode = false;
+    // only the fields of the current form are shown and take input. The rules
+    // of the form are prompt_blocks::Form; the panel keeps the fields and the focus.
+    bool blocksMode() const { return promptForm_.blocks(); }
+    // The form kept in the settings, at start.
+    void restorePromptForm(bool blocks) { promptForm_.restore(blocks); }
     std::array<MultiLineTextArea, prompt_blocks::kCount> blockAreas;
 
     // The positive prompt as one text, in either form.
@@ -382,8 +385,11 @@ private:
     sf::FloatRect btnPromptBlocks_;
     sf::FloatRect btnRegionsToggle_;        // REGIONS card: the switch row
     std::array<sf::FloatRect, region::kLayouts.size()> btnRegionLayout_{};
-    // Classic text the blocks were joined into when Blocks was last left.
-    std::string   blocksJoinedAtSwitch_;
+    prompt_blocks::Form promptForm_;
+    // The texts of the prompt fields, and those texts written back (only the
+    // fields whose text changes: the others keep their caret).
+    prompt_blocks::Fields promptFields() const;
+    void writePromptFields(const prompt_blocks::Fields& f);
     // The prompt fields of the current form, in Tab order.
     std::vector<MultiLineTextArea*> promptAreas();
     sf::FloatRect btnLoraPanel_;
