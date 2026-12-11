@@ -1,6 +1,7 @@
 #include "HeadlessDetail.hpp"
 
 #include "BadCommandLine.hpp"
+#include "BusyCard.hpp"
 #include "CommandSettings.hpp"
 #include "GenerateFlags.hpp"
 #include "CommandFailure.hpp"
@@ -122,6 +123,8 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
                  + "  steps=" + std::to_string(p.numSteps) + "  seed=" + std::to_string(p.seed)
                  + (record ? "  (settings of the image)" : ""));
 
+    // --boxes-only runs the detector alone, on the processor.
+    if (!request.boxesOnly && busyCardRefused(argc, argv, "detail")) return kBusyCardExitCode;
     sd::DetailOutcome outcome;
     failure::Notes runNotes;   // `notes` above are those of the settings
     try {

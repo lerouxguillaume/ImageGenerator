@@ -1,6 +1,7 @@
 #include "HeadlessGenerate.hpp"
 
 #include "BadCommandLine.hpp"
+#include "BusyCard.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "GenerateFlags.hpp"
@@ -221,6 +222,7 @@ int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
     const GenerateRun run = parseGenerate(argc, argv, settings, nullptr);
     Logger::info(settingsLine(settings));
     logGenerate(run);
+    if (busyCardRefused(argc, argv, "generate")) return kBusyCardExitCode;
     const std::string&        prompt      = run.job.prompt;
     const std::string&        neg         = run.job.negativePrompt;
     const std::string&        model       = run.job.modelDir;
@@ -325,6 +327,7 @@ int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, s
     Logger::info("=== sequence === " + std::string(file) + ": " + std::to_string(lines.size())
                  + " run(s) x " + std::to_string(repeat));
     std::cout << "sequence: " << file << ", " << lines.size() << " run(s) x " << repeat << "\n";
+    if (busyCardRefused(argc, argv, "sequence")) return kBusyCardExitCode;
 
     bool allOk = true;
     int  index = 0;

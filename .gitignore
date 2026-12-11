@@ -6,6 +6,7 @@
 /deps
 /dist-windows
 /build-windows/
+/build-windows-dml/
 /build-cuda/
 /build-asan/
 /build-tsan/

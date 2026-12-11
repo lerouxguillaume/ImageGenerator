@@ -5,18 +5,28 @@
 #   bash scripts/build-windows.sh --cuda             # CUDA GPU
 #   bash scripts/build-windows.sh --genai            # DirectML + LLM prompt enhancer
 #   bash scripts/build-windows.sh --cuda --genai     # CUDA + LLM prompt enhancer
+#   bash scripts/build-windows.sh --cuda --genai --dml-check
+#       the same, then the DirectML build compiled and linked in build-windows-dml/
+#       (no zip, never deployed): nobody runs that build for now, and this keeps
+#       its code compiling. Without --cuda the build is the DirectML one already.
 set -e
 
 # ── Mode selection ─────────────────────────────────────────────────────────────
 USE_CUDA_BUILD=false
 USE_GENAI_BUILD=false
+DML_CHECK=false
 for arg in "$@"; do
-    [ "$arg" = "--cuda"  ] && USE_CUDA_BUILD=true
-    [ "$arg" = "--genai" ] && USE_GENAI_BUILD=true
+    case "$arg" in
+        --cuda)      USE_CUDA_BUILD=true ;;
+        --genai)     USE_GENAI_BUILD=true ;;
+        --dml-check) DML_CHECK=true ;;
+        *) echo "Unknown option: $arg (known: --cuda, --genai, --dml-check)"; exit 1 ;;
+    esac
 done
 
 DEPS_DIR="$(pwd)/deps/windows"
 BUILD_DIR="$(pwd)/build-windows"
+DML_CHECK_DIR="$(pwd)/build-windows-dml"
 INSTALL_DIR="$(pwd)/dist-windows"
 
 SFML_VERSION="2.6.1"
@@ -68,6 +78,34 @@ gen_import_lib() {
     rm -f "$def"
 }
 
+# ── ORT DirectML (NuGet) ──────────────────────────────────────────────────────
+# Used by the DirectML build and by --dml-check.
+DML_ONNX_DIR="$DEPS_DIR/onnxruntime-dml-$ONNX_DML_VERSION"
+fetch_dml_ort() {
+    # The DirectML provider lives in the NuGet package, not the GitHub GPU release.
+    # The .nupkg is a zip; extract and normalize into a layout CMake expects:
+    #   include/  ← build/native/include/
+    #   lib/      ← onnxruntime.lib + all DLLs
+    if [ ! -d "$DML_ONNX_DIR" ]; then
+        echo "Downloading ONNX Runtime $ONNX_DML_VERSION (DirectML) from NuGet..."
+        wget -q "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/${ONNX_DML_VERSION}" \
+             -O "$DEPS_DIR/onnx-dml.nupkg"
+        TMP="$DEPS_DIR/onnx-dml-tmp"
+        unzip -q "$DEPS_DIR/onnx-dml.nupkg" -d "$TMP"
+        rm "$DEPS_DIR/onnx-dml.nupkg"
+
+        mkdir -p "$DML_ONNX_DIR/include" "$DML_ONNX_DIR/lib"
+        cp -r "$TMP/build/native/include/." "$DML_ONNX_DIR/include/"
+        cp -r "$TMP/runtimes/win-x64/native/." "$DML_ONNX_DIR/lib/"
+        rm -rf "$TMP"
+
+        echo "Generating MinGW import library for onnxruntime.dll..."
+        pushd "$DML_ONNX_DIR/lib" > /dev/null
+        gen_import_lib onnxruntime.dll onnxruntime.lib
+        popd > /dev/null
+    fi
+}
+
 if $USE_CUDA_BUILD; then
     # ── ORT CUDA (GitHub release) ──────────────────────────────────────────────
     # The CUDA package includes onnxruntime.dll, onnxruntime_providers_cuda.dll,
@@ -99,30 +137,8 @@ if $USE_CUDA_BUILD; then
     fi
     ONNX_CMAKE_FLAG="-DUSE_CUDA=ON -DUSE_DML=OFF"
 else
-    # ── ORT DirectML (NuGet) ───────────────────────────────────────────────────
-    # The DirectML provider lives in the NuGet package, not the GitHub GPU release.
-    # The .nupkg is a zip; extract and normalize into a layout CMake expects:
-    #   include/  ← build/native/include/
-    #   lib/      ← onnxruntime.lib + all DLLs
-    ONNX_DIR="$DEPS_DIR/onnxruntime-dml-$ONNX_DML_VERSION"
-    if [ ! -d "$ONNX_DIR" ]; then
-        echo "Downloading ONNX Runtime $ONNX_DML_VERSION (DirectML) from NuGet..."
-        wget -q "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/${ONNX_DML_VERSION}" \
-             -O "$DEPS_DIR/onnx-dml.nupkg"
-        TMP="$DEPS_DIR/onnx-dml-tmp"
-        unzip -q "$DEPS_DIR/onnx-dml.nupkg" -d "$TMP"
-        rm "$DEPS_DIR/onnx-dml.nupkg"
-
-        mkdir -p "$ONNX_DIR/include" "$ONNX_DIR/lib"
-        cp -r "$TMP/build/native/include/." "$ONNX_DIR/include/"
-        cp -r "$TMP/runtimes/win-x64/native/." "$ONNX_DIR/lib/"
-        rm -rf "$TMP"
-
-        echo "Generating MinGW import library for onnxruntime.dll..."
-        pushd "$ONNX_DIR/lib" > /dev/null
-        gen_import_lib onnxruntime.dll onnxruntime.lib
-        popd > /dev/null
-    fi
+    fetch_dml_ort
+    ONNX_DIR="$DML_ONNX_DIR"
     ONNX_CMAKE_FLAG="-DUSE_DML=ON -DUSE_CUDA=OFF"
 fi
 
@@ -253,6 +269,29 @@ echo "Packaging..."
 cd "$BUILD_DIR"
 zip -r "$ZIP_OUT" . -x "*.o" "*.a" "CMakeFiles/*" "cmake_install.cmake" "Makefile" "CMakeCache.txt"
 cd - > /dev/null
+
+# ── DirectML compile check (--dml-check) ──────────────────────────────────────
+# A second build folder, so that the build above stays as it is. No LLM: the
+# DirectML package is another ONNX Runtime version than the GenAI library's.
+if $DML_CHECK && $USE_CUDA_BUILD; then
+    echo "DirectML compile check..."
+    fetch_dml_ort
+    mkdir -p "$DML_CHECK_DIR"
+    cmake -S . -B "$DML_CHECK_DIR" \
+        -DCMAKE_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DSFML_DIR="$SFML_DIR/lib/cmake/SFML" \
+        -DONNXRUNTIME_ROOT="$DML_ONNX_DIR" \
+        -DOpenCV_DIR="$OPENCV_CMAKE_DIR" \
+        -Dnlohmann_json_DIR="$JSON_DIR" \
+        -DUSE_DML=ON -DUSE_CUDA=OFF -DUSE_GENAI=OFF \
+        || { echo "DirectML compile check: the configure failed"; exit 1; }
+    cmake --build "$DML_CHECK_DIR" \
+        || { echo "DirectML compile check: the build failed"; exit 1; }
+    echo "DirectML compile check: passed ($DML_CHECK_DIR, not to deploy)."
+elif $DML_CHECK; then
+    echo "--dml-check: nothing more to do, this build is the DirectML one."
+fi
 
 echo ""
 echo "Done."

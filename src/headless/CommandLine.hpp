@@ -57,6 +57,10 @@ struct Command {
 
 // ── The flags ────────────────────────────────────────────────────────────────
 
+// Of every command that puts a model on the graphics card (BusyCard.hpp).
+inline constexpr Flag kAllowBusyCard = {"--allow-busy-card", FlagValues::None, "",
+                                        "runs even when other programs hold much of the graphics card"};
+
 // What a run that denoises takes: generate, a line of a sequence, detail.
 inline constexpr Flag kSamplingFlags[] = {
     {"--model", FlagValues::One, "ID", "the model, by its id in the app's list"},
@@ -132,6 +136,7 @@ inline constexpr Flag kGenerateOnlyFlags[] = {
     {"--then-upscale", FlagValues::One, "ID", "then upscales the image with that upscaler, to <out>.upscaled.png"},
     {"--debug-cancel-after-steps", FlagValues::One, "N",
      "two runs: one cancelled after N steps, then one without hires to --out", true},
+    kAllowBusyCard,
 };
 
 inline constexpr Flag kUpscaleFlags[] = {
@@ -140,6 +145,7 @@ inline constexpr Flag kUpscaleFlags[] = {
     {"--upscaler", FlagValues::One, "ID", "the upscaler (the one chosen in the window)"},
     {"--scale", FlagValues::One, "N", "from 1 to the upscaler's own scale"},
     {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
+    kAllowBusyCard,
 };
 
 inline constexpr Flag kDetailFlags[] = {
@@ -153,6 +159,7 @@ inline constexpr Flag kDetailFlags[] = {
     {"--boxes-only", FlagValues::None, "", "with --boxes: nothing is redrawn, no model is loaded"},
     {"--detector", FlagValues::One, "ID", "the pose detector that finds the regions (the first installed)"},
     {"--detectors-dir", FlagValues::One, "DIR", "the detector folder (the one of the settings)"},
+    kAllowBusyCard,
 };
 
 inline constexpr Flag kRecolourFlags[] = {
@@ -209,6 +216,7 @@ inline constexpr Flag kTrainStartFlags[] = {
     {"--checkpoint", FlagValues::One, "FILE", "the model's original .safetensors file"},
     {"--check-only", FlagValues::None, "", "stops after the checks; nothing is trained"},
     {"--replace", FlagValues::None, "", "a name that is taken is replaced"},
+    kAllowBusyCard,
 };
 
 inline constexpr Flag kTrainListFlags[] = {
@@ -241,6 +249,7 @@ inline constexpr Flag kDeleteFlags[] = {
 inline constexpr Flag kSequenceFlags[] = {
     {"--repeat", FlagValues::One, "N", "the whole file N times"},
     {"--out-dir", FlagValues::One, "DIR", "where the image of a line without --out goes"},
+    kAllowBusyCard,
 };
 
 // ── The commands ─────────────────────────────────────────────────────────────

@@ -182,6 +182,8 @@ namespace sd {
     constexpr Build kBuild = Build::Cpu;
 #endif
 
+    bool buildUsesCard() { return kBuild != Build::Cpu; }
+
     // Adds the build's execution provider to `opts`; false on a CPU build or
     // when it did not start (then every session runs on the CPU).
     static bool addBuildProvider(Ort::SessionOptions& opts) {

@@ -25,7 +25,7 @@ path and an execution plan (`7ab0460`..): `sd::planExecution`
 (`src/sd/core/ExecutionPlan`) decides where each session runs, `loadModels` loads a
 list of components in one loop, `applyLoras` returns a `PatchedOptions`; R14, G1, G4
 and L2 are removed below. What is left of it: the Windows QA (`qa.md`), and DirectML
-built and run (G3). Then X1, H3 and I2, fixed: the names of a record are looked for
+run (`roadmap.md`). Then X1, H3 and I2, fixed: the names of a record are looked for
 only inside their folder (`headless::inFolder`), `--then-upscale` finds its upscaler in
 `parseGenerate`, and the import script's `ERROR:` line is one line (`error_line`). Then "Before the port" 3, the model list: `models::Selection`
 (`src/models/ModelSelection`), every change of the selection through it. Then 7, the end
@@ -248,6 +248,19 @@ scripts being mostly untyped calls into torch and diffusers. I5: tests of the
 exporters' routing (`test_export_policy.py`, `test_export_routing.py`), which found
 that `export_trace` has no retry from dynamo to the legacy exporter, on purpose: only
 one without constant folding.
+Then G3 and the Windows compiler on all of the above: the CUDA build with the LLM and
+the DirectML build (ONNX Runtime 1.24.4) both compile and link at `a210631`, with no
+`-Wshadow` finding; `scripts/build-windows.sh --dml-check` compiles the DirectML build
+in a folder of its own after the CUDA one. Its two warnings are fixed (a deprecated
+OpenCV initialiser in `PoseDetector.cpp`, `NOMINMAX` defined twice in `app.cpp`).
+DirectML is still run by nobody.
+Then C5, the card: before a run that would load a model, a card of which other
+programs hold 3 GB or more is asked about (`gpu::busyCard`): the window asks "Run
+anyway" or "Cancel" at Generate, Upscale and Detail while it has no model loaded, a
+command does not start (exit code 3) unless it has `--allow-busy-card`, and `train
+start` needs the flag for its own check of the card. A warning and a yes, not a lock:
+a program that takes the card during a run is not seen. Left of C5: the same settings
+field changed in two windows is the last writer's.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -365,14 +378,6 @@ settings, presets and registry are kept as `.corrupt` and read leniently; the PN
 writes through a temporary file (`gallery::writeImageFile`); a failed save is an error,
 never a success (`saveImage`).
 
-- **C5. Nothing keeps two processes off the card or the settings** (read): the window
-  and a command (`generate`, `train start`) can run at once on the GPU; two windows
-  each hold their settings (since 21 a change in one is kept by the other, except the
-  same field, where the last writer wins). The log already
-  detects a second instance (`Logger::isPrimaryInstance`). The agent and QA run commands
-  beside the window. Do: decide (a named lock on the card, or a warning when another
-  instance holds the log). Low / small / yes.
-
 ## The CLAUDE.md invariants
 
 Grepped one by one on `5e65b64`. No breach found:
@@ -432,12 +437,6 @@ encoders released on SDXL and reloaded with their LoRAs; the model dropped after
 out-of-memory error (QA pass 17); `allow_spinning` off only on the card's sessions;
 telemetry off before the runtime starts.
 
-- **G3. DirectML is compiled by nobody** (`roadmap.md` says it must be built and run
-  before a release). From reading: the DML branch of `loadModels` declares the provider's
-  entry point by hand; `cpu_unet` and its checks are the only CPU fallback; a Linux
-  configure never compiles `USE_DML`. Do: a configure of the Windows DirectML build as
-  part of each Windows build (compile only), until the roadmap's run. Medium / small /
-  yes.
 - **G5. The cancel and the out-of-memory paths are not covered by a test** (golden
   `cancel-restore` covers the hires cancel only): an out-of-memory run followed by a
   plain run is in `qa.md` (pass 25) and nowhere else.

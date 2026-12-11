@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 
 // What the app knows about the memory of the graphics card, and the rules built
@@ -52,5 +53,26 @@ Fit fits(const GpuMemory& m, std::int64_t neededMb, std::int64_t marginMb = kDef
 // (ModelFamily::modelMb).
 Fit fitsBeside(const GpuMemory& m, std::int64_t otherUsedMb, std::int64_t modelMb,
                std::int64_t neededMb, std::int64_t marginMb = kDefaultMarginMb);
+
+// Before a run that puts a model on the card: other programs already hold much
+// of it. Nothing keeps two programs off one card (a command beside the window,
+// a second window, a game), and the run then crawls or fails with no hint of
+// why; so the one who starts it decides. The window asks (Run anyway / Cancel),
+// a command refuses unless it has --allow-busy-card.
+// `card` is a reading taken while this process holds nothing on the card: its
+// `usedMb` is then the other programs'. A process that already holds its model
+// does not ask (the reading cannot tell its own share from the rest): the
+// newcomer does.
+// The limit: a desktop with a browser holds 0.5 to 1.5 GB, a loaded image
+// model 5 GB or more.
+inline constexpr std::int64_t kBusyCardFromMb = 3072;
+struct BusyCard {
+    std::string title;
+    std::string text;      // two sentences, "\n" between them
+    std::string logLine;
+};
+// Nothing when the card is not detected or holds less than the limit.
+// `otherInstance`: this process is not the first of the app (Logger::isPrimaryInstance).
+std::optional<BusyCard> busyCard(const GpuMemory& card, bool otherInstance);
 
 } // namespace gpu

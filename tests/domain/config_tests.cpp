@@ -615,6 +615,25 @@ void testGpuMemory() {
         CHECK(fitsBeside(GpuMemory{}, 0, kSd15ModelMb, 2300) == Fit::Unknown);
     }
 
+    // The card already in use before a run (gpu::busyCard): from 3 GB held by
+    // other programs, and never without a reading.
+    {
+        GpuMemory card; card.detected = true; card.totalMb = 12282; card.name = "Card";
+        card.usedMb = kBusyCardFromMb - 1; CHECK(!busyCard(card, false));
+        CHECK(!busyCard(card, true));                      // a second window alone is no reason
+        card.usedMb = kBusyCardFromMb;     CHECK(busyCard(card, false).has_value());
+        card.usedMb = 10035;
+        const auto busy = busyCard(card, false);
+        CHECK(busy && busy->title == "The graphics card is already in use");
+        CHECK(busy && busy->text == "9.8 of 12.0 GB are taken by other programs.\nThis run may be slow or fail.");
+        CHECK(busy && busy->logLine.find("9.8 of 12.0 GB used") != std::string::npos);
+        const auto second = busyCard(card, true);
+        CHECK(second && second->text == "9.8 of 12.0 GB are taken by other programs. "
+                                        "Another Image Generator is running.\nThis run may be slow or fail.");
+        CHECK(!busyCard(GpuMemory{}, true));               // no card detected: nothing to go by
+        card.detected = false;             CHECK(!busyCard(card, false));
+    }
+
     // The question of the hires mode "Upscaler" (upscale::hiresFitQuestion):
     // asked only when the upscaler is not expected to fit beside the model.
     {

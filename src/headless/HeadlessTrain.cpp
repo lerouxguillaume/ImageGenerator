@@ -244,6 +244,8 @@ int runTrainStart(int argc, char** argv) {
     // for --replace. Without it the warning ("it will be replaced") is not
     // true and is left out: the refusal below says what a replacement takes.
     const bool refused = report.replaces() && !hasFlag(argc, argv, "--replace");
+    // The same for a card that other programs use: --allow-busy-card is the yes.
+    const bool cardRefused = report.has(train::Finding::CardBusy) && !hasFlag(argc, argv, "--allow-busy-card");
     for (const train::Message& m : report.warnings)
         if (!(refused && m.finding == train::Finding::LoraExists)) std::cout << "WARNING: " << m.text << "\n";
     if (report.steps > 0)
@@ -256,7 +258,9 @@ int runTrainStart(int argc, char** argv) {
         std::cout << "(--checkpoint FILE names the model's original .safetensors file)\n";
     if (refused)
         std::cout << "CANNOT START: The name \"" << name << "\" is taken: --replace " << train::whatReplacingTakes(input) << ".\n";
-    if (!report.canStart() || refused) {
+    if (cardRefused)
+        std::cout << "CANNOT START: The graphics card is in use: --allow-busy-card starts the training anyway.\n";
+    if (!report.canStart() || refused || cardRefused) {
         std::cout << "train FAILED: the checks do not pass\n";
         return 1;
     }

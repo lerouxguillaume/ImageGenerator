@@ -24,6 +24,10 @@ std::filesystem::path resourceDir();
 // Throws std::runtime_error when the files cannot be read.
 const ClipTokenizer& clipTokenizer();
 
+// Whether this build runs its models on the graphics card (CUDA, DirectML):
+// false for the CPU build, which has no reason to look at the card.
+bool buildUsesCard();
+
 // The LoRA injectors of a model's files, one per .onnx path. They belong to
 // the model cache (ModelManager), which hands them to each load: kept across
 // loads, the ONNX metadata of a file is parsed once. The weights are NOT kept:

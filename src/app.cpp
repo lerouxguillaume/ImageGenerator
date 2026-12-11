@@ -13,7 +13,9 @@
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
-#  define NOMINMAX               // keep std::max/std::min (used below) usable
+#  ifndef NOMINMAX                // MinGW's standard library headers define it too
+#    define NOMINMAX              // keep std::max/std::min (used below) usable
+#  endif
 #  include <windows.h>
 #endif
 

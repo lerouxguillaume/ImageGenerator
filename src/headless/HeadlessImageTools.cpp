@@ -1,6 +1,7 @@
 #include "HeadlessImageTools.hpp"
 
 #include "BadCommandLine.hpp"
+#include "BusyCard.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "CommandFailure.hpp"
@@ -44,6 +45,7 @@ int runUpscale(int argc, char** argv, sd::Pipeline& pipeline) {
     if (scale < 1 || scale > chosen->scale)
         throw BadCommandLine("--scale must be between 1 and the upscaler's own scale");
 
+    if (busyCardRefused(argc, argv, "upscale")) return kBusyCardExitCode;
     failure::Notes notes;
     try {
         if (!sd::upscaleFile(pipeline, in, out, *chosen, scale, {}, stopToken(), &notes)) return kStoppedExitCode;

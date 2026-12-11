@@ -331,7 +331,8 @@ const ClipTokenizer* ImageGeneratorController::promptTokenizer() {
 
 // ── Generation ────────────────────────────────────────────────────────────────
 
-void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscale::HiresRoute route) {
+void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscale::HiresRoute route,
+                                                bool cardAsked) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
 
@@ -368,6 +369,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     sp.syncLoraFamily();
     screen.loras       = sp.loraPicks.forRun();
     screen.route       = route;
+
+    if (!cardAsked && askBusyCard(view, CardRun::Generation)) return;
 
     // Hires mode "Upscaler": when the upscaler is not expected to fit on the
     // card beside the model (upscale::hiresFitQuestion) the user decides,
@@ -508,7 +511,18 @@ void ImageGeneratorController::showUpscalerInUse(ImageGeneratorView& view) {
     view.settingsPanel.upscalerName      = upscaler ? upscaler->name : std::string();
 }
 
-void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
+bool ImageGeneratorController::askBusyCard(ImageGeneratorView& view, CardRun run) {
+    if (!sd::buildUsesCard() || !pipeline_.noModelLoaded()) return false;
+    enhancerSession_.park();   // the run would do it; here so that its VRAM is not counted as another program's
+    const auto busy = gpu::busyCard(gpu::readGpuMemory(), !Logger::isPrimaryInstance());
+    if (!busy) return false;
+    Logger::info(busy->logLine + " - asking");
+    busyCardAsked_ = run;
+    view.choiceModal.ask(busy->title, busy->text, {{"Run anyway", false, 1}, {"Cancel", false, 0}});
+    return true;
+}
+
+void ImageGeneratorController::launchUpscale(ImageGeneratorView& view, bool cardAsked) {
     auto& rp = view.resultPanel;
     if (runner_.busy()) return;   // one job at a time (see launchGeneration)
     rp.detailing = false;
@@ -517,6 +531,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     const upscale::UpscalerInfo* upscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
     if (source.empty() || !upscaler) return;    // the button is disabled in both cases
     if (outputDirRefused("Upscale")) return;
+    if (!cardAsked && askBusyCard(view, CardRun::Upscale)) return;
 
     UpscaleJob job;
     job.sourcePath = source;
@@ -541,7 +556,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
 // "Detail" on the shown image: its faces redrawn one by one with the model, the
 // prompt and the settings the image was made with (read from its generation
 // data), saved as a new file. Runs on the generation thread, like Upscale.
-void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
+void ImageGeneratorController::launchDetail(ImageGeneratorView& view, bool cardAsked) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
     if (runner_.busy()) return;   // one job at a time (see launchGeneration)
@@ -566,6 +581,7 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
         Logger::error("Detail aborted: " + message);
         return;
     }
+    if (!cardAsked && askBusyCard(view, CardRun::Detail)) return;
     if (built.lorasLeftOut) Logger::info("LoRA entries cleared: model does not support LoRA injection");
     DetailJob job{std::move(built.request)};
     const sd::DetailRequest& request = job.request;
@@ -1067,17 +1083,31 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
     if (view.choiceModal.open) {
         if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
             view.choiceModal.close();
+            busyCardAsked_.reset();
             return;
         }
         view.choiceModal.handleEvent(e);
         const int answer = view.choiceModal.answer();
         if (answer >= 0) {
-            // The only question so far: where the hires upscaler runs
-            // (launchGeneration; the answers are upscale::HiresRoute values).
             view.choiceModal.close();
+            if (busyCardAsked_) {
+                // The card already in use (askBusyCard): 1 is "Run anyway".
+                const CardRun run = *busyCardAsked_;
+                busyCardAsked_.reset();
+                if (answer == 1) {
+                    Logger::info("Graphics card in use: run anyway");
+                    if (run == CardRun::Generation)   launchGeneration(view, upscale::HiresRoute::Ask, true);
+                    else if (run == CardRun::Upscale) launchUpscale(view, true);
+                    else                              launchDetail(view, true);
+                }
+                return;
+            }
+            // Else where the hires upscaler runs (launchGeneration; the
+            // answers are upscale::HiresRoute values). The card's question
+            // came before it.
             const auto route = static_cast<upscale::HiresRoute>(answer);
             if (route == upscale::HiresRoute::Cpu || route == upscale::HiresRoute::Pixel)
-                launchGeneration(view, route);
+                launchGeneration(view, route, true);
         }
         return;
     }

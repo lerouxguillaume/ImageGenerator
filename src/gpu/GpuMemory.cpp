@@ -52,4 +52,16 @@ Fit fitsBeside(const GpuMemory& m, std::int64_t otherUsedMb, std::int64_t modelM
                ? Fit::Yes : Fit::No;
 }
 
+std::optional<BusyCard> busyCard(const GpuMemory& card, bool otherInstance) {
+    if (!card.detected || card.totalMb <= 0 || card.usedMb < kBusyCardFromMb) return std::nullopt;
+    BusyCard b;
+    b.title   = "The graphics card is already in use";
+    b.text    = gb(card.usedMb) + " of " + gb(card.totalMb) + " GB are taken by other programs."
+              + (otherInstance ? " Another Image Generator is running." : "")
+              + "\nThis run may be slow or fail.";
+    b.logLine = "Graphics card in use before the run: " + describe(card)
+              + (otherInstance ? ", another instance of the app is running" : "");
+    return b;
+}
+
 } // namespace gpu

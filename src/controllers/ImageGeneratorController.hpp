@@ -92,8 +92,17 @@ private:
     // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
     // it is expected to fit next to the SD model, else the user is asked (the
     // generation starts again with their answer).
+    // `cardAsked`: the question of a card already in use has had its yes.
     void launchGeneration(ImageGeneratorView& view,
-                          upscale::HiresRoute route = upscale::HiresRoute::Ask);
+                          upscale::HiresRoute route = upscale::HiresRoute::Ask, bool cardAsked = false);
+    // The graphics card already in use by other programs (gpu::busyCard): the
+    // user decides before a run that would load a model on it. True: the
+    // question is on screen and the click is dropped; "Run anyway" starts the
+    // run again (handleEvent). Asked only while no model of ours is loaded,
+    // and with the LLM given back first, so that the reading is the others'.
+    enum class CardRun { Generation, Upscale, Detail };
+    bool askBusyCard(ImageGeneratorView& view, CardRun run);
+    std::optional<CardRun>           busyCardAsked_;   // the run the question on screen is about
     // The output folder before a job: true when it cannot be used, with the
     // banner shown and the log line (`what`: the job, "Upscale").
     bool outputDirRefused(const char* what);
@@ -102,14 +111,14 @@ private:
     // is done, and the job runs on runner_.
     void beginJob(ImageGeneratorView& view, std::string imageOnSuccess, jobs::Job job);
     // "Upscale" on the shown image: a new, larger file.
-    void launchUpscale(ImageGeneratorView& view);
+    void launchUpscale(ImageGeneratorView& view, bool cardAsked = false);
     // The upscaler in use (config.upscalerId among the upscalers) told to the two
     // panels: the button, its list, the scale, the hires card's line.
     void showUpscalerInUse(ImageGeneratorView& view);
     void launchSheet(ImageGeneratorView& view);
     void launchRecolour(ImageGeneratorView& view);
     // "Detail" on the shown image: its faces redrawn, a new file.
-    void launchDetail(ImageGeneratorView& view);
+    void launchDetail(ImageGeneratorView& view, bool cardAsked = false);
     detail::Installed detailInstalled(const SettingsPanel& sp) const;
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});

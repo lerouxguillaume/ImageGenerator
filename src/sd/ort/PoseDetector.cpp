@@ -56,8 +56,8 @@ std::vector<detect::Keypoint> findJoints(const cv::Mat& bgr, const detect::Pixel
     // Pixel (x, y) of the model's input reads the image at the place its
     // centre falls on; outside the image it reads black.
     const double sx = crop.width / stage.inputW, sy = crop.height / stage.inputH;
-    const cv::Mat inputToImage = (cv::Mat_<double>(2, 3) << sx, 0.0, crop.left + 0.5 * sx - 0.5,
-                                                            0.0, sy, crop.top + 0.5 * sy - 0.5);
+    const cv::Matx23d inputToImage(sx, 0.0, crop.left + 0.5 * sx - 0.5,
+                                   0.0, sy, crop.top + 0.5 * sy - 0.5);
     cv::Mat input;
     cv::warpAffine(bgr, input, inputToImage, {stage.inputW, stage.inputH},
                    cv::INTER_LINEAR | cv::WARP_INVERSE_MAP, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0));

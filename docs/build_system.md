@@ -149,7 +149,10 @@ This provides full GPU acceleration when CUDA-compatible hardware is available.
 ## USE_DML
 Enables DirectML Execution Provider (Windows only). Its build takes another ONNX
 Runtime than the CUDA one: the DirectML package 1.24.4 (`ONNX_DML_VERSION` in
-`scripts/build-windows.sh`), not 1.32.0. Not built or run for now (`roadmap.md`).
+`scripts/build-windows.sh`), not 1.32.0. Not run for now (`roadmap.md`). So that its
+code keeps compiling, `--dml-check` after a CUDA build compiles and links it in
+`build-windows-dml/` (about 4 minutes the first time, no zip, never deployed): pass it
+before a deploy. That it links says nothing about whether it works.
 
 Applies to:
 - UNet only
