@@ -192,6 +192,13 @@ a seed locked only when there is one, the hires upscaler: `hiresUpscalerOf`).
 `launchGeneration` reads its controls into a `Screen`; `testSameJobBothWays` runs
 `requestOf` against the command line's job. Not run by a test: the reads of the SFML
 controls themselves, which go with the port.
+Then Q9, the log: milliseconds in the time of a line, the build (the text of
+`--version`) as the second line of each log, and the name of the job after the level
+on the lines a worker thread writes (`Logger::ThreadTag`: `job N` from `jobs::Runner`,
+the name each `jobs::Task` is given, the work queues, the LLM's calls). Left as they
+are, on purpose: the flush of each line (the last one before a crash is in the file),
+no debug level (nothing would use one), the strings built before the call (P8 has the
+per-step lines).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -640,18 +647,6 @@ names, flags, kept text, the cancel handle, all public).
 long tasks share `jobs::Task`; left: the LLM's `std::async`, the `WorkQueue`, the
 `DialogTask`, and the runner and the tasks being two shapes (one queue across the
 screens is the port's Activity panel, `ideas.md`).
-
-**Q9. Logging**:
-
-- Three levels (info, warn, error), no debug, no milliseconds in the time stamp (timing
-  is logged as text by `fmtMs`), no thread or job id, a flush per line, strings built
-  even when not needed.
-- What a QA report lacks: which job a line belongs to when two threads log (the
-  thumbnail workers, the generation, the checks); the build commit at the head of the
-  log (`--version` prints it, the window's log is not read here, to check).
-- Do: a job id prefix set by the runner (`jobs::Runner`, `jobs::Task`); milliseconds; the commit and the build
-  kind as the first line.
-- Low / small / yes.
 
 **Q10. Naming and consistency**:
 

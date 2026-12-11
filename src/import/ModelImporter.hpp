@@ -149,5 +149,5 @@ private:
     // The import's thread, its cancel and the process it runs. Last member:
     // stopped and joined before the rest goes. start() over a run that ended
     // waits for its thread.
-    jobs::Task task_;
+    jobs::Task task_{"import"};
 };

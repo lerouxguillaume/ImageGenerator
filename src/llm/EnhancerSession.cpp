@@ -41,7 +41,10 @@ void EnhancerSession::startLoad(const std::string& dir) {
         return;
     }
     if (dir.empty()) return;
-    loadFuture_ = std::async(std::launch::async, [load = load_, dir] { return load(dir); });
+    loadFuture_ = std::async(std::launch::async, [load = load_, dir] {
+        const Logger::ThreadTag tag("llm");
+        return load(dir);
+    });
 }
 
 void EnhancerSession::setFolder(const std::string& dir) {
@@ -82,7 +85,10 @@ void EnhancerSession::start(const LLMRequest& request) {
     std::shared_ptr<IPromptEnhancer> enhancer = enhancer_;
     stop_.source   = std::stop_source{};   // a fresh one per Enhance
     enhanceFuture_ = std::async(std::launch::async,
-        [enhancer, request, stop = stop_.source.get_token()] { return enhancer->transform(request, stop); });
+        [enhancer, request, stop = stop_.source.get_token()] {
+            const Logger::ThreadTag tag("llm");
+            return enhancer->transform(request, stop);
+        });
 }
 
 EnhancerSession::Polled EnhancerSession::poll(bool runBusy) {

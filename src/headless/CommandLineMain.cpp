@@ -85,29 +85,6 @@ private:
     std::jthread thread_;
 };
 
-// `image_generator --version`: the commit the binary was built from ("-dirty"
-// when files were changed and not committed), its day, and the kind of build.
-// The project has no version number: the commit is what tells two builds apart.
-std::string versionText() {
-#if defined(USE_CUDA)
-    const char* kind = "CUDA";
-#elif defined(USE_DML)
-    const char* kind = "DirectML";
-#else
-    const char* kind = "CPU";
-#endif
-#if defined(_WIN32)
-    const char* system = "Windows";
-#elif defined(__APPLE__)
-    const char* system = "macOS";
-#else
-    const char* system = "Linux";
-#endif
-    const std::string date = BUILD_COMMIT_DATE;
-    return std::string("image_generator ") + BUILD_COMMIT + (date.empty() ? "" : " (" + date + ")") + ", "
-         + system + ", " + kind + " build, ONNX Runtime " + OrtGetApiBase()->GetVersionString() + "\n";
-}
-
 // What runs each command of kCommands.
 struct Runner {
     std::string_view name;
@@ -136,6 +113,29 @@ bool canStop(std::string_view command) {
 }
 
 } // namespace
+
+// `image_generator --version`: the commit the binary was built from ("-dirty"
+// when files were changed and not committed), its day, and the kind of build.
+// The project has no version number: the commit is what tells two builds apart.
+std::string versionText() {
+#if defined(USE_CUDA)
+    const char* kind = "CUDA";
+#elif defined(USE_DML)
+    const char* kind = "DirectML";
+#else
+    const char* kind = "CPU";
+#endif
+#if defined(_WIN32)
+    const char* system = "Windows";
+#elif defined(__APPLE__)
+    const char* system = "macOS";
+#else
+    const char* system = "Linux";
+#endif
+    const std::string date = BUILD_COMMIT_DATE;
+    return std::string("image_generator ") + BUILD_COMMIT + (date.empty() ? "" : " (" + date + ")") + ", "
+         + system + ", " + kind + " build, ONNX Runtime " + OrtGetApiBase()->GetVersionString() + "\n";
+}
 
 bool stopAsked() { return g_stop.stop_requested(); }
 std::stop_token stopToken() { return g_stop.get_token(); }

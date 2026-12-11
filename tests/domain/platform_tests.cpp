@@ -181,13 +181,49 @@ void testLoggerCrashLine(const fs::path& tmp) {
     Logger::crashLine("before init");   // no file yet: standard error only, no crash
 
     const fs::path log = tmp / "crash_test.log";
+    Logger::setBuildLine("image_generator abc1234, a test build");
     Logger::init(log.string());
+    Logger::setBuildLine("");   // for this file only
     CHECK(Logger::isPrimaryInstance());
     Logger::info("a line of the stream");
     Logger::crashLine("SIGSEGV");
     Logger::info("and one after");
+    // A thread with a tag: its lines carry it after the level, a tag inside
+    // another gives way to it and comes back, and the thread that started it
+    // keeps none.
+    std::thread([] {
+        const Logger::ThreadTag job("job 3");
+        Logger::info("from the job");
+        {
+            const Logger::ThreadTag inner("inner");
+            Logger::warn("from inside");
+        }
+        Logger::error("the job again");
+    }).join();
+    Logger::info("untagged again");
 
     const std::string text = slurp(log);
+    // The build's line is the second one, under the header.
+    {
+        const auto firstEnd = text.find('\n');
+        CHECK(firstEnd != std::string::npos && text.find("=== Image generation log") < firstEnd);
+        if (firstEnd != std::string::npos)
+            CHECK(text.compare(firstEnd + 1, 39, "image_generator abc1234, a test build\n[") == 0);
+    }
+    // The time of a line has its milliseconds: "[YYYY-MM-DD HH:MM:SS.mmm][INFO] ".
+    {
+        const auto at = text.find("][INFO] a line of the stream");
+        CHECK(at != std::string::npos && at >= 24);
+        if (at != std::string::npos && at >= 24) {
+            const std::string stamp = text.substr(at - 24, 25);   // "[2026-12-11 14:06:46.123]"
+            CHECK(stamp[0] == '[' && stamp[11] == ' ' && stamp[20] == '.' && stamp[24] == ']');
+            for (const int i : {21, 22, 23}) CHECK(stamp[static_cast<std::size_t>(i)] >= '0' && stamp[static_cast<std::size_t>(i)] <= '9');
+        }
+    }
+    CHECK(text.find("][INFO][job 3] from the job\n") != std::string::npos);
+    CHECK(text.find("][WARN][inner] from inside\n") != std::string::npos);
+    CHECK(text.find("][ERROR][job 3] the job again\n") != std::string::npos);
+    CHECK(text.find("][INFO] untagged again\n") != std::string::npos);
     const auto stream = text.find("[INFO] a line of the stream");
     const auto crash  = text.find("[CRASH] SIGSEGV\n");
     const auto after  = text.find("[INFO] and one after");

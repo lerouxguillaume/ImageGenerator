@@ -114,6 +114,12 @@ int main(int argc, char** argv) {
     // Opening the log empties it. The window opens it at once; a command at
     // its first log line, so that help, --version or a command line that is
     // refused before anything is done leave the log of the run before as it is.
+    // Under its header the log says which build writes it, as --version does.
+    {
+        std::string build = headless::versionText();
+        while (!build.empty() && build.back() == '\n') build.pop_back();
+        Logger::setBuildLine(build);
+    }
     if (argc < 2) Logger::init("Image_generator.log");
     else          Logger::initAtFirstLine("Image_generator.log");
 

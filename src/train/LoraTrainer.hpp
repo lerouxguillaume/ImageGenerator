@@ -78,5 +78,5 @@ private:
     std::filesystem::path    logFile_;
 
     // Last member: its thread is stopped and joined before the rest goes.
-    jobs::Task task_;
+    jobs::Task task_{"train"};
 };

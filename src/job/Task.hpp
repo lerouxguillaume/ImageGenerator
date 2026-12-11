@@ -9,10 +9,13 @@
 // Held as the LAST member of its owner: members are destroyed in reverse, so
 // the task (its thread stopped and joined) goes before what the thread uses.
 // A base class would be destroyed after them.
+#include "../managers/Logger.hpp"
+
 #include <atomic>
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -28,7 +31,9 @@ namespace jobs {
 
 class Task {
 public:
-    Task() = default;
+    // `logTag`: what the log puts on the lines of the task's thread ("import",
+    // "train"); empty: none.
+    explicit Task(std::string logTag = {}) : logTag_(std::move(logTag)) {}
     Task(const Task&)            = delete;
     Task& operator=(const Task&) = delete;
     // Cancels the body that runs, and waits for it.
@@ -47,7 +52,10 @@ public:
             std::lock_guard lock(processMutex_);
             process_.reset();
         }
-        thread_ = std::jthread([body = std::move(body), onEscape = std::move(onEscape)](std::stop_token stop) mutable {
+        thread_ = std::jthread([body = std::move(body), onEscape = std::move(onEscape),
+                                tag = logTag_](std::stop_token stop) mutable {
+            const std::optional<Logger::ThreadTag> named = tag.empty() ? std::nullopt
+                                                                        : std::optional<Logger::ThreadTag>(std::in_place, tag);
             try {
                 body(std::move(stop));
             } catch (const std::exception& e) {
@@ -70,6 +78,7 @@ public:
     void wait();
 
 private:
+    std::string                 logTag_;
     std::atomic<bool>           cancel_{false};
     std::mutex                  processMutex_;
     std::shared_ptr<Subprocess> process_;

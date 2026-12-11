@@ -33,7 +33,7 @@ the working directory of every run, whatever folder it was started from.
 | What | Where |
 |---|---|
 | Executable | `image_generator.exe` (Windows), `image_generator` (Linux) |
-| Log | `Image_generator.log`, emptied at each start of the window and by each command that does its work: `help`, `--version` and a command line that is refused (`bad command line: ...`, printed once, on the error output only) leave the log of the run before as it is. A second instance started while one runs writes `Image_generator.<pid>.log` |
+| Log | `Image_generator.log`, emptied at each start of the window and by each command that does its work: `help`, `--version` and a command line that is refused (`bad command line: ...`, printed once, on the error output only) leave the log of the run before as it is. A second instance started while one runs writes `Image_generator.<pid>.log`. Its second line names the build, as `--version` does. A line is `[date time.milliseconds][INFO] text` (or `WARN`, `ERROR`); a line written by a job carries its name after the level: `[INFO][job 3]` for the third generation, upscale, detail, sheet or recolour of the window's session, `[import]`, `[train]`, `[python]` (the Python setup), `[sheet]` (the sheet of the epochs), `[llm]` |
 | Settings | `config.json` (folders, last model, per-model defaults). It can be edited by hand while the app runs: the window reads it again the next time it changes a setting itself (another model selected, Save in Settings...) and keeps the edit; restart the app to have it at once. An edit that leaves a file the app cannot read is put aside as `config.json.corrupt` and the settings in use are written back. If the file cannot be written, a banner **Settings not saved** says so once; the settings stay in use until the app is closed, and the banner goes when a later change is written |
 | Presets | `presets.json` |
 | Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
@@ -686,7 +686,8 @@ does not offer it.
 # When something goes wrong
 
 - Read `Image_generator.log`: an error is a line with `ERROR`, and the line before it
-  usually says what was being done.
+  with the same job name (`[job 3]`, `[import]`...) usually says what was being done.
+  The log's second line says which build wrote it.
 - A run that suddenly takes several seconds per step has filled the graphics card's
   memory (the meter in the top bar is red). Close what else uses the card, or use a
   smaller size.

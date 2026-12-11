@@ -487,6 +487,24 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The log says who wrote a line (written 2026-12-11)
+
+Audit Q9. The time of a log line has its milliseconds, the log's second line names
+the build (what `--version` prints), and a line written by a job carries the job's
+name after the level: `[INFO][job 3]` for the window's third job of the session,
+`[import]`, `[train]`, `[python]`, `[sheet]`, `[llm]`. The window's own lines are as
+before, but for the milliseconds. Ran on Linux: the domain tests, a generation in the
+window (the build line, `[job 1]` on the generation's lines), `list models` (the
+build line in a command's log). Not run: Windows, an import, a training, the LLM.
+
+1. Windows: start the window, open `Image_generator.log`. Expected: the second line
+   is `image_generator <commit> (<date>), Windows, CUDA build, ONNX Runtime ...`, with
+   the commit of the deployed build, readable in Notepad (no odd characters).
+2. Windows: two generations, then an Upscale. Expected: their lines carry `[job 1]`,
+   `[job 2]`, `[job 3]`; the lines of the window between them carry no name.
+3. Windows: an import, a short training and an Enhance. Expected: `[import]`,
+   `[train]` and `[llm]` on their lines.
+
 ## A LoRA merged one tensor at a time (written 2026-12-11)
 
 Audit F1 and L1. A model loaded with a LoRA read the whole file of base weights of each

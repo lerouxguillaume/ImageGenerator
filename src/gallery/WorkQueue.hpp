@@ -6,12 +6,16 @@
 // Used for gallery thumbnails: one std::async per image started as many threads
 // (and full-size decodes) as there are images, and destroying those futures on
 // the next refresh blocked the UI thread until every decode had finished.
+#include "../managers/Logger.hpp"
+
 #include <algorithm>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -23,11 +27,17 @@ class WorkQueue {
 public:
     using Job = std::function<Result()>;
 
-    explicit WorkQueue(unsigned workers) {
+    // `logTag`: what the log puts on the lines its workers write ("thumbs");
+    // empty: none.
+    explicit WorkQueue(unsigned workers, const std::string& logTag = {}) {
         workers = std::max(1u, workers);
         threads_.reserve(workers);
         for (unsigned i = 0; i < workers; ++i)
-            threads_.emplace_back([this] { run(); });
+            threads_.emplace_back([this, logTag] {
+                const std::optional<Logger::ThreadTag> named =
+                    logTag.empty() ? std::nullopt : std::optional<Logger::ThreadTag>(std::in_place, logTag);
+                run();
+            });
     }
 
     // Queued jobs are dropped; only the jobs already running are waited for

@@ -53,7 +53,7 @@ void carryThumbnails(std::vector<TrainView::Item>& old, std::vector<TrainView::I
 TrainController::TrainController(settings::Store& settings)
     : settings_(settings)
     , config_(settings.get())
-    , thumbQueue_(thumbWorkers())
+    , thumbQueue_(thumbWorkers(), "train thumbs")
     , trainer_(platform::executableDir() / "scripts", platform::localDataDir())
     , sheet_(
           // One image of the sheet: a generation as the Generate screen runs it.

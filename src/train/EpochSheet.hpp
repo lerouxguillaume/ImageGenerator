@@ -259,7 +259,7 @@ private:
     std::string        status_;
     std::vector<std::filesystem::path> images_;
     // Last member: its thread is stopped and joined before the rest goes.
-    jobs::Task         task_;
+    jobs::Task         task_{"sheet"};
 };
 
 } // namespace train

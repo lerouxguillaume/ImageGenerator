@@ -21,6 +21,9 @@ bool Runner::post(Job job) {
     stopAsked_ = false;
     const int runId = status_.start();
     thread_ = std::jthread([this, work = std::move(job.work), runId](std::stop_token stop) {
+        // The job's lines in the log, told from the window's and from those of
+        // the job before.
+        const Logger::ThreadTag tag("job " + std::to_string(runId));
         JobOutcome outcome;
         try {
             outcome = work(std::move(stop), status_.progress());

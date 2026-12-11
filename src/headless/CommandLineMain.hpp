@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <optional>
+#include <string>
 
 // The command line: `image_generator COMMAND [flags]` runs one command without
 // the window (a generation, an upscale, a training...) and ends. The commands
@@ -17,6 +18,11 @@ namespace headless {
 // line, kStoppedExitCode when it was stopped; detail has 2 for "nothing to
 // redraw"). `launchDir`: the folder the command was typed in, which the paths
 // of the command line are counted from.
+// What `image_generator --version` prints, ending with a new line: the commit
+// the binary was built from, its day, the system, the kind of build and the
+// ONNX Runtime version. Also the line under the log's header (main()).
+std::string versionText();
+
 std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir);
 
 } // namespace headless

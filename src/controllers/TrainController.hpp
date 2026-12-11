@@ -181,7 +181,7 @@ private:
     std::string editorPrompt_;                          // the prompt the file records; empty: none
     std::string editorCounted_;                         // the text of the last token count
     bool        editorCountedOnce_ = false;
-    gallery::WorkQueue<std::string, sf::Image> imageQueue_{1};   // the editor's image, whole
+    gallery::WorkQueue<std::string, sf::Image> imageQueue_{1, "train image"};   // the editor's image, whole
 
     const ClipTokenizer*           tokenizer_ = nullptr;   // sd::clipTokenizer(); the checks' worker reads it too
     bool                           tokenizerFailed_ = false;
@@ -196,7 +196,7 @@ private:
         train::CheckInput   input;
         train::CheckReport  report;
     };
-    gallery::WorkQueue<int, Checked> checkQueue_{1};
+    gallery::WorkQueue<int, Checked> checkQueue_{1, "train check"};
     int                          checkAsked_ = 0;  // the last request; an older answer is dropped
     std::optional<Checked>       checked_;         // the answer to it, once there
     bool                         settingsDirty_ = false;   // typed since the last request

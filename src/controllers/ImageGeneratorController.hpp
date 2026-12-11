@@ -220,7 +220,7 @@ private:
         std::string                     path;
         std::filesystem::file_time_type modified{};
     };
-    gallery::WorkQueue<ThumbKey, sf::Image> thumbQueue_{thumbWorkerCount()};
+    gallery::WorkQueue<ThumbKey, sf::Image> thumbQueue_{thumbWorkerCount(), "thumbs"};
     static unsigned thumbWorkerCount();
     // The thumbnails of a folder's first read still to come, how many were
     // asked and since when: their time goes to the log once.
@@ -246,7 +246,7 @@ private:
     // main thread when it is ready (takeShownImage, every frame). One request
     // at a time: selecting again drops what was queued, and a result that is
     // no longer the one wanted (shownWanted_) is ignored.
-    gallery::WorkQueue<ThumbKey, sf::Image> shownQueue_{1};
+    gallery::WorkQueue<ThumbKey, sf::Image> shownQueue_{1, "image"};
     ThumbKey shownWanted_;
     void takeShownImage(ImageGeneratorView& view);
 

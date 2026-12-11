@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <functional>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
+#include <utility>
 
 #if defined(_WIN32)
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -37,19 +39,43 @@ static std::mutex    s_logMutex;
 static std::atomic<int>  s_crashFd{-1};
 static std::atomic<bool> s_primary{true};
 
+// The build's line (setBuildLine). Under s_logMutex.
+static std::string s_buildLine;
+// The tag of the lines this thread logs (Logger::ThreadTag); empty: none.
+static thread_local std::string t_tag;
+
+// "YYYY-MM-DD HH:MM:SS.mmm": the milliseconds put two lines of the same second
+// in order of time across threads, and say how long a step took.
 static std::string currentTimestamp() {
     const auto now = std::chrono::system_clock::now();
     const std::time_t t = std::chrono::system_clock::to_time_t(now);
-    char buf[20]; // "YYYY-MM-DD HH:MM:SS\0"
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+    char buf[32]; // "YYYY-MM-DD HH:MM:SS.mmm\0"
     std::tm tm{};
 #if defined(_WIN32)
     localtime_s(&tm, &t);
 #else
     localtime_r(&t, &tm);
 #endif
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+    const std::size_t n = std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+    std::snprintf(buf + n, sizeof(buf) - n, ".%03d", static_cast<int>(ms));
     return buf;
 }
+
+// "[time][LEVEL] msg", with the thread's tag after the level when it has one.
+static std::string lineOf(const char* level, const std::string& msg) {
+    std::string line = "[" + currentTimestamp() + "][" + level + "]";
+    if (!t_tag.empty()) line += "[" + t_tag + "]";
+    return line + " " + msg;
+}
+
+void Logger::setBuildLine(const std::string& line) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    s_buildLine = line;
+}
+
+Logger::ThreadTag::ThreadTag(std::string tag) : before_(std::move(t_tag)) { t_tag = std::move(tag); }
+Logger::ThreadTag::~ThreadTag() { t_tag = std::move(before_); }
 
 static void writeLine(const std::string& line) {
     if (s_logFile.is_open()) {
@@ -139,6 +165,7 @@ static void openLog(const std::string& path) {
     if (s_logFile.is_open()) s_logFile << "\xEF\xBB\xBF";
 #endif
     writeLine("=== Image generation log — " + currentTimestamp() + " ===");
+    if (!s_buildLine.empty()) writeLine(s_buildLine);
     if (!primary)
         writeLine("Another instance is already writing " + path + "; this instance logs to " + target);
     s_primary.store(primary);
@@ -185,7 +212,7 @@ void Logger::crashLine(const char* text) noexcept {
 void Logger::info(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
     openPending();
-    const std::string line = "[" + currentTimestamp() + "][INFO] " + msg;
+    const std::string line = lineOf("INFO", msg);
     std::cout << line << '\n' << std::flush;
     writeLine(line);
 }
@@ -193,7 +220,7 @@ void Logger::info(const std::string& msg) {
 void Logger::warn(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
     openPending();
-    const std::string line = "[" + currentTimestamp() + "][WARN] " + msg;
+    const std::string line = lineOf("WARN", msg);
     std::cout << line << '\n' << std::flush;
     writeLine(line);
 }
@@ -201,7 +228,7 @@ void Logger::warn(const std::string& msg) {
 void Logger::error(const std::string& msg) {
     const std::lock_guard<std::mutex> lock(s_logMutex);
     openPending();
-    const std::string line = "[" + currentTimestamp() + "][ERROR] " + msg;
+    const std::string line = lineOf("ERROR", msg);
     std::cerr << line << '\n' << std::flush;
     writeLine(line);
 }
