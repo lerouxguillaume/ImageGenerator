@@ -595,10 +595,11 @@ static void runPipelineImpl(PipelineState&     state,
                                             ctx.hasVaeEncoder(), !initLatent.empty(), inpainting.on,
                                             controlSpec, added, regions, regionBase);
             // Multi-image runs write <stem>_N<ext> for every image.
-            const ImageJob job{imgSeed,
-                               memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),
-                               record ? &*record : nullptr,
-                               memory ? &memory->result : nullptr};
+            const ImageJob job{
+                .seed    = imgSeed,
+                .outPath = memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),
+                .record  = record ? &*record : nullptr,
+                .into    = memory ? &memory->result : nullptr};
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
             bool produced = false;

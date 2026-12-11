@@ -91,7 +91,7 @@ def _linear_weight():
     return np.random.default_rng(2).normal(0.0, 0.3, (4, TEXT_DIM)).astype(np.float32)
 
 
-def unet(path, nan=False):
+def unet(path, nan=False, full=False):
     """(sample, timestep, encoder_hidden_states) -> the noise estimate, the
     size of the sample: tanh(conv(sample) + linear(mean of the text) +
     timestep / 1000). Every input changes the output. The text input is
@@ -99,7 +99,11 @@ def unet(path, nan=False):
     expects to find it. The linear weight (out x in, as a LoRA patches it) is
     in unet.onnx.data and in the companion unet_weights.safetensors, as an
     export's linear weights are.
-    `nan`: a UNet whose output is never a number (the log of a negative)."""
+    `nan`: a UNet whose output is never a number (the log of a negative).
+    `full`: a UNet that asks at each run for a tensor nothing can hold (2^46
+    floats per sample, more than a process can address), so that the run fails
+    with the runtime's allocation error, the one of a full card. The size is
+    computed from the input's shape: nothing is asked for at the load."""
     rng = np.random.default_rng(0)
     weight = _const("conv_w", rng.normal(0.0, 0.15, (4, 4, 3, 3)).astype(np.float32))
     bias = _const("conv_b", rng.normal(0.0, 0.05, (4,)).astype(np.float32))
@@ -119,6 +123,13 @@ def unet(path, nan=False):
         nodes += [helper.make_node("Abs", ["summed"], ["positive"]),
                   helper.make_node("Sub", ["minus_one", "positive"], ["negative"]),
                   helper.make_node("Log", ["negative"], ["out_sample"])]
+    elif full:
+        nodes += [helper.make_node("Shape", ["sample"], ["batch_dim"], start=0, end=1),
+                  helper.make_node("Mul", ["batch_dim", "too_many"], ["huge_shape"]),
+                  helper.make_node("ConstantOfShape", ["huge_shape"], ["huge"]),
+                  helper.make_node("ReduceSum", ["huge"], ["huge_sum"], keepdims=0),
+                  helper.make_node("Add", ["summed", "huge_sum"], ["with_huge"]),
+                  helper.make_node("Tanh", ["with_huge"], ["out_sample"])]
     else:
         nodes += [helper.make_node("Tanh", ["summed"], ["out_sample"])]
     graph = helper.make_graph(
@@ -131,9 +142,10 @@ def unet(path, nan=False):
                      _const("axes_23", np.array([2, 3], dtype=np.int64)),
                      _const("axes_123", np.array([1, 2, 3], dtype=np.int64)),
                      _const("per_mille", np.array(0.001, dtype=np.float32)),
-                     _const("minus_one", np.array(-1.0, dtype=np.float32))],
+                     _const("minus_one", np.array(-1.0, dtype=np.float32)),
+                     *([_const("too_many", np.array([2 ** 46], dtype=np.int64))] if full else [])],
     )
-    _save(graph, path, external=() if nan else (LINEAR_NAME,))
+    _save(graph, path, external=() if nan or full else (LINEAR_NAME,))
 
 
 def toy_lora(path):
@@ -201,5 +213,6 @@ if __name__ == "__main__":
     toy_sd15(os.path.join(HERE, "models", "toy_sd15"))
     # Beside the model: what a test puts in a copy of it, or gives to a run.
     unet(os.path.join(HERE, "models", "toy_unet_nan.onnx"), nan=True)
+    unet(os.path.join(HERE, "models", "toy_unet_full.onnx"), full=True)
     toy_lora(os.path.join(HERE, "models", "toy_lora.safetensors"))
     print("toy models written under", os.path.join(HERE, "models"))

@@ -30,7 +30,9 @@ std::string modelFolderOf(const gallery::GenerationRecord& record);
 // The model a command line names (--model ID or --model-dir DIR): its folder,
 // id and display name. Nothing when neither is given.
 struct ModelChoice {
-    std::string dir, id, name;
+    std::string dir;
+    std::string id;
+    std::string name;
 };
 std::optional<ModelChoice> modelChoice(int argc, char** argv);
 // The model of the app's list with that id; throws in the name of `flag`,

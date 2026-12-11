@@ -951,7 +951,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         stepsSliderTrack_ = {cinX, sy, cinW, sliderH};
         drawSlider(win, font, stepsSliderTrack_,
-                   std::clamp((generationParams.numSteps - 1.f) / 49.f, 0.f, 1.f),
+                   std::clamp((static_cast<float>(generationParams.numSteps) - 1.f) / 49.f, 0.f, 1.f),
                    "Steps", std::to_string(generationParams.numSteps));
         sy += 34.f;
 
@@ -969,7 +969,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         imagesSliderTrack_ = {cinX, sy, cinW, sliderH};
         drawSlider(win, font, imagesSliderTrack_,
-                   std::clamp((generationParams.numImages - 1.f) / 9.f, 0.f, 1.f),
+                   std::clamp((static_cast<float>(generationParams.numImages) - 1.f) / 9.f, 0.f, 1.f),
                    "Images", std::to_string(generationParams.numImages));
         if (sheetRowH > 0.f) {
             // The whole row is the hit target; the pill sits on the left.
@@ -1235,8 +1235,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                                              previewH / static_cast<float>(size.y));
                 sf::Sprite sprite(controlPreviewTex_);
                 sprite.setScale(scale, scale);
-                sprite.setPosition(cinX + (cinW - size.x * scale) / 2.f,
-                                   cy + (previewH - size.y * scale) / 2.f);
+                sprite.setPosition(cinX + (cinW - static_cast<float>(size.x) * scale) / 2.f,
+                                   cy + (previewH - static_cast<float>(size.y) * scale) / 2.f);
                 win.draw(sprite);
                 cy += previewH + 8.f;
             }

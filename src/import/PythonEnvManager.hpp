@@ -42,7 +42,7 @@ public:
     pyenv::State wantedState() const;
     // Ask for a state. Only the file is written (false when it cannot be): the
     // packages change at the next setup(), which an import runs by itself.
-    bool setWantedState(pyenv::State state);
+    [[nodiscard]] bool setWantedState(pyenv::State state);
     // The state the last finished setup installed; none when no setup finished.
     std::optional<pyenv::State> installedState() const;
     // What the files say: the wanted state, the sentinel against the pins file.

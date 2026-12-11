@@ -43,7 +43,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr,
 // generation thread.
 // Returns false, with nothing written, when stopped. Throws like upscaleImage,
 // and when the source cannot be read or the result cannot be written.
-bool upscaleFile(Pipeline& pipeline,
+[[nodiscard]] bool upscaleFile(Pipeline& pipeline,
                  const std::string& sourcePath,
                  const std::string& outputPath,
                  const upscale::UpscalerInfo& upscaler,

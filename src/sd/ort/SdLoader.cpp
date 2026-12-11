@@ -250,13 +250,15 @@ namespace sd {
     //    each with a default of zero: the same session serves runs with and
     //    without a ControlNet (12 + 1 on SD 1.5, 9 + 1 on SDXL).
     // Whatever goes wrong, the file is loaded as it is: the model then keeps
-    // prompts of one chunk and runs without ControlNet. `optsAreOwn`: `opts`
-    // is the caller's private clone (a PatchedOptions': it carries the
+    // prompts of one chunk and runs without ControlNet. Whose `opts` are:
+    // Own, the caller's private clone (a PatchedOptions': it carries the
     // overrides, which must reach the session), so the entry is added to
-    // it; shared options are cloned first.
+    // it; Shared options are cloned first.
+    enum class Options { Shared, Own };
     static Ort::Session loadUnetSession(Ort::Env& env, const char* label,
                                         const OnnxModelBundle& bundle,
-                                        Ort::SessionOptions& opts, bool optsAreOwn) {
+                                        Ort::SessionOptions& opts, Options whose) {
+        const bool optsAreOwn = whose == Options::Own;
         try {
             std::ifstream f(bundle.onnxPath, std::ios::binary);
             std::vector<char> bytes((std::istreambuf_iterator<char>(f)),
@@ -384,8 +386,8 @@ namespace sd {
                 Logger::info("  No LoRA matches for " + std::string(c.label) + " — loading from path");
         }
         if (c.editedGraph)
-            return patched ? loadUnetSession(ctx.env, c.label, bundle, patched->options, /*optsAreOwn=*/true)
-                           : loadUnetSession(ctx.env, c.label, bundle, opts, /*optsAreOwn=*/false);
+            return patched ? loadUnetSession(ctx.env, c.label, bundle, patched->options, Options::Own)
+                           : loadUnetSession(ctx.env, c.label, bundle, opts, Options::Shared);
         return loadSession(ctx.env, c.label, bundle.onnxPath, patched ? patched->options : opts);
     }
 

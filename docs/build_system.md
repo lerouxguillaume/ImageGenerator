@@ -207,7 +207,7 @@ written again.
 
 ## Warnings
 
-Every target is compiled with `-Wall -Wextra -Wpedantic -Wshadow` (the headers of ONNX
+Every target is compiled with `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wold-style-cast -Wnon-virtual-dtor` (the headers of ONNX
 Runtime and OpenCV are system includes: their warnings are not shown). In `domain` and
 `domain_tests` a warning stops the build (`-Werror`, option `WARNINGS_AS_ERRORS`): ON
 for the native builds, OFF when cross-compiling (the Windows build has another

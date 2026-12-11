@@ -65,8 +65,11 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
         if (progress.currentImage) progress.currentImage->store(0);
 
         failure::Notes notes;
-        const sd::RunHooks hooks{progress.step, nullptr, progress.stage, std::move(stopToken), progress.preview,
-                                 &notes};
+        const sd::RunHooks hooks{.progressStep = progress.step,
+                                 .stage        = progress.stage,
+                                 .stopToken    = std::move(stopToken),
+                                 .preview      = progress.preview,
+                                 .notes        = &notes};
         const sd::DetailOutcome outcome = sd::detailFile(
             pipeline_, request, hooks, {progress.currentImage, progress.imageTotal, progress.stepTotal});
 

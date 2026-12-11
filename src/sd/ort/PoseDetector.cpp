@@ -55,7 +55,7 @@ std::vector<detect::Keypoint> findJoints(const cv::Mat& bgr, const detect::Pixel
     const detect::Crop crop = detect::personCrop(box, stage.inputW, stage.inputH, stage.boxPadding);
     // Pixel (x, y) of the model's input reads the image at the place its
     // centre falls on; outside the image it reads black.
-    const double sx = crop.width / stage.inputW, sy = crop.height / stage.inputH;
+    const double sx = crop.width / static_cast<float>(stage.inputW), sy = crop.height / static_cast<float>(stage.inputH);
     const cv::Matx23d inputToImage(sx, 0.0, crop.left + 0.5 * sx - 0.5,
                                    0.0, sy, crop.top + 0.5 * sy - 0.5);
     cv::Mat input;

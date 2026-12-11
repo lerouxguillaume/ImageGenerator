@@ -9,8 +9,8 @@ void MenuView::render(sf::RenderWindow& win) {
     const auto& theme = Theme::instance();
     const auto& colors = theme.colors();
     const auto& type = theme.typography();
-    const float cx = win.getSize().x / 2.f;
-    const float cy = win.getSize().y / 2.f;
+    const float cx = static_cast<float>(win.getSize().x) / 2.f;
+    const float cy = static_cast<float>(win.getSize().y) / 2.f;
     const float winW = static_cast<float>(win.getSize().x);
     const float winH = static_cast<float>(win.getSize().y);
 

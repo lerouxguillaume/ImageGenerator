@@ -30,3 +30,4 @@ void testHires(const Given& in);
 // lora_tests.cpp
 void testLoraMerge(const Given& in);
 void testUnetNaN(const Given& in);
+void testCardFull(const Given& in);

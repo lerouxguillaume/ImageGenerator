@@ -142,7 +142,7 @@ std::vector<float> encodeText(const Plan& plan,
     for (std::size_t i = 0; i < plan.chunks.size(); ++i) {
         const Chunk& chunk = plan.chunks[i];
         std::string ids_str;
-        for (int k = 0; k < std::min((int)chunk.ids.size(), 12); ++k)
+        for (int k = 0; k < std::min(static_cast<int>(chunk.ids.size()), 12); ++k)
             ids_str += std::to_string(chunk.ids[k]) + " ";
         Logger::info("encodeText: " + std::to_string(chunk.ids.size()) + " tokens"
                      + (chunkWeighted(chunk) ? "  [weighted]" : "")
@@ -395,7 +395,7 @@ void logEmbeddingStats(const Conditioning& cond, const std::string& condPath) {
             for (int d = 0; d < std::min(dim, 4); ++d) {
                 cond_p0   += std::to_string(cond.text_embed[d])   + " ";
                 uncond_p0 += std::to_string(cond.uncond_embed[d]) + " ";
-                if (dim + d < (int)cond.text_embed.size()) {
+                if (dim + d < static_cast<int>(cond.text_embed.size())) {
                     cond_p1   += std::to_string(cond.text_embed[dim + d])   + " ";
                     uncond_p1 += std::to_string(cond.uncond_embed[dim + d]) + " ";
                 }

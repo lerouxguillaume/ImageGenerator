@@ -443,9 +443,11 @@ encoders released on SDXL and reloaded with their LoRAs; the model dropped after
 out-of-memory error (QA pass 17); `allow_spinning` off only on the card's sessions;
 telemetry off before the runtime starts.
 
-- **G5. The cancel and the out-of-memory paths are not covered by a test** (golden
-  `cancel-restore` covers the hires cancel only): an out-of-memory run followed by a
-  plain run is in `qa.md` (pass 25) and nowhere else.
+- G5 is done: a run that finds the card full, the model released and the next run
+  giving its image are a runtime test (`testCardFull`, a toy UNet that asks for a
+  tensor nothing can hold, so that the runtime gives its allocation error); the cancel
+  is `runtime.run`'s and the golden `cancel-restore`. On the real card the path is
+  still `qa.md`'s only.
 
 What the Qt port changes here: nothing directly; but Qt Quick renders through the GPU
 (OpenGL / D3D11 / Vulkan), and on a 12 GB card that is SDXL's margin. To measure in
@@ -524,8 +526,6 @@ The UNet dominates a run; only these matter.
 - P4 (thumbnails decoded from the full file at every start) is done as a disk cache
   (Before the port 19). Left: a texture is kept per image for the session, and every
   thumbnail is loaded, not only those in view; both are the window's.
-- **P8. Small things in the run** (old; not read again): five latent-sized vectors per
-  step, each log line flushed. To read before any work. Low.
 - **P9. The start reads the registry, the four catalogs and the gallery on the UI
   thread** (`update()` on the first frame; each logs its time). Not measured here; with
   the port, the catalogs of Before the port 20 can scan on a worker. Low / small / yes.
@@ -543,8 +543,9 @@ library looked for again at each configure, the domain library forbidden SFML / 
 ONNX Runtime by its missing include paths, sanitizers on the tests, a lint profile the
 code passes.
 
-- **B1. Warnings**: `-Werror` is on for `domain` and the tests (done). Left: no
-  `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`. Low / small / yes.
+- B1 is done: `-Wconversion`, `-Wold-style-cast` and `-Wnon-virtual-dtor` are on for
+  every target beside `-Wshadow` (14 findings on the Linux CPU build, fixed). The
+  Windows compiler may find others, which stop the build of `domain` there.
 - **B3. The Windows cross-build with Qt** (`roadmap_ui.md`: "the main risk"):
   `scripts/build-windows.sh` downloads SFML's zip and copies every DLL of three folders
   (`_WIN_DLL_DIRS` glob in `CMakeLists.txt`). With Qt: the MinGW Qt for Windows plus host
@@ -586,7 +587,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 | `controllers/TrainController.cpp` | 1,404 | glue; nothing to move | rewritten |
 | `ui/widgets/ResultPanel.cpp` | 987 | dropped with the port | rewritten |
 | `views/TrainView.cpp` | 812 | dropped with the port | rewritten |
-| `tests/domain/import_tests.cpp`, `train_tests.cpp`, `gallery_tests.cpp`, `headless_tests.cpp`, `config_tests.cpp`, `job_tests.cpp` | 1,864, 1,635, 1,363, 1,200, 1,070, 926 | one file per module tested | kept |
 
 Classes with too many jobs: `ImageGeneratorController` (the glue of eight concerns,
 each now a headless module it calls), `SettingsPanel` (widget, message bus and what is
@@ -611,29 +611,16 @@ command turns it into a failure. Left on purpose: the structs that carry their o
 side, the swallowed exceptions of the sweep are still there (`ort_probe.import_ort`,
 `_graph_has_dynamic_spatial`, `load_single_file_pipeline`'s first attempt).
 
-**Q6. Types and interfaces**:
-
-- Bool parameters: `applyModelDefaults(view, bool)`, `encodeImage(..., /*sample=*/false)`,
-  `loadUnetSession(..., bool optsAreOwn)`.
-- Stringly typed values in the record: the family `"sdxl"`; the hires mode and the
-  sampler ids are converted once (`hiresModeFromId`, `samplerFromId`), fine.
-- Out-parameters in `fitSizeToModel` and `applyModelSettings(..., GenerationParams& p,
-  std::vector<std::string>& notes)`.
-- Public fields that need an invariant: `GenerationContext` (a session and its name
-  strings must agree).
-
-**Q7. Modern C++ where it removes a bug class**:
-
-- `std::span<const float>` for the feeds and the latent views (no copies, no lifetime
-  by comment).
-- `enum class` for the hires mode in the record (the strings above).
-- `[[nodiscard]]` on the `bool` results that mean "it was not done" (`setWantedState`,
-  `writeText`, `upscaleFile`, `embedRecord`).
-- Designated initializers for `ImageJob`, `RunHooks`, `ModelChoice` (positional
-  aggregate initialization today in `runPipelineImpl` and `runPipeline`).
-
-  Used well already: `jthread` and `stop_token` throughout, `std::filesystem`,
-  `std::variant` for the control image spec, `std::from_chars`.
+**Q6 and Q7. Types, interfaces, modern C++.** Done on 2026-12-11: `[[nodiscard]]` on
+the `bool` results that mean "it was not done" (`setWantedState`, `writeText`,
+`upscaleFile`, `embedRecord`), `loadUnetSession` takes `Options::Own` / `Shared`,
+`ImageJob`, `RunHooks` and `ModelChoice` are filled by name, and a session is one value
+with its names (`GenerationContext`). Left on purpose, no fault seen: `std::span` for
+the feeds, the out-parameters of `fitSizeToModel` and `applyModelSettings`, the hires
+mode as a string in the record (converted once), `applyModelDefaults(view, bool)`
+(window code, rewritten with the port). Used well already: `jthread` and `stop_token`
+throughout, `std::filesystem`, `std::variant` for the control image spec,
+`std::from_chars`.
 
 **Q8. Concurrency design.** Today: `jthread` + `stop_token` for the generation,
 `std::async` futures for the LLM, a `WorkQueue` for thumbnails and checks, a
@@ -642,23 +629,15 @@ long tasks share `jobs::Task`; left: the LLM's `std::async`, the `WorkQueue`, th
 `DialogTask`, and the runner and the tasks being two shapes (one queue across the
 screens is the port's Activity panel, `ideas.md`).
 
-**Q10. Naming and consistency**:
+**Q10. Naming.** `Theme.h` among `.hpp`, `managers/` with only the logger and `enum/`
+with one header are the window's and go or move with the port; `ModelType::SD15` vs
+`"sd15"` vs "SD 1.5" is one table (`modelfamily`). Comments are mostly reasons, with
+the QA pass that found them, which is what the project wants.
 
-- `Theme.h` among `.hpp`.
-- `managers/` holds only the logger; `enum/` one header.
-- `ModelType::SD15` vs `"sd15"` vs "SD 1.5".
-- Comments are mostly reasons, with the QA pass that found them, which is what the
-  project wants.
-
-**Q11. Python** (subagent's sweep):
-
-- Type hints on most modules (`verify_model` annotates
-  `ort.InferenceSession` without importing `ort`).
-- Global state: `_hard_failures` lists, environment set at import, monkey-patches in
-  `export_env`.
-- `export_common.free()` deletes only its own local name, so it frees nothing but its
-  `gc.collect()`.
-- `train_lora`'s argparse errors exit 2 without an `ERROR:` line.
+**Q11. Python.** Left: global state (`_hard_failures` lists, environment set at import,
+monkey-patches in `export_env`), each with its reason beside it. Done:
+`export_common.free()` says what it does (a collection; the release is the frame's),
+and `train_lora` says a bad command line on an `ERROR:` line.
 
 ---
 

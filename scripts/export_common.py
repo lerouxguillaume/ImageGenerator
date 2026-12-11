@@ -265,9 +265,13 @@ def export_component_to_dir(output_dir: str, spec: ExportComponentSpec) -> Expor
 
 
 def free(*objs) -> None:
-    """Delete objects and run gc.collect() to release memory between exports."""
-    for obj in objs:
-        del obj
+    """Collect what is no longer referenced, after a component's export.
+
+    It cannot release `objs` itself: the pipeline still holds them. They go when
+    the frame drops the pipeline's parts (export_family, ExportStep.drop) and at
+    its own collection; this one takes what the trace left behind.
+    """
+    del objs
     gc.collect()
 
 

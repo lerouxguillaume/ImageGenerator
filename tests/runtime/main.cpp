@@ -52,6 +52,7 @@ const std::vector<Test>& tests() {
         // lora_tests.cpp
         {"lora", "testLoraMerge", testLoraMerge},
         {"lora", "testUnetNaN", testUnetNaN},
+        {"lora", "testCardFull", testCardFull},
     };
     return all;
 }

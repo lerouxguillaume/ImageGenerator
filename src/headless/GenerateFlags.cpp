@@ -85,7 +85,7 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
     if (id && dir) throw BadCommandLine("--model and --model-dir both name the model: give one of them");
     if (dir) {
         const std::string folder = fs::path(dir).filename().string();
-        return ModelChoice{dir, folder, folder};
+        return ModelChoice{.dir = dir, .id = folder, .name = folder};
     }
     if (!id) return std::nullopt;
     return modelOfId(id, "--model");
@@ -100,7 +100,7 @@ ModelChoice modelOfId(const std::string& id, const std::string& flag) {
     try {
         const ImportedModelRegistry registry(registryPath);
         for (const auto& m : registry.list()) {
-            if (m.id == id) return ModelChoice{m.onnxPath.string(), m.id, m.name.empty() ? m.id : m.name};
+            if (m.id == id) return ModelChoice{.dir = m.onnxPath.string(), .id = m.id, .name = m.name.empty() ? m.id : m.name};
             known += (known.empty() ? "" : ", ") + m.id;
         }
     } catch (const std::exception& e) {

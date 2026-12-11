@@ -47,8 +47,17 @@ import lora_train_rules as rules
 from lora_train_rules import TrainingInputError
 
 
+class Arguments(argparse.ArgumentParser):
+    """A bad command line is said on one ERROR: line, as every other failure
+    (the app shows that line), before argparse's own usage text and exit code 2."""
+
+    def error(self, message):
+        print(f"ERROR:{message}", flush=True)
+        super().error(message)
+
+
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Train a LoRA for an SDXL checkpoint")
+    p = Arguments(description="Train a LoRA for an SDXL checkpoint")
     p.add_argument("--checkpoint", required=True, help="The model's .safetensors file")
     p.add_argument("--images", required=True, help="Folder of images, each with a .txt caption")
     p.add_argument("--image-list", default="",

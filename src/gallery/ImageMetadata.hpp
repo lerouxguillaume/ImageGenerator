@@ -200,7 +200,7 @@ std::optional<std::string> readPngText(const std::filesystem::path& file,
 
 // Add both chunks of `record` to an encoded PNG. False when `png` is not a PNG
 // (it is then left untouched).
-bool embedRecord(std::vector<unsigned char>& png, const GenerationRecord& record);
+[[nodiscard]] bool embedRecord(std::vector<unsigned char>& png, const GenerationRecord& record);
 
 // The record of a file written by this app; nullopt for any other image.
 // What relies on the image being the app's own (its history, Detail, the

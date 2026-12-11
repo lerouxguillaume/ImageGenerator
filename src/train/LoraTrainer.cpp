@@ -18,7 +18,7 @@ using State = LoraTrainer::State;
 
 namespace {
 
-bool writeText(const fs::path& file, const std::string& text) {
+[[nodiscard]] bool writeText(const fs::path& file, const std::string& text) {
     return platform::writeFileAtomic(file, text);   // never cut (C3)
 }
 

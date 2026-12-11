@@ -59,7 +59,8 @@ inline sf::Image makeIconImage(unsigned size) {
     sf::RenderTexture rt;
     rt.create(size, size);
     rt.clear(sf::Color::Transparent);
-    draw(rt, size / 2.f, size / 2.f, size / 2.f * 0.94f);
+    const float half = static_cast<float>(size) / 2.f;
+    draw(rt, half, half, half * 0.94f);
     rt.display();
     return rt.getTexture().copyToImage();
 }

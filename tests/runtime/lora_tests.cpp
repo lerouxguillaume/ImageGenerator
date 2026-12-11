@@ -104,3 +104,34 @@ void testUnetNaN(const Given& in) {
     CHECK(!pipeline.inferenceFailureSeen() && !pipeline.noModelLoaded());
     CHECK(generate(pipeline, in, "a cat", smallRun(7), in.tmp / "good.png").cols == 256);
 }
+
+void testCardFull(const Given& in) {
+    // The toy model with a UNet that asks, at each run, for a tensor nothing
+    // can hold: the runtime's allocation error, which is the one of a full
+    // card (there is no card here; the path after the error is the same).
+    const fs::path full = copyOfToy(in, in.tmp / "full_model");
+    fs::copy_file(in.toy.parent_path() / "toy_unet_full.onnx", full / "unet.onnx",
+                  fs::copy_options::overwrite_existing);
+    fs::remove(full / "unet.onnx.data");
+
+    sd::Pipeline pipeline;
+    // What the same seed gives on the good model, before anything fails.
+    const cv::Mat before = generate(pipeline, in, "a cat", smallRun(7), in.tmp / "before.png");
+    CHECK(before.cols == 256 && !pipeline.noModelLoaded());
+
+    // The run says the card is full, in the app's words, and writes no file.
+    const std::string said = refusalOf(pipeline, full, smallRun(7), in.tmp / "full.png");
+    CHECK(said.find("Out of GPU memory") == 0);
+    CHECK(!fs::exists(in.tmp / "full.png"));
+    // It is the runtime's failure, and the model is released for the next run
+    // to load on an empty card (QA pass 17: without it every run failed until
+    // the app was started again).
+    CHECK(pipeline.inferenceFailureSeen() && pipeline.noModelLoaded());
+
+    // The next run loads a model again and gives the image of before.
+    const cv::Mat after = generate(pipeline, in, "a cat", smallRun(7), in.tmp / "after.png");
+    CHECK(samePixels(before, after) && !pipeline.noModelLoaded());
+    // And the model that failed fails the same way again: nothing was latched.
+    CHECK(refusalOf(pipeline, full, smallRun(7), in.tmp / "full2.png").find("Out of GPU memory") == 0);
+    CHECK(pipeline.noModelLoaded());
+}

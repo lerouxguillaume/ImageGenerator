@@ -180,7 +180,7 @@ float drawWrapped(sf::RenderTarget& rt, sf::Font& font, const std::string& str,
     t.setFont(font); t.setCharacterSize(size); t.setFillColor(color);
     std::istringstream ss(str);
     std::string word, line;
-    float lineH = size + 4.f, totalH = 0;
+    float lineH = static_cast<float>(size) + 4.f, totalH = 0;
     auto flush = [&]() {
         if (line.empty()) return;
         t.setString(toSfString(line));
