@@ -27,17 +27,10 @@ JobOutcome GenerationService::run(const GenerationJob& job,
         const std::stop_token stop = stopToken;
         failure::Notes notes;
         pipeline_.run(
-            job.prompt,
-            job.negativePrompt,
-            job.outputPath,
-            job.params,
-            job.modelDir,
-            progress.step,
-            progress.currentImage,
-            std::move(stopToken),
-            progress.stage,
-            progress.preview,
-            &notes);
+            {.prompt = job.prompt, .negativePrompt = job.negativePrompt, .outputPath = job.outputPath,
+             .params = job.params, .modelDir = job.modelDir},
+            {.progressStep = progress.step, .currentImage = progress.currentImage, .stage = progress.stage,
+             .stopToken = std::move(stopToken), .preview = progress.preview, .notes = &notes});
         // A run stopped part-way says nothing of the images it wrote: the
         // banner is not shown for a stop.
         return stop.stop_requested() ? JobOutcome::stopped() : JobOutcome::done(notes.take());

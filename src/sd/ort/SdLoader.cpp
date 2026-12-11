@@ -294,7 +294,7 @@ namespace sd {
     struct Component {
         const char*                       label;
         const char*                       file;       // in the model folder
-        Ort::Session GenerationContext::* session;
+        Ort::Session& (*session)(GenerationContext&);   // where it goes in the context
         Device                            device;
         // The adapter's layers it takes; none for the VAE (no LoRA layers in
         // any known kohya adapter).
@@ -309,26 +309,29 @@ namespace sd {
                                                bool vaeEncoder) {
         std::vector<Component> list;
         list.push_back({.label = "text_encoder", .file = "text_encoder.onnx",
-                        .session = &GenerationContext::text_encoder, .device = plan.textEncoders,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.text_encoder; }, .device = plan.textEncoders,
                         .lora = LoraComponent::TextEncoder});
         list.push_back({.label = "unet", .file = "unet.onnx",
-                        .session = &GenerationContext::unet, .device = plan.unet,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.unet; }, .device = plan.unet,
                         .lora = LoraComponent::Unet, .editedGraph = true});
         // In a try-catch: a low-RAM machine runs without the copy.
         if (plan.cpuUnetCopy)
             list.push_back({.label = "cpu_unet", .file = "unet.onnx",
-                            .session = &GenerationContext::cpu_unet, .device = Device::Cpu,
+                            .session = [](GenerationContext& c) -> Ort::Session& { return c.cpu_unet; }, .device = Device::Cpu,
                             .lora = LoraComponent::Unet, .editedGraph = true, .canFail = true});
         list.push_back({.label = "vae_decoder", .file = "vae_decoder.onnx",
-                        .session = &GenerationContext::vae_decoder, .device = plan.vae,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.vae_decoder; }, .device = plan.vae,
                         .lora = std::nullopt});
         if (vaeEncoder)
             list.push_back({.label = "vae_encoder", .file = "vae_encoder.onnx",
-                            .session = &GenerationContext::vae_encoder, .device = plan.vae,
+                            .session = [](GenerationContext& c) -> Ort::Session& {
+                                if (!c.vaeEncoder) c.vaeEncoder.emplace();
+                                return c.vaeEncoder->session;
+                            }, .device = plan.vae,
                             .lora = std::nullopt});
         if (type == ModelType::SDXL)
             list.push_back({.label = "text_encoder_2", .file = "text_encoder_2.onnx",
-                            .session = &GenerationContext::text_encoder_2, .device = plan.textEncoders,
+                            .session = [](GenerationContext& c) -> Ort::Session& { return c.text_encoder_2; }, .device = plan.textEncoders,
                             .lora = LoraComponent::TextEncoder2});
         return list;
     }
@@ -496,7 +499,7 @@ namespace sd {
             const Component& c = components[i];
             checkStop(c.label);
             try {
-                ctx.*c.session = loadComponent(ctx, c, bundles[i], loras, stop, injectors);
+                c.session(ctx) = loadComponent(ctx, c, bundles[i], loras, stop, injectors);
             } catch (const LoadStopped&) {
                 throw;
             } catch (const std::exception& e) {
@@ -514,13 +517,12 @@ namespace sd {
                     it->second.releaseWeights();
         }
         ctx.cpuFallbackAvailable = static_cast<OrtSession*>(ctx.cpu_unet) != nullptr;
-        ctx.vaeEncoderAvailable  = hasVaeEncoder;
 
         logModelIO("text_encoder", ctx.text_encoder, ctx.allocator);
         logModelIO("unet",         ctx.unet,         ctx.allocator);
         logModelIO("vae_decoder",  ctx.vae_decoder,  ctx.allocator);
-        if (ctx.vaeEncoderAvailable)
-            logModelIO("vae_encoder", ctx.vae_encoder, ctx.allocator);
+        if (ctx.vaeEncoder)
+            logModelIO("vae_encoder", ctx.vaeEncoder->session, ctx.allocator);
         if (cfg.type == ModelType::SDXL)
             logModelIO("text_encoder_2", ctx.text_encoder_2, ctx.allocator);
 
@@ -538,9 +540,10 @@ namespace sd {
         ctx.unet_out0 = ctx.unet.GetOutputNameAllocated(0, ctx.allocator).get();
         ctx.vae_in    = ctx.vae_decoder.GetInputNameAllocated(0,  ctx.allocator).get();
         ctx.vae_out   = ctx.vae_decoder.GetOutputNameAllocated(0, ctx.allocator).get();
-        if (ctx.vaeEncoderAvailable) {
-            ctx.vae_enc_in  = ctx.vae_encoder.GetInputNameAllocated(0,  ctx.allocator).get();
-            ctx.vae_enc_out = ctx.vae_encoder.GetOutputNameAllocated(0, ctx.allocator).get();
+        if (VaeEncoder* encoder = ctx.vaeEncoder ? &*ctx.vaeEncoder : nullptr) {
+            encoder->input  = encoder->session.GetInputNameAllocated(0,  ctx.allocator).get();
+            encoder->output = encoder->session.GetOutputNameAllocated(0, ctx.allocator).get();
+            encoder->inputs = InputDtypes::of(encoder->session, ctx.allocator);
         }
 
         if (cfg.type == ModelType::SDXL) {
@@ -556,17 +559,9 @@ namespace sd {
             }
         }
 
-        ctx.unetExpectsFp32 =
-            (ctx.unet.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType()
-             == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
-        ctx.vaeExpectsFp32 =
-            (ctx.vae_decoder.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType()
-             == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
-        if (ctx.vaeEncoderAvailable) {
-            ctx.vaeEncoderExpectsFp32 =
-                (ctx.vae_encoder.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType()
-                 == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
-        }
+        // The float type of each input, read from the sessions (never assumed).
+        ctx.unetInputs       = InputDtypes::of(ctx.unet, ctx.allocator);
+        ctx.vaeDecoderInputs = InputDtypes::of(ctx.vae_decoder, ctx.allocator);
 
         // Text length of the UNet (input 2: [batch, length, dim]): free when it
         // was freed above or exported so.
@@ -606,10 +601,10 @@ namespace sd {
         Logger::info("UNet ControlNet  : " + (ctx.unetControlResiduals > 0
             ? std::to_string(ctx.unetControlResiduals) + " + 1 inputs"
             : std::string("no inputs")));
-        Logger::info("UNet input dtype : " + std::string(ctx.unetExpectsFp32 ? "float32" : "float16"));
-        Logger::info("VAE  input dtype : " + std::string(ctx.vaeExpectsFp32  ? "float32" : "float16"));
-        Logger::info("VAE encoder      : " + std::string(ctx.vaeEncoderAvailable
-            ? (ctx.vaeEncoderExpectsFp32 ? "float32" : "float16")
+        Logger::info("UNet input dtype : " + std::string(ctx.unetInputs.label(ctx.unet_in0)));
+        Logger::info("VAE  input dtype : " + std::string(ctx.vaeDecoderInputs.label(ctx.vae_in)));
+        Logger::info("VAE encoder      : " + std::string(ctx.vaeEncoder
+            ? ctx.vaeEncoder->inputs.label(ctx.vaeEncoder->input)
             : "not loaded"));
         Logger::info("Latent shape     : [1, 4, " + std::to_string(latent_h) + ", " + std::to_string(latent_w) + "]");
         // What was loaded, not what the build can do.
@@ -626,9 +621,9 @@ namespace sd {
             Logger::info("unet warmup not run (no CUDA session)");
         checkStop("the vae_decoder warm-up");
         warmupSession("vae_decoder",  ctx.vae_decoder,     ctx.memory_info, ctx.allocator);
-        if (ctx.vaeEncoderAvailable && gpuWarmup) {
+        if (ctx.vaeEncoder && gpuWarmup) {
             checkStop("the vae_encoder warm-up");
-            warmupSession("vae_encoder", ctx.vae_encoder,  ctx.memory_info, ctx.allocator,
+            warmupSession("vae_encoder", ctx.vaeEncoder->session, ctx.memory_info, ctx.allocator,
                           cfg.image_h, cfg.image_w);
         }
         if (cfg.type == ModelType::SDXL) {
@@ -670,7 +665,7 @@ namespace sd {
                 throw LoadStopped();
             }
             const OnnxModelBundle bundle = resolveBundle(dir / c.file).orThrow();
-            ctx.*c.session = loadComponent(ctx, c, bundle, loras, stop, injectors);
+            c.session(ctx) = loadComponent(ctx, c, bundle, loras, stop, injectors);
             // Its merged weights go before the next encoder's are made.
             if (auto it = injectors.find(bundle.onnxPath.string()); it != injectors.end())
                 it->second.releaseWeights();

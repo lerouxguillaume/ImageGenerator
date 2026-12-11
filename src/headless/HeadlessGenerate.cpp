@@ -62,8 +62,10 @@ bool runOne(sd::Pipeline& pipeline, const std::string& prompt, const std::string
     bool ok = true;
     failure::Notes notes;
     try {
-        pipeline.run(prompt, neg, out, params, model,
-                     &progressStep, nullptr, src.get_token(), stage, nullptr, &notes);
+        pipeline.run({.prompt = prompt, .negativePrompt = neg, .outputPath = out, .params = params,
+                      .modelDir = model},
+                     {.progressStep = &progressStep, .stage = stage, .stopToken = src.get_token(),
+                      .notes = &notes});
     } catch (const std::exception& e) {
         reportFailure("generate", e);
         ok = false;

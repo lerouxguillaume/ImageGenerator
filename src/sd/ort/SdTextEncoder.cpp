@@ -1,4 +1,6 @@
 #include "SdTextEncoder.hpp"
+#include "SdLoader.hpp"
+#include "SdRunOutput.hpp"
 #include "SdTiming.hpp"
 #include "../../managers/Logger.hpp"
 
@@ -296,6 +298,112 @@ std::vector<float> encodeTextSDXL(const Plan& plan,
                      + "  mean=" + std::to_string(sum / static_cast<float>(combined.size())));
     }
     return combined;
+}
+
+// ── The text of a run ────────────────────────────────────────────────────────
+
+// Both prompts encoded into `cond`.
+void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
+                   const std::vector<std::string>& regionTexts,
+                   const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond) {
+    // Read once for the process (resourceDir(), not the working folder).
+    const ClipTokenizer& tokenizer = clipTokenizer();
+    // Both prompts cut into chunks of 77 tokens, the same number for the two.
+    // The texts of the regions too: every text of the run has one shape.
+    const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx, regionTexts);
+    cond.regions.assign(regionTexts.size(), {});
+    if (cfg.type == ModelType::SDXL) {
+        cond.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, cond.embed_shape, cond.text_embeds_pool);
+        cond.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, cond.embed_shape, cond.uncond_embeds_pool);
+        for (std::size_t i = 0; i < regionTexts.size(); ++i)
+            cond.regions[i].embed = encodeTextSDXL(plans.regions[i], regionTexts[i], ctx, cond.embed_shape,
+                                                   cond.regions[i].pool);
+    } else {
+        cond.text_embed   = encodeText(plans.positive, prompt,     ctx, cond.embed_shape);
+        cond.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, cond.embed_shape);
+        for (std::size_t i = 0; i < regionTexts.size(); ++i)
+            cond.regions[i].embed = encodeText(plans.regions[i], regionTexts[i], ctx, cond.embed_shape);
+    }
+}
+
+// The encoded text of a run, kept with the loaded model and taken back by a
+// run with the same two prompts (TextReuse.hpp). Copies: a few MB at most.
+void keepText(KeptText& kept, const std::string& prompt, const std::string& neg_prompt,
+              const std::vector<std::string>& regionTexts, const Conditioning& cond) {
+    kept.valid              = false;   // stays so if a copy throws
+    kept.prompt             = prompt;
+    kept.negative           = neg_prompt;
+    kept.regionTexts        = regionTexts;
+    kept.regions            = cond.regions;
+    kept.text_embed         = cond.text_embed;
+    kept.uncond_embed       = cond.uncond_embed;
+    kept.embed_shape        = cond.embed_shape;
+    kept.text_embeds_pool   = cond.text_embeds_pool;
+    kept.uncond_embeds_pool = cond.uncond_embeds_pool;
+    kept.valid              = true;
+}
+
+void takeKeptText(const KeptText& kept, Conditioning& cond) {
+    cond.text_embed         = kept.text_embed;
+    cond.uncond_embed       = kept.uncond_embed;
+    cond.embed_shape        = kept.embed_shape;
+    cond.text_embeds_pool   = kept.text_embeds_pool;
+    cond.uncond_embeds_pool = kept.uncond_embeds_pool;
+    cond.regions            = kept.regions;
+}
+
+// `condPath`: the debug dump of what the UNet is given for the text
+// (DebugDumps::condPath); empty = none.
+void logEmbeddingStats(const Conditioning& cond, const std::string& condPath) {
+    // RMS norm and cosine similarity between cond/uncond embeddings.
+    // Near-identical embeddings (sim > 0.99) mean CFG has no effect.
+    auto rms = [](const std::vector<float>& v) {
+        float s = 0.0f;
+        for (float x : v) s += x * x;
+        return std::sqrt(s / static_cast<float>(v.size()));
+    };
+    float dot = 0.0f, na = 0.0f, nb = 0.0f;
+    for (size_t i = 0; i < cond.text_embed.size(); ++i) {
+        dot += cond.text_embed[i] * cond.uncond_embed[i];
+        na  += cond.text_embed[i] * cond.text_embed[i];
+        nb  += cond.uncond_embed[i] * cond.uncond_embed[i];
+    }
+    const float sim = (na > 0.0f && nb > 0.0f) ? dot / (std::sqrt(na) * std::sqrt(nb)) : 0.0f;
+    Logger::info("Embeddings: cond_rms=" + std::to_string(rms(cond.text_embed))
+                 + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
+                 + "  cosine_sim=" + std::to_string(sim));
+    if (!condPath.empty()) {
+        // What the UNet is given for the text: the prompt's and the negative's
+        // embeddings, and on SDXL their pooled outputs.
+        const std::vector<std::size_t> shape(cond.embed_shape.begin(), cond.embed_shape.end());
+        writeNpy(condPath + ".cond.npy", cond.text_embed, shape);
+        writeNpy(condPath + ".uncond.npy", cond.uncond_embed, shape);
+        if (!cond.text_embeds_pool.empty()) {
+            writeNpy(condPath + ".pool.npy", cond.text_embeds_pool, {1, cond.text_embeds_pool.size()});
+            writeNpy(condPath + ".unpool.npy", cond.uncond_embeds_pool, {1, cond.uncond_embeds_pool.size()});
+        }
+    }
+    if (sim > 0.99f) {
+        Logger::warn("cond/uncond embeddings nearly identical"
+                     " — CFG will have minimal effect; check prompt and negative prompt");
+        // Log first few values at BOS (pos 0) and first content token (pos 1)
+        // to determine whether the issue is in input_ids or the ONNX model.
+        // embed shape: [1, 77, dim]
+        if (!cond.text_embed.empty() && !cond.uncond_embed.empty()) {
+            const int dim = static_cast<int>(cond.embed_shape.size() >= 3 ? cond.embed_shape[2] : 768);
+            std::string cond_p0, uncond_p0, cond_p1, uncond_p1;
+            for (int d = 0; d < std::min(dim, 4); ++d) {
+                cond_p0   += std::to_string(cond.text_embed[d])   + " ";
+                uncond_p0 += std::to_string(cond.uncond_embed[d]) + " ";
+                if (dim + d < (int)cond.text_embed.size()) {
+                    cond_p1   += std::to_string(cond.text_embed[dim + d])   + " ";
+                    uncond_p1 += std::to_string(cond.uncond_embed[dim + d]) + " ";
+                }
+            }
+            Logger::info("  embed[pos=0]: cond=[" + cond_p0 + "]  uncond=[" + uncond_p0 + "]");
+            Logger::info("  embed[pos=1]: cond=[" + cond_p1 + "]  uncond=[" + uncond_p1 + "]");
+        }
+    }
 }
 
 } // namespace sd

@@ -34,7 +34,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
 
     // The inputs, built once: the GPU run and the CPU fallback take the same.
     const std::vector<float> timestep = {static_cast<float>(t)};
-    OrtFeed feed(ctx.memory_info, ctx.unetExpectsFp32);
+    OrtFeed feed(ctx.memory_info, ctx.unetInputs);
     feed.add(ctx.unet_in0, x_t,      {1, 4, pass.latentH, pass.latentW});
     feed.add(ctx.unet_in1, timestep, {1});
     feed.add(ctx.unet_in2, embed,    {1, embed_shape[1], embed_shape[2]});

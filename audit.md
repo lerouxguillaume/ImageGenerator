@@ -226,6 +226,19 @@ with two fills, outpainting, the three hires modes, the contact sheet, the `upsc
 combos give the same bytes twice on the SD 1.5 and the SDXL model. T2 and D9 are
 removed below. `scripts/golden/control/` (the control image of the sequence files) was
 not tracked and is now.
+Then the pipeline's tidy, four changes of `src/sd/ort` that change no image:
+`Pipeline::run(RunRequest, RunHooks)` in place of eleven positional arguments;
+`sd::InputDtypes`, the float type of each input read from the session at load, which
+`OrtFeed` looks up by name (no caller passes a type, the VAE decode and encode go
+through the feed, the three `...ExpectsFp32` fields are gone, the feed owns its names
+and data); `std::optional<VaeEncoder>` in the context, with `encodeImage` taking the
+encoder; and `SdPipeline.cpp` split (1,112 lines to 685): `SdRunSources` (what a run
+reads before the load, the inpainting setup), `SdRunOutput` (the record, the saving,
+the debug dump), the text of a run in `SdTextEncoder`, and `runPipelineImpl` cut into
+`prepareRun()` (258 lines, everything before the first step) and the images with the
+failure handling (159). Left of it: a `Latent` that knows whether it is scaled,
+`run_opts` private to a UNet runner, the other sessions grouped with their names as
+the encoder is, a private constructor for `LoraInjector`.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -355,15 +368,15 @@ never a success (`saveImage`).
 
 Grepped one by one on `5e65b64`. No breach found:
 
-- fp16: no `Float16` tensor is made without a type read from the session
-  (`ctx.unetExpectsFp32`, `vaeExpectsFp32`, `vaeEncoderExpectsFp32`, `OrtFeed`).
+- fp16: no tensor is made by hand; every float input goes through `OrtFeed`, which reads
+  its type from the session (`InputDtypes`).
 - `0.18215f` only as a default in `SdModelConfig.hpp` and `SdTypes.hpp`; the run uses
   `ctx.vaeScalingFactor`.
 - The VAE runs with its own options (`SdVae.cpp`); `ctx.run_opts` goes to the UNet
   (`SdUNet.cpp`) and the ControlNet (`SdControlNet.cpp`, deliberately: a cancel stops
   it).
-- `encodeImage` is called after `vaeEncoderAvailable` (`runPipelineImpl` checks twice,
-  `SdHires.cpp` runs only on a plan made with it, `Detailer.cpp` checks the config).
+- `encodeImage` takes the model's `VaeEncoder`, which only a model that has one can give
+  (`requireVaeEncoder()`, after `hasVaeEncoder()`).
 - `run_opts` is reset only in `ModelManager::get`; `SdPipeline.cpp` calls only
   `SetTerminate()`.
 - `cpu_unet` is loaded with `cpu_session_opts`.
@@ -387,15 +400,13 @@ Grepped one by one on `5e65b64`. No breach found:
 
 Which ones the structure could enforce instead of a sentence:
 
-- **fp16**: `OrtFeed` takes a `bool fp32` from the caller. Built from the session and
-  the input name (`OrtFeed(session, memory)` reading each input's element type), no
-  caller can pass the wrong flag, and the three `...ExpectsFp32` fields go.
+- **fp16**: done (`InputDtypes`, read at load; `OrtFeed` looks each input up by name).
 - **VAE scale**: a `Latent` type that carries whether it is scaled, with `scale(cfg)` /
   `unscale(cfg)` the only ways across, removes the constant as a class of bug.
 - **`run_opts`**: make it private to a `UnetRunner` (UNet and ControlNet) that the VAE
   code cannot reach; the cache returns a context whose `run_opts` is already reset.
-- **`encodeImage` without an encoder**: `std::optional<VaeEncoder>` in the context, so
-  the call needs the encoder object; `encodeImage` becomes its method.
+- **`encodeImage` without an encoder**: done (`std::optional<VaeEncoder>` in the context;
+  `encodeImage` takes the encoder, given by `requireVaeEncoder()`).
 - **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: done by
   R14 (the plan gives `cpu_unet` the CPU's options, `applyLoras` clones, `PatchedOptions`).
 - **Cache `operator[]`**: done by S8 (one `std::optional` slot, no `operator[]`).
@@ -584,7 +595,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 | `controllers/ImageGeneratorController.cpp` | 1,709 | its rules are out (Before the port); what is left is glue | rewritten |
 | `ui/widgets/SettingsPanel.cpp` | 2,136 | old S4 / S5: dropped with the port | rewritten |
 | `controllers/TrainController.cpp` | 1,404 | glue; nothing to move | rewritten |
-| `sd/ort/SdPipeline.cpp` | 1,105 | the record building (`buildRecord`) and the saving out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
 | `ui/widgets/ResultPanel.cpp` | 987 | dropped with the port | rewritten |
 | `views/TrainView.cpp` | 812 | dropped with the port | rewritten |
 | `tests/domain/import_tests.cpp`, `train_tests.cpp`, `gallery_tests.cpp`, `headless_tests.cpp`, `config_tests.cpp`, `job_tests.cpp` | 1,864, 1,635, 1,363, 1,200, 1,070, 926 | one file per module tested | kept |
@@ -621,8 +631,6 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q6. Types and interfaces**:
 
-- `runPipeline` takes ten positional arguments, four raw pointers (old small thing,
-  still); `RunHooks` exists and `runPipelineOnImage` takes it: `runPipeline(Job, RunHooks)`.
 - Bool parameters: `applyModelDefaults(view, bool)`, `encodeImage(..., /*sample=*/false)`,
   `loadUnetSession(..., bool optsAreOwn)`.
 - Stringly typed values in the record: the family `"sdxl"`; the hires mode and the
@@ -631,7 +639,6 @@ names, flags, kept text, the cancel handle, all public).
   std::vector<std::string>& notes)`.
 - Public fields that need an invariant: `GenerationContext` (a session and its name
   strings must agree).
-- `OrtFeed`: names and float32 data must outlive the feed, by comment.
 
 **Q7. Modern C++ where it removes a bug class**:
 
@@ -750,7 +757,7 @@ screens is the port's Activity panel, `ideas.md`).
 exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 - A lifetime that only a comment enforces becomes a type, as `PatchedOptions` did
-  (R14): `OrtFeed` owning its data.
+  (R14) and `OrtFeed`, which owns its names and data.
 - A pointer handed to another thread is to an object the runner owns, as
   `GenerationProgress`'s pointers into the runner's `JobStatus` are since R10.
 - `shared_ptr<void>` backing (`LoraOverrides`) stays private to the injector.

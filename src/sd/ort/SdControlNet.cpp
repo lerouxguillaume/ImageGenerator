@@ -50,8 +50,8 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
     net->dir           = dir;
     net->downResiduals = info.downResiduals;
 
-    // It must be the graph the export script writes: the inputs by name, in one
-    // float type, and the outputs in the order of the UNet's control inputs.
+    // It must be the graph the export script writes: the inputs by name, each
+    // float32 or float16, and the outputs in the order of the UNet's control inputs.
     const std::vector<std::string> expected = info.type == ModelType::SDXL
         ? std::vector<std::string>{kLatent, kTimestep, kText, kPooled, kTimeIds, kImage, kScale}
         : std::vector<std::string>{kLatent, kTimestep, kText, kImage, kScale};
@@ -60,12 +60,11 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
     for (size_t i = 0; i < expected.size(); ++i) {
         const std::string name = net->session.GetInputNameAllocated(i, ctx.allocator).get();
         const auto type = net->session.GetInputTypeInfo(i).GetTensorTypeAndShapeInfo().GetElementType();
-        const bool f32  = type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
-        if (name != expected[i] || (!f32 && type != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16)
-            || (i > 0 && f32 != net->expectsFp32))
+        if (name != expected[i] || (type != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+                                    && type != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16))
             throw std::runtime_error("ControlNet with unexpected inputs (" + name + "): " + onnxPath.string());
-        net->expectsFp32 = f32;
     }
+    net->inputs = InputDtypes::of(net->session, ctx.allocator);
     for (int i = 0; i < info.downResiduals; ++i) net->outputNames.push_back(controlDownInputName(i));
     net->outputNames.emplace_back(kControlMidInputName);
     if (net->session.GetOutputCount() != net->outputNames.size())
@@ -75,7 +74,7 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
             throw std::runtime_error("ControlNet with unexpected outputs: " + onnxPath.string());
 
     Logger::info("  controlnet loaded in " + fmtMs(ts) + "  (" + std::to_string(info.downResiduals)
-                 + " + 1 corrections, " + (net->expectsFp32 ? "float32" : "float16") + ")");
+                 + " + 1 corrections, " + net->inputs.label(kLatent) + ")");
     return net;
 }
 
@@ -166,7 +165,7 @@ std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
 
     const std::vector<float> timestep = {static_cast<float>(t)};
     const std::vector<float> scale    = {cond.control->strength};
-    OrtFeed feed(ctx.memory_info, net.expectsFp32);
+    OrtFeed feed(ctx.memory_info, net.inputs);
     feed.add(kLatent,   x_t,                {1, 4, pass.latentH, pass.latentW});
     feed.add(kTimestep, timestep,           {1});
     feed.add(kText,     embed,              {1, embed_shape[1], embed_shape[2]});

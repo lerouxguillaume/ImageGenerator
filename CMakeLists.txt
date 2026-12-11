@@ -208,6 +208,8 @@ set(RUNTIME_SOURCES
     src/sd/ort/SdHires.cpp
     src/sd/ort/SdLoader.cpp
     src/sd/ort/SdPipeline.cpp
+    src/sd/ort/SdRunOutput.cpp
+    src/sd/ort/SdRunSources.cpp
     src/sd/ort/SdTextEncoder.cpp
     src/sd/ort/SdUNet.cpp
     src/sd/ort/SdVae.cpp

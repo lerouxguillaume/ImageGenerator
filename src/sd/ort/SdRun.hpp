@@ -15,7 +15,7 @@ struct RunHooks {
     std::atomic<int>*             progressStep = nullptr;  // +1 after each denoising step
     std::atomic<int>*             currentImage = nullptr;  // 1-based index of the image being made
     std::atomic<GenerationStage>* stage        = nullptr;  // phase shown by the window
-    std::stop_token               stopToken;
+    std::stop_token               stopToken{};
     preview::Slot*                preview      = nullptr;  // the image forming, a frame per step
     failure::Notes*               notes        = nullptr;  // what a run that succeeds has to tell the user
 

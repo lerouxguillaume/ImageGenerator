@@ -10,6 +10,8 @@
 #include "SdDenoise.hpp"
 #include "SdHires.hpp"
 #include "SdRun.hpp"
+#include "SdRunOutput.hpp"
+#include "SdRunSources.hpp"
 #include "SdUtils.hpp"
 #include "LoadStopped.hpp"
 #include "../core/OrtFailure.hpp"
@@ -45,39 +47,14 @@
 #include <stop_token>
 #include <variant>
 
-// runPipelineImpl() is the order of a run; each step it names is a function of this
-// file, or its own file for the two that are passes: SdDenoise (the denoising
-// loop) and SdHires (the hires pass).
+// runPipelineImpl() is the order of a run: prepareRun() (everything before the
+// first denoising step), then the images. What a run reads before its model is
+// loaded is SdRunSources, its text SdTextEncoder, what it writes SdRunOutput;
+// the two passes are SdDenoise (the denoising loop) and SdHires (the hires pass).
 
 namespace sd {
 
 namespace {
-
-// A NumPy .npy file (version 1.0): float32, little-endian, of the given shape
-// (its values must multiply to the count).
-void writeNpy(const std::string& path, const std::vector<float>& values, const std::vector<std::size_t>& shape) {
-    std::size_t count = 1;
-    std::string dims;
-    for (const std::size_t d : shape) { count *= d; dims += std::to_string(d) + ", "; }
-    if (values.empty() || count != values.size()) {
-        Logger::error("Not saved: " + path + ": " + std::to_string(values.size()) + " values for (" + dims + ")");
-        return;
-    }
-    std::string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + dims + "), }";
-    while ((10 + header.size() + 1) % 64 != 0) header.push_back(' ');
-    header.push_back('\n');
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    const char magic[8] = {'\x93', 'N', 'U', 'M', 'P', 'Y', 1, 0};
-    const unsigned char length[2] = {static_cast<unsigned char>(header.size() & 0xff),
-                                     static_cast<unsigned char>(header.size() >> 8)};
-    out.write(magic, 8);
-    out.write(reinterpret_cast<const char*>(length), 2);
-    out.write(header.data(), static_cast<std::streamsize>(header.size()));
-    out.write(reinterpret_cast<const char*>(values.data()),
-              static_cast<std::streamsize>(values.size() * sizeof(float)));
-    if (out) Logger::info("Saved: " + path + " (" + dims + ")");
-    else     Logger::error("Not saved: cannot write " + path);
-}
 
 // Offset added to a per-image seed to source the img2img base-pass noise. The
 // usual source image is this app's own txt2img output, and reusing its seed
@@ -92,471 +69,8 @@ constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
 // of inpainting a post-processor, and neither touches the control flow in
 // generateOneImage(). A refinement pass maps a latent to a latent (at a
 // possibly different resolution); a post-processor maps a decoded image.
-using RefinementPass     = std::function<Latent(Latent, GenerationContext&, NoiseRng&)>;
-using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
-
-
-// An edit (img2img, inpainting, a redrawn part) asked of a model with no VAE
-// encoder is an error, never a run from the prompt alone.
-const char* const kNoVaeEncoderMessage =
-    "This model cannot redraw an image: it has no VAE encoder (vae_encoder.onnx). Re-import the model.";
-
-// ── Inputs read before anything expensive ─────────────────────────────────────
-
-// A LoRA of the run whose file cannot be opened is an error said here, before
-// the load, as for a source image: the run without it would be another image,
-// saved as a success with that LoRA in its record (audit X5). Asked at every
-// run, a merge already in the cache included: the record names the file. A
-// file that opens and cannot be read as a LoRA is the injector's to refuse.
-void requireLoraFiles(const std::vector<LoraEntry>& loras) {
-    for (const auto& lora : loras) {
-        // Opened as the injector opens it (sd::SafetensorsFile).
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(lora.path, ec) || !std::ifstream(lora.path, std::ios::binary))
-            throw failure::Error(failure::input("Could not read the LoRA file: " + lora.path));
-    }
-}
-
-struct SourceImages {
-    cv::Mat init;   // img2img source (BGR); empty = txt2img
-    cv::Mat mask;   // inpainting mask (grey, white = regenerate); empty = none
-    cv::Mat control;   // ControlNet's control image (BGR); empty = no ControlNet
-};
-
-// `memory`: the source and its mask are these, already read (runPipelineOnImage);
-// the files the settings name are then not opened.
-SourceImages readSourceImages(const GenerationParams& params, const MemoryImages* memory) {
-    if (memory) {
-        if (memory->source.empty())
-            throw std::logic_error("No source image given for the run on an image in memory");
-        SourceImages src;
-        src.init = memory->source;
-        src.mask = memory->mask;
-        if (params.control.enabled()) src.control = readControlImage(params.control.imagePath);
-        return src;
-    }
-    // img2img: read the source image before anything expensive. A missing or
-    // unreadable file must fail here, not after a model load that can take a
-    // minute. Never fall back to txt2img: the caller asked to edit a specific
-    // image and would get an unrelated one reported as success.
-    SourceImages src;
-    cv::Mat& initImg = src.init;
-    if (!params.initImagePath.empty()) {
-        initImg = cv::imread(params.initImagePath, cv::IMREAD_COLOR);
-        if (initImg.empty())
-            throw failure::Error(failure::input("Could not read the source image for img2img: "
-                                     + params.initImagePath));
-    }
-
-    // Inpainting: the mask is read here for the same reason. It only means
-    // something with a source image.
-    cv::Mat& maskImg = src.mask;
-    if (!params.maskPath.empty()) {
-        if (params.initImagePath.empty())
-            throw failure::Error(failure::input("A mask was given without a source image: " + params.maskPath));
-        maskImg = cv::imread(params.maskPath, cv::IMREAD_GRAYSCALE);
-        if (maskImg.empty())
-            throw failure::Error(failure::input("Could not read the mask for inpainting: " + params.maskPath));
-    } else if (!params.maskGrey.empty() && !params.initImagePath.empty()
-               && params.maskW > 0 && params.maskH > 0
-               && params.maskGrey.size() == static_cast<std::size_t>(params.maskW) * params.maskH) {
-        maskImg = cv::Mat(params.maskH, params.maskW, CV_8UC1,
-                          const_cast<std::uint8_t*>(params.maskGrey.data())).clone();
-    }
-    if (params.control.enabled()) src.control = readControlImage(params.control.imagePath);
-    return src;
-}
-
-// Outpainting: the source replaced by a larger
-// canvas that holds it, and the mask by one that is white over what was added.
-// From here on the run is an inpainting run on the canvas. A mask that came
-// with the source is kept, at its place. The added band is given the colours
-// of the image's edge spread outward: it is what "the image" is there, for a
-// run whose painted area starts from the image.
-// What was added; nothing when nothing was asked.
-outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params, const ModelConfig& cfg) {
-    if (!params.extend.any()) return {};
-    if (src.init.empty())
-        throw failure::Error(failure::input("An extension of the image was asked without a source image"));
-
-    const outpaint::Plan plan = outpaint::plan(src.init.cols, src.init.rows, params.extend, cfg.type);
-    const auto sizeText = [](imagesize::Size s) { return std::to_string(s.w) + "x" + std::to_string(s.h); };
-    if (!plan.added.any())
-        throw failure::Error(failure::input("The image cannot be extended: at " + sizeText(plan.base)
-                                 + " it is already as large as this model family takes"));
-    const imagesize::Size own{cfg.image_w, cfg.image_h};
-    if (plan.canvas != own && !(cfg.hiresCapable && cfg.pixelHiresCapable))
-        throw failure::Error(failure::input("The image cannot be extended to " + sizeText(plan.canvas)
-                                 + ": this model's " + (cfg.hiresCapable ? "VAE encoder" : "UNet")
-                                 + " has a fixed size (" + sizeText(own)
-                                 + "). Re-import the model to use other sizes."));
-
-    const outpaint::Sides& a = plan.added;
-    Logger::info("Outpainting: " + sizeText(plan.base) + " extended to " + sizeText(plan.canvas)
-                 + " (left " + std::to_string(a.left) + ", top " + std::to_string(a.top)
-                 + ", right " + std::to_string(a.right) + ", bottom " + std::to_string(a.bottom) + ")"
-                 + (plan.differsFrom(params.extend)
-                        ? ", less or other than asked: multiples of " + std::to_string(imagesize::kStep)
-                          + ", within what the model family takes"
-                        : ""));
-
-    const cv::Rect place(plan.x, plan.y, plan.base.w, plan.base.h);
-    cv::Mat base;
-    cv::resize(src.init, base, {plan.base.w, plan.base.h}, 0, 0,
-               plan.base.w < src.init.cols ? cv::INTER_AREA : cv::INTER_LINEAR);
-    cv::Mat canvas(plan.canvas.h, plan.canvas.w, base.type(), cv::Scalar::all(128));
-    base.copyTo(canvas(place));
-
-    cv::Mat band(plan.canvas.h, plan.canvas.w, CV_8UC1, cv::Scalar(255));
-    band(place).setTo(0);
-    inpaint::fillFromSurroundings(canvas.data, inpaint::fromGrey(band.data, plan.canvas.w, plan.canvas.h),
-                                  plan.canvas.w, plan.canvas.h, canvas.channels());
-
-    cv::Mat mask = band;
-    if (!src.mask.empty()) {
-        cv::Mat painted;
-        cv::resize(src.mask, painted, {plan.base.w, plan.base.h}, 0, 0, cv::INTER_LINEAR);
-        painted.copyTo(mask(place));
-    }
-    src.init = canvas;
-    src.mask = mask;
-    return plan.added;
-}
-
-// The size of the run (imagesize::runSize, which the settings panel shows):
-// the one asked for, or for an Edit with none asked the source's own, as the
-// family can run it; the model's own when nothing is asked, and when the model
-// cannot run another one (a UNet, or for an Edit a VAE encoder, exported at a
-// fixed size). `extended`: the source is an outpainting canvas, which decides
-// the size; one asked for is not followed.
-void applyRequestedSize(ModelConfig& cfg, const GenerationParams& params, const cv::Mat& init,
-                        bool extended) {
-    const imagesize::Size own{cfg.image_w, cfg.image_h};
-    if (extended && (params.width > 0 || params.height > 0))
-        Logger::warn("Size " + std::to_string(params.width) + "x" + std::to_string(params.height)
-                     + " not followed: the extended image decides the size");
-    imagesize::SizeInput in;
-    in.family  = cfg.type;
-    in.own     = own;
-    in.capable = {cfg.hiresCapable, cfg.pixelHiresCapable, cfg.vaeEncoderAvailable};
-    in.asked   = extended ? imagesize::Size{} : imagesize::Size{params.width, params.height};
-    in.edit    = !init.empty();
-    in.source  = {init.cols, init.rows};
-    const imagesize::RunSize run = imagesize::runSize(in);
-    const imagesize::Size want = run.wanted;
-    if (want == own) return;
-
-    const bool asked = run.from == imagesize::RunSize::From::Asked;
-    const std::string wanted = std::to_string(want.w) + "x" + std::to_string(want.h);
-    const std::string mine   = std::to_string(own.w) + "x" + std::to_string(own.h);
-    if (run.fixedByModel) {
-        // An Edit that asked for nothing is not a mistake of the user's: said
-        // without the warning mark.
-        const std::string msg = "Size " + wanted + " not run: this model's "
-                              + (cfg.hiresCapable ? "VAE encoder" : "UNet") + " has a fixed size, using "
-                              + mine + ". Re-import the model to use other sizes.";
-        if (asked) Logger::warn(msg); else Logger::info(msg);
-        return;
-    }
-    if (asked && (want.w != params.width || want.h != params.height)
-        && params.width > 0 && params.height > 0)
-        Logger::info("Size " + std::to_string(params.width) + "x" + std::to_string(params.height)
-                     + " asked: run at " + wanted + " (multiples of "
-                     + std::to_string(imagesize::kStep) + ", within what the model family takes)");
-    else
-        Logger::info(std::string("Size: ") + wanted + (asked ? "" : " (that of the source image)"));
-    cfg.image_w = want.w;
-    cfg.image_h = want.h;
-}
-
-// ── Text ─────────────────────────────────────────────────────────────────────
-
-// Both prompts encoded into `cond`.
-void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
-                   const std::vector<std::string>& regionTexts,
-                   const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond) {
-    // Read once for the process (resourceDir(), not the working folder).
-    const ClipTokenizer& tokenizer = clipTokenizer();
-    // Both prompts cut into chunks of 77 tokens, the same number for the two.
-    // The texts of the regions too: every text of the run has one shape.
-    const PromptPlans plans = planPrompts(tokenizer, prompt, neg_prompt, ctx, regionTexts);
-    cond.regions.assign(regionTexts.size(), {});
-    if (cfg.type == ModelType::SDXL) {
-        cond.text_embed   = encodeTextSDXL(plans.positive, prompt,     ctx, cond.embed_shape, cond.text_embeds_pool);
-        cond.uncond_embed = encodeTextSDXL(plans.negative, neg_prompt, ctx, cond.embed_shape, cond.uncond_embeds_pool);
-        for (std::size_t i = 0; i < regionTexts.size(); ++i)
-            cond.regions[i].embed = encodeTextSDXL(plans.regions[i], regionTexts[i], ctx, cond.embed_shape,
-                                                   cond.regions[i].pool);
-    } else {
-        cond.text_embed   = encodeText(plans.positive, prompt,     ctx, cond.embed_shape);
-        cond.uncond_embed = encodeText(plans.negative, neg_prompt, ctx, cond.embed_shape);
-        for (std::size_t i = 0; i < regionTexts.size(); ++i)
-            cond.regions[i].embed = encodeText(plans.regions[i], regionTexts[i], ctx, cond.embed_shape);
-    }
-}
-
-// The encoded text of a run, kept with the loaded model and taken back by a
-// run with the same two prompts (TextReuse.hpp). Copies: a few MB at most.
-void keepText(KeptText& kept, const std::string& prompt, const std::string& neg_prompt,
-              const std::vector<std::string>& regionTexts, const Conditioning& cond) {
-    kept.valid              = false;   // stays so if a copy throws
-    kept.prompt             = prompt;
-    kept.negative           = neg_prompt;
-    kept.regionTexts        = regionTexts;
-    kept.regions            = cond.regions;
-    kept.text_embed         = cond.text_embed;
-    kept.uncond_embed       = cond.uncond_embed;
-    kept.embed_shape        = cond.embed_shape;
-    kept.text_embeds_pool   = cond.text_embeds_pool;
-    kept.uncond_embeds_pool = cond.uncond_embeds_pool;
-    kept.valid              = true;
-}
-
-void takeKeptText(const KeptText& kept, Conditioning& cond) {
-    cond.text_embed         = kept.text_embed;
-    cond.uncond_embed       = kept.uncond_embed;
-    cond.embed_shape        = kept.embed_shape;
-    cond.text_embeds_pool   = kept.text_embeds_pool;
-    cond.uncond_embeds_pool = kept.uncond_embeds_pool;
-    cond.regions            = kept.regions;
-}
-
-// `condPath`: the debug dump of what the UNet is given for the text
-// (DebugDumps::condPath); empty = none.
-void logEmbeddingStats(const Conditioning& cond, const std::string& condPath) {
-    // RMS norm and cosine similarity between cond/uncond embeddings.
-    // Near-identical embeddings (sim > 0.99) mean CFG has no effect.
-    auto rms = [](const std::vector<float>& v) {
-        float s = 0.0f;
-        for (float x : v) s += x * x;
-        return std::sqrt(s / static_cast<float>(v.size()));
-    };
-    float dot = 0.0f, na = 0.0f, nb = 0.0f;
-    for (size_t i = 0; i < cond.text_embed.size(); ++i) {
-        dot += cond.text_embed[i] * cond.uncond_embed[i];
-        na  += cond.text_embed[i] * cond.text_embed[i];
-        nb  += cond.uncond_embed[i] * cond.uncond_embed[i];
-    }
-    const float sim = (na > 0.0f && nb > 0.0f) ? dot / (std::sqrt(na) * std::sqrt(nb)) : 0.0f;
-    Logger::info("Embeddings: cond_rms=" + std::to_string(rms(cond.text_embed))
-                 + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
-                 + "  cosine_sim=" + std::to_string(sim));
-    if (!condPath.empty()) {
-        // What the UNet is given for the text: the prompt's and the negative's
-        // embeddings, and on SDXL their pooled outputs.
-        const std::vector<std::size_t> shape(cond.embed_shape.begin(), cond.embed_shape.end());
-        writeNpy(condPath + ".cond.npy", cond.text_embed, shape);
-        writeNpy(condPath + ".uncond.npy", cond.uncond_embed, shape);
-        if (!cond.text_embeds_pool.empty()) {
-            writeNpy(condPath + ".pool.npy", cond.text_embeds_pool, {1, cond.text_embeds_pool.size()});
-            writeNpy(condPath + ".unpool.npy", cond.uncond_embeds_pool, {1, cond.uncond_embeds_pool.size()});
-        }
-    }
-    if (sim > 0.99f) {
-        Logger::warn("cond/uncond embeddings nearly identical"
-                     " — CFG will have minimal effect; check prompt and negative prompt");
-        // Log first few values at BOS (pos 0) and first content token (pos 1)
-        // to determine whether the issue is in input_ids or the ONNX model.
-        // embed shape: [1, 77, dim]
-        if (!cond.text_embed.empty() && !cond.uncond_embed.empty()) {
-            const int dim = static_cast<int>(cond.embed_shape.size() >= 3 ? cond.embed_shape[2] : 768);
-            std::string cond_p0, uncond_p0, cond_p1, uncond_p1;
-            for (int d = 0; d < std::min(dim, 4); ++d) {
-                cond_p0   += std::to_string(cond.text_embed[d])   + " ";
-                uncond_p0 += std::to_string(cond.uncond_embed[d]) + " ";
-                if (dim + d < (int)cond.text_embed.size()) {
-                    cond_p1   += std::to_string(cond.text_embed[dim + d])   + " ";
-                    uncond_p1 += std::to_string(cond.uncond_embed[dim + d]) + " ";
-                }
-            }
-            Logger::info("  embed[pos=0]: cond=[" + cond_p0 + "]  uncond=[" + uncond_p0 + "]");
-            Logger::info("  embed[pos=1]: cond=[" + cond_p1 + "]  uncond=[" + uncond_p1 + "]");
-        }
-    }
-}
-
-// ── Inpainting ───────────────────────────────
-
-struct InpaintSetup {
-    bool               on = false;
-    std::vector<float> latentMask;   // 1 = regenerate, per latent cell
-    ImagePostProcessor pasteBack;    // lays the result over the source through the mask
-    // With a fill: the source at the size of the run with the painted area
-    // filled (from around it, with a colour, with noise), to encode in place of
-    // the source. Else empty.
-    cv::Mat            filledSource;
-};
-
-// The mask at the size of the image, with its soft edge, and at the size of
-// the latents. The source at the size of the image is kept for the end: the
-// generated image is laid over it through the mask, so what is outside the
-// mask is the source's own pixels, not a trip through the VAE.
-// `canEdit`: the run has a source image and a VAE encoder for it. Called before
-// the source is encoded: with a fill, what is encoded is the filled copy.
-InpaintSetup prepareInpainting(const cv::Mat& maskImg, const cv::Mat& initImg,
-                               bool canEdit, int imageW, int imageH, MaskFill fill,
-                               std::uint32_t fillColour, int askedFeather) {
-    InpaintSetup setup;
-    if (!maskImg.empty() && canEdit) {
-        cv::Mat maskResized;
-        cv::resize(maskImg, maskResized, {imageW, imageH}, 0, 0, cv::INTER_LINEAR);
-        if (!maskResized.isContinuous()) maskResized = maskResized.clone();
-        const auto painted = inpaint::fromGrey(maskResized.data, imageW, imageH);
-        if (inpaint::isEmpty(painted)) {
-            Logger::info("Inpainting: the mask is empty, the whole image is edited (plain img2img).");
-        } else {
-            const int radius = inpaint::featherRadiusFor(imageW, imageH, askedFeather);
-            auto feathered = std::make_shared<std::vector<float>>(
-                inpaint::feather(painted, imageW, imageH, radius));
-            setup.latentMask = inpaint::toLatent(*feathered, imageW, imageH);
-            setup.on = true;
-
-            auto sourcePx = std::make_shared<cv::Mat>();
-            cv::resize(initImg, *sourcePx, {imageW, imageH}, 0, 0, cv::INTER_LINEAR);
-            if (!sourcePx->isContinuous()) *sourcePx = sourcePx->clone();
-            if (fill != MaskFill::Original) {
-                setup.filledSource = sourcePx->clone();
-                std::uint8_t* px = setup.filledSource.data;
-                const int     ch = setup.filledSource.channels();
-                if (fill == MaskFill::Surroundings) {
-                    inpaint::fillFromSurroundings(px, painted, imageW, imageH, ch);
-                    Logger::info("Inpainting: the painted area starts from the colours around it");
-                } else if (fill == MaskFill::Colour) {
-                    inpaint::fillWithColour(px, painted, imageW, imageH, ch, fillColour);
-                    Logger::info("Inpainting: the painted area starts from the colour #"
-                                 + inpaint::hexOfColour(fillColour));
-                } else {
-                    inpaint::fillWithNoise(px, painted, imageW, imageH, ch);
-                    Logger::info("Inpainting: the painted area starts from noise");
-                }
-            }
-            const int imgW = imageW, imgH = imageH;
-            setup.pasteBack = [feathered, sourcePx, imgW, imgH](cv::Mat img) {
-                // Only the image of the base pass has the size of the mask.
-                if (img.cols != imgW || img.rows != imgH || img.type() != sourcePx->type()) return img;
-                if (!img.isContinuous()) img = img.clone();
-                inpaint::pasteBack(img.data, sourcePx->data, *feathered, imgW, imgH, img.channels());
-                return img;
-            };
-
-            const auto painted1 = static_cast<double>(std::count(painted.begin(), painted.end(), 1.0f));
-            const auto cells    = static_cast<double>(std::count_if(setup.latentMask.begin(), setup.latentMask.end(),
-                                                                    [](float m) { return m > 0.0f; }));
-            Logger::info("Inpainting: " + std::to_string(std::lround(100.0 * painted1 / static_cast<double>(painted.size())))
-                         + " % of the image painted, soft edge " + std::to_string(radius) + " px, "
-                         + std::to_string(std::lround(100.0 * cells / static_cast<double>(setup.latentMask.size())))
-                         + " % of the latent cells regenerated (those of the soft edge in part)");
-        }
-    }
-    return setup;
-}
-
-// ── Generation data of one image ──────────────────────────────────────────────
-
-// With the values this run uses. No source from the caller: no data (see
-// GenerationParams::source).
-std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& params,
-                                                     const ModelConfig&      cfg,
-                                                     const std::string&      prompt,
-                                                     const std::string&      neg_prompt,
-                                                     int64_t                 imgSeed,
-                                                     int                     num_steps,
-                                                     const HiresPlan&        hires,
-                                                     bool                    vaeEncoderAvailable,
-                                                     bool                    img2imgOn,
-                                                     bool                    inpaintOn,
-                                                     const controlnet::ImageSpec& controlSpec,
-                                                     const outpaint::Sides&  added,
-                                                     const std::vector<region::Region>& regions,
-                                                     float                   regionBase) {
-    if (!params.source) return std::nullopt;
-    std::optional<gallery::GenerationRecord> record;
-    {
-        record.emplace();
-        record->prompt           = params.source->prompt;
-        record->modelId          = params.source->modelId;
-        record->modelName        = params.source->modelName;
-        record->modelType        = modelfamily::of(cfg.type).id;
-        record->compiledPrompt   = prompt;
-        record->compiledNegative = neg_prompt;
-        record->seed             = imgSeed;
-        record->steps            = num_steps;
-        record->sampler          = samplerId(params.sampler);
-        record->schedule         = scheduleId(params.schedule);
-        record->cfg              = params.guidanceScale;
-        record->negativeCfg      = params.negativeGuidanceScale;
-        record->cfgRescale       = params.cfgRescale;
-        record->width            = cfg.image_w;
-        record->height           = cfg.image_h;
-        record->regions          = regions;
-        record->regionBase       = regionBase;
-        for (const auto& lora : params.loras)
-            record->loras.push_back(
-                {std::filesystem::path(lora.path).filename().string(), lora.scale});
-        if (hires.on) {
-            record->hires = {true, hiresModeName(params.hires.mode, vaeEncoderAvailable),
-                             hires.scale, params.hires.strength, params.hires.steps,
-                             hires.latentW * 8, hires.latentH * 8, {}, {}};
-            if (record->hires.mode == "upscaler") {
-                record->hires.upscaler     = params.hires.upscaler.id;
-                record->hires.upscalerName = params.hires.upscaler.name;
-            }
-        }
-        if (img2imgOn)
-            record->img2img = {true,
-                               std::filesystem::path(params.initImagePath).filename().string(),
-                               std::max(0.0f, std::min(params.strength, 1.0f)),
-                               inpaintOn,
-                               inpaintOn ? std::string(inpaint::maskFillId(params.maskFill)) : std::string(),
-                               inpaintOn && params.maskFeather >= 0
-                                   ? std::min(params.maskFeather, inpaint::kMaxFeather) : -1,
-                               inpaintOn && params.maskFill == MaskFill::Colour
-                                   ? inpaint::hexOfColour(params.maskFillColour) : std::string(),
-                               // A mask painted in the window has no file.
-                               inpaintOn ? std::filesystem::path(params.maskPath).filename().string()
-                                         : std::string(),
-                               added};
-    }
-    if (params.control.enabled()) {
-        const std::filesystem::path dir(params.control.modelDir);
-        // A folder given with a separator at its end has no last part.
-        const std::string id = dir.has_filename() ? dir.filename().string()
-                                                  : dir.parent_path().filename().string();
-        record->control = {true, id,
-                           params.control.modelName.empty() ? id : params.control.modelName,
-                           std::filesystem::path(params.control.imagePath).filename().string(),
-                           controlSpec,
-                           std::clamp(params.control.strength, 0.0f, 2.0f)};
-    }
-    return record;
-}
-
-// ── Saving ───────────────────────────────────────────────────────────────────
-
-void saveImage(const cv::Mat& img, const std::string& outPath,
-               const gallery::GenerationRecord* record, failure::Notes* notes) {
-    // Normalise separators so cv::imwrite gets a consistent path on Windows.
-    std::string normPath = outPath;
-    std::replace(normPath.begin(), normPath.end(), '\\', '/');
-    // A failed save must surface as a generation error — never report success
-    // for an image that is not on disk (disk full, unwritable output dir, ...).
-    std::vector<uchar> encBuf;
-    if (!cv::imencode(".png", img, encBuf))
-        throw std::runtime_error("Could not encode the image as PNG: " + normPath);
-    // Generation data, as text chunks in the encoded file. An image without
-    // them is still a good image: a failure here is logged and noted for the
-    // user, never thrown.
-    if (record) {
-        try {
-            if (!gallery::embedRecord(encBuf, *record))
-                gallery::recordNotWritten(normPath, gallery::kUnexpectedPngLayout, notes);
-        } catch (const std::exception& e) {
-            gallery::recordNotWritten(normPath, e.what(), notes);
-        }
-    }
-    gallery::writeImageFile(normPath, encBuf.data(), encBuf.size()).orThrow();
-    Logger::info("Image saved: " + normPath);
-}
+// (ImagePostProcessor: SdRunSources.hpp.)
+using RefinementPass = std::function<Latent(Latent, GenerationContext&, NoiseRng&)>;
 
 // ── Failures ─────────────────────────────────────────────────────────────────
 
@@ -708,30 +222,53 @@ static bool generateOneImage(GenerationContext&         ctx,
 
 // ── Main pipeline ─────────────────────────────────────────────────────────────
 
-// The run itself. `memory` null: the run of Pipeline::run(), its images saved
-// from `outputPath`. Set: the run of runPipelineOnImage(), one image, handed
-// back in memory->result and not saved.
-static void runPipelineImpl(PipelineState&     state,
-                            const std::string& prompt,
-                            const std::string& neg_prompt,
-                            const std::string& outputPath,
-                            const GenerationParams& params,
-                            const std::string& modelDir,
-                            const RunHooks&     hooks,
-                            MemoryImages*       memory) {
-    std::lock_guard pipelineLock(state.mutex);
-    const std::stop_token& stopToken = hooks.stopToken;
-    auto tTotal = Clock::now();
+// What prepareRun() leaves for the images of a run: the loaded model, and what
+// is the same for every image.
+struct PreparedRun {
+    GenerationContext*              ctx = nullptr;   // the cached model (PipelineState::models)
+    ModelConfig                     cfg;             // the model's, at the size of the run
+    int                             numSteps  = 1;
+    int                             numImages = 1;
+    Conditioning                    cond;
+    PassGeometry                    basePass;
+    std::vector<float>              alphasCumprod;
+    DenoiseSchedule                 baseSchedule;
+    InpaintSetup                    inpainting;
+    std::vector<ImagePostProcessor> postProcessors;
+    Latent                          initLatent;      // an Edit's source, encoded; empty = from noise
+    HiresPlan                       hires;
+    // What the generation data of each image records besides the settings.
+    controlnet::ImageSpec           controlSpec;
+    outpaint::Sides                 added;
+    std::vector<region::Region>     regions;
+    float                           regionBase = 0.0f;
+};
 
-    Logger::info("=== runPipeline ===");
-    Logger::info("Working directory: " + std::filesystem::current_path().string());
-    if (memory) {
-        Logger::info("Source and result in memory (" + std::to_string(memory->source.cols) + "x"
-                     + std::to_string(memory->source.rows) + ")");
-    } else {
-        Logger::info("Output base: " + outputPath);
-        std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
-    }
+// Everything of a run before its first denoising step, in the order that says
+// a refusal soonest: the files read and checked, the size, the control image,
+// then the model load, the text, the ControlNet, the source encoded. Nothing
+// when the run was stopped on the way (the reason is logged). Called with the
+// pipeline's mutex held.
+static std::optional<PreparedRun> prepareRun(PipelineState&          state,
+                                             const RunRequest&       request,
+                                             const RunHooks&         hooks,
+                                             const MemoryImages*     memory,
+                                             Clock::time_point       tTotal) {
+    const std::string&      prompt     = request.prompt;
+    const std::string&      neg_prompt = request.negativePrompt;
+    const GenerationParams& params     = request.params;
+    const std::string&      modelDir   = request.modelDir;
+    const std::stop_token&  stopToken  = hooks.stopToken;
+
+    PreparedRun run;
+    ModelConfig&                 cfg            = run.cfg;
+    Conditioning&                cond           = run.cond;
+    PassGeometry&                basePass       = run.basePass;
+    std::vector<float>&          alphas_cumprod = run.alphasCumprod;
+    DenoiseSchedule&             baseSchedule   = run.baseSchedule;
+    Latent&                      initLatent     = run.initLatent;
+    controlnet::ImageSpec&       controlSpec    = run.controlSpec;
+    std::vector<region::Region>& regions        = run.regions;
 
     SourceImages sources = readSourceImages(params, memory);
     requireLoraFiles(params.loras);
@@ -745,7 +282,7 @@ static void runPipelineImpl(PipelineState&     state,
             throw failure::Error(failure::input("Model folder not found: " + modelDir));
     }
 
-    ModelConfig cfg = loadModelConfig(modelDir).orThrow();
+    cfg = loadModelConfig(modelDir).orThrow();
     // An edit on a model that cannot encode an image: said before the load,
     // which can take a minute (the same test as the loader's).
     if (!sources.init.empty()
@@ -781,7 +318,6 @@ static void runPipelineImpl(PipelineState&     state,
     // redraws one face with the image's prompt).
     // The numbers as the generation data keeps them: the image is then made
     // again from its data exactly.
-    std::vector<region::Region> regions;
     if (!memory)
         for (const region::Region& r : params.regions) regions.push_back(region::rounded(r));
     const float regionBase = regions.empty() ? 0.0f : region::rounded(params.regionBase);
@@ -799,7 +335,7 @@ static void runPipelineImpl(PipelineState&     state,
     // that is not there, or a photo with no pose in it, stops the run in a
     // second and not after a load that can take a minute. `controlSpec` is what
     // the generation data records: the spec with its detector named.
-    controlnet::ImageSpec controlSpec = params.control.image;
+    controlSpec = params.control.image;
     cv::Mat controlImage;
     if (controlRuns) {
         const std::string& detectorDir = params.control.detectorDir;
@@ -824,7 +360,7 @@ static void runPipelineImpl(PipelineState&     state,
         Logger::info(std::string("=== Pipeline cancelled before ") + step + " after " + fmtMs(tTotal) + " ===");
         return true;
     };
-    if (stoppedBefore("the model load")) return;
+    if (stoppedBefore("the model load")) return std::nullopt;
 
     hooks.setStage(GenerationStage::LoadingModel);
     // The load checks the stop between its sessions (LoadStopped.hpp).
@@ -833,19 +369,19 @@ static void runPipelineImpl(PipelineState&     state,
         loaded = &state.models.get(modelCfg, modelDir, params.loras, stopToken);
     } catch (const LoadStopped&) {
         Logger::info("=== Pipeline cancelled during the model load after " + fmtMs(tTotal) + " ===");
-        return;
+        return std::nullopt;
     }
     GenerationContext& ctx = *loaded;
-    if (stoppedBefore("the text")) return;
+    run.ctx = loaded;
+    if (stoppedBefore("the text")) return std::nullopt;
     // What this run conditions the UNet with, and the size of its base pass.
     // Both are local to the run: `ctx` is the cached model and keeps none of it.
-    Conditioning cond;
     cond.guidance_scale     = params.guidanceScale;
     cond.neg_guidance_scale = (params.negativeGuidanceScale > 0.0f)
                                 ? params.negativeGuidanceScale
                                 : params.guidanceScale;  // 0 → same as guidance_scale (standard CFG)
     cond.cfg_rescale        = params.cfgRescale;
-    PassGeometry basePass{cfg.image_w / 8, cfg.image_h / 8, {}, {}, {}};
+    basePass = PassGeometry{cfg.image_w / 8, cfg.image_h / 8, {}, {}, {}};
     // What this run does about its text (TextReuse.hpp): the same two prompts
     // as the last run with this model are not encoded again, and on SDXL the
     // text encoders (about 3.3 GB on the card, used for a fraction of a
@@ -863,7 +399,7 @@ static void runPipelineImpl(PipelineState&     state,
             state.models.reloadTextEncoders(ctx, cfg, modelDir, params.loras, stopToken);
         } catch (const LoadStopped&) {
             Logger::info("=== Pipeline cancelled while the text encoders loaded, after " + fmtMs(tTotal) + " ===");
-            return;
+            return std::nullopt;
         }
     }
 
@@ -901,7 +437,7 @@ static void runPipelineImpl(PipelineState&     state,
         basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
     logEmbeddingStats(cond, params.debug.condPath);
     if (textStep.release) releaseTextEncoders(ctx);
-    if (stoppedBefore("the ControlNet")) return;
+    if (stoppedBefore("the ControlNet")) return std::nullopt;
 
     // ControlNet: its session is loaded next to the model's, or the one of an
     // earlier run released when this run has none. After the text encoders
@@ -914,11 +450,11 @@ static void runPipelineImpl(PipelineState&     state,
     } else {
         releaseControl(ctx);
     }
-    if (stoppedBefore("the source image")) return;
+    if (stoppedBefore("the source image")) return std::nullopt;
 
-    auto alphas_cumprod = buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end);
-    DenoiseSchedule baseSchedule{buildSchedule(params.schedule, alphas_cumprod, num_steps), num_steps, 0,
-                                 params.sampler};
+    alphas_cumprod = buildAlphasCumprod(cfg.T, cfg.beta_start, cfg.beta_end);
+    baseSchedule = DenoiseSchedule{buildSchedule(params.schedule, alphas_cumprod, num_steps), num_steps, 0,
+                                   params.sampler};
     Logger::info("Sampler: " + samplerLabel(params.sampler, params.schedule));
     Logger::info("Schedule: sigma_max=" + std::to_string(baseSchedule.sigmas[0])
                  + "  sigma_min=" + std::to_string(baseSchedule.sigmas[num_steps - 1])
@@ -926,21 +462,20 @@ static void runPipelineImpl(PipelineState&     state,
 
     // Inpainting: the mask, and with a fill the source to encode in its place.
     // Post-processors of the decoded image (inpainting adds one).
-    std::vector<ImagePostProcessor> postProcessors;
-    const InpaintSetup inpainting = prepareInpainting(
-        sources.mask, sources.init, !params.initImagePath.empty() && ctx.vaeEncoderAvailable,
+    run.inpainting = prepareInpainting(
+        sources.mask, sources.init, !params.initImagePath.empty() && ctx.hasVaeEncoder(),
         cfg.image_w, cfg.image_h, params.maskFill, params.maskFillColour,
         // An extension with no soft edge asked: its own, wider than a painted area's.
         added.any() && params.maskFeather < 0 ? outpaint::featherRadius(cfg.image_w, cfg.image_h)
                                               : params.maskFeather);
-    if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
+    const InpaintSetup& inpainting = run.inpainting;
+    if (inpainting.on) run.postProcessors.push_back(inpainting.pasteBack);
 
     // img2img: encode the input image once before the per-image loop.
     // The posterior mean (no sampling) is deterministic, so the latent is identical
     // across all N images — no need to re-encode per iteration.
-    Latent initLatent;
     if (!params.initImagePath.empty()) {
-        if (!ctx.vaeEncoderAvailable) {
+        if (!ctx.hasVaeEncoder()) {
             // Never an image made from the prompt alone in the place of the
             // edit that was asked for (and, for a redrawn part, pasted into it).
             throw failure::Error(failure::input(kNoVaeEncoderMessage));
@@ -949,7 +484,8 @@ static void runPipelineImpl(PipelineState&     state,
             const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
             const int startStep = params.baseStartStep();   // the bar counts with the same rule
             baseSchedule.startStep = startStep;
-            initLatent = encodeImage(inpainting.filledSource.empty() ? sources.init : inpainting.filledSource,
+            initLatent = encodeImage(ctx.requireVaeEncoder(),
+                                     inpainting.filledSource.empty() ? sources.init : inpainting.filledSource,
                                      cfg.image_w, cfg.image_h, ctx);
             Logger::info("img2img: strength=" + std::to_string(clampedStrength)
                          + "  startStep=" + std::to_string(startStep)
@@ -957,7 +493,61 @@ static void runPipelineImpl(PipelineState&     state,
         }
     }
 
-    if (stoppedBefore("the denoising")) return;
+    if (stoppedBefore("the denoising")) return std::nullopt;
+
+    // Constant across the batch: whether the hires pass runs, its size and schedule.
+    run.hires      = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
+    run.numSteps   = num_steps;
+    run.numImages  = num_images;
+    run.added      = added;
+    run.regionBase = regionBase;
+    return run;
+}
+
+// The run itself. `memory` null: the run of Pipeline::run(), its images saved
+// from `outputPath`. Set: the run of runPipelineOnImage(), one image, handed
+// back in memory->result and not saved.
+static void runPipelineImpl(PipelineState&     state,
+                            const RunRequest&  request,
+                            const RunHooks&    hooks,
+                            MemoryImages*      memory) {
+    std::lock_guard pipelineLock(state.mutex);
+    const std::string&      prompt     = request.prompt;
+    const std::string&      neg_prompt = request.negativePrompt;
+    const std::string&      outputPath = request.outputPath;
+    const GenerationParams& params     = request.params;
+    const std::stop_token& stopToken = hooks.stopToken;
+    auto tTotal = Clock::now();
+
+    Logger::info("=== runPipeline ===");
+    Logger::info("Working directory: " + std::filesystem::current_path().string());
+    if (memory) {
+        Logger::info("Source and result in memory (" + std::to_string(memory->source.cols) + "x"
+                     + std::to_string(memory->source.rows) + ")");
+    } else {
+        Logger::info("Output base: " + outputPath);
+        std::filesystem::create_directories(std::filesystem::path(outputPath).parent_path());
+    }
+
+    std::optional<PreparedRun> prepared = prepareRun(state, request, hooks, memory, tTotal);
+    if (!prepared) return;   // stopped before the denoising
+    GenerationContext&                     ctx            = *prepared->ctx;
+    const ModelConfig&                     cfg            = prepared->cfg;
+    const int                              num_steps      = prepared->numSteps;
+    const int                              num_images     = prepared->numImages;
+    const Conditioning&                    cond           = prepared->cond;
+    const PassGeometry&                    basePass       = prepared->basePass;
+    const std::vector<float>&              alphas_cumprod = prepared->alphasCumprod;
+    const DenoiseSchedule&                 baseSchedule   = prepared->baseSchedule;
+    const InpaintSetup&                    inpainting     = prepared->inpainting;
+    const std::vector<ImagePostProcessor>& postProcessors = prepared->postProcessors;
+    const Latent&                          initLatent     = prepared->initLatent;
+    const HiresPlan&                       hires          = prepared->hires;
+    const controlnet::ImageSpec&           controlSpec    = prepared->controlSpec;
+    const outpaint::Sides&                 added          = prepared->added;
+    const std::vector<region::Region>&     regions        = prepared->regions;
+    const float                            regionBase     = prepared->regionBase;
+
 
     // When request_stop() is called on the owning jthread, this callback fires
     // immediately (no polling delay) and aborts any in-progress ORT Run().
@@ -967,9 +557,6 @@ static void runPipelineImpl(PipelineState&     state,
     stopCallback.emplace(stopToken, std::function<void()>([&ctx]() {
         ctx.run_opts.SetTerminate();
     }));
-
-    // Constant across the batch: whether the hires pass runs, its size and schedule.
-    const HiresPlan hires = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
 
     std::vector<SkippedImage> skipped;
     std::vector<std::string> savedPaths;   // the files written, for the contact sheet
@@ -1005,7 +592,7 @@ static void runPipelineImpl(PipelineState&     state,
             }
 
             const auto record = buildRecord(params, cfg, prompt, neg_prompt, imgSeed, num_steps, hires,
-                                            ctx.vaeEncoderAvailable, !initLatent.empty(), inpainting.on,
+                                            ctx.hasVaeEncoder(), !initLatent.empty(), inpainting.on,
                                             controlSpec, added, regions, regionBase);
             // Multi-image runs write <stem>_N<ext> for every image.
             const ImageJob job{imgSeed,
@@ -1079,33 +666,19 @@ static void runPipelineImpl(PipelineState&     state,
         throwForSkipped(skipped, num_images, cfg.unetChecked);
 }
 
-void Pipeline::run(const std::string& prompt,
-                   const std::string& neg_prompt,
-                   const std::string& outputPath,
-                   const GenerationParams& params,
-                   const std::string& modelDir,
-                   std::atomic<int>*             progressStep,
-                   std::atomic<int>*             currentImage,
-                   std::stop_token               stopToken,
-                   std::atomic<GenerationStage>* stage,
-                   preview::Slot*                preview,
-                   failure::Notes*               notes) {
-    runPipelineImpl(*state_, prompt, neg_prompt, outputPath, params, modelDir,
-                    RunHooks{progressStep, currentImage, stage, std::move(stopToken), preview, notes}, nullptr);
+void Pipeline::run(const RunRequest& request, const RunHooks& hooks) {
+    runPipelineImpl(*state_, request, hooks, nullptr);
 }
 
 cv::Mat runPipelineOnImage(Pipeline& pipeline,
-                           const std::string& prompt,
-                           const std::string& neg_prompt,
-                           const GenerationParams& params,
-                           const std::string& modelDir,
+                           const RunRequest& request,
                            const cv::Mat& source,
                            const cv::Mat& mask,
                            const RunHooks& hooks) {
-    if (params.initImagePath.empty())
+    if (request.params.initImagePath.empty())
         throw std::logic_error("runPipelineOnImage: the settings must name the file the image comes from");
     MemoryImages memory{source, mask, {}};
-    runPipelineImpl(pipeline.state(), prompt, neg_prompt, {}, params, modelDir, hooks, &memory);
+    runPipelineImpl(pipeline.state(), request, hooks, &memory);
     return std::move(memory.result);
 }
 

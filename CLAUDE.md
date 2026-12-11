@@ -87,10 +87,10 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`
 - a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
 
-- Never hard-code fp16 dtype — use `ctx.unetExpectsFp32` / `ctx.vaeExpectsFp32` / `ctx.vaeEncoderExpectsFp32`
+- Never hard-code fp16 dtype, and never build an input tensor by hand — feed a session through `sd::OrtFeed`, which reads each input's float type from the model (`sd::InputDtypes`: `ctx.unetInputs`, `ctx.vaeDecoderInputs`, the VAE encoder's and the ControlNet's own)
 - Never hard-code `0.18215f` as the VAE scaling factor — use `ctx.vaeScalingFactor` (SDXL default is `0.13025`)
 - Never pass `ctx.run_opts` to VAE `Run()` — use `Ort::RunOptions{nullptr}`, or the VAE's own run options carrying only the shared pool's give-back (last decode of an image, encode before a hires second pass; `SdVae.hpp`)
-- Never call `encodeImage()` without checking `ctx.vaeEncoderAvailable` first — session is null when `vae_encoder.onnx` is absent
+- The VAE encoder is `ctx.vaeEncoder`, absent when the model has no `vae_encoder.onnx` — test `ctx.hasVaeEncoder()` before `ctx.requireVaeEncoder()`, which `encodeImage()` takes
 - Never reset `ctx.run_opts` manually in `runPipeline()` — `ModelManager::get()` owns this
 - Never call `cpu_unet` with `ctx.session_opts` — must use `ctx.cpu_session_opts`
 - Never call `AddExternalInitializers` on shared opts — `Clone()` first

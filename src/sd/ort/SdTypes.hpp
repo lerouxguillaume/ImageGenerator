@@ -1,6 +1,7 @@
 #pragma once
 #include <onnxruntime_cxx_api.h>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "../core/ExecutionPlan.hpp"
 #include "../core/TextReuse.hpp"
 #include "../../region/RegionPlan.hpp"
+#include "InputDtypes.hpp"
 
 namespace sd {
 
@@ -109,9 +111,19 @@ inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cro
 struct ControlNet {
     Ort::Session session{nullptr};
     std::string  dir;                      // the folder it was loaded from
-    bool         expectsFp32   = false;    // dtype of its inputs, queried at load
+    InputDtypes  inputs;                   // the float type of each input, read at load
     int          downResiduals = 0;        // its outputs: this many, then the middle block's
     std::vector<std::string> outputNames;
+};
+
+// The VAE encoder of a model that has one (vae_encoder.onnx): what an Edit, an
+// inpainting run and the pixel and upscaler hires modes encode an image with
+// (encodeImage, SdVae.hpp). A model without it has no such object, so nothing
+// can run the encoder of a model that has none.
+struct VaeEncoder {
+    Ort::Session session{nullptr};
+    std::string  input, output;   // its I/O names
+    InputDtypes  inputs;          // the float type of its input, read at load
 };
 
 struct GenerationContext {
@@ -127,13 +139,16 @@ struct GenerationContext {
     Ort::Session          unet;
     Ort::Session          cpu_unet;          // the CPU copy of unet (plan.cpuUnetCopy)
     Ort::Session          vae_decoder;
-    Ort::Session          vae_encoder;       // optional — null when vae_encoder.onnx absent
+    std::optional<VaeEncoder> vaeEncoder;    // none when the model has no vae_encoder.onnx
     Ort::MemoryInfo       memory_info;
     Ort::AllocatorWithDefaultOptions allocator;
 
     bool gpuUnetFailed        = false;  // the UNet failed on the card (any provider): the CPU one from then on
     bool cpuFallbackAvailable = false;  // true only if cpu_unet was loaded successfully
-    bool unetExpectsFp32      = false;  // queried at load time
+    // The float type each input of the UNet and of the VAE decoder takes, read
+    // at load: an OrtFeed looks an input up here, no caller chooses a type.
+    InputDtypes unetInputs;
+    InputDtypes vaeDecoderInputs;
     // The UNet takes a text of any length (its declared 77 was freed at load,
     // OnnxTextLength.hpp): a long prompt is encoded as several chunks. False:
     // one chunk, the prompt is cut at 75 tokens. Queried at load time.
@@ -156,9 +171,6 @@ struct GenerationContext {
     bool sharedCudaPool       = false;
     // The encoded text of the last run with this model (TextReuse.hpp).
     KeptText keptText;
-    bool vaeExpectsFp32       = false;  // queried at load time
-    bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
-    bool vaeEncoderExpectsFp32 = false;
     float vaeScalingFactor    = modelfamily::kSd15.vaeScalingFactor;   // loadModels() sets the model's
 
     ModelType model_type = ModelType::SD15;
@@ -174,7 +186,6 @@ struct GenerationContext {
                 unet_in3, unet_in4,                      // SDXL: text_embeds, time_ids
                 unet_out0;
     std::string vae_in, vae_out;
-    std::string vae_enc_in, vae_enc_out;     // VAE encoder I/O names
 
     Ort::RunOptions run_opts;                   // shared across UNet steps; can be terminated
 
@@ -189,7 +200,6 @@ struct GenerationContext {
         , unet(nullptr)
         , cpu_unet(nullptr)
         , vae_decoder(nullptr)
-        , vae_encoder(nullptr)
 #if defined(USE_CUDA)
         // Pinned (page-locked) memory avoids an extra copy on the H2D transfer path.
         , memory_info(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeCPUInput))
@@ -197,6 +207,14 @@ struct GenerationContext {
         , memory_info(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault))
 #endif
     {}
+
+    bool hasVaeEncoder() const { return vaeEncoder.has_value(); }
+    // The encoder, for a caller that has made sure the model has one (the run
+    // refuses an Edit on a model without it before anything is loaded).
+    VaeEncoder& requireVaeEncoder() {
+        if (!vaeEncoder) throw std::logic_error("The VAE encoder of a model that has none was asked for.");
+        return *vaeEncoder;
+    }
 
     // The options of a session that runs on `device`.
     Ort::SessionOptions& optionsFor(Device device) {
@@ -222,7 +240,7 @@ struct GenerationContext {
         unet           = Ort::Session(nullptr);
         cpu_unet       = Ort::Session(nullptr);
         vae_decoder    = Ort::Session(nullptr);
-        vae_encoder    = Ort::Session(nullptr);
+        vaeEncoder.reset();
         if (sharedCudaPool && static_cast<OrtEnv*>(env) != nullptr) {
             try {
                 Ort::MemoryInfo cudaMemory("Cuda", OrtArenaAllocator, 0, OrtMemTypeDefault);

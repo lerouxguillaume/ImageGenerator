@@ -1,4 +1,5 @@
 #include "SdVae.hpp"
+#include "OrtFeed.hpp"
 #include "SdUtils.hpp"
 #include "../../managers/Logger.hpp"
 #include <algorithm>
@@ -26,21 +27,9 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
     // Input shape follows the latent's own resolution (not shared ctx state).
     const std::vector<int64_t> input_shape = {1, 4, x.h, x.w};
 
-    // Select dtype based on what the exported VAE expects (do not hard-code fp16).
-    std::vector<Ort::Float16_t> vae_latent_fp16;
-    std::vector<float>          vae_latent_fp32;
-    Ort::Value vae_input{nullptr};
-    if (ctx.vaeExpectsFp32) {
-        vae_latent_fp32 = x.data;
-        vae_input = Ort::Value::CreateTensor<float>(
-            ctx.memory_info, vae_latent_fp32.data(), vae_latent_fp32.size(),
-            input_shape.data(), input_shape.size());
-    } else {
-        vae_latent_fp16 = toFp16(x.data);
-        vae_input = Ort::Value::CreateTensor<Ort::Float16_t>(
-            ctx.memory_info, vae_latent_fp16.data(), vae_latent_fp16.size(),
-            input_shape.data(), input_shape.size());
-    }
+    // In the float type the exported VAE takes (read from its session).
+    OrtFeed feed(ctx.memory_info, ctx.vaeDecoderInputs);
+    feed.add(ctx.vae_in, x.data, input_shape);
 
     // No terminate handle, as before; at the end of an image, the give-back.
     Ort::RunOptions decodeOptions{nullptr};
@@ -48,8 +37,6 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
         decodeOptions = Ort::RunOptions{};
         decodeOptions.AddConfigEntry("memory.enable_memory_arena_shrinkage", "gpu:0");
     }
-    const char* vae_in_names[]  = {ctx.vae_in.c_str()};
-    const char* vae_out_names[] = {ctx.vae_out.c_str()};
     std::vector<float> img_float;
     int img_w = 0, img_h = 0;
 
@@ -59,8 +46,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
         Logger::info("VAE decoding latent → image...");
         // Intentionally not ctx.run_opts, so that SetTerminate() from the
         // cancel watcher does not abort the VAE (decodeOptions: SdVae.hpp).
-        auto vae_out = ctx.vae_decoder.Run(decodeOptions,
-                                           vae_in_names, &vae_input, 1, vae_out_names, 1);
+        auto vae_out = feed.run(ctx.vae_decoder, decodeOptions, ctx.vae_out);
         Logger::info("VAE decode done in " + fmtMs(tVae));
 
         auto& vae_tensor  = vae_out.front();
@@ -73,15 +59,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
         Logger::info("VAE output shape: [1, 3, " + std::to_string(img_h) + ", " + std::to_string(img_w) + "]"
                      + "  dtype=" + ((elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) ? "fp16" : "fp32"));
 
-        img_float.resize(elem_count);
-        if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-            const auto* raw = vae_tensor.GetTensorData<Ort::Float16_t>();
-            for (size_t j = 0; j < elem_count; ++j)
-                img_float[j] = static_cast<float>(raw[j]);
-        } else {
-            const auto* raw = vae_tensor.GetTensorData<float>();
-            std::copy(raw, raw + elem_count, img_float.begin());
-        }
+        img_float = OrtFeed::floatsOf(vae_tensor);
 
         float  mn = 1e9f, mx = -1e9f, sum = 0.0f;
         size_t nonFinite = 0;
@@ -113,7 +91,8 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
 }
 
 
-Latent encodeImage(const cv::Mat& img,
+Latent encodeImage(VaeEncoder& encoder,
+                   const cv::Mat& img,
                    int cfg_w, int cfg_h,
                    GenerationContext& ctx,
                    NoiseRng* sampleWith,
@@ -134,19 +113,9 @@ Latent encodeImage(const cv::Mat& img,
 
     const std::vector<int64_t> shape = {1, 3, cfg_h, cfg_w};
 
-    std::vector<Ort::Float16_t> chw_fp16;
-    Ort::Value enc_input{nullptr};
-    if (ctx.vaeEncoderExpectsFp32) {
-        enc_input = Ort::Value::CreateTensor<float>(
-            ctx.memory_info, chw.data(), chw.size(), shape.data(), shape.size());
-    } else {
-        chw_fp16 = toFp16(chw);
-        enc_input = Ort::Value::CreateTensor<Ort::Float16_t>(
-            ctx.memory_info, chw_fp16.data(), chw_fp16.size(), shape.data(), shape.size());
-    }
+    OrtFeed feed(ctx.memory_info, encoder.inputs);
+    feed.add(encoder.input, chw, shape);
 
-    const char* enc_in_names[]  = {ctx.vae_enc_in.c_str()};
-    const char* enc_out_names[] = {ctx.vae_enc_out.c_str()};
     Logger::info("VAE encoding image " + std::to_string(cfg_w) + "x" + std::to_string(cfg_h) + "...");
     auto tEnc = Clock::now();
     Ort::RunOptions encodeOptions{nullptr};
@@ -154,25 +123,15 @@ Latent encodeImage(const cv::Mat& img,
         encodeOptions = Ort::RunOptions{};
         encodeOptions.AddConfigEntry("memory.enable_memory_arena_shrinkage", "gpu:0");
     }
-    auto enc_out = ctx.vae_encoder.Run(encodeOptions,
-                                        enc_in_names, &enc_input, 1, enc_out_names, 1);
+    auto enc_out = feed.run(encoder.session, encodeOptions, encoder.output);
     Logger::info("VAE encode done in " + fmtMs(tEnc));
 
     auto& enc_tensor = enc_out.front();
     auto  type_info  = enc_tensor.GetTensorTypeAndShapeInfo();
     const size_t total   = type_info.GetElementCount();
     const size_t latent_size = total / 2;   // first half = mean, second half = logvar
-    const auto   elem_type  = type_info.GetElementType();
 
-    std::vector<float> params_f(total);
-    if (elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-        const auto* raw = enc_tensor.GetTensorData<Ort::Float16_t>();
-        for (size_t j = 0; j < total; ++j)
-            params_f[j] = static_cast<float>(raw[j]);
-    } else {
-        const auto* raw = enc_tensor.GetTensorData<float>();
-        std::copy(raw, raw + total, params_f.begin());
-    }
+    const std::vector<float> params_f = OrtFeed::floatsOf(enc_tensor);
 
     std::vector<float> latent(latent_size);
     if (!sampleWith) {

@@ -20,7 +20,7 @@ namespace sd {
 // ctx.run_opts: a cancel does not reach the decode.
 cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = false);
 
-// Encode a BGR image to a latent vector using the VAE encoder.
+// Encode a BGR image to a latent vector using the model's VAE encoder.
 // img is resized to (cfg_w × cfg_h), converted BGR→RGB, normalised to [-1,1],
 // and transposed to CHW before inference. The encoder output has shape
 // [1, 8, H/8, W/8]: the first 4 channels are the mean; the remaining 4 are
@@ -29,12 +29,14 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = 
 // from that noise source.
 // Result is scaled by ctx.vaeScalingFactor before return, wrapped in a Latent
 // carrying its latent-grid dimensions (cfg_w/8 × cfg_h/8).
-// Requires ctx.vaeEncoderAvailable — caller must check before calling.
+// `encoder` is the model's own (ctx.requireVaeEncoder()): a model without a VAE
+// encoder has none to give, so the call cannot be made for it.
 // beforeHiresPass: the encode that starts a hires second pass. With the shared
 // CUDA pool, its run options carry the give-back as decodeLatent's endOfImage,
 // so what the decode and the encode at the large size cut the pool into does
 // not stay under the second pass (backlog.md, Medium items; measured 2026-12-07).
-Latent encodeImage(const cv::Mat& img,
+Latent encodeImage(VaeEncoder& encoder,
+                    const cv::Mat& img,
                     int cfg_w, int cfg_h,
                     GenerationContext& ctx,
                     NoiseRng* sampleWith = nullptr,

@@ -126,11 +126,11 @@ HiresPlan planHires(const GenerationParams&   params,
         hiresEff     = params.hiresEffectiveSteps();
         hiresStart   = params.hiresStartStep();
         hiresSigmas  = buildSchedule(params.schedule, alphas_cumprod, hiresEff);
-        if (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
+        if (params.hires.mode == UpscaleMode::Upscaler && ctx.hasVaeEncoder()
             && params.hires.upscaler.path.empty())
             throw failure::Error(failure::input("Hires mode Upscaler: no upscaler model was given."));
-        Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, ctx.vaeEncoderAvailable))
-                     + (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
+        Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, ctx.hasVaeEncoder()))
+                     + (params.hires.mode == UpscaleMode::Upscaler && ctx.hasVaeEncoder()
                             ? " (" + params.hires.upscaler.id
                                   + (params.hires.upscalerOnCpu ? ", on the CPU)" : ")")
                             : std::string())
@@ -170,7 +170,7 @@ Latent runHiresPass(const Latent&             base,
     const int hiresPxH = hiresLatentH * 8;
     // Grow the base latent to the snapped hires grid.
     Latent up;
-    if (mode == UpscaleMode::Upscaler && c.vaeEncoderAvailable) {
+    if (mode == UpscaleMode::Upscaler && c.hasVaeEncoder()) {
         // Upscaler route: as the Pixel route below, with an upscaler
         // model in place of the plain resize. The model gives its own
         // scale (x4); the result is shrunk to the hires size. The SD
@@ -185,9 +185,9 @@ Latent runHiresPass(const Latent&             base,
             bigImg = resizeToCover(bigImg, hiresPxW, hiresPxH,
                                    bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
         hooks.setStage(GenerationStage::HiresDenoising);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
+        up = encodeImage(c.requireVaeEncoder(), bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
                          /*beforeHiresPass=*/true);
-    } else if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
+    } else if (mode == UpscaleMode::Pixel && c.hasVaeEncoder()) {
         // Pixel route: decode base → sharp bicubic RGB upscale →
         // re-encode. The re-encoded latent is ON-manifold and sharp,
         // so pass 2 adds detail. (Latent-space bilinear is off-manifold
@@ -203,7 +203,7 @@ Latent runHiresPass(const Latent&             base,
         // pixel_hires_capable. The guard remains for presets / headless runs.
         cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
         const cv::Mat bigImg = resizeToCover(baseImg, hiresPxW, hiresPxH, cv::INTER_CUBIC);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
+        up = encodeImage(c.requireVaeEncoder(), bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
                          /*beforeHiresPass=*/true);
     } else {
         // Latent route (no VAE encoder, or explicitly selected).

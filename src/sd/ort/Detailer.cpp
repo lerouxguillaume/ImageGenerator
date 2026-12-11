@@ -167,8 +167,11 @@ DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const
         const std::string prompt = own ? region::textOf(request.prompt, *own) : request.prompt;
         if (own) Logger::info("Detail: " + describe(region) + " is in the region " + region::place(*own)
                               + ": redrawn with its text");
-        const cv::Mat redrawn = runPipelineOnImage(pipeline, prompt, request.negativePrompt, params,
-                                                   request.modelDir, enlarged, maskMat, hooks);
+        const cv::Mat redrawn = runPipelineOnImage(
+            pipeline,
+            {.prompt = prompt, .negativePrompt = request.negativePrompt, .outputPath = {}, .params = params,
+             .modelDir = request.modelDir},
+            enlarged, maskMat, hooks);
         if (redrawn.empty()) { outcome.stopped = true; return outcome; }
 
         // Back at the area's size, and laid over what was there through the

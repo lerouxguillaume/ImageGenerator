@@ -22,7 +22,8 @@ void testRun(const Given& in) {
     std::atomic<int>             step{0}, image{0};
     std::atomic<GenerationStage> stage{GenerationStage::Idle};
     const fs::path out = in.tmp / "a.png";
-    pipeline.run("a cat", "blurry", out.string(), smallRun(7), in.toy.string(), &step, &image, {}, &stage);
+    pipeline.run({"a cat", "blurry", out.string(), smallRun(7), in.toy.string()},
+                 {.progressStep = &step, .currentImage = &image, .stage = &stage});
     const cv::Mat a = pixels(out);
     CHECK(a.cols == 256 && a.rows == 256);
     CHECK(step.load() == 3 && image.load() == 1);
@@ -56,7 +57,7 @@ void testRun(const Given& in) {
         batch.numImages = 2;
         const fs::path base = in.tmp / "batch.png";
         std::atomic<int> current{0};
-        pipeline.run("a cat", "", base.string(), batch, in.toy.string(), nullptr, &current);
+        pipeline.run({"a cat", "", base.string(), batch, in.toy.string()}, {.currentImage = &current});
         CHECK(current.load() == 2);
         CHECK(!fs::exists(base));
         CHECK(samePixels(pixels(gallery::batchImagePath(base.string(), 1, 2)), cat7));
@@ -103,7 +104,7 @@ void testRunStopped(const Given& in) {
         std::stop_source stop;
         stop.request_stop();
         const fs::path out = in.tmp / "before.png";
-        pipeline.run("a cat", "", out.string(), smallRun(7), in.toy.string(), nullptr, nullptr, stop.get_token());
+        pipeline.run({"a cat", "", out.string(), smallRun(7), in.toy.string()}, {.stopToken = stop.get_token()});
         CHECK(!fs::exists(out));
     }
 
@@ -119,7 +120,8 @@ void testRunStopped(const Given& in) {
             stop.request_stop();
         });
         const fs::path out = in.tmp / "during.png";
-        pipeline.run("a cat", "", out.string(), longRun, in.toy.string(), &step, nullptr, stop.get_token());
+        pipeline.run({"a cat", "", out.string(), longRun, in.toy.string()},
+                     {.progressStep = &step, .stopToken = stop.get_token()});
         watcher.request_stop();
         watcher.join();
         CHECK(step.load() >= 5 && step.load() < 150);
@@ -137,7 +139,7 @@ void testRunRefused(const Given& in) {
     sd::Pipeline pipeline;
     const auto refusal = [&](const GenerationParams& p, const std::string& modelDir) {
         try {
-            pipeline.run("a cat", "", (in.tmp / "refused.png").string(), p, modelDir, nullptr, nullptr);
+            pipeline.run({"a cat", "", (in.tmp / "refused.png").string(), p, modelDir});
         } catch (const std::exception& e) {
             return std::string(e.what());
         }

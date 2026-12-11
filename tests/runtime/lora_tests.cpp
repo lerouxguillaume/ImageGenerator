@@ -91,7 +91,8 @@ void testUnetNaN(const Given& in) {
         std::atomic<int> current{0};
         std::string said;
         try {
-            pipeline.run("a cat", "", (in.tmp / "batch.png").string(), batch, broken.string(), nullptr, &current);
+            pipeline.run({"a cat", "", (in.tmp / "batch.png").string(), batch, broken.string()},
+                         {.currentImage = &current});
         } catch (const std::exception& e) {
             said = e.what();
         }

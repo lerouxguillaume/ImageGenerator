@@ -20,9 +20,10 @@ void testModelCache(const Given& in) {
     sd::GenerationContext& first = cache.get(cfg, toy, {});
     CHECK(!cache.empty());
     CHECK(first.model_type == ModelType::SD15);
-    CHECK(first.unetExpectsFp32 && first.vaeExpectsFp32);
-    CHECK(first.vaeEncoderAvailable && first.vaeEncoderExpectsFp32 && !first.cpuFallbackAvailable);
-    CHECK(first.vae_enc_in == "sample" && first.vae_enc_out == "latent_parameters");
+    CHECK(first.unetInputs.fp32(first.unet_in0) && first.vaeDecoderInputs.fp32(first.vae_in));
+    CHECK(first.hasVaeEncoder() && !first.cpuFallbackAvailable);
+    CHECK(first.vaeEncoder->inputs.fp32(first.vaeEncoder->input));
+    CHECK(first.vaeEncoder->input == "sample" && first.vaeEncoder->output == "latent_parameters");
     CHECK(first.te_input == "input_ids" && first.te_output == "last_hidden_state" && !first.te_has_attn_mask);
     CHECK(first.unet_in0 == "sample" && first.unet_in1 == "timestep"
           && first.unet_in2 == "encoder_hidden_states" && first.unet_out0 == "out_sample");
@@ -90,7 +91,7 @@ void testModelCache(const Given& in) {
     {
         const fs::path noEncoder = copyOfToy(in, in.tmp / "no_encoder");
         fs::remove(noEncoder / "vae_encoder.onnx");
-        CHECK(!cache.get(cfg, noEncoder.string(), {}).vaeEncoderAvailable);
+        CHECK(!cache.get(cfg, noEncoder.string(), {}).hasVaeEncoder());
     }
     // And the cache works after it.
     CHECK(!cache.get(cfg, toy, {}).gpuUnetFailed);

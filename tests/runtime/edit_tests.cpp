@@ -39,7 +39,7 @@ void testEdit(const Given& in) {
     // An Edit runs the part of the steps its strength leaves, and its image
     // comes from the source: another source gives another image.
     std::atomic<int> step{0};
-    pipeline.run("a cat", "", (in.tmp / "edit.png").string(), edit, in.toy.string(), &step, nullptr);
+    pipeline.run({"a cat", "", (in.tmp / "edit.png").string(), edit, in.toy.string()}, {.progressStep = &step});
     const cv::Mat edited = pixels(in.tmp / "edit.png");
     CHECK(edited.cols == 256 && edited.rows == 256);
     CHECK(step.load() == edit.baseSteps() && edit.baseSteps() == 4);
@@ -138,7 +138,8 @@ void testHires(const Given& in) {
         p.seed       = seed;
         std::atomic<int>             step{0};
         std::atomic<GenerationStage> stage{GenerationStage::Idle};
-        pipeline.run("a cat", "", (in.tmp / name).string(), p, in.toy.string(), &step, nullptr, {}, &stage);
+        pipeline.run({"a cat", "", (in.tmp / name).string(), p, in.toy.string()},
+                     {.progressStep = &step, .stage = &stage});
         CHECK(step.load() == p.totalDenoiseSteps());
         return pixels(in.tmp / name);
     };
@@ -174,7 +175,8 @@ void testHires(const Given& in) {
             stop.request_stop();
         });
         const fs::path out = in.tmp / "stopped.png";
-        pipeline.run("a cat", "", out.string(), longHires, in.toy.string(), &step, nullptr, stop.get_token(), &stage);
+        pipeline.run({"a cat", "", out.string(), longHires, in.toy.string()},
+                     {.progressStep = &step, .stage = &stage, .stopToken = stop.get_token()});
         watcher.request_stop();
         watcher.join();
         CHECK(!fs::exists(out));

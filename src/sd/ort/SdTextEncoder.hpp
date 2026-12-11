@@ -39,4 +39,20 @@ PromptPlans planPrompts(const ClipTokenizer& tokenizer, const std::string& promp
                         const std::string& negative, const GenerationContext& ctx,
                         const std::vector<std::string>& regionTexts = {});
 
+// Both prompts, and the texts of the regions, encoded into `cond`.
+void encodePrompts(const std::string& prompt, const std::string& neg_prompt,
+                   const std::vector<std::string>& regionTexts,
+                   const ModelConfig& cfg, GenerationContext& ctx, Conditioning& cond);
+
+// The encoded text of a run, kept with the loaded model and taken back by a
+// run with the same two prompts (TextReuse.hpp). Copies: a few MB at most.
+void keepText(KeptText& kept, const std::string& prompt, const std::string& neg_prompt,
+              const std::vector<std::string>& regionTexts, const Conditioning& cond);
+void takeKeptText(const KeptText& kept, Conditioning& cond);
+
+// The log lines on the two encoded prompts (near-identical ones mean the
+// guidance does nothing). `condPath`: the debug dump of what the UNet is given
+// for the text (DebugDumps::condPath); empty = none.
+void logEmbeddingStats(const Conditioning& cond, const std::string& condPath);
+
 } // namespace sd

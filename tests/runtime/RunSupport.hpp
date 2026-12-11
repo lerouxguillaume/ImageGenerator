@@ -30,7 +30,7 @@ inline bool samePixels(const cv::Mat& a, const cv::Mat& b) {
 // One run of `prompt` to `out` with the model of `modelDir`; its pixels.
 inline cv::Mat generate(sd::Pipeline& pipeline, const fs::path& modelDir, const std::string& prompt,
                         const GenerationParams& p, const fs::path& out) {
-    pipeline.run(prompt, "", out.string(), p, modelDir.string(), nullptr, nullptr);
+    pipeline.run({prompt, "", out.string(), p, modelDir.string()});
     return pixels(out);
 }
 // The same with the toy model.
@@ -43,7 +43,7 @@ inline cv::Mat generate(sd::Pipeline& pipeline, const Given& in, const std::stri
 inline std::string refusalOf(sd::Pipeline& pipeline, const fs::path& modelDir, const GenerationParams& p,
                              const fs::path& out) {
     try {
-        pipeline.run("a cat", "", out.string(), p, modelDir.string(), nullptr, nullptr);
+        pipeline.run({"a cat", "", out.string(), p, modelDir.string()});
     } catch (const std::exception& e) {
         return e.what();
     }

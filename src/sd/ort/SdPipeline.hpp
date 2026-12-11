@@ -12,8 +12,23 @@
 #include <vector>
 
 #include "../../failure/Notes.hpp"
+#include "SdRun.hpp"
 
 namespace sd {
+
+// What one run is asked for. The progress and the stop are its RunHooks.
+struct RunRequest {
+    std::string      prompt;
+    std::string      negativePrompt;
+    // Destination .png file (its parent directory is created if needed); a
+    // batch writes <stem>_N<ext> for every image. Not read by a run on an
+    // image in memory.
+    std::string      outputPath;
+    GenerationParams params;
+    // Directory containing text_encoder.onnx, unet.onnx, vae_decoder.onnx,
+    // and optionally text_encoder_2.onnx (SDXL) plus model.json.
+    std::string      modelDir;
+};
 
 // What a Pipeline holds (SdPipeline.cpp): the model cache, the mutex of a run
 // and whether an inference call failed.
@@ -38,28 +53,12 @@ public:
     // Runs synchronously on the calling thread. The execution provider (CPU / CUDA /
     // DML) is the build's (USE_CUDA / USE_DML); where each session runs is the
     // model's ExecutionPlan, made at load (SdLoader.cpp).
-    // outputPath: destination .png file (its parent directory is created if needed).
-    // modelDir:   directory containing text_encoder.onnx, unet.onnx, vae_decoder.onnx,
-    //             and optionally text_encoder_2.onnx (SDXL) plus model.json.
-    // progressStep: if non-null, incremented after each denoising step.
-    // currentImage: if non-null, set to the 1-based index of the image being generated.
-    // stopToken: each jthread owns its own stop_source; request_stop() fires SetTerminate()
+    // `hooks` (SdRun.hpp): where progress goes and how the run is stopped. Each
+    // jthread owns its own stop_source; request_stop() fires SetTerminate()
     // immediately via std::stop_callback, with no polling delay.
-    // stage: if non-null, updated at each pipeline phase so the UI can show meaningful labels.
-    // preview: if non-null, gets the image forming at each denoising step (LatentPreview.hpp).
     // A run on an image in memory (the detailer) is runPipelineOnImage(),
     // SdPipelineImage.hpp.
-    void run(const std::string& prompt,
-             const std::string& neg_prompt,
-             const std::string& outputPath,
-             const GenerationParams& params,
-             const std::string& modelDir,
-             std::atomic<int>*             progressStep,
-             std::atomic<int>*             currentImage,
-             std::stop_token               stopToken = {},
-             std::atomic<GenerationStage>* stage     = nullptr,
-             preview::Slot*                preview   = nullptr,
-             failure::Notes*               notes     = nullptr);
+    void run(const RunRequest& request, const RunHooks& hooks = {});
 
     // Free the cached image model (its ONNX sessions and their VRAM). The next
     // run() loads it again. Waits for a run on another thread to return: the
