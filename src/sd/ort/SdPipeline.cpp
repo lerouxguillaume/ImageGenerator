@@ -1,4 +1,5 @@
 #include "../../gallery/ImageFile.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "../../gallery/ImageMetadata.hpp"
 #include "../../gallery/OutputGallery.hpp"
 #include "SdPipeline.hpp"
@@ -459,7 +460,7 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         record->prompt           = params.source->prompt;
         record->modelId          = params.source->modelId;
         record->modelName        = params.source->modelName;
-        record->modelType        = cfg.type == ModelType::SDXL ? "sdxl" : "sd15";
+        record->modelType        = modelfamily::of(cfg.type).id;
         record->compiledPrompt   = prompt;
         record->compiledNegative = neg_prompt;
         record->seed             = imgSeed;

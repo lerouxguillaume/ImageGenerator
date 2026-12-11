@@ -3,6 +3,7 @@
 #include "TrainImageFacts.hpp"
 #include "enum/enums.hpp"
 #include "gpu/GpuMemory.hpp"
+#include <optional>
 
 #include <cstdint>
 #include <filesystem>
@@ -86,7 +87,7 @@ struct CheckInput {
     std::vector<ImageFacts> facts;      // one per image of the dataset, in its order
     Settings                settings;
 
-    ModelType   modelType       = ModelType::SDXL;
+    std::optional<ModelType> modelType = ModelType::SDXL;   // nothing: a family the app does not know
     bool        checkpointFound = false;   // the .safetensors is where import_source.json says
     std::string checkpointPath;            // for the message
     bool        cudaPackages    = false;   // the Python environment is ready in the CUDA state

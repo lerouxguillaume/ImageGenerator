@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "../../enum/enums.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "../core/SdModelConfig.hpp"
 #include "../core/ExecutionPlan.hpp"
 #include "../core/TextReuse.hpp"
@@ -158,7 +159,7 @@ struct GenerationContext {
     bool vaeExpectsFp32       = false;  // queried at load time
     bool vaeEncoderAvailable  = false;  // true only if vae_encoder.onnx was loaded
     bool vaeEncoderExpectsFp32 = false;
-    float vaeScalingFactor    = 0.18215f;
+    float vaeScalingFactor    = modelfamily::kSd15.vaeScalingFactor;   // loadModels() sets the model's
 
     ModelType model_type = ModelType::SD15;
 

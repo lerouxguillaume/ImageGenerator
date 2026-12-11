@@ -27,11 +27,63 @@ void testModelSelection(const fs::path& tmp) {
     {
         ImportedModel m = model("xl", "sdxl");
         m.capabilities.hiresCapable = true;
-        const models::Entry e = models::entryOf(m);
-        CHECK(e.id == "xl" && e.displayName == "Name of xl" && e.type == ModelType::SDXL);
-        CHECK(e.path == (fs::path("models") / "xl").string() && e.capabilities.hiresCapable);
-        CHECK(models::entryOf(model("a", "sd15")).type == ModelType::SD15);
-        CHECK(models::entryOf(model("a", "other")).type == ModelType::SD15);   // until R13
+        const std::optional<models::Entry> xl = models::entryOf(m);
+        CHECK(xl.has_value());
+        if (xl) {
+            CHECK(xl->id == "xl" && xl->displayName == "Name of xl" && xl->type == ModelType::SDXL);
+            CHECK(xl->path == (fs::path("models") / "xl").string() && xl->capabilities.hiresCapable);
+        }
+        const std::optional<models::Entry> sd15 = models::entryOf(model("a", "sd15"));
+        CHECK(sd15 && sd15->type == ModelType::SD15);
+        // An arch that is not a family the app runs: no entry, never SD 1.5.
+        CHECK(!models::entryOf(model("a", "flux2")) && !models::entryOf(model("a", ""))
+              && !models::entryOf(model("a", "SDXL")));
+    }
+
+    // A model of an unknown family is not in the list: it cannot be selected or
+    // come back from the last session, and is given apart with what the registry says.
+    {
+        models::Selection s;
+        ImportedModel unnamed = model("bare", "");
+        unnamed.name.clear();
+        const models::Change c = s.refill({model("future", "flux2"), model("a"), unnamed, model("b", "sdxl")}, {}, "future");
+        CHECK(c.changed && idOf(s) == "a" && s.index() == 0);
+        CHECK(s.list().size() == 2 && s.list()[1].id == "b");
+        CHECK((s.unknownFamily() == std::vector<models::UnknownFamily>{{"Name of future", "flux2"}, {"bare", ""}}));
+        CHECK(!s.find("future") && !s.select("future", By::Hand).changed);
+        s.refill({model("a")}, {}, "");
+        CHECK(s.unknownFamily().empty());
+        models::Selection only;
+        only.refill({model("future", "flux2")}, {}, "future");
+        CHECK(!only.current() && only.index() == -1 && only.unknownFamily().size() == 1);
+    }
+
+    // The family table: one parse of an id, which refuses what it does not know,
+    // and each family's own figures.
+    {
+        CHECK(modelfamily::fromId("sd15") == ModelType::SD15 && modelfamily::fromId("sdxl") == ModelType::SDXL);
+        CHECK(!modelfamily::fromId("") && !modelfamily::fromId("SDXL") && !modelfamily::fromId("sdxl ")
+              && !modelfamily::fromId("sd1.5") && !modelfamily::fromId("flux2"));
+        for (const ModelFamily* family : modelfamily::kAll) {
+            CHECK(&modelfamily::of(family->type) == family);
+            CHECK(modelfamily::fromId(family->id) == family->type);
+            // A size the family offers by name can be run as it is.
+            CHECK(family->nativeSide >= family->minSide && family->nativeSide <= family->maxSide);
+            for (const ModelFamily::Named& size : family->namedSizes)
+                CHECK(size.w >= family->minSide && size.h >= family->minSide && size.w <= family->maxSide
+                      && size.h <= family->maxSide
+                      && static_cast<long long>(size.w) * size.h <= family->maxPixels);
+            CHECK(family->hiresSliderEnd > 1.0f && family->modelMb > 0 && family->vaeScalingFactor > 0.0f);
+        }
+        const ModelFamily& sd15 = modelfamily::of(ModelType::SD15);
+        const ModelFamily& sdxl = modelfamily::of(ModelType::SDXL);
+        CHECK(std::string(sd15.name) == "SD 1.5" && std::string(sdxl.name) == "SDXL");
+        CHECK(sd15.nativeSide == 512 && sdxl.nativeSide == 1024);
+        CHECK(sd15.vaeScalingFactor == 0.18215f && sdxl.vaeScalingFactor == 0.13025f);
+        CHECK(sd15.hiresScaleCeiling == 0.0f && sd15.hiresMaxPixels == 0 && sd15.hiresSliderEnd == 2.0f);
+        CHECK(sdxl.hiresScaleCeiling == 1.5f && sdxl.hiresMaxPixels == 1536LL * 1536);
+        CHECK(sd15.modelMb == 5500 && sdxl.modelMb == 11500);
+        CHECK(!sd15.trainable && sdxl.trainable);
     }
 
     // Nothing in the list: nothing selected; the first fill still applies the defaults.

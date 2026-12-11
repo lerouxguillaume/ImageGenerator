@@ -6,8 +6,6 @@ namespace imagesize {
 
 namespace {
 
-constexpr long long kSdxlMaxHiresPixels = 1536LL * 1536;
-
 int roundToStep(int v)  { return ((v + kStep / 2) / kStep) * kStep; }
 int floorToStep(int v)  { return (v / kStep) * kStep; }
 
@@ -18,8 +16,8 @@ ModelType otherFamily(ModelType type) {
 } // namespace
 
 Limits limits(ModelType type) {
-    if (type == ModelType::SDXL) return {1024, 512, 2048, 1536LL * 1024};
-    return {512, 256, 1024, 1024LL * 1024};
+    const ModelFamily& family = modelfamily::of(type);
+    return {family.nativeSide, family.minSide, family.maxSide, family.maxPixels};
 }
 
 Size native(ModelType type) {
@@ -52,14 +50,14 @@ Size effective(Size asked, ModelType type) {
 }
 
 const std::array<NamedSize, kNamedCount>& named(ModelType type) {
-    static const std::array<NamedSize, kNamedCount> sd15{{
-        {"Square", {512, 512}}, {"Portrait", {512, 768}}, {"Landscape", {768, 512}},
-        {"Tall", {448, 768}},   {"Wide", {768, 448}},
-    }};
-    static const std::array<NamedSize, kNamedCount> sdxl{{
-        {"Square", {1024, 1024}}, {"Portrait", {832, 1216}}, {"Landscape", {1216, 832}},
-        {"Tall", {768, 1344}},    {"Wide", {1344, 768}},
-    }};
+    const auto listOf = [](const ModelFamily& family) {
+        std::array<NamedSize, kNamedCount> list{};
+        for (std::size_t i = 0; i < list.size(); ++i)
+            list[i] = {family.namedSizes[i].name, {family.namedSizes[i].w, family.namedSizes[i].h}};
+        return list;
+    };
+    static const std::array<NamedSize, kNamedCount> sd15 = listOf(modelfamily::kSd15);
+    static const std::array<NamedSize, kNamedCount> sdxl = listOf(modelfamily::kSdxl);
     return type == ModelType::SDXL ? sdxl : sd15;
 }
 
@@ -105,9 +103,10 @@ Size forSource(int sourceW, int sourceH, ModelType type) {
 }
 
 float hiresScaleAllowed(Size base, float scale, ModelType type) {
-    if (type != ModelType::SDXL || base.pixels() <= 0) return std::max(scale, 1.0f);
+    const long long maxPixels = modelfamily::of(type).hiresMaxPixels;
+    if (maxPixels <= 0 || base.pixels() <= 0) return std::max(scale, 1.0f);
     const float ceiling = static_cast<float>(
-        std::sqrt(static_cast<double>(kSdxlMaxHiresPixels) / static_cast<double>(base.pixels())));
+        std::sqrt(static_cast<double>(maxPixels) / static_cast<double>(base.pixels())));
     return std::max(std::min(scale, ceiling), 1.0f);
 }
 
@@ -136,9 +135,6 @@ int hiresSide(int side, float scale) {
 }
 // A 12 GB card reads a little under or at 12288 MiB.
 constexpr long long kSlowHiresCardMb = 12LL * 1024 + 256;
-constexpr long long kSlowHiresPixels = 768LL * 768;
-// SDXL: 1152 x 1152 (scale 1.125) ends; 1280 x 1280 and above ran out of memory.
-constexpr long long kSlowHiresPixelsSdxl = 1152LL * 1152;
 } // namespace
 
 Size hiresPassSize(Size base, float scale, ModelType type) {
@@ -162,7 +158,7 @@ Cover coverOf(Size from, Size to) {
 
 bool hiresPassSlow(Size pass, ModelType type, long long cardMb) {
     if (cardMb <= 0 || cardMb > kSlowHiresCardMb) return false;
-    return pass.pixels() > (type == ModelType::SDXL ? kSlowHiresPixelsSdxl : kSlowHiresPixels);
+    return pass.pixels() > modelfamily::of(type).hiresSlowPixels;
 }
 
 } // namespace imagesize

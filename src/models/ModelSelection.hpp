@@ -8,6 +8,7 @@
 // Headless, so the window and the tests share the rules.
 #include "../import/ImportedModelRegistry.hpp"
 #include "../enum/enums.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include <optional>
 #include <string>
@@ -26,9 +27,17 @@ struct Entry {
     ModelCapabilities capabilities;
 };
 
-// A registry entry as the list shows it. An arch other than "sdxl" is SD 1.5
-// (audit R13 replaces this with a parse that refuses an unknown arch).
-Entry entryOf(const ImportedModel& model);
+// A registry entry as the list shows it; nothing when its arch is not a family
+// the app runs (modelfamily::fromId): such a model is not in the list.
+std::optional<Entry> entryOf(const ImportedModel& model);
+
+// A registered model of a family the app does not run (a registry written by a
+// newer version, or by hand): shown under the list, greyed, never selected.
+struct UnknownFamily {
+    std::string name;   // display name
+    std::string arch;   // what the registry says
+    bool operator==(const UnknownFamily&) const = default;
+};
 
 // Who asks for another model: by hand (the model list, Try it) the model's
 // defaults apply; a restore (a preset, Reuse) brings its own values.
@@ -67,10 +76,12 @@ public:
     const Entry* find(const std::string& id) const;
     const std::vector<Entry>&       list() const { return entries_; }
     const std::vector<std::string>& unavailable() const { return unavailable_; }
+    const std::vector<UnknownFamily>& unknownFamily() const { return unknownFamily_; }
 
 private:
     std::vector<Entry>       entries_;
     std::vector<std::string> unavailable_;
+    std::vector<UnknownFamily> unknownFamily_;
     int                      index_ = -1;
 };
 

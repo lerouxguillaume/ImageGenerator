@@ -1,4 +1,5 @@
 #include "TrainSetup.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include "EpochSheet.hpp"     // sheetExists
 #include "TrainImageFacts.hpp"
@@ -20,7 +21,7 @@ CheckInput gatherCheckInput(const SetupRequest& request) {
     input.dataset = readDataset(request.dataset);
     for (const DatasetImage& image : input.dataset.images) input.facts.push_back(readImageFacts(image.file));
     input.settings  = request.settings;
-    input.modelType = request.modelArch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
+    input.modelType = modelfamily::fromId(request.modelArch);
 
     // The original file: the one named, else the one the import recorded (a
     // model imported before the record existed has none).

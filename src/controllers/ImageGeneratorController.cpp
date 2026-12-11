@@ -1,4 +1,5 @@
 #include "../import/SafetensorsInspector.hpp"
+#include "../family/ModelFamily.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../gallery/RecordHistory.hpp"
 #include "ImageGeneratorController.hpp"
@@ -377,8 +378,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, HiresU
         if (hiresUpscaler && route == HiresUpscalerRoute::Ask && hiresUpscaler->vramMb > 0) {
             const gpu::GpuMemory mem = gpuMemory_.latest();
             const std::int64_t other   = std::max<std::int64_t>(gpuOtherUsedMb_, 0);
-            const std::int64_t modelMb = sp.currentModelType() == ModelType::SDXL ? gpu::kSdxlModelMb
-                                                                                 : gpu::kSd15ModelMb;
+            const std::int64_t modelMb = modelfamily::of(sp.currentModelType()).modelMb;
             if (gpu::fitsBeside(mem, other, modelMb, hiresUpscaler->vramMb) == gpu::Fit::No) {
                 const auto gb = [](std::int64_t mb) {
                     char buf[32];

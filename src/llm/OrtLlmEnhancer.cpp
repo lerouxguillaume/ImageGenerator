@@ -1,4 +1,5 @@
 #include "OrtLlmEnhancer.hpp"
+#include "../family/ModelFamily.hpp"
 #include "LlmAnswer.hpp"
 #include "../managers/Logger.hpp"
 #include <chrono>
@@ -293,8 +294,7 @@ LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token sto
         return LLMResponse::failure("the LLM model is not loaded");
     }
 
-    const std::string modelLabel =
-        (req.model == ModelType::SDXL) ? "SDXL" : "SD1.5";
+    const std::string modelLabel = modelfamily::of(req.model).name;
 
     Logger::info("=== OrtLlmEnhancer::transform ===");
     Logger::info("  model:       " + modelLabel);

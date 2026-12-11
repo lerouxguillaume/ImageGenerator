@@ -61,14 +61,8 @@ RunSize runSize(const SizeInput& in);
 
 // ── The hires pass ───────────────────────────────────────────────────────────
 
-// SDXL's second pass at most 1.5x (1536 px), the validated maximum where the
-// fp16 UNet and VAE fit on a 12 GB card in isolation. In the app the UNet's
-// arena stays resident during the decode, so 1536 px can still run out of
-// memory there: the user is told and can lower the scale. A memory-aware cap
-// and a tiled decode are in the backlog rather than a harder cap here, which
-// would penalise larger cards. SD 1.5 keeps 1.0 to 2.0.
-inline constexpr float kSdxlMaxHiresScale = 1.5f;
-inline constexpr float kSd15MaxHiresScale = 2.0f;
+// The family's ceilings (the scale, the pixels of the pass, the slider's end)
+// are ModelFamily's.
 
 struct HiresInput {
     bool        enabled = false;
@@ -92,7 +86,7 @@ struct HiresRun {
     float       scaleCeiled = 1.0f;   // the asked scale under the family's ceiling (SDXL 1.5)
     float       scale       = 1.0f;   // as run: also under SDXL's pixels on this base
     Size        pass;                 // the second pass's size
-    float       sliderMax = kSd15MaxHiresScale;   // the end of the panel's scale slider
+    float       sliderMax = 2.0f;                // the end of the panel's scale slider
 };
 
 HiresRun hiresRun(const HiresInput& in);

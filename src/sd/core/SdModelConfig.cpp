@@ -1,4 +1,5 @@
 #include "SdModelConfig.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "../../managers/Logger.hpp"
 #include <filesystem>
 #include <fstream>
@@ -34,15 +35,15 @@ ModelConfig loadModelConfig(const std::string& modelDir) {
         const auto j = nlohmann::json::parse(f);
         if (!j.is_object()) throw std::runtime_error("top level is not a JSON object");
         validateManifest(modelDir, j);
-        const std::string type = j.value("type", "sd15");
-        if (type == "sdxl") {
-            cfg.type    = ModelType::SDXL;
-            cfg.image_w = 1024;
-            cfg.image_h = 1024;
-            cfg.vae_scaling_factor = 0.13025f;
-        } else if (type != "sd15") {
-            throw std::runtime_error("unsupported model type \"" + type + "\"");
-        }
+        // No "type": SD 1.5, as the exports of before the field.
+        const std::string type = j.value("type", modelfamily::kSd15.id);
+        const auto known = modelfamily::fromId(type);
+        if (!known) throw std::runtime_error("unsupported model type \"" + type + "\"");
+        const ModelFamily& family = modelfamily::of(*known);
+        cfg.type    = family.type;
+        cfg.image_w = family.nativeSide;
+        cfg.image_h = family.nativeSide;
+        cfg.vae_scaling_factor = family.vaeScalingFactor;
         cfg.vae_scaling_factor = j.value("vae_scaling_factor", cfg.vae_scaling_factor);
         if (j.contains("capabilities")) {
             const auto& caps = j.at("capabilities");

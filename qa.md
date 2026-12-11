@@ -370,6 +370,26 @@ fingerprint written over), and on the CPU build through Xephyr two SD 1.5 genera
 3. Windows: import a checkpoint, and switch the Python packages (light / CUDA) once.
    Expected: as before; no `.tmp` file left in the model's folder or the environment's.
 
+## A model family in one table (written 2026-12-11)
+
+R13: a family's figures (sizes, hires ceilings, VAE factor, memory, preview) and the
+parse of its id are `src/family/ModelFamily.hpp`; nothing falls back to SD 1.5. The
+badges of the model menu say "SD 1.5" (was "SD1.5"). Ran on Linux: domain tests; golden
+verify exact 6/6 on SD 1.5 and SDXL (CUDA); on the CPU build through Xephyr, a list
+with an entry of arch `flux2`: the newest usable model selected, the entry greyed at
+the end of the menu with "unknown family (flux2)", a click on it selects nothing, an
+SD 1.5 generation with its preview.
+
+1. Windows: open the model menu. Expected: the badges say "SD 1.5" and "SDXL", not cut
+   and not over the names.
+2. Windows: with the app closed, change the `arch` of one model in
+   `models/imported/registry.json` to `flux2`, start the app. Expected: that model is at
+   the end of the menu, greyed, "unknown family (flux2)"; a click on it changes nothing;
+   it is not in the Train screen's model list; `generate --model <its id>` still runs
+   (a command reads the model's own `model.json`). Put `arch` back after.
+3. Windows: SDXL with hires on at 1024 x 1024. Expected: the slider ends at 1.50x as
+   before; on SD 1.5 at 2.00x.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

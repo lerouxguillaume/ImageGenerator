@@ -644,6 +644,11 @@ If the model list (`models/imported/registry.json`) is lost or damaged, the mode
 whose import ended are listed again at the next start of the app, or of a command that
 reads the list (`generate`, `detail`, `sequence`, `train start`); the log names each.
 
+A model of the list whose family is not SD 1.5 or SDXL (a list written by a newer
+version of the app, or by hand) is shown at the end of the model menu, greyed, with
+"unknown family" and what the list says; it cannot be selected, and the Train screen
+does not offer it.
+
 ---
 
 # When something goes wrong

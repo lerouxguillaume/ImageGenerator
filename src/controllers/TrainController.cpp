@@ -1,4 +1,5 @@
 #include "TrainController.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include <algorithm>
 #include <thread>
@@ -639,12 +640,13 @@ const char* phaseOf(LoraTrainer::State state) {
 } // namespace
 
 void TrainController::openTraining(TrainView& view) {
-    // The SDXL models of the list: the others cannot be trained on.
+    // The models of a family that can be trained on (SDXL): the others are left out.
     models_.clear();
     try {
         const ImportedModelRegistry registry(model_store::registryPath());
         for (const ImportedModel& m : registry.list())
-            if (m.arch == "sdxl") models_.push_back(m);
+            if (const auto type = modelfamily::fromId(m.arch); type && modelfamily::of(*type).trainable)
+                models_.push_back(m);
     } catch (const std::exception& ex) {
         Logger::error(std::string("Train: the model list cannot be read: ") + ex.what());
     }

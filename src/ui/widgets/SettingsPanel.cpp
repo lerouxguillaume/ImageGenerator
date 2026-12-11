@@ -1,4 +1,5 @@
 #include "SettingsPanel.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "../Buttons.hpp"
 #include "../Helpers.hpp"
 #include "../Theme.h"
@@ -342,7 +343,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         drawTextR(win, font, showModelDropdown ? "^" : "v",
                   colors.muted, cinX + cinW - 10.f, inner + 8.f, 11);
         if (selected) {
-            const std::string badge = selected->type == ModelType::SDXL ? "SDXL" : "SD1.5";
+            const std::string badge = modelfamily::of(selected->type).name;
             drawTextR(win, font, badge, colors.gold, cinX + cinW - 26.f, inner + 8.f, 10);
         }
 
@@ -1321,13 +1322,16 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     // Overlays draw in the default view (unclipped) so a long dropdown / LoRA
     // list can extend past the body region; their anchor rects were captured in
     // screen coordinates above, so no offset is needed.
-    if (showModelDropdown && !modelSelection.list().empty()) {
+    if (showModelDropdown && !(modelSelection.list().empty() && modelSelection.unknownFamily().empty())) {
         constexpr float itemH   = 22.f;
         constexpr float listPad = 2.f;
         const float listX = btnModelDropdown_.left;
         const float listW = btnModelDropdown_.width;
         const float listY = btnModelDropdown_.top + btnModelDropdown_.height + 2.f;
-        const int   count = static_cast<int>(modelSelection.list().size());
+        // The models that can be picked, then those of a family the app does
+        // not run: greyed, with what the registry says, and no hit rect.
+        const int   usable = static_cast<int>(modelSelection.list().size());
+        const int   count  = usable + static_cast<int>(modelSelection.unknownFamily().size());
         // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
         const float roomH   = static_cast<float>(win.getSize().y) - 8.f - listY - listPad * 2.f;
         const int   visible = std::min(count, std::max(3, static_cast<int>(roomH / itemH)));
@@ -1336,7 +1340,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         modelListRect_ = {listX, listY, listW, listH};
         drawRect(win, modelListRect_, colors.panel2, colors.borderHi, 1.f);
-        modelDropdownItems_.assign(static_cast<size_t>(count), sf::FloatRect{});
+        modelDropdownItems_.assign(static_cast<size_t>(usable), sf::FloatRect{});
         if (count > visible) {
             const float trackH = listH - 4.f;
             const float thumbH = std::max(12.f, trackH * static_cast<float>(visible) / static_cast<float>(count));
@@ -1346,6 +1350,15 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         }
         for (int i = modelListScroll_; i < modelListScroll_ + visible; ++i) {
             const float itemY2 = listY + listPad + static_cast<float>(i - modelListScroll_) * itemH;
+            if (i >= usable) {
+                const models::UnknownFamily& unknown = modelSelection.unknownFamily()[static_cast<size_t>(i - usable)];
+                const std::string why = "unknown family" + (unknown.arch.empty() ? std::string() : " (" + unknown.arch + ")");
+                drawText(win, font, fitText(font, unknown.name, listW * 0.5f - 12.f, 12),
+                         colors.muted, listX + 6.f, itemY2 + 4.f, 12);
+                drawTextR(win, font, fitText(font, why, listW * 0.5f - 8.f, 11), colors.muted,
+                          listX + listW - 8.f, itemY2 + 5.f, 11);
+                continue;
+            }
             modelDropdownItems_[static_cast<size_t>(i)] = {listX, itemY2, listW, itemH};
             const bool selected = (i == modelSelection.index());
             if (selected)
@@ -1353,7 +1366,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             const models::Entry& entry = modelSelection.list()[static_cast<size_t>(i)];
             drawText(win, font, fitText(font, entry.displayName, listW - 60.f, 12),
                      selected ? colors.goldLt : colors.text, listX + 6.f, itemY2 + 4.f, 12);
-            const std::string badge = entry.type == ModelType::SDXL ? "SDXL" : "SD1.5";
+            const std::string badge = modelfamily::of(entry.type).name;
             drawTextR(win, font, badge, selected ? colors.goldLt : colors.muted,
                       listX + listW - 8.f, itemY2 + 5.f, 11);
         }
@@ -1396,8 +1409,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             drawRect(win, {panelX, panelY, panelW, 30.f}, colors.panel2, colors.borderHi, 1.f);
             drawText(win, font, availableLoras.empty()
                          ? "No .safetensors found in LoRA dir"
-                         : currentModelType() == ModelType::SDXL ? "No LoRA for SDXL in LoRA dir"
-                                                                 : "No LoRA for SD 1.5 in LoRA dir",
+                         : std::string("No LoRA for ") + modelfamily::of(currentModelType()).name + " in LoRA dir",
                      colors.muted, panelX + 8.f, panelY + 8.f, 11);
         } else {
             // Only as many rows as fit above the window bottom; the wheel scrolls the rest.
@@ -1944,7 +1956,7 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
             static_cast<int>(std::lround(t * static_cast<float>(inpaint::kMaxFeather + 1))) - 1;
     } else if (draggingSlider_ == DraggingSlider::HiresScale) {
         const float t = std::clamp((mouseX - hiresScaleSliderTrack_.left) / hiresScaleSliderTrack_.width, 0.f, 1.f);
-        // Per-arch max: SDXL capped at imagesize::kSdxlMaxHiresScale (VRAM), SD1.5 up to 2.0.
+        // Per-family end: SDXL under its ceiling (ModelFamily::hiresScaleCeiling, VRAM), SD 1.5 up to 2.0.
         // Steps of 0.05 (imagesize::kHiresScaleStep); the end of the track
         // gives the maximum itself.
         generationParams.hires.scale = imagesize::hiresSliderScale(t, hiresScaleMax());

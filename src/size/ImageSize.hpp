@@ -2,6 +2,7 @@
 #include <array>
 #include <optional>
 #include "../enum/enums.hpp"
+#include "../family/ModelFamily.hpp"
 
 // Headless rules of the size of a generated image: which sizes a model family
 // can be asked for, the sizes offered by name, the size of an Edit, and the
@@ -46,7 +47,7 @@ struct NamedSize {
     const char* name;
     Size        size;
 };
-inline constexpr int kNamedCount = 5;
+inline constexpr int kNamedCount = ModelFamily::kNamedCount;
 const std::array<NamedSize, kNamedCount>& named(ModelType type);
 // Which named size this is (0 on a side = the family's own); -1 = none.
 int namedIndex(Size size, ModelType type);
@@ -68,9 +69,9 @@ Size fitFamily(Size size, ModelType type, std::optional<ModelType> from = std::n
 // nearest size that can, with the source's ratio.
 Size forSource(int sourceW, int sourceH, ModelType type);
 
-// Hires: the scale as it can be run on a base of this size. SDXL's second pass
-// has a ceiling in pixels (that of 1536 x 1536, the validated maximum); SD 1.5
-// has none. Never below 1.
+// Hires: the scale as it can be run on a base of this size, under the family's
+// ceiling in pixels when it has one (SDXL; ModelFamily::hiresMaxPixels).
+// Never below 1.
 float hiresScaleAllowed(Size base, float scale, ModelType type);
 
 // The hires scale slider: it moves by kHiresScaleStep (0.05, as elsewhere;
@@ -105,9 +106,8 @@ struct Cover {
 Cover coverOf(Size from, Size to);
 
 // Hires: whether a second pass of this size is in the range measured slow, or
-// out of memory, on the card:
-// a card of 12 GB or less, and more pixels than 768 x 768 on SD 1.5, than
-// 1152 x 1152 on SDXL. `cardMb` is the card's whole memory in MiB, 0 when it
+// out of memory, on the card: a card of 12 GB or less, and more pixels than
+// the family's ModelFamily::hiresSlowPixels. `cardMb` is the card's whole memory in MiB, 0 when it
 // is not known: then never. To loosen once the sessions give back what they
 // took (roadmap.md).
 bool hiresPassSlow(Size pass, ModelType type, long long cardMb);

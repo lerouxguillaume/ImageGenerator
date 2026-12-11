@@ -1,4 +1,5 @@
 #include "SdLoader.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "SdTiming.hpp"
 #include "../core/SdSafetensors.hpp"
 #include "../core/SdOnnxPatcher.hpp"
@@ -405,7 +406,7 @@ namespace sd {
         const int numThreads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
         Logger::info("=== loadModels ===");
         Logger::info("Model dir: " + modelDir);
-        Logger::info("Model type: " + std::string(cfg.type == ModelType::SDXL ? "SDXL" : "SD 1.5"));
+        Logger::info("Model type: " + std::string(modelfamily::of(cfg.type).name));
         Logger::info("CPU threads: " + std::to_string(numThreads));
         // A stop asked during the load: before each session and each warm-up
         // (LoadStopped.hpp). `result` and what it holds are freed on the way out.

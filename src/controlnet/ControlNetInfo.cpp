@@ -1,4 +1,5 @@
 #include "ControlNetInfo.hpp"
+#include "../family/ModelFamily.hpp"
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -22,8 +23,7 @@ ControlNetInfo loadControlNetInfo(const std::string& dir) {
 
         ControlNetInfo info;
         const std::string type = j.value("type", "");
-        if      (type == "sd15") info.type = ModelType::SD15;
-        else if (type == "sdxl") info.type = ModelType::SDXL;
+        if (const auto family = modelfamily::fromId(type)) info.type = *family;
         else throw std::runtime_error("unsupported type \"" + type + "\"");
 
         info.onnxFile      = j.at("components").at("controlnet").at("onnx").get<std::string>();

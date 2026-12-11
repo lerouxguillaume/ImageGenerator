@@ -65,6 +65,15 @@ holds one optional slot; xxHash and `third_party/` are gone), C3
 Python environment's wanted state and the training's image list) and X2 (steps, CFG,
 negative CFG, CFG rescale, hires steps and strength bounded in `jobbuilder::build()`,
 said in `Built::changed`; the hires scale was already bounded by `hiresRun`).
+Then R13, a `ModelFamily` description (`src/family/ModelFamily.hpp`): one table per
+family (id, name, sizes and named sizes, hires ceilings, default VAE factor, memory
+estimate, preview matrix, trainable) read by `imagesize`, `hiresRun`, `loadModelConfig`,
+the preview, the upscaler question and the Train checks, and one parse,
+`modelfamily::fromId`, which refuses an unknown id: such a registry entry is not in
+`models::Selection`'s list (the menu shows it greyed) and the Train checks block it.
+The record summary's two conversions decided nothing (`PromptCompiler::compile` does
+not use its family) and are gone. Not put in the table: the text encoders and the
+pipeline's branches of `src/sd`, which are behaviour. "SD 1.5" is the one spelling.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -176,30 +185,10 @@ Advice for the port, so that it does not repeat the faults of the current window
 ## Refactors for the long term
 
 Each with its current shape, target, steps, what checks it, what it breaks and what it
-makes possible. R10 (one job runner), R11 (one front door for a generation) and R14 (one
-load path and an execution plan) are done and removed; old S1, S5 and R9 were folded
+makes possible. R10 (one job runner), R11 (one front door for a generation), R13 (a
+`ModelFamily` description) and R14 (one load path and an execution plan) are done and
+removed; old S1, S5 and R9 were folded
 into R10.
-
-**R13. A `ModelFamily` description** (before the FLUX.2 klein spike; medium; medium;
-yes)
-- Now: `ModelType` is `{SD15, SDXL}`, tested 66 times in 27 files, and the string
-  `"sdxl"` is turned into it in seven places, each making anything else SD 1.5:
-  `modelTypeFromArch` (`ImageGeneratorController.cpp`), `TrainSetup.cpp`,
-  `RecordSummary.cpp` (twice), `SdModelConfig.cpp`, `ControlNetInfo.cpp`, and
-  `TrainController::openTraining` keeps only `"sdxl"`. Sizes, memory estimates
-  (`gpu::kSd15ModelMb`, `kSdxlModelMb`), the VAE factor, the text encoders, the
-  preview matrix are spread.
-- Target: `const ModelFamily& family(ModelType)` with id, names, native and allowed
-  sizes, text encoders, VAE factor, memory estimate, LoRA family, preview matrix; one
-  `std::optional<ModelType> familyFromId(string)` that refuses an unknown id instead of
-  falling back.
-- Steps: (1) the parse function, the seven call sites use it (an unknown arch now
-  refused with a message); (2) data moved into the table field by field, each a commit.
-- Checked by: domain tests per field; golden `verify` on both models.
-- Breaks: nothing visible; registry entries with an unknown `arch` become "not usable"
-  instead of SD 1.5.
-- Makes possible: FLUX.2 klein as a family whose pipeline is another (the roadmap says
-  "not a new `ModelType` branch": the description still says which pipeline runs it).
 
 **R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
 - Now: 899 lines, every command of the command line but the parse of
@@ -336,11 +325,12 @@ the spike: the card's memory with the window open, before and during an SDXL run
 
 ## Model families
 
-- R13 is the item. What a third family touches, from reading: every `ModelType`
-  ternary of `src/sd` (10 files), the registry's `arch` and `rebuildFromFolders`, the
-  seven string conversions, `imagesize` (named sizes per family), `gpu` estimates,
-  `lora_catalog::Family`, `controlnet::forModel`, the preview matrix, `TrainSetup`, the
-  record (`modelType` string), Reuse's family rules. FLUX.2 klein also needs another
+- R13 is done: a family's figures and the parse of its id are `src/family/ModelFamily.hpp`.
+  What a third family still touches, from reading: the table (a third row, and
+  `modelfamily::of`), every `ModelType` ternary of `src/sd` (the pipeline's branches,
+  left where they are), the registry's `rebuildFromFolders`, `lora_catalog::Family`,
+  `controlnet::forModel`, the two-family rules of `imagesize::fitFamily`
+  (`otherFamily`) and of the panel (`controlWantedId_[2]`), Reuse's family rules. FLUX.2 klein also needs another
   pipeline (`roadmap.md`): a `Pipeline` interface chosen by the family, with SD's as one
   implementation, so `runPipelineImpl` is not branched.
 
@@ -589,7 +579,6 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
 
-- Seven string-to-`ModelType` conversions → R13.
 - A LoRA looked for by file name in four places (`launchDetail`, `tryLora`,
   `addLoras`, `planReuse`) → `lora_catalog::findByName(list, name)`.
 - The detail request built twice (`launchDetail`, `runDetail`) → Before the port 17.
@@ -794,8 +783,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
    since R10 and R11 they build the window's job and stop during a load, but they lack
    the list, import and delete actions (H4) and the window's state; those are its
    blockers as much as the tool layer of `roadmap.md`.
-3. **A third family.** Seven places turn an unknown family into SD 1.5 silently (R13);
-   FLUX.2 klein adds a second pipeline on top.
+3. **A third family.** The figures are one table and an unknown family is refused
+   (R13, done); FLUX.2 klein still adds a second pipeline on top.
 4. **A large output folder.** A full scan and decode at start (P4), a texture per image;
    and with the trash and the record of deletions, a second file to keep in step with
    the folder. The thumbnail cache should come with the Library step.

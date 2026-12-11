@@ -3,22 +3,22 @@
 // rules can be covered by the headless domain tests.
 #include <string>
 #include "../../enum/enums.hpp"
+#include "../../family/ModelFamily.hpp"
 
 namespace sd {
 
 // ── Model configuration ───────────────────────────────────────────────────────
 // Loaded once from model.json and used to drive resolution, encoder choice, etc.
-// Add a new ModelType value and a branch in loadModelConfig() (SdModelConfig.cpp) to
-// support a new model family; everything else adapts through this struct.
+// The family's own figures come from its ModelFamily.
 
 struct ModelConfig {
     ModelType type       = ModelType::SD15;
-    int       image_w    = 512;
-    int       image_h    = 512;
+    int       image_w    = modelfamily::kSd15.nativeSide;
+    int       image_h    = modelfamily::kSd15.nativeSide;
     int       T          = 1000;
     float     beta_start = 0.00085f;
     float     beta_end   = 0.012f;
-    float     vae_scaling_factor = 0.18215f;
+    float     vae_scaling_factor = modelfamily::kSd15.vaeScalingFactor;
     // Read from capabilities block written by the import pipeline.
     // Default true preserves legacy behaviour for models without a capabilities block.
     bool      vaeEncoderAvailable = true;

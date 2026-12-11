@@ -1,5 +1,7 @@
 #include "TestSupport.hpp"
 
+#include "family/ModelFamily.hpp"
+
 #include "config/AppConfig.hpp"
 #include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
@@ -314,6 +316,8 @@ void testGpuMemory() {
     // from the reading of the moment.
     {
         GpuMemory card; card.detected = true; card.totalMb = 12282; card.usedMb = 11000;
+        const std::int64_t kSd15ModelMb = modelfamily::of(ModelType::SD15).modelMb;
+        const std::int64_t kSdxlModelMb = modelfamily::of(ModelType::SDXL).modelMb;
         CHECK(fitsBeside(card, 900, kSd15ModelMb, 2300) == Fit::Yes);    // 3582 left
         CHECK(fitsBeside(card, 3970, kSd15ModelMb, 2300) == Fit::Yes);   // 512 left: just
         CHECK(fitsBeside(card, 3971, kSd15ModelMb, 2300) == Fit::No);

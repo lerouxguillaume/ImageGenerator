@@ -1,4 +1,5 @@
 #include "SafetensorsInspector.hpp"
+#include "../family/ModelFamily.hpp"
 #include "SafetensorsLimits.hpp"
 
 #include <cstdint>
@@ -29,8 +30,8 @@ const char* SafetensorsInfo::architectureName() const noexcept {
 
 const char* SafetensorsInfo::archArg() const noexcept {
     switch (architecture) {
-        case Architecture::SD15: return "sd15";
-        case Architecture::SDXL: return "sdxl";
+        case Architecture::SD15: return modelfamily::kSd15.id;
+        case Architecture::SDXL: return modelfamily::kSdxl.id;
         default:                 return "auto";
     }
 }

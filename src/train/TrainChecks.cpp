@@ -1,4 +1,5 @@
 #include "TrainChecks.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -136,7 +137,7 @@ CheckReport checkTraining(const CheckInput& in) {
         block(Finding::NameNotValid,
               in.settings.name.empty() ? "The LoRA needs a name."
                                        : "\"" + in.settings.name + "\" cannot be a file name.");
-    if (in.modelType != ModelType::SDXL)
+    if (!in.modelType || !modelfamily::of(*in.modelType).trainable)
         block(Finding::NotSdxl, "Only an SDXL model can be trained on for now.");
     if (!in.checkpointFound)
         block(Finding::CheckpointMissing,

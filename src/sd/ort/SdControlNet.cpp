@@ -1,4 +1,5 @@
 #include "SdControlNet.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "../../controlnet/ControlNetInfo.hpp"
 #include "../core/OnnxControlInputs.hpp"
 #include "OrtFeed.hpp"
@@ -29,9 +30,8 @@ std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationCon
     const ControlNetInfo info = loadControlNetInfo(dir);
     if (info.type != ctx.model_type)
         throw std::runtime_error(std::string("This ControlNet is for ")
-                                 + (info.type == ModelType::SDXL ? "SDXL" : "SD 1.5")
-                                 + " models, the model is "
-                                 + (ctx.model_type == ModelType::SDXL ? "SDXL" : "SD 1.5") + ": " + dir);
+                                 + modelfamily::of(info.type).name + " models, the model is "
+                                 + modelfamily::of(ctx.model_type).name + ": " + dir);
     if (info.downResiduals != ctx.unetControlResiduals)
         throw std::runtime_error("This ControlNet gives " + std::to_string(info.downResiduals)
                                  + " corrections, the model takes "
@@ -93,9 +93,8 @@ void checkControl(const ControlConfig& config, ModelType modelType) {
     const ControlNetInfo info = loadControlNetInfo(config.modelDir);
     if (info.type != modelType)
         throw std::runtime_error(std::string("This ControlNet is for ")
-                                 + (info.type == ModelType::SDXL ? "SDXL" : "SD 1.5")
-                                 + " models, the model is "
-                                 + (modelType == ModelType::SDXL ? "SDXL" : "SD 1.5") + ": " + config.modelDir);
+                                 + modelfamily::of(info.type).name + " models, the model is "
+                                 + modelfamily::of(modelType).name + ": " + config.modelDir);
 }
 
 std::shared_ptr<const ControlSource> prepareControl(const ControlConfig& config, cv::Mat controlImage,

@@ -1,4 +1,5 @@
 #include "ImportPlan.hpp"
+#include "../family/ModelFamily.hpp"
 #include "../platform/AtomicFile.hpp"
 
 #include <algorithm>
@@ -78,7 +79,7 @@ std::string exportedArch(const fs::path& modelDir) {
     const auto type = j.is_object() ? j.find("type") : j.end();
     if (type == j.end() || !type->is_string()) return {};
     const std::string arch = type->get<std::string>();
-    return arch == "sd15" || arch == "sdxl" ? arch : std::string();
+    return modelfamily::fromId(arch) ? arch : std::string();
 }
 
 std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {

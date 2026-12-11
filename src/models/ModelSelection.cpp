@@ -1,15 +1,18 @@
 #include "ModelSelection.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include <utility>
 
 namespace models {
 
-Entry entryOf(const ImportedModel& model) {
+std::optional<Entry> entryOf(const ImportedModel& model) {
+    const std::optional<ModelType> type = modelfamily::fromId(model.arch);
+    if (!type) return std::nullopt;
     Entry entry;
     entry.id           = model.id;
     entry.displayName  = model.name;
     entry.path         = model.onnxPath.string();
-    entry.type         = model.arch == "sdxl" ? ModelType::SDXL : ModelType::SD15;
+    entry.type         = *type;
     entry.capabilities = model.capabilities;
     return entry;
 }
@@ -26,7 +29,11 @@ Change Selection::refill(const std::vector<ImportedModel>& newestFirst, std::vec
     const std::string previousId = current() ? current()->id : std::string();
     entries_.clear();
     entries_.reserve(newestFirst.size());
-    for (const ImportedModel& model : newestFirst) entries_.push_back(entryOf(model));
+    unknownFamily_.clear();
+    for (const ImportedModel& model : newestFirst) {
+        if (std::optional<Entry> entry = entryOf(model)) entries_.push_back(std::move(*entry));
+        else unknownFamily_.push_back({model.name.empty() ? model.id : model.name, model.arch});
+    }
     unavailable_ = std::move(missing);
 
     const auto indexOf = [this](const std::string& id) {

@@ -470,6 +470,7 @@ void testTrainChecks() {
     CHECK(blockedBy(F::NameNotValid, [](CheckInput& in) { in.settings.name = ""; }));
     CHECK(blockedBy(F::NameNotValid, [](CheckInput& in) { in.settings.name = "a/b"; }));
     CHECK(blockedBy(F::NotSdxl, [](CheckInput& in) { in.modelType = ModelType::SD15; }));
+    CHECK(blockedBy(F::NotSdxl, [](CheckInput& in) { in.modelType.reset(); }));   // a family the app does not know
     CHECK(blockedBy(F::CheckpointMissing, [](CheckInput& in) { in.checkpointFound = false; }));
     CHECK(blockedBy(F::LightPackages, [](CheckInput& in) { in.cudaPackages = false; }));
     CHECK(blockedBy(F::DatasetIsOutputFolder, [](CheckInput& in) { in.datasetIsOutputFolder = true; }));

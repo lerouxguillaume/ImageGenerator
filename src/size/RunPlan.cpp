@@ -1,4 +1,5 @@
 #include "RunPlan.hpp"
+#include "../family/ModelFamily.hpp"
 
 #include <algorithm>
 
@@ -49,15 +50,16 @@ HiresRun hiresRun(const HiresInput& in) {
     if (r.mode != UpscaleMode::Latent && !in.capable.pixelHires) r.mode = UpscaleMode::Latent;
     if (r.mode == UpscaleMode::Upscaler && !in.upscalerInstalled) r.mode = UpscaleMode::Pixel;
 
-    const bool xl  = in.family == ModelType::SDXL;
-    r.scaleCeiled  = xl ? std::min(in.scale, kSdxlMaxHiresScale) : in.scale;
+    const ModelFamily& family = modelfamily::of(in.family);
+    const bool ceiled = family.hiresScaleCeiling > 0.0f;
+    r.scaleCeiled  = ceiled ? std::min(in.scale, family.hiresScaleCeiling) : in.scale;
     // Lowered only (hiresScaleAllowed raises a scale under 1 to 1; the pass
     // size does that itself, the scale recorded stays as asked).
     r.scale        = std::min(r.scaleCeiled, hiresScaleAllowed(in.base, r.scaleCeiled, in.family));
     r.pass         = hiresPassSize(in.base, r.scale, in.family);
     // Whole steps of the slider only: 1.22 allowed gives 1.20.
-    r.sliderMax    = xl ? hiresSliderMax(hiresScaleAllowed(in.base, kSdxlMaxHiresScale, ModelType::SDXL))
-                        : kSd15MaxHiresScale;
+    r.sliderMax    = ceiled ? hiresSliderMax(hiresScaleAllowed(in.base, family.hiresScaleCeiling, in.family))
+                            : family.hiresSliderEnd;
     return r;
 }
 

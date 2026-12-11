@@ -46,6 +46,12 @@ bool hasTypedPrompt(const GenerationRecord& r) {
     return r.prompt.subject || !r.prompt.positive.empty() || !r.prompt.negative.empty();
 }
 
+// The typed prompt as one text. The compile is the same for every family (its
+// family argument is not used), so the record's family is not read for it.
+std::string typedPositive(const GenerationRecord& r) {
+    return PromptCompiler::compile(r.prompt, ModelType::SDXL);
+}
+
 } // namespace
 
 ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& models,
@@ -54,8 +60,7 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     ReusePlan plan;
 
     const bool typed = hasTypedPrompt(r);
-    const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
-    plan.positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
+    plan.positive = typed ? typedPositive(r) : r.compiledPrompt;
     plan.negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
     plan.inBlocks = typed && prompt_blocks::valid(r.prompt);
 
@@ -152,8 +157,7 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
     // The prompt as typed. A record without it (written by something else than
     // the app's window) falls back to the strings the text encoders received.
     const bool typed = hasTypedPrompt(r);
-    const ModelType type = r.modelType == "sdxl" ? ModelType::SDXL : ModelType::SD15;
-    const std::string positive = typed ? PromptCompiler::compile(r.prompt, type) : r.compiledPrompt;
+    const std::string positive = typed ? typedPositive(r) : r.compiledPrompt;
     const std::string negative = typed ? PromptCompiler::compileNegative(r.prompt) : r.compiledNegative;
     if (r.otherTool.enabled) rows.push_back({"MADE BY", "another tool (its \"parameters\" text)"});
     rows.push_back({"PROMPT", positive.empty() ? "(empty)" : positive, true});

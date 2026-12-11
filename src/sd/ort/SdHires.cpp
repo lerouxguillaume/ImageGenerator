@@ -1,4 +1,5 @@
 #include "SdHires.hpp"
+#include "../../family/ModelFamily.hpp"
 #include "SdControlNet.hpp"
 #include "SdDenoise.hpp"
 #include "../../sampling/SdScheduler.hpp"
@@ -105,7 +106,7 @@ HiresPlan planHires(const GenerationParams&   params,
     }
     if (hiresOn && run.scaleCeiled < params.hires.scale)
         Logger::warn("SDXL hires scale " + std::to_string(params.hires.scale)
-                     + " exceeds the " + std::to_string(imagesize::kSdxlMaxHiresScale)
+                     + " exceeds the " + std::to_string(modelfamily::of(cfg.type).hiresScaleCeiling)
                      + " ceiling (measured ~12.2 GB VRAM peak at 1536px on a 12 GB card) — clamping.");
     if (hiresOn && run.scale < run.scaleCeiled)
         Logger::info("Hires scale " + std::to_string(run.scaleCeiled) + " on a base of "
