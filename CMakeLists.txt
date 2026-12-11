@@ -161,6 +161,7 @@ set(DOMAIN_SOURCES
     src/size/RunPlan.cpp
     src/preview/LatentPreview.cpp
     src/job/GenerationJobBuilder.cpp
+    src/job/ScreenRequest.cpp
     src/job/DetailJobBuilder.cpp
     src/headless/GenerateFlags.cpp
     src/headless/ListOutput.cpp

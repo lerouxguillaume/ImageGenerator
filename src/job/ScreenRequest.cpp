@@ -1,0 +1,66 @@
+#include "ScreenRequest.hpp"
+
+#include "../platform/ExecutablePath.hpp"
+#include "../prompt/PromptCardCounts.hpp"
+
+namespace jobbuilder {
+
+const upscale::UpscalerInfo* hiresUpscalerOf(const Screen& screen, const AppConfig& settings,
+                                             const std::vector<upscale::UpscalerInfo>& upscalers) {
+    const auto& hires = screen.panel.hires;
+    if (!hires.enabled || !screen.model.capabilities.hiresCapable) return nullptr;
+    if (screen.route == upscale::HiresRoute::Pixel) return nullptr;
+    const upscale::UpscalerInfo* upscaler = upscale::select(upscalers, settings.upscalerId);
+    // The mode as the model takes it: Upscaler is Latent on a model whose VAE
+    // encoder has a fixed size.
+    imagesize::HiresInput in;
+    in.enabled = hires.enabled;
+    in.mode    = hires.mode;
+    in.family  = screen.model.type;
+    in.capable = capableOf(screen.model.capabilities);
+    in.upscalerInstalled = upscaler != nullptr;
+    return imagesize::hiresRun(in).mode == UpscaleMode::Upscaler ? upscaler : nullptr;
+}
+
+Request requestOf(const Screen& screen, const AppConfig& settings,
+                  const std::vector<upscale::UpscalerInfo>& upscalers) {
+    Request request;
+    // The prompt as typed, for the generation data saved in the image: the
+    // model's quality boosters are added by build() and belong to the model's
+    // settings, not to the prompt.
+    request.typedPrompt = screen.typedPrompt;
+    if (const ModelDefaults* defaults = settings.modelDefaults(screen.model.id))
+        request.boosters = defaults->qualityBoosters;
+    request.tokenizer    = screen.tokenizer;
+    request.outputPath   = screen.outputPath;
+    request.modelDir     = screen.model.path;
+    request.modelId      = screen.model.id;
+    request.modelName    = screen.model.displayName;
+    request.modelType    = screen.model.type;
+    request.capabilities = screen.model.capabilities;
+    request.panel        = screen.panel;
+    // ControlNet: off unless the card is on with a ControlNet and an image.
+    request.control      = screen.control;
+    request.detectorDir  = platform::appPath(settings.detectorDir);
+    // A prompt per region: the REGIONS card, its texts as the text encoder
+    // gets them.
+    request.regionsOn    = screen.regionsOn;
+    request.regionCard   = prompt::compiledCard(screen.regionCard, screen.model.type);
+    // Inpainting: the mask painted on the Edit source goes with this run only.
+    if (screen.mask && !screen.mask->empty()) {
+        request.maskGrey = &screen.mask->grey();
+        request.maskW    = screen.mask->width();
+        request.maskH    = screen.mask->height();
+    }
+    // A switch left on over an empty field locks nothing.
+    request.seedLocked = screen.seedLocked && !screen.seedText.empty();
+    request.seedText   = screen.seedText;
+    request.freshSeed  = screen.freshSeed;
+    request.loras      = screen.loras;
+    // Upscaler mode: the upscaler and where it runs.
+    request.hiresUpscaler = hiresUpscalerOf(screen, settings, upscalers);
+    request.upscalerOnCpu = screen.route == upscale::HiresRoute::Cpu;
+    return request;
+}
+
+} // namespace jobbuilder

@@ -11,6 +11,7 @@
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../job/GenerationJobBuilder.hpp"
+#include "../job/ScreenRequest.hpp"
 #include "../sd/core/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -354,15 +355,31 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
         return;
     }
 
+    // What the screen holds, one value each: the rules between it and the job
+    // are jobbuilder::requestOf's and build's.
+    jobbuilder::Screen screen;
+    screen.model       = *selected;
+    // In Blocks the prompt carries its cut into blocks, saved with the image.
+    screen.typedPrompt = sp.promptDsl();
+    screen.tokenizer   = promptTokenizer();
+    screen.panel       = sp.runParams();
+    screen.mask        = &sp.editSession.mask();
+    screen.control     = sp.controlConfig();
+    screen.regionsOn   = sp.regionsOn;
+    screen.regionCard  = sp.regionCard();
+    screen.seedLocked  = sp.seedLocked;
+    screen.seedText    = sp.seedField.text();
+    sp.syncLoraFamily();
+    screen.loras       = sp.loraPicks.forRun();
+    screen.route       = route;
+
     // Hires mode "Upscaler": when the upscaler is not expected to fit on the
     // card beside the model (upscale::hiresFitQuestion) the user decides,
     // before anything starts: the click is dropped here and their answer
     // starts the run again (handleEvent).
-    const upscale::UpscalerInfo* hiresUpscaler = nullptr;
-    if (sp.generationParams.hires.enabled && sp.currentModelHiresCapable()
-        && sp.effectiveHiresMode() == UpscaleMode::Upscaler && route != upscale::HiresRoute::Pixel) {
-        hiresUpscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
-        if (hiresUpscaler && route == upscale::HiresRoute::Ask) {
+    if (route == upscale::HiresRoute::Ask) {
+        if (const upscale::UpscalerInfo* hiresUpscaler =
+                jobbuilder::hiresUpscalerOf(screen, config, catalogs_.upscalers())) {
             if (const auto question = upscale::hiresFitQuestion(gpuMemory_.latest(), gpuOtherUsedMb_,
                                                                 sp.currentModelType(), *hiresUpscaler)) {
                 Logger::info(question->logLine);
@@ -396,56 +413,16 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     enhancerSession_.park();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the generation: " + gpu::describe(gpuMemory_.latest()));
 
-    // In Blocks the prompt carries its cut into blocks, saved with the image.
-    Prompt dsl = sp.promptDsl();
-    // The prompt as typed, for the generation data saved in the image: the
-    // model's quality boosters are added by jobbuilder::build() and belong to
-    // the model's settings, not to the prompt.
-    const Prompt& typedPrompt = dsl;
-
-    const ModelDefaults* modelDefaults = nullptr;
-    if (const auto it = config.modelConfigs.find(selected->id); it != config.modelConfigs.end())
-        modelDefaults = &it->second;
-
-    // The size: a field still being typed in is read now.
+    // The size and the colours: a field still being typed in is read now.
     sp.commitSizeFields();
     sp.commitColourFields();
-
-    // The job, from what the screen holds: the rules are jobbuilder::build's.
-    jobbuilder::Request request;
-    request.typedPrompt    = typedPrompt;
-    if (modelDefaults) request.boosters = modelDefaults->qualityBoosters;
-    request.tokenizer      = promptTokenizer();
-    request.outputPath     = rawOutPath.string();
-    request.modelDir       = selected->path;
-    request.modelId        = selected->id;
-    request.modelName      = selected->displayName;
-    request.modelType      = selected->type;
-    request.capabilities   = selected->capabilities;
-    request.panel          = sp.runParams();
-    // ControlNet: off unless the card is on with a ControlNet and an image.
-    request.control        = sp.controlConfig();
-    request.detectorDir    = platform::appPath(config.detectorDir);
-    // A prompt per region: the REGIONS card.
-    request.regionsOn      = sp.regionsOn;
-    request.regionCard     = prompt::compiledCard(sp.regionCard(), selected->type);
-    // Inpainting: the mask painted on the Edit source goes with this run only.
-    if (const inpaint::MaskCanvas& mask = sp.editSession.mask(); !mask.empty()) {
-        request.maskGrey = &mask.grey();
-        request.maskW    = mask.width();
-        request.maskH    = mask.height();
-    }
+    screen.panel      = sp.runParams();
+    screen.outputPath = rawOutPath.string();
     // The seed is drawn here, not deep in the pipeline, so that it can be
     // written back into the field.
-    request.seedLocked = sp.seedLocked && !sp.seedField.empty();
-    request.seedText   = sp.seedField.text();
-    request.freshSeed  = sd::randomSeed();
-    sp.syncLoraFamily();
-    request.loras      = sp.loraPicks.forRun();
-    // Upscaler mode: the upscaler chosen above and where it runs.
-    request.hiresUpscaler = hiresUpscaler;
-    request.upscalerOnCpu = route == upscale::HiresRoute::Cpu;
+    screen.freshSeed  = sd::randomSeed();
 
+    const jobbuilder::Request request = jobbuilder::requestOf(screen, config, catalogs_.upscalers());
     jobbuilder::Built built = jobbuilder::build(request);
     // What the rules left out or changed of what the panel asked (LoRAs on a
     // model that takes none, a value out of its bounds): the log's trace of it.

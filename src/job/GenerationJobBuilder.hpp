@@ -2,8 +2,8 @@
 // From what the Generate screen holds to the job the service runs: the rules
 // applied at that one boundary (the seed, the size asked for, the LoRAs, the
 // hires mode the model can run, the mask, the ControlNet). No window, no file,
-// no model: covered by domain_tests. ImageGeneratorController::launchGeneration
-// gathers the Request and starts the job.
+// no model: covered by domain_tests. The window's Request is
+// jobbuilder::requestOf (ScreenRequest.hpp), from what its controls hold.
 #include "GenerationJob.hpp"
 #include "../enum/enums.hpp"
 #include "../import/ImportedModelRegistry.hpp"   // ModelCapabilities

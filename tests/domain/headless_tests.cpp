@@ -4,6 +4,7 @@
 #include "headless/CommandSettings.hpp"
 #include "headless/GenerateFlags.hpp"
 #include "job/GenerationJobBuilder.hpp"
+#include "job/ScreenRequest.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "region/RegionPlan.hpp"
 #include "prompt/PromptBoosters.hpp"
@@ -947,9 +948,10 @@ void testSameJobBothWays(const fs::path& tmp) {
         for (std::string& w : words) args.push_back(w.data());
         return headless::parseGenerate(static_cast<int>(args.size()), args.data(), settings, nullptr).job;
     };
-    // The window's: a Request as launchGeneration fills it, for a model of
-    // the list whose id and display name are its folder's name (what
-    // --model-dir gives).
+    // The window's: what the screen holds (jobbuilder::Screen, which
+    // launchGeneration fills from its controls) through jobbuilder::requestOf,
+    // for a model of the list whose id and display name are its folder's name
+    // (what --model-dir gives).
     struct Screen {
         std::string     model = "m1";
         ModelType       type  = ModelType::SD15;
@@ -962,27 +964,29 @@ void testSameJobBothWays(const fs::path& tmp) {
         bool            regionsOn = false;
         region::Card    card;
     };
+    const std::vector<upscale::UpscalerInfo> noUpscaler;
+    const auto screenOf = [&](const Screen& sc) {
+        jobbuilder::Screen screen;
+        screen.model.id           = sc.model;
+        screen.model.displayName  = sc.model;
+        screen.model.path         = (root / sc.model).string();
+        screen.model.type         = sc.type;
+        screen.model.capabilities = sc.caps;
+        screen.outputPath  = out;
+        screen.typedPrompt = PromptParser::parse(sc.positive, sc.negative);
+        screen.panel       = sc.panel;
+        screen.regionsOn   = sc.regionsOn;
+        screen.regionCard  = sc.card;
+        screen.seedLocked  = true;
+        screen.seedText    = sc.seed;
+        screen.freshSeed   = 99;
+        screen.loras       = sc.loras;
+        return screen;
+    };
     const auto windowJob = [&](const Screen& sc) {
-        jobbuilder::Request r;
-        r.typedPrompt  = PromptParser::parse(sc.positive, sc.negative);
-        r.boosters     = sc.boosters;
-        r.outputPath   = out;
-        r.modelDir     = (root / sc.model).string();
-        r.modelId      = sc.model;
-        r.modelName    = sc.model;
-        r.modelType    = sc.type;
-        r.capabilities = sc.caps;
-        r.panel        = sc.panel;
-        r.detectorDir  = platform::appPath(AppConfig{}.detectorDir);
-        r.regionsOn    = sc.regionsOn;
-        r.regionCard   = sc.card;
-        for (std::string& text : r.regionCard.texts)
-            text = PromptCompiler::compile(PromptParser::parse(text), sc.type);
-        r.seedLocked = true;
-        r.seedText   = sc.seed;
-        r.freshSeed  = 99;
-        r.loras      = sc.loras;
-        return jobbuilder::build(r).job;
+        AppConfig settings;
+        if (!sc.boosters.empty()) settings.modelConfigs[sc.model].qualityBoosters = sc.boosters;
+        return jobbuilder::build(jobbuilder::requestOf(screenOf(sc), settings, noUpscaler)).job;
     };
     const headless::Settings none;   // --no-config: the built-in values
     const std::string m1 = (root / "m1").string();
@@ -1082,6 +1086,89 @@ void testSameJobBothWays(const fs::path& tmp) {
                                                     "--guidance", "7", "--hires", "--hires-mode", "pixel"});
         CHECK(cli == windowJob(sc));
         CHECK(cli.params.hires.enabled && cli.params.hires.mode == UpscaleMode::Latent);
+    }
+
+    // What requestOf decides between the screen and the builder.
+    const AppConfig settings;   // upscalerId: the built-in one
+    // The seed: the switch left on over an empty field locks nothing, and the
+    // run takes the seed drawn.
+    {
+        jobbuilder::Screen screen = screenOf(Screen{});
+        screen.seedText.clear();
+        const jobbuilder::Request r = jobbuilder::requestOf(screen, settings, noUpscaler);
+        CHECK(!r.seedLocked);
+        const jobbuilder::Built built = jobbuilder::build(r);
+        CHECK(built.seed.drawn && built.seed.value == 99);
+        screen.seedText   = "7";
+        screen.seedLocked = false;
+        CHECK(!jobbuilder::requestOf(screen, settings, noUpscaler).seedLocked);
+        screen.seedLocked = true;
+        CHECK(jobbuilder::requestOf(screen, settings, noUpscaler).seedLocked);
+    }
+    // The mask: none without an Edit, none while nothing is painted, the
+    // canvas's own once something is.
+    {
+        jobbuilder::Screen screen = screenOf(Screen{});
+        CHECK(jobbuilder::requestOf(screen, settings, noUpscaler).maskGrey == nullptr);
+        inpaint::MaskCanvas mask;
+        mask.reset(8, 4);
+        screen.mask = &mask;
+        CHECK(jobbuilder::requestOf(screen, settings, noUpscaler).maskGrey == nullptr);
+        mask.stroke(2, 2, 2, 2, 1.5f, true);
+        const jobbuilder::Request r = jobbuilder::requestOf(screen, settings, noUpscaler);
+        CHECK(r.maskGrey == &mask.grey() && r.maskW == 8 && r.maskH == 4);
+    }
+    // The regions' texts reach the builder compiled, and the boosters are
+    // those of the model's id only.
+    {
+        Screen sc;
+        sc.card.layout = region::Layout::Columns2;
+        sc.card.texts  = {"a cat,, (snow:1.234)", "a dog", ""};
+        AppConfig withBoosters;
+        withBoosters.modelConfigs["m1"].qualityBoosters    = {"masterpiece"};
+        withBoosters.modelConfigs["other"].qualityBoosters = {"sharp"};
+        const jobbuilder::Request r = jobbuilder::requestOf(screenOf(sc), withBoosters, noUpscaler);
+        CHECK(r.regionCard.texts.size() == 3 && r.regionCard.texts[0] == "a cat, (snow:1.23)");
+        CHECK(r.boosters == (std::vector<std::string>{"masterpiece"}));
+        CHECK(jobbuilder::requestOf(screenOf(sc), settings, noUpscaler).boosters.empty());
+    }
+    // The hires upscaler: the one of the settings, only when the hires pass is
+    // on, on a model that can run it, in the mode Upscaler as the model takes
+    // it, and not after "Pixel this time"; "on the CPU" is the answer's.
+    {
+        std::vector<upscale::UpscalerInfo> upscalers(2);
+        upscalers[0].id = "other";
+        upscalers[1].id = settings.upscalerId;
+        Screen sc;
+        sc.panel.hires.enabled = true;
+        sc.panel.hires.mode    = UpscaleMode::Upscaler;
+        jobbuilder::Screen screen = screenOf(sc);
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, upscalers) == &upscalers[1]);
+        const jobbuilder::Request asked = jobbuilder::requestOf(screen, settings, upscalers);
+        CHECK(asked.hiresUpscaler == &upscalers[1] && !asked.upscalerOnCpu);
+        CHECK(jobbuilder::build(asked).job.params.hires.mode == UpscaleMode::Upscaler);
+
+        screen.route = upscale::HiresRoute::Cpu;
+        const jobbuilder::Request onCpu = jobbuilder::requestOf(screen, settings, upscalers);
+        CHECK(onCpu.hiresUpscaler == &upscalers[1] && onCpu.upscalerOnCpu);
+        screen.route = upscale::HiresRoute::Pixel;
+        const jobbuilder::Request pixel = jobbuilder::requestOf(screen, settings, upscalers);
+        CHECK(pixel.hiresUpscaler == nullptr && !pixel.upscalerOnCpu);
+        CHECK(jobbuilder::build(pixel).job.params.hires.mode == UpscaleMode::Pixel);
+        screen.route = upscale::HiresRoute::Ask;
+
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, noUpscaler) == nullptr);   // none installed
+        screen.panel.hires.enabled = false;
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, upscalers) == nullptr);
+        screen.panel.hires.enabled = true;
+        screen.panel.hires.mode    = UpscaleMode::Pixel;
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, upscalers) == nullptr);
+        screen.panel.hires.mode    = UpscaleMode::Upscaler;
+        screen.model.capabilities.pixelHiresCapable = false;   // the mode is Latent there
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, upscalers) == nullptr);
+        screen.model.capabilities.pixelHiresCapable = true;
+        screen.model.capabilities.hiresCapable      = false;
+        CHECK(jobbuilder::hiresUpscalerOf(screen, settings, upscalers) == nullptr);
     }
 }
 

@@ -18,8 +18,7 @@ kept the name `domain`. Then R10, one job runner (`3efbe66`..`f7ad22e`): `JobSta
 (`124bd3c`..`c0fd324`): `prompt::compileForRun` (`src/prompt/PromptForRun`) called by
 `jobbuilder::build()`, the command line's `generate` parsed into a `jobbuilder::Request`
 (`src/headless/GenerateFlags`) and a domain test that it gives the window's job. Their
-items are removed below (R9, C1, C2, H1, H2, "Before the port" 1, 2, 4, 5, 6; T3 says
-what is left of the test); the
+items are removed below (R9, C1, C2, H1, H2, "Before the port" 1, 2, 4, 5, 6); the
 numbers of the other "Before the port" items are kept. What is left of them is checks:
 the Windows QA (`qa.md`), and the golden `verify` after R11 step 4. Then R14, one load
 path and an execution plan (`7ab0460`..): `sd::planExecution`
@@ -186,6 +185,13 @@ Linux the peak of the app's memory with an SDXL LoRA barely moves (9.1 GB agains
 9.47 GB): it is the building of the UNet session, with the merged tensors beside the
 model's data, not the merge. Whether the 19.4 GB of private bytes on Windows goes
 down is `qa.md`'s check.
+Then T3: what the Create screen holds at a click on Generate is `jobbuilder::Screen`,
+and `jobbuilder::requestOf` (`src/job/ScreenRequest`) makes the builder's `Request`
+from it (the model's boosters, the regions' texts compiled, a mask only when painted,
+a seed locked only when there is one, the hires upscaler: `hiresUpscalerOf`).
+`launchGeneration` reads its controls into a `Screen`; `testSameJobBothWays` runs
+`requestOf` against the command line's job. Not run by a test: the reads of the SFML
+controls themselves, which go with the port.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -470,11 +476,6 @@ rules were moved out; empty where they were not.
   LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
-- **T3. The window's side of the same-job test is filled in the test**: since R11,
-  `testSameJobBothWays` checks that `parseGenerate` gives the job of a
-  `jobbuilder::Request` filled as `launchGeneration` fills it; the controller's own
-  filling is not run, so a change there is not caught. Do: the filling out of the
-  controller into a headless function of the screen's values. Medium / small / yes.
 - **T4. Hard to test because of globals, not because of the code**: the model cache
   and its mutex (`modelManager()`, `pipelineMutex()` in `SdPipeline.cpp`), the noise
   source (`pipelineNoise()`), `s_injectors`, the debug paths (`g_debugLatentPath`),
