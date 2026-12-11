@@ -234,10 +234,12 @@ the areas side by side:
 `runtime_tests` (`tests/runtime/`) links the `runtime` library: the real loader, model
 cache and pipeline run on ONNX Runtime's CPU provider with a **toy model**
 (`tests/runtime/models/toy_sd15`: the files, inputs and outputs of an SD 1.5 export,
-about 2 kB, a run in milliseconds). No card and no real model; the whole program runs
-in about a second. Built only in a build without a GPU provider (`build/`): with one the
-loader would put the toy sessions on the card. Its `ctest` entries are `runtime.cache`
-and `runtime.run`; `./build/runtime_tests tests/runtime/models [AREA]` runs it by hand.
+with a VAE encoder, a weight in `unet.onnx.data` and its companion safetensors, about
+5 kB with the toy LoRA and the UNet that gives NaN beside it; a run in milliseconds). No
+card and no real model; the whole program runs in about three seconds. Built only in a build without a GPU provider (`build/`): with one the
+loader would put the toy sessions on the card. Its `ctest` entries are `runtime.cache`,
+`runtime.run`, `runtime.edit` (an Edit, inpainting, hires) and `runtime.lora` (a LoRA
+merge, a UNet that gives NaN); `./build/runtime_tests tests/runtime/models [AREA]` runs it by hand.
 
 - It checks the path of a run, not its image: a toy model's pixels mean nothing and are
   compared only with each other (the same seed, another seed, before and after a stop),
@@ -249,7 +251,8 @@ and `runtime.run`; `./build/runtime_tests tests/runtime/models [AREA]` runs it b
 - Each test makes its own `sd::Pipeline` or `ModelManager` and has its own temporary
   folder. Another model for the cache is a copy of the toy's folder (`copyOfToy`).
 - It shares `tests/domain/TestSupport.hpp` (the `CHECK` macro and its counters); its own
-  tests are declared in `RuntimeTests.hpp` and listed in its `main.cpp`. A new area: a new
+  tests are declared in `RuntimeTests.hpp` and listed in its `main.cpp`; `RunSupport.hpp`
+  has what the tests that run the pipeline share (the smallest run, the pixels of a file). A new area: a new
   file, and its name in `RUNTIME_TEST_AREAS`.
 
 The same tests under the address and undefined-behaviour sanitizers (option

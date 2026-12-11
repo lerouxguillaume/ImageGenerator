@@ -11,7 +11,7 @@
 void testModelCache(const Given& in) {
     const std::string     toy = in.toy.string();
     const sd::ModelConfig cfg = sd::loadModelConfig(toy);
-    CHECK(cfg.type == ModelType::SD15 && !cfg.vaeEncoderAvailable);
+    CHECK(cfg.type == ModelType::SD15 && cfg.vaeEncoderAvailable && cfg.loraCompatible);
 
     sd::ModelManager cache;
     CHECK(cache.empty());
@@ -21,7 +21,8 @@ void testModelCache(const Given& in) {
     CHECK(!cache.empty());
     CHECK(first.model_type == ModelType::SD15);
     CHECK(first.unetExpectsFp32 && first.vaeExpectsFp32);
-    CHECK(!first.vaeEncoderAvailable && !first.cpuFallbackAvailable);
+    CHECK(first.vaeEncoderAvailable && first.vaeEncoderExpectsFp32 && !first.cpuFallbackAvailable);
+    CHECK(first.vae_enc_in == "sample" && first.vae_enc_out == "latent_parameters");
     CHECK(first.te_input == "input_ids" && first.te_output == "last_hidden_state" && !first.te_has_attn_mask);
     CHECK(first.unet_in0 == "sample" && first.unet_in1 == "timestep"
           && first.unet_in2 == "encoder_hidden_states" && first.unet_out0 == "out_sample");
@@ -84,6 +85,12 @@ void testModelCache(const Given& in) {
         }
         CHECK(said.find("unet.onnx") != std::string::npos);
         CHECK(cache.empty());
+    }
+    // The VAE encoder is optional: without its file the model loads, and says so.
+    {
+        const fs::path noEncoder = copyOfToy(in, in.tmp / "no_encoder");
+        fs::remove(noEncoder / "vae_encoder.onnx");
+        CHECK(!cache.get(cfg, noEncoder.string(), {}).vaeEncoderAvailable);
     }
     // And the cache works after it.
     CHECK(!cache.get(cfg, toy, {}).gpuUnetFailed);

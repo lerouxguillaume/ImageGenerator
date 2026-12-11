@@ -23,3 +23,10 @@ void testRun(const Given& in);
 void testRunStopped(const Given& in);
 void testRunRefused(const Given& in);
 void testPipelines(const Given& in);
+// edit_tests.cpp
+void testEdit(const Given& in);
+void testInpainting(const Given& in);
+void testHires(const Given& in);
+// lora_tests.cpp
+void testLoraMerge(const Given& in);
+void testUnetNaN(const Given& in);

@@ -1,5 +1,5 @@
 // A generation end to end (sd::Pipeline), on the toy model.
-#include "RuntimeTests.hpp"
+#include "RunSupport.hpp"
 
 #include "gallery/ImageMetadata.hpp"
 #include "gallery/OutputGallery.hpp"
@@ -13,33 +13,6 @@
 #include <stop_token>
 #include <string>
 #include <thread>
-
-namespace {
-
-// The smallest run there is: 256 x 256 (a 32 x 32 latent), three steps.
-GenerationParams smallRun(std::int64_t seed) {
-    GenerationParams p;
-    p.width    = 256;
-    p.height   = 256;
-    p.numSteps = 3;
-    p.seed     = seed;
-    return p;
-}
-
-cv::Mat pixels(const fs::path& file) { return cv::imread(file.string(), cv::IMREAD_COLOR); }
-
-bool samePixels(const cv::Mat& a, const cv::Mat& b) {
-    return !a.empty() && a.size() == b.size() && a.type() == b.type() && cv::norm(a, b, cv::NORM_INF) == 0.0;
-}
-
-// One run of `prompt` to `out`; its pixels.
-cv::Mat generate(sd::Pipeline& pipeline, const Given& in, const std::string& prompt, const GenerationParams& p,
-                 const fs::path& out) {
-    pipeline.run(prompt, "", out.string(), p, in.toy.string(), nullptr, nullptr);
-    return pixels(out);
-}
-
-} // namespace
 
 void testRun(const Given& in) {
     sd::Pipeline pipeline;
@@ -175,19 +148,22 @@ void testRunRefused(const Given& in) {
     CHECK(refusal(smallRun(7), (in.tmp / "nowhere").string()).find("Model folder not found") != std::string::npos);
     CHECK(pipeline.noModelLoaded());
 
-    // An Edit on a model with no VAE encoder: an error, never an image made
-    // from the prompt alone. Said before the load.
+    // An Edit on a model with no VAE encoder (its file is not there): an
+    // error, never an image made from the prompt alone. Said before the load.
     {
+        const fs::path noEncoder = copyOfToy(in, in.tmp / "no_encoder");
+        fs::remove(noEncoder / "vae_encoder.onnx");
         const fs::path source = in.tmp / "source.png";
         cv::imwrite(source.string(), cv::Mat(256, 256, CV_8UC3, cv::Scalar(40, 90, 160)));
         GenerationParams edit = smallRun(7);
         edit.initImagePath = source.string();
         edit.strength      = 0.5f;
-        CHECK(refusal(edit, in.toy.string()).find("no VAE encoder") != std::string::npos);
+        CHECK(refusal(edit, noEncoder.string()).find("no VAE encoder") != std::string::npos);
         CHECK(pipeline.noModelLoaded());
         // A source that cannot be read: named, before the load too.
         edit.initImagePath = (in.tmp / "missing.png").string();
         CHECK(refusal(edit, in.toy.string()).find("missing.png") != std::string::npos);
+        CHECK(pipeline.noModelLoaded());
     }
     CHECK(!fs::exists(in.tmp / "refused.png"));
     CHECK(!pipeline.inferenceFailureSeen());

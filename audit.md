@@ -210,8 +210,9 @@ the one `jobbuilder::build()` gives it (the app's `detectors` when the settings 
 none). T4 and Q4's four lines are removed below. It gave no test: the globals were not
 what kept the pipeline untested. Then T7, step 1: `runtime_tests` (`tests/runtime/`,
 `docs/build_system.md`, "Tests") links the runtime and runs the real loader, model cache
-and pipeline on a toy SD 1.5 model of about 2 kB, on the CPU, in a second; T7 below
-keeps what it does not run yet.
+and pipeline on a toy SD 1.5 model of a few kB, on the CPU, in seconds; then step 2: an
+Edit, inpainting, the hires pass, a LoRA merge, a NaN from the UNet. T7 below keeps what
+it does not run yet.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -498,12 +499,19 @@ rules were moved out; empty where they were not.
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
 - **T7. What the runtime tests do not run yet** (`tests/runtime/`, a toy SD 1.5 model on
-  ONNX Runtime's CPU provider; step 1 is done: the model cache, a run end to end, a stop,
-  the refusals, `sd::Pipeline`): an Edit and inpainting (a toy VAE encoder), a hires
-  pass, a NaN from the UNet (the skipped image), a LoRA merge (weights in an external
-  data file, the companion safetensors, an adapter of 5 layers or more), SDXL (a second
-  text encoder, the pooled text, the time ids), ControlNet, regions, Detail, the job
-  flow through `GenerationService`. Medium / medium / yes.
+  ONNX Runtime's CPU provider; done: the model cache, a run end to end, a stop, the
+  refusals, `sd::Pipeline`, an Edit, inpainting, the hires pass, a LoRA merge, a NaN
+  from the UNet): SDXL (a second text encoder, the pooled text, the time ids),
+  ControlNet, regions, Detail, outpainting, a LoRA on a text encoder and a LoCon, two
+  LoRAs at once, the fp16 paths, the job flow through `GenerationService`.
+  Low / medium / yes.
+- **X5. A LoRA whose file is not there is left out without a word to the user** (seen
+  in T7: `LoraInjector::computeMerge` logs "load failed" and goes on; the run gives the
+  image without the LoRA, as a success; `runtime_tests`' `testLoraMerge` records it as
+  it is). The window names a file of the list and `generate` reads the file when it
+  parses its flags, so it takes a file removed or made unreadable between that and the
+  load (a sequence's later lines, a share that went away). Do: decide (an error before the load, as for a source image that cannot be read).
+  Low / small / yes.
 - **T6. The Python side** (I5, and the training loop, which only a real training
   checks).
 

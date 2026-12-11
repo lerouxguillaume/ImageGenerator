@@ -7,7 +7,7 @@
 //   ctest --test-dir build                         every area, one ctest entry each
 //   ./build/runtime_tests <toy models dir>         every test, in one process
 //   ./build/runtime_tests <toy models dir> AREA    the tests of one area (the name
-//                                                  of its *_tests.cpp file: cache, run)
+//                                                  of its *_tests.cpp file: cache, run...)
 //
 // Each test is given a temporary folder of its own and makes its own
 // sd::Pipeline or ModelManager: none reads what another left.
@@ -45,6 +45,13 @@ const std::vector<Test>& tests() {
         {"run", "testRunStopped", testRunStopped},
         {"run", "testRunRefused", testRunRefused},
         {"run", "testPipelines", testPipelines},
+        // edit_tests.cpp
+        {"edit", "testEdit", testEdit},
+        {"edit", "testInpainting", testInpainting},
+        {"edit", "testHires", testHires},
+        // lora_tests.cpp
+        {"lora", "testLoraMerge", testLoraMerge},
+        {"lora", "testUnetNaN", testUnetNaN},
     };
     return all;
 }

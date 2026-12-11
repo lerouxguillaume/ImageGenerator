@@ -1,9 +1,9 @@
 {
   "type": "sd15",
   "capabilities": {
-    "vae_encoder_available": false,
-    "lora_compatible": false,
+    "vae_encoder_available": true,
+    "lora_compatible": true,
     "hires_capable": true,
-    "pixel_hires_capable": false
+    "pixel_hires_capable": true
   }
 }
