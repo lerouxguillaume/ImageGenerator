@@ -87,15 +87,15 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`
 - a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
 
-- Never hard-code fp16 dtype, and never build an input tensor by hand — feed a session through `sd::OrtFeed`, which reads each input's float type from the model (`sd::InputDtypes`: `ctx.unetInputs`, `ctx.vaeDecoderInputs`, the VAE encoder's and the ControlNet's own)
+- Never hard-code fp16 dtype, and never build an input tensor by hand — feed a session through `sd::OrtFeed`, which reads each input's float type from the model (`sd::InputDtypes`, kept with each session: `ctx.unet.inputs`, `ctx.vaeDecoder.inputs`, the VAE encoder's and the ControlNet's own)
 - Never hard-code `0.18215f` as the VAE scaling factor — use `ctx.vaeScalingFactor` (SDXL default is `0.13025`)
-- Never pass `ctx.run_opts` to VAE `Run()` — use `Ort::RunOptions{nullptr}`, or the VAE's own run options carrying only the shared pool's give-back (last decode of an image, encode before a hires second pass; `SdVae.hpp`)
+- Never pass `ctx.stoppable.options()` (the run options a stop ends: the UNet's and the ControlNet's) to VAE `Run()` — use `Ort::RunOptions{nullptr}`, or the VAE's own run options carrying only the shared pool's give-back (last decode of an image, encode before a hires second pass; `SdVae.hpp`)
 - The VAE encoder is `ctx.vaeEncoder`, absent when the model has no `vae_encoder.onnx` — test `ctx.hasVaeEncoder()` before `ctx.requireVaeEncoder()`, which `encodeImage()` takes
-- Never reset `ctx.run_opts` manually in `runPipeline()` — `ModelManager::get()` owns this
-- Never call `cpu_unet` with `ctx.session_opts` — must use `ctx.cpu_session_opts`
+- `ctx.stoppable` is reset by `ModelManager::get()` only (its `reset()` is private to it); a run calls `stop()` and nothing else
+- Never load `ctx.unet.cpuCopy` with `ctx.session_opts` — must use `ctx.cpu_session_opts`
 - Never call `AddExternalInitializers` on shared opts — `Clone()` first
 - `ModelManager` holds one model (one `std::optional` slot): never make it hold two; a different key evicts the resident model before the load
-- Never create local `LoraInjector` — use references from the model cache's injectors (`ModelManager`, handed to the loader)
+- A `LoraInjector` is made by `injectorFor()` only, in the model cache's injectors (`ModelManager`, handed to the loader); never work around its key to make a local one
 - The process has one `sd::Pipeline`, made in `main()` and handed down: never make a second one outside a test, never put the model cache, the noise source or a debug path back in a static
 - Never destroy `LoraOverrides` before `Ort::Session` constructor returns
 - Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input

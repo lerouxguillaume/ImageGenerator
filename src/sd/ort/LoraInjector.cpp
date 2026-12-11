@@ -57,6 +57,10 @@ static size_t fnv1a(const std::string& s, size_t seed = 14695981039346656037ULL)
     return h;
 }
 
+LoraInjector& injectorFor(LoraInjectors& all, const std::string& onnxPath) {
+    return all.try_emplace(onnxPath, LoraInjector::Key{}).first->second;
+}
+
 // ── LoraInjector implementation ───────────────────────────────────────────────
 
 void LoraInjector::loadModelMetadata(const std::string& onnxPath) {

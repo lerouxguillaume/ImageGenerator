@@ -179,8 +179,8 @@ std::vector<Ort::Value> runControlNet(const std::vector<float>& x_t,
     std::vector<const char*> outputs;
     outputs.reserve(net.outputNames.size());
     for (const std::string& name : net.outputNames) outputs.push_back(name.c_str());
-    // ctx.run_opts: a cancel stops this run like a UNet step.
-    return feed.run(net.session, ctx.run_opts, outputs);
+    // ctx.stoppable: a cancel stops this run like a UNet step.
+    return feed.run(net.session, ctx.stoppable.options(), outputs);
 }
 
 } // namespace sd

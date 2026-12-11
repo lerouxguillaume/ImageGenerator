@@ -716,6 +716,44 @@ import does not fit on the Linux box: the checks below are its only real run.
    Expected: it applies as before (the weights file of the UNet and of both text
    encoders is written by the same step).
 
+## The Python packages held to one set (written 2026-12-11)
+
+Audit I7. `scripts/constraints_import.txt` holds the packages the pins file does not
+name (numpy, huggingface_hub, tokenizers, protobuf, Pillow and about fifty others) and
+pip itself to the versions of the Windows environment of 2026-12-11. Ran on Linux: the
+pip commands' tests and a dry run, which resolves to those versions. No environment
+was made with it. An environment that is already set up is not touched by this change.
+
+1. Windows, app closed: rename `%LOCALAPPDATA%\ImageGenerator\python_env` aside (keep
+   it, to put back if this fails), then import an SD 1.5 checkpoint.
+   Expected: the environment is made again and the import ends as before. In
+   `python_env_setup.log`: "Setting pip to its pinned version...", the install command
+   with `-c ...constraints_import.txt`, no pip error about a conflict.
+2. `python_env\Scripts\python -m pip list` in the new environment against the same in
+   the folder renamed aside.
+   Expected: the same versions in both (the old one is in the CUDA state: torch
+   `+cu132` and `onnxruntime-gpu` there, torch and `onnxruntime` in the new light one).
+3. `python-env cuda` on the new environment.
+   Expected: the swap passes its check and installs; `onnxruntime-gpu` installed with
+   the constraints, torch from its own index without them.
+4. One image from the model of check 1 against the same model imported before, same
+   seed and settings (`--no-config`).
+   Expected: the same image.
+
+## The sessions of a model, each with its names (written 2026-12-11)
+
+The end of the pipeline tidy: the text encoders, the UNet and the VAE decoder are each
+one value with their names and input types, the run options of a stop can be reset by
+the model cache only, a LoRA injector is made in one place. No behaviour was meant to
+change. Ran on Linux: the CPU build and the runtime tests on the toy model (a run, a
+stop, an Edit, the hires pass, a LoRA). Not run: the CUDA build, the goldens.
+
+1. Linux CUDA build: the golden `verify` on both models and `cancel-restore`.
+   Expected: every image identical; the run after a cancel gives its golden.
+2. Windows: one SD 1.5 and one SDXL image, one with a LoRA, one with a ControlNet, a
+   Cancel in the middle of a run followed by a new run.
+   Expected: as before; the run after the Cancel is not stopped at its first step.
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is

@@ -211,8 +211,10 @@ none). T4 and Q4's four lines are removed below. It gave no test: the globals we
 what kept the pipeline untested. Then T7, step 1: `runtime_tests` (`tests/runtime/`,
 `docs/build_system.md`, "Tests") links the runtime and runs the real loader, model cache
 and pipeline on a toy SD 1.5 model of a few kB, on the CPU, in seconds; then step 2: an
-Edit, inpainting, the hires pass, a LoRA merge, a NaN from the UNet. T7 below keeps what
-it does not run yet.
+Edit, inpainting, the hires pass, a LoRA merge, a NaN from the UNet. What they do not
+run (SDXL, ControlNet, regions, Detail, outpainting, a LoRA on a text encoder, two LoRAs,
+the fp16 paths, the job flow through `GenerationService`) was dropped as an item on
+2026-12-11: the goldens and QA run those on the real models.
 Then I1: the descriptions of the families the app imports are shipped
 (`scripts/hf_configs/`, `shipped_configs.py`) and `load_single_file_pipeline` gives
 diffusers the shipped folder, so an import of SD 1.5, SDXL or a ControlNet makes no
@@ -236,9 +238,13 @@ encoder; and `SdPipeline.cpp` split (1,112 lines to 685): `SdRunSources` (what a
 reads before the load, the inpainting setup), `SdRunOutput` (the record, the saving,
 the debug dump), the text of a run in `SdTextEncoder`, and `runPipelineImpl` cut into
 `prepareRun()` (258 lines, everything before the first step) and the images with the
-failure handling (159). Left of it: a `Latent` that knows whether it is scaled,
-`run_opts` private to a UNet runner, the other sessions grouped with their names as
-the encoder is, a private constructor for `LoraInjector`.
+failure handling (159). Its rest on 2026-12-11: each session is one value with its
+names and its input types (`TextEncoder`, `UNet` with its CPU copy, `VaeDecoder`, as
+`VaeEncoder` was); the run options a stop ends are `ctx.stoppable` (`StoppableRuns`:
+`options()`, `stop()`, and a `reset()` only `ModelManager` can call); a `LoraInjector`
+is made by `injectorFor()` only (a key only that function can make). Dropped: a
+`Latent` that knows whether it is scaled. The scale is used in one place of the C++
+(after an encode, `SdVae.cpp`); the division of the decode is in the exported graph.
 Then four small ones. `-Wshadow` is on for every target (17 findings on the Linux CPU
 build, all a local hiding a local: 2 in `src`, 12 in the domain tests, renamed; 3 in
 ONNX Runtime's headers, now system includes). ThreadSanitizer on `domain_tests`: the
@@ -386,14 +392,14 @@ Grepped one by one on `5e65b64`. No breach found:
   its type from the session (`InputDtypes`).
 - `0.18215f` only as a default in `SdModelConfig.hpp` and `SdTypes.hpp`; the run uses
   `ctx.vaeScalingFactor`.
-- The VAE runs with its own options (`SdVae.cpp`); `ctx.run_opts` goes to the UNet
+- The VAE runs with its own options (`SdVae.cpp`); `ctx.stoppable` goes to the UNet
   (`SdUNet.cpp`) and the ControlNet (`SdControlNet.cpp`, deliberately: a cancel stops
   it).
 - `encodeImage` takes the model's `VaeEncoder`, which only a model that has one can give
   (`requireVaeEncoder()`, after `hasVaeEncoder()`).
-- `run_opts` is reset only in `ModelManager::get`; `SdPipeline.cpp` calls only
-  `SetTerminate()`.
-- `cpu_unet` is loaded with `cpu_session_opts`.
+- `ctx.stoppable` is reset only in `ModelManager::get`; `SdPipeline.cpp` calls only
+  `stop()`.
+- The UNet's CPU copy is loaded with `cpu_session_opts`.
 - `AddExternalInitializers` only on clones (`LoraInjector::applyLoras` clones the
   options it is given; since R14).
 - The cache uses `emplace` + `std::move`; the cache's map of injectors uses
@@ -415,16 +421,15 @@ Grepped one by one on `5e65b64`. No breach found:
 Which ones the structure could enforce instead of a sentence:
 
 - **fp16**: done (`InputDtypes`, read at load; `OrtFeed` looks each input up by name).
-- **VAE scale**: a `Latent` type that carries whether it is scaled, with `scale(cfg)` /
-  `unscale(cfg)` the only ways across, removes the constant as a class of bug.
-- **`run_opts`**: make it private to a `UnetRunner` (UNet and ControlNet) that the VAE
-  code cannot reach; the cache returns a context whose `run_opts` is already reset.
+- **VAE scale**: left as a sentence (one use in the C++; dropped on 2026-12-11).
+- **The run options of a stop**: done (`StoppableRuns`: only the model cache resets
+  them). The VAE code can still name them; the sentence stays for that.
 - **`encodeImage` without an encoder**: done (`std::optional<VaeEncoder>` in the context;
   `encodeImage` takes the encoder, given by `requireVaeEncoder()`).
 - **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: done by
   R14 (the plan gives `cpu_unet` the CPU's options, `applyLoras` clones, `PatchedOptions`).
 - **Cache `operator[]`**: done by S8 (one `std::optional` slot, no `operator[]`).
-- **Local `LoraInjector`**: a private constructor with `ModelManager` (the injectors' owner since T4) as friend.
+- **Local `LoraInjector`**: done (`injectorFor()` and its key).
 - **Raw prompt string as state**: the panel's text fields are the state today; in Qt the
   prompt object holds a `Prompt`, and strings exist only at the edges.
 - **Display name from the path**: done: `models::Entry` is built only by
@@ -470,12 +475,11 @@ Solid: the subprocess command lines are quoted for Windows (`Subprocess.cpp`, ba
 rules); the whole process tree is killed on cancel; the two states of the environment
 and the pip commands are one headless plan with tests; the venv is on local disk.
 
-- **I7. The Python packages are pinned at the top level only** (old, still there):
-  `requirements_import.txt` pins ten packages, no hashes; numpy, huggingface_hub,
-  tokenizers, protobuf, Pillow are not pinned; `pyenv::pipCommands` uses no constraints
-  file, and `pip install --upgrade pip` is unpinned too. Fix as before: a constraints
-  file from the validated environment, and pip pinned. Low / small (plus a re-validation)
-  / yes.
+- I7 (the packages pinned at the top level only) is done: `scripts/constraints_import.txt`
+  holds the 52 other packages and pip to the versions of the Windows environment the
+  exports were validated with, and every install from PyPI takes it. Left: no hashes;
+  an environment made before it is not made again; the first environment made WITH it
+  is `qa.md`'s.
 
 ## Headless and the command line
 
@@ -493,11 +497,6 @@ need none.
   `--json`), `delete` (to the trash, `--undo`), `generate --preset`, `enhance`. Missing
   for the agent's tools of `roadmap.md`: anything of the window's state (what is
   selected, the prompt on screen).
-- **H5. The flags are read one by one in each runner** (`argValue` calls in
-  `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
-  so the help and the parsing can drift. Since R11 `generate`'s flags fill a
-  `jobbuilder::Request` (`parseGenerate`); the table could carry a setter per
-  flag into the `Request`. Low / medium / yes.
 
 ## Tests
 
@@ -510,17 +509,10 @@ subprocess), the LLM answer and its merge, the settings and presets, ControlNet 
 detectors' decoding, the ONNX wire parser, the Train screen's rules. Strong where the
 rules were moved out; empty where they were not.
 
-- **T1. Not covered**: the job flow end to end (`GenerationService` on a toy model: T7).
-  `ModelManager`, the loader and a plain run are, since T7's step 1. The rules of
+- **T1. Not covered**: the job flow end to end (`GenerationService` on a toy model).
+  `ModelManager`, the loader and a plain run are (`runtime_tests`). The rules of
   "Before the port" each came with their domain test, which the Qt screen is checked
   against.
-- **T7. What the runtime tests do not run yet** (`tests/runtime/`, a toy SD 1.5 model on
-  ONNX Runtime's CPU provider; done: the model cache, a run end to end, a stop, the
-  refusals, `sd::Pipeline`, an Edit, inpainting, the hires pass, a LoRA merge, a NaN
-  from the UNet): SDXL (a second text encoder, the pooled text, the time ids),
-  ControlNet, regions, Detail, outpainting, a LoRA on a text encoder and a LoCon, two
-  LoRAs at once, the fp16 paths, the job flow through `GenerationService`.
-  Low / medium / yes.
 - **T6. The Python side** (the training loop, which only a real training
   checks).
 
@@ -579,13 +571,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
 ## Docs and tracking files
 
-- **D4. `roadmap.md` written for SFML**: "Caption: ... the text is drawn with SFML";
-  "Animated output: an animated viewer in `ResultPanel`"; "A built-in agent", 5: "No
-  HTTP library is linked today", where `roadmap_ui.md` proposes Qt Network. Each to say
-  "depends on the toolkit (`roadmap_ui.md`)".
-- **D5. `backlog.md`, Low**: the three lost rows when maximized and "text fields place
-  their text between pixels" are SFML window faults: to mark as closed by step 9 of the
-  port unless seen in the Qt window.
 - **D6. `docs/ui.md` as a whole** describes the SFML patterns (action flags, hit
   rectangles, clipped views); at step 9 it is rewritten; until then, a line saying so.
 
@@ -804,14 +789,6 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 - `backlog.md`, Medium, LoRA memory: the merge no longer holds the base weights (F1,
   L1, done); the item's last sentence and its figures are to be updated after the
   Windows measure of `qa.md`.
-- `backlog.md`, Low: D5's two SFML items marked "closed by the port's step 9 unless seen
-  again".
-- `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt
-  window open beside an SDXL run (G section), and the deployment of the QML modules from
-  Linux (B3).
-- `roadmap.md`, "A built-in agent": the list of H4 (what the agent can call today and
-  what is missing).
-- `roadmap.md`: D4's three SFML assumptions.
 
 ## What will hurt first as the app grows
 

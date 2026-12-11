@@ -849,14 +849,29 @@ void testPythonEnvPlan() {
 
     const Pins        p{"2.15.0", "1.32.0"};
     const std::string req = "scripts/requirements_import.txt";
-    const std::vector<std::string> plain{"install", "-r", req};
+    const std::string cons = "scripts/constraints_import.txt";
+    const std::vector<std::string> plain{"install", "-r", req, "-c", cons};
     const std::vector<std::string> clean{"uninstall", "-y", "torch", "onnxruntime", "onnxruntime-gpu"};
     const Commands swap{{"uninstall", "-y", "torch", "onnxruntime"},
                         {"install", "torch==2.15.0", "--index-url", "https://download.pytorch.org/whl/cu132"},
-                        {"install", "onnxruntime-gpu==1.32.0"}};
+                        {"install", "onnxruntime-gpu==1.32.0", "-c", cons}};
+    // The constraints hold every install from PyPI and pip itself; the install
+    // of torch from its CUDA index (swap[1]) does not take them.
+    CHECK(pipSelfCommand(cons) == (std::vector<std::string>{"install", "--upgrade", "pip", "-c", cons}));
+    CHECK(pipSelfCommand("") == (std::vector<std::string>{"install", "--upgrade", "pip"}));
+    {
+        // Without a constraints file: the commands of before it existed.
+        const Situation first{State::Cuda, std::nullopt, false, true};
+        const Commands bare = pipCommands(first, p, req, "");
+        CHECK(bare == (Commands{{"uninstall", "-y", "onnxruntime-gpu"},
+                                {"install", "-r", req},
+                                {"uninstall", "-y", "torch", "onnxruntime"},
+                                swap[1],
+                                {"install", "onnxruntime-gpu==1.32.0"}}));
+    }
     const auto plan = [&](State wanted, std::optional<State> installed, bool pinsCurrent, bool switchUsed) {
         const Situation s{wanted, installed, pinsCurrent, switchUsed};
-        const Commands commands = pipCommands(s, p, req);
+        const Commands commands = pipCommands(s, p, req, cons);
         CHECK(commands.empty() == upToDate(s));
         return commands;
     };
@@ -901,7 +916,7 @@ void testPythonEnvPlan() {
     };
     const auto checksOf = [&](State wanted, std::optional<State> installed, bool pinsCurrent) {
         const Situation s{wanted, installed, pinsCurrent, true};
-        return checkCommands(s, pipCommands(s, p, req));
+        return checkCommands(s, pipCommands(s, p, req, cons));
     };
     CHECK(checksOf(State::Cuda, State::Light, true) == (Commands{dry(swap[1]), dry(swap[2])}));
     CHECK(checksOf(State::Light, State::Cuda, true) == Commands{dry(plain)});

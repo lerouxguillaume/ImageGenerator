@@ -311,18 +311,18 @@ namespace sd {
                                                bool vaeEncoder) {
         std::vector<Component> list;
         list.push_back({.label = "text_encoder", .file = "text_encoder.onnx",
-                        .session = [](GenerationContext& c) -> Ort::Session& { return c.text_encoder; }, .device = plan.textEncoders,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.textEncoder.session; }, .device = plan.textEncoders,
                         .lora = LoraComponent::TextEncoder});
         list.push_back({.label = "unet", .file = "unet.onnx",
-                        .session = [](GenerationContext& c) -> Ort::Session& { return c.unet; }, .device = plan.unet,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.unet.session; }, .device = plan.unet,
                         .lora = LoraComponent::Unet, .editedGraph = true});
         // In a try-catch: a low-RAM machine runs without the copy.
         if (plan.cpuUnetCopy)
             list.push_back({.label = "cpu_unet", .file = "unet.onnx",
-                            .session = [](GenerationContext& c) -> Ort::Session& { return c.cpu_unet; }, .device = Device::Cpu,
+                            .session = [](GenerationContext& c) -> Ort::Session& { return c.unet.cpuCopy; }, .device = Device::Cpu,
                             .lora = LoraComponent::Unet, .editedGraph = true, .canFail = true});
         list.push_back({.label = "vae_decoder", .file = "vae_decoder.onnx",
-                        .session = [](GenerationContext& c) -> Ort::Session& { return c.vae_decoder; }, .device = plan.vae,
+                        .session = [](GenerationContext& c) -> Ort::Session& { return c.vaeDecoder.session; }, .device = plan.vae,
                         .lora = std::nullopt});
         if (vaeEncoder)
             list.push_back({.label = "vae_encoder", .file = "vae_encoder.onnx",
@@ -333,7 +333,7 @@ namespace sd {
                             .lora = std::nullopt});
         if (type == ModelType::SDXL)
             list.push_back({.label = "text_encoder_2", .file = "text_encoder_2.onnx",
-                            .session = [](GenerationContext& c) -> Ort::Session& { return c.text_encoder_2; }, .device = plan.textEncoders,
+                            .session = [](GenerationContext& c) -> Ort::Session& { return c.textEncoder2.session; }, .device = plan.textEncoders,
                             .lora = LoraComponent::TextEncoder2});
         return list;
     }
@@ -374,7 +374,7 @@ namespace sd {
         if (!loras.empty() && c.lora) {
             Logger::info("  Preparing " + std::string(c.label) + " with LoRA...");
             const std::string onnx = bundle.onnxPath.string();
-            LoraInjector& injector = injectors[onnx];
+            LoraInjector& injector = injectorFor(injectors, onnx);
             injector.loadModelMetadata(onnx);   // idempotent
             const std::string weights = (bundle.onnxPath.parent_path()
                                          / (bundle.onnxPath.stem().string() + "_weights.safetensors"))
@@ -518,30 +518,30 @@ namespace sd {
                 if (auto it = injectors.find(bundles[i].onnxPath.string()); it != injectors.end())
                     it->second.releaseWeights();
         }
-        ctx.cpuFallbackAvailable = static_cast<OrtSession*>(ctx.cpu_unet) != nullptr;
+        ctx.cpuFallbackAvailable = static_cast<OrtSession*>(ctx.unet.cpuCopy) != nullptr;
 
-        logModelIO("text_encoder", ctx.text_encoder, ctx.allocator);
-        logModelIO("unet",         ctx.unet,         ctx.allocator);
-        logModelIO("vae_decoder",  ctx.vae_decoder,  ctx.allocator);
+        logModelIO("text_encoder", ctx.textEncoder.session, ctx.allocator);
+        logModelIO("unet",         ctx.unet.session,         ctx.allocator);
+        logModelIO("vae_decoder",  ctx.vaeDecoder.session,  ctx.allocator);
         if (ctx.vaeEncoder)
             logModelIO("vae_encoder", ctx.vaeEncoder->session, ctx.allocator);
         if (cfg.type == ModelType::SDXL)
-            logModelIO("text_encoder_2", ctx.text_encoder_2, ctx.allocator);
+            logModelIO("text_encoder_2", ctx.textEncoder2.session, ctx.allocator);
 
         // Cache I/O names — GetInputNameAllocated returns a temporary, copy to std::string.
-        ctx.te_input  = ctx.text_encoder.GetInputNameAllocated(0,  ctx.allocator).get();
-        ctx.te_output = ctx.text_encoder.GetOutputNameAllocated(0, ctx.allocator).get();
-        if (ctx.text_encoder.GetInputCount() > 1) {
-            ctx.te_has_attn_mask = true;
-            ctx.te_attn_mask = ctx.text_encoder.GetInputNameAllocated(1, ctx.allocator).get();
-            Logger::info("text_encoder: legacy attention_mask input (" + ctx.te_attn_mask + "), fed with ones");
+        ctx.textEncoder.input  = ctx.textEncoder.session.GetInputNameAllocated(0,  ctx.allocator).get();
+        ctx.textEncoder.output = ctx.textEncoder.session.GetOutputNameAllocated(0, ctx.allocator).get();
+        if (ctx.textEncoder.session.GetInputCount() > 1) {
+            ctx.textEncoder.hasAttnMask = true;
+            ctx.textEncoder.attnMask = ctx.textEncoder.session.GetInputNameAllocated(1, ctx.allocator).get();
+            Logger::info("text_encoder: legacy attention_mask input (" + ctx.textEncoder.attnMask + "), fed with ones");
         }
-        ctx.unet_in0  = ctx.unet.GetInputNameAllocated(0,  ctx.allocator).get();
-        ctx.unet_in1  = ctx.unet.GetInputNameAllocated(1,  ctx.allocator).get();
-        ctx.unet_in2  = ctx.unet.GetInputNameAllocated(2,  ctx.allocator).get();
-        ctx.unet_out0 = ctx.unet.GetOutputNameAllocated(0, ctx.allocator).get();
-        ctx.vae_in    = ctx.vae_decoder.GetInputNameAllocated(0,  ctx.allocator).get();
-        ctx.vae_out   = ctx.vae_decoder.GetOutputNameAllocated(0, ctx.allocator).get();
+        ctx.unet.latent  = ctx.unet.session.GetInputNameAllocated(0,  ctx.allocator).get();
+        ctx.unet.timestep  = ctx.unet.session.GetInputNameAllocated(1,  ctx.allocator).get();
+        ctx.unet.text  = ctx.unet.session.GetInputNameAllocated(2,  ctx.allocator).get();
+        ctx.unet.output = ctx.unet.session.GetOutputNameAllocated(0, ctx.allocator).get();
+        ctx.vaeDecoder.input    = ctx.vaeDecoder.session.GetInputNameAllocated(0,  ctx.allocator).get();
+        ctx.vaeDecoder.output   = ctx.vaeDecoder.session.GetOutputNameAllocated(0, ctx.allocator).get();
         if (VaeEncoder* encoder = ctx.vaeEncoder ? &*ctx.vaeEncoder : nullptr) {
             encoder->input  = encoder->session.GetInputNameAllocated(0,  ctx.allocator).get();
             encoder->output = encoder->session.GetOutputNameAllocated(0, ctx.allocator).get();
@@ -549,30 +549,30 @@ namespace sd {
         }
 
         if (cfg.type == ModelType::SDXL) {
-            ctx.te2_input  = ctx.text_encoder_2.GetInputNameAllocated(0,  ctx.allocator).get();
-            ctx.te2_output = ctx.text_encoder_2.GetOutputNameAllocated(0, ctx.allocator).get();
-            ctx.te2_pooled = ctx.text_encoder_2.GetOutputNameAllocated(1, ctx.allocator).get();
-            ctx.unet_in3   = ctx.unet.GetInputNameAllocated(3, ctx.allocator).get();
-            ctx.unet_in4   = ctx.unet.GetInputNameAllocated(4, ctx.allocator).get();
-            if (ctx.text_encoder_2.GetInputCount() > 1) {
-                ctx.te2_has_attn_mask = true;
-                ctx.te2_attn_mask = ctx.text_encoder_2.GetInputNameAllocated(1, ctx.allocator).get();
-                Logger::info("text_encoder_2: legacy attention_mask input (" + ctx.te2_attn_mask + "), fed with ones");
+            ctx.textEncoder2.input  = ctx.textEncoder2.session.GetInputNameAllocated(0,  ctx.allocator).get();
+            ctx.textEncoder2.output = ctx.textEncoder2.session.GetOutputNameAllocated(0, ctx.allocator).get();
+            ctx.textEncoder2.pooled = ctx.textEncoder2.session.GetOutputNameAllocated(1, ctx.allocator).get();
+            ctx.unet.pooledText   = ctx.unet.session.GetInputNameAllocated(3, ctx.allocator).get();
+            ctx.unet.timeIds   = ctx.unet.session.GetInputNameAllocated(4, ctx.allocator).get();
+            if (ctx.textEncoder2.session.GetInputCount() > 1) {
+                ctx.textEncoder2.hasAttnMask = true;
+                ctx.textEncoder2.attnMask = ctx.textEncoder2.session.GetInputNameAllocated(1, ctx.allocator).get();
+                Logger::info("text_encoder_2: legacy attention_mask input (" + ctx.textEncoder2.attnMask + "), fed with ones");
             }
         }
 
         // The float type of each input, read from the sessions (never assumed).
-        ctx.unetInputs       = InputDtypes::of(ctx.unet, ctx.allocator);
-        ctx.vaeDecoderInputs = InputDtypes::of(ctx.vae_decoder, ctx.allocator);
+        ctx.unet.inputs       = InputDtypes::of(ctx.unet.session, ctx.allocator);
+        ctx.vaeDecoder.inputs = InputDtypes::of(ctx.vaeDecoder.session, ctx.allocator);
 
         // Text length of the UNet (input 2: [batch, length, dim]): free when it
         // was freed above or exported so.
         {
-            const auto textShape = ctx.unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
+            const auto textShape = ctx.unet.session.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
             ctx.unetTextLengthFree = textShape.size() == 3 && textShape[1] < 0;
             // The CPU fallback session runs the same inputs: both must take them.
             if (ctx.cpuFallbackAvailable) {
-                const auto cpuShape = ctx.cpu_unet.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
+                const auto cpuShape = ctx.unet.cpuCopy.GetInputTypeInfo(2).GetTensorTypeAndShapeInfo().GetShape();
                 ctx.unetTextLengthFree = ctx.unetTextLengthFree && cpuShape.size() == 3 && cpuShape[1] < 0;
             }
         }
@@ -594,17 +594,17 @@ namespace sd {
                 }
                 return mid ? down : 0;
             };
-            ctx.unetControlResiduals = controlInputs(ctx.unet, ctx.allocator);
+            ctx.unetControlResiduals = controlInputs(ctx.unet.session, ctx.allocator);
             // The CPU fallback session runs the same inputs: both must take them.
             if (ctx.cpuFallbackAvailable
-                && controlInputs(ctx.cpu_unet, ctx.allocator) != ctx.unetControlResiduals)
+                && controlInputs(ctx.unet.cpuCopy, ctx.allocator) != ctx.unetControlResiduals)
                 ctx.unetControlResiduals = 0;
         }
         Logger::info("UNet ControlNet  : " + (ctx.unetControlResiduals > 0
             ? std::to_string(ctx.unetControlResiduals) + " + 1 inputs"
             : std::string("no inputs")));
-        Logger::info("UNet input dtype : " + std::string(ctx.unetInputs.label(ctx.unet_in0)));
-        Logger::info("VAE  input dtype : " + std::string(ctx.vaeDecoderInputs.label(ctx.vae_in)));
+        Logger::info("UNet input dtype : " + std::string(ctx.unet.inputs.label(ctx.unet.latent)));
+        Logger::info("VAE  input dtype : " + std::string(ctx.vaeDecoder.inputs.label(ctx.vaeDecoder.input)));
         Logger::info("VAE encoder      : " + std::string(ctx.vaeEncoder
             ? ctx.vaeEncoder->inputs.label(ctx.vaeEncoder->input)
             : "not loaded"));
@@ -615,14 +615,14 @@ namespace sd {
         // Warmup: trigger ORT JIT compilation before first real inference.
         checkStop("the warm-up");
         Logger::info("Warming up sessions...");
-        warmupSession("text_encoder", ctx.text_encoder,   ctx.memory_info, ctx.allocator);
+        warmupSession("text_encoder", ctx.textEncoder.session,   ctx.memory_info, ctx.allocator);
         checkStop("the unet warm-up");
         if (gpuWarmup)
-            warmupSession("unet",     ctx.unet,            ctx.memory_info, ctx.allocator, latent_h, latent_w);
+            warmupSession("unet",     ctx.unet.session,            ctx.memory_info, ctx.allocator, latent_h, latent_w);
         else
             Logger::info("unet warmup not run (no CUDA session)");
         checkStop("the vae_decoder warm-up");
-        warmupSession("vae_decoder",  ctx.vae_decoder,     ctx.memory_info, ctx.allocator);
+        warmupSession("vae_decoder",  ctx.vaeDecoder.session,     ctx.memory_info, ctx.allocator);
         if (ctx.vaeEncoder && gpuWarmup) {
             checkStop("the vae_encoder warm-up");
             warmupSession("vae_encoder", ctx.vaeEncoder->session, ctx.memory_info, ctx.allocator,
@@ -630,7 +630,7 @@ namespace sd {
         }
         if (cfg.type == ModelType::SDXL) {
             checkStop("the text_encoder_2 warm-up");
-            warmupSession("text_encoder_2", ctx.text_encoder_2, ctx.memory_info, ctx.allocator);
+            warmupSession("text_encoder_2", ctx.textEncoder2.session, ctx.memory_info, ctx.allocator);
         }
 
         Logger::info("All models loaded in " + fmtMs(t0));
@@ -642,8 +642,8 @@ namespace sd {
 
     void releaseTextEncoders(GenerationContext& ctx) {
         if (ctx.textEncodersReleased) return;
-        ctx.text_encoder   = Ort::Session(nullptr);
-        ctx.text_encoder_2 = Ort::Session(nullptr);
+        ctx.textEncoder.session   = Ort::Session(nullptr);
+        ctx.textEncoder2.session = Ort::Session(nullptr);
         ctx.textEncodersReleased = true;
         Logger::info("Text encoders released (their room on the card goes to the steps and the decode)");
     }

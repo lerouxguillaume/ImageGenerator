@@ -555,7 +555,7 @@ static void runPipelineImpl(PipelineState&     state,
     // error (below), since it holds a reference into that model.
     std::optional<std::stop_callback<std::function<void()>>> stopCallback;
     stopCallback.emplace(stopToken, std::function<void()>([&ctx]() {
-        ctx.run_opts.SetTerminate();
+        ctx.stoppable.stop();
     }));
 
     std::vector<SkippedImage> skipped;

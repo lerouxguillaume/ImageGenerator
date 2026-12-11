@@ -433,12 +433,25 @@ bool PythonEnvManager::setup(LogFn logFn, const RunControl& control) {
             + requirementsFile_.string());
         return false;
     }
+    // The constraints file comes with the pins file (the app's scripts folder).
+    const std::filesystem::path constraintsPath =
+        requirementsFile_.parent_path() / pyenv::kConstraintsFileName;
+    const bool constraintsThere = std::filesystem::is_regular_file(constraintsPath, ec);
+    if (!constraintsThere)
+        log("No " + constraintsPath.filename().string() + " beside the pins file: the packages it "
+            "does not name are installed at their latest versions.");
+    const std::string constraintsFile = constraintsThere ? constraintsPath.string() : std::string{};
     const std::vector<std::vector<std::string>> commands =
-        pyenv::pipCommands(sit, pins.value_or(pyenv::Pins{}), requirementsFile_.string());
+        pyenv::pipCommands(sit, pins.value_or(pyenv::Pins{}), requirementsFile_.string(), constraintsFile);
 
     const std::string pip = pythonPath().string();
-    log("Upgrading pip...");
-    runCommand({pip, "-m", "pip", "install", "--upgrade", "pip"}, logFn, &logFile, control);
+    log(constraintsThere ? "Setting pip to its pinned version..." : "Upgrading pip...");
+    {
+        std::vector<std::string> args{pip, "-m", "pip"};
+        const std::vector<std::string> self = pyenv::pipSelfCommand(constraintsFile);
+        args.insert(args.end(), self.begin(), self.end());
+        runCommand(args, logFn, &logFile, control);
+    }
     if (control.cancelled()) return false;
 
     // Before anything is removed: can pip get what it will install? If not,

@@ -10,14 +10,14 @@ namespace sd {
 // from the Latent's own w/h, so the decoder follows the latent's resolution.
 // The exported VAE handles latent unscaling internally via the model's
 // configured VAE scaling factor.
-// Never uses ctx.run_opts, so it is unaffected by SetTerminate() from the
+// Never uses ctx.stoppable, so it is unaffected by SetTerminate() from the
 // cancellation watcher: Ort::RunOptions{nullptr}, or the give-back below.
 // endOfImage: the decode that ends an image (not the one before a hires pass).
 // With the shared CUDA pool, the run options of that decode carry only
 // "memory.enable_memory_arena_shrinkage": once it is done the pool gives its
 // free memory back to the driver, so what a large run cut it into does not
 // stay for the next run (backlog.md, the second Medium item). Still never
-// ctx.run_opts: a cancel does not reach the decode.
+// ctx.stoppable: a cancel does not reach the decode.
 cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = false);
 
 // Encode a BGR image to a latent vector using the model's VAE encoder.

@@ -46,8 +46,8 @@ struct ModelCacheKey {
 // back to a previously used model, which is far cheaper than the VRAM spill.
 //
 // On get():
-//   cache hit  → reuse the stored ModelInstance; reset run_opts.
-//   cache miss → evict the resident model, call loadModels(), store, reset run_opts.
+//   cache hit  → reuse the stored ModelInstance; reset its stoppable runs.
+//   cache miss → evict the resident model, call loadModels(), store, reset its stoppable runs.
 //
 // The returned GenerationContext& stays valid until the next get() with a
 // DIFFERENT key (which evicts it). Generation is serialised (one thread at a
@@ -57,7 +57,7 @@ struct ModelCacheKey {
 class ModelManager {
 public:
     // Returns a reference to the context for the requested configuration.
-    // Resets run_opts on every call so a previous SetTerminate() never carries over.
+    // Resets ctx.stoppable on every call so a previous SetTerminate() never carries over.
     // A load stopped through `stop` throws LoadStopped and caches nothing (the
     // model resident before is already evicted then, as for a failed load).
     GenerationContext& get(const ModelConfig&            cfg,

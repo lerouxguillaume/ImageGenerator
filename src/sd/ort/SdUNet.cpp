@@ -34,13 +34,13 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
 
     // The inputs, built once: the GPU run and the CPU fallback take the same.
     const std::vector<float> timestep = {static_cast<float>(t)};
-    OrtFeed feed(ctx.memory_info, ctx.unetInputs);
-    feed.add(ctx.unet_in0, x_t,      {1, 4, pass.latentH, pass.latentW});
-    feed.add(ctx.unet_in1, timestep, {1});
-    feed.add(ctx.unet_in2, embed,    {1, embed_shape[1], embed_shape[2]});
+    OrtFeed feed(ctx.memory_info, ctx.unet.inputs);
+    feed.add(ctx.unet.latent, x_t,      {1, 4, pass.latentH, pass.latentW});
+    feed.add(ctx.unet.timestep, timestep, {1});
+    feed.add(ctx.unet.text, embed,    {1, embed_shape[1], embed_shape[2]});
     if (ctx.model_type == ModelType::SDXL) {
-        feed.add(ctx.unet_in3, pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});   // text_embeds (1, 1280)
-        feed.add(ctx.unet_in4, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});  // time_ids    (1, 6)
+        feed.add(ctx.unet.pooledText, pooled_embed,  {1, static_cast<int64_t>(pooled_embed.size())});   // text_embeds (1, 1280)
+        feed.add(ctx.unet.timeIds, pass.time_ids, {1, static_cast<int64_t>(pass.time_ids.size())});  // time_ids    (1, 6)
     }
     for (size_t i = 0; i < corrections.size(); ++i)
         feed.add(controlNames[i], std::move(corrections[i]));
@@ -61,7 +61,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     };
 
     auto runOnCpu = [&]() {
-        auto output = feed.run(ctx.cpu_unet, ctx.run_opts, ctx.unet_out0);
+        auto output = feed.run(ctx.unet.cpuCopy, ctx.stoppable.options(), ctx.unet.output);
         return decodeOutput(output);
     };
 
@@ -72,7 +72,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
     }
 
     try {
-        auto output = feed.run(ctx.unet, ctx.run_opts, ctx.unet_out0);
+        auto output = feed.run(ctx.unet.session, ctx.stoppable.options(), ctx.unet.output);
         return decodeOutput(output);
     } catch (const Ort::Exception& e) {
         // Only latch the "GPU is unusable" flag when it can actually route

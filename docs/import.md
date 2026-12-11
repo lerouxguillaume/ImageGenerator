@@ -96,6 +96,14 @@ the state **installed**. Asking for a state writes `.state` only; the packages c
 the next `setup()`, which an import runs by itself and `python-env
 light|cuda` runs at once.
 
+The packages the pins file does not name (numpy, huggingface_hub, tokenizers, protobuf
+and about fifty others) are held to the versions of the validated environment by
+`scripts/constraints_import.txt`, which every install from PyPI takes (`-c`), and pip
+itself with them. It is not part of the signature that says whether an environment is
+current: an environment made before it is left as it is. The install of torch from
+its CUDA index does not take it (that index holds few versions of the other packages,
+and the check before a swap asks it for everything). No hashes.
+
 Why the commands are what they are (`pyenv::pipCommands`):
 
 - pip swaps neither package by itself (`2.15.0+cpu` satisfies `torch==2.15.0`;

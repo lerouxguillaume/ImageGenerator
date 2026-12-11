@@ -137,7 +137,11 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    a notice. Cross-built from Linux, run on Windows. It passes when: the cross-build
    works; the image is byte-identical to the golden; the animation is smooth; a field
    takes accented text and undo; an image dropped on the window is read on both
-   systems; the size of the DLLs and the start time are acceptable. Then the toolkit is
+   systems; the size of the DLLs and the start time are acceptable; the card's memory
+   with the window open, before and during an SDXL run, leaves SDXL its margin on
+   12 GB (Qt Quick draws through the card); the QML modules and plugins are copied to
+   the Windows folder from Linux (`windeployqt` does not run there: a list by hand, or
+   `qt_generate_deploy_qml_app_script`, which asks CMake 3.24). Then the toolkit is
    decided.
 1. **The design system.** Colours, spacing and type from the prototype, in one place
    (what `Theme::instance()` is today). The components: button, icon button, segmented

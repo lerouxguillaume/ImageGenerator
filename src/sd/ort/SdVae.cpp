@@ -28,8 +28,8 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
     const std::vector<int64_t> input_shape = {1, 4, x.h, x.w};
 
     // In the float type the exported VAE takes (read from its session).
-    OrtFeed feed(ctx.memory_info, ctx.vaeDecoderInputs);
-    feed.add(ctx.vae_in, x.data, input_shape);
+    OrtFeed feed(ctx.memory_info, ctx.vaeDecoder.inputs);
+    feed.add(ctx.vaeDecoder.input, x.data, input_shape);
 
     // No terminate handle, as before; at the end of an image, the give-back.
     Ort::RunOptions decodeOptions{nullptr};
@@ -44,9 +44,9 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
     auto runOnce = [&]() -> bool {
         auto tVae = Clock::now();
         Logger::info("VAE decoding latent → image...");
-        // Intentionally not ctx.run_opts, so that SetTerminate() from the
+        // Intentionally not ctx.stoppable, so that SetTerminate() from the
         // cancel watcher does not abort the VAE (decodeOptions: SdVae.hpp).
-        auto vae_out = feed.run(ctx.vae_decoder, decodeOptions, ctx.vae_out);
+        auto vae_out = feed.run(ctx.vaeDecoder.session, decodeOptions, ctx.vaeDecoder.output);
         Logger::info("VAE decode done in " + fmtMs(tVae));
 
         auto& vae_tensor  = vae_out.front();

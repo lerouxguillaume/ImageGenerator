@@ -138,12 +138,25 @@ bool upToDate(const Situation& s) {
     return s.installed && s.pinsCurrent && *s.installed == s.wanted;
 }
 
+namespace {
+std::vector<std::string> constrained(std::vector<std::string> command, const std::string& constraintsFile) {
+    if (!constraintsFile.empty()) command.insert(command.end(), {"-c", constraintsFile});
+    return command;
+}
+} // namespace
+
+std::vector<std::string> pipSelfCommand(const std::string& constraintsFile) {
+    return constrained({"install", "--upgrade", "pip"}, constraintsFile);
+}
+
 std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins& pins,
-                                                  const std::string& requirementsFile) {
+                                                  const std::string& requirementsFile,
+                                                  const std::string& constraintsFile) {
     std::vector<std::vector<std::string>> commands;
     if (upToDate(s)) return commands;
 
-    const std::vector<std::string> plainInstall{"install", "-r", requirementsFile};
+    const std::vector<std::string> plainInstall =
+        constrained({"install", "-r", requirementsFile}, constraintsFile);
     // The CUDA packages are there, or may be: the sentinel says so, or the
     // switch was used and no sentinel says what the last setup left.
     const bool mayHoldCuda = s.installed == State::Cuda || (!s.installed && s.switchUsed);
@@ -161,7 +174,7 @@ std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins
     }
     commands.push_back({"uninstall", "-y", "torch", "onnxruntime"});
     commands.push_back({"install", "torch==" + pins.torch, "--index-url", torchCudaIndexUrl()});
-    commands.push_back({"install", "onnxruntime-gpu==" + pins.onnxruntime});
+    commands.push_back(constrained({"install", "onnxruntime-gpu==" + pins.onnxruntime}, constraintsFile));
     return commands;
 }
 

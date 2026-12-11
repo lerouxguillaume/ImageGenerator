@@ -71,8 +71,29 @@ struct PatchedOptions {
 //   Per-tensor shape/dtype/name mismatches are logged and skipped.  The method
 //   never throws due to LoRA content; it only throws on internal logic errors.
 
+class LoraInjector;
+
+// The LoRA injectors of a model's files, one per .onnx path. They belong to
+// the model cache (ModelManager), which hands them to each load: kept across
+// loads, the ONNX metadata of a file is parsed once. The weights are NOT kept:
+// each load releases them when its sessions are built, and drops the injectors
+// of any other model's files.
+using LoraInjectors = std::unordered_map<std::string, LoraInjector>;
+
+// The injector of one .onnx file in `all`, made on its first use. The only
+// way to make a LoraInjector: one made anywhere else would merge the weights
+// again and hold a second copy of them.
+LoraInjector& injectorFor(LoraInjectors& all, const std::string& onnxPath);
+
 class LoraInjector {
 public:
+    // What only injectorFor() can make, so that only it constructs an injector.
+    class Key {
+        friend LoraInjector& injectorFor(LoraInjectors&, const std::string&);
+        Key() {}
+    };
+    explicit LoraInjector(Key) {}
+
     // Parse ONNX graph for initializer metadata (names, shapes, dtypes).
     // Idempotent for the same onnxPath.  Throws on I/O or parse errors.
     void loadModelMetadata(const std::string& onnxPath);

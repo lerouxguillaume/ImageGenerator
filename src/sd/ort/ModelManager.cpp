@@ -103,9 +103,9 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
         Logger::info("ModelManager: cache hit — reusing loaded sessions.");
     }
 
-    // Always reset run_opts so a SetTerminate() from a previous cancelled run
+    // Always reset the stoppable runs so a SetTerminate() from a previous cancelled run
     // does not affect the new run.
-    resident_->second.ctx.run_opts = Ort::RunOptions{};
+    resident_->second.ctx.stoppable.reset();
     return resident_->second.ctx;
 }
 

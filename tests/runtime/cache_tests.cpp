@@ -20,14 +20,14 @@ void testModelCache(const Given& in) {
     sd::GenerationContext& first = cache.get(cfg, toy, {});
     CHECK(!cache.empty());
     CHECK(first.model_type == ModelType::SD15);
-    CHECK(first.unetInputs.fp32(first.unet_in0) && first.vaeDecoderInputs.fp32(first.vae_in));
+    CHECK(first.unet.inputs.fp32(first.unet.latent) && first.vaeDecoder.inputs.fp32(first.vaeDecoder.input));
     CHECK(first.hasVaeEncoder() && !first.cpuFallbackAvailable);
     CHECK(first.vaeEncoder->inputs.fp32(first.vaeEncoder->input));
     CHECK(first.vaeEncoder->input == "sample" && first.vaeEncoder->output == "latent_parameters");
-    CHECK(first.te_input == "input_ids" && first.te_output == "last_hidden_state" && !first.te_has_attn_mask);
-    CHECK(first.unet_in0 == "sample" && first.unet_in1 == "timestep"
-          && first.unet_in2 == "encoder_hidden_states" && first.unet_out0 == "out_sample");
-    CHECK(first.vae_in == "latent_sample" && first.vae_out == "sample");
+    CHECK(first.textEncoder.input == "input_ids" && first.textEncoder.output == "last_hidden_state" && !first.textEncoder.hasAttnMask);
+    CHECK(first.unet.latent == "sample" && first.unet.timestep == "timestep"
+          && first.unet.text == "encoder_hidden_states" && first.unet.output == "out_sample");
+    CHECK(first.vaeDecoder.input == "latent_sample" && first.vaeDecoder.output == "sample");
     // The UNet's text input is declared 77 long in the file: the loader frees
     // it in memory (OnnxTextLength.hpp), as it does for a real export.
     CHECK(first.unetTextLengthFree);

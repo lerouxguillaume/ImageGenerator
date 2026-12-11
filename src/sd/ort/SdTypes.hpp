@@ -100,11 +100,12 @@ inline std::vector<float> sdxlTimeIds(int pxW, int pxH, int cropTop = 0, int cro
 // load. It lives in the model cache (ModelManager) across runs, so it holds
 // nothing about a particular run: the prompt's embeddings and the guidance are
 // in Conditioning, the size being denoised in PassGeometry. The exceptions are
-// `run_opts` (the cancel handle, reset by ModelManager::get()) and `gpuUnetFailed`
+// `stoppable` (the cancel handle, reset by ModelManager::get()) and `gpuUnetFailed`
 // (a GPU failure that stays true for this model), and `keptText`: the encoded
 // text of the last run, a pure function of the two prompts and of this model,
 // kept so that the same prompts are not encoded twice (TextReuse.hpp).
-// SDXL-only fields (te2_*) are left at default for SD 1.5 and simply unused.
+// SDXL-only fields (textEncoder2, the UNet's pooledText and timeIds) are left
+// at default for SD 1.5 and simply unused.
 
 // A loaded ControlNet (SdControlNet.hpp). It is its own model, kept with the
 // loaded model it runs next to: one at a time, released with it.
@@ -126,6 +127,54 @@ struct VaeEncoder {
     InputDtypes  inputs;          // the float type of its input, read at load
 };
 
+// Each session with what a run feeds it, read from its graph at load: the
+// names of its inputs and outputs, and (where a float tensor is fed through an
+// OrtFeed) the float type each input takes, so that no caller chooses a type.
+
+// A text encoder. `pooled` is the second output of OpenCLIP-G (SDXL's second
+// encoder). A legacy export (May-Dec 2026) has an attention_mask input, which
+// is fed with ones.
+struct TextEncoder {
+    Ort::Session session{nullptr};   // null while released (textEncodersReleased)
+    std::string  input, output, pooled;
+    bool         hasAttnMask = false;
+    std::string  attnMask;
+};
+
+// The UNet. `cpuCopy` is its copy on the CPU (plan.cpuUnetCopy), which takes
+// the same inputs. pooledText and timeIds are SDXL's.
+struct UNet {
+    Ort::Session session{nullptr};
+    Ort::Session cpuCopy{nullptr};
+    std::string  latent, timestep, text, pooledText, timeIds;
+    std::string  output;
+    InputDtypes  inputs;
+};
+
+struct VaeDecoder {
+    Ort::Session session{nullptr};
+    std::string  input, output;
+    InputDtypes  inputs;
+};
+
+class ModelManager;
+
+// The run options of the calls a stop must end: the UNet's (and its CPU
+// copy's) and the ControlNet's. stop() ends the call in progress and every
+// later one, until the model cache hands the model to the next run
+// (ModelManager::get(), the only caller of reset()). The VAE and the text
+// encoders never take these (SdVae.hpp).
+class StoppableRuns {
+public:
+    const Ort::RunOptions& options() const { return options_; }
+    void stop() { options_.SetTerminate(); }
+
+private:
+    friend class ModelManager;
+    void reset() { options_ = Ort::RunOptions{}; }
+    Ort::RunOptions options_;
+};
+
 struct GenerationContext {
     Ort::Env              env;
     // The two sets of options a session is made from: with the build's
@@ -134,21 +183,16 @@ struct GenerationContext {
     Ort::SessionOptions   session_opts;      // the build's provider (CUDA / DirectML)
     Ort::SessionOptions   cpu_session_opts;  // the CPU
     ExecutionPlan         plan;              // where each session runs (ExecutionPlan.hpp)
-    Ort::Session          text_encoder;
-    Ort::Session          text_encoder_2;    // SDXL only: OpenCLIP-G
-    Ort::Session          unet;
-    Ort::Session          cpu_unet;          // the CPU copy of unet (plan.cpuUnetCopy)
-    Ort::Session          vae_decoder;
+    TextEncoder           textEncoder;
+    TextEncoder           textEncoder2;      // SDXL only: OpenCLIP-G
+    UNet                  unet;
+    VaeDecoder            vaeDecoder;
     std::optional<VaeEncoder> vaeEncoder;    // none when the model has no vae_encoder.onnx
     Ort::MemoryInfo       memory_info;
     Ort::AllocatorWithDefaultOptions allocator;
 
     bool gpuUnetFailed        = false;  // the UNet failed on the card (any provider): the CPU one from then on
-    bool cpuFallbackAvailable = false;  // true only if cpu_unet was loaded successfully
-    // The float type each input of the UNet and of the VAE decoder takes, read
-    // at load: an OrtFeed looks an input up here, no caller chooses a type.
-    InputDtypes unetInputs;
-    InputDtypes vaeDecoderInputs;
+    bool cpuFallbackAvailable = false;  // true only if unet.cpuCopy was loaded successfully
     // The UNet takes a text of any length (its declared 77 was freed at load,
     // OnnxTextLength.hpp): a long prompt is encoded as several chunks. False:
     // one chunk, the prompt is cut at 75 tokens. Queried at load time.
@@ -175,19 +219,7 @@ struct GenerationContext {
 
     ModelType model_type = ModelType::SD15;
 
-    // I/O names — populated by loadModels(), used by the encoder/UNet/VAE passes.
-    std::string te_input,  te_output;                    // text encoder 1
-    bool        te_has_attn_mask = false;                // legacy export (May-Dec 2026) with an attention_mask input: fed with ones
-    std::string te_attn_mask;                            // attention_mask input name
-    std::string te2_input, te2_output, te2_pooled;       // text encoder 2 (SDXL)
-    bool        te2_has_attn_mask = false;               // same, for text encoder 2
-    std::string te2_attn_mask;                           // attention_mask input name for encoder 2
-    std::string unet_in0, unet_in1, unet_in2,            // latent, timestep, embed
-                unet_in3, unet_in4,                      // SDXL: text_embeds, time_ids
-                unet_out0;
-    std::string vae_in, vae_out;
-
-    Ort::RunOptions run_opts;                   // shared across UNet steps; can be terminated
+    StoppableRuns stoppable;   // the cancel handle of the UNet and ControlNet calls
 
     // The ControlNet of the last run that used one; null when none is loaded.
     // Declared last: released before the sessions above.
@@ -195,11 +227,6 @@ struct GenerationContext {
 
     GenerationContext()
         : env(ORT_LOGGING_LEVEL_WARNING, "LocalAI")
-        , text_encoder(nullptr)
-        , text_encoder_2(nullptr)
-        , unet(nullptr)
-        , cpu_unet(nullptr)
-        , vae_decoder(nullptr)
 #if defined(USE_CUDA)
         // Pinned (page-locked) memory avoids an extra copy on the H2D transfer path.
         , memory_info(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeCPUInput))
@@ -235,11 +262,11 @@ struct GenerationContext {
     // not on Linux).
     ~GenerationContext() {
         controlnet.reset();
-        text_encoder   = Ort::Session(nullptr);
-        text_encoder_2 = Ort::Session(nullptr);
-        unet           = Ort::Session(nullptr);
-        cpu_unet       = Ort::Session(nullptr);
-        vae_decoder    = Ort::Session(nullptr);
+        textEncoder.session  = Ort::Session(nullptr);
+        textEncoder2.session = Ort::Session(nullptr);
+        unet.session         = Ort::Session(nullptr);
+        unet.cpuCopy         = Ort::Session(nullptr);
+        vaeDecoder.session   = Ort::Session(nullptr);
         vaeEncoder.reset();
         if (sharedCudaPool && static_cast<OrtEnv*>(env) != nullptr) {
             try {

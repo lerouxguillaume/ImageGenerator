@@ -398,6 +398,19 @@ Blockers, in the order they would be done:
    with limits (a number of generations per request, no deletion). Useful before any
    agent exists: given to an outside agent (an MCP server, about 1 to 2 days on top), it
    tells whether an agent driving the app is worth the rest.
+   What an agent can call today, as commands without the window (2026-12-11):
+   `generate` (with img2img, inpainting, outpainting, regions, ControlNet, hires,
+   `--from-image`, `--preset`), `sequence`, `upscale`, `detail`, `recolour`, `sheet`,
+   `enhance`, `info`, `detect`, `canny`, `list` (what is installed, `--json`), `import`,
+   `delete` (to the trash, `--undo`), `train start / list / delete`, `gpu-info`,
+   `python-env`. Missing: anything of the window's state (what is selected, the prompt
+   on screen).
+   The command line's flags are a table that says which flags exist and how many
+   values each takes, not what each sets: every runner reads its flags one by one
+   (`argValue`), so the help and the parsing can drift, and a tool's description cannot
+   be made from the table. To do with the tool layer: a setter per flag in the table,
+   into the request (`generate`'s flags already fill a `jobbuilder::Request`). From the
+   audit of 2026-12-10 (H5); nothing designed.
 2. **A test set**: about 200 requests with the calls expected for each. Without it no
    model can be chosen and no training can be judged.
 3. **What a follow-up changes.** "Anime style" keeps everything and changes the style:
@@ -406,7 +419,8 @@ Blockers, in the order they would be done:
    does with a classic prompt (Classic → Blocks cannot sort a flat text today).
 4. **The chat panel.**
 5. **The online brain.** No HTTP library is linked today (SFML, OpenCV, nlohmann json,
-   ONNX Runtime only): one with TLS is needed on Linux and Windows. No official Claude
+   ONNX Runtime only): one with TLS is needed on Linux and Windows; which one depends
+   on the toolkit (`roadmap_ui.md` proposes Qt Network). No official Claude
    SDK for C++: plain HTTP with JSON. Two request formats (Claude's and the OpenAI-style
    one) cover most services and the local servers (Ollama, llama.cpp), which makes "a
    server on the same machine" the cheap local route. To decide: where the key is kept,
@@ -623,8 +637,9 @@ The technical route is open. Two candidates:
 First step is a spike (Python on the CUDA box): AnimateDiff export feasibility and VRAM for
 16 frames on 12 GB; if it does not fit or looks poor, survey the small image-to-video models.
 
-Needed whatever the route: an animation writer and an animated viewer in `ResultPanel` and
-the gallery (which scans `.png` / `.jpg` only today). Consider animated WebP next to GIF:
+Needed whatever the route: an animation writer and an animated viewer where the image is
+shown and in the gallery (which scans `.png` / `.jpg` only today); the viewer depends on
+the toolkit (`roadmap_ui.md`). Consider animated WebP next to GIF:
 GIF is limited to 256 colours and smooth gradients will band.
 
 Not the goal, but nearly free once the writer and viewer exist: a process animation (a
@@ -633,7 +648,8 @@ frame every N denoising steps, or an interpolation between two seeds or prompts)
 ## Caption: text on an image or GIF (nothing designed yet)
 
 Add a line of text (a name, a title) on a generated image, and on an animation once those
-exist. No model involved: the text is drawn with SFML and the result saved. To settle:
+exist. No model involved: the text is drawn by the app and the result saved (with what
+depends on the toolkit, `roadmap_ui.md`). To settle:
 
 - Where it is entered: an action on the image shown in `ResultPanel`, like Edit.
 - Controls: position, font, size, colour, outline or band behind the text for legibility.

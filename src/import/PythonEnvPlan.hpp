@@ -106,8 +106,23 @@ bool upToDate(const Situation& s);
 // - cuda wanted, anything else (first setup, changed pins, an unfinished
 //   swap): onnxruntime-gpu uninstalled first, since the plain install would
 //   put onnxruntime beside it; the plain install; then the swap.
+//
+// constraintsFile (scripts/constraints_import.txt, kConstraintsFileName beside
+// the pins file) holds the packages the pins file does not name to the
+// versions of the validated environment: every install from PyPI takes it
+// (-c). Empty: none. The install of torch from its CUDA index does not take
+// it: that index holds few versions of torch's own dependencies, which the
+// plain install has put there already, and the check before a swap
+// (checkCommands) asks that index for everything.
 std::vector<std::vector<std::string>> pipCommands(const Situation& s, const Pins& pins,
-                                                  const std::string& requirementsFile);
+                                                  const std::string& requirementsFile,
+                                                  const std::string& constraintsFile);
+
+inline constexpr std::string_view kConstraintsFileName = "constraints_import.txt";
+
+// The setup's first command: pip itself, at the version the constraints file
+// holds it to (the latest when there is none).
+std::vector<std::string> pipSelfCommand(const std::string& constraintsFile);
 
 // True when one of the commands uninstalls: the environment is then in no
 // state until the last one has run, and the sentinel must not say otherwise.

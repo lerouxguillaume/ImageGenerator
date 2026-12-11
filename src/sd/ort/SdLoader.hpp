@@ -28,13 +28,6 @@ const ClipTokenizer& clipTokenizer();
 // false for the CPU build, which has no reason to look at the card.
 bool buildUsesCard();
 
-// The LoRA injectors of a model's files, one per .onnx path. They belong to
-// the model cache (ModelManager), which hands them to each load: kept across
-// loads, the ONNX metadata of a file is parsed once. The weights are NOT kept:
-// each load releases them when its sessions are built, and drops the injectors
-// of any other model's files.
-using LoraInjectors = std::unordered_map<std::string, LoraInjector>;
-
 // loadModelConfig() is declared in SdModelConfig.hpp (included via SdTypes.hpp).
 
 // Creates and returns a fully initialised ModelInstance for cfg.

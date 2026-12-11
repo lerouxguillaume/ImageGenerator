@@ -39,7 +39,8 @@ Nothing open (QA pass 19 closed the last two).
   14, measured in passes 20 to 23). Nothing is planned: the rows are lost after the
   app, and trying the driver's settings is not in the scope (2026-12-08). Kept for the
   day it is seen again or taken up. The whole story, capture by capture, is this file
-  at `e3b5a5d`.
+  at `e3b5a5d`. A fault of the SFML window: closed by step 9 of the port
+  (`roadmap_ui.md`) unless it is seen in the Qt window.
   - What is seen: a text or a button that crosses one of three screen rows is one row
     short (the top of the `Edge detail` label of the CONTROLNET card with the rail at
     the bottom, the underscore of the Info column's MODEL row, a button 21 rows high
@@ -67,7 +68,7 @@ Nothing open (QA pass 19 closed the last two).
     frame as the app drew it.
   - Found on the way and still there: the text fields place their text between
     pixels (`SingleLineTextField.cpp`, not looked at further); button labels are on
-    whole pixels since.
+    whole pixels since. Of the SFML window too: closed by step 9 unless seen again.
 
 From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
 

@@ -110,17 +110,17 @@ static std::vector<float> encodeChunk(const Chunk& chunk, GenerationContext& ctx
     // Declared outside the if-block so its backing buffer outlives the Ort::Value
     // that references it; CreateTensor holds a raw pointer, not a copy.
     std::vector<int64_t> attn_mask;
-    std::vector<const char*> in_names = {ctx.te_input.c_str()};
-    if (ctx.te_has_attn_mask) {
+    std::vector<const char*> in_names = {ctx.textEncoder.input.c_str()};
+    if (ctx.textEncoder.hasAttnMask) {
         attn_mask.assign(kChunkLength, 1);
         te_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
             ctx.memory_info, attn_mask.data(), attn_mask.size(),
             token_shape.data(), token_shape.size()));
-        in_names.push_back(ctx.te_attn_mask.c_str());
+        in_names.push_back(ctx.textEncoder.attnMask.c_str());
     }
 
-    const char* out_names[] = {ctx.te_output.c_str()};
-    auto te_out = ctx.text_encoder.Run(Ort::RunOptions{nullptr},
+    const char* out_names[] = {ctx.textEncoder.output.c_str()};
+    auto te_out = ctx.textEncoder.session.Run(Ort::RunOptions{nullptr},
                                        in_names.data(), te_inputs.data(), te_inputs.size(),
                                        out_names, 1);
     Logger::info("  text encoder run: " + fmtMs(tEnc));
@@ -196,7 +196,7 @@ static std::vector<float> encodeChunkSDXL(const Chunk& chunk, GenerationContext&
     // 2026 only). Always all ones: the padding is never masked for CLIP, see
     // encodeChunk above.
     std::vector<int64_t> attn_mask_data;
-    if (ctx.te_has_attn_mask || ctx.te2_has_attn_mask)
+    if (ctx.textEncoder.hasAttnMask || ctx.textEncoder2.hasAttnMask)
         attn_mask_data.assign(kChunkLength, 1);
 
     // ── Encoder 1: CLIP-L → (1, 77, 768) ─────────────────────────────────────
@@ -204,16 +204,16 @@ static std::vector<float> encodeChunkSDXL(const Chunk& chunk, GenerationContext&
     enc1_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
         ctx.memory_info, token_ids.data(), token_ids.size(),
         token_shape.data(), token_shape.size()));
-    std::vector<const char*> enc1_in = {ctx.te_input.c_str()};
-    if (ctx.te_has_attn_mask) {
+    std::vector<const char*> enc1_in = {ctx.textEncoder.input.c_str()};
+    if (ctx.textEncoder.hasAttnMask) {
         enc1_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
             ctx.memory_info, attn_mask_data.data(), attn_mask_data.size(),
             token_shape.data(), token_shape.size()));
-        enc1_in.push_back(ctx.te_attn_mask.c_str());
+        enc1_in.push_back(ctx.textEncoder.attnMask.c_str());
     }
-    const char* enc1_out[] = {ctx.te_output.c_str()};
+    const char* enc1_out[] = {ctx.textEncoder.output.c_str()};
     auto tEnc1 = Clock::now();
-    auto enc1_result = ctx.text_encoder.Run(Ort::RunOptions{nullptr},
+    auto enc1_result = ctx.textEncoder.session.Run(Ort::RunOptions{nullptr},
                                             enc1_in.data(), enc1_inputs.data(), enc1_inputs.size(),
                                             enc1_out, 1);
     Logger::info("  CLIP-L run: " + fmtMs(tEnc1));
@@ -226,16 +226,16 @@ static std::vector<float> encodeChunkSDXL(const Chunk& chunk, GenerationContext&
     enc2_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
         ctx.memory_info, token_ids_2.data(), token_ids_2.size(),
         token_shape.data(), token_shape.size()));
-    std::vector<const char*> enc2_in = {ctx.te2_input.c_str()};
-    if (ctx.te2_has_attn_mask) {
+    std::vector<const char*> enc2_in = {ctx.textEncoder2.input.c_str()};
+    if (ctx.textEncoder2.hasAttnMask) {
         enc2_inputs.push_back(Ort::Value::CreateTensor<int64_t>(
             ctx.memory_info, attn_mask_data.data(), attn_mask_data.size(),
             token_shape.data(), token_shape.size()));
-        enc2_in.push_back(ctx.te2_attn_mask.c_str());
+        enc2_in.push_back(ctx.textEncoder2.attnMask.c_str());
     }
-    const char* enc2_out[] = {ctx.te2_output.c_str(), ctx.te2_pooled.c_str()};
+    const char* enc2_out[] = {ctx.textEncoder2.output.c_str(), ctx.textEncoder2.pooled.c_str()};
     auto tEnc2 = Clock::now();
-    auto enc2_result = ctx.text_encoder_2.Run(Ort::RunOptions{nullptr},
+    auto enc2_result = ctx.textEncoder2.session.Run(Ort::RunOptions{nullptr},
                                               enc2_in.data(), enc2_inputs.data(), enc2_inputs.size(),
                                               enc2_out, 2);
     Logger::info("  OpenCLIP-G run: " + fmtMs(tEnc2));
