@@ -616,6 +616,22 @@ to report if one is seen).
     Expected: as before. (Their code was touched: the LoRA file reader, the end of an
     import, the refusals of each.)
 
+## An import without the network (written 2026-12-11)
+
+The descriptions of SD 1.5, SDXL and the ControlNets come with the app
+(`scripts/hf_configs/`); an import no longer fetches them from huggingface.co.
+
+1. Windows: rename the Hugging Face cache (`C:\Users\NAME\.cache\huggingface`) so
+   that it is empty, cut the network (or set `HF_HUB_OFFLINE=1` before starting the
+   app), then import an SD 1.5 checkpoint, an SDXL checkpoint and a ControlNet file
+   (the Python environment already set up). Expected: each import ends as before, the
+   log has "Base model config: ... (shipped with the app)" for each and no "fetching it
+   online" line, and the cache folder is not made again.
+2. Windows: one image from each of the two models imported that way, same seed and
+   settings as an image of the same model imported before. Expected: the same image.
+3. Windows, network cut: a LoRA training started on an SDXL model. Expected: it loads
+   its model and starts (the same log line).
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is

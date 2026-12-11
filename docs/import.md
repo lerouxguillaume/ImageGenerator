@@ -64,6 +64,18 @@ refused on every platform: newer dependency resolution can leave CLIP weights on
   then loads no weight (`text_encoder has 196 meta tensor parameter(s)`).
 - The Python `onnxruntime` sends usage data by default since 1.31:
   `export_console.py` and `ort_probe.py` set `ORT_DISABLE_TELEMETRY=1` before it loads.
+- **An import of SD 1.5, SDXL or a ControlNet makes no network call.** A checkpoint
+  holds weights only; diffusers takes the model's description (layer sizes, scheduler,
+  tokenizer files) from the family's repository on huggingface.co, and a first import
+  failed with no network or behind an antivirus that scans HTTPS (QA pass 14). The five
+  repositories it names for those checkpoints are copied, without weights, in
+  `scripts/hf_configs/` (`shipped_configs.py`); the family is diffusers' own answer,
+  asked with the file's header. A checkpoint of another repository still goes through
+  the local cache, then the network. The copies were taken with diffusers 0.43.0: at an
+  upgrade of diffusers, load a checkpoint of each family with `HF_HUB_OFFLINE=1` and an
+  empty `HF_HOME`, and check the log line "Base model config: ... (shipped with the
+  app)" is there (its absence means diffusers no longer names the family from the
+  header alone).
 
 ## The two states: light and CUDA
 

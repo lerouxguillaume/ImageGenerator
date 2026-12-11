@@ -213,6 +213,11 @@ what kept the pipeline untested. Then T7, step 1: `runtime_tests` (`tests/runtim
 and pipeline on a toy SD 1.5 model of a few kB, on the CPU, in seconds; then step 2: an
 Edit, inpainting, the hires pass, a LoRA merge, a NaN from the UNet. T7 below keeps what
 it does not run yet.
+Then I1: the descriptions of the families the app imports are shipped
+(`scripts/hf_configs/`, `shipped_configs.py`) and `load_single_file_pipeline` gives
+diffusers the shipped folder, so an import of SD 1.5, SDXL or a ControlNet makes no
+network call; another checkpoint goes through the cache, then the network, as before.
+Its Windows check is in `qa.md`.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -438,12 +443,6 @@ Solid: the subprocess command lines are quoted for Windows (`Subprocess.cpp`, ba
 rules); the whole process tree is killed on cancel; the two states of the environment
 and the pip commands are one headless plan with tests; the venv is on local disk.
 
-- **I1. The first import goes online** (backlog, Medium; now read):
-  `export_env.load_single_file_pipeline` tries `from_single_file(...,
-  local_files_only=True)` and on any failure calls it again online; no config folder is
-  shipped, the C++ side does not set `HF_HUB_OFFLINE`. The backlog's idea (ship the
-  configs) is the fix: pass `config=` to `from_single_file` with a folder in
-  `scripts/`. Medium / medium / yes.
 - **I7. The Python packages are pinned at the top level only** (old, still there):
   `requirements_import.txt` pins ten packages, no hashes; numpy, huggingface_hub,
   tokenizers, protobuf, Pillow are not pinned; `pyenv::pipCommands` uses no constraints

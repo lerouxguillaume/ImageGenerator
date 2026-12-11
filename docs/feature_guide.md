@@ -665,7 +665,9 @@ an LLM folder is set in Settings. It works on a Classic prompt, not on Blocks.
 ControlNet file), Import; or the command `import FILE` (above), which does the same. As soon as the file is chosen the Arch row
 says what it is (`SD 1.5  ·  F16`, `ControlNet  ·  …`; a LoRA is not imported here, it
 goes in the LoRA folder). The first import sets up a Python
-environment by itself, which takes a while and needs the network. An SD 1.5 model takes
+environment by itself, which takes a while and needs the network. After that an import
+of an SD 1.5 or SDXL model or of a ControlNet needs no network: what it needs to know
+about the family comes with the app. An SD 1.5 model takes
 about a minute and a half, an SDXL model about four. The dialog stays open during an
 import; Cancel stops it, and importing the same file again resumes.
 

@@ -10,6 +10,7 @@ import os
 import torch
 
 import export_console  # noqa: F401  (console set up on import)
+import shipped_configs
 
 
 def check_dependencies(required: list[str], optional: list[str] | None = None) -> None:
@@ -99,6 +100,27 @@ def prepare_libraries_for_export(arch: str) -> None:
         patch_fp32_upcasts_for_tracing()  # eliminate fp32 upcasts in timestep embedding + FP32SiLU
 
 
+def shipped_config_of(model_file: str) -> str | None:
+    """The shipped config folder of a checkpoint's family, or None.
+
+    The family is diffusers' own answer (the repo it would fetch), asked with
+    the file's header in place of its weights. None for a family that is not
+    shipped, and for a file diffusers cannot name from its header: the load then
+    goes on as it did before the configs were shipped.
+    """
+    try:
+        from diffusers.loaders.single_file_utils import fetch_diffusers_config
+        checkpoint = shipped_configs.header_checkpoint(model_file)
+        repo_id = fetch_diffusers_config(checkpoint)["pretrained_model_name_or_path"]
+    except Exception as e:
+        # diffusers' detection is not a public interface and the stand-in may
+        # miss what a later version reads; the cache and the network still work.
+        print(f"  Checkpoint family not read from its header ({type(e).__name__}: {e})",
+              flush=True)
+        return None
+    return shipped_configs.folder_for(repo_id)
+
+
 def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
                               low_cpu_mem_usage: bool = False):
     """Load a diffusers single-file checkpoint without meta tensor placeholders.
@@ -109,9 +131,11 @@ def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
     empty and filled straight in `torch_dtype`; the caller then checks that no
     placeholder is left (assert_no_meta_tensors).
 
-    The base model's config (a small Hugging Face repo) is taken from the local
-    cache when it is there, and only fetched when it is not. diffusers otherwise
-    asks huggingface.co for the repo's revision on every load, cached or not, and
+    The base model's config (a small Hugging Face repo) is the copy shipped with
+    the app when the checkpoint is of a family the app ships (shipped_configs):
+    no network call. For another checkpoint it is taken from the local cache
+    when it is there, and only fetched when it is not. diffusers otherwise asks
+    huggingface.co for the repo's revision on every load, cached or not, and
     that request fails behind an HTTPS-intercepting antivirus or proxy
     (CERTIFICATE_VERIFY_FAILED, QA Dec 2026) or with no network at all.
     """
@@ -131,6 +155,12 @@ def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
             if "low_cpu_mem_usage" not in msg and "device_map" not in msg:
                 raise
             return pipeline_cls.from_single_file(model_file, torch_dtype=torch_dtype, **extra)
+
+    shipped = shipped_config_of(model_file)
+    if shipped is not None:
+        print(f"  Base model config: {os.path.basename(shipped)} (shipped with the app)",
+              flush=True)
+        return load(config=shipped, local_files_only=True)
 
     try:
         return load(local_files_only=True)

@@ -14,11 +14,12 @@ Nothing open (QA pass 19 closed the last two).
 ## Medium Priority
 
 - An import fails behind an antivirus that scans HTTPS (QA pass 14, C2, Avast): the
-  first import of an architecture fetches a small config from huggingface.co
-  (`scripts/export_env.py`, `load_single_file_pipeline`; later imports use the local
-  cache), the request fails with CERTIFICATE_VERIFY_FAILED and the dialog says "Export
-  failed (exit 1) ... Can't load config for ..." after 36 s. The same would happen with
-  no network. Idea: ship those config files with the app so that no import goes online.
+  first import of an architecture fetched a small config from huggingface.co, the
+  request failed with CERTIFICATE_VERIFY_FAILED and the dialog said "Export failed
+  (exit 1) ... Can't load config for ..." after 36 s. Fixed on Linux: the configs of
+  SD 1.5, SDXL and the ControlNets are shipped (`scripts/hf_configs/`,
+  `load_single_file_pipeline`); waits for the Windows check of `qa.md` ("An import
+  without the network").
 - LoCon LoRAs (convolution layers) are applied; what is not checked:
   - the values against a reference implementation (a PyTorch run with the same file);
     the three-part formula is only tested against the sum written out;

@@ -12,6 +12,8 @@
 
 /scripts/*.safetensors
 /scripts/*/*
+# The model descriptions shipped with the app (scripts/shipped_configs.py).
+!/scripts/hf_configs/*
 /tests/scripts/__pycache__/
 # Keep the golden-run harness tracked — the broad /scripts/*/* rule above would
 # otherwise swallow it (it silently kept the harness out of git until now). The
