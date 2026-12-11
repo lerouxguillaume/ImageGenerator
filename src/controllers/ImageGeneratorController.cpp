@@ -18,7 +18,7 @@
 #include "../presets/PresetPlan.hpp"
 #include "../llm/PromptEnhancerFactory.hpp"
 #include "../prompt/PromptCardCounts.hpp"   // the token counts show what a run gets
-#include "../edit/EditStart.hpp"
+#include "../edit/EditSession.hpp"
 #include "../upscale/HiresUpscalerFit.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
@@ -205,7 +205,7 @@ train::SheetBasis ImageGeneratorController::sheetBasis(ImageGeneratorView& view,
     auto& sp = view.settingsPanel;
     sp.commitSizeFields();   // a size still being typed is read now, as before a generation
     train::SheetBasis basis;
-    basis.panel = sp.generationParams;
+    basis.panel = sp.runParams();
     // The screen's model: none when the screen was never opened (its list is
     // filled at its first update).
     if (const auto* selected = sp.currentModel()) {
@@ -424,7 +424,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     request.modelName      = selected->displayName;
     request.modelType      = selected->type;
     request.capabilities   = selected->capabilities;
-    request.panel          = sp.generationParams;
+    request.panel          = sp.runParams();
     // ControlNet: off unless the card is on with a ControlNet and an image.
     request.control        = sp.controlConfig();
     request.detectorDir    = platform::appPath(config.detectorDir);
@@ -432,10 +432,10 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     request.regionsOn      = sp.regionsOn;
     request.regionCard     = prompt::compiledCard(sp.regionCard(), selected->type);
     // Inpainting: the mask painted on the Edit source goes with this run only.
-    if (!rp.maskCanvas.empty()) {
-        request.maskGrey = &rp.maskCanvas.grey();
-        request.maskW    = rp.maskCanvas.width();
-        request.maskH    = rp.maskCanvas.height();
+    if (const inpaint::MaskCanvas& mask = sp.editSession.mask(); !mask.empty()) {
+        request.maskGrey = &mask.grey();
+        request.maskW    = mask.width();
+        request.maskH    = mask.height();
     }
     // The seed is drawn here, not deep in the pipeline, so that it can be
     // written back into the field.
@@ -496,8 +496,9 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     auto& sp = view.settingsPanel;
     if (runner_.busy()) return;   // one job at a time (see launchGeneration)
-    const std::string source = sp.generationParams.initImagePath;
-    if (source.empty() || rp.maskCanvas.empty()) return;   // the row is not shown
+    const std::string          source = sp.editSession.source();
+    const inpaint::MaskCanvas& mask   = sp.editSession.mask();
+    if (source.empty() || mask.empty()) return;   // the row is not shown
     sp.commitColourFields();
     rp.detailing = false;
     if (outputDirRefused("Recolour")) return;
@@ -507,9 +508,9 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
     const auto now = std::chrono::system_clock::now().time_since_epoch().count();
     job.outputPath = (std::filesystem::path(outputDirOf(config))
                       / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
-    job.maskGrey = rp.maskCanvas.grey();
-    job.maskW    = rp.maskCanvas.width();
-    job.maskH    = rp.maskCanvas.height();
+    job.maskGrey = mask.grey();
+    job.maskW    = mask.width();
+    job.maskH    = mask.height();
     job.colour   = sp.recolourColour;
     job.feather  = sp.generationParams.maskFeather;
 
@@ -1326,14 +1327,11 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         if (view.resultPanel.improveRequested) {
             view.resultPanel.improveRequested = false;
             const std::string src = view.resultPanel.displayedImagePath;
-            if (!src.empty()) {
-                view.settingsPanel.generationParams.initImagePath = src;
-                // The Edit runs at the source's size: the SIZE card says which.
-                const auto shown = view.resultPanel.resultTexture.getSize();
-                view.settingsPanel.editSourceSize = {static_cast<int>(shown.x), static_cast<int>(shown.y)};
-                view.settingsPanel.generationParams.strength =
-                    edit::startStrength(view.settingsPanel.generationParams.strength);
-            }
+            // The Edit runs at the source's size: the SIZE card says which.
+            const auto shown = view.resultPanel.resultTexture.getSize();
+            auto& sp = view.settingsPanel;
+            sp.generationParams.strength = sp.editSession.begin(
+                src, {static_cast<int>(shown.x), static_cast<int>(shown.y)}, sp.generationParams.strength);
         }
         if (view.resultPanel.reuseRequested) {
             view.resultPanel.reuseRequested = false;
@@ -1379,15 +1377,9 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                     Logger::error("Could not delete '" + canonicalSelected.string() + "': " + ec2.message());
                 else if (removed)
                     Logger::info("Deleted image: " + canonicalSelected.string());
-                // Deleting the img2img source: leave edit mode rather than keep a
-                // dangling init path (the pipeline would silently run txt2img).
-                auto& initPath = view.settingsPanel.generationParams.initImagePath;
-                if (!initPath.empty()) {
-                    std::error_code ec3;
-                    if (std::filesystem::weakly_canonical(initPath, ec3) == canonicalSelected
-                        || !std::filesystem::exists(initPath, ec3))
-                        initPath.clear();
-                }
+                // Deleting the Edit's source: the Edit is left rather than kept
+                // on a file that is gone (the pipeline would run txt2img).
+                view.settingsPanel.editSession.imageDeleted(canonicalSelected);
                 refreshGallery(view, nextSelection);
             } else {
                 Logger::info("Refusing to delete '" + selected.string()
@@ -1714,42 +1706,23 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // plain txt2img while the UI says "Edit Image": disable Edit and leave edit
     // mode (e.g. after switching to such a model with a source attached).
     rp.editAvailable = sp.currentModel() == nullptr || sp.currentModelVaeEncoderAvailable();
-    if (!rp.editAvailable && !sp.generationParams.initImagePath.empty()) {
+    if (!rp.editAvailable && sp.editSession.modelCannotEdit())
         Logger::info("Selected model has no VAE encoder: leaving edit mode.");
-        sp.generationParams.initImagePath.clear();
-    }
     sp.generateCancelling = runner_.stopAsked();
 
-    // Inpainting mask: it belongs to the Edit source. A new source (or none)
-    // starts without a mask and with the brush off; the mask is drawn, and can
-    // be painted, only while that source is the image shown.
+    // Inpainting mask: it belongs to the Edit's source (edit::Session). It is
+    // drawn, and can be painted, only while that source is the image shown;
+    // not while the picture on screen is still the one before (resultPending):
+    // the mask is painted on the source itself.
     {
-        const std::string& source = sp.generationParams.initImagePath;
-        if (source != maskSourcePath_) {
-            maskSourcePath_ = source;
-            rp.maskCanvas.reset(0, 0);
-            sp.maskToolOn = false;
-            sp.generationParams.extend = {};   // an extension is of that source too
-        }
-        // Not while the picture on screen is still the one before (resultPending):
-        // the mask is painted on the source itself.
-        const bool sourceShown = !source.empty() && rp.resultLoaded && !rp.resultPending
-                                 && rp.displayedImagePath == source;
-        if (sourceShown && !rp.maskCanvas.hasCanvas()) {
-            const auto size = rp.resultTexture.getSize();
-            const auto [mw, mh] = inpaint::MaskCanvas::sizeFor(static_cast<int>(size.x),
-                                                               static_cast<int>(size.y));
-            rp.maskCanvas.reset(mw, mh);
-        }
-        if (sp.maskClearRequested) {
-            sp.maskClearRequested = false;
-            rp.maskCanvas.clear();
-        }
+        const auto size = rp.resultTexture.getSize();
+        const bool sourceShown = sp.editSession.shown(
+            rp.resultLoaded && !rp.resultPending ? rp.displayedImagePath : std::string{},
+            static_cast<int>(size.x), static_cast<int>(size.y));
         updateControlNetCard(view);
         rp.maskShown       = sourceShown;
-        rp.maskMode        = sourceShown && sp.maskToolOn && !rp.generating;
+        rp.maskMode        = sourceShown && sp.editSession.brushOn() && !rp.generating;
         rp.maskBrush       = sp.maskBrush;
-        sp.maskPainted     = !rp.maskCanvas.empty();
         sp.maskSourceShown = sourceShown;
     }
 

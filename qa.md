@@ -414,6 +414,28 @@ upscaler question, Detail and Reuse with a LoRA.
 4. Windows: Detail, then Reuse, on an image made with a LoRA. Expected: Detail runs
    with that LoRA; Reuse ticks it at its strength.
 
+## The mask belongs to its source (written 2026-12-11)
+
+"Before the port" 15: the Edit's source, its mask, the brush and the sides to extend
+are one headless object (`edit::Session`), which resets them when the source changes.
+Nothing the user sees changes. Ran on Linux (CPU build, Xephyr, SD 1.5): Edit opens at
+0.50; the brush takes the strength to 0.75 and a stroke shows; Right takes it to 0.90
+with "512 x 512 -> 768 x 512" and the button says Outpaint; Edit on the same image
+again keeps all three; another image selected does not show the mask, and Edit on it
+starts clean; the close button then Edit on the same image starts clean; the source
+deleted leaves the Edit; an inpainting run redrew the painted area only ("Inpainting:
+2 % of the image painted") and kept the mask after it. Not run: Recolour, an Outpaint
+run, a switch to a model without a VAE encoder.
+
+1. Windows: Edit an image, paint a mask, press Recolour. Expected: the painted area in
+   the colour, in a new file, as before.
+2. Windows: Edit an image, turn Right on, Outpaint. Expected: the image wider by the
+   amount, as before.
+3. Windows: Edit an image, paint a mask, then Edit another image. Expected: no mask on
+   it, the brush off, no side to extend; back on the first image with Edit: clean too.
+4. Windows: Edit an image with a mask, then Reuse on another image, then generate.
+   Expected: the Edit is still on its source with its mask, as before.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

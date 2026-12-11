@@ -1,5 +1,7 @@
 #include "TestSupport.hpp"
 
+#include "edit/EditSession.hpp"
+
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "sd/core/RecordParams.hpp"
@@ -446,6 +448,125 @@ void testRecolour() {
         from = from || (row.label == "FROM" && row.value == "a.png");
     }
     CHECK(said && from);
+}
+
+// ── An Edit (edit::Session) ───────────────────────────────────────────────────
+// The source of an Edit and what belongs to it: nothing of one source is left
+// on the next.
+void testEditSession(const fs::path& tmp) {
+    using edit::Session;
+    const fs::path dir = tmp / "edit_session";
+    fs::create_directories(dir);
+    const std::string a = (dir / "a.png").string(), b = (dir / "b.png").string();
+    for (const std::string& file : {a, b}) std::ofstream(file) << "x";
+
+    // A session with a mask painted, the brush on and a side to extend.
+    const auto worked = [&](Session& s) {
+        s.begin(a, {512, 768}, 0.6f);
+        CHECK(s.shown(a, 512, 768));
+        s.mask().stroke(10.f, 10.f, 60.f, 60.f, 8.f, true);
+        s.toggleBrush(0.6f);
+        s.toggleExtend(2, 256, 0.6f);
+        CHECK(s.active() && s.painted() && s.brushOn() && s.extend().right == 256);
+    };
+    const auto clean = [](const Session& s) {
+        return !s.painted() && !s.mask().hasCanvas() && !s.brushOn() && !s.extend().any();
+    };
+
+    // Nothing at the start; an empty path starts nothing.
+    {
+        Session s;
+        CHECK(!s.active() && s.source().empty() && clean(s) && s.sourceSize() == imagesize::Size{});
+        CHECK(s.begin("", {512, 512}, 0.3f) == 0.3f && !s.active());
+        CHECK(!s.shown("", 512, 512) && !s.shown(a, 512, 512) && !s.mask().hasCanvas());
+        CHECK(!s.imageDeleted(a) && !s.modelCannotEdit());
+    }
+    // A new Edit: the source, its size, the strength of the panel or the middle.
+    {
+        Session s;
+        CHECK(s.begin(a, {512, 768}, 0.35f) == 0.35f);
+        CHECK(s.active() && s.source() == a && (s.sourceSize() == imagesize::Size{512, 768}) && clean(s));
+        CHECK(s.begin(b, {768, 512}, 1.0f) == 0.5f && s.begin(b, {768, 512}, 0.0f) == 0.5f);
+    }
+    // Another source: no mask, the brush off, no side to extend.
+    {
+        Session s;
+        worked(s);
+        s.begin(b, {768, 512}, 0.6f);
+        CHECK(s.source() == b && (s.sourceSize() == imagesize::Size{768, 512}) && clean(s));
+    }
+    // The same source again: nothing is lost.
+    {
+        Session s;
+        worked(s);
+        CHECK(s.begin(a, {512, 768}, 0.6f) == 0.6f);
+        CHECK(s.painted() && s.brushOn() && s.extend().right == 256);
+    }
+    // The ways out leave nothing, and the same image is then a new Edit.
+    {
+        Session s;
+        worked(s);
+        s.leave();
+        CHECK(!s.active() && clean(s) && s.sourceSize() == imagesize::Size{});
+        s.begin(a, {512, 768}, 0.6f);
+        CHECK(clean(s));
+
+        worked(s);
+        CHECK(s.modelCannotEdit() && !s.active() && clean(s));
+    }
+    // An image deleted: out when it was the source (however its path is
+    // written), or when the source is gone; not for another image.
+    {
+        Session s;
+        worked(s);
+        CHECK(!s.imageDeleted(b) && s.active() && s.painted());
+        CHECK(s.imageDeleted(dir / "." / "a.png") && !s.active() && clean(s));
+        worked(s);
+        fs::remove(a);
+        CHECK(s.imageDeleted(b) && !s.active());   // the source is not on disk any more
+        std::ofstream(a) << "x";
+    }
+    // The mask is shown on the source only; its canvas is made at the first time.
+    {
+        Session s;
+        s.begin(a, {2048, 1024}, 0.6f);
+        CHECK(!s.shown("", 2048, 1024) && !s.shown(b, 2048, 1024) && !s.mask().hasCanvas());
+        CHECK(s.shown(a, 2048, 1024));
+        const auto [w, h] = inpaint::MaskCanvas::sizeFor(2048, 1024);
+        CHECK(s.mask().width() == w && s.mask().height() == h && !s.painted());
+        s.mask().stroke(5.f, 5.f, 50.f, 5.f, 4.f, true);
+        const unsigned revision = s.mask().revision();
+        CHECK(s.shown(a, 2048, 1024) && s.painted() && s.mask().revision() == revision);   // not made again
+        s.clearMask();
+        CHECK(!s.painted() && s.mask().hasCanvas());
+    }
+    // The brush: turned on with nothing painted, the strength goes up to 0.75.
+    {
+        Session s;
+        s.begin(a, {512, 512}, 0.5f);
+        CHECK(s.toggleBrush(0.5f) == 0.75f && s.brushOn());
+        CHECK(s.toggleBrush(0.5f) == 0.5f && !s.brushOn());          // off: as it is
+        CHECK(s.toggleBrush(0.9f) == 0.9f && s.brushOn());           // already higher
+        s.toggleBrush(0.9f);
+        CHECK(s.shown(a, 512, 512));
+        s.mask().stroke(10.f, 10.f, 20.f, 20.f, 4.f, true);
+        CHECK(s.toggleBrush(0.4f) == 0.4f && s.brushOn());           // something painted: as it is
+    }
+    // The sides: the first one turned on takes the strength up to 0.9.
+    {
+        Session s;
+        s.begin(a, {512, 512}, 0.5f);
+        CHECK(s.toggleExtend(0, 256, 0.5f) == outpaint::kStartStrength && s.extend().left == 256);
+        CHECK(s.toggleExtend(3, 256, 0.5f) == 0.5f && s.extend().bottom == 256);   // a second side: as it is
+        s.setExtendAmount(128);
+        CHECK(s.extend() == (outpaint::Sides{128, 0, 0, 128}));
+        CHECK(s.toggleExtend(0, 128, 0.5f) == 0.5f && s.extend().left == 0);
+        CHECK(s.toggleExtend(3, 128, 0.5f) == 0.5f && !s.extend().any());
+        CHECK(s.toggleExtend(7, 128, 0.5f) == 0.5f && s.toggleExtend(-1, 128, 0.5f) == 0.5f && !s.extend().any());
+        CHECK(s.toggleExtend(1, 64, 0.95f) == 0.95f && s.extend().top == 64);      // already higher
+        s.setExtendAmount(512);
+        CHECK(s.extend() == (outpaint::Sides{0, 512, 0, 0}));
+    }
 }
 
 // ── Outpainting ───────────────────────────────────────────────────────────────

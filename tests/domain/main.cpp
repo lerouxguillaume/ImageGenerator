@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
         testRecordedSettings();
         testRecolour();
         testMaskCanvas();
+        testEditSession(tmp);
         testRunStepCount();
         testImageSize();
         testRunPlan();

@@ -297,32 +297,32 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
             imagePaintRect_ = imageRect_;
             if (showInfo && !infoBeside)   // the column covers the right part of the image
                 imagePaintRect_.width = std::max(0.f, frameX + frameW - infoW - imgX);
-            if (maskShown && maskCanvas.hasCanvas()) {
-                if (!maskTextureValid_ || maskTextureRevision_ != maskCanvas.revision()
-                    || maskTexture_.getSize().x != static_cast<unsigned>(maskCanvas.width())
-                    || maskTexture_.getSize().y != static_cast<unsigned>(maskCanvas.height())) {
-                    const auto& grey = maskCanvas.grey();
+            if (maskShown && maskCanvas && maskCanvas->hasCanvas()) {
+                if (!maskTextureValid_ || maskTextureRevision_ != maskCanvas->revision()
+                    || maskTexture_.getSize().x != static_cast<unsigned>(maskCanvas->width())
+                    || maskTexture_.getSize().y != static_cast<unsigned>(maskCanvas->height())) {
+                    const auto& grey = maskCanvas->grey();
                     std::vector<sf::Uint8> rgba(grey.size() * 4, 0);
                     for (std::size_t i = 0; i < grey.size(); ++i)
                         if (grey[i]) {
                             rgba[i * 4] = 255; rgba[i * 4 + 1] = 70; rgba[i * 4 + 2] = 90; rgba[i * 4 + 3] = 120;
                         }
                     sf::Image overlay;
-                    overlay.create(static_cast<unsigned>(maskCanvas.width()),
-                                   static_cast<unsigned>(maskCanvas.height()), rgba.data());
+                    overlay.create(static_cast<unsigned>(maskCanvas->width()),
+                                   static_cast<unsigned>(maskCanvas->height()), rgba.data());
                     maskTextureValid_    = maskTexture_.loadFromImage(overlay);
                     maskTexture_.setSmooth(true);
-                    maskTextureRevision_ = maskCanvas.revision();
+                    maskTextureRevision_ = maskCanvas->revision();
                 }
-                if (maskTextureValid_ && !maskCanvas.empty()) {
+                if (maskTextureValid_ && !maskCanvas->empty()) {
                     sf::Sprite maskSprite(maskTexture_);
-                    maskSprite.setScale(imgW / static_cast<float>(maskCanvas.width()),
-                                        imgH / static_cast<float>(maskCanvas.height()));
+                    maskSprite.setScale(imgW / static_cast<float>(maskCanvas->width()),
+                                        imgH / static_cast<float>(maskCanvas->height()));
                     maskSprite.setPosition(imgX, imgY);
                     win.draw(maskSprite);
                 }
                 if (maskMode && imagePaintRect_.contains(cursor_)) {
-                    const float r = brushRadiusOnCanvas() * imgW / static_cast<float>(maskCanvas.width());
+                    const float r = brushRadiusOnCanvas() * imgW / static_cast<float>(maskCanvas->width());
                     sf::CircleShape ring(r, 48);
                     ring.setOrigin(r, r);
                     ring.setPosition(cursor_);
@@ -793,20 +793,20 @@ void ResultPanel::renderGallery(sf::RenderWindow& win, sf::Font& font, const sf:
 
 sf::Vector2f ResultPanel::toCanvas(sf::Vector2f screen) const {
     if (imageRect_.width <= 0.f || imageRect_.height <= 0.f) return {};
-    return {(screen.x - imageRect_.left) / imageRect_.width * static_cast<float>(maskCanvas.width()),
-            (screen.y - imageRect_.top) / imageRect_.height * static_cast<float>(maskCanvas.height())};
+    return {(screen.x - imageRect_.left) / imageRect_.width * static_cast<float>(maskCanvas->width()),
+            (screen.y - imageRect_.top) / imageRect_.height * static_cast<float>(maskCanvas->height())};
 }
 
 float ResultPanel::brushRadiusOnCanvas() const {
-    return std::max(1.f, maskBrush * static_cast<float>(std::min(maskCanvas.width(), maskCanvas.height())));
+    return std::max(1.f, maskBrush * static_cast<float>(std::min(maskCanvas->width(), maskCanvas->height())));
 }
 
 // The first canvas column the Info column hides, when it covers the right part
 // of the image: a stroke, however it got there, paints nothing from it on.
 int ResultPanel::paintEndX() const {
-    if (imageRect_.width <= 0.f || imagePaintRect_.width >= imageRect_.width) return maskCanvas.width();
+    if (imageRect_.width <= 0.f || imagePaintRect_.width >= imageRect_.width) return maskCanvas->width();
     return static_cast<int>(std::floor(imagePaintRect_.width / imageRect_.width
-                                       * static_cast<float>(maskCanvas.width())));
+                                       * static_cast<float>(maskCanvas->width())));
 }
 
 bool ResultPanel::isGalleryKey(sf::Keyboard::Key key) {
@@ -840,9 +840,9 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
     if (e.type == sf::Event::MouseMoved) {
         cursor_ = {static_cast<float>(e.mouseMove.x), static_cast<float>(e.mouseMove.y)};
         if (painting_) {
-            if (maskMode && !generating && maskCanvas.hasCanvas()) {
+            if (maskMode && !generating && maskCanvas && maskCanvas->hasCanvas()) {
                 const sf::Vector2f a = toCanvas(paintLast_), b = toCanvas(cursor_);
-                maskCanvas.stroke(a.x, a.y, b.x, b.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
+                maskCanvas->stroke(a.x, a.y, b.x, b.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
                 paintLast_ = cursor_;
             } else {
                 painting_ = false;
@@ -856,7 +856,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         painting_ = false;
         return was;
     }
-    if (e.type == sf::Event::MouseButtonPressed && maskMode && !generating && maskCanvas.hasCanvas()
+    if (e.type == sf::Event::MouseButtonPressed && maskMode && !generating && maskCanvas && maskCanvas->hasCanvas()
         && (e.mouseButton.button == sf::Mouse::Left || e.mouseButton.button == sf::Mouse::Right)) {
         const sf::Vector2f pos{static_cast<float>(e.mouseButton.x), static_cast<float>(e.mouseButton.y)};
         if (imagePaintRect_.contains(pos) && !btnDeselect_.contains(pos)) {
@@ -864,7 +864,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
             paintErases_ = e.mouseButton.button == sf::Mouse::Right;
             paintLast_   = cursor_ = pos;
             const sf::Vector2f c = toCanvas(pos);
-            maskCanvas.stroke(c.x, c.y, c.x, c.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
+            maskCanvas->stroke(c.x, c.y, c.x, c.y, brushRadiusOnCanvas(), !paintErases_, paintEndX());
             return true;
         }
     }

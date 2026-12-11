@@ -13,7 +13,10 @@
 // The controller accesses panels directly via public members.
 class ImageGeneratorView : public Screen {
 public:
-    ImageGeneratorView() = default;
+    // The result panel paints the mask of the settings panel's Edit session.
+    ImageGeneratorView() { resultPanel.maskCanvas = &settingsPanel.editSession.mask(); }
+    ImageGeneratorView(const ImageGeneratorView&)            = delete;
+    ImageGeneratorView& operator=(const ImageGeneratorView&) = delete;
 
     MenuBar       menuBar;
     SettingsPanel settingsPanel;

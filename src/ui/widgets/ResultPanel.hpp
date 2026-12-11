@@ -102,10 +102,10 @@ public:
     bool        detailing       = false;
 
     // ── Inpainting mask ──────────────────────
-    // The mask of the Edit source. The controller owns the rules: it resets the
-    // canvas when the source changes and sets the three values below each
-    // frame. The panel paints into the canvas and shows it.
-    inpaint::MaskCanvas maskCanvas;
+    // The mask of the Edit source: the Edit session's (edit::Session, in the
+    // settings panel), given by the view. The controller sets the three values
+    // below each frame. The panel paints into the canvas and shows it.
+    inpaint::MaskCanvas* maskCanvas = nullptr;
     bool  maskShown = false;   // the shown image is the Edit source: draw its mask
     bool  maskMode  = false;   // and the brush is on: left drag paints, right drag erases
     float maskBrush = 0.04f;   // brush radius, as a part of the image's shorter side

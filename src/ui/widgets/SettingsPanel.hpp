@@ -6,6 +6,7 @@
 #include <SFML/Graphics.hpp>
 #include "../../sd/core/GenerationParams.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
+#include "../../edit/EditSession.hpp"
 #include "../../prompt/PromptBlocks.hpp"
 #include "../../region/RegionPlan.hpp"
 #include "../../enum/enums.hpp"
@@ -167,8 +168,18 @@ public:
     imagesize::Size typedSize() const;
     // Gives up the focus and forgets what was typed.
     void cancelSizeFields() { sizeFieldActive = 0; }
-    // Set by the controller: the size of the Edit source (0 = not known).
-    imagesize::Size editSourceSize;
+    // The Edit: its source and what belongs to it (the mask, the brush, the
+    // sides to extend). Every change of the source goes through it; the result
+    // panel paints into its mask.
+    edit::Session editSession;
+    // The run's parameters as a job takes them: the panel's, with the Edit's
+    // source and extension.
+    GenerationParams runParams() const {
+        GenerationParams p = generationParams;
+        p.initImagePath = editSession.source();
+        p.extend        = editSession.extend();
+        return p;
+    }
     // The size a run started now would have (imagesize::runSize, the rule of
     // the pipeline): the choice above, the source's in Edit, and the model's
     // own on a model exported at a fixed size.
@@ -235,18 +246,14 @@ public:
     std::string compiledPreview;  // the positive prompt as the text encoder gets it, shown under the field
 
     // ── Inpainting mask ──────────────────────
-    // The Edit card's mask tools. The mask itself is in the result panel; the
-    // controller carries these values across each frame.
-    bool  maskToolOn         = false;   // the brush is on
+    // The Edit card's mask tools. The mask and the brush switch are editSession's.
     float maskBrush          = 0.04f;   // brush radius, part of the image's shorter side
     static constexpr float kMaskBrushMin = 0.01f;
     static constexpr float kMaskBrushMax = 0.15f;
-    bool  maskClearRequested = false;   // Clear was clicked
-    bool  maskPainted        = false;   // set by the controller: something is painted
     bool  maskSourceShown    = false;   // set by the controller: the source is the shown image
     // ── Outpainting ───
-    // The sides chosen are generationParams.extend (0 = not that side), each at
-    // extendAmount pixels. The controller clears them with the Edit source.
+    // The sides chosen are editSession.extend() (0 = not that side), each at
+    // extendAmount pixels.
     int   extendAmount       = 256;
     static constexpr int kExtendMin = 64;
     static constexpr int kExtendMax = 512;
@@ -254,7 +261,7 @@ public:
     bool  extendAvailable() const { return imagesize::canExtend(currentCapable()); }
     // An Edit run started now would extend its source.
     bool  extendOn() const {
-        return !generationParams.initImagePath.empty() && generationParams.extend.any()
+        return editSession.active() && editSession.extend().any()
             && currentModelVaeEncoderAvailable() && extendAvailable();
     }
     // The colour of the fill "A colour", typed as six hex digits. The field

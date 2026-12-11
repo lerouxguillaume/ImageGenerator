@@ -199,11 +199,11 @@ imagesize::Size SettingsPanel::runSize() const {
     in.family  = currentModelType();
     in.own     = imagesize::native(in.family);
     in.capable = currentCapable();
-    in.edit    = !generationParams.initImagePath.empty();
+    in.edit    = editSession.active();
     in.asked   = imagesize::askedOf({generationParams.width, generationParams.height}, in.edit, in.capable)
                      .value_or(imagesize::Size{});
-    in.source  = editSourceSize;
-    in.extend  = generationParams.extend;
+    in.source  = editSession.sourceSize();
+    in.extend  = editSession.extend();
     return imagesize::runSize(in).size;
 }
 
@@ -216,7 +216,7 @@ imagesize::HiresRun SettingsPanel::hiresNow() const {
     in.family  = currentModelType();
     in.capable = currentCapable();
     in.upscalerInstalled = upscalerAvailable;
-    in.edit    = !generationParams.initImagePath.empty();
+    in.edit    = editSession.active();
     in.base    = runSize();
     return imagesize::hiresRun(in);
 }
@@ -617,26 +617,26 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     btnStrengthStrong_ = {};
 
     // ── Editing source card (img2img — shown only with an input image) ────────
-    if (!generationParams.initImagePath.empty()) {
+    if (editSession.active()) {
         const bool hasVae = currentModelVaeEncoderAvailable();
         // With a VAE encoder: strength, then the mask tools (one row of buttons,
         // and with the brush on its size slider and a line of help), then a note
         // when hires is on (it is not applied to an Edit).
         const bool  extendRow  = hasVae && extendAvailable();
-        const bool  extending  = extendRow && generationParams.extend.any();
+        const bool  extending  = extendRow && editSession.extend().any();
         const bool  maskHiresNote = hasVae && generationParams.hires.enabled;
         // With the brush on, something painted or a side to extend: what the
         // painted area (and the added part) starts from.
-        const bool  maskFillRow = hasVae && (maskToolOn || maskPainted || extending);
+        const bool  maskFillRow = hasVae && (editSession.brushOn() || editSession.painted() || extending);
         const bool  fillColourRow = maskFillRow && generationParams.maskFill == MaskFill::Colour;
         // Random pixels are only drawn over at a high strength: below it they
         // stay in the result as grain, or as they are (QA pass 16, F1, B6).
         const bool  noiseNote = maskFillRow && generationParams.maskFill == MaskFill::Noise
                                 && generationParams.strength < inpaint::kNoiseFillMinStrength;
-        const float maskRowsH = 32.f + (maskToolOn ? 34.f + 18.f : 0.f)
+        const float maskRowsH = 32.f + (editSession.brushOn() ? 34.f + 18.f : 0.f)
                               + (maskFillRow ? 16.f + 32.f + 32.f + 34.f : 0.f) + (fillColourRow ? 34.f : 0.f)
                               + (noiseNote ? 18.f : 0.f)
-                              + (maskPainted ? 16.f + 34.f : 0.f)
+                              + (editSession.painted() ? 16.f + 34.f : 0.f)
                               + (extendRow ? 16.f + 32.f + (extending ? 34.f + 16.f + 18.f : 0.f) : 0.f)
                               + (maskHiresNote ? 18.f : 0.f);
         const float cardH = hasVae ? 32.f + 28.f + 34.f + 10.f + maskRowsH : 32.f + 22.f + 10.f;
@@ -644,7 +644,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float inner = drawCard(top, cardH, "EDITING SOURCE");
 
         const std::string stem =
-            std::filesystem::path(generationParams.initImagePath).filename().string();
+            std::filesystem::path(editSession.source()).filename().string();
         const std::string truncated = stem.size() > 20 ? stem.substr(0, 18) + "\xe2\x80\xa6" : stem;
         btnClearInit_ = {cardX + cardW - 30.f, top + 9.f, 20.f, 18.f};
         drawButton(win, btnClearInit_, "\xc3\x97", colors.panel, colors.muted, false, 12, font);
@@ -674,11 +674,11 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             btnMaskTool_  = {cinX, my, half, 24.f};
             btnMaskClear_ = {cinX + half + 8.f, my, half, 24.f};
             drawButton(win, btnMaskTool_, "Paint mask", colors.surfaceInset,
-                       maskToolOn ? colors.goldLt : colors.text, false, 11, font);
+                       editSession.brushOn() ? colors.goldLt : colors.text, false, 11, font);
             drawButton(win, btnMaskClear_, "Clear mask", colors.surfaceInset,
-                       maskPainted ? colors.text : colors.muted, false, 11, font);
+                       editSession.painted() ? colors.text : colors.muted, false, 11, font);
             my += 32.f;
-            if (maskToolOn) {
+            if (editSession.brushOn()) {
                 maskBrushSliderTrack_ = {cinX, my + 14.f, cinW, sliderH};
                 const float brushNorm = (maskBrush - kMaskBrushMin) / (kMaskBrushMax - kMaskBrushMin);
                 char brushBuf[16];
@@ -700,7 +700,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             if (extendRow) {
                 drawText(win, font, fitText(font, "Extend the image", cinW, 10), colors.muted, cinX, my, 10);
                 my += 16.f;
-                const outpaint::Sides& ext = generationParams.extend;
+                const outpaint::Sides& ext = editSession.extend();
                 const int   sides[4]  = {ext.left, ext.top, ext.right, ext.bottom};
                 const char* names[4]  = {"Left", "Top", "Right", "Bottom"};
                 const float quarter   = (cinW - 24.f) / 4.f;
@@ -719,7 +719,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                     my += 34.f;
                     // The size the run will have; less than asked when the
                     // family's limits are reached.
-                    const outpaint::Plan plan = outpaint::plan(editSourceSize.w, editSourceSize.h, ext,
+                    const outpaint::Plan plan = outpaint::plan(editSession.sourceSize().w, editSession.sourceSize().h, ext,
                                                                currentModelType());
                     const auto sizeText = [](imagesize::Size s) {
                         return std::to_string(s.w) + " \xc3\x97 " + std::to_string(s.h);
@@ -743,7 +743,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             if (maskFillRow) {
                 // What there is to fill: with a side chosen and nothing painted
                 // (the tool may still be on, after Clear mask), the added part.
-                drawText(win, font, fitText(font, extending && !maskPainted ? "The added part starts from"
+                drawText(win, font, fitText(font, extending && !editSession.painted() ? "The added part starts from"
                                                                             : "The painted area starts from",
                                             cinW, 10),
                          colors.muted, cinX, my, 10);
@@ -808,7 +808,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 if (colourFieldActive == 1) cancelColourFields();
                 maskFeatherSliderTrack_ = {};
             }
-            if (maskPainted) {
+            if (editSession.painted()) {
                 // Recolour: the painted area in a new colour, without a generation.
                 drawText(win, font, fitText(font, "Recolour the painted area (no generation)", cinW, 10),
                          colors.muted, cinX, my, 10);
@@ -870,7 +870,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     if (currentModel() != nullptr) {
         const ModelType       type    = currentModelType();
         const imagesize::Size size    = runSize();
-        const bool            editing = !generationParams.initImagePath.empty();
+        const bool            editing = editSession.active();
         const bool            choice  = sizeChoiceAvailable() && !editing;
         const std::string     sizeStr = std::to_string(size.w) + " \xc3\x97 " + std::to_string(size.h);
         const float cardH = choice ? 32.f + 24.f + 8.f + 26.f + 10.f : 32.f + 16.f + 8.f;
@@ -992,7 +992,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         // The size of the second pass, under the scale slider. Not in an Edit:
         // hires is not applied there (the Edit card says so).
-        const bool  passLine = on && generationParams.initImagePath.empty();
+        const bool  passLine = on && !editSession.active();
         // Which upscaler the mode "Upscaler" runs, under the modes.
         const bool  upscalerLine = on && effectiveHiresMode() == UpscaleMode::Upscaler && !upscalerName.empty();
         const float cardH = on ? 32.f + 24.f + 8.f + 34.f + (passLine ? 16.f : 0.f) + 34.f + 30.f
@@ -1292,9 +1292,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         btnGenerate_ = {cardX, genY, cardW, genH};
         const char* label = generateCancelling ? "Cancelling..."
                           : generateBusy       ? "Generating..."
-                          : generationParams.initImagePath.empty() ? "Generate"
+                          : !editSession.active() ? "Generate"
                           : extendOn() ? "Outpaint"
-                          : maskPainted ? "Inpaint" : "Edit Image";
+                          : editSession.painted() ? "Inpaint" : "Edit Image";
         drawButton(win, btnGenerate_, label,
                    generateBusy ? colors.surfaceInset : colors.blue,
                    generateBusy ? colors.muted : colors.goldLt, false, 14, font);
@@ -1764,29 +1764,21 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
 
     // Clear init image — return to plain text-to-image
     if (btnClearInit_.contains(pos)) {
-        generationParams.initImagePath.clear();
+        editSession.leave();
         return true;
     }
     if (btnMaskTool_.contains(pos)) {
-        maskToolOn = !maskToolOn;
-        // A painted area is usually to be replaced, not retouched: start high.
-        if (maskToolOn && !maskPainted && generationParams.strength < 0.75f)
-            generationParams.strength = 0.75f;
+        generationParams.strength = editSession.toggleBrush(generationParams.strength);
         return true;
     }
     for (std::size_t i = 0; i < btnExtend_.size(); ++i) {
         if (!btnExtend_[i].contains(pos)) continue;
-        outpaint::Sides& ext = generationParams.extend;
-        int* side[4] = {&ext.left, &ext.top, &ext.right, &ext.bottom};
-        const bool first = !ext.any();
-        *side[i] = *side[i] > 0 ? 0 : extendAmount;
-        // An added part is drawn from nothing: start high (outpaint::kStartStrength).
-        if (first && generationParams.strength < outpaint::kStartStrength)
-            generationParams.strength = outpaint::kStartStrength;
+        generationParams.strength =
+            editSession.toggleExtend(static_cast<int>(i), extendAmount, generationParams.strength);
         return true;
     }
     if (btnMaskClear_.contains(pos)) {
-        if (maskPainted) maskClearRequested = true;
+        editSession.clearMask();
         return true;
     }
     if (btnMaskFillOriginal_.contains(pos)) {
@@ -1945,9 +1937,7 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
         const float t = std::clamp((mouseX - extendSliderTrack_.left) / extendSliderTrack_.width, 0.f, 1.f);
         const int   steps = (kExtendMax - kExtendMin) / imagesize::kStep;
         extendAmount = kExtendMin + static_cast<int>(std::lround(t * static_cast<float>(steps))) * imagesize::kStep;
-        outpaint::Sides& ext = generationParams.extend;
-        for (int* side : {&ext.left, &ext.top, &ext.right, &ext.bottom})
-            if (*side > 0) *side = extendAmount;
+        editSession.setExtendAmount(extendAmount);
     } else if (draggingSlider_ == DraggingSlider::MaskFeather) {
         const float t = std::clamp((mouseX - maskFeatherSliderTrack_.left) / maskFeatherSliderTrack_.width, 0.f, 1.f);
         // The left end is "Auto" (-1), then 0 to kMaxFeather pixels.

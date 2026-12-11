@@ -121,6 +121,7 @@ set(DOMAIN_SOURCES
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp
+    src/edit/EditSession.cpp
     src/upscale/HiresUpscalerFit.cpp
     src/detect/DetectorCatalog.cpp
     src/detect/ImageFit.cpp

@@ -82,6 +82,13 @@ and its answers as `upscale::HiresRoute`) and `prompt::cardCounts`
 (`src/prompt/PromptCardCounts`: the compiled prompt and the token counts of the PROMPT
 and REGIONS cards). One visible change, asked for: the compiled line under the positive
 field is shown for every family (it was SD 1.5 only).
+Then 15, the mask belongs to its source: `edit::Session` (`src/edit/EditSession`) owns
+the Edit's source, its size, the mask, the brush switch and the sides to extend; a new
+source and the three ways out (the close button, the source deleted, a model that
+cannot edit) reset the rest where they happen, and the brush's and the extension's
+starting strengths are its rules. The settings panel holds it, the result panel paints
+its mask, a run takes the source and the extension through `SettingsPanel::runParams()`;
+the controller's `maskSourcePath_` and its comparison each frame are gone.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -124,8 +131,6 @@ Step 4 (Create) needs nothing more: its small rules (14) are done.
 
 **For step 5 (Create's tools)**
 
-15. **The mask belongs to its source** (`update()`, `maskSourcePath_`): a new Edit
-    source resets the mask, the brush and the extension. A headless `EditSession`.
 16. **The CONTROLNET card's state** (`controlWantedId_[2]`, `controlListKey_`,
     `controlPreviewKey_`, `updateControlNetCard`, `putOnControlCard`): one ControlNet
     per family, restored at start, the preview's key. A `controlnet::CardState`.

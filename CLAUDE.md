@@ -75,6 +75,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - output and gallery paths: `src/gallery/OutputGallery`
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
+- an Edit's source and what belongs to it (the mask, the brush, the sides to extend): `edit::Session` (`src/edit/EditSession`); the source changes only through it
 - UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)
 - a model family's own figures (id, name, sizes, hires ceilings, VAE factor, memory, preview) and the parse of a family id, which refuses an unknown one: `src/family/ModelFamily.hpp` (`modelfamily::of`, `modelfamily::fromId`); never compare an arch or type string with `"sdxl"`
 - what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`

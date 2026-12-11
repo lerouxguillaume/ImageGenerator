@@ -176,8 +176,6 @@ private:
     // folder is changed in the settings): that read shows the newest image.
     bool                             galleryRead_      = false;
     bool                             promptsInitialized_ = false;  // prompts seeded from defaults once, at startup
-    // The Edit source the inpainting mask of the result panel was painted on.
-    std::string                      maskSourcePath_;
     std::string                      lastPositiveText_;
     std::string                      lastNegativeText_;
     std::string                      lastRegionKey_;   // the REGIONS card, for its token count
