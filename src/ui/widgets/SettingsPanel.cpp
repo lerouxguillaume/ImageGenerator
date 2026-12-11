@@ -1096,26 +1096,25 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
     btnControlToggle_ = btnControlModel_ = btnControlChoose_ = btnControlUseSelected_ = {};
     btnControlClear_  = btnControlDetector_ = btnControlEdges_ = controlDetailSliderTrack_ = controlStrengthSliderTrack_ = {};
     if (currentModel() != nullptr) {
-        // `controlNets` holds those of the model's family only.
-        const bool installed = !controlNets.empty();
-        const bool on        = installed && controlOn;
-        const bool hasImage  = !controlImagePath.empty();
-        const bool preview   = on && hasImage && controlPreviewSet_;
-        // The preview's place, kept while one is being made (awaitControlPreview).
-        const bool previewFrame = preview || (on && hasImage && controlPreviewPending_);
+        using Picture = controlnet::CardState::Picture;
+        const controlnet::CardState& card = controlCard;
+        // The card's list holds the ControlNets of the model's family only.
+        const bool installed = !card.nets().empty();
+        const bool on        = card.shownOn();
+        const bool hasImage  = !card.image().empty();
+        const bool preview   = on && hasImage && card.picture() == Picture::Shown;
+        // The preview's place, kept while one is being made.
+        const bool previewFrame = on && hasImage && card.picture() != Picture::None;
         const bool hiresNote = on && generationParams.hires.enabled;
-        const std::string fewStepsNote = on ? controlnet::fewStepsNote(generationParams.numSteps, controlStrength)
+        const std::string fewStepsNote = on ? controlnet::fewStepsNote(generationParams.numSteps, card.strength())
                                             : std::string();
-        const bool detectEdges = controlMethod == controlnet::ImageMethod::Canny;
-        const bool detectPose  = controlMethod == controlnet::ImageMethod::Pose;
-        const bool detectDepth = controlMethod == controlnet::ImageMethod::Depth;
-        const auto& detectorChoices = controlDetectorChoices();
+        const bool detectEdges = card.method() == controlnet::ImageMethod::Canny;
+        const bool detectPose  = card.method() == controlnet::ImageMethod::Pose;
+        const bool detectDepth = card.method() == controlnet::ImageMethod::Depth;
+        const auto& detectorChoices = card.detectorChoices();
         const bool detectorRow = detectorChoices.size() > 1;
-        // Where the preview would be: why there is none, or that it is coming.
-        const std::string previewNote = !on ? std::string()
-            : detectPose && poseDetectors.empty()   ? std::string("No pose detector installed")
-            : detectDepth && depthDetectors.empty() ? std::string("No depth detector installed")
-            : hasImage && !previewFrame ? controlPreviewNote : std::string();
+        // Where the preview would be: why there is none.
+        const std::string previewNote = card.note();
         const float previewH = 180.f;
         const float cardH = !on ? 32.f + 24.f + 8.f
             : 32.f + 24.f + 8.f                       // switch
@@ -1133,7 +1132,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         const float inner = drawCard(top, cardH, "CONTROLNET");
 
         if (on && hasImage) {
-            const std::string file = std::filesystem::path(controlImagePath).filename().string();
+            const std::string file = std::filesystem::path(card.image()).filename().string();
             btnControlClear_ = {cardX + cardW - 30.f, top + 9.f, 20.f, 18.f};
             drawButton(win, btnControlClear_, "\xc3\x97", colors.panel, colors.muted, false, 12, font);
             drawTextR(win, font, fitText(font, file, cinW - 150.f, 10), colors.blueLt,
@@ -1151,15 +1150,13 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         if (on) {
             float cy = inner + 24.f + 8.f;
-            if (static_cast<size_t>(controlNetIdx) >= controlNets.size()) controlNetIdx = 0;
-
             // The ControlNet. With several installed, a click takes the next one.
             drawText(win, font, "Type", colors.muted, cinX, cy + 5.f, 10);
             btnControlModel_ = {cinX + 62.f, cy, cinW - 62.f, 22.f};
-            const bool several = controlNets.size() > 1;
-            const std::string label = controlNets[static_cast<size_t>(controlNetIdx)].name
-                + (several ? "   (" + std::to_string(controlNetIdx + 1) + " of "
-                                 + std::to_string(controlNets.size()) + ")" : "");
+            const bool several = card.nets().size() > 1;
+            const std::string label = card.selected()->name
+                + (several ? "   (" + std::to_string(card.netIndex() + 1) + " of "
+                                 + std::to_string(card.nets().size()) + ")" : "");
             drawButton(win, btnControlModel_, fitText(font, label, btnControlModel_.width - 12.f, 11),
                        colors.surfaceInset, colors.text, !several, 11, font);
             cy += 30.f;
@@ -1179,7 +1176,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             // an image that is already a control image. A click goes to the next.
             btnControlEdges_ = {cinX, cy, cinW, 22.f};
             drawButton(win, btnControlEdges_,
-                       controlMethod == controlnet::ImageMethod::Canny  ? "Photo: detect its edges"
+                       detectEdges   ? "Photo: detect its edges"
                        : detectPose  ? "Photo: detect the pose"
                        : detectDepth ? "Photo: estimate its depth"
                                      : "Already a control image",
@@ -1190,17 +1187,15 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 cy += 14.f;
                 controlDetailSliderTrack_ = {cinX, cy, cinW, sliderH};
                 char buf[16]; std::snprintf(buf, sizeof(buf), "%d%%",
-                                            static_cast<int>(std::lround(controlEdgeDetail * 100.f)));
+                                            static_cast<int>(std::lround(card.edgeDetail() * 100.f)));
                 drawSlider(win, font, controlDetailSliderTrack_,
-                           std::clamp(controlEdgeDetail, 0.f, 1.f), "Edge detail", buf);
+                           std::clamp(card.edgeDetail(), 0.f, 1.f), "Edge detail", buf);
                 cy += 20.f;
             }
 
             // The detector, when there is a choice.
             if (detectorRow) {
-                std::size_t at = 0;
-                for (std::size_t i = 0; i < detectorChoices.size(); ++i)
-                    if (detectorChoices[i].id == controlDetector) at = i;
+                const std::size_t at = card.detectorIndex();
                 drawText(win, font, "Detector", colors.muted, cinX, cy + 5.f, 10);
                 btnControlDetector_ = {cinX + 62.f, cy, cinW - 62.f, 22.f};
                 const std::string label = detectorChoices[at].name + "   (" + std::to_string(at + 1) + " of "
@@ -1224,8 +1219,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             }
             if (previewFrame && !preview) {
                 // Being made: what is coming, in its place.
-                if (!controlPreviewNote.empty())
-                    drawText(win, font, fitText(font, controlPreviewNote, cinW - 16.f, 11), colors.muted,
+                if (!card.previewNote().empty())
+                    drawText(win, font, fitText(font, card.previewNote(), cinW - 16.f, 11), colors.muted,
                              cinX + 8.f, cy + 8.f, 11);
                 cy += previewH + 8.f;
             }
@@ -1243,9 +1238,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
             cy += 14.f;
             controlStrengthSliderTrack_ = {cinX, cy, cinW, sliderH};
-            char sbuf[8]; std::snprintf(sbuf, sizeof(sbuf), "%.2f", controlStrength);
+            char sbuf[8]; std::snprintf(sbuf, sizeof(sbuf), "%.2f", card.strength());
             drawSlider(win, font, controlStrengthSliderTrack_,
-                       std::clamp(controlStrength / kControlStrengthMax, 0.f, 1.f), "Control strength", sbuf);
+                       std::clamp(card.strength() / kControlStrengthMax, 0.f, 1.f), "Control strength", sbuf);
             cy += 20.f;
 
             if (!fewStepsNote.empty()) {
@@ -1703,39 +1698,16 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
 
     // ControlNet card. The switch is live only with a ControlNet installed for
     // this model (the hit rects are empty otherwise, except the switch row).
-    if (btnControlClear_.contains(pos))       { controlImagePath.clear(); clearControlPreview(); return true; }
-    if (btnControlToggle_.contains(pos)) {
-        if (!controlNets.empty()) controlOn = !controlOn;
-        return true;
-    }
-    if (btnControlModel_.contains(pos)) {
-        if (controlNets.size() > 1) {
-            controlNetIdx = (controlNetIdx + 1) % static_cast<int>(controlNets.size());
-            matchControlMethodToNet();
-        }
-        return true;
-    }
-    if (btnControlDetector_.contains(pos)) {
-        const auto& choices = controlDetectorChoices();
-        if (choices.size() > 1) {
-            std::size_t at = 0;
-            for (std::size_t i = 0; i < choices.size(); ++i)
-                if (choices[i].id == controlDetector) at = i;
-            controlDetector = choices[(at + 1) % choices.size()].id;
-        }
-        return true;
-    }
+    if (btnControlClear_.contains(pos))       { controlCard.clearImage(); return true; }
+    if (btnControlToggle_.contains(pos))      { controlCard.toggle(); return true; }
+    if (btnControlModel_.contains(pos))       { controlCard.nextNet(); return true; }
+    if (btnControlDetector_.contains(pos))    { controlCard.nextDetector(); return true; }
     if (btnControlChoose_.contains(pos))      { controlChooseRequested = true; return true; }
     if (btnControlUseSelected_.contains(pos)) {
         if (controlSelectedAvailable) controlUseSelectedRequested = true;
         return true;
     }
-    if (btnControlEdges_.contains(pos)) {
-        controlMethod = controlnet::nextMethod(controlReads(), controlMethod,
-                                               {!poseDetectors.empty(), !depthDetectors.empty()});
-        controlDetector.clear();   // the one chosen was a detector of the method left
-        return true;
-    }
+    if (btnControlEdges_.contains(pos))       { controlCard.nextMethod(); return true; }
 
     // Hires-fix toggle (checkbox). Only interactive when the model is hires-capable.
     if (btnHiresToggle_.contains(pos)) {
@@ -1955,10 +1927,10 @@ void SettingsPanel::applyDraggedSlider(float mouseX) {
         generationParams.hires.strength = std::round(raw / 0.05f) * 0.05f;
     } else if (draggingSlider_ == DraggingSlider::ControlDetail) {
         const float t = std::clamp((mouseX - controlDetailSliderTrack_.left) / controlDetailSliderTrack_.width, 0.f, 1.f);
-        controlEdgeDetail = std::round(t / 0.05f) * 0.05f;
+        controlCard.setEdgeDetail(std::round(t / 0.05f) * 0.05f);
     } else if (draggingSlider_ == DraggingSlider::ControlStrength) {
         const float t = std::clamp((mouseX - controlStrengthSliderTrack_.left) / controlStrengthSliderTrack_.width, 0.f, 1.f);
-        controlStrength = std::round(t * kControlStrengthMax / 0.05f) * 0.05f;
+        controlCard.setStrength(std::round(t * kControlStrengthMax / 0.05f) * 0.05f);
     }
 }
 
@@ -2141,63 +2113,24 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
 
 // ── ControlNet ────────────────────────────────────────────────────────────────
 
-void SettingsPanel::setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h) {
-    controlPreviewSet_     = false;
-    controlPreviewPending_ = false;
-    if (!rgba || w == 0 || h == 0 || !controlPreviewTex_.create(w, h)) return;
+bool SettingsPanel::setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h) {
+    if (!rgba || w == 0 || h == 0 || !controlPreviewTex_.create(w, h)) return false;
     controlPreviewTex_.update(rgba);
     controlPreviewTex_.setSmooth(true);
     // Thin lines shown several times smaller: without this they break into dots.
     controlPreviewTex_.generateMipmap();
-    controlPreviewSet_ = true;
-}
-
-void SettingsPanel::clearControlPreview() {
-    controlPreviewSet_     = false;
-    controlPreviewPending_ = false;
-}
-
-void SettingsPanel::awaitControlPreview() {
-    controlPreviewSet_     = false;
-    controlPreviewPending_ = true;
+    return true;
 }
 
 ControlConfig SettingsPanel::controlConfig() const {
     ControlConfig c;
-    if (!controlActive()) return c;
-    const ControlNetChoice& net = controlNets[static_cast<size_t>(controlNetIdx)];
+    if (!controlCard.active()) return c;
+    const controlnet::Entry& net = *controlCard.selected();
     c.modelDir   = net.dir;
     c.modelName  = net.name;
-    c.imagePath  = controlImagePath;
-    c.image      = controlnet::imageSpec(controlCardSettings());
-    c.strength   = controlStrength;
+    c.imagePath  = controlCard.image();
+    c.image      = controlnet::imageSpec(controlCard.settings());
+    c.strength   = controlCard.strength();
     return c;
-}
-
-void SettingsPanel::matchControlMethodToNet() {
-    const controlnet::ImageMethod before = controlMethod;
-    controlMethod = controlnet::methodForNet(controlReads(), controlMethod);
-    if (controlMethod != before) controlDetector.clear();
-}
-
-controlnet::CardSettings SettingsPanel::controlCardSettings() const {
-    controlnet::CardSettings card;
-    if (static_cast<size_t>(controlNetIdx) < controlNets.size())
-        card.id = controlNets[static_cast<size_t>(controlNetIdx)].id;
-    card.image      = controlImagePath;
-    card.method     = controlMethod;
-    card.edgeDetail = controlEdgeDetail;
-    card.strength   = controlStrength;
-    card.detector   = controlDetector;
-    return card;
-}
-
-void SettingsPanel::setControlCardSettings(const controlnet::CardSettings& given) {
-    const controlnet::CardSettings card = controlnet::clamped(given);
-    controlImagePath  = card.image;
-    controlMethod     = card.method;
-    controlEdgeDetail = card.edgeDetail;
-    controlStrength   = card.strength;
-    controlDetector   = card.detector;
 }
 

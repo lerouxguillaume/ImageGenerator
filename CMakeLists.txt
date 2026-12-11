@@ -106,6 +106,7 @@ set(DOMAIN_SOURCES
     src/controlnet/ControlNetInfo.cpp
     src/controlnet/ControlNetCatalog.cpp
     src/controlnet/ControlImageSpec.cpp
+    src/controlnet/ControlCardState.cpp
     src/controlnet/ControlJson.cpp
     src/sd/core/OnnxParser.cpp
     src/sd/core/OnnxIndex.cpp

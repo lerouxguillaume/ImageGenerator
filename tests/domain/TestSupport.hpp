@@ -144,6 +144,7 @@ void testDetailPlan();
 void testDetection(const fs::path& tmp);
 void testControlNetInfo(const fs::path& tmp);
 void testControlNetCatalog(const fs::path& tmp);
+void testControlCardState(const fs::path& tmp);
 void testModelConfig(const fs::path& tmp);
 void testOnnxTextLength();
 void testOnnxControlInputs();

@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
         testModelConfig(tmp);
         testControlNetInfo(tmp);
         testControlNetCatalog(tmp);
+        testControlCardState(tmp);
         testOnnxParser(tmp);
         testLoraMath();
         testLoraMatching();

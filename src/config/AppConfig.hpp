@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "../controlnet/ControlImageSpec.hpp"
+#include "../controlnet/ControlCardState.hpp"
 
 struct PromptEnhancerConfig {
     bool        enabled  = false;
@@ -43,18 +43,10 @@ struct AppConfig {
     std::string controlnetDir = "controlnets";
     // Detectors (a pose, for a pose ControlNet): one folder per detector.
     std::string detectorDir = "detectors";
-    // The CONTROLNET card as it was left, so a restart comes back on it.
-    // `settings.id` is the ControlNet of the family in use when it was written;
-    // `idSd15` / `idSdxl` the one chosen for each family (QA pass 16: a start on
-    // a model of the other family lost the first family's choice). A file from
-    // before 2026-12-08 has `id` only: both are read from it.
-    struct ControlCard {
-        bool                     on = false;
-        controlnet::CardSettings settings;
-        std::string              idSd15;
-        std::string              idSdxl;
-        bool operator==(const ControlCard&) const = default;
-    } controlCard;
+    // The CONTROLNET card as it was left, so a restart comes back on it
+    // (controlnet::SavedCard).
+    using ControlCard = controlnet::SavedCard;
+    ControlCard controlCard;
 
     // Stable id (models::Entry::id) of the model selected on the Generate screen,
     // so a restart comes back on it. Empty, or no longer registered: first model.

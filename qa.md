@@ -436,6 +436,35 @@ run, a switch to a model without a VAE encoder.
 4. Windows: Edit an image with a mask, then Reuse on another image, then generate.
    Expected: the Edit is still on its source with its mask, as before.
 
+## The CONTROLNET card in one place (written 2026-12-11)
+
+"Before the port" 16: the card's state (on, the ControlNet of each family, the image,
+how it is read, the preview asked for) is one headless object (`controlnet::CardState`).
+One visible change: a preset or Reuse selects its ControlNet for its own family only.
+Ran on Linux (CPU build, Xephyr, no generation): a start on the SDXL model with a saved
+card comes back on it (on, the third SDXL `Type`, the image, strength 0.80, the depth
+preview cut to the run's shape); an SD 1.5 preset with the openpose ControlNet selects
+it with "Already a control image" and the preview with bars, and back on the SDXL
+model the `Type` is the one chosen before (config.json keeps both ids); the method
+button gives "Photo: estimate its depth" and its preview; `Type` on the pose ControlNet
+gives "Photo: detect the pose" and "No pose found in this image"; the strength slider,
+the close button (then "Choose image...") and Use selected work, each saved. Not run:
+Reuse with a ControlNet, the file chooser, an unreadable image, a preview during a
+generation, a restart with the image deleted (the domain test has it).
+
+1. Windows, an SD 1.5 and an SDXL model, two ControlNets or more for SDXL: on the SDXL
+   model choose the second `Type`; on the SD 1.5 model apply a preset (or Reuse an
+   image) that uses an SD 1.5 ControlNet; go back to the SDXL model. Expected: the SDXL
+   `Type` chosen before, not the first of the list.
+2. Windows: a pose ControlNet, a photo, "Photo: detect the pose". Expected: "Detecting
+   pose..." in the preview's place, then the skeleton; a photo without anyone: "No pose
+   found in this image"; during a generation a new photo's preview waits for its end.
+3. Windows: set the card (on, an image, a strength, edge detail), close the app, start
+   it. Expected: the card as it was left, on each family its own ControlNet; with the
+   image file deleted meanwhile, the card without an image.
+4. Windows: Choose image with a file that is not an image. Expected: the note "Control
+   image not readable: <file>" beside the image's buttons and the card without an image.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

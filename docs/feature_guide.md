@@ -456,7 +456,9 @@ photo of another shape than the run is shown whole, with black bars; for depth i
 cut to the run's shape instead, centred (bars would read as "far away"), and so is a
 depth map given as it is to a depth ControlNet. With a few-step
 model or LoRA (8 steps or fewer) a strong ControlNet gives a flat, grey image: the card
-then says to try a strength near 0.5.
+then says to try a strength near 0.5. The card keeps one ControlNet for the SD 1.5
+models and one for the SDXL models: a change of model, a preset or Reuse on one family
+leaves the other family's choice as it was.
 
 **Command line.**
 

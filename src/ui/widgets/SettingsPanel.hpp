@@ -6,6 +6,7 @@
 #include <SFML/Graphics.hpp>
 #include "../../sd/core/GenerationParams.hpp"  // GenerationParams, LoraEntry
 #include "../../prompt/Prompt.hpp"
+#include "../../controlnet/ControlCardState.hpp"
 #include "../../edit/EditSession.hpp"
 #include "../../prompt/PromptBlocks.hpp"
 #include "../../region/RegionPlan.hpp"
@@ -280,82 +281,22 @@ public:
     void cancelColourFields() { colourFieldActive = 0; }
 
     // ── ControlNet ───────────────────────────
-    // The CONTROLNET card: the image follows a control image. The controller
-    // sets the list (the ControlNets installed for the selected model's family)
-    // and the preview; a run takes its settings from controlConfig().
-    struct ControlNetChoice {
-        std::string id;     // folder name
-        std::string name;   // shown
-        std::string dir;
-        controlnet::Reads reads = controlnet::Reads::Unknown;   // what it was trained on
-    };
-    std::vector<ControlNetChoice> controlNets;
-    int         controlNetIdx      = 0;
-    bool        controlOn          = false;
-    std::string controlImagePath;            // the image given; empty = none yet
-    // How the image is read: a photo whose edges are used, or a control image.
-    controlnet::ImageMethod controlMethod = controlnet::ImageMethod::Canny;
-    // Edge detail, 0 to 1: more lines at 1. Mapped to the two thresholds of
-    // the edge detection by controlnet::cannyFromDetail().
-    float       controlEdgeDetail  = 0.4f;
-    float       controlStrength    = 1.0f;   // 0 to 2
-    // The pose detectors installed (set by the controller) and the one the
-    // card uses, by id; empty or not in the list = the first. The `Detector`
-    // row is shown only with several installed.
-    struct DetectorChoice {
-        std::string id;
-        std::string name;
-    };
-    std::vector<DetectorChoice> poseDetectors;
-    std::vector<DetectorChoice> depthDetectors;   // the same for depth
-    std::string controlDetector;
-    // The detectors the card's method chooses among; none for a method that
-    // runs no detector.
-    const std::vector<DetectorChoice>& controlDetectorChoices() const {
-        static const std::vector<DetectorChoice> none;
-        return controlMethod == controlnet::ImageMethod::Pose    ? poseDetectors
-               : controlMethod == controlnet::ImageMethod::Depth ? depthDetectors : none;
-    }
-    // Set by the controller: what the card says where the preview would be
-    // ("Detecting pose...", "No pose found in this image"). Empty = nothing.
-    std::string controlPreviewNote;
-    // What the selected ControlNet reads; Unknown when none is listed.
-    controlnet::Reads controlReads() const {
-        return static_cast<size_t>(controlNetIdx) < controlNets.size()
-            ? controlNets[static_cast<size_t>(controlNetIdx)].reads : controlnet::Reads::Unknown;
-    }
-    // A photo is read the way the selected ControlNet was trained on: called
-    // whenever the selection changes (a click on `Type`, the list filled again
-    // for another model, a preset, Reuse). The detector chosen was one of the
-    // method left, so it goes with it.
-    void matchControlMethodToNet();
+    // The CONTROLNET card: the image follows a control image. Its state (on,
+    // the ControlNet of each family, the image, how it is read, the preview
+    // asked for) is controlCard; the panel draws it and gives it the clicks.
+    // The controller gives it what is installed and makes the preview.
+    controlnet::CardState controlCard;
     static constexpr float kControlStrengthMax = controlnet::kStrengthMax;
-    // The card as config.json and a preset keep it. An empty id when no
-    // ControlNet is listed.
-    controlnet::CardSettings controlCardSettings() const;
-    // Puts the image, the method, the edge detail and the strength on the card
-    // (clamped). The ControlNet itself is the controller's to select, by id.
-    void setControlCardSettings(const controlnet::CardSettings& card);
     // Set by the controller: an image is selected in the gallery ("Use selected").
     bool controlSelectedAvailable   = false;
     // Action flags, read and cleared by the controller.
     bool controlChooseRequested      = false;   // "Choose image": open the file dialog
     bool controlUseSelectedRequested = false;   // "Use selected": take the gallery's image
     // The control image as the model will read it (RGBA, w x h), drawn in the
-    // card. The controller makes it again when the image or the edge settings change.
-    void setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h);
-    void clearControlPreview();
-    // A preview has been asked for and is not there yet: the card keeps the
-    // preview's place, empty, until setControlPreview or clearControlPreview.
-    // A card shorter for those frames pulled a rail scrolled to its bottom up
-    // by the preview's height, and it stayed there (QA pass 22).
-    void awaitControlPreview();
-    // True when a run started now would use the ControlNet.
-    bool controlActive() const {
-        return controlOn && !controlImagePath.empty()
-            && static_cast<size_t>(controlNetIdx) < controlNets.size();
-    }
-    // The settings of that run; a config that is off when controlActive() is false.
+    // card while controlCard.picture() is Shown. False when it could not be
+    // made into a texture.
+    bool setControlPreview(const sf::Uint8* rgba, unsigned w, unsigned h);
+    // The settings of a run; a config that is off when controlCard.active() is false.
     ControlConfig controlConfig() const;
 
     // ── Primary action ────────────────────────────────────────────────────────
@@ -450,8 +391,6 @@ private:
     sf::FloatRect controlDetailSliderTrack_;
     sf::FloatRect controlStrengthSliderTrack_;
     sf::Texture   controlPreviewTex_;
-    bool          controlPreviewSet_ = false;
-    bool          controlPreviewPending_ = false;
     sf::FloatRect seedField_;
     sf::FloatRect btnContactSheet_;   // toggle row under Images: a batch also writes its contact sheet
     sf::FloatRect btnSeedLock_;   // lock toggle row (reuse seed vs random each run)

@@ -84,7 +84,7 @@ static GenerationSettings buildGenerationSettings(const ImageGeneratorView& view
     gs.width   = sp.generationParams.width;
     gs.height  = sp.generationParams.height;
     // The CONTROLNET card, only when it is on with an image.
-    if (sp.controlActive()) gs.control = {true, sp.controlCardSettings()};
+    if (sp.controlCard.active()) gs.control = {true, sp.controlCard.settings()};
     // The REGIONS card, only when it is on with a text.
     if (sp.regionsActive()) gs.regions = {true, sp.regionCard()};
     gs.presetId = sp.activePresetId;
@@ -807,9 +807,9 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
         const auto inOutput = std::filesystem::path(outputDirOf(config)) / record->control.source;
         if (std::filesystem::is_regular_file(inOutput, ec))
             controlImage = inOutput.string();
-        else if (std::filesystem::path(sp.controlImagePath).filename().string() == record->control.source
-                 && std::filesystem::is_regular_file(sp.controlImagePath, ec))
-            controlImage = sp.controlImagePath;
+        else if (std::filesystem::path(sp.controlCard.image()).filename().string() == record->control.source
+                 && std::filesystem::is_regular_file(sp.controlCard.image(), ec))
+            controlImage = sp.controlCard.image();
         control.imageFound = !controlImage.empty();
         for (const auto& d : detectors_.detectors)
             (d.task == detect::Task::Pose ? control.poseDetectorIds : control.depthDetectorIds).push_back(d.id);
@@ -839,16 +839,16 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
 
     // ControlNet: on with the record's, or off (Generate then gives the image
     // of a record made without one). Off keeps the card's values.
-    sp.controlOn = plan.controlOn;
+    sp.controlCard.setOn(plan.controlOn);
     if (plan.controlOn) {
         // The card's own edge detail stays when the record does not hold one.
-        controlnet::CardSettings card = sp.controlCardSettings();
+        controlnet::CardSettings card = sp.controlCard.settings();
         card.id       = record->control.model;
         card.image    = controlImage;
         card.strength = record->control.strength;
         controlnet::applyImageSpec(record->control.image, card);
         if (plan.controlOtherDetector) card.detector.clear();   // the first one installed
-        putOnControlCard(sp, card);
+        sp.controlCard.put(card, sp.currentModelType());
     }
 
     // The image's LoRAs replace the ticks of its family; the other family's
@@ -906,8 +906,8 @@ void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Prese
     gp.width  = plan.width;
     gp.height = plan.height;
 
-    sp.controlOn = plan.control.has_value();
-    if (plan.control) putOnControlCard(sp, *plan.control);
+    sp.controlCard.setOn(plan.control.has_value());
+    if (plan.control) sp.controlCard.put(*plan.control, sp.currentModelType());
 
     sp.activePresetId = preset.id;
     dslDirty_ = true;
@@ -920,66 +920,29 @@ void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Prese
                  + (note.empty() ? std::string() : " (" + note + ")"));
 }
 
-// The card set to these values: restoring it at start, applying a preset,
-// Reuse. The ControlNet is selected by id when the list is next filled.
-void ImageGeneratorController::putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card) {
-    sp.setControlCardSettings(card);
-    wantControlNet(card.id);
-    controlListKey_.clear();
-}
-
-// The CONTROLNET card of the settings panel, each frame: the ControlNets the
-// selected model can run with, the two ways an image is given, and the
-// preview of what the model will follow.
+// The CONTROLNET card of the settings panel, each frame: its state is
+// controlnet::CardState (the panel's controlCard). Here: the family of the
+// selected model, the save, the two ways an image is given, and the preview
+// of what the model will follow, made on its own thread.
 void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     auto& sp = view.settingsPanel;
     auto& rp = view.resultPanel;
+    controlnet::CardState& card = sp.controlCard;
 
-    // The list follows the model's family; the ControlNet in use is kept by id.
-    const ModelType type = sp.currentModelType();
-    // The card as it was left at the last run of the app, once. An image that
-    // is no longer there is not put back.
+    // The card as it was left at the last run of the app, once.
     if (!controlCardRestored_) {
         controlCardRestored_ = true;
-        controlnet::CardSettings card = config.controlCard.settings;
-        std::error_code ec;
-        if (card.image.empty() || !std::filesystem::is_regular_file(card.image, ec)) card.image.clear();
-        sp.controlOn = config.controlCard.on;
-        putOnControlCard(sp, card);
-        // Each family comes back on its own ControlNet, whichever model the
-        // app starts on.
-        controlWantedId_[0] = config.controlCard.idSd15;
-        controlWantedId_[1] = config.controlCard.idSdxl;
+        card.restore(config.controlCard, sp.currentModelType());
     }
-
-    // One choice per family: going to a model of the other family and back
-    // keeps each.
-    std::string& wanted = controlWantedId_[type == ModelType::SDXL ? 1 : 0];
-    const std::string listKey = std::to_string(static_cast<int>(type)) + ":" + std::to_string(controlNets_.size());
-    if (listKey != controlListKey_) {
-        controlListKey_ = listKey;
-        sp.controlNets.clear();
-        sp.controlNetIdx = 0;
-        for (const auto& e : controlnet::forModel(controlNets_, type)) {
-            if (e.id == wanted) sp.controlNetIdx = static_cast<int>(sp.controlNets.size());
-            sp.controlNets.push_back({e.id, e.name, e.dir, e.reads});
-        }
-    }
-    if (static_cast<size_t>(sp.controlNetIdx) < sp.controlNets.size())
-        wanted = sp.controlNets[static_cast<size_t>(sp.controlNetIdx)].id;
-    // The list may have been filled with another ControlNet selected (another
-    // model family, a preset, Reuse): the photo button follows it.
-    sp.matchControlMethodToNet();
+    // The list follows the model's family.
+    card.setFamily(sp.currentModelType());
 
     // Kept across restarts, written when it changes; not while a slider is
     // being dragged (one write per mouse move).
-    {
-        AppConfig::ControlCard now{sp.controlOn, sp.controlCardSettings(), controlWantedId_[0], controlWantedId_[1]};
-        now.settings.id = wanted;   // kept even when no ControlNet of this family is listed
-        if (!(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
-            config.controlCard = now;
-            config.save(platform::appPath("config.json"));
-        }
+    if (const controlnet::SavedCard now = card.saved();
+        !(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
+        config.controlCard = now;
+        config.save(platform::appPath("config.json"));
     }
 
     const std::string selected = rp.getSelectedImagePath();
@@ -991,7 +954,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         sp.controlChooseRequested = false;
         // On the folder of the card's image, else of the last one chosen here,
         // else the output folder: not where another chooser of the app was.
-        const std::string& near = !sp.controlImagePath.empty() ? sp.controlImagePath
+        const std::string& near = !card.image().empty()     ? card.image()
                                 : !lastControlPick_.empty()    ? lastControlPick_
                                 :                                config.outputDir;
         imageDialog_.start([startDir = platform::dialogStartFolder(near, platform::executableDir())] {
@@ -1000,68 +963,35 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
         });
     }
     if (const auto file = imageDialog_.poll(); file && !file->empty()) {
-        sp.controlImagePath = *file;
-        lastControlPick_    = *file;
+        card.setImage(*file);
+        lastControlPick_ = *file;
     }
     if (sp.controlUseSelectedRequested) {
         sp.controlUseSelectedRequested = false;
-        if (!selected.empty()) sp.controlImagePath = selected;
+        if (!selected.empty()) card.setImage(selected);
     }
 
     // The preview: the image as the model will read it, at the size of the
     // run. Made by controlPreview_ on its own thread, again only when what it
     // depends on changes; the result is taken here when it is ready.
-    if (auto done = controlPreview_.poll(); done && done->key == controlPreviewKey_) {
+    if (auto done = controlPreview_.poll(); done && card.previewIsFor(done->key)) {
         if (done->unreadable) {
             // An image that cannot be read is not kept: a run would fail on it.
-            Logger::error("ControlNet: " + sp.controlImagePath + ": " + done->error);
-            rp.reuseNote = "Control image not readable: "
-                         + std::filesystem::path(sp.controlImagePath).filename().string();
-            sp.controlImagePath.clear();
-            sp.clearControlPreview();
-            sp.controlPreviewNote.clear();
-            controlPreviewKey_.clear();
+            const std::string image = card.dropUnreadableImage();
+            Logger::error("ControlNet: " + image + ": " + done->error);
+            rp.reuseNote = "Control image not readable: " + std::filesystem::path(image).filename().string();
         } else if (done->rgba.empty()) {
-            sp.clearControlPreview();
-            sp.controlPreviewNote = done->error == sd::kNoPoseFound ? "No pose found in this image" : done->error;
+            card.previewFailed(done->error == sd::kNoPoseFound ? "No pose found in this image" : done->error);
+        } else if (sp.setControlPreview(done->rgba.data(), static_cast<unsigned>(done->width),
+                                        static_cast<unsigned>(done->height))) {
+            card.previewMade();
         } else {
-            sp.setControlPreview(done->rgba.data(), static_cast<unsigned>(done->width),
-                                 static_cast<unsigned>(done->height));
-            sp.controlPreviewNote.clear();
+            card.previewFailed({});   // no texture: nothing shown, nothing said
         }
     }
-    if (!sp.controlOn || sp.controlImagePath.empty()) {
-        if (!controlPreviewKey_.empty()) { controlPreviewKey_.clear(); sp.clearControlPreview(); }
-        sp.controlPreviewNote.clear();
-        return;
-    }
-    // The control image as the run will read it: at the size of the run.
-    const int w = sp.runSize().w;
-    const int h = sp.runSize().h;
-    const controlnet::ImageSpec spec = controlnet::imageSpec(sp.controlCardSettings());
-    const auto* canny = std::get_if<controlnet::CannyEdges>(&spec);
-    const bool  pose  = std::holds_alternative<controlnet::PoseOf>(spec);
-    const bool  depth = std::holds_alternative<controlnet::DepthOf>(spec);
-    // An image given as it is: cut to the run's shape or with bars, by the kind
-    // of the ControlNet. That is part of the key (QA pass 21, H1: from an edge
-    // ControlNet to a depth one the preview kept its bars until another image
-    // was chosen).
-    const auto* given = std::get_if<controlnet::AsGiven>(&spec);
-    const std::string key = sp.controlImagePath + "|" + std::to_string(w) + "x" + std::to_string(h)
-        + (canny ? "|edges " + std::to_string(canny->high)
-           : pose || depth ? "|" + controlnet::recordName(spec) + " " + controlnet::detectorOf(spec)
-                           : given && given->crop ? "|as given, cut" : "|as given");
-    if (key == controlPreviewKey_) return;
-    // A pose or depth needs a detector, and waits for the end of a generation:
-    // the detector would take the CPU from it. The key is left as it was, so
-    // the preview is asked for at the first frame after the run.
-    if ((pose || depth) && sp.controlDetectorChoices().empty()) { sp.clearControlPreview(); return; }
-    if ((pose || depth) && sp.generateBusy) return;
-    controlPreviewKey_ = key;
-    // The card keeps the preview's place until the new one is there.
-    sp.awaitControlPreview();
-    sp.controlPreviewNote = pose ? "Detecting pose..." : depth ? "Estimating depth..." : "";
-    controlPreview_.request({key, sp.controlImagePath, spec, w, h, platform::appPath(config.detectorDir)});
+    if (auto ask = card.previewStep(sp.runSize().w, sp.runSize().h, sp.generateBusy))
+        controlPreview_.request({ask->key, ask->image, ask->spec, ask->width, ask->height,
+                                 platform::appPath(config.detectorDir)});
 }
 
 void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection) {
@@ -1630,19 +1560,18 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     }
     if (controlNetsDirty_) {
         controlNets_ = controlnet::scan(platform::appPath(config.controlnetDir));
-        controlListKey_.clear();
+        view.settingsPanel.controlCard.setInstalled(controlNets_);
         Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
         // The detectors, on the same occasions.
         detectors_ = detect::scan(platform::appPath(config.detectorDir));
-        view.settingsPanel.poseDetectors.clear();
-        view.settingsPanel.depthDetectors.clear();
+        // A new list of detectors: the card's preview is asked for again.
+        std::vector<controlnet::DetectorChoice> pose, depth;
         for (const auto& d : detectors_.detectors)
-            (d.task == detect::Task::Pose ? view.settingsPanel.poseDetectors
-                                          : view.settingsPanel.depthDetectors).push_back({d.id, d.name});
+            (d.task == detect::Task::Pose ? pose : depth).push_back({d.id, d.name});
+        view.settingsPanel.controlCard.setDetectors(std::move(pose), std::move(depth));
         for (const auto& r : detectors_.rejected) Logger::warn("Detector not usable: " + r.reason);
         Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
         refreshDetailAvailability(view);   // it depends on the pose detector
-        controlPreviewKey_.clear();
         controlNetsDirty_ = false;
     }
 

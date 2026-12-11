@@ -89,6 +89,15 @@ cannot edit) reset the rest where they happen, and the brush's and the extension
 starting strengths are its rules. The settings panel holds it, the result panel paints
 its mask, a run takes the source and the extension through `SettingsPanel::runParams()`;
 the controller's `maskSourcePath_` and its comparison each frame are gone.
+Then 16, the CONTROLNET card's state: `controlnet::CardState`
+(`src/controlnet/ControlCardState`) owns the switch, the ControlNet of each family, the
+image and how it is read, the family's list, what is saved (`controlnet::SavedCard`,
+which `AppConfig` keeps) and what the preview was last asked for
+(`previewStep`: its key, the wait for a detector and for the end of a run). The settings
+panel holds it and draws it; the controller gives it what is installed, saves it and
+runs the preview's thread. One visible change, asked for: a preset or Reuse selects its
+ControlNet for its own family only (the id was written for both, and the other family
+fell back on its first ControlNet).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -131,9 +140,6 @@ Step 4 (Create) needs nothing more: its small rules (14) are done.
 
 **For step 5 (Create's tools)**
 
-16. **The CONTROLNET card's state** (`controlWantedId_[2]`, `controlListKey_`,
-    `controlPreviewKey_`, `updateControlNetCard`, `putOnControlCard`): one ControlNet
-    per family, restored at start, the preview's key. A `controlnet::CardState`.
 17. **Detail's request** (`launchDetail`): the record read, the model found by id, each
     LoRA looked for by file name in the list; `headless::runDetail` builds the same
     request its own way. One `detail::requestFromRecord`.
@@ -336,7 +342,7 @@ the spike: the card's memory with the window open, before and during an SDXL run
   `modelfamily::of`), every `ModelType` ternary of `src/sd` (the pipeline's branches,
   left where they are), the registry's `rebuildFromFolders`, `lora_catalog::Family`,
   `controlnet::forModel`, the two-family rules of `imagesize::fitFamily`
-  (`otherFamily`) and of the panel (`controlWantedId_[2]`), Reuse's family rules. FLUX.2 klein also needs another
+  (`otherFamily`) and of the CONTROLNET card (the two slots of `controlnet::CardState`), Reuse's family rules. FLUX.2 klein also needs another
   pipeline (`roadmap.md`): a `Pipeline` interface chosen by the family, with SD's as one
   implementation, so `runPipelineImpl` is not branched.
 

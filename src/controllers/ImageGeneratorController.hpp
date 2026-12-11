@@ -127,22 +127,13 @@ private:
     // when the settings are saved).
     std::vector<upscale::UpscalerInfo> upscalers_;
     // The ControlNets of config.controlnetDir, rescanned on the same occasions
-    // and when the folder changes (an import from the window),
-    // and what the CONTROLNET card was last filled / its preview last made for.
+    // and when the folder changes (an import from the window). The CONTROLNET
+    // card's own state is the panel's controlCard (controlnet::CardState).
     std::vector<controlnet::Entry>   controlNets_;
-    std::string                      controlListKey_;
-    std::string                      controlPreviewKey_;
     // The detectors of config.detectorDir, rescanned with the ControlNets, and
     // the thread that makes the card's preview.
     detect::Catalog                  detectors_;
     ControlPreviewWorker             controlPreview_;
-    // The ControlNet to select when the list is filled, per family ([0] SD 1.5,
-    // [1] SDXL): the one of the card, of config.json, of Reuse, of a preset.
-    std::string                      controlWantedId_[2];
-    // An id from outside the card (its family is not looked up: the slot of
-    // the other family finds no such ControlNet and takes its first one).
-    void wantControlNet(const std::string& id) { controlWantedId_[0] = controlWantedId_[1] = id; }
-    void putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card);
     void applyPreset(ImageGeneratorView& view, const Preset& preset);
     bool                             controlCardRestored_ = false;
     void updateControlNetCard(ImageGeneratorView& view);

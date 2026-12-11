@@ -4,6 +4,7 @@
 #include "controlnet/ControlNetInfo.hpp"
 #include "config/AppConfig.hpp"
 #include "controlnet/ControlNetCatalog.hpp"
+#include "controlnet/ControlCardState.hpp"
 #include "controlnet/ControlJson.hpp"
 #include "presets/PresetManager.hpp"
 
@@ -418,4 +419,242 @@ void testControlNetCatalog(const fs::path& tmp) {
     add("control_v11p_sd15_pose.staging", sd15);
     add("control_v11p_sd15_canny.old", sd15);
     CHECK(controlnet::scan(dir).size() == 3);
+}
+
+// The CONTROLNET card's state (ControlCardState.hpp): one ControlNet per
+// family, what a preset or Reuse puts on it, what a restart brings back, the
+// way a photo is read, and when a preview is asked for.
+void testControlCardState(const fs::path& tmp) {
+    using namespace controlnet;
+    using Picture = CardState::Picture;
+    const std::vector<Entry> sd15 = {
+        {"sd15_canny", "/c/sd15_canny", "canny", ModelType::SD15, Reads::Edges},
+        {"sd15_depth", "/c/sd15_depth", "depth", ModelType::SD15, Reads::Depth},
+        {"sd15_pose", "/c/sd15_pose", "pose", ModelType::SD15, Reads::Pose},
+    };
+    std::vector<Entry> all = sd15;
+    all.push_back({"xl_canny", "/c/xl_canny", "canny", ModelType::SDXL, Reads::Edges});
+    all.push_back({"xl_depth", "/c/xl_depth", "depth", ModelType::SDXL, Reads::Depth});
+    const std::vector<DetectorChoice> poses  = {{"p1", "Pose one"}, {"p2", "Pose two"}};
+    const std::vector<DetectorChoice> depths = {{"d1", "Depth one"}, {"d2", "Depth two"}};
+
+    // Nothing installed: the switch is dead, nothing is selected.
+    {
+        CardState card;
+        card.toggle();
+        CHECK(!card.on() && !card.shownOn() && !card.active());
+        CHECK(card.selected() == nullptr && card.settings().id.empty());
+        CHECK(card.saved() == SavedCard{});
+    }
+
+    CardState card;
+    card.setInstalled(all);
+    card.setDetectors(poses, depths);
+    CHECK(card.nets().size() == 3);
+    CHECK(card.selected() && card.selected()->id == "sd15_canny");
+    card.toggle();
+    CHECK(card.on() && card.shownOn() && !card.active());   // no image yet
+    card.setImage("/p/photo.png");
+    CHECK(card.active());
+
+    // "Type": the next ControlNet, and a photo read the way it was trained on.
+    card.nextNet();
+    CHECK(card.selected()->id == "sd15_depth" && card.method() == ImageMethod::Depth);
+    CHECK(card.detectorChoices().size() == 2 && card.detectorIndex() == 0);
+    card.nextDetector();
+    CHECK(card.detector() == "d2" && card.detectorIndex() == 1);
+    card.nextNet();
+    CHECK(card.selected()->id == "sd15_pose" && card.method() == ImageMethod::Pose);
+    CHECK(card.detector().empty());                          // d2 was a depth detector
+    card.nextNet();
+    CHECK(card.selected()->id == "sd15_canny" && card.method() == ImageMethod::Canny);
+    CHECK(card.detectorChoices().empty());
+    card.nextNet();
+    CHECK(card.selected()->id == "sd15_depth" && card.netIndex() == 1);
+
+    // One choice per family: going to the other family and back keeps each.
+    card.setFamily(ModelType::SDXL);
+    CHECK(card.nets().size() == 2 && card.selected()->id == "xl_canny");
+    CHECK(card.method() == ImageMethod::Canny);
+    card.nextNet();
+    CHECK(card.selected()->id == "xl_depth" && card.method() == ImageMethod::Depth);
+    card.setFamily(ModelType::SD15);
+    CHECK(card.selected()->id == "sd15_depth");
+    card.setFamily(ModelType::SDXL);
+    CHECK(card.selected()->id == "xl_depth");
+    CHECK(card.saved().idSd15 == "sd15_depth" && card.saved().idSdxl == "xl_depth");
+    CHECK(card.saved().settings.id == "xl_depth" && card.saved().on);
+
+    // A preset or Reuse: its ControlNet for its own family only, the values
+    // clamped. The other family keeps its choice.
+    {
+        CardSettings preset;
+        preset.id       = "sd15_pose";
+        preset.image    = "/p/pose.png";
+        preset.method   = ImageMethod::Pose;
+        preset.strength = 5.0f;
+        preset.detector = "p2";
+        card.put(preset, ModelType::SD15);
+        CHECK(card.selected()->id == "sd15_pose" && card.image() == "/p/pose.png");
+        CHECK(card.method() == ImageMethod::Pose && card.detector() == "p2" && card.detectorIndex() == 1);
+        CHECK(card.strength() == kStrengthMax);
+        card.setFamily(ModelType::SDXL);
+        CHECK(card.selected()->id == "xl_depth");            // was lost: the id went to both families
+        CHECK(card.method() == ImageMethod::Depth && card.detector().empty());
+
+        // A ControlNet that is not installed selects nothing; the values are put.
+        CardSettings gone;
+        gone.id     = "gone";
+        gone.method = ImageMethod::AsGiven;
+        card.put(gone, ModelType::SDXL);
+        CHECK(card.selected()->id == "xl_depth" && card.method() == ImageMethod::AsGiven);
+        CHECK(card.image().empty());
+        CHECK(card.saved().idSd15 == "sd15_pose" && card.saved().idSdxl == "xl_depth");
+    }
+
+    // A restart. On a family with no ControlNet installed: the card is on but
+    // shown off, its ControlNet's id and the way the photo is read are kept.
+    {
+        CardState back;
+        back.setInstalled(sd15);
+        back.setDetectors(poses, depths);
+        SavedCard saved;
+        saved.on                = true;
+        saved.settings.id       = "xl_depth";
+        saved.settings.image    = (tmp / "no_such_control.png").string();
+        saved.settings.method   = ImageMethod::Depth;
+        saved.settings.detector = "d2";
+        saved.idSd15            = "sd15_depth";
+        saved.idSdxl            = "xl_depth";
+        back.restore(saved, ModelType::SDXL);
+        CHECK(back.on() && !back.shownOn() && !back.active());
+        back.toggle();
+        CHECK(back.on());                                    // dead switch
+        CHECK(back.image().empty());                         // the file is gone
+        CHECK(back.nets().empty() && back.settings().id.empty());
+        CHECK(back.saved().settings.id == "xl_depth" && back.saved().idSdxl == "xl_depth");
+        CHECK(back.method() == ImageMethod::Depth && back.detector() == "d2");
+        // Installed later (an import): selected.
+        back.setInstalled(all);
+        CHECK(back.selected() && back.selected()->id == "xl_depth" && back.shownOn());
+        back.setFamily(ModelType::SD15);
+        CHECK(back.selected()->id == "sd15_depth");
+        CHECK(back.method() == ImageMethod::Depth && back.detector() == "d2");
+
+        // A new scan keeps the selection by id; a ControlNet removed leaves
+        // the first one.
+        back.setInstalled({all[1], all[2], all[3]});
+        CHECK(back.selected()->id == "sd15_depth" && back.netIndex() == 0);
+        back.setInstalled({all[0], all[2]});
+        CHECK(back.selected()->id == "sd15_canny" && back.method() == ImageMethod::Canny);
+
+        // An image that is there is put back; an id that is not installed
+        // gives the family's first.
+        const fs::path image = tmp / "control_card_image.png";
+        std::ofstream(image) << "x";
+        saved.settings.image = image.string();
+        saved.idSd15         = "gone";
+        CardState again;
+        again.setInstalled(all);
+        again.restore(saved, ModelType::SD15);
+        CHECK(again.image() == image.string() && again.active());
+        CHECK(again.selected()->id == "sd15_canny" && again.saved().idSd15 == "sd15_canny");
+        CHECK(again.saved().idSdxl == "xl_depth");
+    }
+
+    // The method button: a method whose detector is not installed is skipped.
+    {
+        CardState m;
+        m.setInstalled({{"custom", "/c/custom", "custom", ModelType::SD15, Reads::Unknown}});
+        CHECK(m.method() == ImageMethod::Canny);
+        m.nextMethod();
+        CHECK(m.method() == ImageMethod::AsGiven);
+        m.nextMethod();
+        CHECK(m.method() == ImageMethod::Canny);
+        m.setDetectors({{"p1", "Pose one"}}, {});
+        m.nextMethod();
+        CHECK(m.method() == ImageMethod::Pose);
+        m.nextDetector();
+        CHECK(m.detector().empty());                         // one detector: no choice
+        m.nextMethod();
+        CHECK(m.method() == ImageMethod::AsGiven);
+        m.setEdgeDetail(3.0f);
+        m.setStrength(-1.0f);
+        CHECK(m.edgeDetail() == 1.0f && m.strength() == 0.0f);
+    }
+
+    // The preview: asked for when what it depends on changes.
+    {
+        CardState p;
+        p.setInstalled(all);
+        CHECK(!p.previewStep(512, 512, false));              // off
+        p.toggle();
+        CHECK(!p.previewStep(512, 512, false));              // no image
+        p.setImage("/p/a.png");
+        auto ask = p.previewStep(512, 512, false);
+        CHECK(ask.has_value());
+        if (ask) {
+            CHECK(ask->key == "/p/a.png|512x512|edges 200");
+            CHECK(ask->image == "/p/a.png" && ask->width == 512 && ask->height == 512);
+            CHECK(std::holds_alternative<CannyEdges>(ask->spec));
+            CHECK(p.previewIsFor(ask->key) && !p.previewIsFor("another"));
+        }
+        CHECK(p.picture() == Picture::Awaited && p.note().empty());
+        CHECK(!p.previewStep(512, 512, false));              // the same
+        p.previewMade();
+        CHECK(p.picture() == Picture::Shown);
+        ask = p.previewStep(768, 512, false);                // the run's size
+        CHECK(ask && ask->key == "/p/a.png|768x512|edges 200");
+        CHECK(p.picture() == Picture::Awaited);
+        p.setEdgeDetail(1.0f);
+        ask = p.previewStep(768, 512, false);
+        CHECK(ask && ask->key == "/p/a.png|768x512|edges 50");
+        // Given as it is: bars for an edge ControlNet, cut for a depth one.
+        p.nextMethod();
+        ask = p.previewStep(768, 512, false);
+        CHECK(ask && ask->key == "/p/a.png|768x512|as given");
+        p.nextNet();
+        ask = p.previewStep(768, 512, false);
+        CHECK(ask && ask->key == "/p/a.png|768x512|as given, cut");
+        p.previewMade();
+
+        // A pose: needs a detector, and waits for the end of a run.
+        CardSettings pose;
+        pose.id     = "sd15_pose";
+        pose.image  = "/p/a.png";
+        pose.method = ImageMethod::Pose;
+        p.put(pose, ModelType::SD15);
+        CHECK(!p.previewStep(768, 512, false));
+        CHECK(p.picture() == Picture::None && p.note() == "No pose detector installed");
+        p.setDetectors({{"p1", "Pose one"}}, {});
+        CHECK(!p.previewStep(768, 512, true));               // a run is on
+        CHECK(p.note().empty());
+        ask = p.previewStep(768, 512, false);
+        CHECK(ask && std::holds_alternative<PoseOf>(ask->spec));
+        CHECK(p.picture() == Picture::Awaited && p.previewNote() == "Detecting pose...");
+        CHECK(p.note().empty());                             // said in the picture's place
+        p.previewFailed("No pose found in this image");
+        CHECK(p.picture() == Picture::None && p.note() == "No pose found in this image");
+        CHECK(!p.previewStep(768, 512, false));
+        // New detectors: asked again.
+        p.setDetectors({{"p1", "Pose one"}}, {});
+        CHECK(p.previewStep(768, 512, false).has_value());
+
+        // An image that cannot be read is dropped.
+        CHECK(p.dropUnreadableImage() == "/p/a.png");
+        CHECK(p.image().empty() && !p.active() && p.picture() == Picture::None);
+        CHECK(!p.previewStep(768, 512, false));
+
+        // Off: the picture goes; on again: asked again. The × button.
+        p.setImage("/p/b.png");
+        CHECK(p.previewStep(768, 512, false).has_value());
+        p.previewMade();
+        p.toggle();
+        CHECK(!p.previewStep(768, 512, false) && p.picture() == Picture::None);
+        p.toggle();
+        CHECK(p.previewStep(768, 512, false).has_value());
+        p.previewMade();
+        p.clearImage();
+        CHECK(p.image().empty() && p.picture() == Picture::None);
+    }
 }
