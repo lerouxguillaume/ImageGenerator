@@ -267,6 +267,23 @@ Not run: Reuse of an image of another model, Try it from the Train screen.
    Expected: the training's model is selected with its own steps and CFG, the LoRA
    ticked at 1, the trigger word in the prompt.
 
+## The end of an import (written 2026-12-11)
+
+"Before the port" 7: the importer adds a model to the list itself, before it says Done;
+what earlier imports left and a lost list are put right by one function, at the
+window's start and before `generate`, `detail`, `sequence`, `train start`. Checked on
+Linux: domain tests (an already-exported file registered with its family, a list that
+cannot be written fails and the same file again adds it, the start-up repair); a
+`generate --model` with `registry.json` deleted rebuilt the list and found the model;
+the window started with the list deleted and a `<id>.old` folder put that model back
+and listed the four. Not run: a real import with Python (the dialog's Done).
+
+1. Windows: import an SD 1.5 checkpoint that is not in the list.
+   Expected: "Import complete: <id>"; the model is in the Generate screen's list without
+   closing the dialog; the log has `Registered imported model: <id>`.
+2. Windows: import the same file again (a re-import).
+   Expected: "(replaced the existing one)"; the model stays in the list, once.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

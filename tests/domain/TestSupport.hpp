@@ -128,6 +128,7 @@ void testRunToCompletion(const fs::path& tmp);
 void testImporterCancel(const fs::path& tmp);
 void testImporterEndState(const fs::path& tmp);
 void testRegistry(const fs::path& tmp);
+void testModelStoreRepair(const fs::path& tmp);
 void testAppConfig(const fs::path& tmp);
 void testGpuMemory();
 void testUpscalePlan(const fs::path& tmp);

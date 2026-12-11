@@ -41,12 +41,13 @@ public:
     ModelImporter(const ModelImporter&)            = delete;
     ModelImporter& operator=(const ModelImporter&) = delete;
 
-    // Begin import on a background thread. No-op if already running.
-    // registeredIds: ids currently in the registry — a directory of one of them
-    // is never wiped, whatever state it is in (see import_plan::planImport).
+    // Begin import on a background thread. No-op if already running. A model
+    // (not a ControlNet) is added to `<managedModelsDir>/registry.json` by the
+    // import itself, before Done: Done means it is in the model list. When it
+    // cannot be added the run is Failed, with the export kept (the same file
+    // imported again adds it without exporting).
     void start(const std::filesystem::path& safetensorsPath,
-               const std::string& archOverride = "auto",
-               std::vector<std::string> registeredIds = {});
+               const std::string& archOverride = "auto");
 
     // How an existing model is replaced at the end of a re-import. The guard is
     // called on the import thread with the action that swaps the directories;
@@ -103,8 +104,9 @@ public:
     static constexpr size_t kMaxLogLines = 200;
 
 private:
-    void runThread(const std::filesystem::path& path, std::string archOverride,
-                   const std::vector<std::string>& registeredIds);
+    void runThread(const std::filesystem::path& path, std::string archOverride);
+    std::vector<std::string> registeredIds() const;
+    bool registerModel(const std::string& id, const std::filesystem::path& outDir);
     ReplaceGuard replaceGuard_;
     void appendLog(const std::string& line);
     void setStatus(const std::string& msg);

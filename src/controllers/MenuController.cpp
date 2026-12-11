@@ -1,7 +1,5 @@
 #include "MenuController.hpp"
-#include "../import/ImportedModelRegistry.hpp"
-#include "../import/ImportPlan.hpp"
-#include "../managers/Logger.hpp"
+#include "../import/ModelStore.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../platform/FileDialogs.hpp"
 #include "../sd/ort/SdPipeline.hpp"
@@ -9,82 +7,19 @@
 #include <cstdlib>
 #include <filesystem>
 
-std::filesystem::path MenuController::managedModelsDir() {
-    return platform::executableDir() / "models" / "imported";
-}
-
 std::filesystem::path MenuController::localDataDir() {
     return platform::localDataDir();
-}
-
-// ── Start: what earlier imports left behind ───────────────────────────────────
-
-std::filesystem::path MenuController::registryPathAfterCleanup(const AppConfig& config) {
-    // Only the first instance cleans up: for a second one, a staging folder or
-    // an `<id>.old` can belong to an import that is running in the first.
-    if (!Logger::isPrimaryInstance()) {
-        Logger::info("Import: another instance is running; what earlier imports left is not touched");
-        return managedModelsDir() / "registry.json";
-    }
-
-    // First the models a swap left aside: the staging cleanup below must not
-    // run while `<id>.old` is the only copy of a model.
-    const auto recover = [](const std::filesystem::path& dir, const char* what) {
-        const import_plan::ReplacedRecovery r = import_plan::recoverReplaced(dir);
-        for (const std::string& id : r.restored)
-            Logger::info(std::string("Import: the ") + what + " " + id + " was left in " + id
-                         + ".old by a replacement that did not end; put back");
-        for (const std::string& id : r.removed)
-            Logger::info(std::string("Import: removed ") + id + ".old, left by the replacement of the "
-                         + what + " " + id);
-        for (const std::string& id : r.kept)
-            Logger::error(std::string("Import: ") + id + ".old holds an earlier copy of the " + what
-                          + " " + id + " and was left as it is, in " + dir.string());
-    };
-    recover(managedModelsDir(), "model");
-    recover(platform::appPath(config.controlnetDir), "ControlNet");
-
-    // What a cancelled or failed re-import left behind is only disk space once
-    // the app has been closed (this controller is built once, at start).
-    for (const std::string& dir : import_plan::removeStagingDirs(managedModelsDir()))
-        Logger::info("Import: removed the unfinished re-import " + dir);
-    for (const std::string& dir : import_plan::removeStagingDirs(platform::appPath(config.controlnetDir)))
-        Logger::info("Import: removed the unfinished ControlNet import " + dir);
-
-    return managedModelsDir() / "registry.json";
 }
 
 // ── Constructor ───────────────────────────────────────────────────────────────
 
 MenuController::MenuController(AppConfig& config)
     : config_(config)
-    , importer_(platform::executableDir() / "scripts", managedModelsDir(), localDataDir())
-    , registry_(registryPathAfterCleanup(config))
+    , importer_(platform::executableDir() / "scripts", model_store::modelsDir(), localDataDir())
 {
-    // A registry that cannot be read, or that is gone while model folders are
-    // there: the finished exports are registered again (the unreadable file was
-    // kept as `.corrupt` by the load). Otherwise the models would be on disk,
-    // out of the list, and each would need its checkpoint imported again.
-    {
-        std::error_code ec;
-        const std::filesystem::path path = managedModelsDir() / "registry.json";
-        if (registry_.unreadable() || !std::filesystem::exists(path, ec)) {
-            try {
-                for (const std::string& id : registry_.rebuildFromFolders())
-                    Logger::info("Import: the model list was lost; " + id
-                                 + " is registered again from its folder");
-                // Said, not guessed at: such a folder would be listed without
-                // knowing that its export ended.
-                for (const std::string& id : import_plan::foldersLeftOut(managedModelsDir()))
-                    if (!registry_.exists(id))
-                        Logger::warn("Import: the folder " + id + " is not registered again (its model.json "
-                                     "is not whole: the export did not end, or the type is not SD 1.5 / SDXL); "
-                                     "import its file again to list it");
-            } catch (const std::exception& ex) {
-                Logger::error(std::string("Import: the model list could not be rebuilt: ") + ex.what());
-            }
-        }
-    }
+    // What earlier imports left is put right, and a lost model list rebuilt,
+    // before anything reads the list (built once, at start).
+    model_store::repairAtStart(model_store::modelsDir(), platform::appPath(config.controlnetDir));
 
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
@@ -135,40 +70,9 @@ void MenuController::renderOverlay(sf::RenderWindow& win) {
 }
 
 void MenuController::handleModalActions() {
-    // Register on completion (once). First, before any action below: several
-    // of them reset the importer, which would drop a just-finished import that
-    // ended in the same frame as the click.
-    if (importer_.getState() == ModelImporter::State::Done && !registeredThisRun_) {
-        registeredThisRun_ = true;
-        const std::string id = importer_.getModelId();
-        const bool isControlNet = importer_.getInspectionResult().modelType
-                                  == SafetensorsInfo::ModelType::ControlNet;
-        if (isControlNet) {
-            // Not a model of the registry: the generator screen sees the new
-            // folder by itself (it watches the ControlNet folder).
-            Logger::info("Imported ControlNet: " + id + " in "
-                         + importer_.getOutputDir().string());
-        } else if (!id.empty()) {
-            // Always (re)write the entry: add() replaces by id, so a re-import
-            // refreshes arch/path and bumps the registry mtime, which is what
-            // makes the generator screen reload the model's capabilities.
-            const SafetensorsInfo info = importer_.getInspectionResult();
-            ImportedModel m;
-            m.id       = id;
-            m.name     = id;
-            m.arch     = info.archArg();
-            m.onnxPath = importer_.getOutputDir();
-            try {
-                registry_.add(m);
-                Logger::info("Registered imported model: " + id);
-            } catch (const std::exception& ex) {
-                // Runs on the UI thread from the render path — never let a
-                // registry write failure take the app down after a long export.
-                Logger::error("Failed to register imported model '" + id + "': " + ex.what());
-            }
-        }
-    }
-
+    // A finished import is in the model list already: the importer adds it
+    // before it says Done, so no action below (each resets the importer) can
+    // drop it.
     if (modal_.closeRequested) {
         modal_.closeRequested = false;
         if (!importer_.isRunning()) {
@@ -215,12 +119,9 @@ void MenuController::handleModalActions() {
     if (modal_.importRequested) {
         modal_.importRequested = false;
         importer_.reset();
-        registeredThisRun_ = false;
-        std::vector<std::string> registeredIds;
-        for (const auto& m : registry_.list()) registeredIds.push_back(m.id);
         // Read at each import: the folder is a setting (config.json).
         importer_.setControlNetDir(platform::appPath(config_.controlnetDir));
-        importer_.start(modal_.filePath, modal_.archArg(), std::move(registeredIds));
+        importer_.start(modal_.filePath, modal_.archArg());
         return;
     }
 

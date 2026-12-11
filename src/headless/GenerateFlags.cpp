@@ -1,6 +1,7 @@
 #include "GenerateFlags.hpp"
 
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/ModelStore.hpp"
 #include "../job/GenerationJobBuilder.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -53,9 +54,9 @@ gallery::GenerationRecord readRecord(const char* file) {
 // imported ones.
 std::string modelFolderOf(const gallery::GenerationRecord& record) {
     namespace fs = std::filesystem;
-    const fs::path imported = platform::executableDir() / "models" / "imported";
+    const fs::path imported = model_store::modelsDir();
     try {
-        const ImportedModelRegistry registry(imported / "registry.json");
+        const ImportedModelRegistry registry(model_store::registryPath());
         for (const auto& m : registry.list())
             if (m.id == record.modelId) return m.onnxPath.string();
     } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
@@ -83,7 +84,7 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
         return ModelChoice{dir, folder, folder};
     }
     if (!id) return std::nullopt;
-    const fs::path registryPath = platform::executableDir() / "models" / "imported" / "registry.json";
+    const fs::path registryPath = model_store::registryPath();
     std::string known;
     try {
         const ImportedModelRegistry registry(registryPath);

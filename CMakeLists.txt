@@ -83,6 +83,7 @@ set(DOMAIN_SOURCES
     src/llm/LlmAnswer.cpp
     src/text/TextEditBuffer.cpp
     src/import/ImportedModelRegistry.cpp
+    src/import/ModelStore.cpp
     src/models/ModelSelection.cpp
     src/import/ImportPlan.cpp
     src/import/Sha256.cpp

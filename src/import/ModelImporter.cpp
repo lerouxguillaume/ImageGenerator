@@ -1,6 +1,7 @@
 #include "ModelImporter.hpp"
 
 #include "ImportPlan.hpp"
+#include "ImportedModelRegistry.hpp"
 #include "Sha256.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
@@ -31,6 +32,15 @@ static std::string localDateTime() {
 
 // ── Constructor / destructor ──────────────────────────────────────────────────
 
+// The ids of the registry: a directory of one of them is never wiped, whatever
+// state it is in (import_plan::planImport). Read at each import, on its thread.
+std::vector<std::string> ModelImporter::registeredIds() const {
+    const ImportedModelRegistry registry(managedModelsDir_ / "registry.json");
+    std::vector<std::string> ids;
+    for (const ImportedModel& m : registry.list()) ids.push_back(m.id);
+    return ids;
+}
+
 ModelImporter::ModelImporter(std::filesystem::path scriptsDir,
                              std::filesystem::path managedModelsDir,
                              std::filesystem::path venvBaseDir)
@@ -44,9 +54,7 @@ ModelImporter::~ModelImporter() = default;
 
 // ── Public control ────────────────────────────────────────────────────────────
 
-void ModelImporter::start(const std::filesystem::path& path,
-                          const std::string& archOverride,
-                          std::vector<std::string> registeredIds) {
+void ModelImporter::start(const std::filesystem::path& path, const std::string& archOverride) {
     if (isRunning()) return;
 
     // Mark the run as active BEFORE the thread exists, so isRunning() is true
@@ -72,8 +80,8 @@ void ModelImporter::start(const std::filesystem::path& path,
     // in the import (create_directories on a read-only / full / flaky share, ...)
     // can throw, so contain everything here and report it as a failed import.
     task_.start(
-        [this, path, archOverride, ids = std::move(registeredIds)](std::stop_token) {
-            runThread(path, archOverride, ids);
+        [this, path, archOverride](std::stop_token) {
+            runThread(path, archOverride);
         },
         [this](const std::string& what) {
             appendLog("Import failed: " + what);
@@ -245,8 +253,34 @@ void ModelImporter::recordVerify(const std::string& payload) {
 
 // ── Import thread ─────────────────────────────────────────────────────────────
 
-void ModelImporter::runThread(const std::filesystem::path& path, std::string archOverride,
-                              const std::vector<std::string>& registeredIds) {
+// The model in the list, the last step of an import: Done means "in the list".
+// The entry is always (re)written: add() replaces by id, so a re-import
+// refreshes the arch and the path and changes the registry's time, which is
+// what makes the Generate screen read the model's capabilities again. The
+// family is the export's own (model.json), not the detection's, which says
+// "auto" when the arch was chosen by hand. False when it cannot be written:
+// the run is then Failed, with the export kept.
+bool ModelImporter::registerModel(const std::string& id, const std::filesystem::path& outDir) {
+    try {
+        ImportedModel m;
+        m.id       = id;
+        m.name     = id;
+        m.arch     = import_plan::exportedArch(outDir);
+        m.onnxPath = outDir;
+        ImportedModelRegistry(managedModelsDir_ / "registry.json").add(m);
+        Logger::info("Registered imported model: " + id);
+        return true;
+    } catch (const std::exception& e) {
+        Logger::error("Failed to register imported model '" + id + "': " + e.what());
+        setStatus("The model is exported but could not be added to the model list: " + std::string(e.what())
+                  + ". Import the same file again to add it (nothing is exported again).");
+        appendLog("Not added to the model list: " + std::string(e.what()));
+        endRun(State::Failed);
+        return false;
+    }
+}
+
+void ModelImporter::runThread(const std::filesystem::path& path, std::string archOverride) {
     // 1. Inspect safetensors header ───────────────────────────────────────────
     state_ = State::Analyzing;
     setStatus("Analyzing file…");
@@ -316,7 +350,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     // through a staging directory, the same name replaced.
     const import_plan::Plan plan = isControlNet
         ? import_plan::planControlNetImport(controlnetDir_, path, sourceFp)
-        : import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds);
+        : import_plan::planImport(managedModelsDir_, path, sourceFp, registeredIds());
     const std::string&           id     = plan.id;
     const std::filesystem::path& outDir = plan.outDir;
     // Where the script writes: outDir, or a staging directory next to it when
@@ -338,7 +372,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
 
     // The export of this same file ran to its end and the model is not in the
     // list (the app closed before it was registered, or the registry was lost):
-    // there is nothing to export. Done is what makes the caller register it.
+    // there is nothing to export: it is added to the list.
     if (plan.mode == import_plan::Mode::AlreadyExported) {
         appendLog("This file is already exported in " + outDir.string()
                   + " and was not in the model list: adding it, nothing is exported again.");
@@ -346,6 +380,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
             std::lock_guard lk(dataMutex_);
             exportLogPath_ = outDir / "export.log";
         }
+        if (!registerModel(id, outDir)) return;
         state_ = State::Done;
         setStatus("Import complete: " + id + " (already exported, added to the model list)");
         return;
@@ -600,6 +635,10 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         exportLogPath_ = outDir / "export.log";
     }
 
+    // A ControlNet is not a model of the list: the Generate screen sees its
+    // folder by itself (it watches the ControlNet folder).
+    if (isControlNet) Logger::info("Imported ControlNet: " + id + " in " + outDir.string());
+    else if (!registerModel(id, outDir)) return;
     state_ = State::Done;
     setStatus("Import complete: " + id + (replaced ? " (replaced the existing one)" : ""));
     appendLog(std::string(isControlNet ? "ControlNet" : "Model") + " ready at: " + outDir.string());

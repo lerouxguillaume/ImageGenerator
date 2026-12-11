@@ -126,8 +126,13 @@ state.
 One background thread: inspect the file, plan (below), set the environment up, run
 `scripts/import_model.py`, which exports, validates and then runs
 `scripts/verify_model.py`, a real inference check.
-A model is registered only on `State::Done`,
-by the UI thread; a hard verification failure is `Failed` and nothing is registered.
+The import registers the model itself, on its own thread, as its last step:
+`Done` means "in the model list", whoever started the import, and nothing the dialog
+does after can drop it. A registry that cannot be written ends the run as `Failed`, the
+export kept (the same file imported again adds it without Python); a hard
+verification failure is `Failed` and nothing is registered. The entry's family is the
+export's own (`import_plan::exportedArch()`, from `model.json`), not the detection's,
+which is "auto" when the arch was chosen by hand.
 A failed export's status carries the script's `ERROR:` line or its last line;
 `export.log` has the whole output, each run under a dated header (the log is appended,
 because a resumed export continues it).
@@ -171,7 +176,9 @@ registry. "Finished" is `import_plan::exportFinished()`: `model.json` holds the
 before them.
 
 - Importing the same file again registers it without any Python.
-- A registry that is absent or cannot be read: `rebuildFromFolders()` registers every
+- A registry that is absent or cannot be read: `model_store::repairAtStart()` (at the
+  window's start, and before `generate`, `detail`, `sequence`, `train start`, the
+  commands that read the list) calls `rebuildFromFolders()`, which registers every
   finished SD 1.5 / SDXL export of `models/imported/` under its folder name, and logs a
   warning for each folder left out. Only `<id>.staging` and `<id>.old` are passed over;
   any other `.` in a name is the model's own. This is a repair: with a registry that
@@ -196,6 +203,8 @@ cannot be moved in, the old model is moved back.
 - At start, before that, `recoverReplaced()` deals with each `<id>.old`: renamed back
   when `<id>` is gone, deleted when `<id>` is whole, left with an error line when `<id>`
   is an unfinished export.
+- Both are done by `model_store::repairAtStart()`, at the window's start and before a
+  command that reads the model list.
 - **The cleanup at start is done by the first instance only**
   (`Logger::isPrimaryInstance()`): a second instance could delete the folder an import
   of the first is writing.
@@ -280,8 +289,6 @@ export itself may be broken.
 - Elapsed time and no "time left": the steps are too uneven for an estimate that holds.
 - The line under the steps is the script's last line that is not a Python warning
   (`import_plan::statusLine`).
-- `MenuController::handleModalActions()` registers a `Done` import before it handles
-  any dialog action, because close, browse and import all reset the importer.
 - An HTTPS certificate failure (an antivirus intercepting HTTPS) gets its own `ERROR:`
   line naming `HF_HUB_OFFLINE=1`.
 
@@ -289,7 +296,8 @@ export itself may be broken.
 
 # Invariants
 
-- Never register a model that failed verification; `add()` only on `State::Done`
+- Never register a model that failed verification; only the importer adds an import to
+  the registry, as its last step before `State::Done`
 - Never treat file / shape validation as proof a model works: `verify_model.py` runs a
   real forward pass for that
 - Never read `getOutputDir()` / `getModelId()` before `State::Done`

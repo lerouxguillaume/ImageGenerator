@@ -7,6 +7,7 @@
 
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/ImportPlan.hpp"
+#include "../import/ModelStore.hpp"
 #include "../gallery/RecordSummary.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -14,7 +15,7 @@
 #include "../platform/FileDrop.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../sheet/ContactSheet.hpp"
-#include "../sd/ort/SdLoader.hpp"   // resourceDir()
+#include "../sd/ort/SdLoader.hpp"   // clipTokenizer()
 #include "../sd/core/SdNoise.hpp"    // randomSeed()
 #include "../train/TrainScreen.hpp"
 #include "../ui/Thumbnail.hpp"
@@ -641,7 +642,7 @@ void TrainController::openTraining(TrainView& view) {
     // The SDXL models of the list: the others cannot be trained on.
     models_.clear();
     try {
-        const ImportedModelRegistry registry(sd::resourceDir() / "models" / "imported" / "registry.json");
+        const ImportedModelRegistry registry(model_store::registryPath());
         for (const ImportedModel& m : registry.list())
             if (m.arch == "sdxl") models_.push_back(m);
     } catch (const std::exception& ex) {

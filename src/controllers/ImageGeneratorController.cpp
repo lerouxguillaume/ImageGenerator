@@ -3,6 +3,7 @@
 #include "../gallery/RecordHistory.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/ModelStore.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
 #include "../job/GenerationJobBuilder.hpp"
@@ -45,7 +46,7 @@
 // Resolved once: the executable does not move while it runs, and this is asked
 // for by the watch of the model list.
 static const std::filesystem::path& importedRegistryPath() {
-    static const std::filesystem::path path = platform::executableDir() / "models" / "imported" / "registry.json";
+    static const std::filesystem::path path = model_store::registryPath();
     return path;
 }
 

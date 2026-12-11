@@ -73,17 +73,22 @@ static bool modelFolder(const fs::directory_entry& entry) {
     return ext != kStagingSuffix && ext != kReplacedSuffix;
 }
 
+std::string exportedArch(const fs::path& modelDir) {
+    const nlohmann::json j = readModelJson(modelDir);
+    const auto type = j.is_object() ? j.find("type") : j.end();
+    if (type == j.end() || !type->is_string()) return {};
+    const std::string arch = type->get<std::string>();
+    return arch == "sd15" || arch == "sdxl" ? arch : std::string();
+}
+
 std::vector<FinishedExport> finishedExports(const fs::path& managedDir) {
     std::vector<FinishedExport> out;
     std::error_code ec;
     for (fs::directory_iterator it(managedDir, ec), end; !ec && it != end; it.increment(ec)) {
         const fs::path& dir = it->path();
         if (!modelFolder(*it) || !exportFinished(dir)) continue;
-        const nlohmann::json j = readModelJson(dir);
-        const auto type = j.find("type");
-        if (type == j.end() || !type->is_string()) continue;
-        const std::string arch = type->get<std::string>();
-        if (arch != "sd15" && arch != "sdxl") continue;
+        const std::string arch = exportedArch(dir);
+        if (arch.empty()) continue;
         out.push_back({dir.filename().string(), arch, dir});
     }
     std::sort(out.begin(), out.end(),

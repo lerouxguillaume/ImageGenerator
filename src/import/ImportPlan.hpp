@@ -78,6 +78,10 @@ enum class Mode {
 // presence alone does not say that). Never throws.
 bool exportFinished(const std::filesystem::path& modelDir);
 
+// The family `model.json` of an export says ("sd15" | "sdxl"); "" when it
+// has none, or another. Never throws.
+std::string exportedArch(const std::filesystem::path& modelDir);
+
 // A model folder whose export ran to its end, found on disk.
 struct FinishedExport {
     std::string           id;     // the folder's name

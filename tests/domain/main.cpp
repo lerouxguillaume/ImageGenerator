@@ -37,6 +37,7 @@ int main(int argc, char** argv) {
         testPythonEnvSwitch(tmp);
 #endif
         testRegistry(tmp);
+        testModelStoreRepair(tmp);
         testRegistryOrder(tmp);
         testSafetensorsInspect(tmp);
         testLoraCatalog(tmp);

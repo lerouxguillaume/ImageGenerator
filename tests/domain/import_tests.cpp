@@ -3,6 +3,7 @@
 #include "import/ImportPlan.hpp"
 #include "import/ImportedModelRegistry.hpp"
 #include "import/ModelImporter.hpp"
+#include "import/ModelStore.hpp"
 #include "import/PythonEnvManager.hpp"
 #include "import/PythonEnvSwitch.hpp"
 #include "import/Sha256.hpp"
@@ -544,6 +545,9 @@ void testImportPlan(const fs::path& tmp) {
             CHECK(found[2].id == "nofp" && found[2].arch == "sd15");
         }
         CHECK(finishedExports(managed / "no_such_dir").empty());
+        // The family of one export, as the import registers it.
+        CHECK(exportedArch(managed / "Model-v1.1") == "sdxl" && exportedArch(managed / "nofp") == "sd15");
+        CHECK(exportedArch(managed / "odd").empty() && exportedArch(managed / "no_such_dir").empty());
         // What the rebuild leaves out can be named: a model's folder, not
         // `.old` / `.staging`, whatever other '.' the name has.
         {
@@ -1215,7 +1219,7 @@ void testImporterCancel(const fs::path& tmp) {
                      "xx");
 
     ModelImporter importer(scripts, dir / "models", dir / "venv");
-    importer.start(ckpt, "auto", {});
+    importer.start(ckpt, "auto");
     for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     std::this_thread::sleep_for(std::chrono::milliseconds(50));   // the pid is written
@@ -1239,7 +1243,7 @@ void testImporterCancel(const fs::path& tmp) {
     // The same file again at once: a resume of that folder, cancelled the same way.
     fs::remove(pidFile);
     importer.reset();
-    importer.start(ckpt, "auto", {});
+    importer.start(ckpt, "auto");
     for (int i = 0; i < 500 && !fs::exists(pidFile); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     CHECK(fs::exists(pidFile));
@@ -1255,7 +1259,7 @@ void testImporterCancel(const fs::path& tmp) {
     {
         std::optional<PythonEnvUse> change = PythonEnvUse::tryAcquire();
         CHECK(change && change->held());
-        importer.start(ckpt, "auto", {});
+        importer.start(ckpt, "auto");
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         CHECK(importer.getState() == State::SettingUpPython && !fs::exists(pidFile));
         CHECK(importer.getStatusMsg().find("Waiting for the Python packages") != std::string::npos);
@@ -1277,7 +1281,7 @@ void testImporterCancel(const fs::path& tmp) {
     importer.reset();
     {
         std::optional<PythonEnvUse> change = PythonEnvUse::tryAcquire();
-        importer.start(ckpt, "auto", {});
+        importer.start(ckpt, "auto");
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         importer.cancel();
         for (int i = 0; i < 500 && importer.isRunning(); ++i)
@@ -1521,7 +1525,7 @@ void testImporterEndState(const fs::path& tmp) {
 
         // (The registered case is a re-import, which starts the Python setup:
         // covered by the plan's own test, not run here.)
-        importer.start(ckpt, "auto", {});
+        importer.start(ckpt, "auto");
         for (int i = 0; i < 500 && importer.isRunning(); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         CHECK(importer.getState() == State::Done);
@@ -1529,6 +1533,50 @@ void testImporterEndState(const fs::path& tmp) {
         CHECK(importer.getStatusMsg().find("already exported") != std::string::npos);
         CHECK(std::string(importer.getInspectionResult().archArg()) == "sd15");
         CHECK(!fs::exists(dir / "venv"));                 // no Python environment was touched
+        // Done means in the model list: the import added it, with the export's
+        // own family and folder.
+        {
+            const ImportedModelRegistry registry(dir / "models" / "registry.json");
+            CHECK(registry.list().size() == 1);
+            if (registry.list().size() == 1) {
+                const ImportedModel& m = registry.list()[0];
+                CHECK(m.id == "kept_model" && m.name == "kept_model" && m.arch == "sd15");
+                CHECK(fs::equivalent(m.onnxPath, out));
+            }
+        }
+        importer.reset();
+
+        // The list cannot be written: Failed, said, and the export is kept for
+        // the same file imported again.
+        const fs::path ckpt2 = dir / "second.safetensors";
+        fs::copy_file(ckpt, ckpt2);
+        const fs::path out2 = dir / "models" / "second";
+        fs::create_directories(out2);
+        import_plan::writeFingerprint(out2, import_plan::fingerprintOf(ckpt2));
+        { std::ofstream(out2 / "model.json") << R"({"type":"sdxl","capabilities":{}})"; }
+        const auto writable = fs::status(dir / "models").permissions();
+        fs::permissions(dir / "models", fs::perms::owner_read | fs::perms::owner_exec);
+        importer.start(ckpt2, "auto");
+        for (int i = 0; i < 500 && importer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        fs::permissions(dir / "models", writable);
+        CHECK(importer.getState() == State::Failed);
+        CHECK(importer.getStatusMsg().find("could not be added to the model list") != std::string::npos);
+        CHECK(importer.getStatusMsg().find("Import the same file again") != std::string::npos);
+        CHECK(fs::exists(out2 / "model.json"));
+        CHECK(!ImportedModelRegistry(dir / "models" / "registry.json").exists("second"));
+        importer.reset();
+        // ...which then adds it.
+        importer.start(ckpt2, "auto");
+        for (int i = 0; i < 500 && importer.isRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(importer.getState() == State::Done);
+        {
+            const ImportedModelRegistry registry(dir / "models" / "registry.json");
+            CHECK(registry.exists("second") && registry.exists("kept_model"));
+            for (const ImportedModel& m : registry.list())
+                if (m.id == "second") CHECK(m.arch == "sdxl");
+        }
         importer.reset();
     }
 }
@@ -1725,5 +1773,71 @@ void testRegistry(const fs::path& tmp) {
         CHECK(again.rebuildFromFolders().empty());
         const auto saved = nlohmann::json::parse(std::ifstream(lost / "registry.json"));
         for (const auto& e : saved["models"]) CHECK(e["onnxPath"] == e["id"]);
+    }
+}
+
+// ── The start of a process: what earlier imports left, the lost model list ────
+// (model_store::repairAtStart, run by the window and by the commands that read
+// the list.)
+void testModelStoreRepair(const fs::path& tmp) {
+    const fs::path managed = tmp / "store_repair";
+    const fs::path cnets   = tmp / "store_repair_cn";
+    fs::create_directories(managed);
+    fs::create_directories(cnets);
+    const auto finished = [](const fs::path& dir, const char* type) {
+        fs::create_directories(dir);
+        std::ofstream(dir / "model.json") << R"({"type":")" << type << R"(","capabilities":{}})";
+    };
+    finished(managed / "alpha", "sd15");
+    // A replacement that died between its two renames: the model is only in
+    // `beta.old` (a folder an import made: it has its record), and comes back.
+    finished(managed / "beta.old", "sdxl");
+    {
+        const fs::path src = tmp / "store_repair_src.safetensors";
+        std::ofstream(src) << "x";
+        import_plan::writeFingerprint(managed / "beta.old", import_plan::fingerprintOf(src));
+    }
+    // What a cancelled re-import left: removed.
+    fs::create_directories(managed / "alpha.staging");
+    import_plan::writeFingerprint(managed / "alpha.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json"));
+    fs::create_directories(cnets / "canny.staging");
+    import_plan::writeFingerprint(cnets / "canny.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json"));
+    // An export that did not end: not registered.
+    fs::create_directories(managed / "half");
+    { std::ofstream(managed / "half" / "model.json") << R"({"type":"sd15"})"; }
+
+    // No registry: the finished exports are registered again.
+    model_store::repairAtStart(managed, cnets);
+    CHECK(fs::exists(managed / "beta" / "model.json") && !fs::exists(managed / "beta.old"));
+    CHECK(!fs::exists(managed / "alpha.staging") && !fs::exists(cnets / "canny.staging"));
+    {
+        const ImportedModelRegistry registry(managed / "registry.json");
+        CHECK(registry.list().size() == 2);
+        CHECK(registry.exists("alpha") && registry.exists("beta") && !registry.exists("half"));
+        for (const ImportedModel& m : registry.list())
+            CHECK((m.id == "alpha" && m.arch == "sd15") || (m.id == "beta" && m.arch == "sdxl"));
+    }
+
+    // A registry that is there and readable is left as it is: a model removed
+    // from it by hand is not put back.
+    {
+        nlohmann::json j;
+        j["models"] = nlohmann::json::array(
+            {{{"id", "alpha"}, {"name", "Alpha"}, {"arch", "sd15"}, {"onnxPath", (managed / "alpha").string()}}});
+        std::ofstream(managed / "registry.json") << j.dump();
+    }
+    model_store::repairAtStart(managed, cnets);
+    {
+        const ImportedModelRegistry registry(managed / "registry.json");
+        CHECK(registry.list().size() == 1 && registry.exists("alpha") && !registry.exists("beta"));
+    }
+
+    // A registry that cannot be read: kept as `.corrupt`, and rebuilt.
+    { std::ofstream(managed / "registry.json") << "not json"; }
+    model_store::repairAtStart(managed, cnets);
+    {
+        const ImportedModelRegistry registry(managed / "registry.json");
+        CHECK(!registry.unreadable() && registry.exists("alpha") && registry.exists("beta"));
+        CHECK(fs::exists(managed / "registry.json.corrupt"));
     }
 }

@@ -625,6 +625,13 @@ A model lands in `models/imported/<id>/` and in the list of the Generate screen;
 ControlNet in `controlnets/<id>/`. When an import fails, the reason is in the dialog
 and the whole output in `python_env_setup.log` of the app's local data folder
 (`%LOCALAPPDATA%\ImageGenerator\` on Windows).
+"Import complete" means the model is in the list. If the list cannot be written, the
+import fails with "the model is exported but could not be added to the model list";
+importing the same file again adds it without exporting it again.
+
+If the model list (`models/imported/registry.json`) is lost or damaged, the models
+whose import ended are listed again at the next start of the app, or of a command that
+reads the list (`generate`, `detail`, `sequence`, `train start`); the log names each.
 
 ---
 

@@ -8,6 +8,7 @@
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportPlan.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/ModelStore.hpp"
 #include "../import/PythonEnvManager.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -183,7 +184,7 @@ int runTrainStart(int argc, char** argv) {
     }
 
     // The model: one of the app's list, and the file it was imported from.
-    const fs::path registryPath = sd::resourceDir() / "models" / "imported" / "registry.json";
+    const fs::path registryPath = model_store::registryPath();
     std::optional<ImportedModel> model;
     std::string known;
     try {

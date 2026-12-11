@@ -9,6 +9,7 @@
 #include "../gallery/RecordHistory.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
 #include "../import/ImportedModelRegistry.hpp"
+#include "../import/ModelStore.hpp"
 #include "../import/PythonEnvManager.hpp"
 #include "../job/GenerationJobBuilder.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -824,13 +825,16 @@ int runGenerate(int argc, char** argv) {
 struct Runner {
     std::string_view name;
     int (*run)(int, char**);
+    // Reads the model list (--model, an image's model): what earlier imports
+    // left is put right first, and a lost list rebuilt, as at a window start.
+    bool readsModels = false;
 };
 constexpr Runner kRunners[] = {
-    {"generate", runGenerate},     {"upscale", runUpscale},       {"detail", runDetail},
+    {"generate", runGenerate, true}, {"upscale", runUpscale},     {"detail", runDetail, true},
     {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
-    {"python-env", runPythonEnv},  {"train start", runTrainStart}, {"train list", runTrainList},
-    {"train delete", runTrainDelete}, {"sequence", runSequence},
+    {"python-env", runPythonEnv},  {"train start", runTrainStart, true}, {"train list", runTrainList},
+    {"train delete", runTrainDelete}, {"sequence", runSequence, true},
 };
 
 // The commands that stop when asked (g_stop); the others are ended at once.
@@ -877,6 +881,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         std::signal(SIGBREAK, onInterrupt);   // Windows: Ctrl+Break, the console closed
 #endif
         const InterruptWatch watch(std::string(command->name), canStop(command->name));
+        if (runner->readsModels)
+            model_store::repairAtStart(
+                model_store::modelsDir(), folderOf(n, args.data(), "--controlnets-dir", readSettings(n, args.data()).config.controlnetDir));
         const int code = runner->run(n, args.data());
         if (!stopAsked()) return code;
         Logger::info(std::string(command->name) + ": stopped");

@@ -29,7 +29,11 @@ and L2 are removed below. What is left of it: the Windows QA (`qa.md`), and Dire
 built and run (G3). Then X1, H3 and I2, fixed: the names of a record are looked for
 only inside their folder (`headless::inFolder`), `--then-upscale` finds its upscaler in
 `parseGenerate`, and the import script's `ERROR:` line is one line (`error_line`). Then "Before the port" 3, the model list: `models::Selection`
-(`src/models/ModelSelection`), every change of the selection through it.
+(`src/models/ModelSelection`), every change of the selection through it. Then 7, the end
+of an import: the importer registers the model before `Done`, and
+`model_store::repairAtStart()` (`src/import/ModelStore`) puts right what earlier imports
+left and rebuilds a lost list, at the window's start and before the commands that read
+the list.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -61,17 +65,10 @@ here.
 
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
-7. **The end of an import** (`MenuController::handleModalActions`: the registration of a
-   finished import in the registry; `MenuController`'s constructor: the rebuild of a
-   lost registry from the model folders, and the replace guard): window code. There is
-   no `import` command, so the agent cannot import a model, and a command run after a
-   lost registry does not get the rebuild. Move both into `src/import` (the importer
-   registers on `Done`, the registry opens repaired); the decided order ("register
-   before any dialog action", `docs/import.md`) stays a rule of that code.
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
    upscalers; delete an image; Reuse; apply a preset; Enhance; import. Each needs its
-   rule out of the window first (items 7, 9, 10, 13; the model list is
-   `models::Selection`).
+   rule out of the window first (items 9, 10, 13; the model list is
+   `models::Selection`, the end of an import is the importer's).
 
 **For step 4 (Create)**
 
@@ -388,7 +385,6 @@ and the pip commands are one headless plan with tests; the venv is on local disk
   file, and `pip install --upgrade pip` is unpinned too. Fix as before: a constraints
   file from the validated environment, and pip pinned. Low / small (plus a re-validation)
   / yes.
-- **I3. The end of an import is window code** → Before the port, 7. Medium / small / yes.
 - **I5. The exporters are not covered by a test of their routing**: `export_trace`
   (the dynamo retry), `export_policy`, `export_component_to_dir` and its resume,
   `write_model_json`, `controlnet_family` and `skip_connection_count` (pure, easy).
@@ -413,7 +409,8 @@ need none.
   `roadmap.md`: listing models, LoRAs, ControlNets and upscalers; importing a model;
   deleting an image; applying a preset; Enhance; anything of the window's state (what
   is selected, the prompt on screen). Each needs its rule moved out first (Before the
-  port, 7, 10, 13, 18; the model list is `models::Selection`).
+  port, 10, 13, 18; the model list is `models::Selection`, an import registers
+  itself).
 - **H5. The flags are read one by one in each runner** (`argValue` calls in
   `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
   so the help and the parsing can drift. Since R11 `generate`'s flags fill a
