@@ -1,7 +1,9 @@
 #include "HeadlessDetail.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "GenerateFlags.hpp"
+#include "CommandFailure.hpp"
 #include "HeadlessArgs.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "../gallery/ImageMetadata.hpp"
@@ -26,7 +28,7 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("detail needs --in and --out");
+        throw BadCommandLine("detail needs --in and --out");
 
     std::optional<gallery::GenerationRecord> record;
     if (const auto text = gallery::readPngText(std::filesystem::path(in), gallery::kRecordKeyword))
@@ -35,7 +37,7 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
     const char* promptArg = argValue(argc, argv, "--prompt");
     if (!record && (!modelArg || !promptArg))
-        throw std::invalid_argument(std::string("detail: no generation data in ") + in
+        throw BadCommandLine(std::string("detail: no generation data in ") + in
                                     + ": give --model (or --model-dir) and --prompt");
 
     // Checked above: without a record, both --model and --prompt are given.
@@ -51,12 +53,10 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     bool lorasLeftOut = false;
     if (record) {
         detail::Installed::Model model{record->modelId, modelDir};
-        try {
-            const sd::ModelConfig cfg = sd::loadModelConfig(modelDir);
-            model.vaeEncoder     = cfg.vaeEncoderAvailable;
-            model.loraCompatible = cfg.loraCompatible;
-        } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
-            // a model.json that cannot be read: sd::detailFile says so
+        // A model.json that cannot be read: sd::detailFile says so.
+        if (const auto cfg = sd::loadModelConfig(modelDir)) {
+            model.vaeEncoder     = cfg.value().vaeEncoderAvailable;
+            model.loraCompatible = cfg.value().loraCompatible;
         }
         detail::FromRecord built = detail::requestFromRecord(&*record, {{model}, {}, {}});
         lorasLeftOut = built.lorasLeftOut;
@@ -99,11 +99,11 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     request.what.faces = !hasFlag(argc, argv, "--no-faces");
     request.what.hands = hasFlag(argc, argv, "--hands");
     if (!request.what.faces && !request.what.hands)
-        throw std::invalid_argument("detail: --no-faces without --hands leaves nothing to redraw");
+        throw BadCommandLine("detail: --no-faces without --hands leaves nothing to redraw");
     if (auto v = argValue(argc, argv, "--boxes")) request.boxesPath = v;
     request.boxesOnly = hasFlag(argc, argv, "--boxes-only");
     if (request.boxesOnly && request.boxesPath.empty())
-        throw std::invalid_argument("--boxes-only needs --boxes FILE");
+        throw BadCommandLine("--boxes-only needs --boxes FILE");
 
     const std::string dir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
     const char*       id  = argValue(argc, argv, "--detector", "");
@@ -111,8 +111,8 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     for (const detect::Rejected& r : catalog.rejected)
         std::cerr << "detector not usable: " << r.reason << "\n";
     const detect::DetectorInfo* detector = detect::select(catalog.detectors, detect::Task::Pose, id);
-    if (!detector) throw std::invalid_argument("no pose detector in " + dir);
-    if (*id && detector->id != id) throw std::invalid_argument(std::string("no pose detector named ") + id);
+    if (!detector) throw BadCommandLine("no pose detector in " + dir);
+    if (*id && detector->id != id) throw BadCommandLine(std::string("no pose detector named ") + id);
     request.detector = *detector;
 
     Logger::info("=== detail ===");
@@ -126,8 +126,7 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     try {
         outcome = sd::detailFile(pipeline, request);
     } catch (const std::exception& e) {
-        Logger::error(std::string("detail failed: ") + e.what());
-        std::cerr << "detail failed: " << e.what() << "\n";
+        reportFailure("detail", e);
         return 1;
     }
     const std::string found = std::to_string(outcome.faces) + " face(s), " + std::to_string(outcome.hands)

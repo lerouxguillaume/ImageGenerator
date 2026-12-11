@@ -7,7 +7,7 @@ namespace detect {
 
 Letterbox letterbox(int imageW, int imageH, int inputW, int inputH) {
     if (imageW < 1 || imageH < 1 || inputW < 1 || inputH < 1)
-        throw std::invalid_argument("letterbox: a size under 1");
+        throw std::logic_error("letterbox: a size under 1");
     Letterbox fit;
     fit.ratio    = std::min(static_cast<float>(inputW) / static_cast<float>(imageW),
                             static_cast<float>(inputH) / static_cast<float>(imageH));
@@ -28,8 +28,8 @@ PixelBox toImage(const PixelBox& inInput, const Letterbox& fit, int imageW, int 
 }
 
 Crop personCrop(const PixelBox& box, int inputW, int inputH, float padding) {
-    if (inputW < 1 || inputH < 1) throw std::invalid_argument("personCrop: an input size under 1");
-    if (!(box.x1 > box.x0) || !(box.y1 > box.y0)) throw std::invalid_argument("personCrop: an empty box");
+    if (inputW < 1 || inputH < 1) throw std::logic_error("personCrop: an input size under 1");
+    if (!(box.x1 > box.x0) || !(box.y1 > box.y0)) throw std::logic_error("personCrop: an empty box");
     float w = (box.x1 - box.x0) * padding;
     float h = (box.y1 - box.y0) * padding;
     const float shape = static_cast<float>(inputW) / static_cast<float>(inputH);

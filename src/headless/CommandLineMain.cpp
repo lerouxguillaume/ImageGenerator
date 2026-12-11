@@ -1,5 +1,6 @@
 #include "CommandLineMain.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
@@ -189,7 +190,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         Logger::info(std::string(command->name) + ": stopped");
         std::cout << command->name << ": stopped\n";
         return kStoppedExitCode;
-    } catch (const std::invalid_argument& e) {
+    } catch (const BadCommandLine& e) {
         // A bad command line (see argValue): nothing was loaded or generated.
         const std::string hint = command ? "image_generator help " + std::string(command->name)
                                          : std::string("image_generator help");

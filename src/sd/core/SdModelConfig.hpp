@@ -1,6 +1,7 @@
 #pragma once
 // ModelConfig + its model.json reader. Kept free of ONNX Runtime so the parsing
 // rules can be covered by the headless domain tests.
+#include "../../failure/Failure.hpp"
 #include <string>
 #include "../../enum/enums.hpp"
 #include "../../family/ModelFamily.hpp"
@@ -43,8 +44,8 @@ struct ModelConfig {
 
 // Reads <modelDir>/model.json. Absent file → SD 1.5 defaults (legacy exports).
 // A model.json that exists but cannot be used — invalid JSON, a wrong-typed
-// field, an unknown "type" — throws std::runtime_error naming the file: guessing
+// field, an unknown "type" — is an Input failure naming the file: guessing
 // SD 1.5 for a broken SDXL model only surfaces later as obscure ORT input errors.
-ModelConfig loadModelConfig(const std::string& modelDir);
+failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir);
 
 } // namespace sd

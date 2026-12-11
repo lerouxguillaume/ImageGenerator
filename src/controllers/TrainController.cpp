@@ -641,6 +641,7 @@ const char* phaseOf(LoraTrainer::State state) {
 void TrainController::openTraining(TrainView& view) {
     // The models of a family that can be trained on (SDXL): the others are left out.
     models_.clear();
+    bool listUnreadable = false;
     try {
         const ImportedModelRegistry registry(model_store::registryPath());
         for (const ImportedModel& m : registry.list())
@@ -648,6 +649,7 @@ void TrainController::openTraining(TrainView& view) {
                 models_.push_back(m);
     } catch (const std::exception& ex) {
         Logger::error(std::string("Train: the model list cannot be read: ") + ex.what());
+        listUnreadable = true;
     }
     modelIndex_ = 0;
     for (std::size_t i = 0; i < models_.size(); ++i)
@@ -680,7 +682,11 @@ void TrainController::openTraining(TrainView& view) {
     // count as "in use". While a generation runs they stay, and the checks say
     // what the card has free.
     waitingForGeneration_ = giveBackModels_ && !giveBackModels_();
-    if (waitingForGeneration_)
+    // An empty list of models with no word would read as "no SDXL model
+    // imported": said first, nothing can be trained without the list.
+    if (listUnreadable)
+        view.message = "The list of models could not be read (the log has the reason): no model to train on is shown.";
+    else if (waitingForGeneration_)
         view.message = "A generation is running: the card is read as it is, and the training cannot start before it ends.";
     requestChecks(view);
 }
@@ -714,7 +720,7 @@ train::Settings TrainController::settingsOf(const TrainView& view) const {
     s.preset  = view.presetCharacter ? train::Preset::Character : train::Preset::OutfitOrObject;
     // An empty field, or 0: the preset's length.
     try { s.steps = view.lengthField.empty() ? 0 : std::max(0, std::stoi(view.lengthField.text())); }
-    catch (const std::exception&) { s.steps = 0; }
+    catch (const std::exception&) { s.steps = 0; }   // not a number: the preset's length
     return s;
 }
 

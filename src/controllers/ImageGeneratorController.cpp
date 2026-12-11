@@ -839,6 +839,11 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
 
 // A preset picked in the menu bar: presets::planApply decides, this writes
 // its plan into the panel.
+void ImageGeneratorController::notePresetNotSaved() {
+    if (const auto notSaved = presetManager.takeSaveFailure())
+        runner_.status().note("Preset not saved", notSaved->userText);
+}
+
 void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Preset& preset) {
     auto& sp = view.settingsPanel;
     presets::Installed installed;
@@ -1181,6 +1186,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             if (!pid.empty()) {
                 presetManager.updateFromGeneration(pid, buildGenerationSettings(view));
                 view.menuBar.setPresets(presetManager.getAllPresets(), pid);
+                notePresetNotSaved();
             }
         }
         if (view.menuBar.saveConfirmed) {
@@ -1191,6 +1197,7 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 buildGenerationSettings(view), name);
             view.settingsPanel.activePresetId = preset.id;
             view.menuBar.setPresets(presetManager.getAllPresets(), preset.id);
+            notePresetNotSaved();
         }
         return;
     }

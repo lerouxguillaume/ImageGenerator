@@ -1,5 +1,6 @@
 #pragma once
 #include "DetectTypes.hpp"
+#include "../failure/Failure.hpp"
 
 #include <string>
 #include <vector>
@@ -18,8 +19,8 @@ bool knownLayout(const std::string& layout);
 // `points` in the order of COCO-WholeBody, positions in any unit (the result is
 // in the same one). The body has no neck in that order: it is the middle of the
 // two shoulders, seen only when both are (its score is the lower of the two).
-// Person::box is left empty. Throws std::invalid_argument when there are not
-// 133 points.
-Person personFromCocoWholeBody(const std::vector<Keypoint>& points);
+// Person::box is left empty. An Input failure when there are not 133 points
+// (the keypoint model is not one of that layout).
+failure::Result<Person> personFromCocoWholeBody(const std::vector<Keypoint>& points);
 
 } // namespace detect

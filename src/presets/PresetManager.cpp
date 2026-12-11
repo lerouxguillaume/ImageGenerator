@@ -166,16 +166,35 @@ void PresetManager::load() {
     Logger::info("Loaded " + std::to_string(presets_.size()) + " preset(s) from " + filePath_);
 }
 
-void PresetManager::save() const {
+failure::Result<void> PresetManager::write() const {
     try {
         nlohmann::json arr = nlohmann::json::array();
         for (const auto& p : presets_)
             arr.push_back(presetToJson(p));
         JsonFileIO::atomicWrite(filePath_, arr, 4);
-        Logger::info("Presets saved to " + filePath_);
+        return {};
     } catch (const std::exception& e) {
-        Logger::error(std::string("Preset save error: ") + e.what());
+        // The write's own text (a library's) is the detail, for the log.
+        return failure::input("presets.json could not be written in the app's folder (the log has the reason). "
+                              "The preset stays in the list until the app is closed.",
+                              e.what());
     }
+}
+
+void PresetManager::save() {
+    if (const auto written = write()) {
+        saveFailure_.reset();
+        Logger::info("Presets saved to " + filePath_);
+    } else {
+        saveFailure_ = written.failure();
+        Logger::error("Preset save error: " + written.failure().detail);
+    }
+}
+
+std::optional<failure::Failure> PresetManager::takeSaveFailure() {
+    std::optional<failure::Failure> taken = std::move(saveFailure_);
+    saveFailure_.reset();
+    return taken;
 }
 
 Preset PresetManager::createFromGeneration(const GenerationSettings& gen, const std::string& name) {

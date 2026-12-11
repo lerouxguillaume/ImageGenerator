@@ -56,7 +56,7 @@ inline constexpr float kContext = 2.0f;
 // The area of a box: `context` times the box, widened or heightened to the
 // shape of the run (runW x runH), centred on the box, moved to stay inside the
 // image, and shrunk to the largest that fits when the image is too small for
-// it. Throws std::invalid_argument on an empty box or a size under 1.
+// it. Throws std::logic_error on an empty box or a size under 1.
 Area areaAround(const detect::PixelBox& box, int imageW, int imageH, int runW, int runH,
                 float context = kContext);
 

@@ -111,9 +111,9 @@ std::vector<Region> regionsOf(const detect::Pose& pose, int imageW, int imageH, 
 
 Area areaAround(const detect::PixelBox& box, int imageW, int imageH, int runW, int runH, float context) {
     const float boxW = box.x1 - box.x0, boxH = box.y1 - box.y0;
-    if (!(boxW > 0.0f) || !(boxH > 0.0f)) throw std::invalid_argument("detail: empty box");
+    if (!(boxW > 0.0f) || !(boxH > 0.0f)) throw std::logic_error("detail: empty box");
     if (imageW < 1 || imageH < 1 || runW < 1 || runH < 1)
-        throw std::invalid_argument("detail: size under 1");
+        throw std::logic_error("detail: size under 1");
 
     // The shape of the run, large enough for the box and what is around it.
     const float shape = static_cast<float>(runW) / static_cast<float>(runH);   // width per height

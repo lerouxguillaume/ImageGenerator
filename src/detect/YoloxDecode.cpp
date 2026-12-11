@@ -35,21 +35,21 @@ std::vector<PixelBox> nonMaxSuppression(std::vector<PixelBox> boxes, float thres
     return kept;
 }
 
-std::vector<PixelBox> decodeYolox(const float* output, std::size_t rows, std::size_t cols,
+failure::Result<std::vector<PixelBox>> decodeYolox(const float* output, std::size_t rows, std::size_t cols,
                                   int inputW, int inputH, const YoloxParams& params) {
     constexpr std::array<int, 3> kStrides{8, 16, 32};
     constexpr std::size_t kBoxFields = 5;   // x, y, w, h, objectness
     if (output == nullptr || inputW < 32 || inputH < 32)
-        throw std::invalid_argument("YOLOX: no output, or an input under 32 pixels");
+        throw std::logic_error("YOLOX: no output, or an input under 32 pixels");
     std::size_t expected = 0;
     for (const int s : kStrides) expected += static_cast<std::size_t>(inputW / s) * (inputH / s);
     if (rows != expected)
-        throw std::invalid_argument("YOLOX: " + std::to_string(rows) + " rows for an input of "
-                                    + std::to_string(inputW) + "x" + std::to_string(inputH)
-                                    + " (expected " + std::to_string(expected) + ")");
+        return failure::input("YOLOX: " + std::to_string(rows) + " rows for an input of "
+                              + std::to_string(inputW) + "x" + std::to_string(inputH)
+                              + " (expected " + std::to_string(expected) + ")");
     if (params.classIndex < 0 || cols < kBoxFields + static_cast<std::size_t>(params.classIndex) + 1)
-        throw std::invalid_argument("YOLOX: " + std::to_string(cols) + " values per row, no class "
-                                    + std::to_string(params.classIndex));
+        return failure::input("YOLOX: " + std::to_string(cols) + " values per row, no class "
+                              + std::to_string(params.classIndex));
 
     std::vector<PixelBox> candidates;
     std::size_t row = 0;

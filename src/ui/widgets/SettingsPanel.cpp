@@ -233,7 +233,7 @@ imagesize::Size SettingsPanel::typedSize() const {
     const imagesize::Size now = imagesize::effective({generationParams.width, generationParams.height}, type);
     auto typed = [](const SingleLineTextField& f, int fallback) {
         try { const int v = std::stoi(f.text()); return v > 0 ? v : fallback; }
-        catch (const std::exception&) { return fallback; }
+        catch (const std::exception&) { return fallback; }   // not a number: the size of before
     };
     return imagesize::snap({typed(sizeWField, now.w), typed(sizeHField, now.h)}, type);
 }

@@ -180,6 +180,7 @@ public:
     }
 
     const Entries& entries() const { return entries_; }
+    const std::string& path() const { return path_; }
     bool has(const std::string& name) const { return entries_.count(name) != 0; }
 
     // The values of one tensor, widened to float32. Throws when the file has

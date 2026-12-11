@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BadCommandLine.hpp"
 #include <array>
 #include <algorithm>
 #include <filesystem>
@@ -292,7 +293,7 @@ struct Asked {
 // Throws when the first words name no command. The commands were flags
 // (--headless-generate) until 2026-12-10: one of those is named as such.
 inline Asked findCommand(int argc, char** argv) {
-    if (argc < 2) throw std::invalid_argument("no command");
+    if (argc < 2) throw BadCommandLine("no command");
     const std::string one = argv[1];
     const std::string two = argc > 2 ? one + " " + argv[2] : std::string();
     std::string after;   // what follows `one` in the commands of two words
@@ -302,11 +303,11 @@ inline Asked findCommand(int argc, char** argv) {
         if (c.name.starts_with(one + " "))
             after += (after.empty() ? "" : ", ") + std::string(c.name.substr(one.size() + 1));
     }
-    if (!after.empty()) throw std::invalid_argument(one + " is followed by one of: " + after);
+    if (!after.empty()) throw BadCommandLine(one + " is followed by one of: " + after);
     if (one.starts_with("--headless-"))
-        throw std::invalid_argument(one + ": a command is a word now, without --headless- (generate, upscale, "
+        throw BadCommandLine(one + ": a command is a word now, without --headless- (generate, upscale, "
                                           "train list...)");
-    throw std::invalid_argument("unknown command " + one);
+    throw BadCommandLine("unknown command " + one);
 }
 
 // Throws on an argument that is no part of the command, before anything is
@@ -327,7 +328,7 @@ inline void requireKnownFlags(const Command& command, int argc, char** argv) {
     int i = 1;
     if (!command.operand.empty()) {
         if (argc < 2 || std::string_view(argv[1]).starts_with("--"))
-            throw std::invalid_argument(std::string(command.name) + " needs " + std::string(command.operand)
+            throw BadCommandLine(std::string(command.name) + " needs " + std::string(command.operand)
                                         + " after it");
         i = 2;
     }
@@ -338,16 +339,16 @@ inline void requireKnownFlags(const Command& command, int argc, char** argv) {
         if (arg.starts_with("--")) {
             flag = findFlag(command, arg);
             if (!flag)
-                throw std::invalid_argument("unknown flag " + std::string(arg) + " for " + std::string(command.name));
+                throw BadCommandLine("unknown flag " + std::string(arg) + " for " + std::string(command.name));
             values = 0;
             continue;
         }
         const std::string word = "unexpected word \"" + std::string(arg) + "\"";
-        if (!flag) throw std::invalid_argument(word + ": it follows no flag");
+        if (!flag) throw BadCommandLine(word + ": it follows no flag");
         if (flag->values == FlagValues::None)
-            throw std::invalid_argument(word + " after " + std::string(flag->name) + ", which takes no value");
+            throw BadCommandLine(word + " after " + std::string(flag->name) + ", which takes no value");
         if (flag->values != FlagValues::Many && values >= 1)
-            throw std::invalid_argument(word + " after " + std::string(flag->name) + " " + argv[i - 1]
+            throw BadCommandLine(word + " after " + std::string(flag->name) + " " + argv[i - 1]
                                         + ": a value with spaces needs quotes");
         ++values;
     }
@@ -447,7 +448,7 @@ inline std::string helpOfTopic(const std::string& topic) {
     std::string text;
     for (const Command& c : kCommands)
         if (c.name == topic || c.name.starts_with(topic + " ")) text += (text.empty() ? "" : "\n") + helpOf(c);
-    if (text.empty()) throw std::invalid_argument("help: no command named " + topic);
+    if (text.empty()) throw BadCommandLine("help: no command named " + topic);
     return text;
 }
 
@@ -474,7 +475,7 @@ inline std::optional<std::string> helpAsked(int argc, char** argv) {
         if (std::any_of(std::begin(kCommands), std::end(kCommands), [&](const Command& c) { return c.name == two; }))
             return helpOf(*std::find_if(std::begin(kCommands), std::end(kCommands),
                                         [&](const Command& c) { return c.name == two; }));
-        if (std::string_view(argv[1]) == "help") throw std::invalid_argument("help: no command named " + two);
+        if (std::string_view(argv[1]) == "help") throw BadCommandLine("help: no command named " + two);
     }
     return helpOfTopic(words[0]);
 }

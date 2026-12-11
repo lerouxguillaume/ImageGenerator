@@ -12,6 +12,7 @@
 #include "SdUtils.hpp"
 #include "LoadStopped.hpp"
 #include "../core/OrtFailure.hpp"
+#include "../../failure/Failure.hpp"
 #include "SdLoader.hpp"
 #include "ModelManager.hpp"
 #include "../../sampling/SdScheduler.hpp"
@@ -99,6 +100,20 @@ const char* const kNoVaeEncoderMessage =
     "This model cannot redraw an image: it has no VAE encoder (vae_encoder.onnx). Re-import the model.";
 
 // ── Inputs read before anything expensive ─────────────────────────────────────
+
+// A LoRA of the run whose file cannot be opened is an error said here, before
+// the load, as for a source image: the run without it would be another image,
+// saved as a success with that LoRA in its record (audit X5). Asked at every
+// run, a merge already in the cache included: the record names the file. A
+// file that opens and cannot be read as a LoRA is the injector's to refuse.
+void requireLoraFiles(const std::vector<LoraEntry>& loras) {
+    for (const auto& lora : loras) {
+        // Opened as the injector opens it (sd::SafetensorsFile).
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(lora.path, ec) || !std::ifstream(lora.path, std::ios::binary))
+            throw failure::Error(failure::input("Could not read the LoRA file: " + lora.path));
+    }
+}
 
 struct SourceImages {
     cv::Mat init;   // img2img source (BGR); empty = txt2img
@@ -536,24 +551,28 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
             Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + normPath);
         }
     }
-    gallery::writeImageFile(normPath, encBuf.data(), encBuf.size());
+    gallery::writeImageFile(normPath, encBuf.data(), encBuf.size()).orThrow();
     Logger::info("Image saved: " + normPath);
 }
 
 // ── Failures ─────────────────────────────────────────────────────────────────
 
 // An ONNX Runtime failure that is not a cancel, as the error the caller gets:
-// what sd::classifyOrtFailure names is said in the app's words, anything else
-// is passed on as it is. Call it from the catch block (it may return the
-// current exception).
+// what sd::classifyOrtFailure names is a failure::Error in the app's words
+// (its detail the runtime's name and code; the runtime's own text is in the
+// line logged here), anything else is passed on as it is. Call it from the
+// catch block (it may return the current exception).
 std::exception_ptr describeOrtFailure(const Ort::Exception& e) {
-    const sd::OrtFailure failure = sd::classifyOrtFailure(e.what());
-    const std::string    text    = sd::ortFailureUserText(failure);
+    const sd::OrtFailure kind    = sd::classifyOrtFailure(e.what());
+    const std::string    text    = sd::ortFailureUserText(kind);
     // The code beside the message: see OrtFailure.hpp.
-    Logger::error(std::string("ONNX Runtime failure during inference (") + sd::ortFailureName(failure) + ", code "
+    Logger::error(std::string("ONNX Runtime failure during inference (") + sd::ortFailureName(kind) + ", code "
                   + std::to_string(static_cast<int>(e.GetOrtErrorCode())) + "): " + e.what());
     if (text.empty()) return std::current_exception();
-    return std::make_exception_ptr(std::runtime_error(text));
+    return std::make_exception_ptr(failure::Error(
+        {sd::cardIsFull(kind) ? failure::Kind::CardFull : failure::Kind::Other, text,
+         std::string("ONNX Runtime: ") + sd::ortFailureName(kind) + ", code "
+             + std::to_string(static_cast<int>(e.GetOrtErrorCode()))}));
 }
 
 // Images skipped because their own output was non-finite (see
@@ -730,6 +749,7 @@ static void runPipelineImpl(PipelineState&     state,
     }
 
     SourceImages sources = readSourceImages(params, memory);
+    requireLoraFiles(params.loras);
 
     // A folder that is not there must be named as such: loadModelConfig() would
     // log "No model.json found - assuming SD 1.5" and the run would then fail on
@@ -740,7 +760,7 @@ static void runPipelineImpl(PipelineState&     state,
             throw std::runtime_error("Model folder not found: " + modelDir);
     }
 
-    ModelConfig cfg = loadModelConfig(modelDir);
+    ModelConfig cfg = loadModelConfig(modelDir).orThrow();
     // An edit on a model that cannot encode an image: said before the load,
     // which can take a minute (the same test as the loader's).
     if (!sources.init.empty()
@@ -780,7 +800,7 @@ static void runPipelineImpl(PipelineState&     state,
     if (!memory)
         for (const region::Region& r : params.regions) regions.push_back(region::rounded(r));
     const float regionBase = regions.empty() ? 0.0f : region::rounded(params.regionBase);
-    region::check(regions, regionBase);
+    region::check(regions, regionBase).orThrow();
     std::vector<std::string> regionTexts;
     for (std::size_t i = 0; i < regions.size(); ++i) {
         regionTexts.push_back(region::textOf(prompt, regions[i]));

@@ -5,11 +5,12 @@
 
 namespace detect {
 
-std::vector<PixelPoint> decodeSimcc(const float* xScores, std::size_t xBins,
+failure::Result<std::vector<PixelPoint>> decodeSimcc(const float* xScores, std::size_t xBins,
                                     const float* yScores, std::size_t yBins,
                                     std::size_t points, float split) {
-    if (xScores == nullptr || yScores == nullptr || xBins == 0 || yBins == 0 || !(split > 0.0f))
-        throw std::invalid_argument("SimCC: no scores, or a split that is not positive");
+    if (xScores == nullptr || yScores == nullptr || !(split > 0.0f))
+        throw std::logic_error("SimCC: no scores, or a split that is not positive");
+    if (xBins == 0 || yBins == 0) return failure::input("SimCC: the keypoint model gives no scores");
     std::vector<PixelPoint> result;
     result.reserve(points);
     for (std::size_t p = 0; p < points; ++p) {

@@ -86,6 +86,7 @@ std::optional<LLMResponse> validateSchema(const std::string& candidate) {
         if (p.empty())                            return std::nullopt;
         return LLMResponse{p, np, true, {}};
     } catch (...) {
+        // Not the JSON that was asked for: no answer, the caller says so.
         return std::nullopt;
     }
 }

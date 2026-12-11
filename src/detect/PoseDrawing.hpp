@@ -56,7 +56,7 @@ float thicknessFor(int width, int height);
 
 // What to draw for `pose` on an image of width x height pixels. Points that are
 // not visible (detect::visible) are left out, with the limbs that end on them.
-// Throws std::invalid_argument on a size under 1.
+// Throws std::logic_error on a size under 1.
 PoseDrawing layoutPose(const Pose& pose, int width, int height, const DrawOptions& options = {});
 
 } // namespace detect

@@ -27,7 +27,7 @@ const std::string kImage    = "control_image";
 const std::string kScale    = "conditioning_scale";
 
 std::unique_ptr<ControlNet> loadControlNet(const std::string& dir, GenerationContext& ctx) {
-    const ControlNetInfo info = loadControlNetInfo(dir);
+    const ControlNetInfo info = loadControlNetInfo(dir).orThrow();
     if (info.type != ctx.model_type)
         throw std::runtime_error(std::string("This ControlNet is for ")
                                  + modelfamily::of(info.type).name + " models, the model is "
@@ -90,7 +90,7 @@ cv::Mat readControlImage(const std::string& path) {
 }
 
 void checkControl(const ControlConfig& config, ModelType modelType) {
-    const ControlNetInfo info = loadControlNetInfo(config.modelDir);
+    const ControlNetInfo info = loadControlNetInfo(config.modelDir).orThrow();
     if (info.type != modelType)
         throw std::runtime_error(std::string("This ControlNet is for ")
                                  + modelfamily::of(info.type).name + " models, the model is "

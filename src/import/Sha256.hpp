@@ -2,6 +2,7 @@
 // SHA-256 of a model file: what says that two files are the same model,
 // whatever their name, folder or date (ImportPlan.hpp, SourceFingerprint).
 // The same value other tools and model sites show for a file. Headless.
+#include "../failure/Failure.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -32,8 +33,8 @@ std::string ofBytes(std::string_view bytes);
 
 // The whole file, read in blocks. `keepGoing(done, total)` is called after
 // each block; false stops the read and nullopt is returned (a cancelled
-// import). Throws std::runtime_error when the file cannot be opened or read.
-std::optional<std::string> ofFile(
+// import). An Input failure when the file cannot be opened or read.
+failure::Result<std::optional<std::string>> ofFile(
     const std::filesystem::path& file,
     const std::function<bool(std::uintmax_t done, std::uintmax_t total)>& keepGoing = {});
 

@@ -105,21 +105,19 @@ void testSourceHash(const fs::path& tmp) {
         const auto hash = sha256::ofFile(big, [&](std::uintmax_t done, std::uintmax_t all) {
             last = done; total = all; ++calls;
             return true;
-        });
+        }).orThrow();
         CHECK(hash && *hash == sha256::ofBytes(body));
         CHECK(calls == 2 && last == body.size() && total == body.size());
-        CHECK(!sha256::ofFile(big, [](std::uintmax_t, std::uintmax_t) { return false; }));
-        CHECK(sha256::ofFile(big) == hash);
-        bool threw = false;
-        try { sha256::ofFile(srcDir / "absent.bin"); } catch (const std::runtime_error&) { threw = true; }
-        CHECK(threw);
+        CHECK(!sha256::ofFile(big, [](std::uintmax_t, std::uintmax_t) { return false; }).orThrow());
+        CHECK(sha256::ofFile(big).orThrow() == hash);
+        CHECK(!sha256::ofFile(srcDir / "absent.bin"));
         fs::remove(big);
     }
 
     // The fingerprint as the importer makes it: stat, then the hash.
     const auto hashed = [](const fs::path& src) {
         SourceFingerprint fp = fingerprintOf(src);
-        fp.sha256 = *sha256::ofFile(src);
+        fp.sha256 = *sha256::ofFile(src).orThrow();
         return fp;
     };
     const fs::path a = srcDir / "model.safetensors";
@@ -154,13 +152,13 @@ void testSourceHash(const fs::path& tmp) {
     {
         const fs::path dir = managed / "roundtrip";
         fs::create_directories(dir);
-        writeFingerprint(dir, fa);
+        writeFingerprint(dir, fa).orThrow();
         const auto back = readFingerprint(dir);
         CHECK(back && back->sha256 == fa.sha256 && back->size == fa.size && back->mtime == fa.mtime);
         writeFile(dir / kFingerprintFile, R"({"size": 8, "mtime": 5, "path": "x"})");
         const auto old = readFingerprint(dir);
         CHECK(old && old->sha256.empty() && old->size == 8 && old->mtime == 5);
-        writeFingerprint(dir, *old);
+        writeFingerprint(dir, *old).orThrow();
         std::ifstream f(dir / kFingerprintFile);
         const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         CHECK(text.find("sha256") == std::string::npos);
@@ -181,7 +179,7 @@ void testSourceHash(const fs::path& tmp) {
     // The same file with another date: the same model, no `_2` (on Windows the
     // date read moves by an hour across a change of summer time).
     fs::create_directories(managed / "model");
-    writeFingerprint(managed / "model", fa);
+    writeFingerprint(managed / "model", fa).orThrow();
     finished(managed / "model");
     {
         SourceFingerprint summer = fa;
@@ -213,7 +211,7 @@ void testSourceHash(const fs::path& tmp) {
         fs::create_directories(dir);
         SourceFingerprint script = fc;
         script.mtime = 1234;                             // the script's clock is not the app's
-        writeFingerprint(dir, script);
+        writeFingerprint(dir, script).orThrow();
         finished(dir);
         CHECK(sanitizeId(cli.stem().string()) == "Noob-XL-v1_1");
         const Plan unlisted = plan(cli, fc);
@@ -237,9 +235,9 @@ void testSourceHash(const fs::path& tmp) {
         writeFile(solo, "only in staging");
         const SourceFingerprint fs_ = hashed(solo);
         fs::create_directories(managed / "zzz.staging");
-        writeFingerprint(managed / "zzz.staging", fs_);
+        writeFingerprint(managed / "zzz.staging", fs_).orThrow();
         fs::create_directories(managed / "zzz.old");
-        writeFingerprint(managed / "zzz.old", fs_);
+        writeFingerprint(managed / "zzz.old", fs_).orThrow();
         const Plan p = plan(solo, fs_);
         CHECK(p.id == "solo" && p.mode == Mode::Fresh);
     }
@@ -250,10 +248,10 @@ void testSourceHash(const fs::path& tmp) {
         writeFile(twice, "two folders");
         const SourceFingerprint ft = hashed(twice);
         fs::create_directories(managed / "copy_b");
-        writeFingerprint(managed / "copy_b", ft);
+        writeFingerprint(managed / "copy_b", ft).orThrow();
         finished(managed / "copy_b");
         fs::create_directories(managed / "copy_a");
-        writeFingerprint(managed / "copy_a", ft);
+        writeFingerprint(managed / "copy_a", ft).orThrow();
         const Plan p = plan(twice, ft);
         CHECK(p.id == "copy_a" && p.mode == Mode::Resume && p.resume);
     }
@@ -281,17 +279,15 @@ void testImportPlan(const fs::path& tmp) {
         fs::create_directories(dir);
         SourceFingerprint fp;
         fp.size = 12; fp.mtime = 34; fp.path = "a.safetensors"; fp.sha256 = "ab";
-        writeFingerprint(dir, fp);
+        writeFingerprint(dir, fp).orThrow();
         fp.size = 56;
-        writeFingerprint(dir, fp);
+        writeFingerprint(dir, fp).orThrow();
         const auto back = readFingerprint(dir);
         CHECK(back && back->size == 56 && back->mtime == 34 && back->sha256 == "ab");
         std::size_t files = 0;
         for ([[maybe_unused]] const auto& e : fs::directory_iterator(dir)) ++files;
         CHECK(files == 1);
-        bool threw = false;
-        try { writeFingerprint(tmp / "plan_fp_none", fp); } catch (const std::exception&) { threw = true; }
-        CHECK(threw && !fs::exists(tmp / "plan_fp_none"));
+        CHECK(!writeFingerprint(tmp / "plan_fp_none", fp) && !fs::exists(tmp / "plan_fp_none"));
     }
 
     CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
@@ -366,7 +362,7 @@ void testImportPlan(const fs::path& tmp) {
     // Unfinished export of this same file: resume. Fingerprint round-trips.
     const fs::path dirA = managed / "my_model";
     fs::create_directories(dirA);
-    writeFingerprint(dirA, fa);
+    writeFingerprint(dirA, fa).orThrow();
     writeFile(dirA / "text_encoder.onnx", "x");
     {
         const auto back = readFingerprint(dirA);
@@ -386,7 +382,7 @@ void testImportPlan(const fs::path& tmp) {
         const Plan p = plan(b);
         CHECK(p.id == "my_model_2" && p.mode == Mode::Fresh);
         fs::create_directories(p.outDir);
-        writeFingerprint(p.outDir, fb);
+        writeFingerprint(p.outDir, fb).orThrow();
         CHECK(plan(b).id == "my_model_2" && plan(b).mode == Mode::Resume);
         CHECK(plan(b).resume && !plan(b).staged() && plan(b).exportDir == p.outDir);
         writeFile(p.outDir / "model.json", "{}");
@@ -404,26 +400,26 @@ void testImportPlan(const fs::path& tmp) {
         // Cancelled or failed re-import of this file: its staging is resumed,
         // with or without a model.json in it.
         fs::create_directories(staging);
-        writeFingerprint(staging, fa);
+        writeFingerprint(staging, fa).orThrow();
         p = plan(a);
         CHECK(p.mode == Mode::Reimport && p.exportDir == staging && p.resume && !p.wipeExportDir);
         writeFile(staging / "model.json", "{}");
         CHECK(plan(a).resume && !plan(a).wipeExportDir);
         // Staging left by another file, or of unknown origin: emptied first.
-        writeFingerprint(staging, fb);
+        writeFingerprint(staging, fb).orThrow();
         p = plan(a);
         CHECK(p.exportDir == staging && !p.resume && p.wipeExportDir);
         fs::remove(staging / kFingerprintFile);
         CHECK(!plan(a).resume && plan(a).wipeExportDir);
 
         // The swap: the staged export becomes the model, the old one is gone.
-        writeFingerprint(staging, fa);
+        writeFingerprint(staging, fa).orThrow();
         writeFile(staging / "unet.onnx", "NEW");
         writeFile(dirA / "unet.onnx", "OLD");
         writeFile(dirA / "only_in_old.txt", "x");
         fs::create_directories(managed / "my_model.old");     // left by an interrupted swap
         writeFile(managed / "my_model.old" / "junk", "x");
-        writeFingerprint(managed / "my_model.old", fa);       // a model an import made
+        writeFingerprint(managed / "my_model.old", fa).orThrow();       // a model an import made
         swapStaged(dirA, staging);
         const auto read = [](const fs::path& f) {
             std::ifstream in(f, std::ios::binary);
@@ -449,7 +445,7 @@ void testImportPlan(const fs::path& tmp) {
         // A `.staging` directory without the fingerprint was not made by an
         // import (the ControlNet folder is a setting): it stays too.
         fs::create_directories(staging);
-        writeFingerprint(staging, fa);
+        writeFingerprint(staging, fa).orThrow();
         writeFile(staging / "unet.onnx", "HALF");
         fs::create_directories(managed / "other.staging" / "sub");
         writeFile(managed / "other.staging" / kFingerprintFile, "{ cut");   // present is enough
@@ -477,7 +473,7 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(plan(a).id == "my_model" && plan(a).mode == Mode::Reimport);
         // A swap that died before its last step: the new model is in, the old goes.
         fs::create_directories(managed / "my_model.old");
-        writeFingerprint(managed / "my_model.old", fa);
+        writeFingerprint(managed / "my_model.old", fa).orThrow();
         writeFile(managed / "my_model.old" / "unet.onnx", "OLD");
         r = recoverReplaced(managed);
         CHECK(r.removed == std::vector<std::string>({"my_model"}) && r.restored.empty() && r.kept.empty());
@@ -505,7 +501,7 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(r.restored.empty() && r.removed.empty() && r.kept.empty());
         CHECK(fs::exists(managed / "notes.old" / "todo.txt") && !fs::exists(managed / "notes"));
         fs::create_directories(staging);
-        writeFingerprint(staging, fa);
+        writeFingerprint(staging, fa).orThrow();
         threw = false;
         try { swapStaged(dirA, staging); }
         catch (const fs::filesystem_error&) { threw = true; }
@@ -528,7 +524,7 @@ void testImportPlan(const fs::path& tmp) {
         writeFile(done, "DDDDD");
         const fs::path doneDir = managed / "done";
         fs::create_directories(doneDir);
-        writeFingerprint(doneDir, fingerprintOf(done));
+        writeFingerprint(doneDir, fingerprintOf(done)).orThrow();
         writeFile(doneDir / "model.json", R"({"type":"sdxl"})");
         CHECK(!exportFinished(doneDir) && plan(done).mode == Mode::Reimport);
         writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{"verified":true}})");
@@ -545,7 +541,7 @@ void testImportPlan(const fs::path& tmp) {
         // What a lost registry is rebuilt from: finished exports an import made.
         writeFile(doneDir / "model.json", R"({"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "done.old");                       // never a model
-        writeFingerprint(managed / "done.old", fingerprintOf(done));
+        writeFingerprint(managed / "done.old", fingerprintOf(done)).orThrow();
         writeFile(managed / "done.old" / "model.json", R"({"type":"sdxl","capabilities":{}})");
         fs::create_directories(managed / "done.staging");                   // never a model
         writeFile(managed / "done.staging" / "model.json", R"({"type":"sdxl","capabilities":{}})");
@@ -556,7 +552,7 @@ void testImportPlan(const fs::path& tmp) {
         fs::create_directories(managed / "half-2.0");                       // did not end
         writeFile(managed / "half-2.0" / "model.json", R"({"type":"sdxl"})");
         fs::create_directories(managed / "odd");                            // unknown type
-        writeFingerprint(managed / "odd", fingerprintOf(done));
+        writeFingerprint(managed / "odd", fingerprintOf(done)).orThrow();
         writeFile(managed / "odd" / "model.json", R"({"type":"base","capabilities":{}})");
         const std::vector<FinishedExport> found = finishedExports(managed);
         CHECK(found.size() == 3);
@@ -609,7 +605,7 @@ void testImportPlan(const fs::path& tmp) {
     const fs::path legacyB = srcDir / "other" / "legacy.safetensors";
     writeFile(legacyB, "another legacy");
     fs::create_directories(managed / "legacy");
-    writeFingerprint(managed / "legacy", fingerprintOf(legacy));
+    writeFingerprint(managed / "legacy", fingerprintOf(legacy)).orThrow();
     fs::create_directories(managed / "legacy_2");
     writeFile(managed / "legacy_2" / "model.json", "{}");
     CHECK(plan(legacyB).id == "legacy_3" && plan(legacyB).mode == Mode::Fresh);
@@ -647,7 +643,7 @@ void testImportPlan(const fs::path& tmp) {
 
         // An export that stopped half-way: resumed for this file, emptied for another.
         fs::create_directories(p.exportDir);
-        writeFingerprint(p.exportDir, fingerprintOf(cn));
+        writeFingerprint(p.exportDir, fingerprintOf(cn)).orThrow();
         writeFile(p.exportDir / "controlnet.onnx", "NEW");
         CHECK(cplan(cn).resume && !cplan(cn).wipeExportDir);
         CHECK(!cplan(cnB).resume && cplan(cnB).wipeExportDir);
@@ -1545,7 +1541,7 @@ void testImporterEndState(const fs::path& tmp) {
                          "xx");
         const fs::path out = dir / "models" / "kept_model";
         fs::create_directories(out);
-        import_plan::writeFingerprint(out, import_plan::fingerprintOf(ckpt));
+        import_plan::writeFingerprint(out, import_plan::fingerprintOf(ckpt)).orThrow();
         { std::ofstream(out / "model.json") << R"({"type":"sd15","capabilities":{}})"; }
 
         // (The registered case is a re-import, which starts the Python setup:
@@ -1577,7 +1573,7 @@ void testImporterEndState(const fs::path& tmp) {
         fs::copy_file(ckpt, ckpt2);
         const fs::path out2 = dir / "models" / "second";
         fs::create_directories(out2);
-        import_plan::writeFingerprint(out2, import_plan::fingerprintOf(ckpt2));
+        import_plan::writeFingerprint(out2, import_plan::fingerprintOf(ckpt2)).orThrow();
         { std::ofstream(out2 / "model.json") << R"({"type":"sdxl","capabilities":{}})"; }
         const auto writable = fs::status(dir / "models").permissions();
         fs::permissions(dir / "models", fs::perms::owner_read | fs::perms::owner_exec);
@@ -1772,7 +1768,7 @@ void testRegistry(const fs::path& tmp) {
         const fs::path lost = tmp / "lost_registry";
         const auto exported = [&](const std::string& id, const std::string& modelJson) {
             fs::create_directories(lost / id);
-            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors", {}});
+            import_plan::writeFingerprint(lost / id, {4, 1, "x.safetensors", {}}).orThrow();
             std::ofstream(lost / id / "model.json") << modelJson;
         };
         exported("xl_one",   R"({"type":"sdxl","capabilities":{"lora_compatible":false}})");
@@ -1820,13 +1816,13 @@ void testModelStoreRepair(const fs::path& tmp) {
     {
         const fs::path src = tmp / "store_repair_src.safetensors";
         std::ofstream(src) << "x";
-        import_plan::writeFingerprint(managed / "beta.old", import_plan::fingerprintOf(src));
+        import_plan::writeFingerprint(managed / "beta.old", import_plan::fingerprintOf(src)).orThrow();
     }
     // What a cancelled re-import left: removed.
     fs::create_directories(managed / "alpha.staging");
-    import_plan::writeFingerprint(managed / "alpha.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json"));
+    import_plan::writeFingerprint(managed / "alpha.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json")).orThrow();
     fs::create_directories(cnets / "canny.staging");
-    import_plan::writeFingerprint(cnets / "canny.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json"));
+    import_plan::writeFingerprint(cnets / "canny.staging", import_plan::fingerprintOf(managed / "alpha" / "model.json")).orThrow();
     // An export that did not end: not registered.
     fs::create_directories(managed / "half");
     { std::ofstream(managed / "half" / "model.json") << R"({"type":"sd15"})"; }

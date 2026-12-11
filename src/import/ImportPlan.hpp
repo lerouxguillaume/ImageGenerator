@@ -1,6 +1,7 @@
 #pragma once
 // Where an import goes and whether it may reuse what is already on disk.
 // Headless (filesystem + JSON only) so the rules are covered by the domain tests.
+#include "../failure/Failure.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -46,8 +47,8 @@ SourceFingerprint fingerprintOf(const std::filesystem::path& source);
 // nullopt when the file is absent or unusable (never throws).
 std::optional<SourceFingerprint> readFingerprint(const std::filesystem::path& modelDir);
 
-// Throws std::runtime_error if the file cannot be written.
-void writeFingerprint(const std::filesystem::path& modelDir, const SourceFingerprint& fp);
+// An Input failure if the file cannot be written.
+failure::Result<void> writeFingerprint(const std::filesystem::path& modelDir, const SourceFingerprint& fp);
 
 // The longest id. The id is a folder name, and Windows refuses a path over 260
 // characters: a long file name could push `<id>.staging\text_encoder_2.onnx.data`

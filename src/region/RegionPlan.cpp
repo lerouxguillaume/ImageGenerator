@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
-#include <stdexcept>
 
 namespace region {
 
@@ -26,24 +25,25 @@ bool blankText(const std::string& s) {
 
 } // namespace
 
-void check(const std::vector<Region>& regions, float base) {
-    if (regions.empty()) return;
+failure::Result<void> check(const std::vector<Region>& regions, float base) {
+    if (regions.empty()) return {};
     if (static_cast<int>(regions.size()) > kMaxRegions)
-        throw std::invalid_argument(std::to_string(regions.size()) + " regions given, "
-                                    + std::to_string(kMaxRegions) + " at most");
+        return failure::input(std::to_string(regions.size()) + " regions given, "
+                              + std::to_string(kMaxRegions) + " at most");
     for (const Region& r : regions) {
         const bool finite = std::isfinite(r.x0) && std::isfinite(r.y0) && std::isfinite(r.x1) && std::isfinite(r.y1);
         if (!finite || r.x0 < 0.0f || r.y0 < 0.0f || r.x1 > 1.0f || r.y1 > 1.0f)
-            throw std::invalid_argument("region " + describe(r) + ": the rectangle is in fractions of the image, 0 to 1");
+            return failure::input("region " + describe(r) + ": the rectangle is in fractions of the image, 0 to 1");
         if (r.x1 - r.x0 < kMinSide || r.y1 - r.y0 < kMinSide)
-            throw std::invalid_argument("region " + describe(r) + ": each side is at least " + number(kMinSide)
-                                        + " of the image (left before right, top before bottom)");
+            return failure::input("region " + describe(r) + ": each side is at least " + number(kMinSide)
+                                  + " of the image (left before right, top before bottom)");
         if (blankText(r.text))
-            throw std::invalid_argument("region " + describe(r) + ": no text");
+            return failure::input("region " + describe(r) + ": no text");
     }
     if (!std::isfinite(base) || base < 0.0f || base > kMaxBase)
-        throw std::invalid_argument("regions: the weight of the main prompt alone is 0 to " + number(kMaxBase)
-                                    + ", not " + number(base));
+        return failure::input("regions: the weight of the main prompt alone is 0 to " + number(kMaxBase)
+                              + ", not " + number(base));
+    return {};
 }
 
 const Region* regionAt(const std::vector<Region>& regions, float x, float y) {

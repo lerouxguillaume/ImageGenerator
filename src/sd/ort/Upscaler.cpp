@@ -179,7 +179,7 @@ bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::s
         Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + outputPath);
     }
 
-    gallery::writeImageFile(outputPath, png.data(), png.size());
+    gallery::writeImageFile(outputPath, png.data(), png.size()).orThrow();
     Logger::info("Upscaled image saved: " + outputPath + " (x" + std::to_string(scale) + ")");
     return true;
 }

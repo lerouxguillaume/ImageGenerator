@@ -28,6 +28,7 @@
 //   18 GB, on top of what ORT allocates.
 #include "LoraInjector.hpp"
 #include "LoadStopped.hpp"
+#include "../../failure/Failure.hpp"
 #include "../core/ParallelFor.hpp"
 #include "../core/SdLoraMatch.hpp"
 #include "../core/SdSafetensors.hpp"
@@ -65,8 +66,8 @@ void LoraInjector::loadModelMetadata(const std::string& onnxPath) {
     Logger::info("LoraInjector: loading metadata from "
                  + fs::path(onnxPath).filename().string());
 
-    const OnnxModelBundle bundle = resolveBundle(onnxPath);
-    extIndex_       = parseExternalIndex(bundle);
+    const OnnxModelBundle bundle = resolveBundle(onnxPath).orThrow();
+    extIndex_       = parseExternalIndex(bundle).orThrow();
     extSuffixIndex_ = buildExternalSuffixIndex(extIndex_);
     onnxPath_       = onnxPath;
 
@@ -74,15 +75,38 @@ void LoraInjector::loadModelMetadata(const std::string& onnxPath) {
                  + " external initializer(s) indexed");
 }
 
-// The companion file, opened and its header checked; nullopt (said in the log)
-// when it is absent or not readable: no LoRA is applied to this component then.
-static std::optional<SafetensorsFile> openCompanion(const std::string& weightsPath) {
+// A LoRA file that cannot be read is never left out: the run without it is
+// another image (audit X5).
+[[noreturn]] static void throwUnreadableLora(const std::string& path, const std::string& what) {
+    throw failure::Error(failure::input(
+        "The LoRA file " + std::filesystem::path(path).filename().string() + " could not be read.", what));
+}
+
+// Whether one of the LoRAs has a tensor for this component: only then is the
+// component's companion file needed.
+static bool anyTensorFor(const std::vector<LoraEntry>& loras, LoraComponent component) {
+    for (const auto& lo : loras) {
+        try {
+            const SafetensorsFile file(lo.path);
+            for (const auto& [name, entry] : file.entries())
+                if (loraKeyComponent(name) == component) return true;
+        } catch (const std::exception& e) {
+            throwUnreadableLora(lo.path, e.what());
+        }
+    }
+    return false;
+}
+
+// The companion file, opened and its header checked; nullopt, with the reason
+// in `why` and in the log, when it is absent or not readable. The caller
+// decides: an error when a LoRA has tensors for this component (applyLoras).
+static std::optional<SafetensorsFile> openCompanion(const std::string& weightsPath, std::string& why) {
     namespace fs = std::filesystem;
     if (!fs::exists(weightsPath)) {
         Logger::info("LoraInjector: companion weights file not found: "
                      + weightsPath
-                     + "\n  Re-export with the project scripts to generate it."
-                       "  LoRA injection disabled for this component.");
+                     + "\n  Re-export with the project scripts to generate it.");
+        why = "the file is not there";
         return std::nullopt;
     }
     try {
@@ -94,6 +118,7 @@ static std::optional<SafetensorsFile> openCompanion(const std::string& weightsPa
     } catch (const std::exception& e) {
         Logger::info("LoraInjector: failed to load companion weights: "
                      + std::string(e.what()));
+        why = e.what();
         return std::nullopt;
     }
 }
@@ -197,10 +222,12 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
             ad.tensors = loadSafetensors(lo.path, [&](const std::string& key) {
                 return loraKeyComponent(key) == component;
             });
+        } catch (const LoadStopped&) {
+            throw;
         } catch (const std::exception& e) {
-            Logger::info("  LoraInjector: load failed — " + std::string(e.what())
-                         + " — skipping this adapter");
-            continue;
+            // A file that is not there was refused before the load
+            // (requireLoraFiles); here it is one that cannot be read as a LoRA.
+            throwUnreadableLora(lo.path, e.what());
         }
 
         ad.parsed = parseLoraLayers(ad.tensors);
@@ -279,10 +306,13 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
             try {
                 w = companion.read(meta.onnxName);
             } catch (const std::exception& e) {
-                Logger::info("  LoraInjector: base weight not read: " + std::string(e.what())
-                             + " — skipping");
-                miss();
-                continue;
+                // Not skipped: a LoRA applied to some of its layers only is
+                // another image, saved as a success. The file is the model's.
+                throw failure::Error(failure::input(
+                    "The LoRA could not be applied: the model's weights file "
+                        + std::filesystem::path(companion.path()).filename().string()
+                        + " cannot be read. Import the model again.",
+                    e.what()));
             }
         } else if (!readExternalTensor(onnxDir, meta, w)) {
             Logger::info("  LoraInjector: base weight not found: '"
@@ -440,8 +470,20 @@ std::optional<PatchedOptions> LoraInjector::applyLoras(const Ort::SessionOptions
         // (releaseWeights()). The companion file is closed when the merge
         // returns: the session is built without it.
         mergeCache_.clear();
-        std::optional<SafetensorsFile> companion = openCompanion(weightsPath);
-        if (!companion) return std::nullopt;
+        std::string noCompanion;
+        std::optional<SafetensorsFile> companion = openCompanion(weightsPath, noCompanion);
+        if (!companion) {
+            // No LoRA of the run has a tensor for this component: nothing was
+            // to be merged here, the file is not needed.
+            if (!anyTensorFor(loras, component)) return std::nullopt;
+            // One has: without the file the run would be the plain image,
+            // saved as a success with the LoRA in its record.
+            throw failure::Error(failure::input(
+                "This model cannot take a LoRA: its weights file "
+                    + std::filesystem::path(weightsPath).filename().string()
+                    + " is missing or cannot be read. Import the model again.",
+                noCompanion));
+        }
 
         auto tensors = std::make_shared<std::vector<CachedTensor>>(
             computeMerge(loras, component, *companion, stop));

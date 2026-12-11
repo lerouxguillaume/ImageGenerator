@@ -24,7 +24,7 @@ template <class... Fs> Overloaded(Fs...) -> Overloaded<Fs...>;
 detect::DetectorInfo detectorOf(const std::string& id, const ControlImageTools& tools) {
     if (id.empty())
         throw std::runtime_error("makeControlImage: the spec names no detector (resolveControlSpec)");
-    return detect::describe(std::filesystem::path(tools.detectorDir) / id);
+    return detect::describe(std::filesystem::path(tools.detectorDir) / id).orThrow();
 }
 
 } // namespace

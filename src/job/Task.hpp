@@ -9,6 +9,7 @@
 // Held as the LAST member of its owner: members are destroyed in reverse, so
 // the task (its thread stopped and joined) goes before what the thread uses.
 // A base class would be destroyed after them.
+#include "../failure/Failure.hpp"
 #include "../managers/Logger.hpp"
 
 #include <atomic>
@@ -42,7 +43,8 @@ public:
     // Runs `body(std::stop_token)` on the task's thread. A body before it that
     // has not returned yet is waited for: whether one is still running is the
     // owner's to know (its own state, set before start). An exception out of
-    // `body` goes to `onEscape(what)` on the same thread, never to terminate.
+    // `body` goes to `onEscape(failure)` on the same thread (failure::of; the
+    // owner says userText and logs what it logs), never to terminate.
     // `body` may be move-only.
     template <class Body, class OnEscape>
     void start(Body body, OnEscape onEscape) {
@@ -59,9 +61,9 @@ public:
             try {
                 body(std::move(stop));
             } catch (const std::exception& e) {
-                onEscape(std::string(e.what()));
+                onEscape(failure::of(e));
             } catch (...) {
-                onEscape(std::string("unknown error"));
+                onEscape(failure::unknown("unknown error"));
             }
         });
     }

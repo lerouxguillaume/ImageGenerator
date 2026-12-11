@@ -1,5 +1,6 @@
 #include "HeadlessList.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
@@ -22,7 +23,7 @@ int runList(int argc, char** argv) {
     namespace fs = std::filesystem;
     const std::string what = operandOf(argc, argv);
     if (std::find(std::begin(listing::kLists), std::end(listing::kLists), what) == std::end(listing::kLists))
-        throw std::invalid_argument("list is followed by one of: " + listing::listNames());
+        throw BadCommandLine("list is followed by one of: " + listing::listNames());
     requireAtMostOnce(argc, argv, "--json", "the list is written once");
     const Settings settings = readSettings(argc, argv);
     std::cout << settingsLine(settings) << "\n";
@@ -37,7 +38,7 @@ int runList(int argc, char** argv) {
         if (fs::exists(from, ec)) {
             const ImportedModelRegistry registry(from);
             if (registry.unreadable())
-                throw std::invalid_argument("the model list cannot be read: " + from.string());
+                throw BadCommandLine("the model list cannot be read: " + from.string());
             document = listing::models(registry.list(), registry.missing());
         } else {
             document = listing::models({});
@@ -61,7 +62,7 @@ int runList(int argc, char** argv) {
         std::error_code     ec;
         if (fs::exists(from, ec)) {
             auto read = PresetManager::read(from.string());
-            if (!read) throw std::invalid_argument("the presets cannot be read (not a JSON array): " + from.string());
+            if (!read) throw BadCommandLine("the presets cannot be read (not a JSON array): " + from.string());
             presets = std::move(*read);
         }
         document = listing::presets(presets);

@@ -1,5 +1,6 @@
 #include "GenerateFlags.hpp"
 
+#include "BadCommandLine.hpp"
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/ModelStore.hpp"
 #include "../job/GenerationJobBuilder.hpp"
@@ -48,7 +49,7 @@ std::optional<std::filesystem::path> inFolder(const std::filesystem::path& folde
 gallery::GenerationRecord readRecord(const char* file) {
     std::optional<gallery::GenerationRecord> record = gallery::readAnyRecord(std::filesystem::path(file));
     if (!record)
-        throw std::invalid_argument(std::string("--from-image: no generation data in ") + file);
+        throw BadCommandLine(std::string("--from-image: no generation data in ") + file);
     return *record;
 }
 
@@ -63,13 +64,12 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
         const ImportedModelRegistry registry(model_store::registryPath());
         for (const auto& m : registry.list())
             if (m.id == record.modelId) return m.onnxPath.string();
-    } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
-        // no registry, or not readable: the folder is looked for below
+    } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch): no registry, or not readable; the folder is looked for below
     }
     std::error_code ec;
     if (const auto dir = inFolder(imported, record.modelId); dir && fs::is_directory(*dir, ec))
         return dir->string();
-    throw std::invalid_argument("the model of the image (" + record.modelId
+    throw BadCommandLine("the model of the image (" + record.modelId
                                 + ") is not installed: give --model or --model-dir");
 }
 
@@ -82,7 +82,7 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
     requireAtMostOnce(argc, argv, "--model-dir", "a run has one model");
     const char* id  = argValue(argc, argv, "--model");
     const char* dir = argValue(argc, argv, "--model-dir");
-    if (id && dir) throw std::invalid_argument("--model and --model-dir both name the model: give one of them");
+    if (id && dir) throw BadCommandLine("--model and --model-dir both name the model: give one of them");
     if (dir) {
         const std::string folder = fs::path(dir).filename().string();
         return ModelChoice{dir, folder, folder};
@@ -104,10 +104,10 @@ ModelChoice modelOfId(const std::string& id, const std::string& flag) {
             known += (known.empty() ? "" : ", ") + m.id;
         }
     } catch (const std::exception& e) {
-        throw std::invalid_argument(flag + ": the model list cannot be read (" + registryPath.string()
+        throw BadCommandLine(flag + ": the model list cannot be read (" + registryPath.string()
                                     + "): " + e.what());
     }
-    throw std::invalid_argument(flag + ": no model with the id " + id + " (the ids: "
+    throw BadCommandLine(flag + ": no model with the id " + id + " (the ids: "
                                 + (known.empty() ? "none" : known)
                                 + "); a folder that is not in the list is given with --model-dir");
 }
@@ -129,7 +129,7 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
         LoraEntry lora;
         if (file) {
             if (const std::string why = lora_catalog::refusal(file); !why.empty())
-                throw std::invalid_argument(std::string("--lora-file ") + file + ": " + why);
+                throw BadCommandLine(std::string("--lora-file ") + file + ": " + why);
         }
         lora.path = name ? loraNamed(lorasDir, name) : std::string(file);
         if (auto s = argValue(argc, argv, "--lora-scale")) lora.scale = floatOf("--lora-scale", s);
@@ -144,7 +144,7 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
                 continue;
             }
             if (!path)
-                throw std::invalid_argument("LoRA \"" + l.file + "\" of the image is not a file name"
+                throw BadCommandLine("LoRA \"" + l.file + "\" of the image is not a file name"
                                             " (give --lora or --lora-file)");
             const std::string why = lora_catalog::refusal(*path);
             // Another tool's LoRA is a name it gave the file: the image is not
@@ -155,10 +155,10 @@ void addLoras(int argc, char** argv, const std::optional<gallery::GenerationReco
                 continue;
             }
             if (why == lora_catalog::kNotFound)
-                throw std::invalid_argument("LoRA " + l.file + " of the image not found in "
+                throw BadCommandLine("LoRA " + l.file + " of the image not found in "
                                             + lorasDir.string() + " (give --loras-dir, or --lora-file)");
             if (!why.empty())
-                throw std::invalid_argument("LoRA " + l.file + " of the image: " + why);
+                throw BadCommandLine("LoRA " + l.file + " of the image: " + why);
             p.loras.push_back({path->string(), l.scale});
         }
     }
@@ -205,7 +205,7 @@ CommandPrompts runPrompts(int argc, char** argv, const Settings& settings, const
                           std::vector<std::string>& notes) {
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
-    const ModelType type = promptArg ? sd::loadModelConfig(modelDir).type : ModelType::SD15;
+    const ModelType type = promptArg ? sd::loadModelConfig(modelDir).orThrow().type : ModelType::SD15;
     CommandPrompts prompts = commandPrompts(promptArg, negArg, boostersOf(argc, argv, settings, modelId), type, record);
     noteBoosters(prompts.added, notes);
     return prompts;
@@ -220,7 +220,7 @@ std::string notesLine(const std::vector<std::string>& notes) {
 }
 
 // The flags of generate (also those of one line of a sequence file). Nothing is loaded or generated; a bad flag throws
-// std::invalid_argument. `settings`: those of the run (of the sequence, for a
+// BadCommandLine. `settings`: those of the run (of the sequence, for a
 // line). `defaultOut`: the file written without --out; null when --out is required.
 // The flags fill a jobbuilder::Request and build() applies the window's rules:
 // what they change (an Edit has no hires pass and the size of its source, ...)
@@ -239,10 +239,10 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     std::optional<Preset> preset;
     if (auto v = argValue(argc, argv, "--preset")) {
         if (record)
-            throw std::invalid_argument("--preset and --from-image both give the run its start: give one of them");
+            throw BadCommandLine("--preset and --from-image both give the run its start: give one of them");
         preset = presetNamed(argValue(argc, argv, "--presets", platform::appPath("presets.json").c_str()), v);
     } else if (hasFlag(argc, argv, "--presets")) {
-        throw std::invalid_argument("--presets names the file --preset is looked for in: there is no --preset");
+        throw BadCommandLine("--presets names the file --preset is looked for in: there is no --preset");
     }
 
     std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
@@ -250,7 +250,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // model it has when the preset's is gone; a command has none to keep.
     if (preset && !modelArg) {
         if (preset->modelId.empty())
-            throw std::invalid_argument("--preset: the preset names no model: give --model or --model-dir");
+            throw BadCommandLine("--preset: the preset names no model: give --model or --model-dir");
         modelArg = modelOfId(preset->modelId, "--preset (the preset's model)");
     }
     const char* promptArg = argValue(argc, argv, "--prompt");
@@ -258,7 +258,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // Another tool's text names its model as that tool calls it: which model
     // of the app it is, only the command says.
     if (record && record->otherTool.enabled && !modelArg)
-        throw std::invalid_argument(std::string("--from-image: ") + argValue(argc, argv, "--from-image")
+        throw BadCommandLine(std::string("--from-image: ") + argValue(argc, argv, "--from-image")
                                     + " was made by another tool, its model is a name only ("
                                     + (record->modelName.empty() ? std::string("none given") : record->modelName)
                                     + "): give --model or --model-dir");
@@ -268,9 +268,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     std::vector<std::string> notes;
     // The model's type and capabilities, which build()'s rules read; a broken
     // model.json stops the run here, before anything is loaded.
-    const sd::ModelConfig modelConfig = sd::loadModelConfig(model);
+    const sd::ModelConfig modelConfig = sd::loadModelConfig(model).orThrow();
     const char* out = outputArg(argc, argv, defaultOut);
-    if (!out) throw std::invalid_argument("generate needs --out");
+    if (!out) throw BadCommandLine("generate needs --out");
 
     // seed must be explicit for a golden run — the default -1 would be random.
     // With --from-image, "+N" counts from the image's seed.
@@ -362,11 +362,11 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
             given.push_back(std::move(r));
         }
         if (argCount(argc, argv, "--region") != static_cast<int>(given.size()))
-            throw std::invalid_argument("--region: one region per flag (--region A --region B)");
+            throw BadCommandLine("--region: one region per flag (--region A --region B)");
         if (!given.empty()) p.regions = std::move(given);
     }
     if (auto v = argValue(argc, argv, "--region-base")) {
-        if (p.regions.empty()) throw std::invalid_argument("--region-base: there is no --region");
+        if (p.regions.empty()) throw BadCommandLine("--region-base: there is no --region");
         p.regionBase = regionBaseOf(v);
     }
     checkRegions(p.regions, p.regionBase);
@@ -377,7 +377,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // the mask of an inpainting run not at all.
     if (record && record->img2img.enabled) {
         if (p.initImagePath.empty())
-            throw std::invalid_argument("--from-image: the image was made from "
+            throw BadCommandLine("--from-image: the image was made from "
                                         + (record->img2img.source.empty() ? std::string("another image, not named")
                                                                           : record->img2img.source)
                                         + ": give it with --init");
@@ -390,9 +390,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
                   << ": the run makes that source image again, not the upscale\n";
     // A mask and an extension belong to an Edit: build() would drop them.
     if (p.initImagePath.empty() && !p.maskPath.empty())
-        throw std::invalid_argument("--mask needs --init: the image the mask is painted on");
+        throw BadCommandLine("--mask needs --init: the image the mask is painted on");
     if (p.initImagePath.empty() && p.extend.any())
-        throw std::invalid_argument("--extend needs --init: the image to extend");
+        throw BadCommandLine("--extend needs --init: the image to extend");
 
     // Hires-fix flags (SD1.5 + dynamic-spatial SDXL; no-ops on non-hires-capable models).
     // ControlNet: one of the ControlNet folder by its name (--controlnet), or
@@ -443,18 +443,18 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
         if (p.control.modelDir.empty()) {
             const auto named = inFolder(controlnetsDir, record->control.model);
             if (!named)
-                throw std::invalid_argument("--from-image: the image's ControlNet \"" + record->control.model
+                throw BadCommandLine("--from-image: the image's ControlNet \"" + record->control.model
                                             + "\" is not a folder name: give --controlnet-dir");
             const auto& dir = *named;
             std::error_code ec;
             if (!std::filesystem::is_directory(dir, ec))
-                throw std::invalid_argument("--from-image: ControlNet " + record->control.model
+                throw BadCommandLine("--from-image: ControlNet " + record->control.model
                                             + " not found in " + dir.parent_path().string()
                                             + ": give --controlnet-dir, or --controlnets-dir");
             p.control.modelDir = dir.string();
         }
         if (p.control.imagePath.empty())
-            throw std::invalid_argument("--from-image: the image followed " + record->control.source
+            throw BadCommandLine("--from-image: the image followed " + record->control.source
                                         + ": give it with --control-image");
     }
     if (hasFlag(argc, argv, "--hires"))                    p.hires.enabled  = true;
@@ -472,7 +472,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
         const auto list = upscale::scan(folderOf(argc, argv, "--upscalers-dir", settings.config.upscalerDir));
         const upscale::UpscalerInfo* chosen = upscale::select(list, *id ? id : settings.config.upscalerId);
         if (!chosen || (*id && chosen->id != id))
-            throw std::invalid_argument("--hires-mode upscaler: no such upscaler");
+            throw BadCommandLine("--hires-mode upscaler: no such upscaler");
         p.hires.upscaler      = *chosen;
         p.hires.upscalerOnCpu = hasFlag(argc, argv, "--hires-upscaler-cpu");
     }
@@ -485,7 +485,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
         if (!chosen || chosen->id != id) {
             std::string known;
             for (const auto& u : list) known += (known.empty() ? "" : ", ") + u.id;
-            throw std::invalid_argument(std::string("--then-upscale: no upscaler with the id ") + id + " (the ids: "
+            throw BadCommandLine(std::string("--then-upscale: no upscaler with the id ") + id + " (the ids: "
                                         + (known.empty() ? "none" : known) + ")");
         }
         thenUpscale = *chosen;

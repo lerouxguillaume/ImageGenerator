@@ -7,13 +7,15 @@
 
 namespace sd {
 
-ControlNetInfo loadControlNetInfo(const std::string& dir) {
+failure::Result<ControlNetInfo> loadControlNetInfo(const std::string& dir) {
     const std::string jsonPath = dir + "/controlnet.json";
     std::error_code ec;
     if (!std::filesystem::is_directory(dir, ec))
-        throw std::runtime_error("ControlNet folder not found: " + dir);
+        return failure::input("ControlNet folder not found: " + dir);
     if (!std::filesystem::exists(jsonPath, ec))
-        throw std::runtime_error("Not a ControlNet folder (no controlnet.json): " + dir);
+        return failure::input("Not a ControlNet folder (no controlnet.json): " + dir);
+    // What the file says wrong is thrown to the catch below, which names the
+    // file: the JSON library's refusals come the same way.
     try {
         std::ifstream f(jsonPath);
         if (!f) throw std::runtime_error("cannot open file");
@@ -35,7 +37,7 @@ ControlNetInfo loadControlNetInfo(const std::string& dir) {
             throw std::runtime_error("\"down_block_residuals\" is out of range");
         return info;
     } catch (const std::exception& e) {
-        throw std::runtime_error("ControlNet " + jsonPath + " cannot be used: " + e.what());
+        return failure::input("ControlNet " + jsonPath + " cannot be used: " + e.what());
     }
 }
 

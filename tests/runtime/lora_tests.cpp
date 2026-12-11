@@ -3,6 +3,7 @@
 #include "RunSupport.hpp"
 
 #include <atomic>
+#include <fstream>
 #include <string>
 
 void testLoraMerge(const Given& in) {
@@ -27,21 +28,44 @@ void testLoraMerge(const Given& in) {
     // Without it again: the model is loaded again without the LoRA.
     CHECK(samePixels(plain, generate(pipeline, in, "a cat", smallRun(7), in.tmp / "plain2.png")));
 
-    // A model without its companion weights file takes no LoRA: the run is
-    // the plain one (the log says the file is missing).
+    // A model without its companion weights file cannot take the LoRA: an
+    // error that names the file, and no image (never the plain one as a
+    // success). Without a LoRA the same model runs.
     {
         const fs::path noCompanion = copyOfToy(in, in.tmp / "no_companion");
         fs::remove(noCompanion / "unet_weights.safetensors");
-        CHECK(samePixels(plain, withLora(1.0f, "no_companion.png", noCompanion)));
+        GenerationParams p = smallRun(7);
+        p.loras = {{lora.string(), 1.0f}};
+        const std::string said = refusalOf(pipeline, noCompanion, p, in.tmp / "no_companion.png");
+        CHECK(said.find("This model cannot take a LoRA") != std::string::npos);
+        CHECK(said.find("unet_weights.safetensors") != std::string::npos);
+        CHECK(!fs::exists(in.tmp / "no_companion.png"));
+        CHECK(samePixels(plain, generate(pipeline, noCompanion, "a cat", smallRun(7), in.tmp / "no_companion_plain.png")));
     }
-    // A LoRA whose file is not there: what the run does is recorded here as it
-    // is today, the plain image, with the failure in the log only.
+    // A LoRA whose file is not there: an error that names it, said before the
+    // load, and no image (never the plain image as a success).
     {
         GenerationParams p = smallRun(7);
         p.loras = {{(in.tmp / "missing.safetensors").string(), 1.0f}};
-        CHECK(samePixels(plain, generate(pipeline, in, "a cat", p, in.tmp / "missing_lora.png")));
+        const std::string said = refusalOf(pipeline, in.toy, p, in.tmp / "missing_lora.png");
+        CHECK(said.find("Could not read the LoRA file") != std::string::npos);
+        CHECK(said.find("missing.safetensors") != std::string::npos);
+        CHECK(!fs::exists(in.tmp / "missing_lora.png"));
     }
+    // A file that is there and is not a LoRA (not a safetensors at all): the
+    // injector's error, at the load; no image either.
+    {
+        const fs::path notALora = in.tmp / "not_a_lora.safetensors";
+        std::ofstream(notALora, std::ios::binary) << "this is not a safetensors file";
+        GenerationParams p = smallRun(7);
+        p.loras = {{notALora.string(), 1.0f}};
+        const std::string said = refusalOf(pipeline, in.toy, p, in.tmp / "not_a_lora.png");
+        CHECK(said.find("The LoRA file not_a_lora.safetensors could not be read") != std::string::npos);
+        CHECK(!fs::exists(in.tmp / "not_a_lora.png"));
+    }
+    // Neither is the runtime's failure, and a run goes on after them.
     CHECK(!pipeline.inferenceFailureSeen());
+    CHECK(samePixels(plain, generate(pipeline, in, "a cat", smallRun(7), in.tmp / "plain3.png")));
 }
 
 void testUnetNaN(const Given& in) {

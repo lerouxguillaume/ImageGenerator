@@ -10,7 +10,7 @@
 
 void testModelCache(const Given& in) {
     const std::string     toy = in.toy.string();
-    const sd::ModelConfig cfg = sd::loadModelConfig(toy);
+    const sd::ModelConfig cfg = sd::loadModelConfig(toy).orThrow();
     CHECK(cfg.type == ModelType::SD15 && cfg.vaeEncoderAvailable && cfg.loraCompatible);
 
     sd::ModelManager cache;

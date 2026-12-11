@@ -20,7 +20,7 @@ Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh) 
     std::int64_t seed = -1;
     if (locked && !fieldText.empty()) {
         try { seed = std::stoll(fieldText); }
-        catch (const std::exception&) { seed = -1; }
+        catch (const std::exception&) { seed = -1; }   // not a number: a fresh seed
     }
     if (seed < 0) return {fresh, true};
     return {seed, false};

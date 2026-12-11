@@ -147,6 +147,9 @@ private:
     // state is the panel's controlCard (controlnet::CardState).
     ControlPreviewWorker             controlPreview_;
     void applyPreset(ImageGeneratorView& view, const Preset& preset);
+    // After a preset was saved or updated: a write that failed is said in the
+    // banner (the preset is in the list, not in the file).
+    void notePresetNotSaved();
     bool                             controlCardRestored_ = false;
     void updateControlNetCard(ImageGeneratorView& view);
     // What the graphics card held the last time no image model of ours was

@@ -134,7 +134,11 @@ StageInfo readStage(const json& description, const char* key, const char* expect
 
 } // namespace
 
-DetectorInfo describe(const fs::path& dir) {
+namespace {
+
+// describe(), its refusals thrown: the reader of the description says a value
+// it cannot take where it meets it (Reader::fail).
+DetectorInfo describeOrThrow(const fs::path& dir) {
     // A folder given with a separator at its end has no last part.
     const std::string folder = dir.has_filename() ? dir.filename().string()
                                                   : dir.parent_path().filename().string();
@@ -169,6 +173,18 @@ DetectorInfo describe(const fs::path& dir) {
     return info;
 }
 
+} // namespace
+
+failure::Result<DetectorInfo> describe(const fs::path& dir) {
+    try {
+        return describeOrThrow(dir);
+    } catch (const std::exception& e) {
+        // The reader's own refusals, and the JSON library's for a value of
+        // another type: both are the description's fault.
+        return failure::input(e.what());
+    }
+}
+
 const char* taskName(Task task) {
     switch (task) {
         case Task::Pose:  return "pose";
@@ -194,11 +210,10 @@ Catalog scan(const fs::path& dir) {
         std::error_code entryEc;
         if (!it->is_directory(entryEc)) continue;
         if (!fs::is_regular_file(it->path() / kDescriptionFile, entryEc)) continue;
-        try {
-            catalog.detectors.push_back(describe(it->path()));
-        } catch (const std::exception& e) {
-            catalog.rejected.push_back({it->path().filename().string(), e.what()});
-        }
+        if (auto described = describe(it->path()))
+            catalog.detectors.push_back(std::move(described).value());
+        else
+            catalog.rejected.push_back({it->path().filename().string(), described.failure().userText});
     }
     std::sort(catalog.detectors.begin(), catalog.detectors.end(),
               [](const DetectorInfo& a, const DetectorInfo& b) { return a.id < b.id; });

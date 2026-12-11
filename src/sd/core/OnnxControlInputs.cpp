@@ -255,6 +255,8 @@ std::optional<std::vector<char>> addControlInputs(const std::vector<char>& onnxB
         if (!done) return std::nullopt;
         return std::vector<char>(out.begin(), out.end());
     } catch (const std::exception&) {
+        // Not a graph the wire reader follows: no edited copy, the caller
+        // says what it does without one.
         return std::nullopt;
     }
 }

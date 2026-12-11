@@ -1004,6 +1004,23 @@ void testPresets(const fs::path& tmp) {
         JsonFileIO::releaseBackup(path);
     }
 
+    // A file that cannot be written (its folder is a file): the preset is in
+    // the list, and the failure is given once, for the window to say.
+    {
+        const fs::path blocker = tmp / "presets_blocker";
+        { std::ofstream(blocker) << "a file where a folder is asked"; }
+        PresetManager pm((blocker / "presets.json").string());
+        CHECK(!pm.takeSaveFailure());
+        pm.createFromGeneration(GenerationSettings{}, "Kept in memory");
+        CHECK(pm.getAllPresets().size() == 1);
+        const auto notSaved = pm.takeSaveFailure();
+        CHECK(notSaved && notSaved->kind == failure::Kind::Input
+              && notSaved->userText.find("presets.json could not be written") != std::string::npos
+              && !notSaved->detail.empty());
+        CHECK(!pm.takeSaveFailure());
+        fs::remove(blocker);
+    }
+
     // Unparsable / wrong-shaped file: empty list, no throw, original preserved.
     for (const char* garbage : {R"([{"id": "p1", )", R"({"id": "p1"})"}) {
         { std::ofstream(path) << garbage; }
@@ -1017,7 +1034,8 @@ void testModelConfig(const fs::path& tmp) {
     const fs::path dir = tmp / "model_cfg";
     fs::create_directories(dir);
     const auto write = [&](const std::string& body) { std::ofstream(dir / "model.json") << body; };
-    const auto load  = [&] { return sd::loadModelConfig(dir.string()); };
+    // The config, or its failure thrown.
+    const auto load  = [&] { return sd::loadModelConfig(dir.string()).orThrow(); };
 
     // Absent: legacy SD 1.5 defaults.
     {

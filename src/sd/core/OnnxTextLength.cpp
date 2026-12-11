@@ -86,6 +86,8 @@ std::optional<std::vector<char>> freeTextLength(const std::vector<char>& onnxByt
         if (!done) return std::nullopt;
         return std::vector<char>(out.begin(), out.end());
     } catch (const std::exception&) {
+        // Not a graph the wire reader follows: no edited copy, the caller
+        // loads the file as it is.
         return std::nullopt;
     }
 }

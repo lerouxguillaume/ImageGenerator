@@ -83,6 +83,30 @@ the card, read its line in the log ("ONNX Runtime failure during inference (kind
 code N): ..."), and put the new wording in the function and in its test
 (`testOrtFailure`).
 
+## Errors
+
+One type says a failure the user is told about: `failure::Failure`
+(`src/failure/Failure.hpp`), its kind, the user's text and a detail for the log. The
+rule of each layer:
+
+- a headless rule returns `failure::Result<T>` for what a user can cause (a file, a
+  setting, a record), and throws only for a broken invariant;
+- the code that runs models throws; what it can say in the app's words it throws as a
+  `failure::Error`, which carries a `Failure` (an ONNX Runtime failure that
+  `sd::classifyOrtFailure` names, a LoRA file that cannot be read);
+- the edge of a job or of a command turns what was thrown into a `Failure` with
+  `failure::of` (`jobs::runJob`, `jobs::Runner`, `jobs::Task`,
+  `headless::reportFailure`): the banner and the terminal get the user's text, the log
+  the same with the detail;
+- a command line that cannot be run as typed is a `headless::BadCommandLine`, thrown
+  while the flags are read and said once with the help's hint. It is not
+  `std::invalid_argument`, which the standard library and other code throw too;
+- an exception is not caught and only logged unless the line says why.
+
+The user's texts of an ONNX Runtime failure are not used for an upscale or a detail's
+own models: they speak of the hires scale and the image count, which is a generation's
+advice. Such a failure is shown there with the runtime's words.
+
 ## Presets
 
 `CMakePresets.json` holds the Linux configurations, so that the folder and the flags

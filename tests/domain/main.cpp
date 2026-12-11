@@ -161,6 +161,7 @@ const std::vector<Test>& tests() {
         {"job", "testJobBuilder", [](const Given& in) { (void)in; testJobBuilder(); }},
         {"job", "testDetailRequest", [](const Given& in) { (void)in; testDetailRequest(); }},
         {"job", "testJobStatus", [](const Given& in) { (void)in; testJobStatus(); }},
+        {"job", "testFailure", [](const Given& in) { (void)in; testFailure(); }},
         {"job", "testRunJob", [](const Given& in) { (void)in; testRunJob(); }},
         {"job", "testJobRunner", [](const Given& in) { (void)in; testJobRunner(); }},
         {"job", "testTask", [](const Given& in) { (void)in; testTask(); }},

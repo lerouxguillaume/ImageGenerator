@@ -6,6 +6,7 @@
 //   LoraMath.cpp         — computeLoraDelta (matmul + scale)
 //   LoraInjector.cpp     — LoraInjector: companion weights + delta computation + merged-tensor cache
 //   SdLoraMatch.hpp/.cpp — matchExternalLoraKey (suffix-index lookup + ambiguity detection)
+#include "../../failure/Failure.hpp"
 #include "SdSafetensors.hpp"
 #include <cstdint>
 #include <filesystem>
@@ -30,8 +31,8 @@ struct OnnxModelBundle {
 
 // Probes the filesystem to detect the model layout.
 // Sets dataPath = onnxPath + ".data" when that companion file exists.
-// Throws std::runtime_error if onnxPath itself does not exist.
-OnnxModelBundle resolveBundle(const std::filesystem::path& onnxPath);
+// An Input failure if onnxPath itself does not exist.
+failure::Result<OnnxModelBundle> resolveBundle(const std::filesystem::path& onnxPath);
 
 // ── External-data tensor index ────────────────────────────────────────────────
 // Parsed once per .onnx file; used by the AddExternalInitializers LoRA path.
@@ -58,8 +59,9 @@ using OnnxExternalSuffixIndex = std::unordered_map<std::string, std::vector<Exte
 
 // Parses the .onnx file and returns metadata for all external-data initializers.
 // Returns an empty map for a fully-inline model.
-// Throws std::runtime_error on I/O or format errors.
-OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle);
+// An Input failure, naming the file, when it cannot be read or is not an ONNX
+// model's.
+failure::Result<OnnxExternalIndex> parseExternalIndex(const OnnxModelBundle& bundle);
 
 // Reads one external initializer's values from the data file in `onnxDir`, as
 // float32. False (with `out` untouched) when the file is missing or short, the

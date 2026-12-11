@@ -29,11 +29,12 @@ bool Runner::post(Job job) {
             outcome = work(std::move(stop), status_.progress());
         } catch (const std::exception& e) {
             // Not expected (the work catches its own): never a terminate.
-            Logger::error(std::string("Job failed outside its own handling: ") + e.what());
-            outcome = JobOutcome::failed(e.what());
+            failure::Failure f = failure::of(e);
+            Logger::error("Job failed outside its own handling: " + f.logText());
+            outcome = JobOutcome::failed(std::move(f));
         } catch (...) {
             Logger::error("Job failed outside its own handling: unknown error");
-            outcome = JobOutcome::failed("Unknown error. See log for details.");
+            outcome = JobOutcome::failed(failure::unknown("Unknown error. See log for details."));
         }
         status_.finish(runId, std::move(outcome));
     });

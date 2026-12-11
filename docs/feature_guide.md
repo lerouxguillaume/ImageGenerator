@@ -35,7 +35,7 @@ the working directory of every run, whatever folder it was started from.
 | Executable | `image_generator.exe` (Windows), `image_generator` (Linux) |
 | Log | `Image_generator.log`, emptied at each start of the window and by each command that does its work: `help`, `--version` and a command line that is refused (`bad command line: ...`, printed once, on the error output only) leave the log of the run before as it is. A second instance started while one runs writes `Image_generator.<pid>.log`. Its second line names the build, as `--version` does. A line is `[date time.milliseconds][INFO] text` (or `WARN`, `ERROR`); a line written by a job carries its name after the level: `[INFO][job 3]` for the third generation, upscale, detail, sheet or recolour of the window's session, `[import]`, `[train]`, `[python]` (the Python setup), `[sheet]` (the sheet of the epochs), `[llm]` |
 | Settings | `config.json` (folders, last model, per-model defaults). It can be edited by hand while the app runs: the window reads it again the next time it changes a setting itself (another model selected, Save in Settings...) and keeps the edit; restart the app to have it at once. An edit that leaves a file the app cannot read is put aside as `config.json.corrupt` and the settings in use are written back. If the file cannot be written, a banner **Settings not saved** says so once; the settings stay in use until the app is closed, and the banner goes when a later change is written |
-| Presets | `presets.json` |
+| Presets | `presets.json`. A preset that could not be written to it is said in the banner ("Preset not saved"): it is in the menu until the app is closed |
 | Imported models | `models/imported/<id>/`; the list the app shows is `models/imported/registry.json` |
 | ControlNets | `controlnets/<id>/` |
 | Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
@@ -275,6 +275,15 @@ LoRAs an image's data names with `--from-image`: a file that is not there, over 
 or that is a checkpoint, a VAE or a ControlNet stops the command before anything is
 loaded, with the reason the list gives (`--lora-file FILE: a Checkpoint, not a LoRA`).
 
+**A LoRA file that cannot be read.** A LoRA of the run whose file is no longer there
+(removed, or on a share that went away) stops the run before the model is loaded:
+"Could not read the LoRA file: ...". A file that is there and is not readable as a LoRA
+stops it during the load: "The LoRA file NAME could not be read." A model whose own
+weights file for LoRAs (`unet_weights.safetensors`, beside `unet.onnx`) is missing or
+cannot be read stops a run with a LoRA too: "This model cannot take a LoRA: ... Import
+the model again."; without a LoRA the same model runs. No image is made without a LoRA
+that was asked for.
+
 **Training one in the window.** **Train a LoRA** on the first screen opens the
 Train screen, where a dataset is put together: a folder of images with a `.txt` caption
 beside each.
@@ -313,7 +322,8 @@ beside each.
   put right (the CUDA Python packages missing, no usable image, the original file not
   found, or one that is not a `.safetensors` model of the model's family: a `.ckpt`, a
   LoRA, an SD 1.5 file for an SDXL model...), "To know" lines do not stop it (images without a caption, a caption too
-  long, the card or the memory short...).
+  long, the card or the memory short...). When the list of models itself cannot be read
+  (`registry.json`), the page says so under the fields in place of showing no model.
 - **Start the training** runs it. Under a name that is taken the right side says what
   goes ("A LoRA named ... is already there: it will be replaced, and the files of its
   training and their sheet removed") and the button asks once more (**Click again to

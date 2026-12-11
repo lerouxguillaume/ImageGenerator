@@ -211,7 +211,7 @@ void testDetection(const fs::path& tmp) {
         // A second person, in the last grid: centre (48, 48), 32 x 32, score 0.6.
         set(64 + 16 + 1 * 2 + 1, {0.5f, 0.5f, 0.0f, 0.0f, 1.0f, 0.6f, 0.0f});
 
-        const std::vector<PixelBox> boxes = decodeYolox(out.data(), rows, cols, 64, 64, YoloxParams{});
+        const std::vector<PixelBox> boxes = decodeYolox(out.data(), rows, cols, 64, 64, YoloxParams{}).orThrow();
         CHECK(boxes.size() == 2);
         if (boxes.size() == 2) {
             CHECK(near(boxes[0].score, 0.72f) && near(boxes[0].x0, 12.0f) && near(boxes[0].y0, 12.0f)
@@ -220,16 +220,16 @@ void testDetection(const fs::path& tmp) {
         }
         YoloxParams other;
         other.classIndex = 1;
-        const auto others = decodeYolox(out.data(), rows, cols, 64, 64, other);
+        const auto others = decodeYolox(out.data(), rows, cols, 64, 64, other).orThrow();
         CHECK(others.size() == 1 && near(others[0].x0, 56.0f) && near(others[0].x1, 64.0f));
         YoloxParams all;
         all.scoreMin = 0.15f;
-        CHECK(decodeYolox(out.data(), rows, cols, 64, 64, all).size() == 3);   // the weak one too
-        CHECK(throws([&] { decodeYolox(out.data(), rows - 1, cols, 64, 64, YoloxParams{}); }));
-        CHECK(throws([&] { decodeYolox(out.data(), rows, 5, 64, 64, YoloxParams{}); }));   // no class
+        CHECK(decodeYolox(out.data(), rows, cols, 64, 64, all).orThrow().size() == 3);   // the weak one too
+        CHECK(!decodeYolox(out.data(), rows - 1, cols, 64, 64, YoloxParams{}));
+        CHECK(!decodeYolox(out.data(), rows, 5, 64, 64, YoloxParams{}));   // no class
         other.classIndex = 2;
-        CHECK(throws([&] { decodeYolox(out.data(), rows, cols, 64, 64, other); }));
-        CHECK(throws([&] { decodeYolox(nullptr, rows, cols, 64, 64, YoloxParams{}); }));
+        CHECK(!decodeYolox(out.data(), rows, cols, 64, 64, other));
+        CHECK(throws([&] { (void)decodeYolox(nullptr, rows, cols, 64, 64, YoloxParams{}); }));   // the caller's fault
 
         // Overlap removal keeps the best of a group and what does not overlap.
         const auto kept = nonMaxSuppression({{0, 0, 10, 10, 0.5f}, {1, 1, 11, 11, 0.9f},
@@ -244,16 +244,17 @@ void testDetection(const fs::path& tmp) {
         std::vector<float> xs(2 * 8, 0.0f), ys(2 * 6, 0.0f);
         xs[5] = 0.8f; ys[2] = 0.6f;            // point 0: bins 5 and 2
         xs[8 + 7] = 0.2f; ys[6 + 0] = 0.9f;    // point 1: bins 7 and 0
-        const auto points = decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f);
+        const auto points = decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f).orThrow();
         CHECK(points.size() == 2);
         if (points.size() == 2) {
             CHECK(near(points[0].x, 2.5f) && near(points[0].y, 1.0f) && near(points[0].score, 0.6f));
             CHECK(near(points[1].x, 3.5f) && near(points[1].y, 0.0f) && near(points[1].score, 0.2f));
         }
         xs[5] = 7.0f; ys[2] = 3.0f;            // scores above 1 are kept in 0 to 1
-        CHECK(decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f)[0].score == 1.0f);
-        CHECK(throws([&] { decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 0.0f); }));
-        CHECK(throws([&] { decodeSimcc(nullptr, 8, ys.data(), 6, 2, 2.0f); }));
+        CHECK(decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 2.0f).orThrow()[0].score == 1.0f);
+        CHECK(throws([&] { (void)decodeSimcc(xs.data(), 8, ys.data(), 6, 2, 0.0f); }));   // the caller's fault
+        CHECK(throws([&] { (void)decodeSimcc(nullptr, 8, ys.data(), 6, 2, 2.0f); }));
+        CHECK(!decodeSimcc(xs.data(), 0, ys.data(), 6, 2, 2.0f));                         // the model's
     }
 
     // ── The model's 133 points as a person ──
@@ -263,7 +264,7 @@ void testDetection(const fs::path& tmp) {
         for (std::size_t i = 0; i < points.size(); ++i)
             points[i] = {static_cast<float>(i) / 200.0f, static_cast<float>(i) / 400.0f, 0.9f};
         const auto at = [](std::size_t i) { return static_cast<float>(i) / 200.0f; };
-        const Person p = personFromCocoWholeBody(points);
+        const Person p = personFromCocoWholeBody(points).orThrow();
         everyone = p;
         CHECK(near(p.body[Nose].x, at(0)) && near(p.body[RightShoulder].x, at(6)) && near(p.body[LeftShoulder].x, at(5)));
         CHECK(near(p.body[RightElbow].x, at(8)) && near(p.body[RightWrist].x, at(10)));
@@ -280,11 +281,11 @@ void testDetection(const fs::path& tmp) {
         CHECK(near(p.rightHand[0].x, at(112)) && near(p.rightHand[20].x, at(132)));
 
         points[5].score = 0.5f;                          // the neck is as sure as the less sure shoulder
-        CHECK(near(personFromCocoWholeBody(points).body[Neck].score, 0.5f));
+        CHECK(near(personFromCocoWholeBody(points).orThrow().body[Neck].score, 0.5f));
         points[6].score = 0.1f;                          // one shoulder not seen: no neck
-        CHECK(personFromCocoWholeBody(points).body[Neck].score == 0.0f);
+        CHECK(personFromCocoWholeBody(points).orThrow().body[Neck].score == 0.0f);
         points.pop_back();
-        CHECK(throws([&] { personFromCocoWholeBody(points); }));
+        CHECK(!personFromCocoWholeBody(points));
         CHECK(knownLayout("coco-wholebody-133") && !knownLayout("coco-17") && !knownLayout(""));
     }
 
@@ -408,7 +409,7 @@ void testDetection(const fs::path& tmp) {
             f << body;
         };
         const auto reason = [&](const fs::path& dir) {
-            try { describe(dir); } catch (const std::exception& e) { return std::string(e.what()); }
+            if (const auto described = describe(dir); !described) return described.failure().userText;
             return std::string("no error");
         };
         const std::string good = R"({"kind": "detector", "task": "pose", "name": "Test pose",
@@ -430,7 +431,7 @@ void testDetection(const fs::path& tmp) {
             return s;
         };
 
-        const DetectorInfo info = describe(make("b_good", good));
+        const DetectorInfo info = describe(make("b_good", good)).orThrow();
         const StageInfo& person    = poseModels(info).person;
         const StageInfo& keypoints = poseModels(info).keypoints;
         CHECK(info.id == "b_good" && info.name == "Test pose" && info.task == Task::Pose);
@@ -442,7 +443,7 @@ void testDetection(const fs::path& tmp) {
         CHECK(keypoints.rgb && keypoints.split == 2.0f && keypoints.boxPadding == 1.25f);
         CHECK((keypoints.mean == std::array<float, 3>{1.0f, 2.0f, 3.0f}));
         CHECK((keypoints.scale == std::array<float, 3>{4.0f, 5.0f, 6.0f}));
-        CHECK(describe(root / "b_good" / "").id == "b_good");          // a separator at the end
+        CHECK(describe(root / "b_good" / "").orThrow().id == "b_good");          // a separator at the end
 
         // Each of these says what is wrong, and names the folder.
         CHECK(reason(make("no_models", good, false)).find("no_models: person: the model file p.onnx is not there")
@@ -482,7 +483,7 @@ void testDetection(const fs::path& tmp) {
             return s;
         };
         {
-            const DetectorInfo d = describe(make("c_depth", depthGood));
+            const DetectorInfo d = describe(make("c_depth", depthGood)).orThrow();
             CHECK(d.task == Task::Depth && d.name == "Test depth");
             const StageInfo& stage = depthModel(d).depth;
             CHECK(stage.format == "depth-map" && stage.side == 518 && stage.multiple == 14 && stage.maxSide == 1036);
@@ -490,7 +491,7 @@ void testDetection(const fs::path& tmp) {
             CHECK(fs::path(stage.onnxFile) == root / "c_depth" / "k.onnx");
             CHECK(throws([&] { poseModels(d); }) && !throws([&] { poseModels(info); }) && throws([&] { depthModel(info); }));
             // maxSide left out: twice the side.
-            CHECK(depthModel(describe(make("c_depth_defaults", depthEdited(R"("maxSide": 1036,)", "")))).depth.maxSide == 1036);
+            CHECK(depthModel(describe(make("c_depth_defaults", depthEdited(R"("maxSide": 1036,)", ""))).orThrow()).depth.maxSide == 1036);
         }
         CHECK(reason(make("depth_no_side", depthEdited(R"("side": 518, )", ""))).find("depth: \"side\" is missing")
               != std::string::npos);
@@ -531,7 +532,7 @@ void testDetection(const fs::path& tmp) {
         write(root / "dwpose" / "dw-ll_ucoco_384.onnx", "x");
         CHECK(reason(root / "dwpose") == "no error");
         if (reason(root / "dwpose") == "no error") {
-            const DetectorInfo dw = describe(root / "dwpose");
+            const DetectorInfo dw = describe(root / "dwpose").orThrow();
             const PoseModels& m = poseModels(dw);
             CHECK(m.person.inputW == 640 && m.person.inputH == 640 && !m.person.rgb && m.person.classIndex == 0);
             CHECK(m.keypoints.inputW == 288 && m.keypoints.inputH == 384 && m.keypoints.rgb);
@@ -547,7 +548,7 @@ void testDetection(const fs::path& tmp) {
         write(root / "depth_anything_v2_small" / "depth_anything_v2_vits.onnx", "x");
         CHECK(reason(root / "depth_anything_v2_small") == "no error");
         if (reason(root / "depth_anything_v2_small") == "no error") {
-            const DetectorInfo da = describe(root / "depth_anything_v2_small");
+            const DetectorInfo da = describe(root / "depth_anything_v2_small").orThrow();
             CHECK(da.task == Task::Depth && depthModel(da).depth.side == 518 && depthModel(da).depth.multiple == 14);
             CHECK(depthModel(da).depth.rgb && near(depthModel(da).depth.mean[0], 123.675f) && !da.license.empty());
         }

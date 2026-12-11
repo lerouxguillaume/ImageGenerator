@@ -26,7 +26,7 @@ bool PythonEnvSwitch::start(pyenv::State wanted) {
     state_ = State::Running;
     // run() catches what it throws itself.
     task_.start([this, wanted, held = std::move(*use)](std::stop_token) mutable { run(wanted, std::move(held)); },
-                [this](const std::string& what) { setLine(what); state_ = State::Failed; });
+                [this](const failure::Failure& f) { setLine(f.userText); state_ = State::Failed; });
     return true;
 }
 

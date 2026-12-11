@@ -1,4 +1,6 @@
 #pragma once
+#include "../failure/Failure.hpp"
+
 #include <array>
 #include <optional>
 #include <string>
@@ -28,11 +30,11 @@ inline constexpr float kMinSide    = 0.05f;
 // would do nothing.
 inline constexpr float kMaxBase    = 0.9f;
 
-// Throws std::invalid_argument when the regions cannot be run: more than
+// Whether the regions can be run, and why not (an Input failure): more than
 // kMaxRegions, a rectangle outside the image or under kMinSide on a side, a
 // region without text, a base weight outside [0, kMaxBase]. No region at all
 // is fine (a plain run), then the base weight is not looked at.
-void check(const std::vector<Region>& regions, float base);
+failure::Result<void> check(const std::vector<Region>& regions, float base);
 
 // The text a region is run with: the region's own, then the main prompt
 // ("an elf" + "forest at dusk, storybook illustration" = "an elf, forest at

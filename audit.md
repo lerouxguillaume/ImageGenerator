@@ -505,13 +505,6 @@ rules were moved out; empty where they were not.
   ControlNet, regions, Detail, outpainting, a LoRA on a text encoder and a LoCon, two
   LoRAs at once, the fp16 paths, the job flow through `GenerationService`.
   Low / medium / yes.
-- **X5. A LoRA whose file is not there is left out without a word to the user** (seen
-  in T7: `LoraInjector::computeMerge` logs "load failed" and goes on; the run gives the
-  image without the LoRA, as a success; `runtime_tests`' `testLoraMerge` records it as
-  it is). The window names a file of the list and `generate` reads the file when it
-  parses its flags, so it takes a file removed or made unreadable between that and the
-  load (a sequence's later lines, a share that went away). Do: decide (an error before the load, as for a source image that cannot be read).
-  Low / small / yes.
 - **T6. The Python side** (I5, and the training loop, which only a real training
   checks).
 
@@ -697,6 +690,77 @@ screens is the port's Activity panel, `ideas.md`).
   (`// NOLINT(bugprone-empty-catch): ...` already does this for empty catches).
 - Cost: medium, file by file, starting with the job outcome
   (`JobOutcome`, which already carries a title and a message).
+- State: steps 1 to 5 are written; CPU build without warnings and `ctest` passed.
+  1 and 2: `failure::Failure`, `Error` and `Result<T>`
+  (`src/failure/Failure.hpp`); `failure::of` at the four edges (`jobs::runJob`,
+  `jobs::Runner`, `jobs::Task`, the commands' `headless::reportFailure`); `JobOutcome`
+  keeps the failure's kind and detail; the pipeline's ONNX Runtime failure is a
+  `failure::Error`. With them X5, decided as an error: a LoRA file that is not there is
+  refused before the load (`requireLoraFiles`), one that cannot be read as a LoRA by
+  the injector. 3: a bad command line is a `headless::BadCommandLine`
+  (`src/headless/BadCommandLine.hpp`), no longer `std::invalid_argument`; the size and
+  box checks of `detect/ImageFit`, `DepthFit`, `PoseDrawing` and `detail/DetailPlan`
+  throw `std::logic_error`. 4: these return a `Result`, with the same words as before:
+  `region::check`, `detect::decodeYolox`, `decodeSimcc`, `personFromCocoWholeBody`,
+  `detect::describe`, `sd::loadControlNetInfo`, `sd::loadModelConfig`,
+  `sd::resolveBundle`, `sd::parseExternalIndex`, `sha256::ofFile`,
+  `gallery::writeImageFile`, `import_plan::writeFingerprint`. The code that runs
+  models calls them with `.orThrow()`; the catalogs and the `detail` command read the
+  result where they caught an exception.
+- Left as throws, on purpose: `import_plan::installStaged` / `swapStaged`
+  (`ModelLeftAside` and a filesystem error, which their one caller tells apart and
+  words; a result of three states would be its own type), "no free model id" (not the
+  user's doing), `ClipTokenizer`'s constructor (the app's own two files),
+  `detect::poseModels` / `depthModel` (a detector of the other task: not traced
+  whether a preset or a record can bring one there).
+- Not looked at, and it is the largest: `sd::SafetensorsFile` (`SdSafetensors.hpp`),
+  whose constructor and `read` throw for a file of the user's (a LoRA, a companion
+  file, a checkpoint). A result there means a factory in place of the constructor.
+- 5, the catch sweep (95 sites read): the reason is on the line of the three empty
+  catches that had it beside, ten catches that return a fallback say why, a failed load
+  of the LLM is logged as an error. Three now tell the user: a preset that could not be
+  written (`PresetManager::takeSaveFailure`, the banner "Preset not saved"), the Train
+  screen when the model list cannot be read, and a LoRA that would have been left out
+  in part or whole: the model's companion weights file missing or unreadable when a
+  LoRA has tensors for that component, and a base weight that cannot be read from it,
+  are errors. The LoRA layers skipped one by one (a key the model does not have, a
+  shape that differs) stay log lines.
+- Open, seen in the sweep: "Generation data not written" (`SdPipeline.cpp`,
+  `Upscaler.cpp`, `Detailer.cpp`, `RecolourFile.cpp`): the image is saved without its
+  record and only the log says so. Telling the user needs a note that travels from
+  inside a run that succeeded to the banner and the terminal; there is none today.
+  Low / small-medium / yes.
+- **To revisit, to complete R17** (what the five steps left, each a choice and not an
+  oversight):
+  - `sd::SafetensorsFile`: its constructor and `read` throw for a file of the user's;
+    a result means a factory in place of the constructor, and every user of the class
+    follows. The largest thrower left in the headless code.
+  - `import_plan::installStaged` / `swapStaged`: a result of three states (done, not
+    done and unchanged, the old model left aside) in place of `ModelLeftAside` and a
+    filesystem error.
+  - `detect::poseModels` / `depthModel`: trace whether a preset or a record can bring a
+    detector of the other task there, then a result or a `std::logic_error`.
+  - The code that runs models still throws `std::runtime_error` with one text for the
+    banner and the log (about 119 throws in `src/sd` and its neighbours): only the ONNX
+    Runtime failures and the LoRA errors are a `failure::Error` with a kind and a
+    detail. To do file by file where the user's words and the machine's differ.
+  - The ONNX Runtime user texts are the pipeline's: an out-of-memory error in an
+    upscale or in a detail's own models is shown with the runtime's words. They need
+    their own advice (the texts of a generation speak of hires and the image count).
+  - "Generation data not written" (above), which needs a note from inside a run that
+    succeeded.
+  - "Preset not saved" is written to the banner at once: saved during a generation,
+    the job's outcome replaces it. The settings' note waits for a free banner; the same
+    here.
+  - The structs that carry their own `error` or `reason` text (`Trash`, `TrainDataset`,
+    `SafetensorsInspector`, `SdOnnxPatcher`, the enhancer, `LoraCatalog`,
+    `DetectorCatalog::Rejected`, `ControlPreviewWorker`): left, because no caller needs
+    the kind. To convert only when one does.
+  - `ClipTokenizer`'s constructor (the app's own files) and "no free model id": throws,
+    and meant to stay so.
+- Left of R17 besides: the CUDA build and the golden verify on the five steps; a
+  Windows check in `qa.md` for the new errors (a LoRA file gone, a model without its
+  companion file, a preset not saved).
 
 **Ownership rules.** No raw `new` / `delete` was found in `src/` (not grepped
 exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:

@@ -1,5 +1,6 @@
 #include "HeadlessTrain.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "Interrupt.hpp"
@@ -44,13 +45,13 @@ namespace fs = std::filesystem;
 train::Preset presetOf(std::string_view arg) {
     if (arg == "character") return train::Preset::Character;
     if (arg == "outfit") return train::Preset::OutfitOrObject;
-    throw std::invalid_argument("--preset: character or outfit, not " + std::string(arg));
+    throw BadCommandLine("--preset: character or outfit, not " + std::string(arg));
 }
 
 const char* required(int argc, char** argv, std::string_view key) {
     requireAtMostOnce(argc, argv, key, "a training has one");
     const char* value = argValue(argc, argv, key);
-    if (!value || !*value) throw std::invalid_argument("train start needs " + std::string(key));
+    if (!value || !*value) throw BadCommandLine("train start needs " + std::string(key));
     return value;
 }
 
@@ -166,7 +167,7 @@ int runTrainStart(int argc, char** argv) {
         const std::string_view v(text);
         const auto [end, parsed] = std::from_chars(v.data(), v.data() + v.size(), length);
         if (parsed != std::errc{} || end != v.data() + v.size() || length < 1)
-            throw std::invalid_argument("--length: a number of steps from 1, not " + std::string(v));
+            throw BadCommandLine("--length: a number of steps from 1, not " + std::string(v));
     }
 
     const fs::path& exeDir = platform::executableDir();

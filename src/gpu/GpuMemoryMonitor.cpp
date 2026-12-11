@@ -118,6 +118,7 @@ GpuMemory readGpuMemory() {
         m.totalMb  = static_cast<std::int64_t>(raw.total >> 20);
         m.usedMb   = static_cast<std::int64_t>(raw.used >> 20);
     } catch (...) {
+        // The driver's library failed in a call: read as "not detected".
         m = GpuMemory{};
     }
     return m;

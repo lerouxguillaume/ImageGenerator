@@ -20,9 +20,9 @@ namespace sd {
 
 // ── Bundle resolution ─────────────────────────────────────────────────────────
 
-OnnxModelBundle resolveBundle(const std::filesystem::path& onnxPath) {
+failure::Result<OnnxModelBundle> resolveBundle(const std::filesystem::path& onnxPath) {
     if (!std::filesystem::exists(onnxPath))
-        throw std::runtime_error("resolveBundle: model file not found: " + onnxPath.string());
+        return failure::input("resolveBundle: model file not found: " + onnxPath.string());
 
     OnnxModelBundle bundle;
     bundle.onnxPath = onnxPath;
@@ -133,15 +133,15 @@ void readInitializer(const char* data, size_t begin, size_t end, const std::stri
 // Parses the .onnx file (graph structure only) and returns one ExternalTensorMeta
 // entry per initializer whose data_location == EXTERNAL (field 14, value 1).
 
-OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
+failure::Result<OnnxExternalIndex> parseExternalIndex(const OnnxModelBundle& bundle) {
     const std::string onnxPathStr = bundle.onnxPath.string();
     std::ifstream f(onnxPathStr, std::ios::binary | std::ios::ate);
-    if (!f) throw std::runtime_error("parseExternalIndex: cannot open " + onnxPathStr);
+    if (!f) return failure::input("parseExternalIndex: cannot open " + onnxPathStr);
     const auto sz = static_cast<size_t>(f.tellg());
     f.seekg(0);
     std::string onnxBytes(sz, '\0');
     f.read(onnxBytes.data(), static_cast<std::streamsize>(sz));
-    if (!f) throw std::runtime_error("parseExternalIndex: cannot read " + onnxPathStr);
+    if (!f) return failure::input("parseExternalIndex: cannot read " + onnxPathStr);
 
     const char*  data  = onnxBytes.data();
     const size_t total = onnxBytes.size();
@@ -167,8 +167,8 @@ OnnxExternalIndex parseExternalIndex(const OnnxModelBundle& bundle) {
                 readInitializer(data, g.body, g.end, fileName, result);
         }
     } catch (const std::runtime_error& e) {
-        // The wire reader's errors do not know the file.
-        throw std::runtime_error("parseExternalIndex: " + onnxPathStr + ": " + e.what());
+        // The wire reader's errors (and "no GraphProto" above) do not know the file.
+        return failure::input("parseExternalIndex: " + onnxPathStr + ": " + e.what());
     }
 
     Logger::info("parseExternalIndex: " + fileName

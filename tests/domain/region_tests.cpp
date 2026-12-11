@@ -24,21 +24,21 @@ void testRegionPlan(const fs::path& tmp) {
     const Region right{0.5f, 0.0f, 1.0f, 1.0f, "a wolf"};
 
     // What can be run.
-    region::check({}, 0.0f);
-    region::check({}, 5.0f);                         // no region: the base is not looked at
-    region::check({left, right}, 0.0f);
-    region::check({left}, region::kMaxBase);
-    CHECK(throws([&] { region::check({left, right, left, right, left}, 0.0f); }));        // more than 4
-    CHECK(throws([&] { region::check({Region{-0.1f, 0.0f, 0.5f, 1.0f, "a"}}, 0.0f); }));
-    CHECK(throws([&] { region::check({Region{0.0f, 0.0f, 1.5f, 1.0f, "a"}}, 0.0f); }));
-    CHECK(throws([&] { region::check({Region{0.5f, 0.0f, 0.5f, 1.0f, "a"}}, 0.0f); }));   // no width
-    CHECK(throws([&] { region::check({Region{0.6f, 0.0f, 0.4f, 1.0f, "a"}}, 0.0f); }));   // right before left
-    CHECK(throws([&] { region::check({Region{0.0f, 0.0f, 0.5f, 0.01f, "a"}}, 0.0f); }));  // too thin
-    CHECK(throws([&] { region::check({Region{0.0f, 0.0f, 0.5f, 1.0f, "  "}}, 0.0f); }));  // no text
-    CHECK(throws([&] { region::check({Region{0.0f, 0.0f, std::nanf(""), 1.0f, "a"}}, 0.0f); }));
-    CHECK(throws([&] { region::check({left}, 1.0f); }));
-    CHECK(throws([&] { region::check({left}, -0.1f); }));
-    CHECK(throws([&] { region::check({left}, std::nanf("")); }));
+    CHECK(region::check({}, 0.0f).ok());
+    CHECK(region::check({}, 5.0f).ok());                         // no region: the base is not looked at
+    CHECK(region::check({left, right}, 0.0f).ok());
+    CHECK(region::check({left}, region::kMaxBase).ok());
+    CHECK(!region::check({left, right, left, right, left}, 0.0f));        // more than 4
+    CHECK(!region::check({Region{-0.1f, 0.0f, 0.5f, 1.0f, "a"}}, 0.0f));
+    CHECK(!region::check({Region{0.0f, 0.0f, 1.5f, 1.0f, "a"}}, 0.0f));
+    CHECK(!region::check({Region{0.5f, 0.0f, 0.5f, 1.0f, "a"}}, 0.0f));   // no width
+    CHECK(!region::check({Region{0.6f, 0.0f, 0.4f, 1.0f, "a"}}, 0.0f));   // right before left
+    CHECK(!region::check({Region{0.0f, 0.0f, 0.5f, 0.01f, "a"}}, 0.0f));  // too thin
+    CHECK(!region::check({Region{0.0f, 0.0f, 0.5f, 1.0f, "  "}}, 0.0f));  // no text
+    CHECK(!region::check({Region{0.0f, 0.0f, std::nanf(""), 1.0f, "a"}}, 0.0f));
+    CHECK(!region::check({left}, 1.0f));
+    CHECK(!region::check({left}, -0.1f));
+    CHECK(!region::check({left}, std::nanf("")));
 
     // The text of a region: its own, then the main prompt.
     CHECK(region::textOf("forest at dusk, storybook", left) == "an elf, forest at dusk, storybook");
@@ -245,7 +245,7 @@ void testRegionPlan(const fs::path& tmp) {
         const auto thirds = region::fromCard({Layout::Columns3, {"a", "b", "c"}});
         CHECK(thirds.size() == 3 && thirds[0].x1 == 0.3333f && thirds[1].x0 == 0.3333f
               && thirds[1].x1 == 0.6667f && thirds[2].x1 == 1.0f);
-        region::check(thirds, 0.0f);
+        CHECK(region::check(thirds, 0.0f).ok());
         // A part left empty gives no region; no text at all, none.
         CHECK((region::fromCard({Layout::Columns2, {"", "a wolf"}}) == std::vector<Region>{right}));
         CHECK(region::fromCard({Layout::Columns2, {" ", ""}}).empty());

@@ -14,7 +14,7 @@ struct InputSize {
 // The size a depth model reads an image at: the image's shape, its short side
 // at `side` pixels, each side rounded to the nearest multiple of `multiple`
 // (and never under one). A very long image is made smaller so that its long
-// side is no more than `maxSide`. Throws std::invalid_argument on a size or a
+// side is no more than `maxSide`. Throws std::logic_error on a size or a
 // multiple under 1, or a `maxSide` under `side`.
 InputSize depthInputSize(int imageW, int imageH, int side, int multiple, int maxSide);
 

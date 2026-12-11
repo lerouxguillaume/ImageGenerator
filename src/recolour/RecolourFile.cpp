@@ -77,7 +77,7 @@ void recolourFile(const Request& request) {
         Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + request.outputPath);
     }
 
-    gallery::writeImageFile(request.outputPath, png.data(), png.size());
+    gallery::writeImageFile(request.outputPath, png.data(), png.size()).orThrow();
     Logger::info("Recoloured image saved: " + request.outputPath + " (#" + inpaint::hexOfColour(request.colour)
                  + ", soft edge " + std::to_string(radius) + " px)");
 }

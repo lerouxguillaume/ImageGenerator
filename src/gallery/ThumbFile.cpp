@@ -48,6 +48,8 @@ std::string ensureThumb(const std::filesystem::path& image, const std::filesyste
         if (!stampThumb(thumb, image)) return {};
         return thumb.string();
     } catch (const std::exception&) {
+        // An image OpenCV cannot read, or a cache folder that cannot be
+        // written: no thumbnail for it.
         return {};
     }
 }

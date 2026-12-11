@@ -337,7 +337,8 @@ void testControlImageSpec(const fs::path& tmp) {
 
 void testControlNetInfo(const fs::path& tmp) {
     const fs::path dir = tmp / "controlnet_info";
-    const auto load  = [&] { return sd::loadControlNetInfo(dir.string()); };
+    // The description, or its failure thrown.
+    const auto load  = [&] { return sd::loadControlNetInfo(dir.string()).orThrow(); };
     const auto fails = [&](const char* expected) {
         std::string msg;
         try { load(); } catch (const std::exception& e) { msg = e.what(); }

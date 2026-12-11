@@ -460,6 +460,67 @@ void testJobStatus() {
     }
 }
 
+// A failure and its two ways of travelling (failure::Failure, Error, Result).
+void testFailure() {
+    using failure::Failure;
+    using failure::Kind;
+    using failure::Result;
+
+    // The log's text: the detail only when it says more.
+    CHECK((Failure{Kind::Other, "no room", ""}).logText() == "no room");
+    CHECK((Failure{Kind::Other, "no room", "no room"}).logText() == "no room");
+    CHECK((Failure{Kind::Input, "no room", "errno 28"}).logText() == "no room (errno 28)");
+    CHECK(Failure{}.kind == Kind::Other);
+
+    // Thrown: what() is the user's text, and of() gives the failure back.
+    {
+        const failure::Error error(failure::input("The file cannot be read.", "open: errno 13"));
+        CHECK(std::string(error.what()) == "The file cannot be read.");
+        const std::exception& asBase = error;
+        const Failure f = failure::of(asBase);
+        CHECK(f.kind == Kind::Input && f.userText == "The file cannot be read." && f.detail == "open: errno 13");
+    }
+    // Anything else: only its text is known.
+    {
+        const Failure f = failure::of(std::runtime_error("boom"));
+        CHECK(f.kind == Kind::Other && f.userText == "boom" && f.detail.empty());
+        const Failure u = failure::unknown("Unknown error. See log for details.");
+        CHECK(u.userText == "Unknown error. See log for details." && u.detail == "unknown error");
+    }
+    // A result: the value, or why there is none.
+    {
+        const Result<int> good = 3;
+        CHECK(good.ok() && good && good.value() == 3);
+        const Result<int> bad = failure::input("not a number");
+        CHECK(!bad.ok() && !bad && bad.failure().kind == Kind::Input && bad.failure().userText == "not a number");
+        CHECK(Result<int>(4).orThrow() == 4);
+        std::string said;
+        try {
+            (void)Result<int>(failure::input("not a number", "\"x\"")).orThrow();
+        } catch (const failure::Error& e) {
+            said = e.failure().logText();
+        }
+        CHECK(said == "not a number (\"x\")");
+        // A text as the value is not taken for a failure.
+        const Result<std::string> text = std::string("fine");
+        CHECK(text.ok() && text.value() == "fine");
+    }
+    {
+        const Result<void> done;
+        CHECK(done.ok() && done);
+        const Result<void> notDone = failure::other("the folder could not be made");
+        CHECK(!notDone.ok() && notDone.failure().userText == "the folder could not be made");
+        bool threw = false;
+        try {
+            Result<void>(failure::other("x")).orThrow();
+        } catch (const failure::Error&) {
+            threw = true;
+        }
+        CHECK(threw);
+        Result<void>().orThrow();
+    }
+}
+
 // What every job of GenerationService does around its work (jobs::runJob),
 // with stand-in jobs.
 void testRunJob() {
@@ -517,8 +578,21 @@ void testRunJob() {
         });
         CHECK(o.kind == JobOutcome::Kind::Failed && o.shown());
         CHECK(o.title == JobOutcome::kFailedTitle && o.message == "the model folder has no unet.onnx");
+        CHECK(o.cause == failure::Kind::Other && o.detail.empty());
         CHECK(s.stage.load() == GenerationStage::LoadingModel);
         CHECK(previewCleared(s));
+    }
+    // A failure::Error: the banner has the user's text, the outcome keeps what
+    // the failure was and its detail.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::Denoising);
+        const JobOutcome o = jobs::runJob(names, s.progress(), []() -> JobOutcome {
+            throw failure::Error({failure::Kind::CardFull, "Out of GPU memory.", "ONNX Runtime: code 6"});
+        });
+        CHECK(o.kind == JobOutcome::Kind::Failed && o.title == JobOutcome::kFailedTitle);
+        CHECK(o.message == "Out of GPU memory." && o.cause == failure::Kind::CardFull
+              && o.detail == "ONNX Runtime: code 6");
     }
     // Anything else thrown: Failed, with the job's own text.
     {
@@ -710,7 +784,7 @@ void testTask() {
                     sawCancel.store(t.cancelRequested() || st.stop_requested());
                     ran.store(true);
                 },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         t.wait();
         CHECK(ran.load() && !sawCancel.load());
     }
@@ -726,16 +800,16 @@ void testTask() {
                     while (!st.stop_requested()) std::this_thread::sleep_for(1ms);
                     stopped.store(t.cancelRequested());
                 },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         CHECK(waitFor(started));
         t.cancel();
         t.wait();
         CHECK(stopped.load());
         std::atomic<int> order{0};
         t.start([&](std::stop_token) { std::this_thread::sleep_for(20ms); order.store(1); },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         t.start([&](std::stop_token) { order.store(order.load() == 1 ? 2 : -1); },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         t.wait();
         CHECK(order.load() == 2);
     }
@@ -743,14 +817,19 @@ void testTask() {
     // An exception out of the body goes to onEscape, on the task's thread.
     {
         jobs::Task  t;
-        std::string what;
+        failure::Failure got;
         t.start([](std::stop_token) { throw std::runtime_error("disk full"); },
-                [&](const std::string& w) { what = w; });
+                [&](const failure::Failure& f) { got = f; });
         t.wait();
-        CHECK(what == "disk full");
-        t.start([](std::stop_token) { throw 3; }, [&](const std::string& w) { what = w; });
+        CHECK(got.userText == "disk full" && got.kind == failure::Kind::Other);
+        // A failure::Error arrives as it was thrown.
+        t.start([](std::stop_token) { throw failure::Error(failure::input("no such file", "errno 2")); },
+                [&](const failure::Failure& f) { got = f; });
         t.wait();
-        CHECK(what == "unknown error");
+        CHECK(got.kind == failure::Kind::Input && got.userText == "no such file" && got.detail == "errno 2");
+        t.start([](std::stop_token) { throw 3; }, [&](const failure::Failure& f) { got = f; });
+        t.wait();
+        CHECK(got.userText == "unknown error");
     }
 
 #ifndef _WIN32   // the processes are sh, as in testSubprocessCancel
@@ -768,7 +847,7 @@ void testTask() {
                                                },
                                                control));
                 },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         CHECK(waitFor(running));
         const auto t0 = Clock::now();
         t.cancel();
@@ -792,7 +871,7 @@ void testTask() {
                                                [&](const std::string&) { printed.store(true); },
                                                control));
                 },
-                [](const std::string&) {});
+                [](const failure::Failure&) {});
         t.cancel();
         go.store(true);
         const auto t0 = Clock::now();
@@ -818,7 +897,7 @@ void testTask() {
                                         control);
                         ended.store(true);
                     },
-                    [](const std::string&) {});
+                    [](const failure::Failure&) {});
             CHECK(waitFor(running));
         }
         CHECK(ended.load());

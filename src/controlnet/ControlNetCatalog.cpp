@@ -24,18 +24,16 @@ std::vector<Entry> scan(const std::filesystem::path& dir) {
         // An import in progress, or what a replaced ControlNet left behind.
         const std::string ext = it->path().extension().string();
         if (ext == import_plan::kStagingSuffix || ext == import_plan::kReplacedSuffix) continue;
-        try {
-            const sd::ControlNetInfo info = sd::loadControlNetInfo(it->path().string());
-            Entry e;
-            e.id   = it->path().filename().string();
-            e.dir  = it->path().string();
-            e.name = displayName(e.id);
-            e.type = info.type;
-            e.reads = readsFromName(e.id);
-            out.push_back(std::move(e));
-        } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
-            // Not a ControlNet's folder, or one that cannot be used.
-        }
+        // Not a ControlNet's folder, or one that cannot be used: not listed.
+        const auto info = sd::loadControlNetInfo(it->path().string());
+        if (!info) continue;
+        Entry e;
+        e.id   = it->path().filename().string();
+        e.dir  = it->path().string();
+        e.name = displayName(e.id);
+        e.type = info.value().type;
+        e.reads = readsFromName(e.id);
+        out.push_back(std::move(e));
     }
     std::sort(out.begin(), out.end(), [](const Entry& a, const Entry& b) { return a.id < b.id; });
     return out;

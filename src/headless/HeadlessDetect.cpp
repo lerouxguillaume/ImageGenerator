@@ -1,5 +1,6 @@
 #include "HeadlessDetect.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
 #include "../detect/DetectorCatalog.hpp"
@@ -24,16 +25,16 @@ int runCanny(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("canny needs --in and --out");
+        throw BadCommandLine("canny needs --in and --out");
     const cv::Mat photo = cv::imread(in, cv::IMREAD_COLOR);
-    if (photo.empty()) throw std::invalid_argument(std::string("could not read ") + in);
+    if (photo.empty()) throw BadCommandLine(std::string("could not read ") + in);
     int w = photo.cols, h = photo.rows, low = sd::kCannyLow, high = sd::kCannyHigh;
     if (auto v = argValue(argc, argv, "--width"))  w    = intOf("--width", v, 1);
     if (auto v = argValue(argc, argv, "--height")) h    = intOf("--height", v, 1);
     if (auto v = argValue(argc, argv, "--canny-low"))  low  = intOf("--canny-low", v);
     if (auto v = argValue(argc, argv, "--canny-high")) high = intOf("--canny-high", v);
     if (!cv::imwrite(out, sd::cannyEdges(photo, w, h, low, high)))
-        throw std::invalid_argument(std::string("could not write ") + out);
+        throw BadCommandLine(std::string("could not write ") + out);
     std::cout << "canny OK: " << out << "\n";
     return 0;
 }
@@ -42,7 +43,7 @@ int runDetect(int argc, char** argv) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
-        throw std::invalid_argument("detect needs --in and --out");
+        throw BadCommandLine("detect needs --in and --out");
     const Settings settings = readSettings(argc, argv);
     Logger::info(settingsLine(settings));
     const std::string dir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
@@ -52,7 +53,7 @@ int runDetect(int argc, char** argv) {
     if (taskArg) {
         if (std::string(taskArg) == detect::taskName(detect::Task::Depth)) task = detect::Task::Depth;
         else if (std::string(taskArg) != detect::taskName(detect::Task::Pose))
-            throw std::invalid_argument(std::string("--task is pose or depth, not ") + taskArg);
+            throw BadCommandLine(std::string("--task is pose or depth, not ") + taskArg);
     }
     const detect::Catalog catalog = detect::scan(dir);
     for (const detect::Rejected& r : catalog.rejected)
@@ -63,11 +64,11 @@ int runDetect(int argc, char** argv) {
             if (d.id == id) task = d.task;
     const std::string what = detect::taskName(task);
     const detect::DetectorInfo* detector = detect::select(catalog.detectors, task, id ? id : "");
-    if (!detector) throw std::invalid_argument("no " + what + " detector in " + dir);
-    if (id && detector->id != id) throw std::invalid_argument("no " + what + " detector named " + id);
+    if (!detector) throw BadCommandLine("no " + what + " detector in " + dir);
+    if (id && detector->id != id) throw BadCommandLine("no " + what + " detector named " + id);
 
     const cv::Mat image = cv::imread(in, cv::IMREAD_COLOR);
-    if (image.empty()) throw std::invalid_argument(std::string("could not read ") + in);
+    if (image.empty()) throw BadCommandLine(std::string("could not read ") + in);
     int w = image.cols, h = image.rows;
     if (auto v = argValue(argc, argv, "--width"))  w = intOf("--width", v, 1);
     if (auto v = argValue(argc, argv, "--height")) h = intOf("--height", v, 1);
@@ -75,7 +76,7 @@ int runDetect(int argc, char** argv) {
     if (task == detect::Task::Depth) {
         const detect::DepthMap depth = sd::detectDepth(image, *detector);
         if (!cv::imwrite(out, sd::drawDepth(depth, w, h)))
-            throw std::invalid_argument(std::string("could not write ") + out);
+            throw BadCommandLine(std::string("could not write ") + out);
         std::cout << "detect OK: " << out << "  (" << detector->id << ", depth estimated at "
                   << depth.width << "x" << depth.height << ")\n";
         return 0;
@@ -86,11 +87,11 @@ int runDetect(int argc, char** argv) {
     options.hands = hasFlag(argc, argv, "--hands");
     options.face  = hasFlag(argc, argv, "--face");
     if (!cv::imwrite(out, sd::drawPose(detect::layoutPose(pose, w, h, options), w, h)))
-        throw std::invalid_argument(std::string("could not write ") + out);
+        throw BadCommandLine(std::string("could not write ") + out);
     if (const char* jsonPath = argValue(argc, argv, "--json")) {
         std::ofstream file(jsonPath, std::ios::binary);
         file << detect::poseToJson(pose).dump(1) << "\n";
-        if (!file) throw std::invalid_argument(std::string("could not write ") + jsonPath);
+        if (!file) throw BadCommandLine(std::string("could not write ") + jsonPath);
     }
 
     std::size_t seen = 0;

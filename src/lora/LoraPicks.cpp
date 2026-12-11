@@ -23,6 +23,7 @@ float Picks::strengthOf(const std::string& text) {
     try {
         return std::stof(text);
     } catch (const std::exception&) {
+        // Not a number (a field being typed): strength 0.
         return 0.f;
     }
 }

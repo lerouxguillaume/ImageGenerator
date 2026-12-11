@@ -124,8 +124,7 @@ Deleted deleteImage(const fs::path& file, const fs::path& outputDir,
     std::optional<GenerationRecord> record;
     try {
         record = readRecord(source);
-    } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
-        // not a readable PNG: deleted without its data
+    } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch): not a readable PNG, deleted without its data
     }
     const std::int64_t fileTime = fileSeconds(source);
 

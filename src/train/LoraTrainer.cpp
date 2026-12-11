@@ -49,7 +49,7 @@ bool LoraTrainer::start(train::TrainRequest request) {
     }
     state_ = State::Preparing;
     task_.start([this, request = std::move(request)](std::stop_token) { run(request); },
-                [this](const std::string& what) { fail(what); });
+                [this](const failure::Failure& f) { fail(f.userText); });
     return true;
 }
 

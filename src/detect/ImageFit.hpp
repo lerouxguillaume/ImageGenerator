@@ -14,7 +14,7 @@ struct Letterbox {
     int   contentH = 0;
 };
 
-// Throws std::invalid_argument on a size under 1.
+// Throws std::logic_error on a size under 1.
 Letterbox letterbox(int imageW, int imageH, int inputW, int inputH);
 
 // A box found in the letterboxed input, back in pixels of the image and kept
@@ -31,7 +31,7 @@ struct Crop {
     float height = 0.0f;
 };
 
-// Throws std::invalid_argument on an empty box or an input size under 1.
+// Throws std::logic_error on an empty box or an input size under 1.
 Crop personCrop(const PixelBox& box, int inputW, int inputH, float padding);
 
 // A point given in pixels of the model's input, back in pixels of the image.

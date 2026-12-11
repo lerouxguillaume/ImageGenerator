@@ -1,5 +1,6 @@
 #include "HeadlessDelete.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
@@ -20,8 +21,8 @@ int runDelete(int argc, char** argv) {
     namespace fs = std::filesystem;
     const std::vector<std::string> files = argValues(argc, argv, {"--in"});
     const bool                     undo  = hasFlag(argc, argv, "--undo");
-    if (undo && !files.empty()) throw std::invalid_argument("--undo takes back the last deletion: it goes without --in");
-    if (!undo && files.empty()) throw std::invalid_argument("delete needs --in with one image or more, or --undo");
+    if (undo && !files.empty()) throw BadCommandLine("--undo takes back the last deletion: it goes without --in");
+    if (!undo && files.empty()) throw BadCommandLine("delete needs --in with one image or more, or --undo");
 
     const Settings settings = readSettings(argc, argv);
     std::cout << settingsLine(settings) << "\n";

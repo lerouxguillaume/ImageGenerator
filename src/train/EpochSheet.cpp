@@ -190,6 +190,7 @@ std::string madeSettingsLine(const fs::path& image) {
         const std::optional<gallery::GenerationRecord> record = gallery::readRecord(image);
         return record ? madeSettingsLine(*record) : std::string();
     } catch (const std::exception&) {
+        // Not a PNG with generation data this build reads: no line.
         return {};
     }
 }
@@ -247,10 +248,10 @@ bool EpochSheetRunner::start(SheetRequest request) {
     state_   = State::Running;
     // run() is not meant to throw; if it does all the same, the run fails.
     task_.start([this, request = std::move(request)](std::stop_token stop) { run(request, stop); },
-                [this](const std::string& what) {
+                [this](const failure::Failure& f) {
                     {
                         std::lock_guard lock(mutex_);
-                        status_ = what;
+                        status_ = f.userText;
                     }
                     state_ = State::Failed;
                 });

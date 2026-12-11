@@ -45,7 +45,7 @@ static void testCommandLine() {
             std::vector<char*> own{argv[0]};
             own.insert(own.end(), argv.begin() + asked.first, argv.end());
             requireKnownFlags(*asked.command, static_cast<int>(own.size()), own.data());
-        } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        } catch (const headless::BadCommandLine& e) { return std::string(e.what()); }
         return std::string();
     };
     const auto commandOf = [](std::initializer_list<const char*> line) {
@@ -177,7 +177,7 @@ static void testCommandLine() {
             std::vector<char*> argv;
             for (auto& w : words) argv.push_back(w.data());
             try { requireKnownFlags(kSequenceLine, static_cast<int>(argv.size()), argv.data()); }
-            catch (const std::invalid_argument& e) { return std::string(e.what()); }
+            catch (const headless::BadCommandLine& e) { return std::string(e.what()); }
             return std::string();
         };
         CHECK(lineRefusal({"image_generator", "--model-dir", "m", "--prompt", "a", "--out", "o.png", "--hires"}) == "");
@@ -258,9 +258,9 @@ static void testCommandLine() {
     CHECK(throws([] { intOf("--steps", "0", 1); }));
     {
         std::string what;
-        try { intOf("--steps", "abc", 1); } catch (const std::invalid_argument& e) { what = e.what(); }
+        try { intOf("--steps", "abc", 1); } catch (const headless::BadCommandLine& e) { what = e.what(); }
         CHECK(what == "--steps: a whole number from 1, not abc");
-        try { floatOf("--guidance", "high"); } catch (const std::invalid_argument& e) { what = e.what(); }
+        try { floatOf("--guidance", "high"); } catch (const headless::BadCommandLine& e) { what = e.what(); }
         CHECK(what == "--guidance: a number, not high");
     }
     CHECK(floatOf("--guidance", "7.5") == 7.5f && floatOf("--strength", "1") == 1.0f && floatOf("--x", "-0.25") == -0.25f);
@@ -319,7 +319,7 @@ static void testCommandSettings() {
     };
     const auto refused = [&](std::vector<std::string> words) {
         try { run(std::move(words), [](int n, char** v) { return readSettings(n, v); }); }
-        catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        catch (const headless::BadCommandLine& e) { return std::string(e.what()); }
         return std::string();
     };
     const fs::path dir = fs::temp_directory_path() / "ig_command_settings_test";
@@ -380,7 +380,7 @@ static void testCommandSettings() {
     {
         std::string what;
         try { loraNamed(dir / "loras", "loras/kael.safetensors"); }
-        catch (const std::invalid_argument& e) { what = e.what(); }
+        catch (const headless::BadCommandLine& e) { what = e.what(); }
         CHECK(what.find("(there: kael, mira)") != std::string::npos && what.find("--lora-file") != std::string::npos);
         CHECK(throws([&] { loraNamed(dir / "none", "kael"); }));
     }
@@ -388,7 +388,7 @@ static void testCommandSettings() {
     {
         std::string what;
         try { controlnetNamed(dir / "controlnets", "canny"); }
-        catch (const std::invalid_argument& e) { what = e.what(); }
+        catch (const headless::BadCommandLine& e) { what = e.what(); }
         CHECK(what.find("(there: none)") != std::string::npos && what.find("--controlnet-dir") != std::string::npos);
     }
 
@@ -435,7 +435,7 @@ void testHeadlessArgs() {
         CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--seed", "one seed"); }));
         CHECK(!throws([&] { requireAtMostOnce(n, v.data(), "--mask", "one mask"); }));
         try { requireAtMostOnce(n, v.data(), "--lora", "a run takes one LoRA"); }
-        catch (const std::invalid_argument& e) {
+        catch (const headless::BadCommandLine& e) {
             CHECK(std::string(e.what()) == "--lora is given 2 times: a run takes one LoRA");
         }
     }
@@ -496,7 +496,7 @@ void testHeadlessArgs() {
     // The regions of a command line: a bad one is said with the flag's name.
     {
         const auto message = [](const std::vector<region::Region>& regions) -> std::string {
-            try { checkRegions(regions, 0.0f); } catch (const std::invalid_argument& e) { return e.what(); }
+            try { checkRegions(regions, 0.0f); } catch (const headless::BadCommandLine& e) { return e.what(); }
             return {};
         };
         const region::Region ok{0.0f, 0.0f, 0.5f, 1.0f, "a"};
@@ -832,7 +832,7 @@ void testGeneratePreset(const fs::path& tmp) {
     using headless::presetNamed;
     CHECK(presetNamed(file, "Portrait").id == portraitId && presetNamed(file, portraitId).name == "Portrait");
     const auto refusalOf = [&](const std::string& presets, const std::string& name) {
-        try { presetNamed(presets, name); } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        try { presetNamed(presets, name); } catch (const headless::BadCommandLine& e) { return std::string(e.what()); }
         return std::string();
     };
     CHECK(refusalOf(file, "portrait").find("(there: Portrait, Twin, Twin, With a ControlNet)") != std::string::npos);
@@ -848,7 +848,7 @@ void testGeneratePreset(const fs::path& tmp) {
         return headless::parseGenerate(static_cast<int>(args.size()), args.data(), none, nullptr);
     };
     const auto refused = [&](std::vector<std::string> words) {
-        try { run(std::move(words)); } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        try { run(std::move(words)); } catch (const headless::BadCommandLine& e) { return std::string(e.what()); }
         return std::string();
     };
 
@@ -1187,9 +1187,9 @@ void testRecordNamesAndThenUpscale(const fs::path& tmp) {
     std::ofstream(root / "loras" / "style.safetensors") << "not a real LoRA";
     std::ofstream(root / "upscalers" / "x4.onnx") << "not a real model";
 
-    // The message of what `f` throws as std::invalid_argument; "" when it does not.
+    // The message of what `f` throws as headless::BadCommandLine; "" when it does not.
     const auto refusal = [](auto&& f) -> std::string {
-        try { f(); } catch (const std::invalid_argument& e) { return e.what(); }
+        try { f(); } catch (const headless::BadCommandLine& e) { return e.what(); }
         return "";
     };
 

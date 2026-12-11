@@ -450,7 +450,7 @@ namespace sd {
                 // refused. Not registered: the call fails, nothing to do.
                 try {
                     ctx.env.UnregisterAllocator(cudaMemory);
-                } catch (const Ort::Exception&) {   // NOLINT(bugprone-empty-catch)
+                } catch (const Ort::Exception&) {   // NOLINT(bugprone-empty-catch): none was registered, nothing to do
                 }
                 ctx.env.CreateAndRegisterAllocatorV2("CUDAExecutionProvider", cudaMemory, {}, arena);
                 ctx.session_opts.AddConfigEntry("session.use_env_allocators", "1");
@@ -473,7 +473,7 @@ namespace sd {
         const std::vector<Component> components = componentsOf(cfg.type, ctx.plan, hasVaeEncoder);
         std::vector<OnnxModelBundle> bundles;
         bundles.reserve(components.size());
-        for (const Component& c : components) bundles.push_back(resolveBundle(mdir / c.file));
+        for (const Component& c : components) bundles.push_back(resolveBundle(mdir / c.file).orThrow());
         for (const auto* p : {"vocab.json", "merges.txt"}) {
             const fs::path tok = resourceDir() / "models" / p;
             Logger::info((fs::exists(tok) ? "  [OK] " : "  [MISSING] ") + tok.string());
@@ -669,7 +669,7 @@ namespace sd {
                 Logger::info("Text encoders: reload stopped before " + std::string(c.label));
                 throw LoadStopped();
             }
-            const OnnxModelBundle bundle = resolveBundle(dir / c.file);
+            const OnnxModelBundle bundle = resolveBundle(dir / c.file).orThrow();
             ctx.*c.session = loadComponent(ctx, c, bundle, loras, stop, injectors);
             // Its merged weights go before the next encoder's are made.
             if (auto it = injectors.find(bundle.onnxPath.string()); it != injectors.end())

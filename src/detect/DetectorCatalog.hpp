@@ -1,4 +1,6 @@
 #pragma once
+#include "../failure/Failure.hpp"
+
 #include <array>
 #include <filesystem>
 #include <string>
@@ -86,11 +88,11 @@ const DepthModel& depthModel(const DetectorInfo& detector);
 
 // Reads <dir>/detector.json. Unlike an upscaler's description nothing here has
 // a default that can be guessed: a wrong size or colour order gives joints in
-// the wrong places without any error. So it throws std::runtime_error, naming
-// the folder and the reason, when the file is missing or is not a detector's,
+// the wrong places without any error. So it is an Input failure, naming the
+// folder and the reason, when the file is missing or is not a detector's,
 // when a needed value is absent, of the wrong type or out of range, when a
 // format or a layout is not known, or when a model file is not there.
-DetectorInfo describe(const std::filesystem::path& dir);
+failure::Result<DetectorInfo> describe(const std::filesystem::path& dir);
 
 struct Rejected {
     std::string id;       // folder name

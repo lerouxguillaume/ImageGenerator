@@ -307,9 +307,7 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         }
         readField(j, "regionBase", r.regionBase);
         // Another build's or a hand-made file's values: only what can be run.
-        try {
-            region::check(r.regions, r.regionBase);
-        } catch (const std::exception&) {
+        if (!region::check(r.regions, r.regionBase)) {
             r.regions.clear();
             r.regionBase = 0.0f;
         }

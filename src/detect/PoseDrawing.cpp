@@ -65,7 +65,7 @@ float thicknessFor(int width, int height) {
 }
 
 PoseDrawing layoutPose(const Pose& pose, int width, int height, const DrawOptions& options) {
-    if (width < 1 || height < 1) throw std::invalid_argument("layoutPose: a size under 1");
+    if (width < 1 || height < 1) throw std::logic_error("layoutPose: a size under 1");
     const float w = static_cast<float>(width), h = static_cast<float>(height);
     const float thickness = options.thickness > 0.0f ? options.thickness : thicknessFor(width, height);
 

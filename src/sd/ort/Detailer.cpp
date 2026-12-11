@@ -72,7 +72,7 @@ DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const
 
     // The model's own size is the size of every redraw, and a model that cannot
     // read an image back is refused before the detector runs.
-    const ModelConfig cfg = loadModelConfig(request.modelDir);
+    const ModelConfig cfg = loadModelConfig(request.modelDir).orThrow();
     if (!cfg.vaeEncoderAvailable)
         throw std::runtime_error("This model cannot redraw an image: it has no VAE encoder. "
                                  "Re-import the model.");
@@ -213,7 +213,7 @@ DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const
 
     const std::filesystem::path outPath(request.outputPath);
     if (outPath.has_parent_path()) std::filesystem::create_directories(outPath.parent_path());
-    gallery::writeImageFile(outPath, png.data(), png.size());
+    gallery::writeImageFile(outPath, png.data(), png.size()).orThrow();
     Logger::info("Detailed image saved: " + request.outputPath + " (" + std::to_string(outcome.facesRedrawn)
                  + " face(s), " + std::to_string(outcome.handsRedrawn) + " hand(s) redrawn)");
     return outcome;

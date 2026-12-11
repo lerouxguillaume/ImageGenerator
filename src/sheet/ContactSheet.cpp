@@ -94,7 +94,7 @@ void writeSheet(const std::vector<std::string>& paths, const std::string& output
     std::vector<uchar> png;
     if (!cv::imencode(".png", canvas, png))
         throw std::runtime_error("Could not encode the contact sheet as PNG: " + outputPath);
-    gallery::writeImageFile(outputPath, png.data(), png.size());
+    gallery::writeImageFile(outputPath, png.data(), png.size()).orThrow();
 }
 
 } // namespace sheet

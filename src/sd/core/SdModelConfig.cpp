@@ -22,13 +22,15 @@ static void validateManifest(const std::string& modelDir, const nlohmann::json& 
     }
 }
 
-ModelConfig loadModelConfig(const std::string& modelDir) {
+failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) {
     ModelConfig cfg;
     const std::string jsonPath = modelDir + "/model.json";
     if (!std::filesystem::exists(jsonPath)) {
         Logger::info("No model.json found — assuming SD 1.5");
         return cfg;
     }
+    // What the file says wrong is thrown to the catch below, which names the
+    // file: the JSON library's refusals come the same way.
     try {
         std::ifstream f(jsonPath);
         if (!f) throw std::runtime_error("cannot open file");
@@ -70,8 +72,8 @@ ModelConfig loadModelConfig(const std::string& modelDir) {
     } catch (const std::exception& e) {
         // Do not guess: a corrupt SDXL model.json read as SD 1.5 fails much later
         // with unrelated-looking ORT input errors.
-        throw std::runtime_error("Invalid model.json (" + jsonPath + "): " + e.what()
-                                 + ". Re-import the model or restore the file.");
+        return failure::input("Invalid model.json (" + jsonPath + "): " + e.what()
+                              + ". Re-import the model or restore the file.");
     }
     return cfg;
 }

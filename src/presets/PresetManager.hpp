@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "Preset.hpp"
+#include "../failure/Failure.hpp"
 
 class PresetManager {
 public:
@@ -36,11 +37,19 @@ public:
     // keeps a copy of the list takes it again only then.
     unsigned revision() const { return revision_; }
 
+    // Why the last write of the file failed, once: the list in memory is as
+    // asked, the file is the one of before. None when it was written, or when
+    // this was already asked since. The caller tells the user.
+    std::optional<failure::Failure> takeSaveFailure();
+
 private:
     void load();
-    void save() const;
+    // Writes the file and keeps a failure for takeSaveFailure().
+    void save();
+    failure::Result<void> write() const;
 
     std::string         filePath_;
     std::vector<Preset> presets_;
     unsigned            revision_ = 0;
+    std::optional<failure::Failure> saveFailure_;
 };

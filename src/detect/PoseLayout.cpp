@@ -26,10 +26,10 @@ constexpr std::size_t kFeetStart = 17, kFaceStart = 23, kLeftHandStart = 91, kRi
 
 bool knownLayout(const std::string& layout) { return layout == kLayoutCocoWholeBody; }
 
-Person personFromCocoWholeBody(const std::vector<Keypoint>& points) {
+failure::Result<Person> personFromCocoWholeBody(const std::vector<Keypoint>& points) {
     if (points.size() != kCocoWholeBodyPoints)
-        throw std::invalid_argument("pose: " + std::to_string(points.size()) + " points, expected "
-                                    + std::to_string(kCocoWholeBodyPoints));
+        return failure::input("pose: " + std::to_string(points.size()) + " points, expected "
+                              + std::to_string(kCocoWholeBodyPoints));
     const Keypoint& left  = points[kCocoLeftShoulder];
     const Keypoint& right = points[kCocoRightShoulder];
     const Keypoint neck{(left.x + right.x) / 2.0f, (left.y + right.y) / 2.0f,

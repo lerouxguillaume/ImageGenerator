@@ -1,8 +1,10 @@
 #include "HeadlessGenerate.hpp"
 
+#include "BadCommandLine.hpp"
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
 #include "GenerateFlags.hpp"
+#include "CommandFailure.hpp"
 #include "HeadlessArgs.hpp"
 #include "Interrupt.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"
@@ -62,8 +64,7 @@ bool runOne(sd::Pipeline& pipeline, const std::string& prompt, const std::string
         pipeline.run(prompt, neg, out, params, model,
                      &progressStep, nullptr, src.get_token(), stage);
     } catch (const std::exception& e) {
-        Logger::error(std::string("generate failed: ") + e.what());
-        std::cerr << "generate failed: " << e.what() << "\n";
+        reportFailure("generate", e);
         ok = false;
     }
     if (watcher.joinable()) { watcher.request_stop(); watcher.join(); }
@@ -262,8 +263,7 @@ int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
             if (!sd::upscaleFile(pipeline, out, upOut, *chosen, chosen->scale, {}, stopToken()))
                 return kStoppedExitCode;
         } catch (const std::exception& e) {
-            Logger::error(std::string("then-upscale failed: ") + e.what());
-            std::cerr << "then-upscale failed: " << e.what() << "\n";
+            reportFailure("then-upscale", e);
             return 1;
         }
         std::cout << "then-upscale OK: " << upOut << "\n";
@@ -276,11 +276,11 @@ int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, s
     const Settings settings = readSettings(argc, argv);   // of every line
     int repeat = 1;
     if (auto v = argValue(argc, argv, "--repeat")) repeat = intOf("--repeat", v);
-    if (repeat < 1) throw std::invalid_argument("--repeat: 1 or more");
+    if (repeat < 1) throw BadCommandLine("--repeat: 1 or more");
     const std::filesystem::path outDir = argValue(argc, argv, "--out-dir", "assets/generated/sequence");
 
     std::ifstream in(file);
-    if (!in) throw std::invalid_argument(std::string("sequence: could not read ") + file);
+    if (!in) throw BadCommandLine(std::string("sequence: could not read ") + file);
 
     struct Line { int number; bool outGiven; GenerateRun run; };
     std::vector<Line> lines;
@@ -289,8 +289,8 @@ int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, s
         std::vector<std::string> words;
         try {
             words = splitLine(text);
-        } catch (const std::invalid_argument& e) {
-            throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
+        } catch (const BadCommandLine& e) {
+            throw BadCommandLine("line " + std::to_string(number) + ": " + e.what());
         }
         if (words.empty()) continue;
         words.insert(words.begin(), "image_generator");
@@ -306,11 +306,11 @@ int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, s
             const bool outGiven = outputArg(n, args.data()) != nullptr;
             GenerateRun run = parseGenerate(n, args.data(), settings, "");
             lines.push_back({number, outGiven, std::move(run)});
-        } catch (const std::invalid_argument& e) {
-            throw std::invalid_argument("line " + std::to_string(number) + ": " + e.what());
+        } catch (const BadCommandLine& e) {
+            throw BadCommandLine("line " + std::to_string(number) + ": " + e.what());
         }
     }
-    if (lines.empty()) throw std::invalid_argument(std::string("sequence: no run in ") + file);
+    if (lines.empty()) throw BadCommandLine(std::string("sequence: no run in ") + file);
 
     std::error_code ec;
     std::filesystem::create_directories(outDir, ec);

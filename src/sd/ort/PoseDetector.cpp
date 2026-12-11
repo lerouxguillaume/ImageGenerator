@@ -42,7 +42,7 @@ std::vector<detect::PixelBox> findPeople(const cv::Mat& bgr, const detect::Stage
     params.candidateMin = std::min(params.candidateMin, stage.scoreMin);
     std::vector<detect::PixelBox> boxes = detect::decodeYolox(
         out.data.data(), static_cast<std::size_t>(out.shape[1]), static_cast<std::size_t>(out.shape[2]),
-        stage.inputW, stage.inputH, params);
+        stage.inputW, stage.inputH, params).orThrow();
     for (detect::PixelBox& box : boxes) box = detect::toImage(box, fit, bgr.cols, bgr.rows);
     // A box squeezed to nothing against the border is not a person.
     std::erase_if(boxes, [](const detect::PixelBox& b) { return !(b.x1 - b.x0 >= 2.0f) || !(b.y1 - b.y0 >= 2.0f); });
@@ -74,7 +74,7 @@ std::vector<detect::Keypoint> findJoints(const cv::Mat& bgr, const detect::Pixel
         throw std::runtime_error("Detector: unexpected output shapes of the keypoint model");
     const std::vector<detect::PixelPoint> points = detect::decodeSimcc(
         xs.data.data(), static_cast<std::size_t>(xs.shape[2]), ys.data.data(),
-        static_cast<std::size_t>(ys.shape[2]), static_cast<std::size_t>(xs.shape[1]), stage.split);
+        static_cast<std::size_t>(ys.shape[2]), static_cast<std::size_t>(xs.shape[1]), stage.split).orThrow();
 
     std::vector<detect::Keypoint> joints;
     joints.reserve(points.size());
@@ -122,7 +122,7 @@ detect::Pose detectPose(const cv::Mat& bgr, const detect::DetectorInfo& detector
     for (const detect::PixelBox& box : boxes) {
         if (stopToken.stop_requested()) return stopped;
         detect::Person person =
-            detect::personFromCocoWholeBody(findJoints(bgr, box, models.keypoints, joints));
+            detect::personFromCocoWholeBody(findJoints(bgr, box, models.keypoints, joints)).orThrow();
         toFractions(person.body, w, h);
         toFractions(person.leftHand, w, h);
         toFractions(person.rightHand, w, h);

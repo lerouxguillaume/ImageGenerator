@@ -1,7 +1,6 @@
 #include "Sha256.hpp"
 
 #include <fstream>
-#include <stdexcept>
 #include <vector>
 
 namespace sha256 {
@@ -85,11 +84,11 @@ std::string ofBytes(std::string_view bytes) {
     return hasher.hex();
 }
 
-std::optional<std::string> ofFile(
+failure::Result<std::optional<std::string>> ofFile(
     const std::filesystem::path& file,
     const std::function<bool(std::uintmax_t, std::uintmax_t)>& keepGoing) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot open " + file.string());
+    if (!in) return failure::input("cannot open " + file.string());
     std::error_code ec;
     const std::uintmax_t total = std::filesystem::file_size(file, ec);
 
@@ -102,10 +101,10 @@ std::optional<std::string> ofFile(
         if (got <= 0) break;
         hasher.update(reinterpret_cast<const std::uint8_t*>(chunk.data()), static_cast<std::size_t>(got));
         done += static_cast<std::uintmax_t>(got);
-        if (keepGoing && !keepGoing(done, ec ? done : total)) return std::nullopt;
+        if (keepGoing && !keepGoing(done, ec ? done : total)) return std::optional<std::string>();
     }
-    if (in.bad()) throw std::runtime_error("cannot read " + file.string());
-    return hasher.hex();
+    if (in.bad()) return failure::input("cannot read " + file.string());
+    return std::optional<std::string>(hasher.hex());
 }
 
 } // namespace sha256

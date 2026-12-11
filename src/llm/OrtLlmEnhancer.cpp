@@ -272,7 +272,7 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
         impl_->available = true;
         Logger::info("  ready in " + fmtMs(tLoad));
     } catch (const std::exception& e) {
-        Logger::info("  FAILED in " + fmtMs(tLoad) + " — " + e.what());
+        Logger::error("  FAILED in " + fmtMs(tLoad) + " — " + e.what());
     }
 }
 

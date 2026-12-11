@@ -238,9 +238,9 @@ void testOnnxParser(const fs::path& tmp) {
 
     writeBytes(model);
     {
-        const sd::OnnxModelBundle bundle = sd::resolveBundle(onnx);
+        const sd::OnnxModelBundle bundle = sd::resolveBundle(onnx).orThrow();
         CHECK(!bundle.hasExternalData());
-        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle);
+        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle).orThrow();
         CHECK(idx.size() == 4);
         const auto q = idx.find("down_blocks_0_attn1_to_q_weight");
         CHECK(q != idx.end());
@@ -304,7 +304,7 @@ void testOnnxParser(const fs::path& tmp) {
     size_t notThrown = 0;
     for (size_t n = 0; n < model.size(); ++n) {
         writeBytes(model.substr(0, n));
-        if (!throws([&] { sd::parseExternalIndex(bundle); })) ++notThrown;
+        if (!throws([&] { sd::parseExternalIndex(bundle).orThrow(); })) ++notThrown;
     }
     CHECK(notThrown == 0);
 
@@ -313,12 +313,12 @@ void testOnnxParser(const fs::path& tmp) {
                                      std::string(64, '\xFF'),                       // endless varint
                                      std::string("not an onnx file at all")}) {
         writeBytes(bytes);
-        CHECK(throws([&] { sd::parseExternalIndex(bundle); }));
+        CHECK(throws([&] { sd::parseExternalIndex(bundle).orThrow(); }));
     }
 
     // The error names the file.
     try {
-        sd::parseExternalIndex(bundle);
+        sd::parseExternalIndex(bundle).orThrow();
         CHECK(false);
     } catch (const std::exception& e) {
         CHECK(std::string(e.what()).find("unet.onnx") != std::string::npos);
@@ -332,16 +332,16 @@ void testOnnxParser(const fs::path& tmp) {
         std::string twinModel;
         pbBytes(twinModel, 7, twins);
         writeBytes(twinModel);
-        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle);
+        const sd::OnnxExternalIndex idx = sd::parseExternalIndex(bundle).orThrow();
         CHECK(idx.size() == 1);
         const auto kept = idx.find("a_b_c");
         CHECK(kept != idx.end());
         if (kept != idx.end()) CHECK(kept->second.onnxName == "a/b.c");
     }
 
-    CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx"); }));
+    CHECK(throws([&] { sd::resolveBundle(tmp / "missing.onnx").orThrow(); }));
     { std::ofstream(onnx.string() + ".data") << "x"; }
-    CHECK(sd::resolveBundle(onnx).hasExternalData());
+    CHECK(sd::resolveBundle(onnx).orThrow().hasExternalData());
 }
 
 // Where each session of a model runs (ExecutionPlan.hpp), per build, model

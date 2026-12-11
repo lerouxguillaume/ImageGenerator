@@ -84,9 +84,9 @@ void ModelImporter::start(const std::filesystem::path& path, const std::string& 
         [this, path, archOverride](std::stop_token) {
             runThread(path, archOverride);
         },
-        [this](const std::string& what) {
-            appendLog("Import failed: " + what);
-            setStatus("Import failed: " + what);
+        [this](const failure::Failure& f) {
+            appendLog("Import failed: " + f.logText());
+            setStatus("Import failed: " + f.userText);
             endRun(State::Failed);
         });
 }
@@ -338,7 +338,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
                 setStatus("Reading the model file\xe2\x80\xa6 " + std::to_string(percent) + " %");
             }
             return !task_.cancelRequested();
-        });
+        }).orThrow();
         if (!hash) { endRun(State::Cancelled); return; }
         sourceFp.sha256 = *hash;
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -491,7 +491,7 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     std::filesystem::create_directories(exportDir);
     // Record which checkpoint this directory belongs to before any component is
     // written, so an interrupted export can be recognised (or refused) next time.
-    import_plan::writeFingerprint(exportDir, sourceFp);
+    import_plan::writeFingerprint(exportDir, sourceFp).orThrow();
     const std::filesystem::path exportLogPath = exportDir / "export.log";
     {
         std::lock_guard lk(dataMutex_);

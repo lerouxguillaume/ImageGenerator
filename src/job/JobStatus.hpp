@@ -10,6 +10,7 @@
 // (a refusal before the start, an image selected after a failure), and two
 // strings cannot be published atomically.
 #include "GenerationProgress.hpp"
+#include "../failure/Failure.hpp"
 #include "../enum/enums.hpp"
 #include "../preview/LatentPreview.hpp"
 
@@ -21,7 +22,8 @@
 // How a job ended. Done and Stopped show nothing; Failed and Nothing (it ended
 // with nothing to show, which is not a failure) show a banner with a title and
 // a text. None: no job has ended since the last begin(), or the banner was
-// dismissed.
+// dismissed. A Failed one also keeps what the failure was and its detail (see
+// failure::Failure): the banner shows `message`, the log was given the detail.
 struct JobOutcome {
     static constexpr const char* kFailedTitle = "Generation failed";
 
@@ -29,16 +31,32 @@ struct JobOutcome {
     Kind        kind = Kind::None;
     std::string title;
     std::string message;
+    failure::Kind cause = failure::Kind::Other;   // of a Failed outcome
+    std::string   detail;                         // of a Failed outcome; may be empty
 
     bool shown() const { return kind == Kind::Failed || kind == Kind::Nothing; }
 
-    static JobOutcome done()    { return {Kind::Done, {}, {}}; }
-    static JobOutcome stopped() { return {Kind::Stopped, {}, {}}; }
-    static JobOutcome failed(std::string message) {
-        return {Kind::Failed, kFailedTitle, std::move(message)};
+    static JobOutcome done()    { return of(Kind::Done); }
+    static JobOutcome stopped() { return of(Kind::Stopped); }
+    static JobOutcome failed(failure::Failure f) {
+        JobOutcome o = of(Kind::Failed, kFailedTitle, std::move(f.userText));
+        o.cause  = f.kind;
+        o.detail = std::move(f.detail);
+        return o;
     }
+    // A failure of which only the words are known (a refusal before the start).
+    static JobOutcome failed(std::string message) { return failed(failure::other(std::move(message))); }
     static JobOutcome nothing(std::string title, std::string message) {
-        return {Kind::Nothing, std::move(title), std::move(message)};
+        return of(Kind::Nothing, std::move(title), std::move(message));
+    }
+
+private:
+    static JobOutcome of(Kind kind, std::string title = {}, std::string message = {}) {
+        JobOutcome o;
+        o.kind    = kind;
+        o.title   = std::move(title);
+        o.message = std::move(message);
+        return o;
     }
 };
 

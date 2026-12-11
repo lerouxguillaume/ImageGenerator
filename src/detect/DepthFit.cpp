@@ -9,7 +9,7 @@ namespace detect {
 
 InputSize depthInputSize(int imageW, int imageH, int side, int multiple, int maxSide) {
     if (imageW < 1 || imageH < 1 || side < 1 || multiple < 1 || maxSide < side)
-        throw std::invalid_argument("depthInputSize: a size or a multiple under 1, or maxSide under side");
+        throw std::logic_error("depthInputSize: a size or a multiple under 1, or maxSide under side");
     const double shortSide = std::min(imageW, imageH), longSide = std::max(imageW, imageH);
     double scale = side / shortSide;
     if (longSide * scale > maxSide) scale = maxSide / longSide;

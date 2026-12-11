@@ -1,4 +1,5 @@
 #pragma once
+#include "BadCommandLine.hpp"
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../presets/PresetManager.hpp"
@@ -47,19 +48,19 @@ inline Settings readSettings(int argc, char** argv) {
     const char* named = argValue(argc, argv, "--config");
     Settings s;
     if (hasFlag(argc, argv, "--no-config")) {
-        if (named) throw std::invalid_argument("--config and --no-config: give one of them");
+        if (named) throw BadCommandLine("--config and --no-config: give one of them");
         return s;
     }
-    if (named && !*named) throw std::invalid_argument("--config: no file named");
+    if (named && !*named) throw BadCommandLine("--config: no file named");
     s.file = named ? fs::absolute(named) : fs::path(platform::appPath("config.json"));
     std::error_code ec;
     if (!fs::exists(s.file, ec)) {
-        if (named) throw std::invalid_argument("--config: no such file: " + s.file.string());
+        if (named) throw BadCommandLine("--config: no such file: " + s.file.string());
         return s;
     }
     std::optional<AppConfig> read = AppConfig::read(s.file.string());
     if (!read)
-        throw std::invalid_argument("the settings cannot be read (not a JSON object): " + s.file.string());
+        throw BadCommandLine("the settings cannot be read (not a JSON object): " + s.file.string());
     s.config = std::move(*read);
     s.read   = true;
     return s;
@@ -88,7 +89,7 @@ inline void requireOneOf(int argc, char** argv, std::string_view nameFlag, std::
     requireAtMostOnce(argc, argv, nameFlag, "a run takes one");
     requireAtMostOnce(argc, argv, pathFlag, "a run takes one");
     if (hasFlag(argc, argv, nameFlag) && hasFlag(argc, argv, pathFlag))
-        throw std::invalid_argument(std::string(nameFlag) + " and " + std::string(pathFlag)
+        throw BadCommandLine(std::string(nameFlag) + " and " + std::string(pathFlag)
                                     + " name the same thing: give one of them");
 }
 
@@ -102,7 +103,7 @@ inline std::string loraNamed(const std::filesystem::path& lorasDir, const std::s
         if (file.filename().string() == name || file.stem().string() == name) return e.path;
         known += (known.empty() ? "" : ", ") + file.stem().string();
     }
-    throw std::invalid_argument("--lora: no LoRA named " + name + " in " + lorasDir.string() + " (there: "
+    throw BadCommandLine("--lora: no LoRA named " + name + " in " + lorasDir.string() + " (there: "
                                 + (known.empty() ? "none" : known)
                                 + "); a file from elsewhere is given with --lora-file");
 }
@@ -115,7 +116,7 @@ inline std::string controlnetNamed(const std::filesystem::path& controlnetsDir, 
         if (e.id == name) return e.dir;
         known += (known.empty() ? "" : ", ") + e.id;
     }
-    throw std::invalid_argument("--controlnet: no ControlNet named " + name + " in " + controlnetsDir.string()
+    throw BadCommandLine("--controlnet: no ControlNet named " + name + " in " + controlnetsDir.string()
                                 + " (there: " + (known.empty() ? "none" : known)
                                 + "); a folder from elsewhere is given with --controlnet-dir");
 }
@@ -126,7 +127,7 @@ inline std::string controlnetNamed(const std::filesystem::path& controlnetsDir, 
 inline Preset presetNamed(const std::filesystem::path& presetsFile, const std::string& name) {
     const std::optional<std::vector<Preset>> read = PresetManager::read(presetsFile.string());
     if (!read)
-        throw std::invalid_argument("--preset: the presets cannot be read (no file, or not a JSON array): "
+        throw BadCommandLine("--preset: the presets cannot be read (no file, or not a JSON array): "
                                     + presetsFile.string());
     for (const Preset& p : *read)
         if (p.id == name) return p;
@@ -140,10 +141,10 @@ inline Preset presetNamed(const std::filesystem::path& presetsFile, const std::s
     if (named.size() > 1) {
         std::string ids;
         for (const Preset* p : named) ids += (ids.empty() ? "" : ", ") + p->id;
-        throw std::invalid_argument("--preset: " + std::to_string(named.size()) + " presets are named " + name
+        throw BadCommandLine("--preset: " + std::to_string(named.size()) + " presets are named " + name
                                     + ": give the id of one (" + ids + ")");
     }
-    throw std::invalid_argument("--preset: no preset named " + name + " in " + presetsFile.string() + " (there: "
+    throw BadCommandLine("--preset: no preset named " + name + " in " + presetsFile.string() + " (there: "
                                 + (known.empty() ? "none" : known) + ")");
 }
 

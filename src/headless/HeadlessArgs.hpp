@@ -1,4 +1,5 @@
 #pragma once
+#include "BadCommandLine.hpp"
 #include "../gallery/ImageMetadata.hpp"
 #include "../import/PythonEnvPlan.hpp"
 #include "../inpaint/InpaintMask.hpp"
@@ -65,7 +66,7 @@ inline const char* argValue(int argc, char** argv, std::string_view key, const c
     for (int i = 1; i < argc; ++i) {
         if (key != argv[i]) continue;
         if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--"))
-            throw std::invalid_argument("missing value for " + std::string(key)
+            throw BadCommandLine("missing value for " + std::string(key)
                                         + " (leave the flag out for an empty value)");
         return argv[i + 1];
     }
@@ -108,7 +109,7 @@ inline int argCount(int argc, char** argv, std::string_view key) {
 inline void requireAtMostOnce(int argc, char** argv, std::string_view key, std::string_view why) {
     const int n = argCount(argc, argv, key);
     if (n > 1)
-        throw std::invalid_argument(std::string(key) + " is given " + std::to_string(n)
+        throw BadCommandLine(std::string(key) + " is given " + std::to_string(n)
                                     + " times: " + std::string(why));
 }
 
@@ -125,7 +126,7 @@ inline int intOf(std::string_view flag, std::string_view text, int min = std::nu
     int value = 0;
     const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (ec != std::errc{} || end != text.data() + text.size() || value < min)
-        throw std::invalid_argument(std::string(flag) + ": a whole number"
+        throw BadCommandLine(std::string(flag) + ": a whole number"
                                     + (min == std::numeric_limits<int>::min() ? "" : " from " + std::to_string(min))
                                     + ", not " + std::string(text));
     return value;
@@ -139,7 +140,7 @@ inline float floatOf(std::string_view flag, std::string_view text) {
     const float value = std::strtof(copy.c_str(), &end);
     if (copy.empty() || copy.front() == ' ' || copy.front() == '\t' || end != copy.c_str() + copy.size()
         || !std::isfinite(value))
-        throw std::invalid_argument(std::string(flag) + ": a number, not " + copy);
+        throw BadCommandLine(std::string(flag) + ": a number, not " + copy);
     return value;
 }
 
@@ -147,7 +148,7 @@ inline float floatOf(std::string_view flag, std::string_view text) {
 // was read as pixel.
 inline UpscaleMode hiresModeOf(std::string_view arg) {
     if (const auto mode = sd::hiresModeFromId(arg)) return *mode;
-    throw std::invalid_argument("--hires-mode: pixel, latent or upscaler, not " + std::string(arg));
+    throw BadCommandLine("--hires-mode: pixel, latent or upscaler, not " + std::string(arg));
 }
 
 // The value of --seed. "N": that seed (negative = a random one, as before).
@@ -159,10 +160,10 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
     std::int64_t value = 0;
     const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
     if (ec != std::errc{} || end != digits.data() + digits.size() || (relative && value < 0))
-        throw std::invalid_argument("--seed: not a number: " + std::string(arg));
+        throw BadCommandLine("--seed: not a number: " + std::string(arg));
     if (!relative) return value;
     if (!recordSeed)
-        throw std::invalid_argument("--seed " + std::string(arg)
+        throw BadCommandLine("--seed " + std::string(arg)
                                     + " is counted from the seed of an image: give --from-image");
     return *recordSeed + value;
 }
@@ -171,18 +172,18 @@ inline std::int64_t resolveSeed(std::string_view arg, const std::optional<std::i
 // environment is brought to. Throws on anything else.
 inline pyenv::State pythonEnvStateOf(std::string_view arg) {
     if (const auto s = pyenv::stateFromId(arg)) return *s;
-    throw std::invalid_argument("python-env: light or cuda, not " + std::string(arg));
+    throw BadCommandLine("python-env: light or cuda, not " + std::string(arg));
 }
 
 // The values of --sampler and --schedule: the ids of sampling/SdSampler.hpp. Throw
 // on anything else.
 inline Sampler samplerOf(std::string_view arg) {
     if (const auto s = sd::samplerFromId(arg)) return *s;
-    throw std::invalid_argument("--sampler: dpmpp_2m, euler, euler_a or lcm, not " + std::string(arg));
+    throw BadCommandLine("--sampler: dpmpp_2m, euler, euler_a or lcm, not " + std::string(arg));
 }
 inline NoiseSchedule scheduleOf(std::string_view arg) {
     if (const auto s = sd::scheduleFromId(arg)) return *s;
-    throw std::invalid_argument("--schedule: karras, normal or sgm_uniform, not " + std::string(arg));
+    throw BadCommandLine("--schedule: karras, normal or sgm_uniform, not " + std::string(arg));
 }
 
 // The value of --mask-fill: "original", "surroundings", "noise", "colour"
@@ -198,7 +199,7 @@ inline MaskFillChoice maskFillOf(std::string_view arg) {
     if (arg == "colour")       return {MaskFill::Colour};
     if (arg.starts_with("colour:"))
         if (const auto colour = inpaint::colourFromHex(arg.substr(7))) return {MaskFill::Colour, *colour};
-    throw std::invalid_argument("--mask-fill: original, surroundings, noise, colour or colour:RRGGBB, not "
+    throw BadCommandLine("--mask-fill: original, surroundings, noise, colour or colour:RRGGBB, not "
                                 + std::string(arg));
 }
 
@@ -208,7 +209,7 @@ inline int maskFeatherOf(std::string_view arg) {
     int value = 0;
     const auto [end, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), value);
     if (ec != std::errc{} || end != arg.data() + arg.size() || value < 0 || value > inpaint::kMaxFeather)
-        throw std::invalid_argument("--mask-feather: a number of pixels from 0 to "
+        throw BadCommandLine("--mask-feather: a number of pixels from 0 to "
                                     + std::to_string(inpaint::kMaxFeather) + ", not " + std::string(arg));
     return value;
 }
@@ -218,7 +219,7 @@ inline int maskFeatherOf(std::string_view arg) {
 // outpaint::kMaxExtend). Throws on anything else.
 inline outpaint::Sides extendOf(std::string_view arg) {
     const auto bad = [&] {
-        return std::invalid_argument("--extend: sides as left=256,right=128 (left, top, right, bottom; 0 to "
+        return BadCommandLine("--extend: sides as left=256,right=128 (left, top, right, bottom; 0 to "
                                      + std::to_string(outpaint::kMaxExtend) + " pixels), not "
                                      + std::string(arg));
     };
@@ -265,7 +266,7 @@ inline bool fractionOf(std::string_view text, float& out) {
 // itself is checked with the others (region::check). Throws on anything else.
 inline region::Region regionOf(std::string_view arg) {
     const auto bad = [&] {
-        return std::invalid_argument("--region: left,top,right,bottom:text with the four numbers in fractions "
+        return BadCommandLine("--region: left,top,right,bottom:text with the four numbers in fractions "
                                      "of the image (0,0,0.5,1:an elf is the left half), not " + std::string(arg));
     };
     const auto colon = arg.find(':');
@@ -291,18 +292,15 @@ inline region::Region regionOf(std::string_view arg) {
 inline float regionBaseOf(std::string_view arg) {
     float value = 0.0f;
     if (!fractionOf(arg, value) || !(value >= 0.0f) || value > region::kMaxBase)
-        throw std::invalid_argument("--region-base: a weight from 0 to 0.9, not " + std::string(arg));
+        throw BadCommandLine("--region-base: a weight from 0 to 0.9, not " + std::string(arg));
     return value;
 }
 
 // region::check for the regions of a command line: the message names the flag
 // (QA pass 20, A7: "regions: 5 given, 4 at most" did not say which one).
 inline void checkRegions(const std::vector<region::Region>& regions, float base) {
-    try {
-        region::check(regions, base);
-    } catch (const std::invalid_argument& e) {
-        throw std::invalid_argument(std::string("--region: ") + e.what());
-    }
+    if (const auto checked = region::check(regions, base); !checked)
+        throw BadCommandLine("--region: " + checked.failure().userText);
 }
 
 // One line of a sequence file cut into its words, as a shell would
@@ -339,7 +337,7 @@ inline std::vector<std::string> splitLine(std::string_view line) {
                     word += d;
                 }
                 if (!closed)
-                    throw std::invalid_argument("a quote is left open in: " + std::string(line));
+                    throw BadCommandLine("a quote is left open in: " + std::string(line));
             } else if (c == '\\' && i < line.size()
                        && (line[i] == '"' || line[i] == '\'' || blank(line[i]))) {
                 word += line[i++];
