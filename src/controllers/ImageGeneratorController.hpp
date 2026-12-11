@@ -143,6 +143,7 @@ private:
     // the other family finds no such ControlNet and takes its first one).
     void wantControlNet(const std::string& id) { controlWantedId_[0] = controlWantedId_[1] = id; }
     void putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card);
+    void applyPreset(ImageGeneratorView& view, const Preset& preset);
     bool                             controlCardRestored_ = false;
     void updateControlNetCard(ImageGeneratorView& view);
     // What the graphics card held the last time no image model of ours was

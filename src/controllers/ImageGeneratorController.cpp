@@ -14,7 +14,7 @@
 #include "../sd/core/SdNoise.hpp"
 #include "../enum/enums.hpp"
 #include "../presets/PresetManager.hpp"
-#include "PresetApply.hpp"
+#include "../presets/PresetPlan.hpp"
 #include "../prompt/PromptForRun.hpp"   // compileForRun(): the token count shows what a run gets
 #include "../prompt/PromptParser.hpp"
 #include "../prompt/PromptCompiler.hpp"
@@ -937,6 +937,48 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
                  + (note.empty() ? std::string() : " (" + note + ")"));
 }
 
+// A preset picked in the menu bar: presets::planApply decides, this writes
+// its plan into the panel.
+void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Preset& preset) {
+    auto& sp = view.settingsPanel;
+    presets::Installed installed;
+    installed.models        = sp.modelSelection.list();
+    installed.currentFamily = sp.currentModelType();
+    installed.controlNets   = controlNets_;
+    for (const auto& d : detectors_.detectors)
+        (d.task == detect::Task::Pose ? installed.poseDetectorIds : installed.depthDetectorIds).push_back(d.id);
+    const presets::ApplyPlan plan = presets::planApply(preset, installed);
+
+    sp.setPrompt(plan.prompt);
+    if (plan.regions) sp.setRegionCard(*plan.regions);
+    else              sp.setRegionsOn(false);
+    auto& gp = sp.generationParams;
+    gp.numSteps      = plan.steps;
+    gp.guidanceScale = plan.cfg;
+    gp.sampler       = plan.sampler;
+    gp.schedule      = plan.schedule;
+
+    // A restore: the preset's steps and CFG stay. The size is written after
+    // it, already fitted to the family selected.
+    onModelChange(view, sp.modelSelection.select(plan.modelId, models::By::Restore));
+    sp.cancelSizeFields();
+    gp.width  = plan.width;
+    gp.height = plan.height;
+
+    sp.controlOn = plan.control.has_value();
+    if (plan.control) putOnControlCard(sp, *plan.control);
+
+    sp.activePresetId = preset.id;
+    dslDirty_ = true;
+
+    // A note left by an earlier preset or Reuse no longer applies.
+    std::string note;
+    for (const auto& n : plan.notes) note += (note.empty() ? "" : "  \xc2\xb7  ") + n;
+    view.resultPanel.reuseNote = note.empty() ? note : "Preset: " + note;
+    Logger::info("Preset applied: " + preset.name
+                 + (note.empty() ? std::string() : " (" + note + ")"));
+}
+
 // The card set to these values: restoring it at start, applying a preset,
 // Reuse. The ControlNet is selected by id when the list is next filled.
 void ImageGeneratorController::putOnControlCard(SettingsPanel& sp, const controlnet::CardSettings& card) {
@@ -1271,40 +1313,8 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             openSettings(view);
         }
         if (!view.menuBar.selectedPresetId.empty()) {
-            const auto p = presetManager.getPreset(view.menuBar.selectedPresetId);
-            if (p) {
-                const models::Change modelChange = applyPresetToSettings(*p, view.settingsPanel);
-                // A note left by an earlier preset or Reuse no longer applies.
-                view.resultPanel.reuseNote.clear();
-                // The CONTROLNET card: a preset saved with it puts it back, any
-                // other turns it off (its image and settings stay on the card).
-                // As for Reuse, the card is turned off when the ControlNet or
-                // the image is no longer there.
-                if (!p->control.enabled) {
-                    view.settingsPanel.controlOn = false;
-                } else {
-                    auto& panel = view.settingsPanel;
-                    const auto& c = p->control.settings;
-                    std::error_code ec;
-                    const bool installed = std::any_of(controlNets_.begin(), controlNets_.end(),
-                        [&](const controlnet::Entry& e) { return e.id == c.id; });
-                    const bool imageFound = std::filesystem::is_regular_file(c.image, ec);
-                    panel.controlOn = installed && imageFound;
-                    if (panel.controlOn) {
-                        putOnControlCard(panel, c);
-                    } else {
-                        view.resultPanel.reuseNote = !installed
-                            ? "Preset: ControlNet not installed: " + controlnet::displayName(c.id)
-                            : "Preset: ControlNet image not found: "
-                              + std::filesystem::path(c.image).filename().string();
-                        Logger::info(view.resultPanel.reuseNote);
-                    }
-                }
-                // The preset may have switched model: a restore, its steps and CFG stay.
-                onModelChange(view, modelChange);
-                view.settingsPanel.cancelSizeFields();
-                fitSizeToModel(view.settingsPanel);
-            }
+            if (const auto p = presetManager.getPreset(view.menuBar.selectedPresetId))
+                applyPreset(view, *p);
             view.menuBar.selectedPresetId.clear();
         }
         if (view.menuBar.saveCurrentRequested) {

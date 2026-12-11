@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
         testUpscalePlan(tmp);
         testGpuMemory();
         testPresets(tmp);
+        testPresetApply(tmp);
         testControlImageSpec(tmp);
         testDetection(tmp);
         testDetailPlan();

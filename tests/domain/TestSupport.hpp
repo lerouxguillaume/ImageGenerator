@@ -134,6 +134,7 @@ void testAppConfig(const fs::path& tmp);
 void testGpuMemory();
 void testUpscalePlan(const fs::path& tmp);
 void testPresets(const fs::path& tmp);
+void testPresetApply(const fs::path& tmp);
 void testControlImageSpec(const fs::path& tmp);
 void testDetailPlan();
 void testDetection(const fs::path& tmp);

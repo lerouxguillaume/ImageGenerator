@@ -594,9 +594,16 @@ among yours.
 
 # Presets
 
-A preset keeps the settings of the rail (model, prompt, regions, sampling, hires, ControlNet)
-under a name. Window only: **Save** in the top bar, and the list beside it to apply
-one.
+A preset keeps the settings of the rail (model, prompt, regions, steps, CFG, sampler,
+schedule, size, ControlNet) under a name; not the seed, the LoRAs or hires. Window only:
+**Save** in the top bar, and the list beside it to apply one.
+
+Applying one replaces those settings and keeps the model's own steps and CFG out of it.
+Its size follows its model's family (SD 1.5's Portrait becomes SDXL's). What cannot be
+put back is said in a note beside the image's buttons, as for Reuse, starting with
+`Preset:`: a model that is not installed (the selected one stays), a ControlNet not
+installed or its image not found (the CONTROLNET card is turned off), a Pose or Depth
+detector not installed (the first one installed is used).
 
 # Enhance (optional)
 

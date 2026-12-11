@@ -11,7 +11,7 @@ items are removed below. The paths in this file are those of `5e65b64`; since R1
 `sd` files are in `sd/core/` (headless) or `sd/ort/` (ONNX Runtime, OpenCV), the job, its
 builder, `DialogTask` and `GenerationService` in `src/job/`, the tokenizer in `prompt/`,
 the sampler and scheduler in `sampling/`, `JsonFileIO` and `Subprocess` in `platform/`,
-`TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/`. The headless library
+`TextEditBuffer` in `src/text/`, `PresetApply` in `controllers/` (gone since item 10). The headless library
 kept the name `domain`. Then R10, one job runner (`3efbe66`..`f7ad22e`): `JobStatus`,
 `jobs::runJob`, the stop in the model load, `jobs::Runner` (`src/job/JobRunner`) and
 `jobs::Task` (`src/job/Task`); and R11, one front door for a generation
@@ -40,7 +40,11 @@ the one parse of a hires mode (`sd::hiresModeFromId`); what Reuse decides was al
 `gallery::planReuse`. What is left in `reuseImageSettings` is the writing of those
 decisions into the SFML panel (the LoRA ticks, the ControlNet and regions cards, the
 seed field): it goes with the port, into the Qt screen's own state, not into a model
-of the SFML panel now.
+of the SFML panel now. Then 10, a preset applied: `presets::planApply`
+(`src/presets/PresetPlan`) decides every value the panel takes, the size on the family
+of the model it selects, the ControlNet card (installed, its image there, its detector)
+and the notes, now also for a model or a detector not installed;
+`controllers/PresetApply.cpp` is gone and the window only writes the plan.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -75,16 +79,12 @@ here.
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
    upscalers; delete an image; Reuse; apply a preset; Enhance (import is the `import`
    command). Each needs its
-   rule out of the window first (items 10, 13; Reuse's are `planReuse` and
-   `applyRecordedSettings`; the model list is
+   rule out of the window first (item 13; Reuse's are `planReuse` and
+   `applyRecordedSettings`, a preset's `presets::planApply`; the model list is
    `models::Selection`, the end of an import is the importer's).
 
 **For step 4 (Create)**
 
-10. **A preset applied** (`ImageGeneratorController::handleEvent`, the
-    `selectedPresetId` branch, and `controllers/PresetApply.cpp`, which includes the widget
-    `SettingsPanel.hpp`): the ControlNet kept only when installed and its image there,
-    the note, the model index synced. A headless `presets::planApply`.
 11. **The size and hires rules of the panel** (`SettingsPanel::runSize`,
     `hiresScaleMax`, `typedSize`, `effectiveHiresMode`, `extendAvailable`): which size a
     run will have is computed here for the card, again in `jobbuilder::build` and again
@@ -767,8 +767,8 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
   are views").
 - S5. Panels as data, widget and bus: dropped with the port (advice); the atomics part
   closed by R10.
-- S6. `PresetApply.cpp` includes the widget: moved to `controllers/` by R12, still
-  window code: "Before the port" 10. `SdUtils.hpp` mixing fp16, RNG and image
+- S6. `PresetApply.cpp` includes the widget: moved to `controllers/` by R12, then
+  gone with "Before the port" 10 (`presets::planApply`). `SdUtils.hpp` mixing fp16, RNG and image
   conversion: not split by R12 (moved whole to `sd/ort/`); the RNG is Q4, the fp16 and
   image conversion are open.
 - S7. Kept as R14, done. S8 kept. R9 closed by R10.

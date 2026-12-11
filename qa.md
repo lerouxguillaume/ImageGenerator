@@ -301,6 +301,28 @@ is not on this box), Ctrl+C during an export.
    Expected: `import: stopped`, exit code of a stop; importing it again resumes
    (`This model exists` is not said; the export goes on from its last finished part).
 
+## A preset applied (written 2026-12-11)
+
+"Before the port" 10: what a preset gives the panel is `presets::planApply`. New: a
+preset whose model is not installed, or whose Pose / Depth detector is not, says so in
+the note beside the image's buttons (`Preset: …`); a ControlNet not installed with its
+image also gone gives both sentences. Checked on Linux (CPU build, Xephyr, six presets
+written in `presets.json`): an SDXL preset saved at 512 x 768, applied on an SD 1.5
+model, selected the SDXL model with 832 x 1216 (Portrait), its sampler, schedule, steps
+and CFG; a preset of a missing model kept the selected model and said `Preset: Model not
+installed: gone_model`; a pose ControlNet with its image put the card on; with a
+detector id not installed the card was on with the one installed and the note said
+`Pose detector not installed: old_pose`; its image missing turned the card off with
+`ControlNet image not found: no_such.png`; a ControlNet not installed and its image
+missing gave both sentences (cut with "…" at the panel's edge, as a long Reuse note is).
+
+1. Windows: apply a preset saved with an SDXL model while an SD 1.5 model is selected,
+   then one of an SD 1.5 model. Expected: the preset's model, its steps and CFG (not the
+   model's), its size on that family (a 2:3 of one family stays 2:3 on the other).
+2. Windows: rename the folder of a preset's model (or edit its `modelId` in
+   `presets.json`) and apply it. Expected: the selected model stays, and the note says
+   `Preset: Model not installed: <id>`; an image must be shown for the note to be seen.
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

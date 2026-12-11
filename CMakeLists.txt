@@ -98,6 +98,7 @@ set(DOMAIN_SOURCES
     src/lora/LoraCatalog.cpp
     src/config/AppConfig.cpp
     src/presets/PresetManager.cpp
+    src/presets/PresetPlan.cpp
     src/sd/core/SdModelConfig.cpp
     src/sd/core/ExecutionPlan.cpp
     src/controlnet/ControlNetInfo.cpp
@@ -201,7 +202,6 @@ set(WINDOW_SOURCES
     src/controllers/ControlPreviewWorker.cpp
     src/controllers/ImageGeneratorController.cpp
     src/controllers/MenuController.cpp
-    src/controllers/PresetApply.cpp
     src/controllers/TrainController.cpp
     src/platform/FileDialogs.cpp
     src/platform/FileDrop.cpp

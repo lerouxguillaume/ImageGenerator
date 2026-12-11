@@ -6,6 +6,7 @@
 #include "sd/core/GenerationParams.hpp"
 #include "sd/core/SdModelConfig.hpp"
 #include "presets/PresetManager.hpp"
+#include "presets/PresetPlan.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <algorithm>
@@ -448,6 +449,112 @@ void testUpscalePlan(const fs::path& tmp) {
         }
         CHECK(found == 3);
     }
+}
+
+// ── A preset applied ──────────────────────────────────────────────────────────
+void testPresetApply(const fs::path& tmp) {
+    using presets::planApply;
+    const fs::path image = tmp / "preset_pose.png";
+    { std::ofstream(image) << "x"; }
+
+    presets::Installed installed;
+    installed.models = {{"sd_a", "SD A", "", ModelType::SD15, {}},
+                        {"xl_b", "XL B", "", ModelType::SDXL, {}}};
+    installed.currentFamily = ModelType::SD15;
+    controlnet::Entry pose;
+    pose.id = "control_v11p_sd15_openpose";
+    installed.controlNets = {pose};
+    installed.poseDetectorIds  = {"dwpose"};
+    installed.depthDetectorIds = {"depth_anything"};
+
+    Preset p;
+    p.id = "p1"; p.name = "One";
+    p.dsl.subject = Token{"a lighthouse", 1.0f};
+    p.steps = 33; p.cfg = 5.5f;
+    p.sampler = Sampler::EulerA; p.schedule = NoiseSchedule::Normal;
+    p.modelId = "sd_a"; p.width = 512; p.height = 768;
+
+    // Every value copied; the regions off, the ControlNet off, nothing to say.
+    {
+        const auto plan = planApply(p, installed);
+        CHECK(plan.prompt.subject && plan.prompt.subject->value == "a lighthouse");
+        CHECK(plan.steps == 33 && plan.cfg == 5.5f);
+        CHECK(plan.sampler == Sampler::EulerA && plan.schedule == NoiseSchedule::Normal);
+        CHECK(plan.modelId == "sd_a" && plan.modelFound);
+        CHECK(plan.width == 512 && plan.height == 768);
+        CHECK(!plan.regions && !plan.control && plan.notes.empty());
+    }
+    // The regions on with the preset's card.
+    {
+        Preset r = p;
+        r.regions.enabled = true;
+        r.regions.card.layout = region::Layout::Columns2;
+        r.regions.card.texts[0] = "left";
+        const auto plan = planApply(r, installed);
+        CHECK(plan.regions && plan.regions->texts[0] == "left");
+    }
+    // A preset of an SDXL model while an SD 1.5 one is selected: its named
+    // size is SDXL's; saved on SD 1.5's Portrait, it becomes SDXL's.
+    {
+        Preset x = p;
+        x.modelId = "xl_b";
+        auto plan = planApply(x, installed);
+        CHECK(plan.modelFound && plan.width == 832 && plan.height == 1216);
+        x.width = 832; x.height = 1216;
+        plan = planApply(x, installed);
+        CHECK(plan.width == 832 && plan.height == 1216);
+    }
+    // Its model not installed: said, and the size on the selected model's family.
+    {
+        Preset m = p;
+        m.modelId = "gone"; m.width = 832; m.height = 1216;
+        const auto plan = planApply(m, installed);
+        CHECK(!plan.modelFound && plan.modelId == "gone");
+        CHECK(plan.notes.size() == 1 && plan.notes[0] == "Model not installed: gone");
+        CHECK(plan.width == 512 && plan.height == 768);
+        m.modelId.clear();   // saved with no model: nothing to say
+        CHECK(planApply(m, installed).notes.empty());
+    }
+    // The ControlNet: on when installed with its image; each thing missing said.
+    {
+        Preset c = p;
+        c.control.enabled  = true;
+        c.control.settings = {pose.id, image.string(), controlnet::ImageMethod::Pose, 0.4f, 0.8f, "dwpose"};
+        auto plan = planApply(c, installed);
+        CHECK(plan.control && *plan.control == c.control.settings && plan.notes.empty());
+
+        Preset gone = c;
+        gone.control.settings.id = "control_v11f1p_sd15_depth";
+        plan = planApply(gone, installed);
+        CHECK(!plan.control && plan.notes.size() == 1
+              && plan.notes[0] == "ControlNet not installed: depth");
+
+        Preset noImage = c;
+        noImage.control.settings.image = (tmp / "no_such.png").string();
+        plan = planApply(noImage, installed);
+        CHECK(!plan.control && plan.notes.size() == 1
+              && plan.notes[0] == "ControlNet image not found: no_such.png");
+
+        gone.control.settings.image = noImage.control.settings.image;
+        plan = planApply(gone, installed);
+        CHECK(!plan.control && plan.notes.size() == 2);
+
+        // A detector no longer there: the first one installed, said.
+        Preset otherDetector = c;
+        otherDetector.control.settings.detector = "openpose_old";
+        plan = planApply(otherDetector, installed);
+        CHECK(plan.control && plan.control->detector.empty());
+        CHECK(plan.notes.size() == 1 && plan.notes[0] == "Pose detector not installed: openpose_old");
+        // ... only for the method that uses one.
+        otherDetector.control.settings.method = controlnet::ImageMethod::Canny;
+        plan = planApply(otherDetector, installed);
+        CHECK(plan.control && plan.control->detector == "openpose_old" && plan.notes.empty());
+        otherDetector.control.settings.method = controlnet::ImageMethod::Depth;
+        otherDetector.control.settings.detector = "dwpose";   // a pose detector, not a depth one
+        plan = planApply(otherDetector, installed);
+        CHECK(plan.control && plan.control->detector.empty() && plan.notes.size() == 1);
+    }
+    fs::remove(image);
 }
 
 // ── Presets ───────────────────────────────────────────────────────────────────
