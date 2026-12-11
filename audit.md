@@ -172,6 +172,8 @@ training (`train::parseOutputLine`) and the two readers of the Python setup's
 Then Q2's LoRA point: `jobbuilder::build()` is the one place that leaves the LoRAs
 out for a model that takes none; `GenerationService::run` runs the job as built and
 `GenerationJob::loraCompatible` is gone. The window logs what the builder changed.
+Then B1's first step: `-Werror` on `domain` and `domain_tests` (option
+`WARNINGS_AS_ERRORS`, off for the cross-build and the sanitizer build).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -512,10 +514,9 @@ library looked for again at each configure, the domain library forbidden SFML / 
 ONNX Runtime by its missing include paths, sanitizers on the tests, a lint profile the
 code passes.
 
-- **B1. Warnings**: `-Wall -Wextra -Wpedantic`, no `-Werror`, no `-Wshadow`,
-  `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`. Do: `-Werror` on `domain`
-  and the tests first (they pass `-Wall -Wextra`, not checked), `-Wshadow` next. Low /
-  small / yes.
+- **B1. Warnings**: `-Werror` is on for `domain` and the tests (done). Left: no
+  `-Wshadow`, `-Wconversion`, `-Wold-style-cast`, `-Wnon-virtual-dtor`; `-Wshadow`
+  next, after a count of what it finds. Low / small / yes.
 - **B3. The Windows cross-build with Qt** (`roadmap_ui.md`: "the main risk"):
   `scripts/build-windows.sh` downloads SFML's zip and copies every DLL of three folders
   (`_WIN_DLL_DIRS` glob in `CMakeLists.txt`). With Qt: the MinGW Qt for Windows plus host
@@ -708,7 +709,6 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 | ASan + UBSan on the app on Linux CPU, one generation | memory errors in the pipeline and the loader | a build without the sanitizer-hostile ONNX Runtime parts is not possible; ASan with ORT works but is slow | once, by hand, after R14 |
 | clang-format check (`git diff` through `clang-format --dry-run`) | style drift | seconds | yes, as a pre-commit hook |
 | Pre-commit hook: format check + `ctest` of `domain` (seconds) | the commit of a broken rule | seconds per commit | yes; lint stays by hand |
-| `-Werror` on `domain` and the tests | warnings left in | none once clean | yes |
 | Coverage (`--coverage` on `domain_tests`, `gcovr`) | which rules have no test (T1) | a build folder, once per port step | yes, by hand |
 | include-what-you-use | headers included for nothing | noisy; clang-tidy's include-cleaner does most of it | no |
 | ruff + mypy on `scripts/` | the `ort` annotation, unused names, `free()`-like slips | seconds | yes, in the pre-commit hook |

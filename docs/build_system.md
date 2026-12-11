@@ -170,6 +170,16 @@ written again.
   the library has no include path for them, so it does not compile.
 - `ENABLE_SANITIZERS` builds the library with the sanitizers too.
 
+## Warnings
+
+Every target is compiled with `-Wall -Wextra -Wpedantic`. In `domain` and
+`domain_tests` a warning stops the build (`-Werror`, option `WARNINGS_AS_ERRORS`): ON
+for the native builds, OFF when cross-compiling (the Windows build has another
+compiler version, and its own warnings must not stop a deploy: read them in its
+output) and in the sanitizer build. `runtime`, `cli` and `window` are not under it:
+they include ONNX Runtime, OpenCV and SFML headers. A warning that is wrong about the
+code is silenced where it is, with its reason, not by turning the option off.
+
 ## Tests
 
 `domain_tests` (`tests/domain/`, option `BUILD_TESTS`, ON by default, skipped
@@ -228,7 +238,8 @@ ctest --test-dir build-asan --output-on-failure
 
 A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-06. The
 compile prints `-Wmaybe-uninitialized` warnings from the standard library's `<regex>`;
-they come with the sanitizer flags on GCC 13 and say nothing about the project's code.
+they come with the sanitizer flags on GCC 13 and say nothing about the project's code
+(this build turns `-Werror` off for itself).
 
 Pipeline output itself is covered by the golden harness (`docs/golden_harness.md`),
 which needs a real model.

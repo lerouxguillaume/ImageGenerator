@@ -8,6 +8,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(USE_CUDA  "Enable CUDA GPU acceleration via ONNX Runtime" OFF)
 option(USE_DML   "Enable DirectML GPU acceleration via ONNX Runtime (Windows)" OFF)
 option(USE_GENAI "Enable ONNX Runtime GenAI for offline LLM prompt enhancement" OFF)
+# A warning in the domain library or in its tests stops the build (-Werror):
+# they compile without one, and a warning left in is the next one nobody reads.
+# ON for the native builds. OFF when cross-compiling: the Windows build has
+# another compiler version, whose own warnings must not stop a deploy; they are
+# read in its output. The sanitizer build turns it off for itself (see there).
+if(CMAKE_CROSSCOMPILING)
+    option(WARNINGS_AS_ERRORS "A warning in domain or domain_tests stops the build" OFF)
+else()
+    option(WARNINGS_AS_ERRORS "A warning in domain or domain_tests stops the build" ON)
+endif()
 
 # ── Find SFML ─────────────────────────────────────────────────────────────────
 # If SFML is not in a standard location, set SFML_DIR:
@@ -175,6 +185,9 @@ target_include_directories(domain PUBLIC src)
 target_link_libraries(domain PUBLIC nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(domain PRIVATE -Wall -Wextra -Wpedantic)
+    if(WARNINGS_AS_ERRORS)
+        target_compile_options(domain PRIVATE -Werror)
+    endif()
 endif()
 if(UNIX)
     # As the app: symbols and frame pointers for the crash handler's backtrace.
@@ -544,6 +557,9 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(domain_tests domain nlohmann_json::nlohmann_json)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(domain_tests PRIVATE -Wall -Wextra -Wpedantic)
+        if(WARNINGS_AS_ERRORS)
+            target_compile_options(domain_tests PRIVATE -Werror)
+        endif()
     endif()
     # The tests under AddressSanitizer + UndefinedBehaviorSanitizer: the parsers
     # they cover (safetensors header, ONNX protobuf wire, PNG chunks) read files
@@ -557,8 +573,11 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
             # The library too: it is the code under test. (The app of such a
             # build folder is not meant to be built.)
             foreach(_target domain domain_tests)
+                # -Wno-error: with the sanitizers the compiler prints
+                # -Wmaybe-uninitialized for the standard library's <regex>.
                 target_compile_options(${_target} PRIVATE
-                    -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+                    -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+                    -Wno-error)
             endforeach()
             target_link_options(domain_tests PRIVATE -fsanitize=address,undefined)
         else()
