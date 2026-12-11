@@ -529,27 +529,17 @@ endif()
 option(BUILD_TESTS "Build the headless domain-logic tests" ON)
 if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
-    # One file per area (tests/domain/); main.cpp runs them all in one process.
-    add_executable(domain_tests
-        tests/domain/main.cpp
-        tests/domain/prompt_tests.cpp
-        tests/domain/sampling_tests.cpp
-        tests/domain/inpaint_tests.cpp
-        tests/domain/region_tests.cpp
-        tests/domain/headless_tests.cpp
-        tests/domain/job_tests.cpp
-        tests/domain/lora_tests.cpp
-        tests/domain/gallery_tests.cpp
-        tests/domain/platform_tests.cpp
-        tests/domain/import_tests.cpp
-        tests/domain/models_tests.cpp
-        tests/domain/text_llm_tests.cpp
-        tests/domain/config_tests.cpp
-        tests/domain/controlnet_tests.cpp
-        tests/domain/detect_tests.cpp
-        tests/domain/onnx_tests.cpp
-        tests/domain/train_tests.cpp
-    )
+    # One file per area (tests/domain/<area>_tests.cpp), and one ctest entry per
+    # area (below): a failure names its area, and the areas can run side by
+    # side (ctest -j). A new area: its name here and its file.
+    set(DOMAIN_TEST_AREAS
+        prompt sampling inpaint region headless job lora gallery platform import
+        models text_llm config controlnet detect onnx train)
+    set(_domain_test_sources tests/domain/main.cpp)
+    foreach(_area ${DOMAIN_TEST_AREAS})
+        list(APPEND _domain_test_sources tests/domain/${_area}_tests.cpp)
+    endforeach()
+    add_executable(domain_tests ${_domain_test_sources})
     target_include_directories(domain_tests PRIVATE src)
     target_compile_definitions(domain_tests PRIVATE
         UPSCALERS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/upscalers"
@@ -584,8 +574,12 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
             message(WARNING "ENABLE_SANITIZERS is only wired for GCC and Clang")
         endif()
     endif()
-    add_test(NAME domain_tests
-             COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models")
+    # `domain_tests <models dir> <area>` runs one area; without the area, all
+    # of them in one process (the count of every check).
+    foreach(_area ${DOMAIN_TEST_AREAS})
+        add_test(NAME domain.${_area}
+                 COMMAND domain_tests "${CMAKE_SOURCE_DIR}/models" ${_area})
+    endforeach()
 
     # The import scripts' own tests (tests/scripts, Python unittest). They need
     # a Python with onnx, numpy and onnxconverter-common (not torch): the one

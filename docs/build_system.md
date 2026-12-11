@@ -214,15 +214,22 @@ The tests are one file per area in `tests/domain/` (`prompt_tests.cpp`,
 `job_tests.cpp`, `lora_tests.cpp`, `gallery_tests.cpp`, `platform_tests.cpp`,
 `import_tests.cpp`, `models_tests.cpp`, `text_llm_tests.cpp`, `config_tests.cpp`,
 `controlnet_tests.cpp`, `detect_tests.cpp`, `onnx_tests.cpp`, `train_tests.cpp`), so a
-change to one recompiles one. They are still one program and one `ctest` test:
+change to one recompiles one. They are one program, and one `ctest` entry per area
+(`domain.import`, `domain.train`...), so a failure names its area and `ctest -j` runs
+the areas side by side:
 
+- `./build/domain_tests models` runs every test in one process and prints `OK: N/N
+  checks passed`, the count of all the checks; `./build/domain_tests models import`
+  runs one area (the name of its file).
+- Each test is given a temporary folder of its own: none reads what another wrote, and
+  an area passes alone as it does among the others (checked when this was done,
+  2026-12-11). Keep it so: a test makes what it needs.
 - `TestSupport.hpp`: the `CHECK` macro and its two counters, the helpers several areas
   use (`throws`, `writeSafetensors`, `slurp`), and the declaration of every test.
-- `main.cpp`: calls the tests, in an order that is kept as it was (some share the
-  temporary folder), and prints `OK: N/N checks passed`.
+- `main.cpp`: the table of the tests, by area, in the order they run.
 - A new test: its function in the file of its area (not `static`), its declaration in
-  `TestSupport.hpp`, its call in `main.cpp`. A new area: a new file, added to the
-  `domain_tests` list in `CMakeLists.txt`.
+  `TestSupport.hpp`, its line in `main.cpp`'s table. A new area: a new file, and its
+  name in `DOMAIN_TEST_AREAS` in `CMakeLists.txt`.
 
 The same tests under the address and undefined-behaviour sanitizers (option
 `ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app

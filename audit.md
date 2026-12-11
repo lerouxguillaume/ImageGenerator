@@ -174,6 +174,9 @@ out for a model that takes none; `GenerationService::run` runs the job as built 
 `GenerationJob::loraCompatible` is gone. The window logs what the builder changed.
 Then B1's first step: `-Werror` on `domain` and `domain_tests` (option
 `WARNINGS_AS_ERRORS`, off for the cross-build and the sanitizer build).
+Then T5: each domain test has a temporary folder of its own, `domain_tests` takes an
+area name, and `ctest` has one entry per area (17). No test turned out to depend on
+another: every area passes alone and their checks add up to the whole run's.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -453,7 +456,7 @@ need none.
 
 ## Tests
 
-What `domain_tests` covers (one program, 17 files, about 3,000 checks): the tokenizer,
+What `domain_tests` covers (one program, 17 areas, about 11,900 checks): the tokenizer,
 the prompt (parse, compile, merge, blocks, chunks), the samplers and schedules, the
 inpainting masks, regions, the job builder, LoRA parsing and matching, the gallery
 (scan, naming, selection, records, the A1111 text, the history), the platform helpers,
@@ -483,10 +486,6 @@ rules were moved out; empty where they were not.
   (`resourceDir()` in the pipeline for detectors). A `RunContext` passed to
   `runPipelineImpl` (cache, noise, paths, logger) would let a test run the pipeline with
   stand-ins. Medium / large / yes.
-- **T5. The tests depend on their order** (`docs/build_system.md`: "an order kept as it
-  was, some share the temporary folder") and are one `ctest` test, so a failure says
-  "domain_tests" and the first broken check. Do: a temporary folder per test function;
-  then one `ctest` entry per area (the program takes an area name). Low / small / yes.
 - **T6. The Python side** (I5, and the training loop, which only a real training
   checks).
 
