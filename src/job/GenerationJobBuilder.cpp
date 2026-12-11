@@ -25,18 +25,6 @@ Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh) 
     return {seed, false};
 }
 
-std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
-                                   const std::vector<bool>&        selected,
-                                   const std::vector<float>&       scales,
-                                   const std::vector<bool>&        shown) {
-    std::vector<LoraEntry> out;
-    for (std::size_t i = 0; i < available.size(); ++i) {
-        if (i < selected.size() && selected[i] && (i >= shown.size() || shown[i]))
-            out.push_back({available[i], i < scales.size() ? scales[i] : 1.0f});
-    }
-    return out;
-}
-
 namespace {
 
 std::string sizeText(int w, int h) { return std::to_string(w) + "x" + std::to_string(h); }

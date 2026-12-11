@@ -487,6 +487,31 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The LoRA ticks in one place (written 2026-12-11)
+
+The LoRA list, its ticks and its strengths are one object (`lora_catalog::Picks`);
+nothing the user sees should have changed. Ran on Linux (CPU build, Xephyr, no
+generation): a LoRA ticked and 0.8 typed in its strength ("LoRA (1)"); an SDXL model
+selected (its one LoRA listed, "LoRA (0)") and the SD 1.5 one again (the tick and 0.8
+back); a LoRA file put in the folder (listed, the tick and 0.8 kept); Reuse on an
+image whose data names another LoRA at 0.65 (that one ticked at 0.65, the first one
+unticked with its 0.8 still in the field). Not run: a generation with a LoRA, "Try
+it", the words of a LoRA and the copy of one, a strength being typed while the folder
+changes, Windows.
+
+1. Windows: tick two LoRAs, type 0.6 in one strength, generate. Expected: the image's
+   Info names both, one at 0.6; the same as before this change for the same seed.
+2. Windows: tick a LoRA of each family (select a model of the other family to see
+   its LoRAs). Expected: the button counts only the selected model's; a generation
+   takes only those; each tick comes back with its family.
+3. Windows: Reuse on an image made with a LoRA at a strength other than 1. Expected:
+   that LoRA ticked at that strength, the other ticks of the family gone.
+4. Windows: empty a strength field, then type ".", then "5", and generate. Expected:
+   no error while typing; the field shows ".5" and the image's Info names that LoRA
+   at 0.5.
+5. Windows: "words" on a LoRA that has some, a click on a word, paste in the prompt.
+   Expected: the word, as before.
+
 ## The lists from folders in one place (written 2026-12-11)
 
 "Before the port" 20: the LoRAs, the upscalers, the ControlNets and the detectors are

@@ -32,16 +32,6 @@ struct Seed {
 };
 Seed resolveSeed(bool locked, const std::string& fieldText, std::int64_t fresh);
 
-// The LoRAs ticked in the list, each with its strength (1 when the list of
-// strengths is shorter). A tick past the end of `available` is ignored, and so
-// is a tick on a file the list does not show (`shown`: the LoRAs of the other
-// family keep their ticks for when a model of that family is selected again;
-// a file past the end of `shown` counts as shown).
-std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
-                                   const std::vector<bool>&        selected,
-                                   const std::vector<float>&       scales,
-                                   const std::vector<bool>&        shown = {});
-
 struct Request {
     // The prompt as typed (also the image's data), the model's quality
     // boosters, and the tokenizer that packs a prompt in blocks into chunks
@@ -91,7 +81,7 @@ struct Request {
     std::string  seedText;
     std::int64_t freshSeed = 0;   // used only when the field gives no seed
 
-    std::vector<LoraEntry> loras;   // tickedLoras()
+    std::vector<LoraEntry> loras;   // the window: lora_catalog::Picks::forRun()
     // The LoRAs applied whatever the model's capability says (the command
     // line's choice: a LoRA given is applied as given).
     bool lorasAsGiven = false;

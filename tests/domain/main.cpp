@@ -42,6 +42,7 @@ int main(int argc, char** argv) {
         testRegistryOrder(tmp);
         testSafetensorsInspect(tmp);
         testLoraCatalog(tmp);
+        testLoraPicks();
         testGallery(tmp);
         testTrash(tmp);
         testThumbCache(tmp);

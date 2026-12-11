@@ -96,6 +96,7 @@ void testNoise();
 void testScheduler();
 void testSafetensors(const fs::path& tmp);
 void testLoraCatalog(const fs::path& tmp);
+void testLoraPicks();
 void testSafetensorsInspect(const fs::path& tmp);
 void testGallery(const fs::path& tmp);
 void testTrash(const fs::path& tmp);

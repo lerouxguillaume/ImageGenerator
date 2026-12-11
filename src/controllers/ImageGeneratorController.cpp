@@ -440,8 +440,8 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     request.seedLocked = sp.seedLocked && !sp.seedField.empty();
     request.seedText   = sp.seedField.text();
     request.freshSeed  = sd::randomSeed();
-    request.loras      = jobbuilder::tickedLoras(sp.availableLoras, sp.loraSelected, sp.loraScales,
-                                                 sp.lorasShown());
+    sp.syncLoraFamily();
+    request.loras      = sp.loraPicks.forRun();
     // Upscaler mode: the upscaler chosen above and where it runs.
     request.hiresUpscaler = hiresUpscaler;
     request.upscalerOnCpu = route == upscale::HiresRoute::Cpu;
@@ -755,7 +755,7 @@ detail::Installed ImageGeneratorController::detailInstalled(const SettingsPanel&
     for (const auto& m : sp.modelSelection.list())
         installed.models.push_back({m.id, m.path, m.capabilities.vaeEncoderAvailable,
                                     m.capabilities.loraCompatible});
-    installed.loras     = sp.availableLoras;
+    installed.loras     = sp.loraPicks.files();
     installed.detectors = catalogs_.detectors().detectors;
     return installed;
 }
@@ -805,7 +805,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
             (d.task == detect::Task::Pose ? control.poseDetectorIds : control.depthDetectorIds).push_back(d.id);
     }
     const gallery::ReusePlan plan =
-        gallery::planReuse(*record, models, sp.modelSelection.index(), sp.availableLoras, control);
+        gallery::planReuse(*record, models, sp.modelSelection.index(), sp.loraPicks.files(), control);
 
     // An image made from blocks gives its blocks back; any other one a
     // classic prompt.
@@ -843,18 +843,11 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
 
     // The image's LoRAs replace the ticks of its family; the other family's
     // stay for a model of theirs (the model is the image's by now).
-    for (std::size_t i = 0; i < sp.loraSelected.size(); ++i)
-        if (sp.loraShown(i)) sp.loraSelected[i] = false;
-    for (const auto& lora : plan.loras) {
-        const auto i = static_cast<std::size_t>(lora.index);
-        if (i >= sp.loraSelected.size() || i >= sp.loraScales.size() || i >= sp.loraScaleFields.size())
-            continue;
-        sp.loraSelected[i] = true;
-        sp.loraScales[i]   = lora.scale;
-        char text[32];
-        std::snprintf(text, sizeof text, "%.4g", static_cast<double>(lora.scale));
-        sp.loraScaleFields[i].setText(text);
-    }
+    std::vector<lora_catalog::Picks::Pick> picks;
+    for (const auto& lora : plan.loras)
+        if (lora.index >= 0) picks.push_back({static_cast<std::size_t>(lora.index), lora.scale});
+    sp.syncLoraFamily();
+    sp.loraPicks.replaceShown(picks);
 
     // The panel no longer shows the active preset's settings: "save" must not
     // write these over it.
@@ -1486,6 +1479,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             field->setText(*picked);
     }
 
+    // The LoRA list shows the selected model's family.
+    sp.syncLoraFamily();
     // The LoRA folder was read again: at the start, when the settings are
     // saved, and when the folder's files change (a LoRA trained in the app, a
     // file copied in).
@@ -1497,37 +1492,9 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         const lora_catalog::Catalog& loras = catalogs_.loras();
         for (const auto& skipped : loras.skipped)
             Logger::info("LoRA folder: " + skipped.file + " is not listed (" + skipped.reason + ")");
-        // A tick and a strength follow their file: a file that is still there
-        // keeps them, a new one starts unticked at 1.0.
-        const std::vector<std::string>   filesBefore  = std::move(sp.availableLoras);
-        const std::vector<bool>          tickedBefore = std::move(sp.loraSelected);
-        const std::vector<float>         scalesBefore = std::move(sp.loraScales);
-        std::vector<SingleLineTextField> fieldsBefore = std::move(sp.loraScaleFields);
-        sp.availableLoras.clear();
-        sp.loraFamilies.clear();
-        sp.loraWords.clear();
-        sp.loraWordsOpen = -1;   // an index of the list before
-        for (const auto& lora : loras.loras) {
-            sp.availableLoras.push_back(lora.path);
-            sp.loraWords.push_back(lora.words);
-            sp.loraFamilies.push_back(
-                  lora.family == lora_catalog::Family::Sdxl ? SettingsPanel::kLoraFamilySdxl
-                : lora.family == lora_catalog::Family::Sd15 ? SettingsPanel::kLoraFamilySd15
-                :                                             SettingsPanel::kLoraFamilyUnknown);
-        }
-        sp.loraSelected.assign(sp.availableLoras.size(), false);
-        sp.loraScales.assign(sp.availableLoras.size(), 1.0f);
-        sp.loraScaleFields.assign(sp.availableLoras.size(), SettingsPanel::newLoraScaleField());
-        const std::vector<std::size_t> from = lora_catalog::carriedFrom(filesBefore, sp.availableLoras);
-        for (std::size_t i = 0; i < from.size(); ++i) {
-            const std::size_t old = from[i];
-            if (old == lora_catalog::kNotCarried || old >= tickedBefore.size() || old >= scalesBefore.size()
-                || old >= fieldsBefore.size())
-                continue;
-            sp.loraSelected[i]    = tickedBefore[old];
-            sp.loraScales[i]      = scalesBefore[old];
-            sp.loraScaleFields[i] = std::move(fieldsBefore[old]);
-        }
+        // A tick and a strength follow their file (lora_catalog::Picks).
+        sp.loraPicks.refill(loras);
+        sp.loraWordsOpen      = -1;   // an index of the list before
         sp.activeLoraScaleIdx = -1;
         refreshDetailAvailability(view);   // an image's LoRAs are looked up in this list
     }
@@ -1552,15 +1519,8 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         pendingTry_.reset();
         // The model: selected as by hand, so it gets its own steps and guidance.
         onModelChange(view, sp.modelSelection.select(asked.modelId, models::By::Hand));
-        const int  found = lora_catalog::findByName(sp.availableLoras, asked.loraFile);
-        const auto i     = static_cast<std::size_t>(found);
-        if (found >= 0 && i < sp.loraSelected.size() && i < sp.loraScales.size() && i < sp.loraScaleFields.size()) {
-            sp.loraSelected[i]    = true;
-            sp.loraScales[i]      = 1.0f;
-            sp.loraScaleFields[i] = SettingsPanel::newLoraScaleField();
-        } else {
+        if (!sp.loraPicks.tickByName(asked.loraFile))
             Logger::warn("Try it: " + asked.loraFile + " is not in the LoRA list");
-        }
         // The trigger word, as an edit Ctrl+Z takes back. In Blocks: the first block.
         MultiLineTextArea& area = sp.blocksMode() ? sp.blockAreas[0] : sp.positiveArea;
         const std::string  now  = area.getText();

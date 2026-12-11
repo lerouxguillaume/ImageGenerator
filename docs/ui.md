@@ -85,9 +85,11 @@ miss.
   model whose folder is missing is not in the list; a note names it.
 - **LoRA list.** It shows the files of the selected model's family and those whose
   family could not be read. A tick on a LoRA the list no
-  longer shows is kept and does not count: the run takes the shown ones
-  (`jobbuilder::tickedLoras`), and the tick is there again with a model of its family,
-  for the session.
+  longer shows is kept and does not count: the run takes the shown ones, and the tick
+  is there again with a model of its family, for the session. The list, the ticks and
+  the strengths are `lora_catalog::Picks` (the panel's `loraPicks`); the panel keeps
+  one text field per row and writes them again from the picks when
+  `Picks::revision()` moved (never under the typing, which does not move it).
 - **The prompt is read and written through** `positiveText()` / `promptDsl()` /
   `setPrompt()` / `setClassicPrompt()` / `setPositiveKeepingForm()`, and the focus
   through `promptFieldActive()` / `clearPromptFocus()`, never through `positiveArea` or

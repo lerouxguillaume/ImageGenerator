@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <optional>
 #include <string>
 #include <vector>
 #include <SFML/Graphics.hpp>
@@ -12,7 +13,7 @@
 #include "../../region/RegionPlan.hpp"
 #include "../../enum/enums.hpp"
 #include "../../import/ImportedModelRegistry.hpp"   // ModelCapabilities
-#include "../../lora/LoraCatalog.hpp"               // Words
+#include "../../lora/LoraPicks.hpp"
 #include "../../models/ModelSelection.hpp"
 #include "../../size/ImageSize.hpp"
 #include "../../size/RunPlan.hpp"
@@ -191,46 +192,26 @@ public:
     float hiresScaleMax() const;
 
     // ── LoRA selection ────────────────────────────────────────────────────────
-    std::vector<std::string> availableLoras;
-    std::vector<bool>        loraSelected;
-    // The family each file is for, read from its header by the controller:
-    // 0 = not known, 1 = SD 1.5, 2 = SDXL. The list shows the LoRAs of the
-    // selected model's family and those whose family is not known.
-    enum : unsigned char { kLoraFamilyUnknown = 0, kLoraFamilySd15 = 1, kLoraFamilySdxl = 2 };
-    std::vector<unsigned char> loraFamilies;
-    bool loraShown(size_t i) const {
-        if (i >= loraFamilies.size() || loraFamilies[i] == kLoraFamilyUnknown || !currentModel()) return true;
-        return (loraFamilies[i] == kLoraFamilySdxl) == (currentModelType() == ModelType::SDXL);
+    // The list, the ticks and the strengths: lora_catalog::Picks, the only way
+    // to change them (it says which rows the selected model's family shows).
+    // Here is what belongs to the widget: the text field of each row, which
+    // one has the keyboard, the open list and the open words.
+    lora_catalog::Picks loraPicks;
+    // The family the list shows: the selected model's; Unknown without a model
+    // (every file is shown then). Given to the picks by syncLoraFamily(), each
+    // frame and before the ticks are replaced on a model selected in the same
+    // call (an image reused).
+    lora_catalog::Family loraFamilyOfModel() const {
+        if (!currentModel()) return lora_catalog::Family::Unknown;
+        return currentModelType() == ModelType::SDXL ? lora_catalog::Family::Sdxl : lora_catalog::Family::Sd15;
     }
-    // A tick on a LoRA the list does not show (the other family's) is kept:
-    // it comes back with a model of its family, for the session. It does not
-    // count meanwhile: the run takes the shown ones (jobbuilder::tickedLoras)
-    // and the button counts them.
-    std::vector<bool> lorasShown() const {
-        std::vector<bool> shown(availableLoras.size());
-        for (size_t i = 0; i < shown.size(); ++i) shown[i] = loraShown(i);
-        return shown;
-    }
-    int tickedLoraCount() const {
-        int n = 0;
-        for (size_t i = 0; i < loraSelected.size(); ++i)
-            if (loraSelected[i] && loraShown(i)) ++n;
-        return n;
-    }
-    // loraScales[i] is the value of loraScaleFields[i], kept in step on every
-    // edit (an empty or lone "." field counts as 0). Build the fields with
-    // newLoraScaleField().
-    std::vector<float>               loraScales;
-    std::vector<SingleLineTextField> loraScaleFields;
-    static SingleLineTextField newLoraScaleField();
+    void syncLoraFamily() { loraPicks.setFamily(loraFamilyOfModel()); }
     bool showLoraPanel      = false;
     int  activeLoraScaleIdx = -1;
-    // The words each file is called with, read from its header by the
-    // controller (lora_catalog::wordsOf), by the same index. A row whose file
-    // has some carries a "words" mark: a click on it opens them beside the
-    // list, and a click on a word copies it. loraWordsOpen is the index of the
-    // LoRA whose words are open, -1 when none; they close with the list.
-    std::vector<lora_catalog::Words> loraWords;
+    // A row whose file says the words it is called with (lora_catalog::wordsOf)
+    // carries a "words" mark: a click on it opens them beside the list, and a
+    // click on a word copies it. loraWordsOpen is the index of the LoRA whose
+    // words are open, -1 when none; they close with the list.
     int loraWordsOpen = -1;
 
     // ── Seed input ────────────────────────────────────────────────────────────
@@ -344,6 +325,12 @@ private:
     std::vector<sf::FloatRect> modelDropdownItems_;
     std::vector<sf::FloatRect> loraRowToggleRects_;
     std::vector<sf::FloatRect> loraScaleRects_;
+    // One text field per row of loraPicks, holding its strength as typed.
+    // loraFields() writes them again from the picks when those changed
+    // otherwise than by the typing here (Picks::revision).
+    std::vector<SingleLineTextField> loraScaleFields_;
+    std::optional<unsigned>          loraFieldsRevision_;
+    std::vector<SingleLineTextField>& loraFields();
     std::vector<sf::FloatRect> loraWordsMarkRects_;   // by LoRA; empty where there is no mark
     sf::Vector2f               loraWordsAnchor_;      // where the open words go: right of the list, at their row
     sf::FloatRect              loraWordsRect_;        // the open words' bounds (empty when closed)

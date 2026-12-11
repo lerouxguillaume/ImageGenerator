@@ -131,8 +131,12 @@ LoRAs, the upscalers, the ControlNets and the detectors and says which it read a
 each for its own reason (its folder is another one, its stamp moved, `readAgain()`),
 with the watch of the model list's file; the controller's three flags, its stamps and
 its copies of the lists are gone. The upscalers have their stamp (`upscale::stamp`).
-Not moved: the six parallel lists of the LoRA ticks in `SettingsPanel` (a
-`lora_catalog::Picks` would own them, as `controlnet::CardState` owns the card).
+Then the LoRA ticks (not an item of the list below; seen while doing 20):
+`lora_catalog::Picks` (`src/lora/LoraPicks`) owns the list, the ticks and the
+strengths (as typed and as numbers), says which rows the selected model's family
+shows and what a run takes, and is how an image reused and "Try it" tick; the six
+parallel lists of `SettingsPanel`, its `loraShown` and `jobbuilder::tickedLoras` are
+gone. The panel keeps the text fields. A strength is still not bounded.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was

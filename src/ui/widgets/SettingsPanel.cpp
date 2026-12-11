@@ -188,10 +188,15 @@ void SettingsPanel::drawSlider(sf::RenderWindow& win, sf::Font& font,
     drawTextR(win, font, valueStr, colors.goldLt, track.left + track.width, track.top - 13.f, type.compact);
 }
 
-SingleLineTextField SettingsPanel::newLoraScaleField() {
-    SingleLineTextField f{8, text_input::decimal};
-    f.setText("1");
-    return f;
+std::vector<SingleLineTextField>& SettingsPanel::loraFields() {
+    if (loraFieldsRevision_ != loraPicks.revision() || loraScaleFields_.size() != loraPicks.size()) {
+        loraFieldsRevision_ = loraPicks.revision();
+        loraScaleFields_.assign(loraPicks.size(), SingleLineTextField{8, text_input::decimal});
+        for (size_t i = 0; i < loraScaleFields_.size(); ++i)
+            loraScaleFields_[i].setText(loraPicks.strengthText(i));
+        activeLoraScaleIdx = -1;   // the field that had the keyboard is another object now
+    }
+    return loraScaleFields_;
 }
 
 imagesize::Size SettingsPanel::runSize() const {
@@ -349,7 +354,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
 
         const float ly = inner + 38.f;
         if (currentModelLoraCompatible()) {
-            const int numSel = tickedLoraCount();
+            const int numSel = loraPicks.tickedCount();
             btnLoraPanel_ = {cinX, ly, 150.f, 26.f};
             drawButton(win, btnLoraPanel_, "LoRA (" + std::to_string(numSel) + ")",
                        colors.surfaceInset, showLoraPanel ? colors.goldLt : colors.text, false, 12, font);
@@ -1384,11 +1389,12 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
         constexpr float listPad = 4.f;
         const float panelX = btnLoraPanel_.left;
         const float panelY = btnLoraPanel_.top + btnLoraPanel_.height + 2.f;
-        // The rows: the LoRAs of the model's family (loraShown), by their index
-        // in availableLoras. The hit rects keep that index.
+        // The rows: the LoRAs of the model's family (loraPicks.shown), by their
+        // index in the picks. The hit rects keep that index.
+        std::vector<SingleLineTextField>& fields = loraFields();
         std::vector<int> shown;
-        for (size_t i = 0; i < availableLoras.size(); ++i)
-            if (loraShown(i)) shown.push_back(static_cast<int>(i));
+        for (size_t i = 0; i < loraPicks.size(); ++i)
+            if (loraPicks.shown(i)) shown.push_back(static_cast<int>(i));
         const int   count  = static_cast<int>(shown.size());
 
         if (count == 0) {
@@ -1401,7 +1407,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             activeLoraScaleIdx = -1;
             loraPanelRect_ = {panelX, panelY, panelW, 30.f};
             drawRect(win, {panelX, panelY, panelW, 30.f}, colors.panel2, colors.borderHi, 1.f);
-            drawText(win, font, availableLoras.empty()
+            drawText(win, font, loraPicks.empty()
                          ? "No .safetensors found in LoRA dir"
                          : std::string("No LoRA for ") + modelfamily::of(currentModelType()).name + " in LoRA dir",
                      colors.muted, panelX + 8.f, panelY + 8.f, 11);
@@ -1414,9 +1420,9 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             loraPanelRect_ = {panelX, panelY, panelW, panelH};
             drawRect(win, {panelX, panelY, panelW, panelH}, colors.panel2, colors.borderHi, 1.f);
 
-            loraRowToggleRects_.assign(availableLoras.size(), sf::FloatRect{});
-            loraScaleRects_.assign(availableLoras.size(), sf::FloatRect{});
-            loraWordsMarkRects_.assign(availableLoras.size(), sf::FloatRect{});
+            loraRowToggleRects_.assign(loraPicks.size(), sf::FloatRect{});
+            loraScaleRects_.assign(loraPicks.size(), sf::FloatRect{});
+            loraWordsMarkRects_.assign(loraPicks.size(), sf::FloatRect{});
             bool wordsRowSeen = false;   // the row of the open words is among the rows drawn
             if (count > visible) {
                 const float trackH = panelH - 4.f;
@@ -1429,7 +1435,7 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
             for (int row = loraListScroll_; row < loraListScroll_ + visible; ++row) {
                 const int   i     = shown[static_cast<size_t>(row)];
                 const float rowY2 = panelY + listPad + static_cast<float>(row - loraListScroll_) * rowH;
-                const bool  sel   = (i < static_cast<int>(loraSelected.size())) && loraSelected[static_cast<size_t>(i)];
+                const bool  sel   = loraPicks.ticked(static_cast<size_t>(i));
 
                 if (sel)
                     drawRect(win, {panelX + 1.f, rowY2, panelW - 2.f, rowH}, colors.panel);
@@ -1443,10 +1449,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 // The mark of a file that says its words, between the name and
                 // the strength: the name gives it its room.
                 constexpr float markW = 42.f;
-                const bool hasWords = static_cast<size_t>(i) < loraWords.size()
-                                      && !loraWords[static_cast<size_t>(i)].empty();
-                const std::string name = std::filesystem::path(
-                    availableLoras[static_cast<size_t>(i)]).stem().string();
+                const bool        hasWords = !loraPicks.words(static_cast<size_t>(i)).empty();
+                const std::string name     = loraPicks.name(static_cast<size_t>(i));
                 drawText(win, font,
                          fitText(font, name, panelW - scaleW - cbSize - 30.f - (hasWords ? markW + 6.f : 0.f), 11),
                          sel ? colors.goldLt : colors.text, cbX + cbSize + 6.f, rowY2 + 5.f, 11);
@@ -1467,8 +1471,8 @@ void SettingsPanel::render(sf::RenderWindow& win, sf::Font& font) {
                 }
 
                 loraScaleRects_[static_cast<size_t>(i)] = {scaleX, rowY2 + 2.f, scaleW, rowH - 4.f};
-                if (i < static_cast<int>(loraScaleFields.size()))
-                    loraScaleFields[static_cast<size_t>(i)].render(
+                if (i < static_cast<int>(fields.size()))
+                    fields[static_cast<size_t>(i)].render(
                         win, font, loraScaleRects_[static_cast<size_t>(i)],
                         activeLoraScaleIdx == i, numericFieldStyle());
             }
@@ -1485,14 +1489,13 @@ void SettingsPanel::renderLoraWords(sf::RenderWindow& win, sf::Font& font) {
     loraWordsRect_ = {};
     loraWordChipRects_.clear();
     const auto index = static_cast<size_t>(loraWordsOpen);
-    if (loraWordsOpen < 0 || !showLoraPanel || index >= loraWords.size() || index >= availableLoras.size()
-        || loraWords[index].empty()) {
+    if (loraWordsOpen < 0 || !showLoraPanel || loraPicks.words(index).empty()) {
         loraWordsOpen = -1;
         loraWordCopied_.clear();
         return;
     }
     const auto&                colors = Theme::instance().colors();
-    const lora_catalog::Words& words  = loraWords[index];
+    const lora_catalog::Words& words  = loraPicks.words(index);
 
     constexpr float boxW = 300.f, pad = 10.f, chipH = 22.f, chipGap = 6.f, chipPadX = 7.f, lineH = 15.f;
     const float innerW = boxW - pad * 2.f;
@@ -1543,7 +1546,7 @@ void SettingsPanel::renderLoraWords(sf::RenderWindow& win, sf::Font& font) {
     drawRect(win, loraWordsRect_, colors.panel2, colors.borderHi, 1.f);
 
     float lineY = y + pad;
-    drawText(win, font, fitText(font, std::filesystem::path(availableLoras[index]).stem().string(), innerW, 12),
+    drawText(win, font, fitText(font, loraPicks.name(index), innerW, 12),
              colors.goldLt, x + pad, lineY, 12);
     lineY += titleH;
     for (const std::string& line : note) {
@@ -1608,11 +1611,10 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
         // as it is cut to fit); anywhere else on them does nothing.
         if (loraWordsOpen >= 0 && loraWordsRect_.contains(pos)) {
             const auto open = static_cast<size_t>(loraWordsOpen);
+            const lora_catalog::Words& openWords = loraPicks.words(open);
             for (size_t k = 0; k < loraWordChipRects_.size(); ++k) {
-                if (!loraWordChipRects_[k].contains(pos) || open >= loraWords.size()
-                    || k >= loraWords[open].words.size())
-                    continue;
-                loraWordCopied_ = loraWords[open].words[k].text;
+                if (!loraWordChipRects_[k].contains(pos) || k >= openWords.words.size()) continue;
+                loraWordCopied_ = openWords.words[k].text;
                 sf::Clipboard::setString(sf::String::fromUtf8(loraWordCopied_.begin(), loraWordCopied_.end()));
                 break;
             }
@@ -1632,15 +1634,16 @@ bool SettingsPanel::handleClick(sf::Vector2f pos) {
             if (loraScaleRects_[static_cast<size_t>(i)].contains(pos)) {
                 activeLoraScaleIdx = i;
                 seedInputActive    = false;
-                if (i < static_cast<int>(loraScaleFields.size()))
-                    loraScaleFields[static_cast<size_t>(i)].handleClick(pos);
+                if (auto& fields = loraFields(); i < static_cast<int>(fields.size())) {
+                    fields[static_cast<size_t>(i)].handleClick(pos);
+                    activeLoraScaleIdx = i;   // loraFields() drops it when it writes the fields again
+                }
                 return true;
             }
         }
         for (int i = 0; i < static_cast<int>(loraRowToggleRects_.size()); ++i) {
             if (loraRowToggleRects_[static_cast<size_t>(i)].contains(pos)) {
-                if (i < static_cast<int>(loraSelected.size()))
-                    loraSelected[static_cast<size_t>(i)] = !loraSelected[static_cast<size_t>(i)];
+                loraPicks.toggle(static_cast<size_t>(i));
                 activeLoraScaleIdx = -1;
                 return true;
             }
@@ -2022,13 +2025,12 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
     }
 
     // Keyboard / text input
-    if (activeLoraScaleIdx >= 0
-        && (static_cast<size_t>(activeLoraScaleIdx) >= loraScaleFields.size()
-            || static_cast<size_t>(activeLoraScaleIdx) >= loraScales.size()))
-        activeLoraScaleIdx = -1;   // list was repopulated under a focused field
-    if (activeLoraScaleIdx >= 0) {
+    // loraFields() first: it drops the keyboard when the list was read again
+    // under a focused field.
+    if (auto& fields = loraFields();
+        activeLoraScaleIdx >= 0 && static_cast<size_t>(activeLoraScaleIdx) < fields.size()) {
         const size_t idx = static_cast<size_t>(activeLoraScaleIdx);
-        SingleLineTextField& field = loraScaleFields[idx];
+        SingleLineTextField& field = fields[idx];
         const bool key = e.type == sf::Event::KeyPressed;
         if (key && (e.key.code == sf::Keyboard::Escape || e.key.code == sf::Keyboard::Tab
                     || e.key.code == sf::Keyboard::Enter)) {
@@ -2037,11 +2039,9 @@ bool SettingsPanel::handleEvent(const sf::Event& e) {
         }
         const std::string before = field.text();
         const bool used = field.handleEvent(e);
-        if (field.text() != before) {
-            // "" and "." are not numbers yet: 0 until a digit is there.
-            try { loraScales[idx] = std::stof(field.text()); }
-            catch (const std::exception&) { loraScales[idx] = 0.f; }
-        }
+        // The strength follows the typing (lora_catalog::Picks says what a
+        // text that is not a number yet counts as).
+        if (field.text() != before) loraPicks.setStrengthText(idx, field.text());
         // Keys never fall through to the prompt fields while a strength is edited.
         return used || key || e.type == sf::Event::TextEntered;
     }

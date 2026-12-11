@@ -44,27 +44,6 @@ void testJobBuilder() {
         }
     }
 
-    // ── The LoRAs ticked ──────────────────────────────────────────────────────
-    {
-        using jobbuilder::tickedLoras;
-        const std::vector<std::string> files = {"a.safetensors", "b.safetensors", "c.safetensors"};
-        const auto two = tickedLoras(files, {true, false, true}, {0.5f, 0.7f, 1.2f});
-        CHECK(two.size() == 2);
-        if (two.size() == 2)
-            CHECK(two[0] == (LoraEntry{"a.safetensors", 0.5f}) && two[1] == (LoraEntry{"c.safetensors", 1.2f}));
-        // Lists of other lengths: no strength is 1, a tick with no file is nothing.
-        const auto shortLists = tickedLoras(files, {false, true}, {});
-        CHECK(shortLists.size() == 1 && shortLists[0] == (LoraEntry{"b.safetensors", 1.0f}));
-        CHECK(tickedLoras({"a.safetensors"}, {true, true, true}, {0.3f}).size() == 1);
-        CHECK(tickedLoras(files, {}, {}).empty() && tickedLoras({}, {true}, {1.0f}).empty());
-        // A tick on a file the list does not show (the other family's) is kept
-        // by the panel and left out of the run.
-        const auto oneShown = tickedLoras(files, {true, true, true}, {0.5f, 0.7f, 1.2f}, {false, true, false});
-        CHECK(oneShown.size() == 1 && oneShown[0] == (LoraEntry{"b.safetensors", 0.7f}));
-        CHECK(tickedLoras(files, {true, true, true}, {}, {false}).size() == 2);   // past the end: shown
-        CHECK(tickedLoras(files, {true, false, true}, {}, {false, true, false}).empty());
-    }
-
     // A model that can do everything, a plain request.
     const auto base = [] {
         Request r;

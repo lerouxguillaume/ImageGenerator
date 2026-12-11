@@ -79,6 +79,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - the CONTROLNET card (on, the ControlNet of each family, the image and how it is read, when its preview is asked for): `controlnet::CardState` (`src/controlnet/ControlCardState`); the card changes only through it
 - an Edit's source and what belongs to it (the mask, the brush, the sides to extend): `edit::Session` (`src/edit/EditSession`); the source changes only through it
+- the LoRA list of the window (the ticks, the strengths as typed and as numbers, which rows the selected model's family shows, what a run takes): `lora_catalog::Picks` (`src/lora/LoraPicks`); a tick or a strength changes only through it
 - the lists read from folders (LoRAs, upscalers, ControlNets, detectors), when each is read again, and the watch of the model list's file: `catalogs::Watcher` (`src/catalogs/CatalogWatcher`); the window acts on what `look()` says was read again and scans no folder itself
 - the window's settings (`config.json`): `settings::Store` (`src/config/SettingsStore`); a screen reads `get()` and changes them through `change()` or `setFolders()`, nothing else calls `AppConfig::save`
 - UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)

@@ -98,6 +98,7 @@ set(DOMAIN_SOURCES
     src/import/ModelImporter.cpp
     src/import/SafetensorsInspector.cpp
     src/lora/LoraCatalog.cpp
+    src/lora/LoraPicks.cpp
     src/catalogs/CatalogWatcher.cpp
     src/config/AppConfig.cpp
     src/config/SettingsStore.cpp

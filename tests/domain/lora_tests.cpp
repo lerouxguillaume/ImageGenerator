@@ -1,6 +1,7 @@
 #include "TestSupport.hpp"
 
 #include "lora/LoraCatalog.hpp"
+#include "lora/LoraPicks.hpp"
 #include "import/ModelImporter.hpp"
 #include "sd/core/SdLoraMatch.hpp"
 
@@ -85,6 +86,124 @@ void testSafetensors(const fs::path& tmp) {
 }
 
 // ── LoRA folder: which files the list offers ──────────────────────────────────
+// ── lora_catalog::Picks ───────────────────────────────────────────────────────
+void testLoraPicks() {
+    using namespace lora_catalog;
+    const auto catalogOf = [](std::vector<Entry> loras) {
+        Catalog c;
+        c.loras = std::move(loras);
+        return c;
+    };
+    Words words;
+    words.exact = true;
+    words.words = {{"mira", 0}};
+    const Entry a{"loras/a_sd15.safetensors", Family::Sd15, {}};
+    const Entry b{"loras/b_sdxl.safetensors", Family::Sdxl, words};
+    const Entry c{"loras/c_any.safetensors", Family::Unknown, {}};
+    const Entry d{"loras/d_sd15.safetensors", Family::Sd15, {}};
+
+    Picks picks;
+    CHECK(picks.empty() && picks.forRun().empty() && picks.tickedCount() == 0);
+    // Rows that are not there: nothing, and no change.
+    CHECK(!picks.shown(0) && !picks.ticked(0) && picks.strength(0) == 1.0f && picks.strengthText(0) == "1");
+    CHECK(picks.path(0).empty() && picks.name(0).empty() && picks.words(0).empty());
+    picks.toggle(3);
+    picks.setStrengthText(3, "2");
+    CHECK(picks.empty());
+
+    unsigned revision = picks.revision();
+    picks.refill(catalogOf({a, b, c}));
+    CHECK(picks.revision() != revision);
+    CHECK(picks.size() == 3 && picks.name(1) == "b_sdxl" && picks.path(1) == "loras/b_sdxl.safetensors");
+    CHECK(picks.words(1).words.size() == 1 && picks.words(0).empty());
+    CHECK((picks.files() == std::vector<std::string>{a.path, b.path, c.path}));
+    // A new file: unticked, at 1.
+    for (std::size_t i = 0; i < 3; ++i)
+        CHECK(!picks.ticked(i) && picks.strength(i) == 1.0f && picks.strengthText(i) == "1");
+
+    // No model: every file is shown. A family: its own and those not known.
+    CHECK(picks.shown(0) && picks.shown(1) && picks.shown(2));
+    picks.setFamily(Family::Sd15);
+    CHECK(picks.shown(0) && !picks.shown(1) && picks.shown(2));
+    picks.setFamily(Family::Sdxl);
+    CHECK(!picks.shown(0) && picks.shown(1) && picks.shown(2));
+
+    // Ticks and typed strengths. What is not a number yet counts as 0 and is
+    // kept as typed; typing does not move the revision, a tick does.
+    picks.setFamily(Family::Sd15);
+    revision = picks.revision();
+    picks.setStrengthText(0, "0.");
+    CHECK(picks.strength(0) == 0.0f && picks.strengthText(0) == "0.");
+    picks.setStrengthText(0, "0.8");
+    CHECK(picks.strength(0) == 0.8f && picks.strengthText(0) == "0.8" && picks.revision() == revision);
+    picks.setStrengthText(2, "");
+    CHECK(picks.strength(2) == 0.0f && picks.strengthText(2).empty());
+    picks.setStrengthText(2, ".");
+    CHECK(picks.strength(2) == 0.0f);
+    picks.setStrengthText(2, "1.25");
+    CHECK(Picks::strengthOf("-0.5") == -0.5f && Picks::strengthOf("x") == 0.0f);
+    picks.toggle(0);
+    CHECK(picks.revision() != revision);
+    picks.toggle(2);
+    picks.toggle(2);
+    picks.toggle(2);
+    CHECK(picks.ticked(0) && picks.ticked(2) && picks.tickedCount() == 2);
+    CHECK((picks.forRun() == std::vector<LoraEntry>{{a.path, 0.8f}, {c.path, 1.25f}}));
+
+    // A tick on the other family's LoRA is kept and does not count: not in
+    // the count, not in the run, until a model of its family is selected.
+    picks.setFamily(Family::Sdxl);
+    picks.toggle(1);
+    CHECK(picks.tickedCount() == 2);
+    CHECK((picks.forRun() == std::vector<LoraEntry>{{b.path, 1.0f}, {c.path, 1.25f}}));
+    picks.setFamily(Family::Sd15);
+    CHECK(picks.ticked(1) && picks.tickedCount() == 2);
+    CHECK((picks.forRun() == std::vector<LoraEntry>{{a.path, 0.8f}, {c.path, 1.25f}}));
+
+    // The folder read again: a tick and a strength follow their file, the
+    // typed text with them; a file that left takes its tick away, and comes
+    // back unticked at 1.
+    picks.refill(catalogOf({a, c, d}));
+    CHECK(picks.size() == 3 && picks.ticked(0) && picks.strengthText(0) == "0.8");
+    CHECK(picks.ticked(1) && picks.strength(1) == 1.25f && picks.path(1) == c.path);
+    CHECK(!picks.ticked(2) && picks.strength(2) == 1.0f);
+    picks.refill(catalogOf({a, b, c, d}));
+    CHECK(!picks.ticked(1) && picks.strengthText(1) == "1" && picks.ticked(2) && picks.strength(2) == 1.25f);
+
+    // An image reused: its LoRAs replace the ticks of the shown rows, with
+    // their strengths written the one way; the other family's tick stays.
+    picks.setFamily(Family::Sdxl);
+    picks.toggle(1);
+    picks.setFamily(Family::Sd15);
+    revision = picks.revision();
+    picks.replaceShown({{3, 0.65f}, {9, 1.0f}});
+    CHECK(picks.revision() != revision);
+    CHECK(!picks.ticked(0) && !picks.ticked(2) && picks.ticked(3) && picks.ticked(1));
+    CHECK(picks.strength(3) == 0.65f && picks.strengthText(3) == "0.65");
+    CHECK(picks.strengthText(0) == "0.8");        // an unticked row keeps its strength
+    CHECK((picks.forRun() == std::vector<LoraEntry>{{d.path, 0.65f}}));
+    picks.replaceShown({});
+    CHECK(picks.tickedCount() == 0 && picks.ticked(1));
+    CHECK(Picks::textOf(1.0f) == "1" && Picks::textOf(0.8f) == "0.8" && Picks::textOf(1.25f) == "1.25"
+          && Picks::textOf(-0.5f) == "-0.5");
+
+    // "Try it": the file of that name ticked at 1, whatever folder it is
+    // named with, the other ticks kept; a file that is not there changes
+    // nothing.
+    picks.toggle(0);
+    revision = picks.revision();
+    CHECK(picks.tickByName(R"(D:\loras\d_sd15.safetensors)"));
+    CHECK(picks.revision() != revision);
+    CHECK(picks.ticked(3) && picks.strength(3) == 1.0f && picks.strengthText(3) == "1" && picks.ticked(0));
+    revision = picks.revision();
+    CHECK(!picks.tickByName("missing.safetensors") && picks.revision() == revision);
+    CHECK((picks.forRun() == std::vector<LoraEntry>{{a.path, 0.8f}, {d.path, 1.0f}}));
+
+    // An empty folder.
+    picks.refill({});
+    CHECK(picks.empty() && picks.forRun().empty());
+}
+
 void testLoraCatalog(const fs::path& tmp) {
     using namespace lora_catalog;
     // A LoRA of a list found by its file name, whatever the folders and the slashes.
