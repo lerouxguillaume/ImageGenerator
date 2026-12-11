@@ -6,6 +6,7 @@
 
 #include "config/AppConfig.hpp"
 #include "config/SettingsStore.hpp"
+#include "catalogs/CatalogWatcher.hpp"
 #include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "sd/core/GenerationParams.hpp"
@@ -282,6 +283,123 @@ void testAppConfig(const fs::path& tmp) {
         CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
     }
     fs::remove(corrupt);
+}
+
+// ── catalogs::Watcher ─────────────────────────────────────────────────────────
+void testCatalogWatcher(const fs::path& tmp) {
+    const fs::path dir = tmp / "catalog_watcher";
+    fs::remove_all(dir);
+    catalogs::Folders at{dir / "registry.json", dir / "loras", dir / "upscalers", dir / "controlnets",
+                         dir / "detectors"};
+    for (const fs::path& folder : {at.loras, at.upscalers, at.controlNets, at.detectors})
+        fs::create_directories(folder);
+
+    // A folder's own date after an entry was added: moved by hand, because two
+    // changes can fall in one tick of the disk's clock.
+    int moves = 0;
+    const auto touch = [&](const fs::path& path) {
+        fs::last_write_time(path, fs::last_write_time(path) + std::chrono::seconds(10 * ++moves));
+    };
+    const auto lora = [&](const fs::path& file) {
+        writeSafetensors(file, R"({"some.tensor":{"dtype":"F32","shape":[1],"data_offsets":[0,2]}})", "xx");
+    };
+    const auto controlNet = [&](const fs::path& folder, const std::string& name) {
+        fs::create_directories(folder / name);
+        std::ofstream(folder / name / "controlnet.json")
+            << R"({"kind": "controlnet", "type": "sd15",
+                   "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 12})";
+        touch(folder);
+    };
+    lora(at.loras / "a.safetensors");
+    { std::ofstream(at.upscalers / "sharp_x4.onnx") << "x"; }
+    controlNet(at.controlNets, "control_v11p_sd15_canny");
+
+    catalogs::Watcher watcher;
+    catalogs::Watcher::Clock::time_point now{};
+    const auto later = [&](int ms) { return now += std::chrono::milliseconds(ms); };
+
+    // The first look reads everything, the model list's file included though
+    // it is not there.
+    catalogs::Changed c = watcher.look(at, now);
+    CHECK(c.looked && c.models && c.loras && c.upscalers && c.controlNets && c.detectors);
+    CHECK(watcher.loras().loras.size() == 1 && watcher.upscalers().size() == 1);
+    CHECK(watcher.controlNets().size() == 1 && watcher.detectors().detectors.empty());
+
+    // Within the second: the disk is not looked at, whatever changed on it.
+    lora(at.loras / "b.safetensors");
+    c = watcher.look(at, later(999));
+    CHECK(!c.looked && !c.any() && watcher.loras().loras.size() == 1);
+
+    // After it: the LoRAs alone.
+    c = watcher.look(at, later(1));
+    CHECK(c.looked && c.loras && !c.models && !c.upscalers && !c.controlNets && !c.detectors);
+    CHECK(watcher.loras().loras.size() == 2);
+    // Nothing changed: a look, and nothing read.
+    c = watcher.look(at, later(1000));
+    CHECK(c.looked && !c.any());
+
+    // Each of the others on its own: an upscaler added, its description
+    // added, a ControlNet, a detector's folder, the model list's file.
+    { std::ofstream(at.upscalers / "anime_x4.onnx") << "x"; }
+    c = watcher.look(at, later(1000));
+    CHECK(c.upscalers && !c.loras && !c.models && !c.controlNets && !c.detectors);
+    CHECK(watcher.upscalers().size() == 2);
+    { std::ofstream(at.upscalers / "anime_x4.json") << R"({"name": "Anime"})"; }
+    c = watcher.look(at, later(1000));
+    CHECK(c.upscalers && !c.loras && watcher.upscalers().size() == 2);
+    CHECK(upscale::stamp(at.upscalers) != upscale::stamp(at.loras) && upscale::stamp(dir / "none").empty());
+    { std::ofstream(at.upscalers / "notes.txt") << "x"; }      // not an upscaler's file
+    c = watcher.look(at, later(1000));
+    CHECK(!c.any());
+
+    controlNet(at.controlNets, "control_v11p_sd15_depth");
+    c = watcher.look(at, later(1000));
+    CHECK(c.controlNets && !c.loras && !c.upscalers && !c.detectors && !c.models);
+    CHECK(watcher.controlNets().size() == 2);
+
+    fs::create_directories(at.detectors / "a_detector");
+    touch(at.detectors);
+    c = watcher.look(at, later(1000));
+    CHECK(c.detectors && !c.controlNets && !c.loras && !c.upscalers && !c.models);
+
+    { std::ofstream(at.modelList) << "{}"; }
+    c = watcher.look(at, later(1000));
+    CHECK(c.models && !c.loras && !c.upscalers && !c.controlNets && !c.detectors);
+    touch(at.modelList);
+    c = watcher.look(at, later(1000));
+    CHECK(c.models);
+    // The file gone: not a change, the list read last stays its owner's.
+    fs::remove(at.modelList);
+    c = watcher.look(at, later(1000));
+    CHECK(c.looked && !c.any());
+
+    // A list whose folder is another one is read again, alone; and back.
+    const fs::path otherLoras = dir / "other loras";
+    fs::create_directories(otherLoras);
+    catalogs::Folders moved = at;
+    moved.loras = otherLoras;
+    c = watcher.look(moved, later(1000));
+    CHECK(c.loras && !c.upscalers && !c.controlNets && !c.detectors && watcher.loras().loras.empty());
+    moved.controlNets = dir / "no such folder";
+    c = watcher.look(moved, later(1000));
+    CHECK(c.controlNets && !c.loras && watcher.controlNets().empty());
+    c = watcher.look(moved, later(1000));
+    CHECK(!c.any());                           // a folder that is not there is read once
+    c = watcher.look(at, later(1000));
+    CHECK(c.loras && c.controlNets && !c.upscalers && !c.detectors);
+    CHECK(watcher.loras().loras.size() == 2 && watcher.controlNets().size() == 2);
+
+    // readAgain: everything at the next look, without waiting for the second,
+    // once.
+    watcher.readAgain();
+    c = watcher.look(at, later(1));
+    CHECK(c.looked && c.models && c.loras && c.upscalers && c.controlNets && c.detectors);
+    c = watcher.look(at, later(1));
+    CHECK(!c.looked && !c.any());
+    c = watcher.look(at, later(1000));
+    CHECK(c.looked && !c.any());
+
+    fs::remove_all(dir);
 }
 
 // ── settings::Store ───────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@
 #include <stop_token>
 #include <thread>
 #include <SFML/Graphics.hpp>
+#include "../catalogs/CatalogWatcher.hpp"
 #include "../config/SettingsStore.hpp"
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../detect/DetectorCatalog.hpp"
@@ -97,7 +98,7 @@ private:
     void beginJob(ImageGeneratorView& view, std::string imageOnSuccess, jobs::Job job);
     // "Upscale" on the shown image: a new, larger file.
     void launchUpscale(ImageGeneratorView& view);
-    // The upscaler in use (config.upscalerId among upscalers_) told to the two
+    // The upscaler in use (config.upscalerId among the upscalers) told to the two
     // panels: the button, its list, the scale, the hires card's line.
     void showUpscalerInUse(ImageGeneratorView& view);
     void launchSheet(ImageGeneratorView& view);
@@ -126,22 +127,18 @@ private:
     // meter of the top bar, the line of the settings window, the log lines at
     // the start of a generation or an upscale.
     gpu::GpuMemoryMonitor            gpuMemory_;
+    // The lists that come from folders, and the watch of the disk that keeps
+    // them in step (catalogs::Watcher): update() acts on what look() says was
+    // read again.
+    catalogs::Watcher                catalogs_;
+    // The model list is to be read: set by the watch, until update() reads it.
     bool                             modelsDirty     = true;
-    bool                             lorasDirty      = true;
     struct PendingTry {
         std::string modelId, loraFile, trigger;
     };
     std::optional<PendingTry>        pendingTry_;   // tryLora(), until update() applies it
-    // The upscalers of config.upscalerDir, rescanned with the LoRAs (at start and
-    // when the settings are saved).
-    std::vector<upscale::UpscalerInfo> upscalers_;
-    // The ControlNets of config.controlnetDir, rescanned on the same occasions
-    // and when the folder changes (an import from the window). The CONTROLNET
-    // card's own state is the panel's controlCard (controlnet::CardState).
-    std::vector<controlnet::Entry>   controlNets_;
-    // The detectors of config.detectorDir, rescanned with the ControlNets, and
-    // the thread that makes the card's preview.
-    detect::Catalog                  detectors_;
+    // The thread that makes the CONTROLNET card's preview. The card's own
+    // state is the panel's controlCard (controlnet::CardState).
     ControlPreviewWorker             controlPreview_;
     void applyPreset(ImageGeneratorView& view, const Preset& preset);
     bool                             controlCardRestored_ = false;
@@ -157,19 +154,12 @@ private:
     // (gallery::lastWrittenBatchImage). Empty for any other job.
     std::string                      batchBasePath_;
     int                              batchTotal_ = 0;
-    std::filesystem::file_time_type  lastRegistryMtime_ = {};
-    // When the disk was last looked at for a change (update(), once per second).
-    std::optional<std::chrono::steady_clock::time_point> lastDiskCheck_;
     // The preset list the menu bar holds: PresetManager::revision() and the
     // active preset when it was last given.
     std::optional<unsigned>          menuPresetsRevision_;
     std::string                      menuActivePreset_;
-    // The ControlNet folder is watched the same way (an import adds a folder).
-    std::filesystem::file_time_type  lastControlNetDirMtime_ = {};
-    std::string                      loraDirStamp_;   // lora_catalog::stamp of the LoRA folder at the last look
     // The output folder's own time at the last scan of the gallery.
     std::filesystem::file_time_type  lastOutputDirMtime_ = {};
-    bool                             controlNetsDirty_ = true;
     // Set on the way to the menu: the gallery is read again on the way back.
     bool                             galleryStale_     = false;
     // False until the output folder has been read once (and again after the

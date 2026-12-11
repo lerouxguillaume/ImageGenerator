@@ -178,6 +178,16 @@ The controller keeps what needs the window
   gives it from `pyenv::switchRow()`; its buttons act at once and are no part of Save /
   Cancel (docs/import.md, "The two states").
 
+**The lists from folders.** `catalogs::Watcher` holds the LoRAs, the upscalers, the
+ControlNets and the detectors, and says each frame which of them it read again (at
+most one look at the disk per second: from the share each look is a round trip). The
+controller only acts on that. Decided: each list is read again for its own reason (its
+folder is another one, its files changed), not because another list was; before, a
+LoRA file copied in closed the upscaler menu and put the upscale factor back, and an
+upscaler or a detector copied in was not seen at all. The ControlNets and the detectors
+are watched by their folder's date only: a file changed inside one of their folders
+is seen at Save in Settings or at the next start.
+
 **The settings.** `settings::Store` holds `config.json` for the three controllers; each
 reads through a `const AppConfig&` and cannot write around it. Decided:
 

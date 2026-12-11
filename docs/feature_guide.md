@@ -41,6 +41,7 @@ the working directory of every run, whatever folder it was started from.
 | Detectors (pose, depth) | `detectors/<id>/`, each with a `detector.json` |
 | Upscalers | the upscaler folder of the settings window (default `upscalers/`; `.onnx` with a `.json` beside it) |
 | LoRA files | the LoRA folder of the settings window (default `loras/`) |
+| When these lists follow the disk | A model imported, a LoRA, an upscaler, a ControlNet or a detector put in its folder (or removed) while the window is open shows within a second or two, each list on its own; Save in Settings reads them all again |
 | Generated images | the output folder of the settings window (default `assets/generated/`), as `img_<timestamp>.png`; a batch writes `img_<timestamp>_1.png` to `_N.png` |
 
 A model is listed only when it is in `registry.json`: copying a folder into

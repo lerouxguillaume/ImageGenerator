@@ -70,6 +70,25 @@ std::vector<UpscalerInfo> scan(const std::filesystem::path& dir) {
     return list;
 }
 
+std::string stamp(const std::filesystem::path& dir) {
+    std::vector<std::string> lines;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code fec;
+        if (!it->is_regular_file(fec)) continue;
+        const std::string extension = lower(it->path().extension().string());
+        if (extension != ".onnx" && extension != ".json") continue;
+        const std::uintmax_t size    = it->file_size(fec);
+        const auto           written = it->last_write_time(fec).time_since_epoch().count();
+        lines.push_back(it->path().filename().string() + '|' + std::to_string(size) + '|'
+                        + std::to_string(written));
+    }
+    std::sort(lines.begin(), lines.end());
+    std::string out;
+    for (const std::string& line : lines) out += line + '\n';
+    return out;
+}
+
 const UpscalerInfo* select(const std::vector<UpscalerInfo>& list, const std::string& id) {
     for (const auto& u : list)
         if (u.id == id) return &u;

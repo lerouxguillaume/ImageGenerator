@@ -126,6 +126,13 @@ the controllers read through a `const AppConfig&`. With it C4 (a failed write is
 as `saveError()` and said once in the banner) and the settings half of C5 (the file is
 read again before a change when it was edited outside the app, by hand or by a second
 window; the same field changed in two windows is still the last writer's).
+Then 20, the catalogs: `catalogs::Watcher` (`src/catalogs/CatalogWatcher`) holds the
+LoRAs, the upscalers, the ControlNets and the detectors and says which it read again,
+each for its own reason (its folder is another one, its stamp moved, `readAgain()`),
+with the watch of the model list's file; the controller's three flags, its stamps and
+its copies of the lists are gone. The upscalers have their stamp (`upscale::stamp`).
+Not moved: the six parallel lists of the LoRA ticks in `SettingsPanel` (a
+`lora_catalog::Picks` would own them, as `controlnet::CardState` owns the card).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -171,13 +178,8 @@ request (17) are done.
 
 Step 6 (Library) needs nothing more: Delete (18) and the thumbnails (19) are done.
 
-**For step 7 (Models, Import, Settings)**
-
-20. **The catalogs and their watch** (`update()`: the LoRA folder stamp and the
-    carry-over of ticks and strengths, the upscalers, the ControlNets, the detectors,
-    each rescanned on its own flag once per second): one `catalogs::Watcher` that says
-    what changed. The folders are the settings' (`settings::Store`, done as 21): its
-    `revision()` says when to look at them again.
+Step 7 (Models, Import, Settings) needs nothing more: the catalogs (20) and the
+settings (21) are done.
 
 Step 8 (Train) needs nothing moved: its rules are in `src/train`, the controller is glue.
 

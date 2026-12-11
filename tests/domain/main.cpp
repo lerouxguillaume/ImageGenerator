@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
         testTextEditBuffer();
         testAppConfig(tmp);
         testSettingsStore(tmp);
+        testCatalogWatcher(tmp);
         testUpscalePlan(tmp);
         testGpuMemory();
         testPresets(tmp);

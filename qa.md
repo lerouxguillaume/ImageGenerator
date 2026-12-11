@@ -487,6 +487,36 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The lists from folders in one place (written 2026-12-11)
+
+"Before the port" 20: the LoRAs, the upscalers, the ControlNets and the detectors are
+read by one watcher (`catalogs::Watcher`), each when its own folder changes. Two
+things changed for the user: an upscaler or a detector put in its folder shows within
+a second or two, and a LoRA file added no longer closes the upscaler menu or puts the
+upscale factor back. Ran on Linux (CPU build, Xephyr): a LoRA ticked and the upscaler
+menu open, a second LoRA put in the folder (the tick kept, the menu still open, no
+"Upscaler" / "ControlNet" / "Detectors" line in the log); an upscaler put in its
+folder (one "Upscaler: ... 4 in upscalers" line, nothing else read); Save in Settings
+(the model list, the upscalers, the ControlNets and the detectors read again). Not
+run: Windows, the folders on the share, a detector added, a ControlNet imported from
+the window, a LoRA trained in the app, "Try it", a folder changed in `config.json` by
+hand.
+
+1. Windows: with the Generate screen open, copy an upscaler (`.onnx` and its `.json`)
+   into the upscaler folder. Expected: it is in the `v` list within a second or two;
+   one "Upscaler:" line in the log; removed again, it leaves the list.
+2. Windows: tick a LoRA, set its strength, set the upscale factor to x2, then copy
+   another LoRA file into the LoRA folder. Expected: the new LoRA is listed, the tick
+   and the strength are kept, the factor is still x2.
+3. Windows: import a ControlNet from the window. Expected: it is in the CONTROLNET
+   card's Type list when the import ends, as before.
+4. Windows: on the Train screen, "Try it" on a LoRA trained earlier. Expected: the
+   model selected, the LoRA ticked at 1.0, the trigger word first in the prompt, as
+   before.
+5. Windows: Settings, another LoRA folder, Save. Expected: the list is that folder's;
+   back to the first one, the list is the first's (the ticks of files that are in
+   both are kept).
+
 ## The settings in one place (written 2026-12-11)
 
 "Before the port" 21: `config.json` is held and written by one object

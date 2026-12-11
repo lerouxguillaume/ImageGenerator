@@ -42,6 +42,11 @@ UpscalerInfo describe(const std::filesystem::path& onnxFile);
 // missing or unreadable directory gives an empty list.
 std::vector<UpscalerInfo> scan(const std::filesystem::path& dir);
 
+// What tells that the upscalers of `dir` changed: the name, size and date of
+// each .onnx file and of each .json description, sorted. Two equal stamps:
+// nothing to scan again. A missing folder gives an empty stamp. Never throws.
+std::string stamp(const std::filesystem::path& dir);
+
 // The upscaler with this id; otherwise the first of the list; nullptr when the
 // list is empty.
 const UpscalerInfo* select(const std::vector<UpscalerInfo>& list, const std::string& id);

@@ -231,7 +231,7 @@ train::SheetBasis ImageGeneratorController::sheetBasis(ImageGeneratorView& view,
 void ImageGeneratorController::tryLora(const std::string& modelId, const std::string& loraFile,
                                        const std::string& trigger) {
     pendingTry_ = PendingTry{modelId, loraFile, trigger};
-    lorasDirty  = true;   // the file may be seconds old
+    catalogs_.readAgain();   // the file may be seconds old
 }
 
 // ── Settings helpers ──────────────────────────────────────────────────────────
@@ -300,12 +300,9 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
     view.showSettings = false;
 
-    // Save also reads the lists again, whatever changed: modelsDirty the model
-    // list in update(), which keeps the selected model
-    // (models::Selection::refill); lorasDirty the LoRAs, and the upscalers
-    // with them.
-    modelsDirty = true;
-    lorasDirty  = true;
+    // Save also reads every list again, whatever changed (update(); the model
+    // list keeps the selected model, models::Selection::refill).
+    catalogs_.readAgain();
 
     if (changed.llm) {
         view.llmBar.promptEnhancerAvailable = false;
@@ -364,7 +361,7 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     const upscale::UpscalerInfo* hiresUpscaler = nullptr;
     if (sp.generationParams.hires.enabled && sp.currentModelHiresCapable()
         && sp.effectiveHiresMode() == UpscaleMode::Upscaler && route != upscale::HiresRoute::Pixel) {
-        hiresUpscaler = upscale::select(upscalers_, config.upscalerId);
+        hiresUpscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
         if (hiresUpscaler && route == upscale::HiresRoute::Ask) {
             if (const auto question = upscale::hiresFitQuestion(gpuMemory_.latest(), gpuOtherUsedMb_,
                                                                 sp.currentModelType(), *hiresUpscaler)) {
@@ -526,9 +523,9 @@ void ImageGeneratorController::launchRecolour(ImageGeneratorView& view) {
 
 void ImageGeneratorController::showUpscalerInUse(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
-    const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+    const upscale::UpscalerInfo* upscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
     rp.upscaleAvailable = upscaler != nullptr;
-    rp.upscalerChosen   = upscaler ? static_cast<int>(upscaler - upscalers_.data()) : -1;
+    rp.upscalerChosen   = upscaler ? static_cast<int>(upscaler - catalogs_.upscalers().data()) : -1;
     rp.upscaleMaxScale  = upscaler ? upscaler->scale : 4;
     rp.upscaleScale     = std::min(rp.upscaleScale, rp.upscaleMaxScale);
     view.settingsPanel.upscalerAvailable = upscaler != nullptr;
@@ -541,7 +538,7 @@ void ImageGeneratorController::launchUpscale(ImageGeneratorView& view) {
     rp.detailing = false;
 
     const std::string source = rp.displayedImagePath;
-    const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+    const upscale::UpscalerInfo* upscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
     if (source.empty() || !upscaler) return;    // the button is disabled in both cases
     if (outputDirRefused("Upscale")) return;
 
@@ -759,7 +756,7 @@ detail::Installed ImageGeneratorController::detailInstalled(const SettingsPanel&
         installed.models.push_back({m.id, m.path, m.capabilities.vaeEncoderAvailable,
                                     m.capabilities.loraCompatible});
     installed.loras     = sp.availableLoras;
-    installed.detectors = detectors_.detectors;
+    installed.detectors = catalogs_.detectors().detectors;
     return installed;
 }
 
@@ -795,7 +792,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     gallery::ReuseControl control;
     std::string controlImage;
     if (record->control.enabled) {
-        for (const auto& e : controlNets_) control.installedIds.push_back(e.id);
+        for (const auto& e : catalogs_.controlNets()) control.installedIds.push_back(e.id);
         std::error_code ec;
         const auto inOutput = std::filesystem::path(outputDirOf(config)) / record->control.source;
         if (std::filesystem::is_regular_file(inOutput, ec))
@@ -804,7 +801,7 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
                  && std::filesystem::is_regular_file(sp.controlCard.image(), ec))
             controlImage = sp.controlCard.image();
         control.imageFound = !controlImage.empty();
-        for (const auto& d : detectors_.detectors)
+        for (const auto& d : catalogs_.detectors().detectors)
             (d.task == detect::Task::Pose ? control.poseDetectorIds : control.depthDetectorIds).push_back(d.id);
     }
     const gallery::ReusePlan plan =
@@ -878,8 +875,8 @@ void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Prese
     presets::Installed installed;
     installed.models        = sp.modelSelection.list();
     installed.currentFamily = sp.currentModelType();
-    installed.controlNets   = controlNets_;
-    for (const auto& d : detectors_.detectors)
+    installed.controlNets   = catalogs_.controlNets();
+    for (const auto& d : catalogs_.detectors().detectors)
         (d.task == detect::Task::Pose ? installed.poseDetectorIds : installed.depthDetectorIds).push_back(d.id);
     const presets::ApplyPlan plan = presets::planApply(preset, installed);
 
@@ -1296,13 +1293,14 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         // the one it started with.
         if (const int picked = view.resultPanel.upscalerPicked; picked >= 0) {
             view.resultPanel.upscalerPicked = -1;
-            if (static_cast<std::size_t>(picked) < upscalers_.size()
-                && upscalers_[static_cast<std::size_t>(picked)].id != config.upscalerId) {
+            const auto& upscalers = catalogs_.upscalers();
+            if (static_cast<std::size_t>(picked) < upscalers.size()
+                && upscalers[static_cast<std::size_t>(picked)].id != config.upscalerId) {
                 settings_.change([&](AppConfig& c) {
-                    c.upscalerId = upscalers_[static_cast<std::size_t>(picked)].id;
+                    c.upscalerId = upscalers[static_cast<std::size_t>(picked)].id;
                 });
                 showUpscalerInUse(view);
-                Logger::info("Upscaler: " + upscalers_[static_cast<std::size_t>(picked)].name + " ("
+                Logger::info("Upscaler: " + upscalers[static_cast<std::size_t>(picked)].name + " ("
                              + config.upscalerId + ") chosen");
             }
         }
@@ -1395,19 +1393,14 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // ControlNet folder) is read once per second, not on every frame: from a
     // shared folder each read is a round trip. The first frame after the menu
     // is always due (update() is not called there).
-    const auto now = std::chrono::steady_clock::now();
-    const bool diskCheckDue = !lastDiskCheck_ || now - *lastDiskCheck_ >= std::chrono::seconds(1);
-    if (diskCheckDue) lastDiskCheck_ = now;
-
-    // Auto-detect new imports by watching the registry file mtime
-    if (diskCheckDue) {
-        std::error_code ec;
-        const auto mtime = std::filesystem::last_write_time(importedRegistryPath(), ec);
-        if (!ec && mtime != lastRegistryMtime_) {
-            modelsDirty = true;
-            lastRegistryMtime_ = mtime;
-        }
-    }
+    // The lists themselves and which of them is read again: catalogs::Watcher.
+    // Below, what the window does with each list that was.
+    const catalogs::Changed listsRead = catalogs_.look(
+        {importedRegistryPath(), platform::appPath(config.loraBaseDir), platform::appPath(config.upscalerDir),
+         platform::appPath(config.controlnetDir), platform::appPath(config.detectorDir)},
+        std::chrono::steady_clock::now());
+    const bool diskCheckDue = listsRead.looked;
+    if (listsRead.models) modelsDirty = true;   // a new import, among others
 
     // A model clicked in the list: selected by hand, its defaults apply. Taken
     // before the list is read again, whose indices it refers to.
@@ -1493,21 +1486,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             field->setText(*picked);
     }
 
-    // Scan LoRA directory: at the start, when the settings are saved, and when
-    // the folder's files change (a LoRA trained in the app, a file copied in).
-    if (diskCheckDue) {
-        std::string stamp = lora_catalog::stamp(platform::appPath(config.loraBaseDir));
-        if (stamp != loraDirStamp_) {
-            loraDirStamp_ = std::move(stamp);
-            lorasDirty    = true;
-        }
-    }
-    if (lorasDirty) {
+    // The LoRA folder was read again: at the start, when the settings are
+    // saved, and when the folder's files change (a LoRA trained in the app, a
+    // file copied in).
+    if (listsRead.loras) {
         // The files that can be a LoRA, with the family of each from its header
         // alone: the list shows those of the selected model's family. A
         // checkpoint or a file too large to be a LoRA is not offered: ticking
         // it would read it whole into memory.
-        const lora_catalog::Catalog loras = lora_catalog::scan(platform::appPath(config.loraBaseDir));
+        const lora_catalog::Catalog& loras = catalogs_.loras();
         for (const auto& skipped : loras.skipped)
             Logger::info("LoRA folder: " + skipped.file + " is not listed (" + skipped.reason + ")");
         // A tick and a strength follow their file: a file that is still there
@@ -1542,22 +1529,22 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
             sp.loraScaleFields[i] = std::move(fieldsBefore[old]);
         }
         sp.activeLoraScaleIdx = -1;
-
-        // The upscalers, on the same occasions.
-        upscalers_ = upscale::scan(platform::appPath(config.upscalerDir));
-        const upscale::UpscalerInfo* upscaler = upscale::select(upscalers_, config.upscalerId);
+        refreshDetailAvailability(view);   // an image's LoRAs are looked up in this list
+    }
+    // The upscalers were read again: the start, the settings saved, a file of
+    // their folder added, removed or changed.
+    if (listsRead.upscalers) {
+        const auto& upscalers = catalogs_.upscalers();
+        const upscale::UpscalerInfo* upscaler = upscale::select(catalogs_.upscalers(), config.upscalerId);
         rp.upscalerChoices.clear();
-        for (const auto& one : upscalers_) rp.upscalerChoices.push_back({one.name, one.description});
+        for (const auto& one : upscalers) rp.upscalerChoices.push_back({one.name, one.description});
         rp.showUpscalerList = false;
         showUpscalerInUse(view);
         rp.upscaleScale = rp.upscaleMaxScale;
         Logger::info(upscaler
             ? "Upscaler: " + upscaler->name + " (" + upscaler->id + "), "
-                  + std::to_string(upscalers_.size()) + " in " + config.upscalerDir
+                  + std::to_string(upscalers.size()) + " in " + config.upscalerDir
             : "Upscaler: none in " + config.upscalerDir);
-        // The ControlNets, on the same occasions.
-        controlNetsDirty_ = true;
-        lorasDirty = false;
     }
     // "Try it" of the Train screen, now that the models and the LoRAs are read.
     if (pendingTry_ && !modelsDirty) {
@@ -1582,32 +1569,26 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
         sp.activePresetId.clear();
         dslDirty_ = true;
     }
-    // The ControlNets: also when the folder itself changes, which is what an
-    // import from the window does when it moves the finished ControlNet in
-    // (docs/import.md). The card keeps its ControlNet by id.
-    if (diskCheckDue) {
-        std::error_code ec;
-        const auto mtime = std::filesystem::last_write_time(platform::appPath(config.controlnetDir), ec);
-        if (!ec && mtime != lastControlNetDirMtime_) {
-            controlNetsDirty_      = true;
-            lastControlNetDirMtime_ = mtime;
-        }
+    // The ControlNets were read again: the start, the settings saved, and when
+    // the folder itself changes, which is what an import from the window does
+    // when it moves the finished ControlNet in (docs/import.md). The card
+    // keeps its ControlNet by id.
+    if (listsRead.controlNets) {
+        view.settingsPanel.controlCard.setInstalled(catalogs_.controlNets());
+        Logger::info("ControlNet: " + std::to_string(catalogs_.controlNets().size()) + " in "
+                     + config.controlnetDir);
     }
-    if (controlNetsDirty_) {
-        controlNets_ = controlnet::scan(platform::appPath(config.controlnetDir));
-        view.settingsPanel.controlCard.setInstalled(controlNets_);
-        Logger::info("ControlNet: " + std::to_string(controlNets_.size()) + " in " + config.controlnetDir);
-        // The detectors, on the same occasions.
-        detectors_ = detect::scan(platform::appPath(config.detectorDir));
+    // The detectors, the same way, on their own folder.
+    if (listsRead.detectors) {
+        const detect::Catalog& detectors = catalogs_.detectors();
         // A new list of detectors: the card's preview is asked for again.
         std::vector<controlnet::DetectorChoice> pose, depth;
-        for (const auto& d : detectors_.detectors)
+        for (const auto& d : detectors.detectors)
             (d.task == detect::Task::Pose ? pose : depth).push_back({d.id, d.name});
         view.settingsPanel.controlCard.setDetectors(std::move(pose), std::move(depth));
-        for (const auto& r : detectors_.rejected) Logger::warn("Detector not usable: " + r.reason);
-        Logger::info("Detectors: " + std::to_string(detectors_.detectors.size()) + " in " + config.detectorDir);
+        for (const auto& r : detectors.rejected) Logger::warn("Detector not usable: " + r.reason);
+        Logger::info("Detectors: " + std::to_string(detectors.detectors.size()) + " in " + config.detectorDir);
         refreshDetailAvailability(view);   // it depends on the pose detector
-        controlNetsDirty_ = false;
     }
 
     // A file added to or removed from the output folder by something else (a

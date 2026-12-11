@@ -139,6 +139,7 @@ void testRegistry(const fs::path& tmp);
 void testModelStoreRepair(const fs::path& tmp);
 void testAppConfig(const fs::path& tmp);
 void testSettingsStore(const fs::path& tmp);
+void testCatalogWatcher(const fs::path& tmp);
 void testGpuMemory();
 void testUpscalePlan(const fs::path& tmp);
 void testPresets(const fs::path& tmp);
