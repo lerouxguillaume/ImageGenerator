@@ -218,7 +218,10 @@ A `generate` follows the window's rules for a run. What they change of what was 
 is run as the window would run it and said as a `warning:` line and in the log: a size
 rounded, a size or a hires pass on an Edit (an Edit has the size of its source), Pixel
 or Upscaler hires on a model whose VAE encoder has a fixed size (run as Latent), an
-extension on a model exported at a fixed size. `--mask` and `--extend` without `--init`
+extension on a model exported at a fixed size, a value out of its range (steps 1 to 150,
+CFG and negative CFG 0 to 30, CFG rescale and hires strength 0 to 1, hires steps 0 to
+150; a record read by `--from-image` is not bounded by a control: `Steps: 100000` is run
+at 150). `--mask` and `--extend` without `--init`
 are refused. Without `--seed` a seed is drawn; `generate OK` gives the seed of the run.
 
 | Setting | Window | Flag | Notes |

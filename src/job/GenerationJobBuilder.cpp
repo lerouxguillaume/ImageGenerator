@@ -6,7 +6,10 @@
 #include "../size/ImageSize.hpp"
 #include "../size/RunPlan.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <cmath>
+#include <cstdio>
 #include <exception>
 #include <utility>
 
@@ -37,6 +40,26 @@ std::vector<LoraEntry> tickedLoras(const std::vector<std::string>& available,
 namespace {
 
 std::string sizeText(int w, int h) { return std::to_string(w) + "x" + std::to_string(h); }
+
+std::string numberText(float v) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%g", static_cast<double>(v));
+    return buf;
+}
+
+// A value of the run kept within [lo, hi], said in `changed` when it moves.
+void bound(int& v, int lo, int hi, const char* what, std::vector<std::string>& changed) {
+    const int b = std::clamp(v, lo, hi);
+    if (b != v) changed.push_back(std::string(what) + " " + std::to_string(v) + " run at " + std::to_string(b)
+                                  + ": from " + std::to_string(lo) + " to " + std::to_string(hi));
+    v = b;
+}
+void bound(float& v, float lo, float hi, const char* what, std::vector<std::string>& changed) {
+    const float b = std::isnan(v) ? lo : std::clamp(v, lo, hi);
+    if (b != v) changed.push_back(std::string(what) + " " + numberText(v) + " run at " + numberText(b)
+                                  + ": from " + numberText(lo) + " to " + numberText(hi));
+    v = b;
+}
 
 } // namespace
 
@@ -70,6 +93,16 @@ Built build(const Request& request) {
         params.width  = size.w;
         params.height = size.h;
     }
+
+    // A record's values (--from-image, Reuse) and the flags are not bounded by
+    // a control: a text with "Steps: 100000" ran as asked (audit X2). The
+    // window's sliders stay inside these.
+    bound(params.numSteps, 1, kMaxSteps, "steps", changed);
+    bound(params.guidanceScale, 0.0f, kMaxCfg, "CFG scale", changed);
+    bound(params.negativeGuidanceScale, 0.0f, kMaxCfg, "negative CFG scale", changed);
+    bound(params.cfgRescale, 0.0f, 1.0f, "CFG rescale", changed);
+    bound(params.hires.steps, 0, kMaxSteps, "hires steps", changed);
+    bound(params.hires.strength, 0.0f, 1.0f, "hires strength", changed);
 
     params.control             = request.control;
     params.control.detectorDir = request.detectorDir;

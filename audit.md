@@ -59,6 +59,12 @@ parking before a run, the reload by an Enhance (the image model given back first
 Enhance that waits for it and the one that runs, with the stop when it is closed; the
 window gives it the loader and the image model's release, builds the request and applies
 the answer. Its window checks are Windows only (the Linux builds have no LLM).
+Then four small ones (2026-12-11): Q3 (`MenuPresenter` deleted), S8 (`ModelManager`
+holds one optional slot; xxHash and `third_party/` are gone), C3
+(`platform::writeFileAtomic`, used by the image files, the import's fingerprint, the
+Python environment's wanted state and the training's image list) and X2 (steps, CFG,
+negative CFG, CFG rescale, hires steps and strength bounded in `jobbuilder::build()`,
+said in `Built::changed`; the hires scale was already bounded by `hiresRun`).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -234,13 +240,6 @@ settings, presets and registry are kept as `.corrupt` and read leniently; the PN
 writes through a temporary file (`gallery::writeImageFile`); a failed save is an error,
 never a success (`saveImage`).
 
-- **C3. Files written in place, not through a temporary file** (read): the import's
-  fingerprint (`import_plan::writeFingerprint`), the wanted state of the Python
-  environment (`PythonEnvManager::setWantedState`), the files of
-  `LoraTrainer`'s `writeText` (which files not read). A crash mid-write leaves an empty
-  or cut file; for the environment state that is read as "no state". Do: one
-  `writeFileAtomic(path, bytes)` beside `JsonFileIO::atomicWrite` and
-  `gallery::writeImageFile`, used by all. Low / small / yes.
 - **C4. A settings save that fails says nothing** (read): `AppConfig::save` catches and
   logs at INFO ("Config save error"); the nine callers do not know. A full disk or a
   read-only app folder loses every setting silently. Do: return the failure and show it
@@ -299,7 +298,7 @@ Which ones the structure could enforce instead of a sentence:
   the call needs the encoder object; `encodeImage` becomes its method.
 - **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: done by
   R14 (the plan gives `cpu_unet` the CPU's options, `applyLoras` clones, `PatchedOptions`).
-- **Cache `operator[]`**: S8 (a `std::optional<Entry>`) has no `operator[]` at all.
+- **Cache `operator[]`**: done by S8 (one `std::optional` slot, no `operator[]`).
 - **Local `LoraInjector`**: a private constructor with `s_injectors`' owner as friend.
 - **Raw prompt string as state**: the panel's text fields are the state today; in Qt the
   prompt object holds a `Prompt`, and strings exist only at the edges.
@@ -313,10 +312,6 @@ encoders released on SDXL and reloaded with their LoRAs; the model dropped after
 out-of-memory error (QA pass 17); `allow_spinning` off only on the card's sessions;
 telemetry off before the runtime starts.
 
-- **S8. `ModelManager` is a hash map of one element** (still there, read): an
-  `unordered_map` with an xxHash of a canonical string, for a cache cleared before every
-  insert. An `std::optional<std::pair<Key, ModelInstance>>` does the same; keep the key
-  normalisation. Low / small / yes.
 - **G2. Failures recognised by their text** (read): `saysOutOfMemory`,
   `saysCannotStart`, the static-encoder case (`describeOrtFailure`) and "terminate"
   (`runUnet` in `SdUNet.cpp`) search ONNX Runtime's messages. A runtime upgrade that
@@ -548,12 +543,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
   makes `open()` without `encoding=` read UTF-8 (`write_capabilities` reads and writes
   `model.json` without one). A Windows check with a checkpoint whose file name has an
   accent. Low / small / yes.
-- **X2. Values of a record are not bounded on the command line** (read): steps, size,
-  CFG, hires scale come from the record (`sd::applyRecord`, `recordFromParametersText`)
-  and reach the pipeline; since R11 they go through `jobbuilder::build()`, which rounds
-  the size into what the family takes but bounds neither the steps, the CFG scale nor
-  the hires scale: a text with `Steps: 100000` is run as asked. Do: the bounds in
-  `build()`, said in `Built::changed`. Low / small / yes.
 
 ## Docs and tracking files
 
@@ -609,10 +598,6 @@ names, flags, kept text, the cancel handle, all public).
 - The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder
   time, registry file time) → Before the port 20.
 - Python: R16.
-
-**Q3. Dead code**: `presenters/MenuPresenter.*` (an empty class, a member of
-`MenuController` that is never used); `ui/widgets/base/Widget.h` (one user, dropped with
-the port). Delete the first. No `#if 0`, no TODO left in `src/`. Low / small.
 
 **Q4. Singletons and globals**, and whether each is justified:
 
@@ -770,7 +755,7 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
   gone with "Before the port" 10 (`presets::planApply`). `SdUtils.hpp` mixing fp16, RNG and image
   conversion: not split by R12 (moved whole to `sd/ort/`); the RNG is Q4, the fp16 and
   image conversion are open.
-- S7. Kept as R14, done. S8 kept. R9 closed by R10.
+- S7. Kept as R14, done. S8 kept, done. R9 closed by R10.
 - P2. Strings built each frame: dropped with the port.
 - P5. 60 fps when nothing moves: dropped with the port (Qt Quick redraws on change).
 - The two GPU candidates (ControlNet corrections on the card, guidance as one run): in

@@ -1,4 +1,5 @@
 #include "PythonEnvManager.hpp"
+#include "../platform/AtomicFile.hpp"
 #include "../platform/Subprocess.hpp"
 
 #include <algorithm>
@@ -67,9 +68,8 @@ pyenv::State PythonEnvManager::wantedState() const {
 bool PythonEnvManager::setWantedState(pyenv::State state) {
     std::error_code ec;
     std::filesystem::create_directories(venvDir_, ec);
-    std::ofstream f(statePath_, std::ios::trunc);
-    f << pyenv::stateId(state) << "\n";
-    return static_cast<bool>(f.flush());
+    // Never cut: an empty file is read as "no state" (C3).
+    return platform::writeFileAtomic(statePath_, std::string(pyenv::stateId(state)) + "\n");
 }
 
 std::optional<pyenv::State> PythonEnvManager::installedState() const {

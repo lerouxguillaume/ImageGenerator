@@ -86,7 +86,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - Never reset `ctx.run_opts` manually in `runPipeline()` — `ModelManager::get()` owns this
 - Never call `cpu_unet` with `ctx.session_opts` — must use `ctx.cpu_session_opts`
 - Never call `AddExternalInitializers` on shared opts — `Clone()` first
-- Never use `operator[]` on `ModelManager` cache — use `emplace + std::move`
+- `ModelManager` holds one model (one `std::optional` slot): never make it hold two; a different key evicts the resident model before the load
 - Never create local `LoraInjector` — use references from `s_injectors`
 - Never destroy `LoraOverrides` before `Ort::Session` constructor returns
 - Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input

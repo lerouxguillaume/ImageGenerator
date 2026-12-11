@@ -281,8 +281,6 @@ Rules of the profile:
 - Two `int` multiplied and used as a buffer size or an offset are computed in
   `size_t` / `ptrdiff_t` / `int64_t`
   (`bugprone-implicit-widening-of-multiplication-result`).
-- `third_party/` is a SYSTEM include directory (`#include "xxhash/xxhash.h"`): its
-  headers are not linted and give no compiler warning.
 - A check is added to the profile once the code passes it; a check is turned off in
   `.clang-tidy` with its reason, not left failing.
 

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <limits>
 #include <optional>
 #include <cstdint>
 #include <stdexcept>
@@ -329,6 +330,49 @@ void testJobBuilder() {
                     in.upscalerInstalled = installed;
                     CHECK(build(r).job.params.hires.mode == imagesize::hiresRun(in).mode);
                 }
+    }
+
+    // ── A record's values bounded (audit X2) ──────────────────────────────────
+    {
+        const auto count = [](const jobbuilder::Built& b, const std::string& start) {
+            return std::count_if(b.changed.begin(), b.changed.end(),
+                                 [&](const std::string& c) { return c.rfind(start, 0) == 0; });
+        };
+        Request r = base();
+        // The window's ends and the bounds themselves: nothing said.
+        for (int steps : {1, 50, jobbuilder::kMaxSteps}) {
+            r.panel.numSteps = steps;
+            CHECK(build(r).job.params.numSteps == steps && build(r).changed.empty());
+        }
+        r.panel.guidanceScale = jobbuilder::kMaxCfg;
+        r.panel.cfgRescale    = 1.0f;
+        r.panel.hires.steps   = 0;
+        CHECK(build(r).changed.empty());
+
+        // "Steps: 100000" and the others out of their ranges: run at the end, each said.
+        r.panel.numSteps              = 100000;
+        r.panel.guidanceScale         = 500.0f;
+        r.panel.negativeGuidanceScale = -3.0f;
+        r.panel.cfgRescale            = 7.0f;
+        r.panel.hires.steps           = 9999;
+        r.panel.hires.strength        = 2.5f;
+        const jobbuilder::Built b = build(r);
+        CHECK(b.job.params.numSteps == jobbuilder::kMaxSteps);
+        CHECK(b.job.params.guidanceScale == jobbuilder::kMaxCfg);
+        CHECK(b.job.params.negativeGuidanceScale == 0.0f);
+        CHECK(b.job.params.cfgRescale == 1.0f);
+        CHECK(b.job.params.hires.steps == jobbuilder::kMaxSteps);
+        CHECK(b.job.params.hires.strength == 1.0f);
+        CHECK(b.changed.size() == 6);
+        CHECK(count(b, "steps 100000 run at 150: from 1 to 150") == 1);
+        CHECK(count(b, "CFG scale 500 run at 30: from 0 to 30") == 1);
+        CHECK(count(b, "negative CFG scale -3 run at 0") == 1);
+        CHECK(count(b, "hires strength 2.5 run at 1") == 1);
+        r.panel.numSteps = 0;
+        CHECK(build(r).job.params.numSteps == 1);
+        // Not a number: the lower end.
+        r.panel.guidanceScale = std::numeric_limits<float>::quiet_NaN();
+        CHECK(build(r).job.params.guidanceScale == 0.0f);
     }
 }
 

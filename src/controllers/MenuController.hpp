@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <SFML/Graphics.hpp>
 
-#include "../presenters/MenuPresenter.hpp"
 #include "../views/MenuView.hpp"
 #include "../config/AppConfig.hpp"
 #include "../import/ModelImporter.hpp"
@@ -33,7 +32,6 @@ private:
     static std::filesystem::path localDataDir(); // safe local path for venv (not on shared drives)
 
     AppConfig&            config_;
-    MenuPresenter         presenter_;
     ModelImporter         importer_;
     ImportModelModal      modal_;
     bool                  showModal_ = false;

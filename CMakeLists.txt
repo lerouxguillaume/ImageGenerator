@@ -116,6 +116,7 @@ set(DOMAIN_SOURCES
     src/gallery/ImageMetadata.cpp
     src/gallery/ParametersText.cpp
     src/gallery/ImageFile.cpp
+    src/platform/AtomicFile.cpp
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp
@@ -207,7 +208,6 @@ set(WINDOW_SOURCES
     src/controllers/TrainController.cpp
     src/platform/FileDialogs.cpp
     src/platform/FileDrop.cpp
-    src/presenters/MenuPresenter.cpp
     src/ui/Buttons.cpp
     src/ui/Helpers.cpp
     src/ui/Theme.cpp
@@ -279,9 +279,6 @@ target_include_directories(runtime PUBLIC
     ${ONNXRUNTIME_ROOT}/include
     ${OpenCV_INCLUDE_DIRS}
 )
-# Code that is not ours (xxhash, for ModelManager): a SYSTEM include, so that
-# the compiler and clang-tidy keep their warnings for our own files.
-target_include_directories(runtime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(runtime PUBLIC
     domain
     ${ONNXRUNTIME_LIB}

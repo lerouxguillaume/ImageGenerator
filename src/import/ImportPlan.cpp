@@ -1,4 +1,5 @@
 #include "ImportPlan.hpp"
+#include "../platform/AtomicFile.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -45,10 +46,9 @@ void writeFingerprint(const fs::path& modelDir, const SourceFingerprint& fp) {
     j["mtime"] = fp.mtime;
     j["path"]  = fp.path;
     if (!fp.sha256.empty()) j["sha256"] = fp.sha256;
-    std::ofstream f(path, std::ios::trunc);
-    f << j.dump(2);
-    f.flush();
-    if (!f) throw std::runtime_error("cannot write " + path.string());
+    // Never cut: a cut record is read as "unknown origin" (C3).
+    if (!platform::writeFileAtomic(path, j.dump(2)))
+        throw std::runtime_error("cannot write " + path.string());
 }
 
 // model.json as an object, or a discarded value.

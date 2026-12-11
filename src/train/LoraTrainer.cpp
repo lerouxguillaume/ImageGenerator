@@ -4,6 +4,7 @@
 #include "TrainHistory.hpp"
 
 #include "import/PythonEnvManager.hpp"
+#include "platform/AtomicFile.hpp"
 #include "platform/Subprocess.hpp"
 
 #include <chrono>
@@ -18,9 +19,7 @@ using State = LoraTrainer::State;
 namespace {
 
 bool writeText(const fs::path& file, const std::string& text) {
-    std::ofstream f(file, std::ios::binary | std::ios::trunc);
-    f.write(text.data(), static_cast<std::streamsize>(text.size()));
-    return static_cast<bool>(f.flush());
+    return platform::writeFileAtomic(file, text);   // never cut (C3)
 }
 
 } // namespace

@@ -105,6 +105,11 @@ struct Request {
     bool upscalerOnCpu = false;
 };
 
+// The most steps and the highest CFG scale a run takes (the common tools' own
+// ends; the window's sliders end at 50 and 20).
+inline constexpr int   kMaxSteps = 150;
+inline constexpr float kMaxCfg   = 30.0f;
+
 struct Built {
     GenerationJob job;
     Seed          seed;
@@ -128,6 +133,9 @@ struct Built {
 //   without any text is a plain run); the given ones when it is off. The weight
 //   of the prompt alone is not set from the window: 0, or the given one;
 // - LoRAs: none on a model that cannot take them, unless lorasAsGiven;
+// - steps 1 to kMaxSteps, CFG scale and negative CFG scale 0 to kMaxCfg, CFG
+//   rescale and the hires strength 0 to 1, the hires steps 0 to kMaxSteps (a
+//   record's values are not bounded by a control);
 // - hires: off in an Edit; Pixel and Upscaler become Latent on a model whose
 //   VAE encoder has a fixed size (the request is then stale state or a preset,
 //   the window does not offer them); Upscaler without an upscaler becomes Pixel

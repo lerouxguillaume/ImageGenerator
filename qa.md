@@ -354,6 +354,22 @@ came back in Blocks with its two blocks; a restart opened in Blocks.
    word in two blocks. Expected: Classic shows them joined, Blocks gives back each block
    as typed.
 
+## Four small audit items (written 2026-12-11)
+
+Q3 (dead code), S8 (the model cache is one slot), C3 (files written through a temporary
+file) and X2 (a run's values bounded). Ran on Linux: domain tests (the bounds, the
+fingerprint written over), and on the CPU build through Xephyr two SD 1.5 generations
+(the log: cache miss, then cache hit) and the window closed (the model released).
+
+1. Windows: generate on SD 1.5, then on SDXL, then on SD 1.5 again. Expected: each change
+   of model says "evicting 1 cached model(s)" then "cache miss"; a second Generate on
+   the same model says "cache hit"; the card's memory goes down between the models.
+2. Windows: from a terminal, `generate --from-image` on an image whose parameters text
+   says `Steps: 400` (edit a copy's text in a PNG tool, or `--steps 400`). Expected: a
+   `warning: steps 400 run at 150: from 1 to 150` line, the run at 150 steps.
+3. Windows: import a checkpoint, and switch the Python packages (light / CUDA) once.
+   Expected: as before; no `.tmp` file left in the model's folder or the environment's.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

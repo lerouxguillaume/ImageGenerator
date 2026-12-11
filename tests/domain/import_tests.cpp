@@ -273,6 +273,27 @@ void testImportPlan(const fs::path& tmp) {
         return planImport(managed, src, fingerprintOf(src), reg);
     };
 
+    // The fingerprint is written whole, through a temporary file (audit C3):
+    // read back, written over, nothing left beside it; a folder that is not
+    // there is an error.
+    {
+        const fs::path dir = tmp / "plan_fp";
+        fs::create_directories(dir);
+        SourceFingerprint fp;
+        fp.size = 12; fp.mtime = 34; fp.path = "a.safetensors"; fp.sha256 = "ab";
+        writeFingerprint(dir, fp);
+        fp.size = 56;
+        writeFingerprint(dir, fp);
+        const auto back = readFingerprint(dir);
+        CHECK(back && back->size == 56 && back->mtime == 34 && back->sha256 == "ab");
+        std::size_t files = 0;
+        for ([[maybe_unused]] const auto& e : fs::directory_iterator(dir)) ++files;
+        CHECK(files == 1);
+        bool threw = false;
+        try { writeFingerprint(tmp / "plan_fp_none", fp); } catch (const std::exception&) { threw = true; }
+        CHECK(threw && !fs::exists(tmp / "plan_fp_none"));
+    }
+
     CHECK(sanitizeId("my model-v2.1") == "my_model-v2_1");
     CHECK(sanitizeId("my model") == sanitizeId("my_model"));   // why the fingerprint exists
     // Names Windows refuses as a folder, and a name long enough to pass its

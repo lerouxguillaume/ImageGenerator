@@ -2,9 +2,10 @@
 #include "SdTypes.hpp"
 #include "../core/LoraEntry.hpp"
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sd {
@@ -18,8 +19,8 @@ namespace sd {
 //   • scales    are stored as int(lround(scale * 1000)) — fixed-point, rounded,
 //               so representation noise ≤ 0.0005 never causes a spurious miss
 //
-// Both operator== and ModelCacheKeyHash operate on these canonical fields.
-// They are always consistent because the key is normalised at construction time.
+// operator== compares these canonical fields: the key is normalised at
+// construction time.
 
 struct ModelCacheKey {
     std::string            modelDir;
@@ -34,12 +35,6 @@ struct ModelCacheKey {
     bool operator==(const ModelCacheKey& o) const noexcept;
 };
 
-struct ModelCacheKeyHash {
-    // Uses XXH64 over a single contiguous string buffer so the hash quality
-    // does not depend on the stdlib's std::hash<std::string> implementation.
-    size_t operator()(const ModelCacheKey& k) const noexcept;
-};
-
 // ── ModelManager ──────────────────────────────────────────────────────────────
 // Caches the most recently loaded ModelInstance keyed by ModelCacheKey.
 //
@@ -50,7 +45,7 @@ struct ModelCacheKeyHash {
 // back to a previously used model, which is far cheaper than the VRAM spill.
 //
 // On get():
-//   cache hit  → reuse the stored ModelInstance; evict any stragglers; reset run_opts.
+//   cache hit  → reuse the stored ModelInstance; reset run_opts.
 //   cache miss → evict the resident model, call loadModels(), store, reset run_opts.
 //
 // The returned GenerationContext& stays valid until the next get() with a
@@ -74,10 +69,12 @@ public:
     void clear();
 
     // Whether a model is resident.
-    bool empty() const { return cache_.empty(); }
+    bool empty() const { return !resident_.has_value(); }
 
 private:
-    std::unordered_map<ModelCacheKey, ModelInstance, ModelCacheKeyHash> cache_;
+    // The one resident model and its key (a map once, for a cache cleared
+    // before every insert: audit S8).
+    std::optional<std::pair<ModelCacheKey, ModelInstance>> resident_;
 };
 
 } // namespace sd
