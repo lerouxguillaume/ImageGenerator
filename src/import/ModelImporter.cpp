@@ -5,6 +5,7 @@
 #include "Sha256.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
+#include "../platform/ScriptProtocol.hpp"
 #include "../platform/Subprocess.hpp"
 #include "../managers/Logger.hpp"
 
@@ -413,8 +414,8 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         bool ok = pyEnv.setup([this](const std::string& line) {
             appendLog(line);
             // Surface errors from setup immediately
-            if (line.rfind("ERROR:", 0) == 0)
-                setStatus(line.substr(6));
+            if (const std::string_view error = script_protocol::errorOf(line); !error.empty())
+                setStatus(std::string(error));
         }, control);
         if (!ok || task_.cancelRequested()) {
             endRun(task_.cancelRequested() ? State::Cancelled : State::Failed);
@@ -526,33 +527,36 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
     const auto onLine = [&](const std::string& line) {
         if (exportLog) { exportLog << line << "\n"; exportLog.flush(); }
 
-        // PROGRESS: protocol — don't clutter the log display
-        if (line.rfind("PROGRESS:", 0) == 0) {
-            const std::string tag = line.substr(9);
-            if (tag == "analyzing")
+        const script_protocol::Line parsed = script_protocol::parse(line);
+        // Where the script is: not a line of the log display.
+        if (parsed.kind == script_protocol::Kind::Progress) {
+            switch (import_plan::scriptStepOf(parsed.rest)) {
+            case import_plan::ScriptStep::Analyzing:
                 setStatus("Analyzing…");
-            else if (tag.rfind("exporting", 0) == 0)
+                break;
+            case import_plan::ScriptStep::Exporting:
                 setStatus("Exporting…");
-            else if (tag == "validating") {
+                break;
+            case import_plan::ScriptStep::Validating:
                 state_ = State::Validating;
                 setStatus("Validating output…");
-            }
-            else if (tag == "verifying") {
+                break;
+            case import_plan::ScriptStep::Verifying:
                 state_ = State::Verifying;
                 setStatus("Verifying model runs correctly…");
+                break;
+            case import_plan::ScriptStep::Other:
+                break;
             }
             return;
         }
-
-        // VERIFY: protocol — structured smoke-test results (status:name:detail)
-        if (line.rfind("VERIFY:", 0) == 0) {
-            recordVerify(line.substr(7));
+        // The checks of the model, one a line (status:name:detail).
+        if (parsed.kind == script_protocol::Kind::Verify) {
+            recordVerify(std::string(parsed.rest));
             return;
         }
-
-        // ERROR: protocol
-        if (line.rfind("ERROR:", 0) == 0) {
-            scriptError = line.substr(6);
+        if (parsed.kind == script_protocol::Kind::Error) {
+            scriptError = parsed.rest;
             setStatus(scriptError);
         }
         if (line.find_first_not_of(" \t\r") != std::string::npos) lastOutputLine = line;

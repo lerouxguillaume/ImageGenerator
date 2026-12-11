@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
         testThumbnailQueue();
         testDialogTask();
         testZenityCommand();
+        testScriptProtocol();
         testDialogStartFolder(tmp);
         testEnhancementApply();
         testLlmAnswer();

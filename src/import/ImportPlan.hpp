@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "SafetensorsInspector.hpp"
@@ -274,5 +275,19 @@ struct ArchRow {
     bool        detected = false;   // drawn as a value; false: as a note
 };
 ArchRow archRow(const SafetensorsInfo& info);
+
+// ── The import script's PROGRESS: lines ──────────────────────────────────────
+// Where scripts/import_model.py says it is (the <what> of a PROGRESS: line,
+// read by script_protocol::parse). "exporting_sd15", "exporting_sdxl" and
+// "exporting_controlnet" are one step. Other: "done", and a step of a newer
+// script, which moves nothing.
+enum class ScriptStep { Analyzing, Exporting, Validating, Verifying, Other };
+constexpr ScriptStep scriptStepOf(std::string_view what) {
+    if (what == "analyzing") return ScriptStep::Analyzing;
+    if (what.starts_with("exporting")) return ScriptStep::Exporting;
+    if (what == "validating") return ScriptStep::Validating;
+    if (what == "verifying") return ScriptStep::Verifying;
+    return ScriptStep::Other;
+}
 
 } // namespace import_plan

@@ -165,6 +165,10 @@ Then the stale doc pointers: D1 (`docs/ui.md` says its card docs are the docs of
 before), D2 (the test files in `docs/build_system.md`), D3 (`.clang-tidy` and
 `resources/app.manifest` name `docs/build_system.md`) and B4 (the doc names SFML, the
 JSON library and the DirectML build's ONNX Runtime).
+Then I6: one reader of the scripts' `PROGRESS:` / `VERIFY:` / `ERROR:` tags
+(`script_protocol::parse`, `src/platform/ScriptProtocol.hpp`), used by the import, the
+training (`train::parseOutputLine`) and the two readers of the Python setup's
+`ERROR:` lines; the import's steps are `import_plan::scriptStepOf`.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -419,9 +423,6 @@ and the pip commands are one headless plan with tests; the venv is on local disk
   (the dynamo retry), `export_policy`, `export_component_to_dir` and its resume,
   `write_model_json`, `controlnet_family` and `skip_connection_count` (pure, easy).
   Low / small / yes.
-- **I6. Two parsers of the script protocol** (`ModelImporter::runThread` and
-  `train::parseOutputLine`) with different tags. One headless parser of `PROGRESS:` /
-  `ERROR:` / `VERIFY:` lines, tested, used by both. Low / small / yes.
 
 ## Headless and the command line
 

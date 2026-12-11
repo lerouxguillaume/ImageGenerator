@@ -3,6 +3,8 @@
 #include "job/DialogTask.hpp"
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
+#include "platform/ScriptProtocol.hpp"
+#include "import/ImportPlan.hpp"
 #include "platform/ZenityCommand.hpp"
 
 #include <atomic>
@@ -72,6 +74,46 @@ void testDialogTask() {
 
 // The Linux file chooser: zenity as an argument vector (no shell, so no
 // quoting), and its answer picked out of what it wrote.
+// The lines a script prints for the app (ScriptProtocol.hpp), and the steps
+// of the import's script.
+void testScriptProtocol() {
+    using script_protocol::Kind;
+    using script_protocol::parse;
+    const auto is = [](std::string_view line, Kind kind, std::string_view rest) {
+        const script_protocol::Line parsed = parse(line);
+        return parsed.kind == kind && parsed.rest == rest;
+    };
+    CHECK(is("PROGRESS:analyzing", Kind::Progress, "analyzing"));
+    CHECK(is("PROGRESS:training:50/2300\r\n", Kind::Progress, "training:50/2300"));
+    CHECK(is("PROGRESS:", Kind::Progress, ""));
+    CHECK(is("VERIFY:warn:capability:only 3/8 UNet base weights match", Kind::Verify,
+             "warn:capability:only 3/8 UNet base weights match"));
+    CHECK(is("VERIFY:done", Kind::Verify, "done"));
+    CHECK(is("ERROR:Could not read C:\\models\\a.safetensors: [Errno 2]\r", Kind::Error,
+             "Could not read C:\\models\\a.safetensors: [Errno 2]"));
+    CHECK(is("ERROR:", Kind::Error, ""));
+    // A tag counts at the start of the line, as it is written.
+    CHECK(is(" PROGRESS:done", Kind::Text, " PROGRESS:done"));
+    CHECK(is("pip: ERROR: No matching distribution", Kind::Text, "pip: ERROR: No matching distribution"));
+    CHECK(is("error:lower case", Kind::Text, "error:lower case"));
+    CHECK(is("Exporting unet 2/5\r", Kind::Text, "Exporting unet 2/5"));
+    CHECK(is("", Kind::Text, "") && is("\r\n", Kind::Text, ""));
+    // pip's own "ERROR: ..." lines begin with the tag too: they are errors, with their space.
+    CHECK(is("ERROR: Could not find a version", Kind::Error, " Could not find a version"));
+
+    CHECK(script_protocol::errorOf("ERROR:no caption file") == "no caption file");
+    CHECK(script_protocol::errorOf("PROGRESS:done").empty() && script_protocol::errorOf("a line").empty());
+
+    using import_plan::ScriptStep;
+    using import_plan::scriptStepOf;
+    CHECK(scriptStepOf("analyzing") == ScriptStep::Analyzing);
+    CHECK(scriptStepOf("exporting_sd15") == ScriptStep::Exporting && scriptStepOf("exporting_sdxl") == ScriptStep::Exporting
+          && scriptStepOf("exporting_controlnet") == ScriptStep::Exporting);
+    CHECK(scriptStepOf("validating") == ScriptStep::Validating && scriptStepOf("verifying") == ScriptStep::Verifying);
+    CHECK(scriptStepOf("done") == ScriptStep::Other && scriptStepOf("") == ScriptStep::Other
+          && scriptStepOf("sampling") == ScriptStep::Other);
+}
+
 void testZenityCommand() {
     using platform::zenityArgs;
     using platform::chosenPath;

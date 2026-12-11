@@ -1,4 +1,5 @@
 #include "PythonEnvSwitch.hpp"
+#include "../platform/ScriptProtocol.hpp"
 
 #include "PythonEnvManager.hpp"
 
@@ -44,7 +45,8 @@ void PythonEnvSwitch::run(pyenv::State wanted, PythonEnvUse use) {
             const RunControl control = task_.control();
             const bool ok = env.setup([&](const std::string& line) {
                 if (line.empty()) return;
-                if (line.rfind("ERROR:", 0) == 0) error = line.substr(6);
+                if (script_protocol::parse(line).kind == script_protocol::Kind::Error)
+                    error = script_protocol::errorOf(line);
                 else setLine(line);
             }, control);
             end = task_.cancelRequested() ? State::Cancelled : ok ? State::Done : State::Failed;

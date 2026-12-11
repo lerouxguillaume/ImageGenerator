@@ -1,4 +1,5 @@
 #include "TrainRun.hpp"
+#include "../platform/ScriptProtocol.hpp"
 
 #include <charconv>
 
@@ -83,19 +84,21 @@ std::vector<std::string> scriptArguments(const TrainRequest& request, const fs::
 }
 
 OutputLine parseOutputLine(std::string_view line) {
-    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+    // The tags are script_protocol's; the training has no VERIFY: line, so one
+    // is a line of text like any other.
+    const script_protocol::Line parsed = script_protocol::parse(line);
     OutputLine out;
-    constexpr std::string_view kError = "ERROR:", kProgress = "PROGRESS:";
-    if (line.starts_with(kError)) {
+    if (parsed.kind == script_protocol::Kind::Error) {
         out.kind = OutputLine::Kind::Error;
-        out.text = line.substr(kError.size());
+        out.text = parsed.rest;
         return out;
     }
-    if (!line.starts_with(kProgress)) {
+    if (parsed.kind != script_protocol::Kind::Progress) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
         out.text = line;
         return out;
     }
-    const std::string_view what = line.substr(kProgress.size());
+    const std::string_view what = parsed.rest;
     constexpr std::string_view kTraining = "training:", kSaved = "saved:";
     out.kind = OutputLine::Kind::Progress;
     if (what == "loading") out.kind = OutputLine::Kind::Loading;

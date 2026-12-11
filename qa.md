@@ -487,6 +487,23 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## One reader of the scripts' lines (written 2026-12-11)
+
+Audit I6. The `PROGRESS:`, `VERIFY:` and `ERROR:` lines of the Python scripts are read
+by one function, for the import, the training and the Python setup; nothing shown
+changed. Ran on Linux: the domain tests, which run the importer and the trainer on
+stand-in scripts (the phases, the checks of the model, an `ERROR:` line as the status).
+Not run: a real import or training, Windows.
+
+1. Windows: an import and a short training (`--length 10`), the ones of "The
+   training's original file and Python's accents", check 4. Expected: the phases
+   follow each other as before (Analyzing, Exporting with its bar, Validating,
+   Verifying; Loading, Encoding, Training with its steps), and the checks of the
+   model are listed at the end of the import.
+2. Windows: an import of a file that fails in the script (a `.safetensors` that is not
+   a model the script knows). Expected: the script's own message in the status line,
+   not "exit 1" alone.
+
 ## The command line's file split (written 2026-12-11)
 
 Audit R15. `GoldenRun.cpp` is now the dispatch (`CommandLineMain.cpp`) and five files
