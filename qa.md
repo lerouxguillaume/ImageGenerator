@@ -487,6 +487,37 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The settings in one place (written 2026-12-11)
+
+"Before the port" 21: `config.json` is held and written by one object
+(`settings::Store`). Two things changed for the user: a write that fails is said in a
+banner, and the file can be edited by hand while the app runs. Ran on Linux (CPU build,
+Xephyr): `defaultNumSteps` and a model's `numSteps` edited by hand, then Blocks clicked
+(the log's "config.json was changed outside the app: read again", the edit still in the
+file, the model then selected starts at its 12 steps); the write blocked, then Classic
+clicked (the banner "Settings not saved", one error line in the log), a second change
+while blocked (no second banner), the block removed and a change (written, the banner
+gone); Save in Settings with nothing changed (no write, the lists read again). Not run:
+Windows, a read-only folder or a full disk, a second window, the Train screen's and
+the import chooser's writes, a file broken by hand while the app runs.
+
+1. Windows: with the app open on the Generate screen, add to `config.json` by hand a
+   `numSteps` for a model that is not selected (`modelConfigs`), save the file, then
+   select that model. Expected: the edit is still in the file, the log says the file
+   was read again; the model starts at that number of steps when selected a second
+   time at the latest.
+2. Windows: make `config.json` unwritable (a folder named `config.json.tmp` with a file
+   in it, beside it), then switch the prompt form. Expected: the banner "Settings not
+   saved", once; the form stays switched. Remove the folder, switch again: the banner
+   goes and the file has the form.
+3. Windows: open a dataset on the Train screen and choose a file in the import dialog.
+   Expected: `trainDatasets` and `importDir` in `config.json`, as before.
+4. Windows: Settings, another output folder, Save. Expected: the gallery shows that
+   folder; Save with nothing changed leaves the file's date as it is.
+5. Windows: break `config.json` by hand (cut its last line) with the app open, then
+   select another model. Expected: `config.json.corrupt` holds the broken file,
+   `config.json` is whole with the settings in use, an error line in the log.
+
 ## Delete goes to a trash (written 2026-12-11)
 
 "Before the port" 18: Delete moves the image to the output folder's `trash` and adds a

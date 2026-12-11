@@ -5,6 +5,7 @@
 #include "upscale/HiresUpscalerFit.hpp"
 
 #include "config/AppConfig.hpp"
+#include "config/SettingsStore.hpp"
 #include "platform/JsonFileIO.hpp"
 #include "gpu/GpuMemory.hpp"
 #include "sd/core/GenerationParams.hpp"
@@ -13,7 +14,10 @@
 #include "presets/PresetPlan.hpp"
 #include "prompt/PromptJson.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -278,6 +282,167 @@ void testAppConfig(const fs::path& tmp) {
         CHECK(fs::exists(corrupt) && slurp(corrupt) == garbage);
     }
     fs::remove(corrupt);
+}
+
+// ── settings::Store ───────────────────────────────────────────────────────────
+void testSettingsStore(const fs::path& tmp) {
+    const fs::path dir = tmp / "settings_store";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path file = dir / "config.json";
+    const std::string path = file.string();
+    JsonFileIO::releaseBackup(file);
+
+    // The file written as another program would: its content, and a date that
+    // is not the one the store saw (two writes can fall in one tick of a disk).
+    int edits = 0;
+    const auto writeOutside = [&](const std::string& text) {
+        { std::ofstream(file, std::ios::trunc) << text; }
+        fs::last_write_time(file, fs::last_write_time(file) + std::chrono::seconds(10 * ++edits));
+    };
+    const auto fileJson = [&] { return nlohmann::json::parse(slurp(file)); };
+
+    // No file: the defaults, and nothing written by a look or by a change
+    // that changes nothing.
+    {
+        settings::Store store(path);
+        CHECK(store.get().outputDir == "assets/generated");
+        CHECK(store.revision() == 0 && store.saveError().empty());
+        CHECK(!store.change([](AppConfig&) {}));
+        CHECK(!store.change([](AppConfig& c) { c.outputDir = "assets/generated"; }));
+        CHECK(!fs::exists(file) && store.revision() == 0);
+
+        // A change: in memory, in the file, one step of the revision.
+        const AppConfig* held = &store.get();
+        CHECK(store.change([](AppConfig& c) { c.lastModelId = "model_a"; }));
+        CHECK(store.get().lastModelId == "model_a" && store.revision() == 1);
+        CHECK(&store.get() == held);            // a reader's reference stays good
+        CHECK(fileJson().at("lastModelId") == "model_a");
+
+        // The same value again: no write (the file's date stays), no revision.
+        const auto date = fs::last_write_time(file);
+        fs::last_write_time(file, date);
+        CHECK(!store.change([](AppConfig& c) { c.lastModelId = "model_a"; }));
+        CHECK(fs::last_write_time(file) == date && store.revision() == 1);
+    }
+
+    // A new store reads what the last one wrote.
+    {
+        settings::Store store(path);
+        CHECK(store.get().lastModelId == "model_a");
+    }
+
+    // A file edited outside the app is read again before a change: the edit is
+    // kept, in the file and in memory, with the change on top of it.
+    {
+        settings::Store store(path);
+        nlohmann::json j = fileJson();
+        j["modelConfigs"]["model_a"]["numSteps"] = 12;
+        j["defaultNumSteps"] = 40;
+        j["lastModelId"]     = "model_b";
+        writeOutside(j.dump(4));
+        CHECK(store.get().defaultNumSteps == 25);      // not looked at before a change
+        CHECK(store.change([](AppConfig& c) { c.promptBlocks = true; }));
+        CHECK(store.get().defaultNumSteps == 40 && store.get().stepsFor("model_a") == 12);
+        CHECK(store.get().lastModelId == "model_b" && store.get().promptBlocks);
+        const nlohmann::json after = fileJson();
+        CHECK(after.at("defaultNumSteps") == 40 && after.at("promptBlocks") == true);
+        CHECK(after.at("modelConfigs").at("model_a").at("numSteps") == 12);
+        CHECK(!fs::exists(path + ".corrupt"));
+
+        // An edit and a change that changes nothing: the edit is taken (the
+        // settings in memory changed), and the file is left as the edit made it.
+        j = fileJson();
+        j["defaultNumSteps"] = 33;
+        writeOutside(j.dump(1));
+        const std::string asEdited = slurp(file);
+        const auto        revision = store.revision();
+        CHECK(store.change([](AppConfig&) {}));
+        CHECK(store.get().defaultNumSteps == 33 && store.revision() == revision + 1);
+        CHECK(slurp(file) == asEdited);
+    }
+
+    // An edit that left a file which cannot be read: the settings in use are
+    // kept and written, the broken file kept aside.
+    {
+        settings::Store store(path);
+        CHECK(store.get().defaultNumSteps == 33);
+        writeOutside(R"({"defaultNumSteps": 50, )");
+        CHECK(store.change([](AppConfig& c) { c.upscalerId = "anime_x4"; }));
+        CHECK(store.get().defaultNumSteps == 33 && store.get().upscalerId == "anime_x4");
+        CHECK(fileJson().at("defaultNumSteps") == 33 && fileJson().at("upscalerId") == "anime_x4");
+        CHECK(slurp(path + ".corrupt") == R"({"defaultNumSteps": 50, )");
+        fs::remove(path + ".corrupt");
+        JsonFileIO::releaseBackup(file);
+
+        // A wrong-typed value: it costs that value (the default), the rest of
+        // the edit is taken, the file is kept aside and rewritten.
+        nlohmann::json j = fileJson();
+        j["defaultNumSteps"]      = "many";
+        j["defaultGuidanceScale"] = 4.5;
+        writeOutside(j.dump(4));
+        CHECK(store.change([](AppConfig&) {}));
+        CHECK(store.get().defaultNumSteps == 25 && store.get().defaultGuidanceScale == 4.5f);
+        CHECK(fileJson().at("defaultNumSteps") == 25);
+        CHECK(fs::exists(path + ".corrupt"));
+        fs::remove(path + ".corrupt");
+        JsonFileIO::releaseBackup(file);
+
+        // The file removed: written again at the next change.
+        fs::remove(file);
+        CHECK(!store.change([](AppConfig&) {}));
+        CHECK(fs::exists(file) && fileJson().at("upscalerId") == "anime_x4");
+    }
+
+    // Save of the Settings window: what the window must read again.
+    {
+        settings::Store store(path);
+        const AppConfig& c = store.get();
+        settings::FolderChange changed =
+            store.setFolders({c.outputDir, c.loraBaseDir, c.upscalerDir, c.promptEnhancer.modelDir});
+        CHECK(!changed.any());
+        changed = store.setFolders({"out", c.loraBaseDir, c.upscalerDir, "llm/phi"});
+        CHECK(changed.output && changed.llm && !changed.lora && !changed.upscaler);
+        CHECK(c.outputDir == "out" && c.promptEnhancer.enabled && c.promptEnhancer.modelDir == "llm/phi");
+        changed = store.setFolders({"out", "my loras", "my upscalers", ""});
+        CHECK(!changed.output && changed.lora && changed.upscaler && changed.llm);
+        CHECK(!c.promptEnhancer.enabled && c.promptEnhancer.modelDir.empty());
+        CHECK(fileJson().at("loraBaseDir") == "my loras" && fileJson().at("upscalerDir") == "my upscalers");
+
+        // A folder edited outside the app and typed back as the window had it:
+        // nothing for the window to read again.
+        nlohmann::json j = fileJson();
+        j["outputDir"] = "elsewhere";
+        writeOutside(j.dump(4));
+        changed = store.setFolders({"out", "my loras", "my upscalers", ""});
+        CHECK(!changed.any() && c.outputDir == "out" && fileJson().at("outputDir") == "out");
+    }
+
+    // A write that fails: the settings in memory are the new ones, the reason
+    // is kept until a write succeeds, and the next change writes them all.
+    {
+        // atomicWrite's own file, taken by a folder that is not empty (it
+        // removes what it finds there after a failure).
+        const fs::path blocked = dir / "config.json.tmp";
+        fs::create_directories(blocked);
+        { std::ofstream(blocked / "kept") << "x"; }
+        settings::Store store(path);
+        CHECK(store.saveError().empty());
+        CHECK(store.change([](AppConfig& c) { c.lastModelId = "model_c"; }));
+        CHECK(store.get().lastModelId == "model_c" && !store.saveError().empty());
+        CHECK(fileJson().at("lastModelId") != "model_c");
+        CHECK(store.change([](AppConfig& c) { c.importDir = "files"; }));
+        CHECK(!store.saveError().empty());
+
+        fs::remove_all(blocked);
+        // Nothing new to change: what was not written is written now.
+        CHECK(!store.change([](AppConfig&) {}));
+        CHECK(store.saveError().empty());
+        CHECK(fileJson().at("lastModelId") == "model_c" && fileJson().at("importDir") == "files");
+    }
+
+    JsonFileIO::releaseBackup(file);
+    fs::remove_all(dir);
 }
 
 // ── GPU memory: meter text, level, "does it fit" ─────────────────────────────

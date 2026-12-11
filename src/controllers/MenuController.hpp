@@ -5,7 +5,7 @@
 #include <SFML/Graphics.hpp>
 
 #include "../views/MenuView.hpp"
-#include "../config/AppConfig.hpp"
+#include "../config/SettingsStore.hpp"
 #include "../import/ModelImporter.hpp"
 #include "../ui/widgets/ImportModelModal.hpp"
 #include "../job/DialogTask.hpp"
@@ -14,9 +14,9 @@ enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator, Train };
 
 class MenuController {
 public:
-    // `config` is the app's (read for the ControlNet folder, written for the
+    // `settings` is the app's (read for the ControlNet folder, changed for the
     // folder of the import chooser); it outlives this.
-    explicit MenuController(AppConfig& config);
+    explicit MenuController(settings::Store& settings);
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
                      MenuView& screen, AppScreen& appScreen);
@@ -31,7 +31,8 @@ private:
 
     static std::filesystem::path localDataDir(); // safe local path for venv (not on shared drives)
 
-    AppConfig&            config_;
+    settings::Store&      settings_;
+    const AppConfig&      config_;   // the store's, to read; a change goes through settings_
     ModelImporter         importer_;
     ImportModelModal      modal_;
     bool                  showModal_ = false;

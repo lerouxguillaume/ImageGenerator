@@ -178,6 +178,22 @@ The controller keeps what needs the window
   gives it from `pyenv::switchRow()`; its buttons act at once and are no part of Save /
   Cancel (docs/import.md, "The two states").
 
+**The settings.** `settings::Store` holds `config.json` for the three controllers; each
+reads through a `const AppConfig&` and cannot write around it. Decided:
+
+- a change is written at once (not at exit: a crash would lose it), and only when it
+  changes something;
+- the file is read again before a change when its date or size is not what the store
+  last read or wrote, so an edit by hand (the per-model defaults have no control) or by
+  a second window is not undone. It is not watched: the edit is taken at the next
+  change, not when it is made. The values the window compares each frame (the last
+  model, the CONTROLNET card, the prompt form) are then written back as this window has
+  them;
+- a write that fails is said once, in the result side's banner ("Settings not saved"),
+  whatever screen made the change, and the banner goes at the next write that works.
+  The trap: `atomicWrite` removes an empty `config.json.tmp` folder after a failure, so
+  to block a write in a check, put a file in that folder.
+
 ---
 
 # Train screen

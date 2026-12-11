@@ -295,30 +295,24 @@ void ImageGeneratorController::applyEnvRowAction(pyenv::RowAction action) {
 
 void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
     auto& m = view.settingsModal;
-    const std::string previousOutputDir = config.outputDir;
-    config.outputDir                = m.outputDirField.text();
-    config.loraBaseDir              = m.loraDirField.text();
-    // The upscalers are read again with the LoRAs (lorasDirty below).
-    config.upscalerDir              = m.upscalerDirField.text();
-
-    const std::string newLlmDir  = m.llmModelDirField.text();
-    const bool llmDirChanged     = (newLlmDir != config.promptEnhancer.modelDir);
-    config.promptEnhancer.modelDir  = newLlmDir;
-    config.promptEnhancer.enabled   = !newLlmDir.empty();
-    config.save(platform::appPath("config.json"));
+    const settings::FolderChange changed = settings_.setFolders(
+        {m.outputDirField.text(), m.loraDirField.text(), m.upscalerDirField.text(), m.llmModelDirField.text()});
 
     view.showSettings = false;
 
-    // modelsDirty reads the model list again in update(), which keeps the
-    // selected model (models::Selection::refill).
+    // Save also reads the lists again, whatever changed: modelsDirty the model
+    // list in update(), which keeps the selected model
+    // (models::Selection::refill); lorasDirty the LoRAs, and the upscalers
+    // with them.
     modelsDirty = true;
     lorasDirty  = true;
 
-    if (llmDirChanged) {
+    if (changed.llm) {
         view.llmBar.promptEnhancerAvailable = false;
-        enhancerSession_.setFolder(newLlmDir);   // an empty folder cancels a load that is waiting
+        // An empty folder cancels a load that is waiting.
+        enhancerSession_.setFolder(config.promptEnhancer.modelDir);
     }
-    if (config.outputDir != previousOutputDir) {
+    if (changed.output) {
         galleryRead_ = false;   // another folder: its newest image is shown
         refreshGallery(view);
     }
@@ -940,8 +934,7 @@ void ImageGeneratorController::updateControlNetCard(ImageGeneratorView& view) {
     // being dragged (one write per mouse move).
     if (const controlnet::SavedCard now = card.saved();
         !(now == config.controlCard) && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
-        config.controlCard = now;
-        config.save(platform::appPath("config.json"));
+        settings_.change([&now](AppConfig& c) { c.controlCard = now; });
     }
 
     const std::string selected = rp.getSelectedImagePath();
@@ -1305,8 +1298,9 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             view.resultPanel.upscalerPicked = -1;
             if (static_cast<std::size_t>(picked) < upscalers_.size()
                 && upscalers_[static_cast<std::size_t>(picked)].id != config.upscalerId) {
-                config.upscalerId = upscalers_[static_cast<std::size_t>(picked)].id;
-                config.save(platform::appPath("config.json"));
+                settings_.change([&](AppConfig& c) {
+                    c.upscalerId = upscalers_[static_cast<std::size_t>(picked)].id;
+                });
                 showUpscalerInUse(view);
                 Logger::info("Upscaler: " + upscalers_[static_cast<std::size_t>(picked)].name + " ("
                              + config.upscalerId + ") chosen");
@@ -1448,8 +1442,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // the dropdown or by a preset), not at exit: a crash would lose it.
     if (const auto* selected = sp.currentModel();
         selected != nullptr && selected->id != config.lastModelId) {
-        config.lastModelId = selected->id;
-        config.save(platform::appPath("config.json"));
+        settings_.change([selected](AppConfig& c) { c.lastModelId = selected->id; });
     }
 
     flushPendingThumbs(view);
@@ -1710,8 +1703,24 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // The form of the PROMPT card is kept across restarts, written when it
     // changes (the switch, a preset, Reuse).
     if (sp.blocksMode() != config.promptBlocks) {
-        config.promptBlocks = sp.blocksMode();
-        config.save(platform::appPath("config.json"));
+        settings_.change([&sp](AppConfig& c) { c.promptBlocks = sp.blocksMode(); });
+    }
+
+    // A write of the settings that failed is said once, in the banner, when
+    // no job is running and the banner is free. The settings stay in use; the
+    // next change writes them again, and the banner goes when one is written.
+    // The reason (a library's text) is in the log, not in the banner.
+    static constexpr const char* kNotSavedTitle = "Settings not saved";
+    if (const std::string& error = settings_.saveError(); error != saveErrorShown_) {
+        if (error.empty()) {
+            saveErrorShown_.clear();
+            if (runner_.status().outcome().title == kNotSavedTitle) runner_.status().clearOutcome();
+        } else if (!view.resultPanel.generating && !runner_.status().outcome().shown()) {
+            saveErrorShown_ = error;
+            runner_.status().note(kNotSavedTitle,
+                                  "config.json could not be written in the app's folder (the log has the reason). "
+                                  "The settings stay in use until the app is closed.");
+        }
     }
 
     // Update DSL-derived display state (chips, compiled preview, token count)

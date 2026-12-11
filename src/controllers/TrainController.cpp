@@ -50,8 +50,9 @@ void carryThumbnails(std::vector<TrainView::Item>& old, std::vector<TrainView::I
 
 } // namespace
 
-TrainController::TrainController(AppConfig& config)
-    : config_(config)
+TrainController::TrainController(settings::Store& settings)
+    : settings_(settings)
+    , config_(settings.get())
     , thumbQueue_(thumbWorkers())
     , trainer_(platform::executableDir() / "scripts", platform::localDataDir())
     , sheet_(
@@ -117,8 +118,7 @@ void TrainController::update(TrainView& view) {
             requestChecks(view);
         }
         if (const auto picked = checkpointDialog_.poll(); picked && !picked->empty() && !trainer_.isRunning()) {
-            config_.trainCheckpoints[checkpointFor_] = *picked;
-            config_.save(platform::appPath("config.json"));
+            settings_.change([&](AppConfig& c) { c.trainCheckpoints[checkpointFor_] = *picked; });
             showModel(view);
             requestChecks(view);
         }
@@ -388,10 +388,8 @@ void TrainController::open(const std::string& folder, TrainView& view) {
     Logger::info("Train: dataset opened: " + folder + " (" + view.counts + ")");
 
     std::vector<std::string> recent = train::withRecent(config_.trainDatasets, folder);
-    if (recent != config_.trainDatasets) {
-        config_.trainDatasets = std::move(recent);
-        config_.save(platform::appPath("config.json"));
-    }
+    if (recent != config_.trainDatasets)
+        settings_.change([&recent](AppConfig& c) { c.trainDatasets = recent; });
     syncRecent(view);
 }
 

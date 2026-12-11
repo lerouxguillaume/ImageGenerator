@@ -1,7 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 
-#include "config/AppConfig.hpp"
+#include "config/SettingsStore.hpp"
 #include "views/MenuView.hpp"
 #include "views/ImageGeneratorView.hpp"
 #include "views/TrainView.hpp"
@@ -10,8 +10,9 @@
 #include "controllers/TrainController.hpp"
 
 class App {
-    // config must be declared before controllers so it is initialised first.
-    AppConfig             config;
+    // The settings must be declared before the controllers so they are
+    // initialised first.
+    settings::Store       settings;
     sf::RenderWindow      win;
 
     AppScreen             screen = AppScreen::MENU;

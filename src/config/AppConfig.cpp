@@ -87,10 +87,11 @@ bool readConfigFile(const std::string& path, AppConfig& cfg, int& skipped) {
 
 } // namespace
 
-std::optional<AppConfig> AppConfig::read(const std::string& configPath) {
+std::optional<AppConfig> AppConfig::read(const std::string& configPath, int* skipped) {
     AppConfig cfg;
-    int       skipped = 0;
-    if (!readConfigFile(configPath, cfg, skipped)) return std::nullopt;
+    int       dropped = 0;
+    if (!readConfigFile(configPath, cfg, dropped)) return std::nullopt;
+    if (skipped) *skipped = dropped;
     return cfg;
 }
 
@@ -142,7 +143,7 @@ AppConfig AppConfig::load(const std::string& configPath) {
     return cfg;
 }
 
-void AppConfig::save(const std::string& configPath) const {
+bool AppConfig::save(const std::string& configPath, std::string* error) const {
     try {
         nlohmann::json j;
         // Not read today (the reader takes each value as it finds it). It is
@@ -188,7 +189,10 @@ void AppConfig::save(const std::string& configPath) const {
         j["promptEnhancer"]["modelDir"] = promptEnhancer.modelDir;
         JsonFileIO::atomicWrite(configPath, j, 4);
         Logger::info("Config saved to " + configPath);
+        return true;
     } catch (const std::exception& e) {
-        Logger::info(std::string("Config save error: ") + e.what());
+        Logger::error(std::string("Config save error: ") + e.what());
+        if (error) *error = e.what();
+        return false;
     }
 }

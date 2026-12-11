@@ -8,6 +8,7 @@
 struct PromptEnhancerConfig {
     bool        enabled  = false;
     std::string modelDir;           // path to the ort-genai model directory
+    bool operator==(const PromptEnhancerConfig&) const = default;
 };
 
 // Per-model overrides. Any field left at its zero value falls back to the
@@ -20,11 +21,14 @@ struct ModelDefaults {
     std::string llmHint;              // plain-English style hint for the LLM enhancer
                                       // empty  → fall back to positivePrompt as style example
     std::vector<std::string> qualityBoosters; // tokens appended as normal DSL tokens at generation time
+    bool operator==(const ModelDefaults&) const = default;
 };
 
 // Persisted application settings. Saved to / loaded from config.json in the
 // working directory. All paths are relative to the working directory unless
 // the user enters an absolute path.
+// The window's settings are held and written by settings::Store
+// (SettingsStore.hpp): nothing else calls save() on them.
 // The "version" written in config.json. To raise when a field changes meaning.
 inline constexpr int kConfigVersion = 1;
 
@@ -91,10 +95,14 @@ struct AppConfig {
     // The values of the file at configPath, and nothing written, renamed or
     // logged: for a command-line run, which must leave the app's settings as
     // they are. None when the file cannot be opened or is not a JSON object.
-    static std::optional<AppConfig> read(const std::string& configPath);
+    // `skipped`: the count of wrong-typed values, whose fields have the default.
+    static std::optional<AppConfig> read(const std::string& configPath, int* skipped = nullptr);
 
-    // Persist current values to configPath.
-    void save(const std::string& configPath = "config.json") const;
+    // Persist current values to configPath. False when the file could not be
+    // written (logged as an error), with the reason in `error`.
+    bool save(const std::string& configPath = "config.json", std::string* error = nullptr) const;
+
+    bool operator==(const AppConfig&) const = default;
 
     // What a model starts from, for the window when the model is selected and
     // for a command that is given no --steps or --guidance: the model's own

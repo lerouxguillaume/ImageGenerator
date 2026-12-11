@@ -8,7 +8,7 @@
 #include <stop_token>
 #include <thread>
 #include <SFML/Graphics.hpp>
-#include "../config/AppConfig.hpp"
+#include "../config/SettingsStore.hpp"
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "ControlPreviewWorker.hpp"
@@ -34,8 +34,9 @@
 
 class ImageGeneratorController {
 public:
-    explicit ImageGeneratorController(AppConfig& cfg)
-        : config(cfg)
+    explicit ImageGeneratorController(settings::Store& settings)
+        : settings_(settings)
+        , config(settings.get())
         , presetManager(platform::appPath("presets.json"))
         , enhancerSession_(&loadEnhancer, &freeImageModels)
     {
@@ -112,7 +113,13 @@ private:
     const ClipTokenizer* promptTokenizer();
 
     // ── State ─────────────────────────────────────────────────────────────────
-    AppConfig&                       config;
+    // The app's settings: read through `config`, changed only through
+    // `settings_` (settings::Store, the one place that writes config.json).
+    settings::Store&                 settings_;
+    const AppConfig&                 config;
+    // The write failure already said in the banner (settings_.saveError()),
+    // so it is said once and not at every change that follows.
+    std::string                      saveErrorShown_;
     PresetManager                    presetManager;
     GenerationService                generationService_;
     // Memory of the graphics card, read once per second on its own thread: the

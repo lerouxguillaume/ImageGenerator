@@ -8,7 +8,7 @@
 #include <vector>
 #include <SFML/Graphics.hpp>
 
-#include "../config/AppConfig.hpp"
+#include "../config/SettingsStore.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../gallery/WorkQueue.hpp"
 #include "../prompt/ClipTokenizer.hpp"
@@ -33,9 +33,9 @@
 // The rules are headless (src/train/TrainScreen.hpp); the drawing is TrainView.
 class TrainController {
 public:
-    // `config` is the app's (the output folder is read, `trainDatasets` written);
-    // it outlives this.
-    explicit TrainController(AppConfig& config);
+    // `settings` is the app's (the output folder is read, `trainDatasets`
+    // changed); it outlives this.
+    explicit TrainController(settings::Store& settings);
     // The app closes: a training still running is stopped by its runner, and
     // the log says so.
     ~TrainController();
@@ -164,7 +164,8 @@ private:
     void takeThumbnails(TrainView& view);
     const ClipTokenizer* tokenizer();
 
-    AppConfig&              config_;
+    settings::Store&        settings_;
+    const AppConfig&        config_;   // the store's, to read; a change goes through settings_
     std::string             openFolder_;   // as chosen; empty: no dataset open
     train::Dataset          dataset_;
     DialogTask<std::string> folderDialog_;

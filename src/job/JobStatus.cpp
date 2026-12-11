@@ -42,6 +42,11 @@ void JobStatus::fail(std::string message) {
     outcome_ = JobOutcome::failed(std::move(message));
 }
 
+void JobStatus::note(std::string title, std::string message) {
+    std::lock_guard<std::mutex> lock(m_);
+    outcome_ = JobOutcome::nothing(std::move(title), std::move(message));
+}
+
 void JobStatus::clearOutcome() {
     std::lock_guard<std::mutex> lock(m_);
     outcome_ = {};

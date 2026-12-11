@@ -120,6 +120,12 @@ its image's date, those of images that are gone removed at a folder's first read
 its maker `gallery::ensureThumb` (`src/gallery/ThumbFile`, runtime, OpenCV: 256 px, a
 small PNG). Measured on a copy of the real output folder (236 images, 245 megapixels,
 this box, files in the page cache): 1.6 s before, 1.9 s the first time, 0.11 s after.
+Then 21, the settings: `settings::Store` (`src/config/SettingsStore`) holds the window's
+`AppConfig` and is the one place that writes it (`change`, `setFolders`, a revision);
+the controllers read through a `const AppConfig&`. With it C4 (a failed write is kept
+as `saveError()` and said once in the banner) and the settings half of C5 (the file is
+read again before a change when it was edited outside the app, by hand or by a second
+window; the same field changed in two windows is still the last writer's).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -170,10 +176,8 @@ Step 6 (Library) needs nothing more: Delete (18) and the thumbnails (19) are don
 20. **The catalogs and their watch** (`update()`: the LoRA folder stamp and the
     carry-over of ticks and strengths, the upscalers, the ControlNets, the detectors,
     each rescanned on its own flag once per second): one `catalogs::Watcher` that says
-    what changed.
-21. **The settings saved from nine places** (`config.save` in `ImageGeneratorController`
-    five times, `TrainController` twice, `MenuController` once, `AppConfig::load`): a
-    `SettingsStore` with one save point and a revision.
+    what changed. The folders are the settings' (`settings::Store`, done as 21): its
+    `revision()` says when to look at them again.
 
 Step 8 (Train) needs nothing moved: its rules are in `src/train`, the controller is glue.
 
@@ -253,13 +257,10 @@ settings, presets and registry are kept as `.corrupt` and read leniently; the PN
 writes through a temporary file (`gallery::writeImageFile`); a failed save is an error,
 never a success (`saveImage`).
 
-- **C4. A settings save that fails says nothing** (read): `AppConfig::save` catches and
-  logs at INFO ("Config save error"); the nine callers do not know. A full disk or a
-  read-only app folder loses every setting silently. Do: return the failure and show it
-  once (a notice, step 2). Low / small / yes.
 - **C5. Nothing keeps two processes off the card or the settings** (read): the window
   and a command (`generate`, `train start`) can run at once on the GPU; two windows
-  write `config.json` last-writer-wins (each holds its own copy). The log already
+  each hold their settings (since 21 a change in one is kept by the other, except the
+  same field, where the last writer wins). The log already
   detects a second instance (`Logger::isPrimaryInstance`). The agent and QA run commands
   beside the window. Do: decide (a named lock on the card, or a warning when another
   instance holds the log). Low / small / yes.

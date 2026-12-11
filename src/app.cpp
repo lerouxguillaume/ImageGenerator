@@ -1,6 +1,6 @@
 #include "app.hpp"
 
-#include "config/AppConfig.hpp"
+#include "config/SettingsStore.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/FileDialogs.hpp"
 #include "platform/FileDrop.hpp"
@@ -35,13 +35,13 @@ static void maximizeWindow(sf::RenderWindow& win) {
 }
 
 App::App()
-    : config(AppConfig::load(platform::appPath("config.json")))
+    : settings(platform::appPath("config.json"))
     , win(sf::VideoMode(Theme::instance().metrics().windowWidth,
                         Theme::instance().metrics().windowHeight),
           "Image generator", sf::Style::Close | sf::Style::Resize)
-    , menuController(config)
-    , imageGenController(config)
-    , trainController(config)
+    , menuController(settings)
+    , imageGenController(settings)
+    , trainController(settings)
 {
     // A training takes the card: the Generate screen's models are given back first.
     trainController.setGiveBackModels([this] { return imageGenController.giveBackModels(); });

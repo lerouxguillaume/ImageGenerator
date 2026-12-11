@@ -75,6 +75,9 @@ public:
     // ── The outcome ──────────────────────────────────────────────────────────
     // A refusal before the start (no model, no output folder): a failure.
     void fail(std::string message);
+    // Something to say that is not a job's end (the settings could not be
+    // written), in the same banner under its own title.
+    void note(std::string title, std::string message);
     void clearOutcome();
     JobOutcome outcome() const;   // a copy
 

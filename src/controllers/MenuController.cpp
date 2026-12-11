@@ -13,13 +13,14 @@ std::filesystem::path MenuController::localDataDir() {
 
 // ── Constructor ───────────────────────────────────────────────────────────────
 
-MenuController::MenuController(AppConfig& config)
-    : config_(config)
+MenuController::MenuController(settings::Store& settings)
+    : settings_(settings)
+    , config_(settings.get())
     , importer_(platform::executableDir() / "scripts", model_store::modelsDir(), localDataDir())
 {
     // What earlier imports left is put right, and a lost model list rebuilt,
     // before anything reads the list (built once, at start).
-    model_store::repairAtStart(model_store::modelsDir(), platform::appPath(config.controlnetDir));
+    model_store::repairAtStart(model_store::modelsDir(), platform::appPath(config_.controlnetDir));
 
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
@@ -101,13 +102,10 @@ void MenuController::handleModalActions() {
     if (const auto picked = fileDialog_.poll(); picked && !picked->empty()) {
         modal_.filePath = *picked;
         lastPickedFile_ = *picked;
-        // Kept for the next start. Saved now: nothing else on this screen
-        // writes config.json.
+        // Kept for the next start.
         const std::string folder = std::filesystem::path(*picked).parent_path().string();
-        if (!folder.empty() && folder != config_.importDir) {
-            config_.importDir = folder;
-            config_.save(platform::appPath("config.json"));
-        }
+        if (!folder.empty() && folder != config_.importDir)
+            settings_.change([&folder](AppConfig& c) { c.importDir = folder; });
         // The header only, no tensor data: what the file is shows at once in
         // the dialog, before Import (a LoRA is named before it is refused).
         modal_.pickedInspection = SafetensorsInspector::inspect(*picked);
