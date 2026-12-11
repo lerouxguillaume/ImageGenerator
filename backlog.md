@@ -86,3 +86,34 @@ From QA pass 31 (2026-12-09, `qa-report-31/report.md`, G3 and I2).
   is in `qa.md` ("A stop during a model load"). Remove this item once it passes.
   Closing the window during a sheet took about 8 s in the same pass (I2), where a
   training ends at once: thought to be the same wait, not confirmed.
+
+From the audit of 2026-12-10 (read, nothing measured).
+
+- No test runs a job from end to end: `GenerationService` on the toy model of
+  `tests/runtime/`, from a request to the file written and the status the window
+  reads. Covered beside it: the rules (`domain_tests`), and `ModelManager`, the loader
+  and a plain run, an Edit, hires, a LoRA merge, a full card (`runtime_tests`). To do:
+  one `runtime_tests` area that starts a job through the service and reads its outcome.
+- The Python side of a training has no test: the training loop (`train_lora`) is
+  checked only by a real training. Tested beside it (`tests/scripts/`): the rules that
+  need no model (`test_lora_train_rules.py`: the pairs, the trigger word, the sizes,
+  the layer names, the steps and the files), and on a stand-in UNet where the LoRA
+  layers go, that they start as nothing and learn, and the file written
+  (`test_train_lora.py`). Not looked at: what a few steps of the real loop on that
+  stand-in could check in seconds.
+- Tools proposed and not adopted (one developer, no CI; each is run by hand):
+  - clang-tidy, more checks in `.clang-tidy` (today `bugprone-*`, `performance-*`,
+    `modernize-use-override`, `misc-unused-*`): `misc-include-cleaner` (dead includes,
+    compile time), `readability-function-size` with a limit such as 150 lines (new god
+    functions), `modernize-use-nodiscard` (ignored results),
+    `cppcoreguidelines-pro-type-member-init`, `concurrency-*`. Cost: a first pass to
+    make the code pass, then nothing.
+  - The app itself under ASan + UBSan on the Linux CPU build, one generation (memory
+    errors in the pipeline and the loader; the `asan` preset builds `domain_tests`
+    only). ASan with ONNX Runtime works but is slow: once, by hand.
+  - A pre-commit hook: the format check (`clang-format --dry-run` on the diff) and
+    `ctest` of `domain`, seconds per commit; lint stays by hand.
+  - Coverage (`--coverage` on `domain_tests`, `gcovr`): which rules have no test, in a
+    build folder of its own, once per step of the port.
+  - Not worth it: include-what-you-use (noisy; clang-tidy's include-cleaner does most
+    of it).

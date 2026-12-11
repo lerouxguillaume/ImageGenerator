@@ -184,6 +184,15 @@ is found). Otherwise, by the id:
 | no record, `model.json` | re-import (a model of before the records keeps its id) |
 | no record, no `model.json` | deleted and exported fresh, unless its id is registered |
 
+**A model's id is the name of its folder in `models/imported/`**, in every case above:
+a folder found by its record gives its own name as the id, and a registry rebuilt from
+the folders does the same. The command line relies on it in both directions
+(`modelFolderOf`, `src/headless/GenerateFlags.cpp`): the model of an image is looked
+for in the registry, then as a folder of that name (an image made with `--model-dir`
+has the folder's name as its id), and the id written in the new image is the last part
+of the folder's path. An import that named a folder otherwise, or a folder renamed by
+hand with the registry kept, would write a wrong id in images with no error.
+
 `--resume` skips a component only when `<component>.onnx.complete` exists, written as
 the last step of that component: non-empty files also describe a component killed
 halfway.

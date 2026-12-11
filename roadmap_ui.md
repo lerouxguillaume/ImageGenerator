@@ -94,6 +94,13 @@ below. Before a republish, check that the canvas was not edited on the page sinc
   image) offered in the Character block, when the reusable character of `roadmap.md` is
   built.
 - **The toolkit** (below): recommended, not decided.
+- **The rounding in `latentToImage`.** It truncates where it should round; fixing it
+  changes every golden. The spike (step 0) checks byte identity with the goldens, so
+  not before it; the time to round is the day the goldens are captured again for
+  another reason (a runtime upgrade).
+- **`presets.json` without a version.** The file is a bare array. Step 4 turns presets
+  into recipes, a change of meaning: that change is the time to make the file an
+  object with a version.
 
 ## The toolkit
 
@@ -125,6 +132,52 @@ Recommended: **Qt 6 with Qt Quick (QML)**. Not decided; a spike decides it.
 - QML is a second language, close to JavaScript.
 - Two windows for a while: the SFML one stays buildable until the Qt one does all it
   does.
+
+## How the Qt code is built
+
+Rules for the port, so that it does not repeat the faults of the SFML window (from the
+audit of 2026-12-10). The rules of the screens are already out of the window code, each
+a headless module with its domain test (`CLAUDE.md`, "Critical invariants"): the port
+stays small only while every Qt object calls them and adds none of its own.
+
+- **No controller of everything.** `ImageGeneratorController` holds eight jobs today.
+  One small C++ object per concern exposed to QML (the prompt, the model choice, the
+  job queue, the gallery, the ControlNet card...), each a thin adapter over a headless
+  module. Its header includes no other object's header (the controller's header pulls
+  SFML and about 25 project headers, and every file that includes it rebuilds on any
+  of them).
+- **Panels are views, not stores.** Today a panel is data, widget and message bus at
+  once (`SettingsPanel` has about 60 public fields and is written by the controller).
+  QML binds to properties of the C++ objects; no widget owns domain state. The prompt
+  object holds a `Prompt`; strings exist only at the edges.
+- **No `...Requested` flags polled each frame.** Every button calls a named command of
+  step 3; the command layer is the only door, which is what lets the assistant press
+  the same control and what makes each action testable without a window.
+- **No rule in a view.** A QML file decides layout and nothing else; a value it shows
+  is computed in C++ (the run size, the token count, whether Detail is offered and why
+  not).
+- **Redraw on change.** Qt Quick does it; the 60 fps loop and the strings rebuilt each
+  frame go with SFML.
+- **Threads talk through queued signals**, not through atomics read by the UI thread
+  and strings written by the worker.
+- **One notice model.** An error is a value (title, message, action), raised by the job
+  or the command, shown by the shell (step 2); no screen draws its own red line.
+- **The design system is data.** `Theme::instance()` becomes a QML singleton of tokens
+  generated from one source; no colour or size literal in a component.
+
+Left in the SFML window on purpose, to settle at its step:
+
+- **The start reads everything on the UI thread** (the registry, the four catalogs and
+  the gallery, in `update()` on the first frame; each logs its time, none was
+  measured). With the port the catalogs (`catalogs::Watcher`) can be read on a worker
+  (step 7). In the Library (step 6): a texture is kept per image for the session and
+  every thumbnail is loaded, not only those in view.
+- **Four shapes of background work**: `jobs::Runner` for a generation, `jobs::Task` for
+  the four long tasks, `std::async` futures for the LLM, a `WorkQueue` for thumbnails
+  and checks, plus `DialogTask` for the system's dialogs. One queue across the screens
+  is the Activity panel (step 2).
+- **`docs/ui.md`** describes the SFML patterns (action flags, hit rectangles, clipped
+  views): rewritten at step 9.
 
 ## The order of work
 

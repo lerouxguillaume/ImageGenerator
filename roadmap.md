@@ -411,6 +411,12 @@ Blockers, in the order they would be done:
    be made from the table. To do with the tool layer: a setter per flag in the table,
    into the request (`generate`'s flags already fill a `jobbuilder::Request`). From the
    audit of 2026-12-10 (H5); nothing designed.
+   A decision to look at again with it: the command line applies a LoRA whatever the
+   model's LoRA capability says, on purpose (`addLoras`'s comment,
+   `src/headless/GenerateFlags.cpp`), where the window leaves it out. With an agent
+   driving commands, the same job should give the same image from the window and from
+   a command: the exception is better as a named flag of the request than as a
+   difference of path.
 2. **A test set**: about 200 requests with the calls expected for each. Without it no
    model can be chosen and no training can be judged.
 3. **What a follow-up changes.** "Anime style" keeps everything and changes the style:
@@ -597,6 +603,14 @@ is inert). LoRA, hires fix, img2img and prompt weighting do not carry over.
   (a character put in a new scene, see the experiments above), and do the exports keep
   that input.
 - If the spike passes: txt2img-only integration, rough estimate 2–3 weeks.
+- What a third family touches in the code (read on 2026-12-10, nothing run): the table
+  of `src/family/ModelFamily.hpp` (a third row, and `modelfamily::of`), every
+  `ModelType` ternary of `src/sd` (the pipeline's branches), the registry's
+  `rebuildFromFolders`, `lora_catalog::Family`, `controlnet::forModel`, the two-family
+  rules of `imagesize::fitFamily` (`otherFamily`) and of the CONTROLNET card (the two
+  slots of `controlnet::CardState`), Reuse's family rules. The separate pipeline is a
+  `Pipeline` interface chosen by the family, with SD's as one implementation, so that
+  `runPipelineImpl` is not branched.
 - No prompt refusals when run locally (filters live in BFL's reference repo, not the weights),
   but NSFW-filtered training data means some content renders weakly.
 - Design the spike so a second transformer model is cheap: Anima (below) needs the same
