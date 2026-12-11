@@ -3,6 +3,7 @@
 #include "CommandSettings.hpp"
 #include "GenerateFlags.hpp"
 #include "HeadlessArgs.hpp"
+#include "HeadlessImport.hpp"
 #include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gallery/ImageMetadata.hpp"
@@ -833,13 +834,15 @@ constexpr Runner kRunners[] = {
     {"generate", runGenerate, true}, {"upscale", runUpscale},     {"detail", runDetail, true},
     {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
-    {"python-env", runPythonEnv},  {"train start", runTrainStart, true}, {"train list", runTrainList},
+    {"python-env", runPythonEnv},  {"import", runImport, true}, {"train start", runTrainStart, true},
+    {"train list", runTrainList},
     {"train delete", runTrainDelete}, {"sequence", runSequence, true},
 };
 
 // The commands that stop when asked (g_stop); the others are ended at once.
 bool canStop(std::string_view command) {
-    return command == "generate" || command == "sequence" || command == "upscale" || command == "train start";
+    return command == "generate" || command == "sequence" || command == "upscale" || command == "train start"
+        || command == "import";
 }
 
 } // namespace

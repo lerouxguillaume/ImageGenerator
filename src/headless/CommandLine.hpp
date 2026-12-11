@@ -216,6 +216,10 @@ inline constexpr Flag kTrainDeleteFlags[] = {
     {"--keep-lora", FlagValues::None, "", "removes the files of the epochs and the sheet only; the LoRA stays"},
 };
 
+inline constexpr Flag kImportFlags[] = {
+    {"--controlnets-dir", FlagValues::One, "DIR", "where a ControlNet goes (the ControlNet folder of the settings)"},
+};
+
 inline constexpr Flag kSequenceFlags[] = {
     {"--repeat", FlagValues::One, "N", "the whole file N times"},
     {"--out-dir", FlagValues::One, "DIR", "where the image of a line without --out goes"},
@@ -236,6 +240,8 @@ inline constexpr Command kCommands[] = {
     {"canny", "", "makes the edge image of a photo", {{kCannyFlags}}},
     {"gpu-info", "", "prints what the app reads of the graphics card's memory", {}},
     {"python-env", "STATE", "brings the Python packages of the import to a state: light or cuda", {}},
+    {"import", "FILE", "imports a checkpoint or a ControlNet: exports it to ONNX and adds it to the model list",
+     {{kImportFlags, kSettingsFlags}}},
     {"train start", "", "trains a LoRA on a folder of images", {{kTrainStartFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train list", "", "prints the trainings of the LoRA folder", {{kTrainListFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train delete", "NAME", "removes a training: its files and its LoRA",

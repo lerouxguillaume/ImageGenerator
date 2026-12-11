@@ -192,6 +192,7 @@ set(RUNTIME_SOURCES
 set(CLI_SOURCES
     src/headless/GoldenRun.cpp
     src/headless/HeadlessTrain.cpp
+    src/headless/HeadlessImport.cpp
 )
 
 # ── window: the SFML window ───────────────────────────────────────────────────

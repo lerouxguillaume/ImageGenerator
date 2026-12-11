@@ -284,6 +284,23 @@ and listed the four. Not run: a real import with Python (the dialog's Done).
 2. Windows: import the same file again (a re-import).
    Expected: "(replaced the existing one)"; the model stays in the list, once.
 
+## The import command (written 2026-12-11)
+
+`import FILE`: the window's import without the window. Checked on Linux, on a copy of
+the app: a file whose export was already on disk and out of the list gave `import OK`
+and the model in `registry.json`, without Python; a file that is not safetensors, a
+missing file and a LoRA gave `import FAILED` with the dialog's message (exit 1), the
+LoRA refused before any Python. Not run: a real export (the import's Python environment
+is not on this box), Ctrl+C during an export.
+
+1. Windows, the window open on the Generate screen: in a terminal,
+   `image_generator.exe import <an SD 1.5 checkpoint not in the list>`.
+   Expected: the phases, the export's steps and the checks printed; `import OK: <id> in
+   <folder>`; the model appears in the window's list within a second or two.
+2. Windows: the same with an SDXL checkpoint, Ctrl+C during the export.
+   Expected: `import: stopped`, exit code of a stop; importing it again resumes
+   (`This model exists` is not said; the export goes on from its last finished part).
+
 ## Left from QA pass 33
 
 1. The window made narrow, so that the action bar's buttons go on two rows (not in the

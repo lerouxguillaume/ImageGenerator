@@ -33,7 +33,7 @@ only inside their folder (`headless::inFolder`), `--then-upscale` finds its upsc
 of an import: the importer registers the model before `Done`, and
 `model_store::repairAtStart()` (`src/import/ModelStore`) puts right what earlier imports
 left and rebuilds a lost list, at the window's start and before the commands that read
-the list.
+the list; and the `import` command (`src/headless/HeadlessImport`), the first of item 8.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -66,7 +66,8 @@ here.
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
-   upscalers; delete an image; Reuse; apply a preset; Enhance; import. Each needs its
+   upscalers; delete an image; Reuse; apply a preset; Enhance (import is the `import`
+   command). Each needs its
    rule out of the window first (items 9, 10, 13; the model list is
    `models::Selection`, the end of an import is the importer's).
 
@@ -405,9 +406,8 @@ need none.
 - **H4. What the agent can call today without the window**: `generate` (with img2img,
   inpainting, outpainting, regions, ControlNet, hires, `--from-image`), `upscale`,
   `detail`, `recolour`, `sheet`, `info`, `detect`, `canny`, `gpu-info`, `python-env`,
-  `train start / list / delete`, `sequence`. Missing for the agent's tools of
-  `roadmap.md`: listing models, LoRAs, ControlNets and upscalers; importing a model;
-  deleting an image; applying a preset; Enhance; anything of the window's state (what
+  `train start / list / delete`, `sequence`, `import`. Missing for the agent's tools of
+  `roadmap.md`: listing models, LoRAs, ControlNets and upscalers; deleting an image; applying a preset; Enhance; anything of the window's state (what
   is selected, the prompt on screen). Each needs its rule moved out first (Before the
   port, 10, 13, 18; the model list is `models::Selection`, an import registers
   itself).

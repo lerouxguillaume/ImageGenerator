@@ -127,6 +127,11 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "info", "--in", "a.png"}) != "");
     CHECK(refusal({"image_generator", "python-env", "cuda"}) == "");
     CHECK(refusal({"image_generator", "python-env"}) == "python-env needs STATE after it");
+    // import: the file, and where a ControlNet goes; nothing of generate.
+    CHECK(refusal({"image_generator", "import", "m.safetensors", "--controlnets-dir", "cn", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "import"}) == "import needs FILE after it");
+    CHECK(refusal({"image_generator", "import", "m.safetensors", "--arch", "sdxl"}) != "");
+    CHECK(refusal({"image_generator", "import", "m.safetensors", "--model", "x"}) != "");
     CHECK(refusal({"image_generator", "sequence", "runs.txt", "--repeat", "2", "--out-dir", "o"}) == "");
     {
         std::vector<std::string> words = {"image_generator", "info", "a.png", "--chain"};
@@ -213,6 +218,8 @@ static void testCommandLine() {
         CHECK(resolved(commandNamed("train delete"), {"app", "kael", "--loras-dir", "l", "--config", "c.json"})
               == Words({"app", "kael", "--loras-dir", "/work/here/l", "--config", "/work/here/c.json"}));
         CHECK(resolved(commandNamed("python-env"), {"app", "cuda"}) == Words({"app", "cuda"}));
+        CHECK(resolved(commandNamed("import"), {"app", "m.safetensors", "--controlnets-dir", "cn"})
+              == Words({"app", "/work/here/m.safetensors", "--controlnets-dir", "/work/here/cn"}));
         CHECK(resolved(kSequenceLine, {"app", "--out", "o.png", "--control-image", "e.png", "--controlnet", "canny"})
               == Words({"app", "--out", "/work/here/o.png", "--control-image", "/work/here/e.png", "--controlnet", "canny"}));
         // The tables name a value that is a path FILE, DIR, FILE... or PREFIX,
@@ -268,6 +275,11 @@ static void testCommandLine() {
     CHECK(gen.find("  --seed N ") != std::string::npos && gen.find("  --hires ") != std::string::npos);
     CHECK(gen.find("--debug-") == std::string::npos);
     CHECK(help({"image_generator", "generate", "--help"}) == gen);
+    {
+        const std::string imp = help({"image_generator", "help", "import"}).value_or("");
+        CHECK(imp.find("import FILE") != std::string::npos && imp.find("--controlnets-dir DIR") != std::string::npos);
+        CHECK(all.find("import FILE") != std::string::npos);
+    }
     CHECK(help({"image_generator", "generate", "--prompt", "a cat", "-h"}) == gen);
     const std::string del = help({"image_generator", "help", "train", "delete"}).value_or("");
     CHECK(del.starts_with("image_generator train delete NAME [flags]\n") && del.find("--keep-lora") != std::string::npos);
