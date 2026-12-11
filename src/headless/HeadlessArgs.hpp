@@ -7,6 +7,7 @@
 #include "../prompt/PromptForRun.hpp"
 #include "../prompt/PromptParser.hpp"
 #include "../sd/core/GenerationParams.hpp"
+#include "../sd/core/RecordParams.hpp"
 #include "../sampling/SdSampler.hpp"
 
 #include <algorithm>
@@ -145,9 +146,7 @@ inline float floatOf(std::string_view flag, std::string_view text) {
 // The value of --hires-mode. Throws on anything else: before, an unknown mode
 // was read as pixel.
 inline UpscaleMode hiresModeOf(std::string_view arg) {
-    if (arg == "pixel")    return UpscaleMode::Pixel;
-    if (arg == "latent")   return UpscaleMode::Latent;
-    if (arg == "upscaler") return UpscaleMode::Upscaler;
+    if (const auto mode = sd::hiresModeFromId(arg)) return *mode;
     throw std::invalid_argument("--hires-mode: pixel, latent or upscaler, not " + std::string(arg));
 }
 

@@ -34,6 +34,13 @@ of an import: the importer registers the model before `Done`, and
 `model_store::repairAtStart()` (`src/import/ModelStore`) puts right what earlier imports
 left and rebuilds a lost list, at the window's start and before the commands that read
 the list; and the `import` command (`src/headless/HeadlessImport`), the first of item 8.
+Then 9, Reuse applied: the plain values of a record are `sd::applyRecordedSettings`
+(`src/sd/core/RecordParams.hpp`), which Reuse, `--from-image` and Detail share, with
+the one parse of a hires mode (`sd::hiresModeFromId`); what Reuse decides was already
+`gallery::planReuse`. What is left in `reuseImageSettings` is the writing of those
+decisions into the SFML panel (the LoRA ticks, the ControlNet and regions cards, the
+seed field): it goes with the port, into the Qt screen's own state, not into a model
+of the SFML panel now.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -68,18 +75,12 @@ here.
 8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
    upscalers; delete an image; Reuse; apply a preset; Enhance (import is the `import`
    command). Each needs its
-   rule out of the window first (items 9, 10, 13; the model list is
+   rule out of the window first (items 10, 13; Reuse's are `planReuse` and
+   `applyRecordedSettings`; the model list is
    `models::Selection`, the end of an import is the importer's).
 
 **For step 4 (Create)**
 
-9. **Reuse applied** (`ImageGeneratorController::reuseImageSettings`): `planReuse` is
-   headless, but its application is not: the record's values written into
-   `generationParams` by hand (the hires mode from the strings `"latent"` /
-   `"upscaler"`, the sampler with its fallback, the seed locked, the LoRA ticks of one
-   family, the ControlNet card, `activePresetId` cleared). `sd::applyRecord` does a
-   near copy for Detail and `--from-image`. One `gallery::applyReuse(plan, record) ->
-   ScreenSettings`.
 10. **A preset applied** (`ImageGeneratorController::handleEvent`, the
     `selectedPresetId` branch, and `controllers/PresetApply.cpp`, which includes the widget
     `SettingsPanel.hpp`): the ControlNet kept only when installed and its image there,
@@ -429,7 +430,7 @@ subprocess), the LLM answer and its merge, the settings and presets, ControlNet 
 detectors' decoding, the ONNX wire parser, the Train screen's rules. Strong where the
 rules were moved out; empty where they were not.
 
-- **T1. Not covered**: everything listed in "Before the port" (Reuse applied, presets applied, the size of the card, Classic / Blocks, the
+- **T1. Not covered**: everything listed in "Before the port" (presets applied, the size of the card, Classic / Blocks, the
   LLM's states, the mask and ControlNet card states, delete); the pipeline itself
   (golden only); `ModelManager` and the loader; the job flow end to end with a stand-in
   pipeline. Each item of "Before the port" should come with its tests before the port,
@@ -601,8 +602,6 @@ names, flags, kept text, the cancel handle, all public).
 - Seven string-to-`ModelType` conversions → R13.
 - A LoRA looked for by file name in four places (`launchDetail`, `tryLora`,
   `addLoras`, `planReuse`) → `lora_catalog::findByName(list, name)`.
-- Settings applied from a record twice (`reuseImageSettings`, `sd::applyRecord`) →
-  Before the port 9.
 - The detail request built twice (`launchDetail`, `runDetail`) → Before the port 17.
 - The size of a run computed three times (`SettingsPanel::runSize`, `jobbuilder::build`,
   `applyRequestedSize`) → Before the port 11.
@@ -653,9 +652,8 @@ the port). Delete the first. No `#if 0`, no TODO left in `src/`. Low / small.
   still); `RunHooks` exists and `runPipelineOnImage` takes it: `runPipeline(Job, RunHooks)`.
 - Bool parameters: `applyModelDefaults(view, bool)`, `encodeImage(..., /*sample=*/false)`,
   `loadUnetSession(..., bool optsAreOwn)`.
-- Stringly typed values in the record: the hires mode `"latent"` / `"upscaler"` (read
-  with ternaries in `reuseImageSettings`), the family `"sdxl"`, sampler ids (converted
-  with `samplerFromId`, fine).
+- Stringly typed values in the record: the family `"sdxl"`; the hires mode and the
+  sampler ids are converted once (`hiresModeFromId`, `samplerFromId`), fine.
 - Out-parameters in `fitSizeToModel` and `applyModelSettings(..., GenerationParams& p,
   std::vector<std::string>& notes)`.
 - Public fields that need an invariant: `GenerationContext` (a session and its name

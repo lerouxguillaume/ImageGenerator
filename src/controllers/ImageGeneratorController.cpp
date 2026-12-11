@@ -881,33 +881,8 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
     if (plan.inBlocks) sp.setPrompt(record->prompt);
     else               sp.setClassicPrompt(plan.positive, plan.negative);
 
-    auto& gp = sp.generationParams;
-    gp.numSteps              = std::max(record->steps, 1);
-    gp.guidanceScale         = record->cfg;
-    if (!plan.keepSampler) {
-        gp.sampler  = sd::samplerFromId(record->sampler).value_or(Sampler::DpmPp2M);
-        gp.schedule = sd::scheduleFromId(record->schedule).value_or(NoiseSchedule::Karras);
-    }
-    gp.negativeGuidanceScale = record->negativeCfg;
-    gp.cfgRescale            = record->cfgRescale;
-    if (!plan.keepSize) {
-        gp.width  = record->width;
-        gp.height = record->height;
-    }
-    // Hires off keeps the slider values as they are, for the next time it is
-    // turned on.
-    gp.hires.enabled = record->hires.enabled;
-    if (record->hires.enabled) {
-        // "upscaler" without an upscaler installed is shown and run as Pixel
-        // (SettingsPanel::effectiveHiresMode).
-        gp.hires.mode     = record->hires.mode == "latent"   ? UpscaleMode::Latent
-                          : record->hires.mode == "upscaler" ? UpscaleMode::Upscaler
-                                                             : UpscaleMode::Pixel;
-        gp.hires.scale    = record->hires.scale;
-        gp.hires.strength = record->hires.strength;
-        gp.hires.steps    = record->hires.steps;
-    }
-
+    // The plain values, as --from-image and Detail take them.
+    sd::applyRecordedSettings(*record, sp.generationParams, {plan.keepSampler, plan.keepSize});
     sp.seedField.setText(std::to_string(record->seed));
     sp.seedLocked = true;
 

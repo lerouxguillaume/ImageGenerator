@@ -69,6 +69,7 @@ void testOutpaintPlan();
 void testRegionPlan(const fs::path& tmp);
 void testSheetLayout();
 void testRecordHistory();
+void testRecordedSettings();
 void testRecolour();
 void testImageSize();
 void testLatentPreview();

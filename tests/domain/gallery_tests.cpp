@@ -6,6 +6,7 @@
 #include "gallery/RecordSummary.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "sampling/SdSampler.hpp"
+#include "sd/core/RecordParams.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <algorithm>
@@ -1053,6 +1054,80 @@ void testRecordHistory() {
 }
 
 // The output folder before a job writes into it (gallery::outputDirProblem).
+// The plain settings of a record: what Reuse puts in the panel and what
+// --from-image and Detail start from (sd::applyRecordedSettings, sd::applyRecord).
+void testRecordedSettings() {
+    CHECK(sd::hiresModeFromId("pixel") == UpscaleMode::Pixel && sd::hiresModeFromId("latent") == UpscaleMode::Latent
+          && sd::hiresModeFromId("upscaler") == UpscaleMode::Upscaler);
+    CHECK(!sd::hiresModeFromId("Latent") && !sd::hiresModeFromId(""));
+
+    gallery::GenerationRecord r;
+    r.seed = 1234;
+    r.steps = 0;   // read as 1
+    r.sampler = "euler_a";
+    r.schedule = "normal";
+    r.cfg = 6.5f;
+    r.negativeCfg = 2.0f;
+    r.cfgRescale = 0.3f;
+    r.width = 832;
+    r.height = 1216;
+    r.hires.enabled = true;
+    r.hires.mode = "latent";
+    r.hires.scale = 1.5f;
+    r.hires.strength = 0.45f;
+    r.hires.steps = 12;
+
+    GenerationParams own;
+    own.sampler = Sampler::DpmPp2M;
+    own.schedule = NoiseSchedule::Karras;
+    own.width = 512;
+    own.height = 768;
+    own.hires.enabled = true;
+    own.hires.mode = UpscaleMode::Upscaler;
+    own.hires.scale = 2.0f;
+    own.hires.strength = 0.3f;
+    own.hires.steps = 20;
+
+    GenerationParams p = own;
+    sd::applyRecordedSettings(r, p);
+    CHECK(p.seed == 1234 && p.numSteps == 1 && p.guidanceScale == 6.5f && p.negativeGuidanceScale == 2.0f
+          && p.cfgRescale == 0.3f);
+    CHECK(p.sampler == sd::samplerFromId("euler_a") && p.schedule == sd::scheduleFromId("normal"));
+    CHECK(p.width == 832 && p.height == 1216);
+    CHECK(p.hires.enabled && p.hires.mode == UpscaleMode::Latent && p.hires.scale == 1.5f
+          && p.hires.strength == 0.45f && p.hires.steps == 12);
+
+    // What the panel keeps of its own.
+    p = own;
+    sd::applyRecordedSettings(r, p, {.sampler = true, .size = true});
+    CHECK(p.sampler == Sampler::DpmPp2M && p.schedule == NoiseSchedule::Karras && p.width == 512 && p.height == 768);
+    CHECK(p.guidanceScale == 6.5f && p.hires.mode == UpscaleMode::Latent);
+
+    // Hires off: the values stay for the next time it is turned on; a mode
+    // this build does not know is run as Pixel.
+    gallery::GenerationRecord off = r;
+    off.hires = {};
+    p = own;
+    sd::applyRecordedSettings(off, p);
+    CHECK(!p.hires.enabled && p.hires.mode == UpscaleMode::Upscaler && p.hires.scale == 2.0f && p.hires.steps == 20);
+    gallery::GenerationRecord unknown = r;
+    unknown.hires.mode = "nearest";
+    p = own;
+    sd::applyRecordedSettings(unknown, p);
+    CHECK(p.hires.mode == UpscaleMode::Pixel);
+
+    // Reuse (keeping nothing) and --from-image give the same plain values.
+    GenerationParams reuse = own, cli = own;
+    sd::applyRecordedSettings(r, reuse);
+    sd::applyRecord(r, cli);
+    CHECK(reuse.seed == cli.seed && reuse.numSteps == cli.numSteps && reuse.sampler == cli.sampler
+          && reuse.schedule == cli.schedule && reuse.guidanceScale == cli.guidanceScale
+          && reuse.negativeGuidanceScale == cli.negativeGuidanceScale && reuse.cfgRescale == cli.cfgRescale
+          && reuse.width == cli.width && reuse.height == cli.height && reuse.hires.enabled == cli.hires.enabled
+          && reuse.hires.mode == cli.hires.mode && reuse.hires.scale == cli.hires.scale
+          && reuse.hires.strength == cli.hires.strength && reuse.hires.steps == cli.hires.steps);
+}
+
 void testOutputDirProblem(const fs::path& tmp) {
     using gallery::outputDirProblem;
     const fs::path base = tmp / "out_dir_problem";

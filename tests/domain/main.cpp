@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
         testRegionPlan(tmp);
         testSheetLayout();
         testRecordHistory();
+        testRecordedSettings();
         testRecolour();
         testMaskCanvas();
         testRunStepCount();
