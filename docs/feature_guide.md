@@ -79,6 +79,12 @@ arrows go to the previous and the next image, Up and Down move by a row in the g
 Home and End go to the newest and the oldest; while a text field has the focus the keys
 stay with it.
 
+**Delete** acts at once and moves the image to the `trash` folder of the output folder.
+**Undo**, beside the buttons until another image is selected or a run starts, brings it
+back. An image stays 30 days in the trash, then is removed for good when the app
+starts. `trash\deletions.jsonl` keeps one line per deletion (when, the file, its
+generation data) and is never emptied.
+
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
 LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `python-env`.
 

@@ -160,8 +160,9 @@ The controller keeps what needs the window
   image's family only, clears `activePresetId`, and never enters Edit. What could not be
   restored is said in a note beside the buttons.
 - **Edit** is disabled on a model without a VAE encoder, and an attached source is then
-  dropped. **Delete** removes the file only after checking it is inside the output
-  folder; no confirmation (decided). **Detail** and **Upscale**: detailer.md,
+  dropped. **Delete** moves the file to the output folder's `trash` only after checking it
+  is inside the output folder; no confirmation (decided), an Undo instead (2026-12-11),
+  which is the last deletion of the record, not a state of the window. **Detail** and **Upscale**: detailer.md,
   upscaler.md.
 - **Error banner**: stays until the next successful generation.
 

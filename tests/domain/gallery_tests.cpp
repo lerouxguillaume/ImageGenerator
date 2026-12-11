@@ -4,10 +4,13 @@
 #include "gallery/OutputGallery.hpp"
 #include "gallery/RecordHistory.hpp"
 #include "gallery/RecordSummary.hpp"
+#include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sd/core/RecordParams.hpp"
 #include "prompt/PromptJson.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -1146,4 +1149,152 @@ void testOutputDirProblem(const fs::path& tmp) {
     CHECK(problem == "Output directory is not usable: '" + typed + "' \xe2\x80\x94 fix it in Settings.");
     // Empty setting: never usable.
     CHECK(outputDirProblem("", base) == "Output directory is not usable: '' \xe2\x80\x94 fix it in Settings.");
+}
+
+// Delete in the gallery (Trash.hpp): to the trash of the output folder, with a
+// line in the record of deletions; Undo; the trash emptied after a time.
+void testTrash(const fs::path& tmp) {
+    using namespace gallery;
+    using nlohmann::json;
+    using Clock = std::chrono::system_clock;
+    const fs::path out = tmp / "trash_out";
+    fs::create_directories(out / "sub");
+    const Clock::time_point t0 = Clock::time_point(std::chrono::seconds(1800000000));
+    const auto days = [](int n) { return std::chrono::hours(24 * n); };
+
+    // An image of the app (with its data), one of elsewhere, and what Delete
+    // must never touch.
+    const auto writeBytes = [](const fs::path& file, const std::vector<unsigned char>& bytes) {
+        std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),
+                                                    static_cast<std::streamsize>(bytes.size()));
+    };
+    GenerationRecord record;
+    record.modelId        = "m1";
+    record.compiledPrompt = "a knight";
+    record.steps          = 31;
+    record.seed           = 77;
+    std::vector<unsigned char> own = tinyPng();
+    CHECK(embedRecord(own, record));
+    writeBytes(out / "img_1.png", own);
+    writeBytes(out / "photo.png", tinyPng());
+    writeBytes(out / "sub" / "nested.png", tinyPng());
+    writeBytes(tmp / "trash_elsewhere.png", tinyPng());
+    // The name of what Undo would bring back; "" when nothing.
+    const auto lastName = [&] {
+        const auto last = lastDeleted(out);
+        return last ? last->name : std::string();
+    };
+    const auto lines = [&] {
+        std::vector<json> all;
+        std::ifstream in(trashDir(out) / kDeletionsFile);
+        std::string text;
+        while (std::getline(in, text)) all.push_back(json::parse(text));
+        return all;
+    };
+
+    // Refused: nothing is touched, no trash is made.
+    CHECK(deleteImage(out / "sub" / "nested.png", out, t0).refused);
+    CHECK(deleteImage(tmp / "trash_elsewhere.png", out, t0).refused);
+    CHECK(deleteImage(out, out, t0).refused);
+    CHECK(fs::exists(out / "sub" / "nested.png") && fs::exists(tmp / "trash_elsewhere.png"));
+    CHECK(!fs::exists(trashDir(out)));
+    CHECK(!lastDeleted(out));
+    CHECK(!restoreLastDeleted(out, t0).ok);
+    CHECK(emptyTrash(out, t0) == 0);
+    // A file that is not there: an error, not a refusal.
+    {
+        const Deleted gone = deleteImage(out / "no_such.png", out, t0);
+        CHECK(!gone.ok && !gone.refused && !gone.error.empty());
+    }
+
+    // Deleted: in the trash, out of the scan, one line with its data.
+    const auto fileTime = fs::last_write_time(out / "img_1.png");
+    {
+        const Deleted d = deleteImage(out / "img_1.png", out, t0);
+        CHECK(d.ok && !d.refused && d.recorded && d.name == "img_1.png");
+        CHECK(d.trashed == (trashDir(out) / "img_1.png").string());
+        CHECK(!fs::exists(out / "img_1.png") && fs::exists(trashDir(out) / "img_1.png"));
+        const auto scanned = scan(out);
+        CHECK(scanned.size() == 1 && scanned[0].filename == "photo.png");
+        const auto all = lines();
+        CHECK(all.size() == 1);
+        if (all.size() == 1) {
+            const json& l = all[0];
+            CHECK(l["action"] == "deleted" && l["file"] == "img_1.png" && l["trashed"] == "img_1.png");
+            CHECK(l["unix"] == 1800000000 && l["time"] == "2027-01-15T08:00:00Z");
+            CHECK(l["fileTime"].is_number_integer() && l["fileTime"].get<std::int64_t>() > 0);
+            CHECK(l["record"]["model"]["id"] == "m1" && l["record"]["steps"] == 31 && l["record"]["seed"] == 77);
+        }
+    }
+
+    // Undo: back under its name with its own date, a "restored" line.
+    {
+        CHECK(lastName() == "img_1.png");
+        const Restored r = restoreLastDeleted(out, t0 + std::chrono::seconds(5));
+        CHECK(r.ok && r.path == (out / "img_1.png").string());
+        CHECK(fs::exists(out / "img_1.png") && !fs::exists(trashDir(out) / "img_1.png"));
+        CHECK(fs::last_write_time(out / "img_1.png") == fileTime);
+        CHECK(readRecord(out / "img_1.png").has_value());
+        const auto all = lines();
+        CHECK(all.size() == 2 && all.back()["action"] == "restored" && all.back()["file"] == "img_1.png");
+        CHECK(!all.back().contains("record"));
+        CHECK(!lastDeleted(out));                           // nothing more to take back
+        CHECK(!restoreLastDeleted(out, t0).ok);
+    }
+
+    // An image without data has no "record"; two deletions are taken back
+    // from the last one.
+    {
+        CHECK(deleteImage(out / "photo.png", out, t0 + days(1)).ok);
+        CHECK(!lines().back().contains("record"));
+        CHECK(deleteImage(out / "img_1.png", out, t0 + days(2)).ok);
+        CHECK(lastName() == "img_1.png");
+        CHECK(restoreLastDeleted(out, t0 + days(2)).ok);
+        CHECK(lastName() == "photo.png");
+
+        // An image of that name made meanwhile is never replaced.
+        writeBytes(out / "photo.png", own);
+        const Restored taken = restoreLastDeleted(out, t0 + days(2));
+        CHECK(!taken.ok && !taken.error.empty());
+        CHECK(fs::exists(trashDir(out) / "photo.png") && readRecord(out / "photo.png").has_value());
+
+        // The same name deleted again: a number in the trash, and Undo gives
+        // the last one back under its own name.
+        const Deleted again = deleteImage(out / "photo.png", out, t0 + days(3));
+        CHECK(again.ok && again.trashed == (trashDir(out) / "photo_2.png").string());
+        CHECK(lines().back()["file"] == "photo.png" && lines().back()["trashed"] == "photo_2.png");
+        const Restored r = restoreLastDeleted(out, t0 + days(3));
+        CHECK(r.ok && r.path == (out / "photo.png").string() && readRecord(out / "photo.png").has_value());
+        CHECK(fs::exists(trashDir(out) / "photo.png"));     // the first one is still there
+    }
+
+    // Emptied: what was deleted longer ago than the time kept, by the record.
+    // In the trash now: photo.png, deleted at t0 + 1 day.
+    {
+        CHECK(deleteImage(out / "img_1.png", out, t0 + days(20)).ok);
+        writeBytes(trashDir(out) / "by_hand.png", tinyPng());
+        CHECK(emptyTrash(out, t0 + days(30)) == 0);                        // 29 days: kept
+        CHECK(emptyTrash(out, t0 + days(31) + std::chrono::hours(1)) == 1);   // photo.png goes
+        CHECK(!fs::exists(trashDir(out) / "photo.png"));
+        CHECK(fs::exists(trashDir(out) / "img_1.png"));     // 11 days
+        CHECK(fs::exists(trashDir(out) / "by_hand.png"));   // not in the record
+        CHECK(fs::exists(trashDir(out) / kDeletionsFile));
+        CHECK(lastName() == "img_1.png");
+        CHECK(emptyTrash(out, t0 + days(60)) == 1);
+        CHECK(!lastDeleted(out));
+        CHECK(emptyTrash(out, t0 + days(60), std::chrono::seconds(0)) == 0);
+    }
+
+    // A record with lines that are not its own is read past them, and a name
+    // with a folder in it reaches nothing.
+    {
+        writeBytes(out / "keep.png", tinyPng());
+        std::ofstream(trashDir(out) / kDeletionsFile, std::ios::app)
+            << "not json\n"
+            << R"({"action":"deleted","file":"keep.png","trashed":"../keep.png","unix":1})" << "\n"
+            << R"({"action":"deleted","file":"../x.png","trashed":"by_hand.png","unix":1})" << "\n";
+        CHECK(!lastDeleted(out));
+        CHECK(emptyTrash(out, t0 + days(90)) == 0);
+        CHECK(fs::exists(out / "keep.png") && fs::exists(trashDir(out) / "by_hand.png"));
+    }
 }

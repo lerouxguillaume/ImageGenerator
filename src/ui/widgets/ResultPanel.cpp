@@ -509,8 +509,17 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
         const float noteX = lx + 4.f;
         const float noteW = actionLeft + actionInnerW - noteX;
         const float noteY = ly + (actionButtonH - static_cast<float>(type.helper)) / 2.f - 1.f;
+        btnUndoDelete_ = {};
         if (noteW < 40.f) {
             // No room for a note next to the buttons.
+        } else if (!deletedNote.empty()) {
+            // The image just deleted is in the trash: one click brings it back.
+            const float undoW = 52.f;
+            btnUndoDelete_ = {noteX, ly, undoW, actionButtonH};
+            drawButton(win, btnUndoDelete_, "Undo", colors.panel2, colors.goldLt, false, type.helper, font);
+            if (noteW > undoW + 48.f)
+                drawText(win, font, fitText(font, "Deleted " + deletedNote, noteW - undoW - 8.f, type.helper),
+                         colors.muted, noteX + undoW + 8.f, noteY, type.helper);
         } else if (!reuseNote.empty()) {
             drawText(win, font, fitText(font, reuseNote, noteW, type.helper),
                      colors.goldLt, noteX, noteY, type.helper);
@@ -530,6 +539,7 @@ void ResultPanel::render(sf::RenderWindow& win, sf::Font& font, int numSteps) {
     } else {
         btnImprove_ = {};
         btnDelete_  = {};
+        btnUndoDelete_ = {};
         btnInfo_    = {};
         btnReuse_   = {};
         btnDetail_  = {};
@@ -932,6 +942,7 @@ bool ResultPanel::handleEvent(const sf::Event& e) {
         }
         if (btnImprove_.contains(pos)) { if (editAvailable && !resultPending) improveRequested = true; return true; }
         if (btnDelete_.contains(pos))  { deleteRequested  = true; return true; }
+        if (btnUndoDelete_.contains(pos)) { undoDeleteRequested = true; return true; }
         if (btnInfo_.contains(pos))    { showInfo = !showInfo; return true; }
         if (btnReuse_.contains(pos))   { if (!infoRows.empty()) reuseRequested = true; return true; }
         if (btnDetail_.contains(pos))  { if (detailAvailable && !resultPending) detailRequested = true; return true; }

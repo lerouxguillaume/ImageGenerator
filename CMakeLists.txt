@@ -115,6 +115,7 @@ set(DOMAIN_SOURCES
     src/sd/core/SdLoraMatch.cpp
     src/managers/Logger.cpp
     src/gallery/OutputGallery.cpp
+    src/gallery/Trash.cpp
     src/gallery/ImageMetadata.cpp
     src/gallery/ParametersText.cpp
     src/gallery/ImageFile.cpp

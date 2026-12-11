@@ -73,6 +73,7 @@ git show a282991:docs/10_pipeline/controlnet.md   # one file
 Rules that live in one headless place; use them, do not re-derive them in a view or a controller:
 - a generation job: `jobbuilder::build()` (`src/job/GenerationJobBuilder`)
 - output and gallery paths: `src/gallery/OutputGallery`
+- deleting an image (to the output folder's trash, with a line in the record of deletions), Undo and emptying: `src/gallery/Trash` (`gallery::deleteImage`); nothing else removes an image file
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - the CONTROLNET card (on, the ControlNet of each family, the image and how it is read, when its preview is asked for): `controlnet::CardState` (`src/controlnet/ControlCardState`); the card changes only through it

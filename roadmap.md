@@ -449,7 +449,9 @@ Training the language model per user is not planned: too little data per user fo
 weight of it. What all three need and the app does not record: which images were
 deleted. A kept image carries its generation data, a deleted one leaves nothing. A
 small history file written at each generation and each deletion would be the first
-step, and the earlier it starts the more there is to learn from.
+step, and the earlier it starts the more there is to learn from. The deletions are
+written since 2026-12-11 (`trash/deletions.jsonl` of the output folder, each line with
+the image's generation data); the generations are not.
 
 ## GPU memory: sessions that give back what they took (decided 2026-12-06)
 

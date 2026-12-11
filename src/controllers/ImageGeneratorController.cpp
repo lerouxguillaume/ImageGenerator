@@ -1,6 +1,7 @@
 #include "../import/SafetensorsInspector.hpp"
 #include "../family/ModelFamily.hpp"
 #include "../gallery/OutputGallery.hpp"
+#include "../gallery/Trash.hpp"
 #include "../gallery/RecordHistory.hpp"
 #include "ImageGeneratorController.hpp"
 #include "../import/ImportedModelRegistry.hpp"
@@ -120,6 +121,7 @@ static void clearSelectedGalleryImage(ResultPanel& rp) {
     rp.validationChips.clear();
     rp.infoRows.clear();
     rp.reuseNote.clear();
+    rp.deletedNote.clear();
 }
 
 // ── Model defaults ────────────────────────────────────────────────────────────
@@ -628,6 +630,7 @@ void ImageGeneratorController::beginJob(ImageGeneratorView& view, std::string im
     // image shown before it (on nothing when nothing was selected).
     reselectOnFailure_ = rp.displayedImagePath;
     rp.generating      = true;
+    rp.deletedNote.clear();
     rp.cancelRequested = false;
     rp.resultLoaded    = false;
     rp.resultPending   = false;   // a picture still being decoded is no longer wanted
@@ -728,6 +731,7 @@ void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int 
     // (not the picture), so it costs nothing next to the decode above.
     rp.infoRows.clear();
     rp.reuseNote.clear();
+    rp.deletedNote.clear();
     shownRecordPath_.clear();   // a selection reads the file again: it may have been replaced
     if (const auto& record = recordOfShown(rp)) {
         const bool installed = view.settingsPanel.modelSelection.find(record->modelId) != nullptr;
@@ -994,6 +998,12 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(outputDirOf(config), ec);
         if (!ec) lastOutputDirMtime_ = mtime;
+    }
+    // The first read of a folder (the app's start, another output folder):
+    // what was deleted more than gallery::kTrashKept ago goes for good.
+    if (!galleryRead_) {
+        if (const int removed = gallery::emptyTrash(outputDirOf(config)); removed > 0)
+            Logger::info("Trash: " + std::to_string(removed) + " image(s) deleted more than 30 days ago removed");
     }
     const std::vector<gallery::ImageEntry> entries = gallery::scan(outputDirOf(config));
 
@@ -1285,25 +1295,40 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
         }
         if (view.resultPanel.deleteRequested) {
             view.resultPanel.deleteRequested = false;
+            // To the trash of the output folder, with a line in the record of
+            // deletions (gallery::deleteImage, which refuses anything that is
+            // not an image of that folder).
             const std::filesystem::path selected = view.resultPanel.getSelectedImagePath();
             const std::string nextSelection =
                 gallery::neighbourPath(view.resultPanel.gallery, view.resultPanel.selectedIndex);
-            std::error_code ec2;
-            const std::filesystem::path canonicalSelected = std::filesystem::weakly_canonical(selected, ec2);
-            // The gallery is a flat scan of outputDir; only delete a direct child of it.
-            if (gallery::isDirectChild(selected, outputDirOf(config))) {
-                const bool removed = std::filesystem::remove(canonicalSelected, ec2);
-                if (ec2)
-                    Logger::error("Could not delete '" + canonicalSelected.string() + "': " + ec2.message());
-                else if (removed)
-                    Logger::info("Deleted image: " + canonicalSelected.string());
-                // Deleting the Edit's source: the Edit is left rather than kept
-                // on a file that is gone (the pipeline would run txt2img).
-                view.settingsPanel.editSession.imageDeleted(canonicalSelected);
-                refreshGallery(view, nextSelection);
-            } else {
+            const gallery::Deleted deleted = gallery::deleteImage(selected, outputDirOf(config));
+            if (deleted.refused) {
                 Logger::info("Refusing to delete '" + selected.string()
                              + "': not a direct child of outputDir");
+            } else {
+                if (!deleted.ok)
+                    Logger::error("Could not delete '" + selected.string() + "': " + deleted.error);
+                else
+                    Logger::info("Deleted image: " + selected.string() + " (in the trash"
+                                 + (deleted.recorded ? ")" : "; the record of deletions could not be written)"));
+                // Deleting the Edit's source: the Edit is left rather than kept
+                // on a file that is gone (the pipeline would run txt2img).
+                view.settingsPanel.editSession.imageDeleted(selected);
+                refreshGallery(view, nextSelection);
+                // After the refresh, whose selection clears the note.
+                if (deleted.ok) view.resultPanel.deletedNote = deleted.name;
+            }
+        }
+        if (view.resultPanel.undoDeleteRequested) {
+            view.resultPanel.undoDeleteRequested = false;
+            view.resultPanel.deletedNote.clear();
+            const gallery::Restored restored = gallery::restoreLastDeleted(outputDirOf(config));
+            if (restored.ok) {
+                Logger::info("Restored image: " + restored.path);
+                refreshGallery(view, restored.path);
+            } else {
+                Logger::error("Could not restore the deleted image: " + restored.error);
+                view.resultPanel.reuseNote = "Not restored: " + restored.error;
             }
         }
         if (std::exchange(view.resultPanel.cancelRequested, false))

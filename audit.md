@@ -107,6 +107,13 @@ applies its flags over it and still finds the image's LoRAs with `addLoras`, as
 `generate --from-image` does (a name inside the LoRA folder only, audit X1), and its
 detector with `--detector`. A model that takes no LoRA leaves the image's out before
 the job, in the command too (a `warning:` line), and they are then not looked for.
+Then 18, Delete: `gallery::deleteImage` (`src/gallery/Trash`) moves an image of the
+output folder to its `trash` folder and adds a line, with the image's generation data,
+to `trash/deletions.jsonl`; `gallery::restoreLastDeleted` is Undo and
+`gallery::emptyTrash` removes what was deleted more than 30 days ago, at the first read
+of a folder. The window's Delete calls it and shows "Undo" beside the image's buttons;
+leaving the Edit and selecting the neighbour stay with the caller. No command yet (item
+8).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -152,10 +159,6 @@ request (17) are done.
 
 **For step 6 (Library)**
 
-18. **Delete** (`handleEvent`, `deleteRequested`): only a direct child of the output
-    folder, leave Edit when its source is deleted, the neighbour selected. With the trash
-    and the record of deletions of `roadmap_ui.md`, one `gallery::deleteImage` that
-    moves to the trash and appends to the record; the window and the agent call it.
 19. **Thumbnails** (P4): a disk cache keyed by path and file time is headless and
     survives; the decode on a worker pool is window code.
 

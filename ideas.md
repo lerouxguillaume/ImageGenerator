@@ -29,7 +29,8 @@ possible: known-good defaults, checks for known-bad values, and cheap exploratio
   types or looks up values.
 - **Mining the gallery.** The images carry their generation data: the images kept
   against the images deleted tell which settings work for each model. The deletions
-  are not recorded today.
+  are recorded since 2026-12-11 (`trash/deletions.jsonl` of the output folder, with each
+  image's generation data).
 - **Example images of the model.** Civitai publishes example images of a model with their
   generation data: "start from an example of this model" gives proven settings and a
   proven prompt at once. Needs a network call on a click (not discussed yet).

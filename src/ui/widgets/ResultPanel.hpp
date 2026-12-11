@@ -68,6 +68,10 @@ public:
     // What the last Reuse could not restore (a model or LoRA that is gone), shown
     // in the action bar until another image is selected. Set by the controller.
     std::string                   reuseNote;
+    // The file name of the image Delete just moved to the trash: said in the
+    // action bar with an Undo button, until another image is selected or a
+    // job starts. Set by the controller.
+    std::string                   deletedNote;
 
     // ── Upscale: the shown image enlarged into a new file ─────────────────────
     // Set by the controller: whether an upscaler is installed, its name (for the
@@ -122,6 +126,7 @@ public:
     // Action flags — set by handleEvent, cleared by controller
     bool improveRequested  = false;
     bool deleteRequested   = false;
+    bool undoDeleteRequested = false;  // the Undo of deletedNote
     bool reuseRequested    = false;  // put the shown image's settings back in the settings panel
     bool upscaleRequested  = false;  // enlarge the shown image `upscaleScale` times
     bool detailRequested   = false;  // redraw the faces of the shown image
@@ -146,6 +151,7 @@ private:
     sf::FloatRect btnCancelGenerate_;
     sf::FloatRect btnImprove_;
     sf::FloatRect btnDelete_;
+    sf::FloatRect btnUndoDelete_;
     sf::FloatRect btnInfo_;
     sf::FloatRect btnReuse_;
     sf::FloatRect btnDetail_;

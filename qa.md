@@ -465,6 +465,32 @@ generation, a restart with the image deleted (the domain test has it).
 4. Windows: Choose image with a file that is not an image. Expected: the note "Control
    image not readable: <file>" beside the image's buttons and the card without an image.
 
+## Delete goes to a trash (written 2026-12-11)
+
+"Before the port" 18: Delete moves the image to the output folder's `trash` and adds a
+line to `trash\deletions.jsonl`; Undo brings the last one back; what was deleted more
+than 30 days ago is removed when the app starts.
+Ran on Linux (CPU build, Xephyr): Delete moves the image to `trash`, the neighbour is
+selected, "Undo  Deleted <file>" shows, the record has a "deleted" line with the
+image's data; Undo brings it back first in the gallery and selected, with a "restored"
+line; deleted again then another image selected, the Undo is gone and the image stays
+in the trash; with that deletion's time set 40 days back in the record, the next start
+removes the file ("Trash: 1 image(s) deleted more than 30 days ago removed") and keeps
+`deletions.jsonl`. Not run: the output folder on the share, Delete of an Edit's source,
+Delete of the only image (no Undo is shown then: the buttons need an image).
+
+1. Windows: Delete an image. Expected: gone from the gallery, the neighbour selected,
+   "Undo  Deleted <file>" beside the buttons, the file in `<output folder>\trash`, one
+   line in `trash\deletions.jsonl` with its steps, seed and prompt.
+2. Windows: Undo. Expected: the image back at its place in the gallery and selected,
+   the trash without it, a "restored" line.
+3. Windows: Delete two images, select another image (the Undo goes), restart the app.
+   Expected: both still in the trash; nothing removed (the log has no "Trash:" line).
+4. Windows, the output folder on the share: Delete then Undo. Expected: as 1 and 2, at
+   once (a rename, not a copy).
+5. Windows: Edit an image, Delete it. Expected: the Edit is left, as before; Undo brings
+   the image back, not the Edit.
+
 ## Detail's request in one place (written 2026-12-11)
 
 "Before the port" 17: the window's Detail and the `detail` command build their request

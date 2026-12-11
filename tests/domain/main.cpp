@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
         testSafetensorsInspect(tmp);
         testLoraCatalog(tmp);
         testGallery(tmp);
+        testTrash(tmp);
         testTrainDataset(tmp);
         testTrainScreen(tmp);
         testTrainIncoming(tmp);
