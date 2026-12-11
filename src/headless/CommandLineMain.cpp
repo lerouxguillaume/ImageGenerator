@@ -7,6 +7,7 @@
 #include "HeadlessDelete.hpp"
 #include "HeadlessDetail.hpp"
 #include "HeadlessDetect.hpp"
+#include "HeadlessEnhance.hpp"
 #include "HeadlessGenerate.hpp"
 #include "HeadlessImageTools.hpp"
 #include "HeadlessImport.hpp"
@@ -107,13 +108,14 @@ constexpr Runner kRunners[] = {
     {"python-env", runPythonEnv},  {"import", nullptr, true, runImport}, {"train start", runTrainStart, true},
     {"train list", runTrainList},  {"list", runList},
     {"delete", runDelete},
+    {"enhance", runEnhance, true},
     {"train delete", runTrainDelete},
 };
 
 // The commands that stop when asked (g_stop); the others are ended at once.
 bool canStop(std::string_view command) {
     return command == "generate" || command == "sequence" || command == "upscale" || command == "train start"
-        || command == "import";
+        || command == "import" || command == "enhance";
 }
 
 } // namespace

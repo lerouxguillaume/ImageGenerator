@@ -530,6 +530,58 @@ LoCon.
 3. Windows: Cancel clicked while "LoraInjector: applying" is the log's last line.
    Expected: "merge stopped" within a second or two, and the next Generate works.
 
+## A graphics card already in use (written 2026-12-11)
+
+Audit C5. Nothing kept two programs off the card (a command beside the window, a second
+window, a game): the run crawled or failed with no hint of why. Now the one who starts
+a run decides: the window asks, a command does not start unless it has
+`--allow-busy-card`. The limit is 3 GB of the card held by other programs, read while
+the app holds no model of its own; the figure is the whole card's (the driver does not
+say which program holds it). Ran on Linux: the rule's domain test, the CPU build, which
+never looks at the card. Not run: every check below, the CUDA build, Windows.
+
+1. First, the figure of an ordinary session: with the app closed and the programs
+   usually open (browser, editor), `image_generator gpu-info`.
+   Expected: well under 3 GB used. To report with the figure if it is 2.5 GB or more:
+   the question would then come at most first runs, and the limit is to raise.
+2. The window open with an SDXL model loaded (one generation made), then in a
+   terminal: `generate --model ID --prompt "a stone house" --out a.png`.
+   Expected: no load; `generate not started: The graphics card is already in use. N of
+   12.0 GB are taken by other programs. Another Image Generator is running. This run
+   may be slow or fail. --allow-busy-card runs it anyway.`, exit code 3, no image; the
+   same line as an `ERROR` in the command's own log (`Image_generator.<pid>.log`). The
+   same for `upscale`, `detail` and a `sequence`. With `--allow-busy-card`: a
+   `warning:` line with the same text, and the run starts (it may be slow or fail:
+   either is right).
+3. `detail --in a.png --boxes a_boxes.png --boxes-only` in the same state.
+   Expected: it runs without the refusal (the detector runs on the processor).
+4. A `generate` of several minutes started in a terminal (SDXL, a batch), then the
+   window opened and Generate clicked while the command runs.
+   Expected: the question "The graphics card is already in use" with the figures and
+   "Another Image Generator is running.", and two buttons. **Cancel** and Escape start
+   nothing (no progress box, no log line of a generation). **Run anyway** starts the
+   run; when hires mode "Upscaler" would also ask its question, that one comes second.
+   The same question at Upscale and at Detail.
+5. The app alone on a free card, the LLM loaded (the Enhance bar offered), Generate
+   clicked.
+   Expected: NO question, and the run starts as before. The app unloads the LLM before
+   it reads the card; to report, with the log's line "Graphics card in use before the
+   run: ...", if the question appears here: the reading would then lag behind the
+   unload.
+6. The app alone, a model loaded by a first generation, then a program that takes the
+   card started (a second window that generates after its own "Run anyway"), then
+   Generate in the first window.
+   Expected: no question in the first window (it holds its model: the newcomer is the
+   one that is asked). Known limit, not a fault.
+7. `train start ... --check-only` while the window holds an SDXL model.
+   Expected: the `WARNING:` line about the card as before, then `CANNOT START: The
+   graphics card is in use: --allow-busy-card starts the training anyway.` and `train
+   FAILED: the checks do not pass`; with `--allow-busy-card`, `train OK (checks only,
+   nothing trained)` when nothing else blocks.
+8. The golden harness on a free card (`verify` on one model).
+   Expected: as before, no refusal. It does not pass the flag on purpose: a golden run
+   on a busy card stops with the message.
+
 ## Failures said in the app's words (written 2026-12-11)
 
 Audit R17 and X5. A failure the user is told about now has one shape in the code (its
@@ -927,6 +979,46 @@ no LoRA.
 4. Windows: `detail --in image.png --out detailed.png` on an image with data, and the
    same with `--steps 10 --seed 5`. Expected: the image's own settings in the first
    (the log's `steps=` and `seed=`), the flags' in the second.
+
+## The enhance command (written 2026-12-11)
+
+The last action of the window that had no command. It gives the model the request the
+bar gives it (`llm::requestFor`: the instruction, else the model's hint) and applies the
+answer as the window does (`llm::applyEnhancement`). The Linux builds have no language
+model: the domain test of the request and the refusals of a bad command line ran there,
+and `enhance failed: this build has no language model`. NOTHING below has run: it needs
+the build with `--genai`, the LLM folder set in Settings with Enhance on, and a free
+card (the window closed, or `--allow-busy-card`).
+
+1. `enhance --model ID --prompt "a knight, castle" --instruction "make it cinematic"`.
+   Expected: `Settings: ...`, then `positive: ...` (a rewrite of the prompt, one line),
+   `negative: ...` (a few words), `enhance OK`, exit code 0, in a few seconds after
+   the load. The log has `=== enhance ===`, the model, the folder and the instruction.
+2. The same with `--negative "blurry"`. Expected: `negative:` holds `blurry` and the
+   answer's negatives after it, none twice.
+3. Without `--instruction`, for a model that has a hint in Settings, then for one that
+   has none. Expected: the log's `instruction="..."` is the hint, marked `(the model's
+   hint)`, then empty; both end with `enhance OK`.
+4. The same prompt and instruction typed in the window's bar on the same model, with
+   the negative field as in check 2.
+   Expected: texts of the same kind (the model draws at random: not the same words).
+   To report: a difference of shape, such as a negative kept by one and left out by the
+   other.
+5. `--json out.json`. Expected: `Written: ...out.json`; the file has `model`,
+   `instruction`, `positive`, `negative`, `leftOut` (a list, often empty), and the two
+   texts are those printed.
+6. `--llm-dir` with a folder that holds no model. Expected: `enhance failed: the
+   language model could not be loaded from ... (the log says why)`, exit code 1.
+7. With Enhance off in Settings and no `--llm-dir`. Expected: `bad command line:
+   enhance: the settings have no language model (Settings, LLM folder); --llm-dir DIR
+   names its folder`, nothing loaded.
+8. Ctrl+C during the answer. Expected: `enhance: stopped`, exit code 130, within a
+   second or two, no text printed.
+9. With the window open and an SDXL model loaded. Expected: `enhance not started: The
+   graphics card is already in use. ...`, exit code 3; with `--allow-busy-card` it runs
+   (it may take much longer: the two do not fit together).
+10. `enhance --model nope --prompt "x"`. Expected: `bad command line: --model: no model
+    with the id nope (the ids: ...)`.
 
 ## The LLM's life in one place (written 2026-12-11)
 

@@ -113,6 +113,7 @@ const std::vector<Test>& tests() {
         {"platform", "testLoggerCrashLine", [](const Given& in) { (void)in; testLoggerCrashLine(in.tmp); }},
         // text_llm_tests.cpp
         {"text_llm", "testEnhancementApply", [](const Given& in) { (void)in; testEnhancementApply(); }},
+        {"text_llm", "testEnhanceRequest", [](const Given& in) { (void)in; testEnhanceRequest(); }},
         {"text_llm", "testLlmAnswer", [](const Given& in) { (void)in; testLlmAnswer(); }},
         {"text_llm", "testEnhancerSession", [](const Given& in) { (void)in; testEnhancerSession(); }},
         {"text_llm", "testTextEditBuffer", [](const Given& in) { (void)in; testTextEditBuffer(); }},

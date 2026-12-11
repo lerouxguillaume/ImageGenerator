@@ -16,6 +16,10 @@ public:
 
     bool isAvailable() const override;
 
+    // Whether this build has the language model's library at all (USE_GENAI):
+    // false on the Linux builds, where no folder can be loaded.
+    static bool builtIn();
+
 private:
     // PImpl keeps ort_genai.h out of this header so the rest of the project
     // does not need to see it (and compiles cleanly without USE_GENAI).

@@ -126,6 +126,7 @@ void testImageFile(const fs::path& tmp);
 void testRegistryOrder(const fs::path& tmp);
 void testTextEditBuffer();
 void testEnhancementApply();
+void testEnhanceRequest();
 void testLlmAnswer();
 void testEnhancerSession();
 void testImageMetadata(const fs::path& tmp);

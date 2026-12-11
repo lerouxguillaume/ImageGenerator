@@ -1,5 +1,6 @@
 #include "TestSupport.hpp"
 
+#include "llm/EnhanceRequest.hpp"
 #include "llm/EnhancementApply.hpp"
 #include "llm/EnhancerSession.hpp"
 #include "llm/LlmAnswer.hpp"
@@ -214,6 +215,17 @@ void testTextEditBuffer() {
         b.setText("preset");
         CHECK(!b.canUndo() && !b.canRedo());
     }
+}
+
+// ── The request of an Enhance (the window's bar and the enhance command) ─────
+void testEnhanceRequest() {
+    // What was asked for wins; without it the model's hint; without both, nothing.
+    LLMRequest r = llm::requestFor("a knight", "make it cinematic", "anime style", ModelType::SDXL);
+    CHECK(r.prompt == "a knight" && r.instruction == "make it cinematic");
+    CHECK(r.model == ModelType::SDXL && r.strength == llm::kEnhanceStrength);
+    r = llm::requestFor("a knight", "", "anime style", ModelType::SD15);
+    CHECK(r.instruction == "anime style" && r.model == ModelType::SD15);
+    CHECK(llm::requestFor("a knight", "", "", ModelType::SD15).instruction.empty());
 }
 
 // ── Applying an LLM enhancement to the prompt fields ──────────────────────────

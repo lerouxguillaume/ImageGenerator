@@ -282,6 +282,8 @@ bool OrtLlmEnhancer::isAvailable() const {
     return impl_ && impl_->available;
 }
 
+bool OrtLlmEnhancer::builtIn() { return true; }
+
 LLMResponse OrtLlmEnhancer::transform(const LLMRequest& req, std::stop_token stop)
 {
     // Room for the answer, on top of whatever the prompt takes. A fixed total
@@ -437,6 +439,7 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
 
 OrtLlmEnhancer::~OrtLlmEnhancer() = default;
 bool OrtLlmEnhancer::isAvailable() const { return false; }
+bool OrtLlmEnhancer::builtIn() { return false; }
 
 LLMResponse OrtLlmEnhancer::transform(const LLMRequest&, std::stop_token) {
     return LLMResponse::failure("this build has no LLM support");

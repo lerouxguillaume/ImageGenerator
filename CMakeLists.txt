@@ -228,6 +228,7 @@ set(CLI_SOURCES
     src/headless/HeadlessGenerate.cpp
     src/headless/HeadlessDetail.cpp
     src/headless/HeadlessDetect.cpp
+    src/headless/HeadlessEnhance.cpp
     src/headless/HeadlessImageTools.cpp
     src/headless/HeadlessSystem.cpp
     src/headless/HeadlessTrain.cpp

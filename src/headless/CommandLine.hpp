@@ -246,6 +246,16 @@ inline constexpr Flag kDeleteFlags[] = {
     {"--output-dir", FlagValues::One, "DIR", "the output folder (the one of the settings)"},
 };
 
+inline constexpr Flag kEnhanceFlags[] = {
+    {"--model", FlagValues::One, "ID", "the model the prompt is for, by its id in the app's list: its family, its hint"},
+    {"--prompt", FlagValues::One, "TEXT", "the prompt to rewrite; several words go between quotes"},
+    {"--negative", FlagValues::One, "TEXT", "the negative prompt the answer's negatives are added to"},
+    {"--instruction", FlagValues::One, "TEXT", "what to do with the prompt (the model's hint of the settings)"},
+    {"--llm-dir", FlagValues::One, "DIR", "the language model's folder (the one of the settings)"},
+    {"--json", FlagValues::One, "FILE", "also writes the two texts to that file, as JSON"},
+    kAllowBusyCard,
+};
+
 inline constexpr Flag kSequenceFlags[] = {
     {"--repeat", FlagValues::One, "N", "the whole file N times"},
     {"--out-dir", FlagValues::One, "DIR", "where the image of a line without --out goes"},
@@ -273,6 +283,8 @@ inline constexpr Command kCommands[] = {
     {"python-env", "STATE", "brings the Python packages of the import to a state: light or cuda", {}},
     {"import", "FILE", "imports a checkpoint or a ControlNet: exports it to ONNX and adds it to the model list",
      {{kImportFlags, kSettingsFlags}}},
+    {"enhance", "", "rewrites a prompt with the language model, as Enhance in the window",
+     {{kEnhanceFlags, kSettingsFlags}}},
     {"train start", "", "trains a LoRA on a folder of images", {{kTrainStartFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train list", "", "prints the trainings of the LoRA folder", {{kTrainListFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train delete", "NAME", "removes a training: its files and its LoRA",

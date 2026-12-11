@@ -10,6 +10,7 @@
 #include "../import/ModelStore.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../llm/EnhancementApply.hpp"
+#include "../llm/EnhanceRequest.hpp"
 #include "../job/GenerationJobBuilder.hpp"
 #include "../job/ScreenRequest.hpp"
 #include "../sd/core/RecordParams.hpp"   // applyRecord(): the settings of a run from an image's data
@@ -626,11 +627,6 @@ void ImageGeneratorController::beginJob(ImageGeneratorView& view, std::string im
     runner_.post(std::move(job));
 }
 
-// How strongly the LLM rewrites the prompt (LLMRequest::strength; > 0.7 is the
-// "strong" wording). Its own constant: it used to be the img2img strength slider,
-// which is 1.0 outside edit mode and has nothing to do with the prompt in it.
-static constexpr float kEnhanceStrength = 1.0f;
-
 void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     auto& sp  = view.settingsPanel;
     auto& llm = view.llmBar;
@@ -647,20 +643,12 @@ void ImageGeneratorController::launchEnhancement(ImageGeneratorView& view) {
     const auto* selectedModel     = sp.currentModel();
     const std::string modelName   = selectedModel ? selectedModel->id : std::string{};
 
-    std::string effectiveInstruction = instruction;
-    if (effectiveInstruction.empty()) {
-        const auto it = config.modelConfigs.find(modelName);
-        if (it != config.modelConfigs.end() && !it->second.llmHint.empty())
-            effectiveInstruction = it->second.llmHint;
-    }
+    // The request is llm::requestFor's, as the `enhance` command's.
+    const auto it = config.modelConfigs.find(modelName);
+    const std::string modelHint = it != config.modelConfigs.end() ? it->second.llmHint : std::string{};
 
     enhanceLaunchPositive_ = posCapture;
-    LLMRequest req;
-    req.prompt      = posCapture;
-    req.instruction = effectiveInstruction;
-    req.model       = sp.currentModelType();
-    req.strength    = kEnhanceStrength;
-    enhancerSession_.start(req);
+    enhancerSession_.start(llm::requestFor(posCapture, instruction, modelHint, sp.currentModelType()));
 }
 
 void ImageGeneratorController::selectGalleryImage(ImageGeneratorView& view, int index) {

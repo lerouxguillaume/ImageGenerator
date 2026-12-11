@@ -261,6 +261,10 @@ command does not start (exit code 3) unless it has `--allow-busy-card`, and `tra
 start` needs the flag for its own check of the card. A warning and a yes, not a lock:
 a program that takes the card during a run is not seen. Left of C5: the same settings
 field changed in two windows is the last writer's.
+Then the last command of "Before the port" 8: `enhance` (`src/headless/HeadlessEnhance`),
+with the request of an Enhance in one headless place (`llm::requestFor`,
+`src/llm/EnhanceRequest.hpp`) that the window's bar calls too. Never run: the Linux
+builds have no language model, its first run is `qa.md`'s.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -290,13 +294,9 @@ and Cancel)**. The launch, the prompt's compile and what a job reports are done 
 R11), and the model list (3, `models::Selection`); steps 1 and 2 need nothing more from
 here.
 
-**For step 3 (the command layer: one queue, Cancel always works, named actions)**
-
-8. **Actions that have no command** (H4): Enhance is the one left (its model is
-   `llm::EnhancerSession`, the merge `PromptMerge::merge`; the Linux builds have no
-   LLM, so its first run is on Windows). Done: `list` (models, LoRAs, ControlNets,
-   upscalers, detectors, presets), `delete` and `delete --undo`, `generate --preset`;
-   Reuse is `generate --from-image`, import the `import` command.
+Step 3 (the command layer) needs nothing more: every action of the window has its
+command (`list`, `delete`, `generate --preset`, `generate --from-image` for Reuse,
+`import`, `enhance`).
 
 Step 4 (Create) needs nothing more: its small rules (14) are done.
 
@@ -490,8 +490,8 @@ need none.
   inpainting, outpainting, regions, ControlNet, hires, `--from-image`), `upscale`,
   `detail`, `recolour`, `sheet`, `info`, `detect`, `canny`, `gpu-info`, `python-env`,
   `train start / list / delete`, `sequence`, `import`, `list` (what is installed, with
-  `--json`), `delete` (to the trash, `--undo`), `generate --preset`. Missing for the
-  agent's tools of `roadmap.md`: Enhance; anything of the window's state (what is
+  `--json`), `delete` (to the trash, `--undo`), `generate --preset`, `enhance`. Missing
+  for the agent's tools of `roadmap.md`: anything of the window's state (what is
   selected, the prompt on screen).
 - **H5. The flags are read one by one in each runner** (`argValue` calls in
   `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
@@ -814,8 +814,6 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 - `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt
   window open beside an SDXL run (G section), and the deployment of the QML modules from
   Linux (B3).
-- `roadmap_ui.md`, step 3: the command layer's one prerequisite left, the `enhance`
-  command ("Before the port" 8).
 - `roadmap.md`, "A built-in agent": the list of H4 (what the agent can call today and
   what is missing).
 - `roadmap.md`: D4's three SFML assumptions.
@@ -826,9 +824,9 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
    of the window code, each with its domain test ("Before the port"); the port stays
    small only while every Qt object calls them and adds none of its own.
 2. **The agent on a command line that is not the window.** The agent calls commands;
-   they build the window's job, stop during a load, list, import and delete, but they
-   lack Enhance (H4) and the window's state; those are its blockers as much as the tool
-   layer of `roadmap.md`.
+   they build the window's job, stop during a load, list, import, delete and enhance,
+   but they lack the window's state (H4); that is its blocker as much as the tool layer
+   of `roadmap.md`.
 3. **A third family.** The figures are one table and an unknown family is refused
    (R13, done); FLUX.2 klein still adds a second pipeline on top.
 4. **A large output folder.** A full scan at start and a texture per image (the decode
