@@ -210,6 +210,7 @@ set(CLI_SOURCES
     src/headless/HeadlessTrain.cpp
     src/headless/HeadlessImport.cpp
     src/headless/HeadlessList.cpp
+    src/headless/HeadlessDelete.cpp
 )
 
 # ── window: the SFML window ───────────────────────────────────────────────────

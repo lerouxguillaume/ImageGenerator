@@ -229,6 +229,12 @@ inline constexpr Flag kListFlags[] = {
     {"--presets", FlagValues::One, "FILE", "another presets file than the app's presets.json; never written to"},
 };
 
+inline constexpr Flag kDeleteFlags[] = {
+    {"--in", FlagValues::Many, "FILE...", "the images, of the output folder"},
+    {"--undo", FlagValues::None, "", "brings the last deleted image back, in place of deleting"},
+    {"--output-dir", FlagValues::One, "DIR", "the output folder (the one of the settings)"},
+};
+
 inline constexpr Flag kSequenceFlags[] = {
     {"--repeat", FlagValues::One, "N", "the whole file N times"},
     {"--out-dir", FlagValues::One, "DIR", "where the image of a line without --out goes"},
@@ -247,6 +253,8 @@ inline constexpr Command kCommands[] = {
     {"info", "FILE", "prints the generation data of an image", {{kInfoFlags}}},
     {"list", "WHAT", "prints what is installed: models, loras, controlnets, upscalers, detectors or presets",
      {{kListFlags, kSettingsFlags}}},
+    {"delete", "", "moves images of the output folder to its trash, or brings the last one back",
+     {{kDeleteFlags, kSettingsFlags}}},
     {"detect", "", "runs a pose or depth detector on a photo", {{kDetectFlags, kSettingsFlags}}},
     {"canny", "", "makes the edge image of a photo", {{kCannyFlags}}},
     {"gpu-info", "", "prints what the app reads of the graphics card's memory", {}},

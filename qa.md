@@ -487,6 +487,26 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The delete command (written 2026-12-11)
+
+"Before the port" 8, second part: `delete --in FILE...` moves images to the output
+folder's trash and `delete --undo` brings the last one back, through the window's own
+functions. Ran on Linux (CPU build, a scratch app folder): four files at once (two of
+the output folder deleted and in `trash/`, one from another folder and one that is
+not there refused, exit code 1, the outside file untouched), `--undo` three times (the
+two images back in their order, then "nothing to restore", exit code 1), a file named
+from inside the output folder by its name alone, the lines of `deletions.jsonl`, the
+two refused command lines. Not run: Windows, the output folder on the share, an image
+deleted here and Undo in the window (and the other way), `--output-dir`.
+
+1. Windows: `delete --in` with two images of the output folder while the window is
+   open on the Generate screen. Expected: both leave the gallery within a second or
+   two and are in `trash\`; `delete OK: 2 images in the trash`.
+2. Windows: `delete --undo` twice. Expected: both back in the gallery at their place.
+3. Windows: Delete an image in the window, then `delete --undo`. Expected: it is back.
+4. Windows: `delete --in` with a file outside the output folder. Expected: `NOT
+   DELETED: ... (not an image of the output folder)`, exit code 1, the file untouched.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

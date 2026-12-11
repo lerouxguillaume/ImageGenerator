@@ -105,6 +105,12 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "list", "loras", "--loras-dir", "l", "--json", "l.json", "--no-config"}) == "");
     CHECK(refusal({"image_generator", "list", "presets", "--presets", "p.json", "--config", "c.json"}) == "");
     CHECK(refusal({"image_generator", "list", "models", "--prompt", "x"}) != "");
+    // delete: several images, or --undo; the output folder of the settings or its flag.
+    CHECK(commandOf({"image_generator", "delete", "--in", "a.png"}) == "delete");
+    CHECK(refusal({"image_generator", "delete", "--in", "a.png", "b.png", "--output-dir", "out", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "delete", "--undo", "--config", "c.json"}) == "");
+    CHECK(refusal({"image_generator", "delete", "a.png"}) != "");
+    CHECK(refusal({"image_generator", "delete", "--in", "a.png", "--empty-trash"}) != "");
     for (const char* old : {"--lora-dir", "--detector-dir", "--upscaler-dir"})
         CHECK(refusal({"image_generator", "generate", old, "x"}) != "");
     CHECK(refusal({"image_generator", "upscale", "--upscalers-dir", "u", "--no-config"}) == "");

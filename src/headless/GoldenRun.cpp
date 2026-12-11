@@ -4,6 +4,7 @@
 #include "GenerateFlags.hpp"
 #include "HeadlessArgs.hpp"
 #include "HeadlessImport.hpp"
+#include "HeadlessDelete.hpp"
 #include "HeadlessList.hpp"
 #include "HeadlessTrain.hpp"
 #include "../config/AppConfig.hpp"
@@ -861,6 +862,7 @@ constexpr Runner kRunners[] = {
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
     {"python-env", runPythonEnv},  {"import", runImport, true}, {"train start", runTrainStart, true},
     {"train list", runTrainList},  {"list", runList},
+    {"delete", runDelete},
     {"train delete", runTrainDelete}, {"sequence", runSequence, true},
 };
 
