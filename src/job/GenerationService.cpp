@@ -20,11 +20,8 @@ JobOutcome GenerationService::run(const GenerationJob& job,
                                   GenerationProgress progress,
                                   std::stop_token stopToken) const {
     return jobs::runJob(kGeneration, progress, [&] {
-        GenerationParams effectiveParams = job.params;
-        if (!job.loraCompatible && !effectiveParams.loras.empty()) {
-            Logger::info("LoRA entries cleared: model does not support LoRA injection");
-            effectiveParams.loras.clear();
-        }
+        // The job is run as it was built: what a model cannot take (LoRAs, an
+        // Edit source) was left out by jobbuilder::build(), which says so.
         // The pipeline returns normally when stopped (the images written
         // before the stop stay).
         const std::stop_token stop = stopToken;
@@ -32,7 +29,7 @@ JobOutcome GenerationService::run(const GenerationJob& job,
             job.prompt,
             job.negativePrompt,
             job.outputPath,
-            effectiveParams,
+            job.params,
             job.modelDir,
             progress.step,
             progress.currentImage,

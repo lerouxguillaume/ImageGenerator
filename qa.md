@@ -487,6 +487,19 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## LoRAs left out in one place (written 2026-12-11)
+
+Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is
+built, and again when it runs); now only when it is built. The window writes what the
+builder left out or changed in the log ("Generation: LoRAs not applied: this model
+cannot take LoRAs"), where the line was "LoRA entries cleared: ...". Ran on Linux: the
+domain tests (the builder's own). Not run: a generation on a model that takes no
+LoRA, Windows.
+
+1. Windows: tick a LoRA on a model that takes LoRAs, select a model that takes none
+   (the LoRA list is hidden), Generate. Expected: an image without the LoRA, as
+   before, and the "Generation: LoRAs not applied" line in the log.
+
 ## One reader of the scripts' lines (written 2026-12-11)
 
 Audit I6. The `PROGRESS:`, `VERIFY:` and `ERROR:` lines of the Python scripts are read

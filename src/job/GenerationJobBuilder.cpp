@@ -167,7 +167,6 @@ Built build(const Request& request) {
     built.job.outputPath     = request.outputPath;
     built.job.params         = std::move(params);
     built.job.modelDir       = request.modelDir;
-    built.job.loraCompatible = request.capabilities.loraCompatible || request.lorasAsGiven;
     return built;
 }
 

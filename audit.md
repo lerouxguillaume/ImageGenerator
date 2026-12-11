@@ -169,6 +169,9 @@ Then I6: one reader of the scripts' `PROGRESS:` / `VERIFY:` / `ERROR:` tags
 (`script_protocol::parse`, `src/platform/ScriptProtocol.hpp`), used by the import, the
 training (`train::parseOutputLine`) and the two readers of the Python setup's
 `ERROR:` lines; the import's steps are `import_plan::scriptStepOf`.
+Then Q2's LoRA point: `jobbuilder::build()` is the one place that leaves the LoRAs
+out for a model that takes none; `GenerationService::run` runs the job as built and
+`GenerationJob::loraCompatible` is gone. The window logs what the builder changed.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -573,9 +576,6 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
 
-- LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
-  `GenerationService::run`; Detail's is in `detail::requestFromRecord` since 17) → once,
-  in the builder.
 - Python: R16.
 
 **Q4. Singletons and globals**, and whether each is justified:

@@ -70,7 +70,7 @@ void testJobBuilder() {
         const jobbuilder::Built b = build(r);
         CHECK(b.job.prompt == "a cat" && b.job.negativePrompt == "blurry");
         CHECK(b.job.outputPath == "out/img_1.png" && b.job.modelDir == "models/imported/m");
-        CHECK(b.job.loraCompatible && b.job.params.numSteps == 25);
+        CHECK(b.job.params.numSteps == 25);
         CHECK(b.job.params.seed == 42 && b.seed.value == 42 && !b.seed.drawn);
         CHECK(b.job.params.source && b.job.params.source->modelId == "m"
               && b.job.params.source->modelName == "Model M");
@@ -163,7 +163,7 @@ void testJobBuilder() {
         CHECK(build(r).job.params.loras == r.loras);
         r.capabilities.loraCompatible = false;
         const jobbuilder::Built b = build(r);
-        CHECK(b.job.params.loras.empty() && !b.job.loraCompatible);
+        CHECK(b.job.params.loras.empty());
     }
 
     // ── The hires mode the model can run ──────────────────────────────────────
@@ -225,7 +225,7 @@ void testJobBuilder() {
         r.capabilities.loraCompatible = false;
         r.lorasAsGiven = true;
         b = build(r);
-        CHECK(b.job.params.loras == r.loras && b.job.loraCompatible && b.changed.empty());
+        CHECK(b.job.params.loras == r.loras && b.changed.empty());
         // Regions as rectangles, with the weight of the prompt alone; the card wins when on.
         r = base();
         r.givenRegions    = {{0.0f, 0.0f, 0.5f, 1.0f, "a cat"}, {0.5f, 0.0f, 1.0f, 1.0f, "a dog"}};

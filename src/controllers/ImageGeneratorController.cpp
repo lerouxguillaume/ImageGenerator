@@ -447,6 +447,9 @@ void ImageGeneratorController::launchGeneration(ImageGeneratorView& view, upscal
     request.upscalerOnCpu = route == upscale::HiresRoute::Cpu;
 
     jobbuilder::Built built = jobbuilder::build(request);
+    // What the rules left out or changed of what the panel asked (LoRAs on a
+    // model that takes none, a value out of its bounds): the log's trace of it.
+    for (const std::string& change : built.changed) Logger::info("Generation: " + change);
     if (built.seed.drawn) {
         sp.seedField.setText(std::to_string(built.seed.value));
         sp.seedLocked = false;
