@@ -37,6 +37,44 @@ def folder_for(repo_id: str, configs_dir: str = CONFIGS_DIR) -> str | None:
     return path if os.path.isdir(path) else None
 
 
+def _file_of(class_name: str) -> str:
+    """The file a component of that class is described by, in its folder."""
+    if class_name.endswith("Tokenizer"):
+        return "vocab.json"
+    if class_name.endswith("Scheduler"):
+        return "scheduler_config.json"
+    if class_name.endswith(("ImageProcessor", "FeatureExtractor")):
+        return "preprocessor_config.json"
+    return "config.json"
+
+
+def missing_files(folder: str) -> list[str]:
+    """The files a shipped folder should hold and does not, as paths inside it.
+
+    A copy of the app that lost some of them (a deploy once dropped every
+    config.json, QA pass 35) made diffusers build each component from its
+    defaults, and the import failed on a shape or "not a valid CLIP model".
+    A pipeline's folder: the file of each component model_index.json names
+    (not the safety checker, which is not shipped). Another folder is a single
+    model's (a ControlNet): its config.json.
+    """
+    index_path = os.path.join(folder, "model_index.json")
+    if not os.path.isfile(index_path):
+        return [] if os.path.isfile(os.path.join(folder, "config.json")) else ["config.json"]
+    with open(index_path, encoding="utf-8") as f:
+        index = json.load(f)
+    missing = []
+    for name, value in sorted(index.items()):
+        if name.startswith("_") or name == "safety_checker":
+            continue
+        if not isinstance(value, list) or len(value) != 2 or not isinstance(value[1], str):
+            continue
+        wanted = os.path.join(name, _file_of(value[1]))
+        if not os.path.isfile(os.path.join(folder, wanted)):
+            missing.append(wanted)
+    return missing
+
+
 def header_checkpoint(model_file: str) -> dict:
     """A stand-in for a loaded checkpoint: each tensor's name, with its shape only.
 

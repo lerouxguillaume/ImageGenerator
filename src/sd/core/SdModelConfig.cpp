@@ -22,11 +22,12 @@ static void validateManifest(const std::string& modelDir, const nlohmann::json& 
     }
 }
 
-failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) {
+// `say`: the model's load logs what it read; a command reading its flags does not.
+static failure::Result<ModelConfig> configOf(const std::string& modelDir, bool say) {
     ModelConfig cfg;
     const std::string jsonPath = modelDir + "/model.json";
     if (!std::filesystem::exists(jsonPath)) {
-        Logger::info("No model.json found — assuming SD 1.5");
+        if (say) Logger::info("No model.json found — assuming SD 1.5");
         return cfg;
     }
     // What the file says wrong is thrown to the catch below, which names the
@@ -36,7 +37,7 @@ failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) {
         if (!f) throw std::runtime_error("cannot open file");
         const auto j = nlohmann::json::parse(f);
         if (!j.is_object()) throw std::runtime_error("top level is not a JSON object");
-        validateManifest(modelDir, j);
+        if (say) validateManifest(modelDir, j);
         // No "type": SD 1.5, as the exports of before the field.
         const std::string type = j.value("type", modelfamily::kSd15.id);
         const auto known = modelfamily::fromId(type);
@@ -61,7 +62,7 @@ failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) {
             cfg.unetChecked = u != v->end() && u->is_string()
                               && u->get<std::string>() == "ok";
         }
-        Logger::info("model.json: type=" + type
+        if (say) Logger::info("model.json: type=" + type
                      + "  resolution=" + std::to_string(cfg.image_w)
                      + "x" + std::to_string(cfg.image_h)
                      + "  vae_scaling_factor=" + std::to_string(cfg.vae_scaling_factor)
@@ -77,5 +78,8 @@ failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) {
     }
     return cfg;
 }
+
+failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir) { return configOf(modelDir, true); }
+failure::Result<ModelConfig> readModelConfig(const std::string& modelDir) { return configOf(modelDir, false); }
 
 } // namespace sd

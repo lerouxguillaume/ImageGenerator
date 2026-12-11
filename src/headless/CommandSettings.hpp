@@ -144,7 +144,7 @@ inline Preset presetNamed(const std::filesystem::path& presetsFile, const std::s
         throw BadCommandLine("--preset: " + std::to_string(named.size()) + " presets are named " + name
                                     + ": give the id of one (" + ids + ")");
     }
-    throw BadCommandLine("--preset: no preset named " + name + " in " + presetsFile.string() + " (there: "
+    throw BadCommandLine("--preset: no preset named " + name + " in " + shownPath(presetsFile) + " (there: "
                                 + (known.empty() ? "none" : known) + ")");
 }
 

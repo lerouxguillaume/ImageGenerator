@@ -205,7 +205,7 @@ CommandPrompts runPrompts(int argc, char** argv, const Settings& settings, const
                           std::vector<std::string>& notes) {
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
-    const ModelType type = promptArg ? sd::loadModelConfig(modelDir).orThrow().type : ModelType::SD15;
+    const ModelType type = promptArg ? sd::readModelConfig(modelDir).orThrow().type : ModelType::SD15;
     CommandPrompts prompts = commandPrompts(promptArg, negArg, boostersOf(argc, argv, settings, modelId), type, record);
     noteBoosters(prompts.added, notes);
     return prompts;
@@ -268,7 +268,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     std::vector<std::string> notes;
     // The model's type and capabilities, which build()'s rules read; a broken
     // model.json stops the run here, before anything is loaded.
-    const sd::ModelConfig modelConfig = sd::loadModelConfig(model).orThrow();
+    const sd::ModelConfig modelConfig = sd::readModelConfig(model).orThrow();
     const char* out = outputArg(argc, argv, defaultOut);
     if (!out) throw BadCommandLine("generate needs --out");
 

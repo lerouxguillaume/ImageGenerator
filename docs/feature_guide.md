@@ -125,10 +125,13 @@ of the card (`CANNOT START: The graphics card is in use: ...` without it). The C
 never looks at the card, nor does `detail --boxes-only`.
 
 **Ctrl+C** stops a command, which prints `<command>: stopped` and ends with exit code
-130. A generation, a sequence, an upscale and a training stop as with Cancel or Stop in
-the window (no image is written; the training's record says stopped) and print
+130. A generation, a sequence, an upscale, a training, an import and `enhance` stop as
+with Cancel or Stop in the window (no image is written; the training's record says
+stopped; an import leaves a folder a later import of the same file resumes) and print
 `stopping (Ctrl+C again ends it at once)` first; a second Ctrl+C, or ten seconds
-without an end, ends the process at once. The other commands are ended at the first.
+without an end, ends the process at once. `enhance` stops at the next word of the
+answer: a Ctrl+C while the model is still reading the request takes a few seconds.
+The other commands are ended at the first.
 A file a command had finished before the stop stays: the `--boxes` image of `detail`,
 written at the detection, is there after a Ctrl+C during the redraw.
 
@@ -283,8 +286,11 @@ mark. The mark again, Escape, or closing the list closes the words.
 `--lora-file <file.safetensors>` for a file from elsewhere. One LoRA per run: a second
 one stops the run. The list's rules hold for a file given by its path, and for the
 LoRAs an image's data names with `--from-image`: a file that is not there, over 2 GB,
-or that is a checkpoint, a VAE or a ControlNet stops the command before anything is
-loaded, with the reason the list gives (`--lora-file FILE: a Checkpoint, not a LoRA`).
+that is a checkpoint, a VAE or a ControlNet, or that is not a safetensors file at all
+(`not a safetensors file`; the list leaves such a file out too) stops the command
+before anything is loaded, with the reason the list gives (`--lora-file FILE: a
+Checkpoint, not a LoRA`). The size is looked at first: a checkpoint over 2 GB is
+refused for its size.
 
 **A LoRA file that cannot be read.** A LoRA of the run whose file is no longer there
 (removed, or on a share that went away) stops the run before the model is loaded:

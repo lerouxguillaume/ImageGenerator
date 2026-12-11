@@ -1206,6 +1206,9 @@ void testTrash(const fs::path& tmp) {
     {
         const Deleted gone = deleteImage(out / "no_such.png", out, t0);
         CHECK(!gone.ok && !gone.refused && !gone.error.empty());
+        // Outside the output folder too: nothing is there to refuse.
+        const Deleted nowhere = deleteImage(tmp / "no_such_elsewhere.png", out, t0);
+        CHECK(!nowhere.ok && !nowhere.refused && nowhere.error == gone.error);
     }
 
     // Deleted: in the trash, out of the scan, one line with its data.

@@ -47,5 +47,9 @@ struct ModelConfig {
 // field, an unknown "type" — is an Input failure naming the file: guessing
 // SD 1.5 for a broken SDXL model only surfaces later as obscure ORT input errors.
 failure::Result<ModelConfig> loadModelConfig(const std::string& modelDir);
+// The same read without a log line, for a command that reads its flags: a line
+// logged there would empty the log of the run before, and the command line may
+// still be refused (the load logs the manifest when the run starts).
+failure::Result<ModelConfig> readModelConfig(const std::string& modelDir);
 
 } // namespace sd

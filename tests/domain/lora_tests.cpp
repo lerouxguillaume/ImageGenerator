@@ -270,28 +270,30 @@ void testLoraCatalog(const fs::path& tmp) {
     std::vector<std::string> names;
     for (const Entry& e : c.loras) names.push_back(fs::path(e.path).filename().string());
     CHECK(names == std::vector<std::string>({"A_UPPER.SAFETENSORS", "b_style.safetensors",
-                                             "c_other.safetensors", "d_broken.safetensors"}));
-    if (c.loras.size() == 4) {
+                                             "c_other.safetensors"}));
+    if (c.loras.size() == 3) {
         CHECK(c.loras[0].family == Family::Sd15 && c.loras[1].family == Family::Sd15);
-        CHECK(c.loras[2].family == Family::Unknown && c.loras[3].family == Family::Unknown);
+        CHECK(c.loras[2].family == Family::Unknown);
     }
     if (!ec) {
-        CHECK(c.skipped.size() == 2);
-        if (c.skipped.size() == 2) {
-            CHECK(c.skipped[0].file == "huge.safetensors"
-                  && c.skipped[0].reason.find("over the 2.0 GB") != std::string::npos);
-            CHECK(c.skipped[1].file == "model.safetensors"
-                  && c.skipped[1].reason == "a Checkpoint, not a LoRA");
+        CHECK(c.skipped.size() == 3);
+        if (c.skipped.size() == 3) {
+            CHECK(c.skipped[0].file == "d_broken.safetensors" && c.skipped[0].reason == kNotSafetensors);
+            CHECK(c.skipped[1].file == "huge.safetensors"
+                  && c.skipped[1].reason.find("over the 2.0 GB") != std::string::npos);
+            CHECK(c.skipped[2].file == "model.safetensors"
+                  && c.skipped[2].reason == "a Checkpoint, not a LoRA");
         }
         // A file given by its path: the same rules, the same words.
-        CHECK(refusal(dir / "huge.safetensors") == c.skipped[0].reason);
+        CHECK(refusal(dir / "huge.safetensors") == c.skipped[1].reason);
     }
     CHECK(refusal(dir / "model.safetensors") == "a Checkpoint, not a LoRA");
     CHECK(refusal(dir / "b_style.safetensors").empty() && refusal(dir / "c_other.safetensors").empty());
     CHECK(refusal(dir / "no_such.safetensors") == kNotFound && refusal(dir) == kNotFound);
+    CHECK(refusal(dir / "d_broken.safetensors") == kNotSafetensors);
     // A file exactly at the limit is still offered.
     fs::resize_file(dir / "huge.safetensors", kMaxLoraFileBytes, ec);
-    if (!ec) CHECK(scan(dir).loras.size() == 5 && refusal(dir / "huge.safetensors").empty());
+    if (!ec) CHECK(scan(dir).loras.size() == 4 && refusal(dir / "huge.safetensors").empty());
     fs::remove(dir / "huge.safetensors");
 
     const Catalog none = scan(tmp / "no_such_lora_folder");

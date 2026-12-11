@@ -373,8 +373,9 @@ static void testCommandSettings() {
 
     // A LoRA by its name: a file of the folder, with or without its extension;
     // a wrong name is refused with the names there are.
-    put(dir / "loras" / "kael.safetensors", "not a header");
-    put(dir / "loras" / "mira.safetensors", "not a header");
+    // Stand-ins with a header that reads: a file that is no safetensors is not a LoRA of the folder.
+    writeSafetensors(dir / "loras" / "kael.safetensors", R"({"some.tensor":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");
+    writeSafetensors(dir / "loras" / "mira.safetensors", R"({"some.tensor":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");
     CHECK(fs::path(loraNamed(dir / "loras", "kael")).filename() == "kael.safetensors");
     CHECK(fs::path(loraNamed(dir / "loras", "mira.safetensors")).filename() == "mira.safetensors");
     {
@@ -936,7 +937,7 @@ void testSameJobBothWays(const fs::path& tmp) {
         std::ofstream(root / "fixed_vae" / "model.json")
             << R"({"type": "sdxl", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
                R"( "hires_capable": true, "pixel_hires_capable": false}})";
-        std::ofstream(root / "style.safetensors") << "not a real LoRA";
+        writeSafetensors(root / "style.safetensors", R"({"some.tensor":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");   // a header that reads, no LoRA in it
     }
     const std::string out = (root / "out.png").string();
 
@@ -1184,7 +1185,7 @@ void testRecordNamesAndThenUpscale(const fs::path& tmp) {
     std::ofstream(root / "m1" / "model.json")
         << R"({"type": "sd15", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
            R"( "hires_capable": true, "pixel_hires_capable": true}})";
-    std::ofstream(root / "loras" / "style.safetensors") << "not a real LoRA";
+    writeSafetensors(root / "loras" / "style.safetensors", R"({"some.tensor":{"dtype":"F16","shape":[1],"data_offsets":[0,2]}})", "xx");   // a header that reads, no LoRA in it
     std::ofstream(root / "upscalers" / "x4.onnx") << "not a real model";
 
     // The message of what `f` throws as headless::BadCommandLine; "" when it does not.

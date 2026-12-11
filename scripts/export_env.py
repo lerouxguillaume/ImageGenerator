@@ -158,6 +158,14 @@ def load_single_file_pipeline(pipeline_cls, model_file: str, *, torch_dtype,
 
     shipped = shipped_config_of(model_file)
     if shipped is not None:
+        # Said here: diffusers builds a component whose file is missing from
+        # its defaults, and the load then fails on something unrelated.
+        if missing := shipped_configs.missing_files(shipped):
+            raise RuntimeError(
+                "The app's files are incomplete: "
+                + ", ".join(os.path.join(shipped, m) for m in missing)
+                + (" is" if len(missing) == 1 else " are")
+                + " missing. Copy the app's folder again.")
         print(f"  Base model config: {os.path.basename(shipped)} (shipped with the app)",
               flush=True)
         return load(config=shipped, local_files_only=True)

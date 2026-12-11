@@ -99,10 +99,12 @@ struct Catalog {
 Catalog scan(const std::filesystem::path& dir);
 
 // Why `file` is not applied as a LoRA, in the words of `skipped` ("not found",
-// over kMaxLoraFileBytes, "a checkpoint, not a LoRA"); empty when it can be.
+// over kMaxLoraFileBytes, "a checkpoint, not a LoRA", kNotSafetensors for a
+// header that cannot be read); empty when it can be.
 // The rules of scan(), for a file given by its path (--lora-file, the LoRAs an
 // image's record names). Never throws.
 inline constexpr const char* kNotFound = "not found";
+inline constexpr const char* kNotSafetensors = "not a safetensors file";
 std::string refusal(const std::filesystem::path& file);
 
 // What tells that the folder's `.safetensors` files changed: the name, size and

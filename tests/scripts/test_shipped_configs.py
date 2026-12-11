@@ -1,6 +1,7 @@
 """The model descriptions shipped with the app (scripts/shipped_configs.py, scripts/hf_configs/)."""
 import json
 import os
+import shutil
 import struct
 import tempfile
 import unittest
@@ -67,6 +68,29 @@ class ShippedFiles(unittest.TestCase):
         for repo in CONTROLNETS:
             config = read_json(sc.folder_for(repo), "config.json")
             self.assertEqual(config["_class_name"], "ControlNetModel")
+
+    def test_nothing_is_missing_from_a_shipped_folder(self):
+        for repo in PIPELINES + CONTROLNETS:
+            self.assertEqual(sc.missing_files(sc.folder_for(repo)), [], repo)
+
+    def test_a_folder_that_lost_its_config_files(self):
+        # What QA pass 35 ran on: a deploy that dropped every config.json.
+        with tempfile.TemporaryDirectory() as tmp:
+            for repo in PIPELINES + CONTROLNETS:
+                copy = os.path.join(tmp, repo.replace("/", "--"))
+                shutil.copytree(sc.folder_for(repo), copy,
+                                ignore=shutil.ignore_patterns("config.json"))
+            self.assertEqual(
+                sc.missing_files(os.path.join(tmp, PIPELINES[0].replace("/", "--"))),
+                [os.path.join("text_encoder", "config.json"), os.path.join("unet", "config.json"),
+                 os.path.join("vae", "config.json")])
+            self.assertEqual(
+                sc.missing_files(os.path.join(tmp, PIPELINES[1].replace("/", "--"))),
+                [os.path.join(n, "config.json")
+                 for n in ("text_encoder", "text_encoder_2", "unet", "vae")])
+            for repo in CONTROLNETS:
+                self.assertEqual(
+                    sc.missing_files(os.path.join(tmp, repo.replace("/", "--"))), ["config.json"])
 
     def test_no_weights(self):
         for root, _, files in os.walk(sc.CONFIGS_DIR):

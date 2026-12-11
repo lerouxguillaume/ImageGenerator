@@ -12,6 +12,38 @@ file at `e3b5a5d`; the checks pass 34 ran are this file at `11bb38f`.
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
 
+## Fixes after QA pass 35's first run (written 2026-12-11)
+
+The pass stopped at F: the deploy had dropped the 10 `config.json` of
+`scripts\hf_configs\` (an rsync exclude without its leading slash), and every import
+and training failed. The files were copied back the same evening. What the pass found
+beside that was fixed on Linux (ctest green); none of it was seen in the binary.
+
+1. Windows: a `generate` that works, then four refused ones (`--region` with a wrong
+   rectangle, `--mask` without `--init`, `--extend` without `--init`, a wrong
+   `--steps` with `--out`), the SHA-256 of `Image_generator.log` before and after.
+   Expected: the same hash; no `Validating model manifest...` line on the console
+   before a refusal; in the log of a run that works, the manifest lines once.
+2. Windows: `generate --lora-file` with a text file renamed `.safetensors`, then the
+   same file put in the LoRA folder, `list loras` and the window's LoRA list.
+   Expected: `bad command line: --lora-file <file>: not a safetensors file`, before
+   any model is loaded; the file is in no list (`list loras` names it as not listed).
+3. Windows: `enhance`, then an `import` that fails (a text file) and one that works.
+   Expected: every line of the enhance's log from `=== enhance ===` carries `[llm]`;
+   the import's log has `Importing <file>` and each `Phase: ...` with `[import]`, the
+   `ERROR` line of the failed one too; a file name with accents reads right there.
+4. Windows: `detail` on an image of the app, then with `--steps 10 --seed 5`.
+   Expected: `(settings of the image)` ends the first line only.
+5. Windows: `delete --in` with a name that is nowhere, typed from another folder.
+   Expected: `NOT DELETED: ... (the file is not there)`.
+6. Windows: `generate --preset "no such preset"`, and the `Export log:` line of a
+   ControlNet import.
+   Expected: both paths with backslashes only.
+7. Windows, on a copy of nothing but by renaming: `scripts\hf_configs\...\unet\config.json`
+   of the SD 1.5 folder renamed, an SD 1.5 import, the name put back.
+   Expected: `import FAILED: The app's files are incomplete: <that file> is missing.
+   Copy the app's folder again.`, within seconds, and no raw Python error.
+
 ## Written after QA passes 28 and 29 (Windows)
 
 1. The row's text when an install fails after its check passed (the network cut

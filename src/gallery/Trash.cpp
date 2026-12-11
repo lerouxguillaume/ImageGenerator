@@ -108,11 +108,17 @@ fs::path trashDir(const fs::path& outputDir) { return outputDir / kTrashFolder; 
 Deleted deleteImage(const fs::path& file, const fs::path& outputDir,
                     std::chrono::system_clock::time_point now) {
     Deleted out;
+    std::error_code ec;
+    // Nothing at that path, wherever it points: said as such, not as a file of
+    // another folder (QA pass 35).
+    if (!fs::exists(file, ec)) {
+        out.error = "the file is not there";
+        return out;
+    }
     if (!isDirectChild(file, outputDir)) {
         out.refused = true;
         return out;
     }
-    std::error_code ec;
     const fs::path source = fs::weakly_canonical(file, ec);
     if (ec || !isRegularFile(source)) {
         out.error = "the file is not there";

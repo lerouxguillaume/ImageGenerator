@@ -134,6 +134,9 @@ static std::string refusalOf(const fs::path& file, const SafetensorsInfo* info) 
     if (!ec && size > kMaxLoraFileBytes)
         return gigabytes(size) + ", over the " + gigabytes(kMaxLoraFileBytes) + " a LoRA file can be";
     if (!info) return {};
+    // A file whose header cannot be read is no LoRA: it was listed, and a run
+    // with it failed at the model's load (QA pass 35, a text file).
+    if (!info->valid) return kNotSafetensors;
     using Type = SafetensorsInfo::ModelType;
     if (info->valid && info->modelType != Type::LoRA && info->modelType != Type::Unknown)
         return std::string("a ") + info->modelTypeName() + ", not a LoRA";

@@ -61,7 +61,11 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     importer.setReplaceGuard(
         [&pipeline](const std::function<void()>& replace) { pipeline.withModelsReleased(replace); });
 
-    std::cout << "Importing " << file.string() << "\n" << std::flush;
+    // The command's own lines carry the name the importer's thread gives its
+    // lines, and the file and the phases are in the log as on the console: an
+    // import's log named neither (QA pass 35).
+    const Logger::ThreadTag tag("import");
+    Logger::info("Importing " + file.string());
     importer.start(file);
     State       shownPhase = State::Idle;
     std::string shownStatus;
@@ -70,7 +74,7 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     const auto  show = [&] {
         const State state = importer.getState();
         if (state != shownPhase && *phaseOf(state)) {
-            std::cout << "Phase: " << phaseOf(state) << "\n";
+            Logger::info(std::string("Phase: ") + phaseOf(state));
             shownPhase = state;
         }
         int step = 0, total = 0;
@@ -102,7 +106,7 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     // Only when an export wrote it (a file already exported has none to show).
     std::error_code ec;
     if (const std::filesystem::path log = importer.getExportLogPath(); !log.empty() && std::filesystem::exists(log, ec))
-        std::cout << "Export log: " << log.string() << "\n";
+        std::cout << "Export log: " << shownPath(log) << "\n";
 
     if (stopAsked() || importer.getState() == State::Cancelled) return kStoppedExitCode;
     if (importer.getState() != State::Done) {

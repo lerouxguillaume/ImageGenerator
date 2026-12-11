@@ -14,7 +14,7 @@
 #include "../managers/Logger.hpp"
 #include "../platform/AtomicFile.hpp"
 #include "../platform/ExecutablePath.hpp"
-#include "../sd/core/SdModelConfig.hpp"   // loadModelConfig(): the model's family
+#include "../sd/core/SdModelConfig.hpp"   // readModelConfig(): the model's family
 
 #include <exception>
 #include <filesystem>
@@ -63,12 +63,14 @@ int runEnhance(int argc, char** argv) {
         modelHint = it->second.llmHint;
 
     try {
-        const ModelType  family  = sd::loadModelConfig(model.dir).orThrow().type;
+        const ModelType  family  = sd::readModelConfig(model.dir).orThrow().type;
         const LLMRequest request = llm::requestFor(prompt, instruction, modelHint, family);
 
         // The language model takes about 3 GB of the card.
         if (busyCardRefused(argc, argv, "enhance")) return kBusyCardExitCode;
 
+        // The name the window's Enhance gives its lines (EnhancerSession).
+        const Logger::ThreadTag tag("llm");
         Logger::info("=== enhance ===");
         Logger::info("model=" + model.id + "  llm=" + llmDir.string() + "  instruction=\""
                      + request.instruction + "\"" + (instruction.empty() && !modelHint.empty() ? " (the model's hint)" : ""));

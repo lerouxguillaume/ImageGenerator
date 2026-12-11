@@ -10,7 +10,7 @@
 #include "../gallery/ImageMetadata.hpp"
 #include "../job/DetailJobBuilder.hpp"
 #include "../managers/Logger.hpp"
-#include "../sd/core/SdModelConfig.hpp"   // loadModelConfig(): what the model can do
+#include "../sd/core/SdModelConfig.hpp"   // readModelConfig(): what the model can do
 #include "../sd/ort/Detailer.hpp"
 
 #include <cstdint>
@@ -55,7 +55,7 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     if (record) {
         detail::Installed::Model model{record->modelId, modelDir};
         // A model.json that cannot be read: sd::detailFile says so.
-        if (const auto cfg = sd::loadModelConfig(modelDir)) {
+        if (const auto cfg = sd::readModelConfig(modelDir)) {
             model.vaeEncoder     = cfg.value().vaeEncoderAvailable;
             model.loraCompatible = cfg.value().loraCompatible;
         }
@@ -121,7 +121,8 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     Logger::info(std::string("in=") + in + "  out=" + out + "  model=" + request.modelDir
                  + "  strength=" + std::to_string(request.strength)
                  + "  steps=" + std::to_string(p.numSteps) + "  seed=" + std::to_string(p.seed)
-                 + (record ? "  (settings of the image)" : ""));
+                 + (record && !argValue(argc, argv, "--steps") && !argValue(argc, argv, "--seed")
+                        ? "  (settings of the image)" : ""));
 
     // --boxes-only runs the detector alone, on the processor.
     if (!request.boxesOnly && busyCardRefused(argc, argv, "detail")) return kBusyCardExitCode;
