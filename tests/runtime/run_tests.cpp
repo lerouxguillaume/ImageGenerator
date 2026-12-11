@@ -114,17 +114,21 @@ void testRunStopped(const Given& in) {
         GenerationParams longRun = smallRun(7);
         longRun.numSteps = 150;   // the most a run takes: a toy step is under a millisecond
         std::atomic<int> step{0};
-        std::stop_source stop;
-        std::jthread watcher([&](const std::stop_token& done) {
-            while (!done.stop_requested() && step.load() < 5) std::this_thread::sleep_for(std::chrono::microseconds(50));
-            stop.request_stop();
-        });
         const fs::path out = in.tmp / "during.png";
-        pipeline.run({"a cat", "", out.string(), longRun, in.toy.string()},
-                     {.progressStep = &step, .stopToken = stop.get_token()});
-        watcher.request_stop();
-        watcher.join();
-        CHECK(step.load() >= 5 && step.load() < 150);
+        bool landed = false;   // the stop came before the last step (stopWhen)
+        for (int attempt = 0; attempt < kStopAttempts && !landed; ++attempt) {
+            fs::remove(out);
+            step.store(0);
+            std::stop_source stop;
+            {
+                const std::jthread watcher = stopWhen(stop, [&step] { return step.load() >= 5; });
+                pipeline.run({"a cat", "", out.string(), longRun, in.toy.string()},
+                             {.progressStep = &step, .stopToken = stop.get_token()});
+            }
+            landed = step.load() < 150;
+        }
+        CHECK(landed);
+        CHECK(step.load() >= 5);
         CHECK(!fs::exists(out));
     }
 

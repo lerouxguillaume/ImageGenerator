@@ -167,20 +167,24 @@ void testHires(const Given& in) {
         longHires.hires.steps = 150;
         std::atomic<int>             step{0};
         std::atomic<GenerationStage> stage{GenerationStage::Idle};
-        std::stop_source stop;
-        std::jthread watcher([&](const std::stop_token& done) {
-            while (!done.stop_requested()
-                   && !(stage.load() == GenerationStage::HiresDenoising && step.load() >= 6))
-                std::this_thread::sleep_for(std::chrono::microseconds(50));
-            stop.request_stop();
-        });
         const fs::path out = in.tmp / "stopped.png";
-        pipeline.run({"a cat", "", out.string(), longHires, in.toy.string()},
-                     {.progressStep = &step, .stage = &stage, .stopToken = stop.get_token()});
-        watcher.request_stop();
-        watcher.join();
+        bool landed = false;   // the stop came before the last step (stopWhen)
+        for (int attempt = 0; attempt < kStopAttempts && !landed; ++attempt) {
+            fs::remove(out);
+            step.store(0);
+            stage.store(GenerationStage::Idle);
+            std::stop_source stop;
+            {
+                const std::jthread watcher = stopWhen(stop, [&step, &stage] {
+                    return stage.load() == GenerationStage::HiresDenoising && step.load() >= 6;
+                });
+                pipeline.run({"a cat", "", out.string(), longHires, in.toy.string()},
+                             {.progressStep = &step, .stage = &stage, .stopToken = stop.get_token()});
+            }
+            landed = step.load() < longHires.totalDenoiseSteps();
+        }
+        CHECK(landed);
         CHECK(!fs::exists(out));
-        CHECK(step.load() < longHires.totalDenoiseSteps());
         CHECK(samePixels(base, generate(pipeline, in, "a cat", smallRun(7), in.tmp / "base3.png")));
     }
 

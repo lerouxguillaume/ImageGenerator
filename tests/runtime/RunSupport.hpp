@@ -9,7 +9,26 @@
 #include <cstdint>
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <stop_token>
 #include <string>
+#include <thread>
+
+// A stop asked from another thread at a moment of a run (`reached` says when).
+// The thread spins and does not sleep: a toy step takes about 0.1 ms, and a
+// sleeping watcher woke after the run's last step once in a dozen runs. It
+// can still be kept off the processor for the whole of a run of 20 ms, which
+// no test can rule out, so a test tries again when the stop came too late
+// (kStopAttempts) and checks the attempt in which it landed.
+// The thread ends when the returned object does: declare it after the run's
+// stop source, and let it end before reading what the run left.
+inline constexpr int kStopAttempts = 20;
+template <typename Reached>
+std::jthread stopWhen(std::stop_source& stop, Reached reached) {
+    return std::jthread([&stop, reached](const std::stop_token& done) {
+        while (!done.stop_requested() && !reached()) std::this_thread::yield();
+        stop.request_stop();
+    });
+}
 
 // The smallest run there is: 256 x 256 (a 32 x 32 latent), three steps.
 inline GenerationParams smallRun(std::int64_t seed) {
