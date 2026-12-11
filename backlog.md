@@ -117,3 +117,23 @@ From the audit of 2026-12-10 (read, nothing measured).
     build folder of its own, once per step of the port.
   - Not worth it: include-what-you-use (noisy; clang-tidy's include-cleaner does most
     of it).
+- The lint over all of `src/` does not pass: `scripts/lint.sh` without a file stops on
+  57 findings, 56 of them `clang-diagnostic-sign-conversion` (an `int` used as an
+  index or a size) and the "too many errors" stop that follows. Known: 12 are in
+  `src/sd/core/OnnxControlInputs.cpp` and were there before `e0b9390`; the lint of
+  the touched files alone passes, which is how the commits since were checked. Not
+  checked: which other files hold the rest, and since when. A guess: since
+  `-Wconversion` came in `497c5f2`, which clang reads as including the change of sign
+  and gcc does not (both builds compile without a warning). To do: either an explicit
+  cast at each place (as that commit did for the conversions gcc saw), or
+  `-Wno-sign-conversion` for the lint if the check is judged not worth it; then one
+  whole run of the lint.
+- The Windows deploy is typed by hand from a note outside the repo: the rsync of
+  `build-windows/` to the share with its list of things left out, the copy of
+  `docs/feature_guide.md` as `FEATURES.md`, the check that the app is closed. On
+  2026-12-11 the list had `config.json` without its leading slash, every file of that
+  name was dropped (the 10 of `scripts/hf_configs/`), and QA pass 35 stopped at its
+  imports. To do: `scripts/deploy-windows.sh` holding the list (`/config.json`), a dry
+  run first, the app's settings file compared before and after, and at the end a
+  comparison of `scripts/` between the build and the share; `docs/build_system.md`
+  then names it.
