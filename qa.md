@@ -530,6 +530,61 @@ LoCon.
 3. Windows: Cancel clicked while "LoraInjector: applying" is the log's last line.
    Expected: "merge stopped" within a second or two, and the next Generate works.
 
+## Failures said in the app's words (written 2026-12-11)
+
+Audit R17 and X5. A failure the user is told about now has one shape in the code (its
+kind, the user's text, a detail for the log), and four silences are gone: a LoRA whose
+file cannot be read, a model that cannot take a LoRA, a preset that was not written,
+and the training page without its list of models. Nothing else shown changes, and the
+images are the same, byte for byte. In the log a failure's line is the banner's text,
+followed by the detail in brackets when there is one ("Generation failed: Out of GPU
+memory. ... (ONNX Runtime: out of GPU memory, code N)"). Ran on Linux: the domain and
+runtime tests (the LoRA errors on the toy model), golden `verify` exact 6/6 on SD 1.5
+and SDXL with their LoRA (CUDA build). Not run: the window, Windows, any of the checks
+below on a real model.
+
+1. A LoRA ticked in the window, then its file renamed in the LoRA folder with the
+   window open and Generate clicked before the list is read again (within a second),
+   or: `generate --lora-file FILE` in a `sequence` whose second line names a file
+   removed after the first line started.
+   Expected: "Generation failed", "Could not read the LoRA file: <path>", at once,
+   before "Loading model..."; no image written; the next generation without the LoRA
+   works.
+2. A file that is not a LoRA given by its path: a text file renamed
+   `x.safetensors`, `generate --model ID --lora-file x.safetensors --prompt "a stone
+   house" --out a.png`.
+   Expected: the command stops before anything is loaded, with the reason the list
+   gives, as before this change. To report if it reaches the load instead: the text
+   should then be "The LoRA file x.safetensors could not be read."
+3. A copy of an imported SD 1.5 model's folder with `unet_weights.safetensors` renamed,
+   run with `generate --model-dir COPY --lora NAME --prompt "a stone house" --out
+   a.png`, then the same without `--lora`.
+   Expected: with the LoRA, "generate failed: This model cannot take a LoRA: its
+   weights file unet_weights.safetensors is missing or cannot be read. Import the model
+   again." and no image; without it, an image. (Before: the image without the LoRA, as
+   a success.)
+4. `presets.json` made read-only in the app's folder (or its folder, if the file alone
+   does not stop the write on Windows), then **Save** of a new preset in the window.
+   Expected: a banner "Preset not saved" saying that `presets.json` could not be
+   written; the preset is in the menu and can be applied; after a restart it is gone.
+   To report: whether the banner shows when the preset is saved while a generation
+   runs (it is expected to be lost then, and that is to be put right).
+5. `models/imported/registry.json` replaced by a file that is not JSON while the window
+   is open on the first screen, then **Train a LoRA** and a dataset opened.
+   Expected: under the fields, "The list of models could not be read (the log has the
+   reason): no model to train on is shown." To report: what the Generate screen's model
+   menu shows in the same state.
+6. A wrong command line: `generate --steps abc`, `generate --region 0,0,2,1:a
+   --prompt x --model ID --out a.png`, `upscale` without its file.
+   Expected: as before, "bad command line: ..." with the help's hint, exit code 1,
+   nothing loaded.
+7. An out-of-memory error made on purpose (SDXL, hires at a scale the card cannot
+   hold), in the window and with `generate`.
+   Expected: the banner and the terminal as before ("Out of GPU memory. If hires fix
+   is on, ..."), the model given back, the next run works. To report: the log's two
+   lines for it ("ONNX Runtime failure during inference (...)" and "Generation failed:
+   ..."), whole.
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is
