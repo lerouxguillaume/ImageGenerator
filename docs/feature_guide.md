@@ -85,6 +85,10 @@ back. An image stays 30 days in the trash, then is removed for good when the app
 starts. `trash\deletions.jsonl` keeps one line per deletion (when, the file, its
 generation data) and is never emptied.
 
+The gallery's thumbnails are kept in the app's data folder (`thumbs`, on Windows under
+`%LOCALAPPDATA%\ImageGenerator`), so a start does not read every image again. The
+folder can be removed at any time: it is made again.
+
 The top bar has the presets (apply, **Save**), **Settings** (output folder, LLM folder,
 LoRA folder, upscaler folder) and a meter of the graphics card's memory. On Windows with an NVIDIA card, Settings also has a row **Python packages**: "Install CUDA packages" (2.1 GB to download, asked twice) makes every import check the model on the card, "Back to light" undoes it; the same as `python-env`.
 

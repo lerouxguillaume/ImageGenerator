@@ -138,7 +138,9 @@ The controller keeps what needs the window
   changes, and within a second of a change made by something else (not during a run).
   Thumbnails are decoded on a fixed worker pool (`gallery::WorkQueue`), never a thread
   per image; a refresh keeps the thumbnails of unchanged files
-  (`gallery::carryOverThumbnails`). No lazy loading, no cache on disk.
+  (`gallery::carryOverThumbnails`). No lazy loading. A cache on disk since 2026-12-11
+  (`gallery::ensureThumb`): a worker reads a 256 px PNG of the app's data folder and
+  decodes the image in full only when that file is missing, stale or cannot be written.
 - **Selection when the folder is read again** (`gallery::selectionAfterRefresh`): the
   image shown stays selected (the newest when it is gone), and nothing selected stays
   nothing: a file from outside, a change of model or a return from the menu never takes

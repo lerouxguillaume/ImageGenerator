@@ -465,6 +465,28 @@ generation, a restart with the image deleted (the domain test has it).
 4. Windows: Choose image with a file that is not an image. Expected: the note "Control
    image not readable: <file>" beside the image's buttons and the card without an image.
 
+## The thumbnails are kept on disk (written 2026-12-11)
+
+"Before the port" 19: the gallery's thumbnails are small PNG files of the app's data
+folder (`%LOCALAPPDATA%\ImageGenerator\thumbs\<16 digits>\`), made once per image.
+Ran on Linux (CPU build, Xephyr, a copy of the real output folder: 236 images): the
+log's "Thumbnails: 236 in ... ms" was 1656 / 1564 / 1573 ms before the cache, 1873 ms
+at the first start with it, 116 / 111 ms at the next two; the gallery looks the same;
+236 files, 24 MB; an image removed from the folder has its thumbnail removed at the
+next start ("Thumbnails: 1 of images that are gone removed"). Not run: Windows, the
+output folder on the share, an image written again under its name, a data folder
+that cannot be written.
+
+1. Windows: start the app twice on the real output folder. Expected: the gallery the
+   same as before; in the log "Thumbnails: N in X ms", X much smaller at the second
+   start; the `thumbs` folder under `%LOCALAPPDATA%\ImageGenerator`.
+2. Windows: generate an image, Delete another, restart. Expected: the new image has
+   its thumbnail at once; after the restart the log says one thumbnail was removed.
+3. Windows: remove the `thumbs` folder with the app closed, start. Expected: the
+   gallery as before, the folder made again.
+4. Windows: an image from outside with a transparent background in the output folder.
+   Expected: its thumbnail as before the cache.
+
 ## Delete goes to a trash (written 2026-12-11)
 
 "Before the port" 18: Delete moves the image to the output folder's `trash` and adds a

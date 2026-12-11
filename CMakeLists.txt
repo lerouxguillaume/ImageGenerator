@@ -116,6 +116,7 @@ set(DOMAIN_SOURCES
     src/managers/Logger.cpp
     src/gallery/OutputGallery.cpp
     src/gallery/Trash.cpp
+    src/gallery/ThumbCache.cpp
     src/gallery/ImageMetadata.cpp
     src/gallery/ParametersText.cpp
     src/gallery/ImageFile.cpp
@@ -192,6 +193,7 @@ set(RUNTIME_SOURCES
     src/sd/ort/SdVae.cpp
     src/sd/ort/SmallModel.cpp
     src/sd/ort/Upscaler.cpp
+    src/gallery/ThumbFile.cpp
     src/job/GenerationService.cpp
     src/llm/OrtLlmEnhancer.cpp
     src/recolour/RecolourFile.cpp

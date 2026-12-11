@@ -114,6 +114,12 @@ to `trash/deletions.jsonl`; `gallery::restoreLastDeleted` is Undo and
 of a folder. The window's Delete calls it and shows "Undo" beside the image's buttons;
 leaving the Edit and selecting the neighbour stay with the caller. No command yet (item
 8).
+Then 19, the thumbnails: a cache on disk, its rules in `src/gallery/ThumbCache` (one
+folder per output folder under the app's data folder, a thumbnail valid while it has
+its image's date, those of images that are gone removed at a folder's first read) and
+its maker `gallery::ensureThumb` (`src/gallery/ThumbFile`, runtime, OpenCV: 256 px, a
+small PNG). Measured on a copy of the real output folder (236 images, 245 megapixels,
+this box, files in the page cache): 1.6 s before, 1.9 s the first time, 0.11 s after.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -157,10 +163,7 @@ Step 4 (Create) needs nothing more: its small rules (14) are done.
 Step 5 (Create's tools) needs nothing more: the CONTROLNET card (16) and Detail's
 request (17) are done.
 
-**For step 6 (Library)**
-
-19. **Thumbnails** (P4): a disk cache keyed by path and file time is headless and
-    survives; the decode on a worker pool is window code.
+Step 6 (Library) needs nothing more: Delete (18) and the thumbnails (19) are done.
 
 **For step 7 (Models, Import, Settings)**
 
@@ -472,11 +475,9 @@ rules were moved out; empty where they were not.
 
 The UNet dominates a run; only these matter.
 
-- **P4. Thumbnails decoded from the full file at every start** (old, still there, read):
-  `refreshGallery` queues every image without a thumbnail, `ui::loadThumbnail` decodes
-  the whole file, a texture is kept per image for the session. Survives the port only if
-  made headless: a disk cache (path + file time → a small PNG) and a decode limited to
-  the visible part. Medium / medium / the cache yes, the strip no.
+- P4 (thumbnails decoded from the full file at every start) is done as a disk cache
+  (Before the port 19). Left: a texture is kept per image for the session, and every
+  thumbnail is loaded, not only those in view; both are the window's.
 - **P8. Small things in the run** (old; not read again): five latent-sized vectors per
   step, each log line flushed. To read before any work. Low.
 - **P9. The start reads the registry, the four catalogs and the gallery on the UI
@@ -804,9 +805,9 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
    blockers as much as the tool layer of `roadmap.md`.
 3. **A third family.** The figures are one table and an unknown family is refused
    (R13, done); FLUX.2 klein still adds a second pipeline on top.
-4. **A large output folder.** A full scan and decode at start (P4), a texture per image;
-   and with the trash and the record of deletions, a second file to keep in step with
-   the folder. The thumbnail cache should come with the Library step.
+4. **A large output folder.** A full scan at start and a texture per image (the decode
+   is cached since 19); and with the trash, the record of deletions and the thumbnail
+   cache, three things to keep in step with the folder.
 5. **The Windows cross-build with Qt** (B3): the step where a working tree can stop
    building for days; the spike should prove it before anything else is ported.
 

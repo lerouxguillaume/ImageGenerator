@@ -225,6 +225,11 @@ private:
     };
     gallery::WorkQueue<ThumbKey, sf::Image> thumbQueue_{thumbWorkerCount()};
     static unsigned thumbWorkerCount();
+    // The thumbnails of a folder's first read still to come, how many were
+    // asked and since when: their time goes to the log once.
+    std::size_t thumbsTimed_ = 0;
+    std::size_t thumbsAsked_ = 0;
+    std::chrono::steady_clock::time_point thumbsStart_;
     void flushPendingThumbs(ImageGeneratorView& view);
     // The file rp.resultTexture holds, and its file time when it was decoded:
     // the same file selected again is not decoded again. Not always

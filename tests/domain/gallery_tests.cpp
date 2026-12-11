@@ -4,6 +4,7 @@
 #include "gallery/OutputGallery.hpp"
 #include "gallery/RecordHistory.hpp"
 #include "gallery/RecordSummary.hpp"
+#include "gallery/ThumbCache.hpp"
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "sampling/SdSampler.hpp"
@@ -1297,4 +1298,66 @@ void testTrash(const fs::path& tmp) {
         CHECK(emptyTrash(out, t0 + days(90)) == 0);
         CHECK(fs::exists(out / "keep.png") && fs::exists(trashDir(out) / "by_hand.png"));
     }
+}
+
+// The thumbnails kept on disk (ThumbCache.hpp): where one lives, when it is
+// the image's, which ones go.
+void testThumbCache(const fs::path& tmp) {
+    using namespace gallery;
+    const fs::path data = tmp / "thumb_data";
+    const fs::path out  = tmp / "thumb_out";
+    fs::create_directories(out);
+
+    // One folder of the cache per output folder, the same at every call, under
+    // the data folder; a path written another way is the same folder.
+    const fs::path cache = thumbCacheDir(data, out);
+    CHECK(cache.parent_path() == data / "thumbs");
+    CHECK(cache.filename().string().size() == 16);
+    CHECK(cache == thumbCacheDir(data, out));
+    CHECK(cache == thumbCacheDir(data, out / "sub" / ".."));
+    CHECK(cache != thumbCacheDir(data, tmp / "thumb_other"));
+    fs::create_directories(cache);
+
+    // The image's whole file name, so a.png and a.jpg do not share one.
+    CHECK(thumbPath(cache, out / "img_1.png") == cache / "img_1.png.png");
+    CHECK(thumbPath(cache, out / "photo.JPG") == cache / "photo.JPG.png");
+
+    const auto touch = [](const fs::path& file) { std::ofstream(file) << "x"; };
+    touch(out / "img_1.png");
+    touch(out / "img_2.png");
+    const fs::path thumb = thumbPath(cache, out / "img_1.png");
+
+    // Fresh: there, with the image's date.
+    CHECK(!thumbFresh(thumb, out / "img_1.png"));           // not made yet
+    touch(thumb);
+    const auto imageTime = fs::last_write_time(out / "img_1.png");
+    fs::last_write_time(thumb, imageTime + std::chrono::hours(1));
+    CHECK(!thumbFresh(thumb, out / "img_1.png"));           // another date
+    CHECK(stampThumb(thumb, out / "img_1.png"));
+    CHECK(fs::last_write_time(thumb) == imageTime && thumbFresh(thumb, out / "img_1.png"));
+    // The image written again under its name: stale, both ways in time.
+    fs::last_write_time(out / "img_1.png", imageTime + std::chrono::seconds(5));
+    CHECK(!thumbFresh(thumb, out / "img_1.png"));
+    fs::last_write_time(out / "img_1.png", imageTime - std::chrono::seconds(5));
+    CHECK(!thumbFresh(thumb, out / "img_1.png"));
+    // A disk that keeps dates less finely: under two seconds apart is the same.
+    fs::last_write_time(out / "img_1.png", imageTime + std::chrono::milliseconds(900));
+    CHECK(thumbFresh(thumb, out / "img_1.png"));
+    CHECK(!thumbFresh(thumb, out / "no_such.png"));
+    CHECK(!stampThumb(thumb, out / "no_such.png"));
+    CHECK(!thumbFresh(cache, out / "img_1.png"));           // a folder is not a thumbnail
+
+    // Pruned: the thumbnails of images that are gone, and a cut write; a
+    // folder there is left.
+    touch(thumbPath(cache, out / "img_2.png"));
+    touch(thumbPath(cache, out / "deleted.png"));
+    touch(cache / "img_9.png.png.tmp");
+    fs::create_directories(cache / "kept_folder");
+    CHECK(pruneThumbs(cache, scan(out)) == 2);
+    CHECK(fs::exists(thumb) && fs::exists(thumbPath(cache, out / "img_2.png")));
+    CHECK(!fs::exists(thumbPath(cache, out / "deleted.png")) && !fs::exists(cache / "img_9.png.png.tmp"));
+    CHECK(fs::exists(cache / "kept_folder"));
+    CHECK(pruneThumbs(cache, scan(out)) == 0);
+    CHECK(pruneThumbs(cache, {}) == 2);                     // an empty folder: none is wanted
+    CHECK(pruneThumbs(tmp / "thumb_no_cache", scan(out)) == 0);   // no such folder
 }

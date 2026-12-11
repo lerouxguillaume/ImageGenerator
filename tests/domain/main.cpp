@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
         testLoraCatalog(tmp);
         testGallery(tmp);
         testTrash(tmp);
+        testThumbCache(tmp);
         testTrainDataset(tmp);
         testTrainScreen(tmp);
         testTrainIncoming(tmp);

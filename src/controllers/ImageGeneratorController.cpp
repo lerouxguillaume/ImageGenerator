@@ -1,6 +1,8 @@
 #include "../import/SafetensorsInspector.hpp"
 #include "../family/ModelFamily.hpp"
 #include "../gallery/OutputGallery.hpp"
+#include "../gallery/ThumbCache.hpp"
+#include "../gallery/ThumbFile.hpp"
 #include "../gallery/Trash.hpp"
 #include "../gallery/RecordHistory.hpp"
 #include "ImageGeneratorController.hpp"
@@ -103,8 +105,11 @@ static std::vector<ResultPanel::GalleryItem> buildGalleryItems(
 }
 
 // Runs on a thumbnail worker thread. An unreadable file gives an empty image.
-static sf::Image loadThumbnail(const std::string& path) {
-    return ui::loadThumbnail(path, 92);
+// The small file of the cache is read when there is one or it can be made
+// (gallery::ensureThumb); else the image itself, in full, as before the cache.
+static sf::Image loadThumbnail(const std::string& path, const std::filesystem::path& cacheDir) {
+    const std::string thumb = gallery::ensureThumb(path, cacheDir);
+    return ui::loadThumbnail(thumb.empty() ? path : thumb, 92);
 }
 
 // Each worker holds one full-size decoded image at a time, so the count bounds
@@ -1006,6 +1011,17 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
             Logger::info("Trash: " + std::to_string(removed) + " image(s) deleted more than 30 days ago removed");
     }
     const std::vector<gallery::ImageEntry> entries = gallery::scan(outputDirOf(config));
+    // The thumbnails on disk of this folder (gallery/ThumbCache.hpp). At its
+    // first read, those of images that are gone are removed.
+    const std::filesystem::path cacheDir = gallery::thumbCacheDir(platform::localDataDir(), outputDirOf(config));
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(cacheDir, ec);
+        if (!galleryRead_) {
+            if (const int removed = gallery::pruneThumbs(cacheDir, entries); removed > 0)
+                Logger::info("Thumbnails: " + std::to_string(removed) + " of images that are gone removed");
+        }
+    }
 
     // Drop what is queued (instant; never waits for a decode), keep the
     // thumbnails of unchanged files, and queue only the new / changed ones.
@@ -1019,10 +1035,14 @@ void ImageGeneratorController::refreshGallery(ImageGeneratorView& view, const st
         return std::none_of(rp.gallery.begin(), rp.gallery.end(),
                             [&path](const ResultPanel::GalleryItem& item) { return item.path == path; });
     });
+    // The first read of a folder: how long its thumbnails take is logged.
+    thumbsTimed_ = galleryRead_ ? 0 : missing.size();
+    thumbsAsked_ = thumbsTimed_;
+    thumbsStart_ = std::chrono::steady_clock::now();
     for (const std::size_t i : missing) {
         const auto& item = rp.gallery[i];
         thumbQueue_.submit({item.path, item.modified},
-                           [path = item.path] { return loadThumbnail(path); });
+                           [path = item.path, cacheDir] { return loadThumbnail(path, cacheDir); });
     }
 
     const std::string target =
@@ -1056,6 +1076,13 @@ void ImageGeneratorController::takeShownImage(ImageGeneratorView& view) {
 void ImageGeneratorController::flushPendingThumbs(ImageGeneratorView& view) {
     auto& gallery = view.resultPanel.gallery;
     for (auto& [key, img] : thumbQueue_.takeResults()) {
+        const bool lastTimed = thumbsTimed_ == 1;
+        if (thumbsTimed_ > 0) --thumbsTimed_;
+        if (lastTimed) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - thumbsStart_).count();
+            Logger::info("Thumbnails: " + std::to_string(thumbsAsked_) + " in " + std::to_string(ms) + " ms");
+        }
         if (img.getSize().x == 0) continue;            // unreadable file: stays "No preview"
         // A job that was already running when the gallery was refreshed still
         // delivers: ignore it unless that exact file is still shown.
