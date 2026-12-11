@@ -11,6 +11,7 @@
 #include "SdRun.hpp"
 #include "SdUtils.hpp"
 #include "LoadStopped.hpp"
+#include "../core/OrtFailure.hpp"
 #include "SdLoader.hpp"
 #include "ModelManager.hpp"
 #include "../../sampling/SdScheduler.hpp"
@@ -544,56 +545,17 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
 // ── Failures ─────────────────────────────────────────────────────────────────
 
 // An ONNX Runtime failure that is not a cancel, as the error the caller gets:
-// out of GPU memory and a static VAE encoder are named, anything else is passed
-// on as it is. Call it from the catch block (it may return the current exception).
-// ONNX Runtime's wordings for a card that is full.
-static bool saysOutOfMemory(const std::string& msg) {
-    return msg.find("Failed to allocate") != std::string::npos
-        || msg.find("out of memory")      != std::string::npos
-        || msg.find("CUDA failure 2")     != std::string::npos
-        || msg.find("ALLOC_FAILED")       != std::string::npos;
-}
-// cuBLAS / cuDNN could not start: no memory left for their handles.
-static bool saysCannotStart(const std::string& msg) {
-    return msg.find("STATUS_NOT_INITIALIZED") != std::string::npos;
-}
-
+// what sd::classifyOrtFailure names is said in the app's words, anything else
+// is passed on as it is. Call it from the catch block (it may return the
+// current exception).
 std::exception_ptr describeOrtFailure(const Ort::Exception& e) {
-    const std::string msg = e.what();
-    const bool oom = saysOutOfMemory(msg);
-    // Pixel-mode hires re-encodes the upscaled image; a static-shape VAE
-    // encoder rejects it with an input-shape error on the "image" input.
-    // Name the cause instead of surfacing a raw ORT message (mirrors OOM).
-    const bool staticEncoder = msg.find("invalid dimensions for input: image")
-                               != std::string::npos;
-    if (oom) {
-        // No retry / auto-step-down in v1 — fail cleanly and name the cause.
-        Logger::error("Out of GPU memory during inference: " + msg);
-        return std::make_exception_ptr(std::runtime_error(
-            "Out of GPU memory. If hires fix is on, lower the hires scale or turn "
-            "it off; otherwise reduce the image size or image count."));
-    } else if (staticEncoder) {
-        Logger::error("Pixel-mode hires: static-shape VAE encoder rejected the "
-                      "upscaled image: " + msg);
-        return std::make_exception_ptr(std::runtime_error(
-            "Pixel-mode hires needs a dynamic-shape VAE encoder, but this model's "
-            "encoder is static. Re-import the model to enable pixel hires, or switch "
-            "the hires upscale mode to latent."));
-    } else if (saysCannotStart(msg)) {
-        // Seen on every run that followed an out-of-memory error, until the app
-        // was restarted (QA pass 17): the sessions kept the whole card. They
-        // are now dropped after such an error (runPipelineImpl), so this should
-        // only show when another program holds the card. The raw text names
-        // files and the machine.
-        Logger::error("The GPU libraries could not start (the card is full): " + msg);
-        return std::make_exception_ptr(std::runtime_error(
-            "The graphics card is full and the run could not start. Close the app "
-            "and start it again; if it comes back, close other programs that use "
-            "the card."));
-    } else {
-        Logger::error("ORT exception during inference (not a cancellation).");
-        return std::current_exception();
-    }
+    const sd::OrtFailure failure = sd::classifyOrtFailure(e.what());
+    const std::string    text    = sd::ortFailureUserText(failure);
+    // The code beside the message: see OrtFailure.hpp.
+    Logger::error(std::string("ONNX Runtime failure during inference (") + sd::ortFailureName(failure) + ", code "
+                  + std::to_string(static_cast<int>(e.GetOrtErrorCode())) + "): " + e.what());
+    if (text.empty()) return std::current_exception();
+    return std::make_exception_ptr(std::runtime_error(text));
 }
 
 // Images skipped because their own output was non-finite (see
@@ -1090,7 +1052,7 @@ static void runPipelineImpl(const std::string& prompt,
             // Conditioning / PassGeometry), so the NEXT generation is clean.
             s_inferenceFailureSeen.store(true);
             denoiseException = describeOrtFailure(e);
-            cardFull = saysOutOfMemory(e.what()) || saysCannotStart(e.what());
+            cardFull = sd::cardIsFull(sd::classifyOrtFailure(e.what()));
         }
     }
 

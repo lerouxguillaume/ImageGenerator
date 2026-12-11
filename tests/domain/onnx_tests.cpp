@@ -4,6 +4,7 @@
 #include "sd/core/OnnxControlInputs.hpp"
 #include "sd/core/SdOnnxPatcher.hpp"
 #include "sd/core/ExecutionPlan.hpp"
+#include "sd/core/OrtFailure.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -399,4 +400,61 @@ void testExecutionPlan() {
         CHECK(p == allCpu);
         CHECK(sd::describe(p, Build::DirectMl, false) == "CPU (the DirectML provider did not load)");
     }
+}
+
+// ── ONNX Runtime's failures, by their wording ─────────────────────────────────
+// The messages as ONNX Runtime 1.32.0's sources write them, with the paths and
+// the machine's name as a run has them. Made again on the card at a runtime
+// upgrade (docs/build_system.md).
+void testOrtFailure() {
+    using sd::OrtFailure;
+    using sd::classifyOrtFailure;
+
+    // A Cancel: the run's options were terminated.
+    CHECK(classifyOrtFailure("Exiting due to terminate flag being set to true.") == OrtFailure::Terminated);
+
+    // The card is full: the arena, CUDA's own allocation, cuDNN.
+    CHECK(classifyOrtFailure(
+              "Non-zero status code returned while running Conv node. Name:'/conv_in/Conv' Status Message: "
+              "/onnxruntime_src/onnxruntime/core/framework/bfc_arena.cc:376 void* "
+              "onnxruntime::BFCArena::AllocateRawInternal(size_t, bool, onnxruntime::Stream*) "
+              "Failed to allocate memory for requested buffer of size 1073741824")
+          == OrtFailure::OutOfMemory);
+    CHECK(classifyOrtFailure(
+              "CUDA failure 2: out of memory ; GPU=0 ; hostname=PC ; "
+              "file=D:\\a\\_work\\1\\s\\onnxruntime\\core\\providers\\cuda\\cuda_allocator.cc ; line=48 ; "
+              "expr=cudaMalloc((void**)&p, size);")
+          == OrtFailure::OutOfMemory);
+    CHECK(classifyOrtFailure("CUDNN failure 2: CUDNN_STATUS_ALLOC_FAILED ; GPU=0 ; hostname=PC ; "
+                             "expr=cudnnCreate(&cudnn_handle_);")
+          == OrtFailure::OutOfMemory);
+
+    // The libraries could not open their handles (the run after a full card).
+    CHECK(classifyOrtFailure("CUBLAS failure 1: CUBLAS_STATUS_NOT_INITIALIZED ; GPU=0 ; hostname=PC ; "
+                             "expr=cublasCreate(&cublas_handle_);")
+          == OrtFailure::CannotStart);
+    CHECK(classifyOrtFailure("CUDNN failure 1: CUDNN_STATUS_NOT_INITIALIZED ; GPU=0 ; hostname=PC ; "
+                             "expr=cudnnCreate(&cudnn_handle_);")
+          == OrtFailure::CannotStart);
+
+    // A static VAE encoder given the upscaled image; another input is not that.
+    CHECK(classifyOrtFailure("Got invalid dimensions for input: image for the following indices\n index: 2 Got: 192 "
+                             "Expected: 128\n index: 3 Got: 192 Expected: 128\n Please fix either the inputs/outputs "
+                             "or the model.")
+          == OrtFailure::StaticEncoder);
+    CHECK(classifyOrtFailure("Got invalid dimensions for input: sample for the following indices\n index: 1 Got: 9 "
+                             "Expected: 4") == OrtFailure::Other);
+
+    // Anything else, and nothing.
+    CHECK(classifyOrtFailure("Load model from unet.onnx failed:Protobuf parsing failed.") == OrtFailure::Other);
+    CHECK(classifyOrtFailure("") == OrtFailure::Other);
+
+    // What gives the model back, and what the user reads.
+    CHECK(sd::cardIsFull(OrtFailure::OutOfMemory) && sd::cardIsFull(OrtFailure::CannotStart));
+    CHECK(!sd::cardIsFull(OrtFailure::Terminated) && !sd::cardIsFull(OrtFailure::StaticEncoder)
+          && !sd::cardIsFull(OrtFailure::Other));
+    CHECK(sd::ortFailureUserText(OrtFailure::OutOfMemory).find("Out of GPU memory") == 0);
+    CHECK(sd::ortFailureUserText(OrtFailure::CannotStart).find("graphics card is full") != std::string::npos);
+    CHECK(sd::ortFailureUserText(OrtFailure::StaticEncoder).find("static") != std::string::npos);
+    CHECK(sd::ortFailureUserText(OrtFailure::Terminated).empty() && sd::ortFailureUserText(OrtFailure::Other).empty());
 }

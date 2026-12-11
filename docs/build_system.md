@@ -68,6 +68,17 @@ uploader, no event, no identifier kept), so the statement in `main()` covers it.
 pass 26 watched the app on Windows from its start to its end, the LLM loaded and
 writing, a minute idle: no connection, and no file kept.
 
+## ONNX Runtime's failures are read by their words
+
+The runtime has no error code for a full card, so the app knows an out-of-memory
+error, a cancel, a static VAE encoder and "the GPU libraries could not start" by words
+of the message, in one place (`sd::classifyOrtFailure`, `src/sd/core/OrtFailure`). A
+runtime that rewords one turns an out-of-memory error into a raw one and stops giving
+the model back after it. At each upgrade of ONNX Runtime: make each failure once on
+the card, read its line in the log ("ONNX Runtime failure during inference (kind,
+code N): ..."), and put the new wording in the function and in its test
+(`testOrtFailure`).
+
 ## Presets
 
 `CMakePresets.json` holds the Linux configurations, so that the folder and the flags

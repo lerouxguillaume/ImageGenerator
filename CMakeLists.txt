@@ -106,6 +106,7 @@ set(DOMAIN_SOURCES
     src/presets/PresetPlan.cpp
     src/sd/core/SdModelConfig.cpp
     src/sd/core/ExecutionPlan.cpp
+    src/sd/core/OrtFailure.cpp
     src/controlnet/ControlNetInfo.cpp
     src/controlnet/ControlNetCatalog.cpp
     src/controlnet/ControlImageSpec.cpp

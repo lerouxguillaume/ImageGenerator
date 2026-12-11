@@ -487,6 +487,23 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## ONNX Runtime's failures named in one place (written 2026-12-11)
+
+Audit G2. An out-of-memory error, a cancel, a static VAE encoder and "the GPU
+libraries could not start" are recognised by one function, with a domain test of the
+wordings as the runtime's sources write them. What the user reads is the same as
+before; the log has one line per failure, "ONNX Runtime failure during inference
+(kind, code N): <the runtime's text>". Ran on Linux: the domain test, the CPU build.
+Not run: any real failure on a card (the wordings of the test were not taken from a
+log), a cancel during a step, the goldens.
+
+1. Windows, SDXL: a run that does not fit the card (hires at a scale past the card).
+   Expected: "Out of GPU memory. ..." in the banner as before, the log line above with
+   "out of GPU memory" and a code, then "the loaded model is released"; the next plain
+   run works. Send the log line: its text goes into the test.
+2. Windows: Cancel in the middle of a step. Expected: the run stops as before, no
+   error banner, no "failure during inference" line in the log.
+
 ## The training's original file and Python's accents (written 2026-12-11)
 
 Audit X3 and X4. The checks before a training read the header of the model's original

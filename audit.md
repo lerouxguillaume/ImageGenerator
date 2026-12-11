@@ -148,6 +148,13 @@ original file (`train::readCheckpointFile`, `src/train/TrainSetup`) and refuse o
 that is not a safetensors checkpoint or is of another family than the model; every
 process the app starts has `PYTHONUTF8=1` (`Subprocess::start`). X4's Windows check
 is in `qa.md`.
+Then G2: the runtime's failures are named in one headless place
+(`sd::classifyOrtFailure`, `src/sd/core/OrtFailure`), with their words for the user
+and a domain test of the known wordings. By the message, not by the error code: the
+runtime has no code for a full card. The code is logged with each failure, and
+`docs/build_system.md` says what to do at a runtime upgrade. Not done: the cancel in
+`runUnet` is still known by its message, not by the run's own stop (the context does
+not hold it).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -342,14 +349,6 @@ encoders released on SDXL and reloaded with their LoRAs; the model dropped after
 out-of-memory error (QA pass 17); `allow_spinning` off only on the card's sessions;
 telemetry off before the runtime starts.
 
-- **G2. Failures recognised by their text** (read): `saysOutOfMemory`,
-  `saysCannotStart`, the static-encoder case (`describeOrtFailure`) and "terminate"
-  (`runUnet` in `SdUNet.cpp`) search ONNX Runtime's messages. A runtime upgrade that
-  rewords them turns an out-of-memory into a raw error, and a cancel into a CPU fallback
-  on DirectML. Do: one `classifyOrtFailure(const Ort::Exception&)` using
-  `GetOrtErrorCode()` first and the text second, with a domain test of the known
-  wordings; checked again at each runtime upgrade (`docs/build_system.md`). Medium /
-  small / yes.
 - **G3. DirectML is compiled by nobody** (`roadmap.md` says it must be built and run
   before a release). From reading: the DML branch of `loadModels` declares the provider's
   entry point by hand; `cpu_unet` and its checks are the only CPU fallback; a Linux
@@ -574,7 +573,7 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 | `ui/widgets/SettingsPanel.cpp` | 2,136 | old S4 / S5: dropped with the port | rewritten |
 | `controllers/TrainController.cpp` | 1,404 | glue; nothing to move | rewritten |
 | `headless/GoldenRun.cpp` | 933 | R15 | kept |
-| `sd/ort/SdPipeline.cpp` | 1,143 | the record building (`buildRecord`), the saving and the failure classification (G2) out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
+| `sd/ort/SdPipeline.cpp` | 1,105 | the record building (`buildRecord`) and the saving out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
 | `ui/widgets/ResultPanel.cpp` | 987 | dropped with the port | rewritten |
 | `views/TrainView.cpp` | 812 | dropped with the port | rewritten |
 | `tests/domain/import_tests.cpp`, `train_tests.cpp`, `gallery_tests.cpp`, `headless_tests.cpp`, `config_tests.cpp`, `job_tests.cpp` | 1,864, 1,635, 1,363, 1,200, 1,070, 926 | one file per module tested | kept |
@@ -698,7 +697,7 @@ screens is the port's Activity panel, `ideas.md`).
   detail}`) for anything a user can cause (a file, a setting, a record), and throws only
   for a broken invariant.
 - `runtime` throws, and the job runner turns every exception into a `Failure` with a
-  user text; `G2`'s classification is part of it.
+  user text; `sd::classifyOrtFailure` is part of it.
 - The command line prints `userText`, logs `detail`.
 - Nothing is caught and only logged unless the line carries the reason
   (`// NOLINT(bugprone-empty-catch): ...` already does this for empty catches).

@@ -81,6 +81,7 @@ int main(int argc, char** argv) {
         testOnnxTextLength();
         testOnnxControlInputs();
         testExecutionPlan();
+        testOrtFailure();
         testModelConfig(tmp);
         testControlNetInfo(tmp);
         testControlNetCatalog(tmp);

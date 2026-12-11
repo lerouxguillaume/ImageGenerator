@@ -3,6 +3,7 @@
 #include "../../sampling/SdScheduler.hpp"
 #include "../../managers/Logger.hpp"
 #include "../core/OnnxControlInputs.hpp"
+#include "../core/OrtFailure.hpp"
 #include "OrtFeed.hpp"
 #include "SdControlNet.hpp"
 #include <stdexcept>
@@ -82,7 +83,7 @@ std::vector<float> runUNetSingle(const std::vector<float>& x_t,
         //    later generation on this cached model ("GPU UNet failed and no CPU
         //    fallback session is loaded") after one cancel or one transient OOM.
         const std::string what = e.what();
-        const bool terminated = what.find("terminate") != std::string::npos;
+        const bool terminated = sd::classifyOrtFailure(what) == sd::OrtFailure::Terminated;
         if (terminated || !ctx.cpuFallbackAvailable) {
             Logger::info(std::string(terminated ? "GPU unet run terminated: "
                                                 : "GPU unet failed (no CPU fallback): ") + what);
