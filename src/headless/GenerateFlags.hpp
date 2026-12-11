@@ -33,6 +33,9 @@ struct ModelChoice {
     std::string dir, id, name;
 };
 std::optional<ModelChoice> modelChoice(int argc, char** argv);
+// The model of the app's list with that id; throws in the name of `flag`,
+// with the ids there are.
+ModelChoice modelOfId(const std::string& id, const std::string& flag);
 
 // --lora / --lora-file (--lora-scale), else the LoRAs of `record`, into `p`.
 void addLoras(int argc, char** argv, const std::optional<gallery::GenerationRecord>& record,
@@ -58,7 +61,7 @@ std::string notesLine(const std::vector<std::string>& notes);
 struct GenerateRun {
     GenerationJob      job;
     std::optional<int> cancelAfter;   // --debug-cancel-after-steps
-    std::string        fromImageNote; // what --from-image took, for the log
+    std::string        fromImageNote; // what --from-image or --preset took, for the log
     std::vector<std::string> notes;   // what was taken from the settings, for the log
     std::vector<std::string> changed; // what build()'s rules changed of what was asked, said as warnings
     // --debug-save-latent, --debug-save-cond: set by the runner just before

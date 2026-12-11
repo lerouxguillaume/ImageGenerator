@@ -198,7 +198,8 @@ built-in value. Taken from the settings:
 
 The log says which settings file is read (`Settings: ...`) and what was taken from it
 (`Defaults: steps 25; guidance 7; added to the prompt: ...`). With `--from-image` the
-image's own values are the start, not the settings'. `--config FILE` reads another
+image's own values are the start, not the settings'; with `--preset` the preset's are.
+`--config FILE` reads another
 settings file. `--no-config` reads none and takes the built-in values (25 steps, CFG 7,
 no booster, the folders next to the app): for a script whose images must not change
 when a setting does.
@@ -587,6 +588,20 @@ then gives the same image. The source image and the mask of an Edit are not rest
   The LoRAs, the ControlNet and the model the image names are looked for in their
   folder by file name only: a name with a folder in it (`../`, `C:`) stops the command.
 - `--no-generation-data` writes a PNG without the data.
+- `generate --preset NAME --out a.png` starts from a preset of the window, as picking
+  it in the menu: its model, prompt (with the model's quality boosters), steps, CFG
+  scale, sampler, schedule, size, REGIONS card and CONTROLNET card. NAME is the
+  preset's name as the menu shows it, or its id (`list presets` prints both); two
+  presets of the same name stop the command, which then gives their ids. Any other
+  flag still applies and wins: `--prompt` takes the place of the preset's positive
+  prompt and `--neg` of its negative one, `--model` runs it on another model (the size
+  is then fitted to that model's family, as in the window), `--region` replaces its
+  regions, `--control-strength` and the other ControlNet flags change its card. What
+  the preset cannot restore is a `warning:` line and the run goes on without it (its
+  ControlNet is not installed or is for the other family, its control image is gone, its
+  detector is not installed). Its model not being installed stops the command: give
+  `--model`. `--presets FILE` reads another presets file than the app's. Not with
+  `--from-image`: a run has one start.
 
 **An image made by another tool.** A PNG from A1111, Forge or a tool that writes the
 same `parameters` text (as many images downloaded from Civitai do) is read too: the

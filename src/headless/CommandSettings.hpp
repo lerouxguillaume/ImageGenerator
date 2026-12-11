@@ -1,6 +1,7 @@
 #pragma once
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
+#include "../presets/PresetManager.hpp"
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../lora/LoraCatalog.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -117,6 +118,33 @@ inline std::string controlnetNamed(const std::filesystem::path& controlnetsDir, 
     throw std::invalid_argument("--controlnet: no ControlNet named " + name + " in " + controlnetsDir.string()
                                 + " (there: " + (known.empty() ? "none" : known)
                                 + "); a folder from elsewhere is given with --controlnet-dir");
+}
+
+// The preset of the presets file named `name`: its name as the window shows
+// it, or its id. Throws with the names there are; two presets of that name
+// stop the command too, with their ids (an id names one of them).
+inline Preset presetNamed(const std::filesystem::path& presetsFile, const std::string& name) {
+    const std::optional<std::vector<Preset>> read = PresetManager::read(presetsFile.string());
+    if (!read)
+        throw std::invalid_argument("--preset: the presets cannot be read (no file, or not a JSON array): "
+                                    + presetsFile.string());
+    for (const Preset& p : *read)
+        if (p.id == name) return p;
+    std::vector<const Preset*> named;
+    std::string                known;
+    for (const Preset& p : *read) {
+        if (p.name == name) named.push_back(&p);
+        known += (known.empty() ? "" : ", ") + p.name;
+    }
+    if (named.size() == 1) return *named.front();
+    if (named.size() > 1) {
+        std::string ids;
+        for (const Preset* p : named) ids += (ids.empty() ? "" : ", ") + p->id;
+        throw std::invalid_argument("--preset: " + std::to_string(named.size()) + " presets are named " + name
+                                    + ": give the id of one (" + ids + ")");
+    }
+    throw std::invalid_argument("--preset: no preset named " + name + " in " + presetsFile.string() + " (there: "
+                                + (known.empty() ? "none" : known) + ")");
 }
 
 } // namespace headless

@@ -80,6 +80,7 @@ void testRunStepCount();
 void testHeadlessArgs();
 void testListOutput(const fs::path& tmp);
 void testSameJobBothWays(const fs::path& tmp);
+void testGeneratePreset(const fs::path& tmp);
 void testRecordNamesAndThenUpscale(const fs::path& tmp);
 void testModelSelection(const fs::path& tmp);
 void testJobBuilder();

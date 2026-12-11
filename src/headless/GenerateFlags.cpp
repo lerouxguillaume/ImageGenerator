@@ -4,7 +4,11 @@
 #include "../import/ModelStore.hpp"
 #include "../job/GenerationJobBuilder.hpp"
 #include "../lora/LoraCatalog.hpp"
+#include "../detect/DetectorCatalog.hpp"
+#include "../models/ModelSelection.hpp"
 #include "../platform/ExecutablePath.hpp"
+#include "../presets/PresetPlan.hpp"
+#include "../prompt/PromptCardCounts.hpp"
 #include "../prompt/PromptBoosters.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptParser.hpp"
@@ -84,6 +88,13 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
         return ModelChoice{dir, folder, folder};
     }
     if (!id) return std::nullopt;
+    return modelOfId(id, "--model");
+}
+
+// The model of the app's list with that id. Throws, in the name of `flag`,
+// with the ids there are.
+ModelChoice modelOfId(const std::string& id, const std::string& flag) {
+    namespace fs = std::filesystem;
     const fs::path registryPath = model_store::registryPath();
     std::string known;
     try {
@@ -93,10 +104,10 @@ std::optional<ModelChoice> modelChoice(int argc, char** argv) {
             known += (known.empty() ? "" : ", ") + m.id;
         }
     } catch (const std::exception& e) {
-        throw std::invalid_argument("--model: the model list cannot be read (" + registryPath.string()
+        throw std::invalid_argument(flag + ": the model list cannot be read (" + registryPath.string()
                                     + "): " + e.what());
     }
-    throw std::invalid_argument(std::string("--model: no model with the id ") + id + " (the ids: "
+    throw std::invalid_argument(flag + ": no model with the id " + id + " (the ids: "
                                 + (known.empty() ? "none" : known)
                                 + "); a folder that is not in the list is given with --model-dir");
 }
@@ -220,8 +231,28 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // wins. Without any other flag the run makes the same image again.
     std::optional<gallery::GenerationRecord> record;
     if (auto v = argValue(argc, argv, "--from-image")) record = readRecord(v);
+    // --preset NAME: a preset of the window is the starting point, as picking
+    // it in the menu (presets::planApply); every flag below still applies and
+    // wins. The image's settings and a preset's are two starts: one of them.
+    requireAtMostOnce(argc, argv, "--preset", "a run starts from one preset");
+    requireAtMostOnce(argc, argv, "--presets", "the presets are one file");
+    std::optional<Preset> preset;
+    if (auto v = argValue(argc, argv, "--preset")) {
+        if (record)
+            throw std::invalid_argument("--preset and --from-image both give the run its start: give one of them");
+        preset = presetNamed(argValue(argc, argv, "--presets", platform::appPath("presets.json").c_str()), v);
+    } else if (hasFlag(argc, argv, "--presets")) {
+        throw std::invalid_argument("--presets names the file --preset is looked for in: there is no --preset");
+    }
 
-    const std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
+    std::optional<ModelChoice> modelArg = modelChoice(argc, argv);
+    // The preset's model, unless the command names one. The window keeps the
+    // model it has when the preset's is gone; a command has none to keep.
+    if (preset && !modelArg) {
+        if (preset->modelId.empty())
+            throw std::invalid_argument("--preset: the preset names no model: give --model or --model-dir");
+        modelArg = modelOfId(preset->modelId, "--preset (the preset's model)");
+    }
     const char* promptArg = argValue(argc, argv, "--prompt");
     const char* negArg    = argValue(argc, argv, "--neg");
     // Another tool's text names its model as that tool calls it: which model
@@ -244,8 +275,47 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // seed must be explicit for a golden run — the default -1 would be random.
     // With --from-image, "+N" counts from the image's seed.
     GenerationParams p;
-    if (record) sd::applyRecord(*record, p);
-    else        applyModelSettings(argc, argv, settings, modelId, p, notes);
+    const std::filesystem::path controlnetsDir =
+        folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir);
+    p.control.detectorDir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
+    // The preset planned against what is installed, on the model of the run:
+    // its size is fitted to that model's family, and what it cannot restore
+    // (a ControlNet, its image, a detector) is said as a warning.
+    std::optional<presets::ApplyPlan> plan;
+    if (preset) {
+        Preset onModel = *preset;
+        onModel.modelId = modelId;
+        presets::Installed installed;
+        installed.models        = {models::Entry{modelId, modelArg->name, model, modelConfig.type,
+                                                 {modelConfig.vaeEncoderAvailable, modelConfig.loraCompatible,
+                                                  modelConfig.hiresCapable, modelConfig.pixelHiresCapable}}};
+        installed.currentFamily = modelConfig.type;
+        installed.controlNets   = controlnet::scan(controlnetsDir);
+        for (const auto& d : detect::scan(p.control.detectorDir).detectors)
+            (d.task == detect::Task::Pose ? installed.poseDetectorIds : installed.depthDetectorIds).push_back(d.id);
+        plan = presets::planApply(onModel, installed);
+    }
+    if (record) {
+        sd::applyRecord(*record, p);
+    } else if (plan) {
+        p.numSteps      = plan->steps;
+        p.guidanceScale = plan->cfg;
+        p.sampler       = plan->sampler;
+        p.schedule      = plan->schedule;
+        if (plan->width > 0 && plan->height > 0) {
+            p.width  = plan->width;
+            p.height = plan->height;
+        }
+        // The CONTROLNET card as the preset has it; the flags below change it.
+        if (plan->control) {
+            p.control.modelDir  = controlnetNamed(controlnetsDir, plan->control->id);
+            p.control.imagePath = plan->control->image;
+            p.control.image     = controlnet::imageSpec(*plan->control);
+            p.control.strength  = plan->control->strength;
+        }
+    } else {
+        applyModelSettings(argc, argv, settings, modelId, p, notes);
+    }
     if (record && !record->otherTool.sampler.empty() && !hasFlag(argc, argv, "--sampler"))
         std::cerr << "from-image: the image's sampler " << record->otherTool.sampler << " is not in the app: "
                   << sd::samplerLabel(p.sampler, p.schedule) << " is used (--sampler and --schedule choose)\n";
@@ -353,10 +423,8 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     if (auto* depth = std::get_if<controlnet::DepthOf>(&p.control.image)) {
         if (auto v = argValue(argc, argv, "--detector")) depth->detector = v;
     }
-    p.control.detectorDir = folderOf(argc, argv, "--detectors-dir", settings.config.detectorDir).string();
-    const std::filesystem::path controlnetsDir =
-        folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir);
     requireOneOf(argc, argv, "--controlnet", "--controlnet-dir");
+    const bool controlNetGiven = hasFlag(argc, argv, "--controlnet") || hasFlag(argc, argv, "--controlnet-dir");
     if (auto v = argValue(argc, argv, "--controlnet"))       p.control.modelDir  = controlnetNamed(controlnetsDir, v);
     if (auto v = argValue(argc, argv, "--controlnet-dir"))   p.control.modelDir  = v;
     if (auto v = argValue(argc, argv, "--control-image"))    p.control.imagePath = v;
@@ -364,7 +432,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     // A control image given as it is to a depth ControlNet is cut to the run's
     // shape (no bars). Not for the ControlNet run of --from-image: that image
     // says how it was made, with bars before 2026-12-08.
-    if (!(record && record->control.enabled) && !p.control.modelDir.empty())
+    // Nor for a preset's own ControlNet: the card says how its image is read.
+    if (!(record && record->control.enabled) && !(plan && plan->control && !controlNetGiven)
+        && !p.control.modelDir.empty())
         p.control.image = controlnet::givenFor(
             controlnet::readsFromName(std::filesystem::path(p.control.modelDir).filename().string()), p.control.image);
     // --from-image of an image made with a ControlNet: the ControlNet is looked
@@ -434,13 +504,33 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     request.typedPrompt = samePrompt ? record->prompt
                                      : PromptParser::parse(promptArg ? promptArg : recordedPositive,
                                                            negArg ? negArg : recordedNegative);
-    if (promptArg) {
+    if (plan) {
+        // The preset's prompt is a typed one, in its form (Classic or Blocks):
+        // --prompt takes the place of its positive side, --neg of its negative
+        // one, and the model's boosters are added as the window adds them.
+        Prompt typed = plan->prompt;
+        if (promptArg) {
+            Prompt given   = PromptParser::parse(promptArg, "");
+            typed.subject  = std::move(given.subject);
+            typed.positive = std::move(given.positive);
+            typed.blocks   = std::move(given.blocks);
+        }
+        if (negArg) typed.negative = PromptParser::parse("", negArg).negative;
+        request.typedPrompt = std::move(typed);
+        request.boosters    = boosters;
+        noteBoosters(boostersToAdd(request.typedPrompt, boosters), notes);
+        // The REGIONS card of the preset, unless regions are given.
+        if (plan->regions && p.regions.empty()) {
+            request.regionsOn  = true;
+            request.regionCard = prompt::compiledCard(*plan->regions, modelConfig.type);
+        }
+    } else if (promptArg) {
         request.boosters = boosters;
         noteBoosters(boostersToAdd(PromptParser::parse(promptArg), boosters), notes);
     } else {
         request.givenPrompt = recordedPositive;
     }
-    if (!negArg) request.givenNegative = recordedNegative;
+    if (!negArg && !plan) request.givenNegative = recordedNegative;
     request.outputPath   = out;
     request.modelDir     = model;
     // With --model, the model's id and name; else the model's folder name
@@ -485,11 +575,15 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     run.cancelAfter = cancelAfter;
     run.notes       = std::move(notes);
     run.changed     = std::move(built.changed);
+    // What the preset could not restore, in planApply's words.
+    if (plan) run.changed.insert(run.changed.begin(), plan->notes.begin(), plan->notes.end());
     run.thenUpscale = std::move(thenUpscale);
     // Debug: the latent the image is decoded from and the text conditioning,
     // as NumPy files (SdPipeline.hpp).
     run.debugLatentPath = argValue(argc, argv, "--debug-save-latent", "");
     run.debugCondPath   = argValue(argc, argv, "--debug-save-cond", "");
+    if (preset)
+        run.fromImageNote = "preset: settings of " + preset->name + " (" + preset->id + ")";
     if (record)
         run.fromImageNote = std::string("from-image: settings of ") + argValue(argc, argv, "--from-image")
                           + " (seed " + std::to_string(record->seed) + ")";

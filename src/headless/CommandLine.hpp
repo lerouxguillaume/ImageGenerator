@@ -85,6 +85,8 @@ inline constexpr Flag kSettingsFlags[] = {
 inline constexpr Flag kGenerateFlags[] = {
     {"--out", FlagValues::One, "FILE", "the image written (required)"},
     {"--from-image", FlagValues::One, "FILE", "start from the settings of that image; every other flag wins"},
+    {"--preset", FlagValues::One, "NAME", "start from a preset of the window, by its name or its id; every other flag wins"},
+    {"--presets", FlagValues::One, "FILE", "another presets file than the app's presets.json; never written to"},
     {"--images", FlagValues::One, "N", "a batch: the seeds follow each other"},
     {"--contact-sheet", FlagValues::None, "", "with --images: the batch side by side in <out>_sheet.png"},
     {"--width", FlagValues::One, "W", "the width, rounded to what the model takes"},

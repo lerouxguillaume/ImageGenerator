@@ -487,6 +487,30 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## generate --preset (written 2026-12-11)
+
+"Before the port" 8, third part: `generate --preset NAME` starts from a preset of
+the window, through the window's own rule (`presets::planApply`). Ran on Linux (CPU
+build, a scratch app folder): a preset with an SD 1.5 model and a pose ControlNet,
+with `--prompt`, `--steps 2` and `--seed 1` (the preset's model found by its id, its
+sampler, size and ControlNet in the image's data, 30 s); a name that is not there (the
+names listed); `--preset` with `--from-image` (refused). The domain test compares the
+job with the one the same values give flag by flag. Not run: Windows, the real
+presets, a preset in Blocks, one with regions on a real model, one on a model of the
+other family, a preset whose model is gone.
+
+1. Windows: save a preset in the window (a prompt, 30 steps, a size that is not the
+   default), then `generate --preset "<its name>" --seed 5 --out a.png`, and generate
+   in the window with the preset applied and the seed 5. Expected: the same image;
+   `info a.png` shows the preset's values.
+2. Windows: the same with `--steps 10 --prompt "a cat"`. Expected: 10 steps and the
+   cat, the rest from the preset (its negative prompt too).
+3. Windows: a preset saved with the CONTROLNET card on, then its control image moved
+   away, `generate --preset`. Expected: a `warning:` line that names the image, the
+   run goes on without a ControlNet.
+4. Windows: `generate --preset` with a name two presets have. Expected: refused, with
+   the two ids; with one of the ids it runs.
+
 ## The delete command (written 2026-12-11)
 
 "Before the port" 8, second part: `delete --in FILE...` moves images to the output

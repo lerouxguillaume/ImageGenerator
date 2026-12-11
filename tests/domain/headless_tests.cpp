@@ -785,6 +785,145 @@ void testSheetLayout() {
 // the window), the weight of the prompt alone over regions (the window has
 // none), LoRAs on a model that cannot take them (applied as given on the
 // command line).
+// ── generate --preset ─────────────────────────────────────────────────────────
+void testGeneratePreset(const fs::path& tmp) {
+    const fs::path root = tmp / "generate_preset";
+    fs::remove_all(root);
+    fs::create_directories(root / "m1");
+    fs::create_directories(root / "xl");
+    fs::create_directories(root / "controlnets");
+    {
+        std::ofstream(root / "m1" / "model.json")
+            << R"({"type": "sd15", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
+               R"( "hires_capable": true, "pixel_hires_capable": true}})";
+        std::ofstream(root / "xl" / "model.json")
+            << R"({"type": "sdxl", "capabilities": {"vae_encoder_available": true, "lora_compatible": true,)"
+               R"( "hires_capable": true, "pixel_hires_capable": false}})";
+    }
+    const std::string m1 = (root / "m1").string(), xl = (root / "xl").string();
+    const std::string out = (root / "out.png").string();
+    const std::string file = (root / "presets.json").string();
+    const std::string nets = (root / "controlnets").string();
+
+    // The presets, written as the window writes them.
+    std::string portraitId;
+    {
+        PresetManager manager(file);
+        GenerationSettings g;
+        g.dsl     = PromptParser::parse("a portrait, soft light", "blurry");
+        g.modelId = "m1";
+        g.steps = 28; g.cfg = 6.5f;
+        g.sampler = Sampler::EulerA; g.schedule = NoiseSchedule::Normal;
+        g.width = 512; g.height = 768;
+        portraitId = manager.createFromGeneration(g, "Portrait").id;
+        manager.createFromGeneration(g, "Twin");
+        manager.createFromGeneration(g, "Twin");
+        g.control.enabled        = true;
+        g.control.settings.id    = "control_v11p_sd15_canny";
+        g.control.settings.image = (root / "edges.png").string();
+        g.regions.enabled      = true;
+        g.regions.card.layout  = region::Layout::Columns2;
+        g.regions.card.texts   = {"a knight", "a dragon"};
+        manager.createFromGeneration(g, "With a ControlNet");
+    }
+
+    // A preset by its name or its id; what is not there, and a name two have.
+    using headless::presetNamed;
+    CHECK(presetNamed(file, "Portrait").id == portraitId && presetNamed(file, portraitId).name == "Portrait");
+    const auto refusalOf = [&](const std::string& presets, const std::string& name) {
+        try { presetNamed(presets, name); } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    CHECK(refusalOf(file, "portrait").find("(there: Portrait, Twin, Twin, With a ControlNet)") != std::string::npos);
+    CHECK(refusalOf(file, "Twin").find("2 presets are named Twin: give the id of one (") != std::string::npos);
+    CHECK(refusalOf((root / "none.json").string(), "Portrait").find("cannot be read") != std::string::npos);
+
+    const headless::Settings none;
+    const auto run = [&](std::vector<std::string> words) {
+        words.insert(words.begin(), "image_generator");
+        std::vector<char*> args;
+        args.reserve(words.size());
+        for (std::string& w : words) args.push_back(w.data());
+        return headless::parseGenerate(static_cast<int>(args.size()), args.data(), none, nullptr);
+    };
+    const auto refused = [&](std::vector<std::string> words) {
+        try { run(std::move(words)); } catch (const std::invalid_argument& e) { return std::string(e.what()); }
+        return std::string();
+    };
+
+    // The preset is the start: the same job as its values given flag by flag.
+    {
+        const headless::GenerateRun preset = run({"--preset", "Portrait", "--presets", file, "--model-dir", m1,
+                                                  "--out", out, "--seed", "7"});
+        const headless::GenerateRun flags = run({"--model-dir", m1, "--out", out, "--seed", "7",
+                                                 "--prompt", "a portrait, soft light", "--neg", "blurry",
+                                                 "--steps", "28", "--guidance", "6.5", "--sampler", "euler_a",
+                                                 "--schedule", "normal", "--width", "512", "--height", "768"});
+        CHECK(preset.job == flags.job);
+        CHECK(preset.job.params.numSteps == 28 && preset.job.params.sampler == Sampler::EulerA
+              && preset.job.params.width == 512 && preset.job.params.height == 768);
+        CHECK(preset.job.prompt == "a portrait, soft light" && preset.job.negativePrompt == "blurry");
+        CHECK(preset.changed.empty() && preset.fromImageNote.find("preset: settings of Portrait") == 0);
+    }
+    // Every other flag wins; --prompt and --neg each take one side.
+    {
+        const headless::GenerateRun r = run({"--preset", portraitId, "--presets", file, "--model-dir", m1, "--out", out,
+                                             "--seed", "7", "--steps", "9", "--width", "640", "--prompt", "a cat"});
+        CHECK(r.job.params.numSteps == 9 && r.job.params.width == 640 && r.job.params.height == 768);
+        CHECK(r.job.params.guidanceScale == 6.5f && r.job.prompt == "a cat" && r.job.negativePrompt == "blurry");
+        const headless::GenerateRun n = run({"--preset", "Portrait", "--presets", file, "--model-dir", m1, "--out", out,
+                                             "--seed", "7", "--neg", "text"});
+        CHECK(n.job.prompt == "a portrait, soft light" && n.job.negativePrompt == "text");
+    }
+    // On a model of the other family the size is that family's, as in the window.
+    {
+        const headless::GenerateRun r = run({"--preset", "Portrait", "--presets", file, "--model-dir", xl, "--out", out,
+                                             "--seed", "7"});
+        CHECK(r.job.params.width > 512 && r.job.params.height > r.job.params.width);
+    }
+    // What the preset cannot restore is said, and the run goes on without it:
+    // here its ControlNet is not installed. Its regions are the run's.
+    {
+        const headless::GenerateRun r = run({"--preset", "With a ControlNet", "--presets", file, "--model-dir", m1,
+                                             "--controlnets-dir", nets, "--out", out, "--seed", "7"});
+        CHECK(!r.changed.empty() && r.job.params.control.modelDir.empty());
+        CHECK(r.job.params.regions.size() == 2);
+        if (r.job.params.regions.size() == 2)
+            CHECK(r.job.params.regions[0].text == "a knight" && r.job.params.regions[1].text == "a dragon");
+        // Regions given take the place of the preset's.
+        const headless::GenerateRun own = run({"--preset", "With a ControlNet", "--presets", file, "--model-dir", m1,
+                                               "--controlnets-dir", nets, "--out", out, "--seed", "7",
+                                               "--region", "0,0,1,1:a castle"});
+        CHECK(own.job.params.regions.size() == 1);
+    }
+    // The ControlNet installed and its image there: the card of the preset is
+    // the run's, and a flag changes it.
+    {
+        fs::create_directories(root / "controlnets" / "control_v11p_sd15_canny");
+        std::ofstream(root / "controlnets" / "control_v11p_sd15_canny" / "controlnet.json")
+            << R"({"kind": "controlnet", "type": "sd15",
+                   "components": {"controlnet": {"onnx": "controlnet.onnx"}}, "down_block_residuals": 12})";
+        { std::ofstream(root / "edges.png") << "x"; }
+        const headless::GenerateRun r = run({"--preset", "With a ControlNet", "--presets", file, "--model-dir", m1,
+                                             "--controlnets-dir", nets, "--out", out, "--seed", "7"});
+        CHECK(r.changed.empty());
+        CHECK(fs::path(r.job.params.control.modelDir).filename() == "control_v11p_sd15_canny");
+        CHECK(r.job.params.control.imagePath == (root / "edges.png").string());
+        const headless::GenerateRun weaker = run({"--preset", "With a ControlNet", "--presets", file,
+                                                  "--model-dir", m1, "--controlnets-dir", nets, "--out", out,
+                                                  "--seed", "7", "--control-strength", "0.4"});
+        CHECK(weaker.job.params.control.strength == 0.4f && r.job.params.control.strength != 0.4f);
+    }
+    // Refused: two starts, a file without a preset to look for, a name not there.
+    CHECK(refused({"--preset", "Portrait", "--presets", file, "--from-image", out, "--model-dir", m1, "--out", out})
+          != "");
+    CHECK(refused({"--presets", file, "--model-dir", m1, "--out", out, "--prompt", "x"}).find("there is no --preset")
+          != std::string::npos);
+    CHECK(refused({"--preset", "Nobody", "--presets", file, "--model-dir", m1, "--out", out}).find("no preset named")
+          != std::string::npos);
+    fs::remove_all(root);
+}
+
 void testSameJobBothWays(const fs::path& tmp) {
     const fs::path root = tmp / "same_job";
     fs::create_directories(root / "m1");

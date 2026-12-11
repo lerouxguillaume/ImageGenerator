@@ -138,6 +138,11 @@ shows and what a run takes, and is how an image reused and "Try it" tick; the si
 parallel lists of `SettingsPanel`, its `loraShown` and `jobbuilder::tickedLoras` are
 gone. The panel keeps the text fields. A strength is still not bounded.
 
+Then item 8, three of its four commands (`7116809`, `bfd624c` and the next commit):
+`list WHAT` (`src/headless/ListOutput`, `HeadlessList`), `delete --in` / `--undo`
+(`HeadlessDelete`, through `gallery::deleteImage`) and `generate --preset NAME`
+(`presets::planApply` on the model of the run). Enhance has no command yet.
+
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
 read; "not read" means it was not, and the point is to be checked before any work. The
@@ -168,12 +173,11 @@ here.
 
 **For step 3 (the command layer: one queue, Cancel always works, named actions)**
 
-8. **Actions that have no command** (H4): list the models, LoRAs, ControlNets,
-   upscalers; delete an image; Reuse; apply a preset; Enhance (import is the `import`
-   command). Each needs its
-   rule out of the window first (Enhance's model is `llm::EnhancerSession`; Reuse's are `planReuse` and
-   `applyRecordedSettings`, a preset's `presets::planApply`; the model list is
-   `models::Selection`, the end of an import is the importer's).
+8. **Actions that have no command** (H4): Enhance is the one left (its model is
+   `llm::EnhancerSession`, the merge `PromptMerge::merge`; the Linux builds have no
+   LLM, so its first run is on Windows). Done: `list` (models, LoRAs, ControlNets,
+   upscalers, detectors, presets), `delete` and `delete --undo`, `generate --preset`;
+   Reuse is `generate --from-image`, import the `import` command.
 
 Step 4 (Create) needs nothing more: its small rules (14) are done.
 
@@ -424,11 +428,10 @@ need none.
 - **H4. What the agent can call today without the window**: `generate` (with img2img,
   inpainting, outpainting, regions, ControlNet, hires, `--from-image`), `upscale`,
   `detail`, `recolour`, `sheet`, `info`, `detect`, `canny`, `gpu-info`, `python-env`,
-  `train start / list / delete`, `sequence`, `import`. Missing for the agent's tools of
-  `roadmap.md`: listing models, LoRAs, ControlNets and upscalers; deleting an image; applying a preset; Enhance; anything of the window's state (what
-  is selected, the prompt on screen). Each needs its rule moved out first (Before the
-  port, 10, 13, 18; the model list is `models::Selection`, an import registers
-  itself).
+  `train start / list / delete`, `sequence`, `import`, `list` (what is installed, with
+  `--json`), `delete` (to the trash, `--undo`), `generate --preset`. Missing for the
+  agent's tools of `roadmap.md`: Enhance; anything of the window's state (what is
+  selected, the prompt on screen).
 - **H5. The flags are read one by one in each runner** (`argValue` calls in
   `parseGenerate`, `runDetail`...): the table says which flags exist, not what they set,
   so the help and the parsing can drift. Since R11 `generate`'s flags fill a
