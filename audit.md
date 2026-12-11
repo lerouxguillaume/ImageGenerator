@@ -758,9 +758,9 @@ screens is the port's Activity panel, `ideas.md`).
     the kind. To convert only when one does.
   - `ClipTokenizer`'s constructor (the app's own files) and "no free model id": throws,
     and meant to stay so.
-- Left of R17 besides: the CUDA build and the golden verify on the five steps; a
-  Windows check in `qa.md` for the new errors (a LoRA file gone, a model without its
-  companion file, a preset not saved).
+- Checked at `b0c4948`: CUDA build without warnings, golden verify exact 6/6 on SD 1.5
+  and SDXL with their LoRA. Left of R17 besides: a Windows check in `qa.md` for the new
+  errors (a LoRA file gone, a model without its companion file, a preset not saved).
 
 **Ownership rules.** No raw `new` / `delete` was found in `src/` (not grepped
 exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
