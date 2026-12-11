@@ -40,6 +40,10 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   imgproc, imgcodecs; `OPENCV_VERSION`, 4.14.0 since 2026-12-08, 4.10.0 before). Its
   own PNG library went from 1.6.43 to 1.6.57 with that change; QA pass 26 made 22
   images again on Windows and each was the same file as with 4.10.0.
+- SFML: the system's package on Linux (2.6.1 on the dev box); on Windows the 2.6.1
+  MinGW package that `scripts/build-windows.sh` downloads (`SFML_VERSION`).
+- The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
+  box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
 
 ## ONNX Runtime's telemetry: switched off
 
@@ -111,7 +115,9 @@ This provides full GPU acceleration when CUDA-compatible hardware is available.
 ---
 
 ## USE_DML
-Enables DirectML Execution Provider (Windows only).
+Enables DirectML Execution Provider (Windows only). Its build takes another ONNX
+Runtime than the CUDA one: the DirectML package 1.24.4 (`ONNX_DML_VERSION` in
+`scripts/build-windows.sh`), not 1.32.0. Not built or run for now (`roadmap.md`).
 
 Applies to:
 - UNet only
@@ -194,9 +200,10 @@ ctest --test-dir build --output-on-failure
 ```
 
 The tests are one file per area in `tests/domain/` (`prompt_tests.cpp`,
-`sampling_tests.cpp`, `inpaint_tests.cpp`, `headless_tests.cpp`, `lora_tests.cpp`,
-`gallery_tests.cpp`, `platform_tests.cpp`, `import_tests.cpp`, `text_llm_tests.cpp`,
-`config_tests.cpp`, `controlnet_tests.cpp`, `detect_tests.cpp`, `onnx_tests.cpp`), so a
+`sampling_tests.cpp`, `inpaint_tests.cpp`, `region_tests.cpp`, `headless_tests.cpp`,
+`job_tests.cpp`, `lora_tests.cpp`, `gallery_tests.cpp`, `platform_tests.cpp`,
+`import_tests.cpp`, `models_tests.cpp`, `text_llm_tests.cpp`, `config_tests.cpp`,
+`controlnet_tests.cpp`, `detect_tests.cpp`, `onnx_tests.cpp`, `train_tests.cpp`), so a
 change to one recompiles one. They are still one program and one `ctest` test:
 
 - `TestSupport.hpp`: the `CHECK` macro and its two counters, the helpers several areas

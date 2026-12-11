@@ -1,5 +1,5 @@
 # The lint profile: checks the code passes today, so that a new finding stands
-# out. Run with scripts/lint.sh (docs/00_overview/build_system.md).
+# out. Run with scripts/lint.sh (docs/build_system.md).
 #
 # Two groups, bugprone-* and performance-*, plus two single checks. Turned off,
 # and why:

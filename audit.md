@@ -161,6 +161,10 @@ text and the Ctrl+C watch (`Interrupt.hpp` is what a command sees of it);
 canny), `HeadlessImageTools` (upscale, sheet, recolour, info) and `HeadlessSystem`
 (gpu-info, python-env) are the commands, beside the four that had their file. Grouped,
 not one file per command: the small ones are 20 to 35 lines each.
+Then the stale doc pointers: D1 (`docs/ui.md` says its card docs are the docs of
+before), D2 (the test files in `docs/build_system.md`), D3 (`.clang-tidy` and
+`resources/app.manifest` name `docs/build_system.md`) and B4 (the doc names SFML, the
+JSON library and the DirectML build's ONNX Runtime).
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -515,10 +519,6 @@ code passes.
   the QML modules and plugins to copy must be listed by hand or by `qt_generate_deploy_
   qml_app_script` (CMake ≥ 3.24; this project asks 3.14, the presets 3.21). Plan it in
   the spike. High / medium / yes.
-- **B4. Versions**: `docs/build_system.md` agrees with `scripts/build-windows.sh` for ONNX
-  Runtime (1.32.0, CUDA 13), OpenCV (4.14.0), GenAI (0.20.0); it does not name SFML
-  (2.6.1) nor nlohmann_json (3.12.0 on Windows, the system's on Linux); the DirectML
-  build uses ONNX Runtime 1.24.4 (`ONNX_DML_VERSION`), which the doc does not say. Low.
 - **B5. Compile time**: `ImageGeneratorController.hpp` includes `SFML/Graphics.hpp` and
   about 25 project headers; every file that includes it rebuilds on any of them. Dropped
   with the port; for the Qt code, keep the objects' headers free of other objects'.
@@ -539,15 +539,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 
 ## Docs and tracking files
 
-- **D1. `docs/ui.md` names doc files that are gone**: "Cards with a doc of their own"
-  (`image_size.md`, `upscaler.md`, `controlnet.md`, `inpainting.md`, `recolour.md`,
-  `scheduler.md`, `cfg_guidance.md`) and "**Detail** and **Upscale**: detailer.md,
-  upscaler.md". Say they are the docs of before (`a282991`) or drop the line. No comment
-  in `src/` names a removed doc (checked); `resources/app.manifest`'s comment names
-  `docs/00_overview/build_system.md`.
-- **D2. `docs/build_system.md`, Tests**: the list of test files leaves out
-  `region_tests`, `job_tests`, `train_tests`; "see The domain library below" points up.
-- **D3. `.clang-tidy`** points to `docs/00_overview/build_system.md`.
 - **D4. `roadmap.md` written for SFML**: "Caption: ... the text is drawn with SFML";
   "Animated output: an animated viewer in `ResultPanel`"; "A built-in agent", 5: "No
   HTTP library is linked today", where `roadmap_ui.md` proposes Qt Network. Each to say

@@ -128,10 +128,12 @@ The controller keeps what needs the window
   round the prompt fields of the current form.
 - Focus is exclusive between the rail's fields and `LlmBar::instructionArea`; the
   controller enforces it.
-- Cards with a doc of their own: REGIONS, SIZE and
-  HIRES FIX (image_size.md, upscaler.md), CONTROLNET (controlnet.md), the mask tools,
-  Extend and Recolour of EDITING SOURCE (inpainting.md, recolour.md), Sampler and
-  Schedule (scheduler.md), CFG (cfg_guidance.md).
+- Cards that had a doc of their own in the docs of before (`git show
+  a282991:docs/10_pipeline/<file>`; the code and its comments are what holds now):
+  REGIONS, SIZE and HIRES FIX (`image_size.md`, `upscaler.md`), CONTROLNET
+  (`controlnet.md`), the mask tools, Extend and Recolour of EDITING SOURCE
+  (`inpainting.md`, `recolour.md`), Sampler and Schedule (`scheduler.md`), CFG
+  (`cfg_guidance.md`).
 
 ## The result side (`ResultPanel`)
 
@@ -166,8 +168,8 @@ The controller keeps what needs the window
 - **Edit** is disabled on a model without a VAE encoder, and an attached source is then
   dropped. **Delete** moves the file to the output folder's `trash` only after checking it
   is inside the output folder; no confirmation (decided), an Undo instead (2026-12-11),
-  which is the last deletion of the record, not a state of the window. **Detail** and **Upscale**: detailer.md,
-  upscaler.md.
+  which is the last deletion of the record, not a state of the window. **Detail** and **Upscale**: `detailer.md`
+  and `upscaler.md` of the docs of before (same place).
 - **Error banner**: stays until the next successful generation.
 
 ## Other panels
