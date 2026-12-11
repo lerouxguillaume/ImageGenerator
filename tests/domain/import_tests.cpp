@@ -420,7 +420,7 @@ void testImportPlan(const fs::path& tmp) {
         fs::create_directories(managed / "my_model.old");     // left by an interrupted swap
         writeFile(managed / "my_model.old" / "junk", "x");
         writeFingerprint(managed / "my_model.old", fa).orThrow();       // a model an import made
-        swapStaged(dirA, staging);
+        CHECK(swapStaged(dirA, staging).done());
         const auto read = [](const fs::path& f) {
             std::ifstream in(f, std::ios::binary);
             return std::string(std::istreambuf_iterator<char>(in), {});
@@ -430,16 +430,17 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(plan(a).mode == Mode::Reimport && !plan(a).resume && !plan(a).wipeExportDir);
 
         // A swap that cannot move the new export in leaves the model as it was.
-        bool threw = false;
-        try { swapStaged(dirA, managed / "no_such_staging"); }
-        catch (const fs::filesystem_error&) { threw = true; }
-        CHECK(threw && read(dirA / "unet.onnx") == "NEW");
+        using State = Installed::State;
+        Installed refused = swapStaged(dirA, managed / "no_such_staging");
+        CHECK(refused.state == State::Unchanged && !refused.why.empty() && refused.heldIn.empty());
+        CHECK(read(dirA / "unet.onnx") == "NEW");
         CHECK(!fs::exists(managed / "my_model.old"));
         // And one that cannot move the old model aside changes nothing.
-        threw = false;
-        try { swapStaged(managed / "no_such_model", staging); }
-        catch (const fs::filesystem_error&) { threw = true; }
-        CHECK(threw);
+        refused = swapStaged(managed / "no_such_model", staging);
+        CHECK(refused.state == State::Unchanged && !refused.why.empty());
+        // A first install whose export is not there: not done, nothing made.
+        refused = installStaged(managed / "never_there", managed / "no_such_staging");
+        CHECK(refused.state == State::Unchanged && !fs::exists(managed / "never_there"));
 
         // App start: staging directories go, models and `.old` directories stay.
         // A `.staging` directory without the fingerprint was not made by an
@@ -502,10 +503,8 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(fs::exists(managed / "notes.old" / "todo.txt") && !fs::exists(managed / "notes"));
         fs::create_directories(staging);
         writeFingerprint(staging, fa).orThrow();
-        threw = false;
-        try { swapStaged(dirA, staging); }
-        catch (const fs::filesystem_error&) { threw = true; }
-        CHECK(threw && read(dirA / "unet.onnx") == "NEW" && fs::exists(staging));
+        CHECK(swapStaged(dirA, staging).state == State::Unchanged);
+        CHECK(read(dirA / "unet.onnx") == "NEW" && fs::exists(staging));
         CHECK(fs::exists(managed / "my_model.old" / "todo.txt"));
         fs::remove_all(managed / "notes.old");
         fs::remove_all(managed / "my_model.old");
@@ -650,7 +649,7 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(cplan(cnB).id == p.id);
 
         // The finished export is moved in; nothing is left of the staging.
-        installStaged(p.outDir, p.exportDir);
+        CHECK(installStaged(p.outDir, p.exportDir).done());
         CHECK(read(p.outDir / "controlnet.onnx") == "NEW" && !fs::exists(p.exportDir));
 
         // The same name again: the ControlNet is replaced, under the same id.
@@ -659,7 +658,7 @@ void testImportPlan(const fs::path& tmp) {
         CHECK(!p.resume && !p.wipeExportDir);
         fs::create_directories(p.exportDir);
         writeFile(p.exportDir / "controlnet.onnx", "NEWER");
-        installStaged(p.outDir, p.exportDir);
+        CHECK(installStaged(p.outDir, p.exportDir).done());
         CHECK(read(p.outDir / "controlnet.onnx") == "NEWER");
         CHECK(!fs::exists(p.exportDir) && !fs::exists(nets / "control_v11p_sd15_canny.old"));
     }

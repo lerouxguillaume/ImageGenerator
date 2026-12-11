@@ -18,6 +18,7 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 // How a job ended. Done and Stopped show nothing; Failed and Nothing (it ended
 // with nothing to show, which is not a failure) show a banner with a title and
@@ -34,9 +35,23 @@ struct JobOutcome {
     failure::Kind cause = failure::Kind::Other;   // of a Failed outcome
     std::string   detail;                         // of a Failed outcome; may be empty
 
-    bool shown() const { return kind == Kind::Failed || kind == Kind::Nothing; }
+    // In the banner: a failure, a job that had nothing to do, and a job done
+    // that has something to say (its notes).
+    bool shown() const { return kind == Kind::Failed || kind == Kind::Nothing || !message.empty(); }
+
+    // The title of a job done with notes. There is one kind of note today: an
+    // image saved without its generation data (gallery/RecordNote.hpp).
+    static constexpr const char* kNotedTitle = "Saved without its generation data";
 
     static JobOutcome done()    { return of(Kind::Done); }
+    // Done, with what the run noted on the way (failure::Notes::take()); none
+    // is the plain done().
+    static JobOutcome done(const std::vector<std::string>& notes) {
+        if (notes.empty()) return done();
+        std::string message;
+        for (const std::string& note : notes) message += (message.empty() ? "" : " ") + note;
+        return of(Kind::Done, kNotedTitle, std::move(message));
+    }
     static JobOutcome stopped() { return of(Kind::Stopped); }
     static JobOutcome failed(failure::Failure f) {
         JobOutcome o = of(Kind::Failed, kFailedTitle, std::move(f.userText));

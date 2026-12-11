@@ -19,10 +19,18 @@ OrtFailure classifyOrtFailure(std::string_view message) {
     return OrtFailure::Other;
 }
 
-std::string ortFailureUserText(OrtFailure failure) {
+std::string ortFailureUserText(OrtFailure failure, OrtDuring during) {
     switch (failure) {
         case OrtFailure::OutOfMemory:
             // No retry and no step down: fail cleanly and name the cause.
+            // An upscale works by tiles and a detail at the model's own size:
+            // neither has a setting to lower, so the advice is the card.
+            if (during == OrtDuring::Upscale)
+                return "Out of GPU memory during the upscale. Close other programs that use "
+                       "the card and try again.";
+            if (during == OrtDuring::Detail)
+                return "Out of GPU memory during the detail pass. Close other programs that "
+                       "use the card and try again.";
             return "Out of GPU memory. If hires fix is on, lower the hires scale or turn "
                    "it off; otherwise reduce the image size or image count.";
         case OrtFailure::StaticEncoder:

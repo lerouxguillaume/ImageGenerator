@@ -44,12 +44,14 @@ int runUpscale(int argc, char** argv, sd::Pipeline& pipeline) {
     if (scale < 1 || scale > chosen->scale)
         throw BadCommandLine("--scale must be between 1 and the upscaler's own scale");
 
+    failure::Notes notes;
     try {
-        if (!sd::upscaleFile(pipeline, in, out, *chosen, scale, {}, stopToken())) return kStoppedExitCode;
+        if (!sd::upscaleFile(pipeline, in, out, *chosen, scale, {}, stopToken(), &notes)) return kStoppedExitCode;
     } catch (const std::exception& e) {
         reportFailure("upscale", e);
         return 1;
     }
+    reportNotes(notes);
     std::cout << "upscale OK: " << out << "\n";
     return 0;
 }
@@ -86,12 +88,14 @@ int runRecolour(int argc, char** argv) {
     if (!parsed) throw BadCommandLine(std::string("--colour: six hex digits (RRGGBB), not ") + colour);
     request.colour = *parsed;
     if (auto v = argValue(argc, argv, "--mask-feather")) request.feather = maskFeatherOf(v);
+    failure::Notes notes;
     try {
-        recolour::recolourFile(request);
+        recolour::recolourFile(request, &notes);
     } catch (const std::exception& e) {
         reportFailure("recolour", e);
         return 1;
     }
+    reportNotes(notes);
     std::cout << "recolour OK: " << request.outputPath << "\n";
     return 0;
 }

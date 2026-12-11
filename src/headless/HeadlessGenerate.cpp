@@ -60,14 +60,16 @@ bool runOne(sd::Pipeline& pipeline, const std::string& prompt, const std::string
     }
 
     bool ok = true;
+    failure::Notes notes;
     try {
         pipeline.run(prompt, neg, out, params, model,
-                     &progressStep, nullptr, src.get_token(), stage);
+                     &progressStep, nullptr, src.get_token(), stage, nullptr, &notes);
     } catch (const std::exception& e) {
         reportFailure("generate", e);
         ok = false;
     }
     if (watcher.joinable()) { watcher.request_stop(); watcher.join(); }
+    reportNotes(notes);   // of the images written, whatever the ending
     return ok;
 }
 
@@ -259,13 +261,15 @@ int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
     // parseGenerate, before the generation.
     if (const auto& chosen = run.thenUpscale) {
         const std::string upOut = std::string(out) + ".upscaled.png";
+        failure::Notes notes;
         try {
-            if (!sd::upscaleFile(pipeline, out, upOut, *chosen, chosen->scale, {}, stopToken()))
+            if (!sd::upscaleFile(pipeline, out, upOut, *chosen, chosen->scale, {}, stopToken(), &notes))
                 return kStoppedExitCode;
         } catch (const std::exception& e) {
             reportFailure("then-upscale", e);
             return 1;
         }
+        reportNotes(notes);
         std::cout << "then-upscale OK: " << upOut << "\n";
     }
     return 0;

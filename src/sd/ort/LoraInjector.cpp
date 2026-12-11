@@ -86,13 +86,10 @@ void LoraInjector::loadModelMetadata(const std::string& onnxPath) {
 // component's companion file needed.
 static bool anyTensorFor(const std::vector<LoraEntry>& loras, LoraComponent component) {
     for (const auto& lo : loras) {
-        try {
-            const SafetensorsFile file(lo.path);
-            for (const auto& [name, entry] : file.entries())
-                if (loraKeyComponent(name) == component) return true;
-        } catch (const std::exception& e) {
-            throwUnreadableLora(lo.path, e.what());
-        }
+        const auto file = SafetensorsFile::open(lo.path);
+        if (!file) throwUnreadableLora(lo.path, file.failure().userText);
+        for (const auto& [name, entry] : file.value().entries())
+            if (loraKeyComponent(name) == component) return true;
     }
     return false;
 }
@@ -109,18 +106,16 @@ static std::optional<SafetensorsFile> openCompanion(const std::string& weightsPa
         why = "the file is not there";
         return std::nullopt;
     }
-    try {
-        std::optional<SafetensorsFile> file(std::in_place, weightsPath);
-        Logger::info("LoraInjector: base weights from "
-                     + fs::path(weightsPath).filename().string() + " ("
-                     + std::to_string(file->entries().size()) + " tensor(s) listed)");
-        return file;
-    } catch (const std::exception& e) {
-        Logger::info("LoraInjector: failed to load companion weights: "
-                     + std::string(e.what()));
-        why = e.what();
+    auto opened = SafetensorsFile::open(weightsPath);
+    if (!opened) {
+        why = opened.failure().userText;
+        Logger::info("LoraInjector: failed to load companion weights: " + why);
         return std::nullopt;
     }
+    Logger::info("LoraInjector: base weights from "
+                 + fs::path(weightsPath).filename().string() + " ("
+                 + std::to_string(opened.value().entries().size()) + " tensor(s) listed)");
+    return std::move(opened).value();
 }
 
 size_t LoraInjector::makeCacheKey(const std::string&             onnxPath,
@@ -218,17 +213,13 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         // Only this component's tensors are read: the file is opened once per
         // component, and the other components' keys are not misses, and must
         // never be matched here by a shared layer name.
-        try {
-            ad.tensors = loadSafetensors(lo.path, [&](const std::string& key) {
-                return loraKeyComponent(key) == component;
-            });
-        } catch (const LoadStopped&) {
-            throw;
-        } catch (const std::exception& e) {
-            // A file that is not there was refused before the load
-            // (requireLoraFiles); here it is one that cannot be read as a LoRA.
-            throwUnreadableLora(lo.path, e.what());
-        }
+        auto tensors = loadSafetensors(lo.path, [&](const std::string& key) {
+            return loraKeyComponent(key) == component;
+        });
+        // A file that is not there was refused before the load
+        // (requireLoraFiles); here it is one that cannot be read as a LoRA.
+        if (!tensors) throwUnreadableLora(lo.path, tensors.failure().userText);
+        ad.tensors = std::move(tensors).value();
 
         ad.parsed = parseLoraLayers(ad.tensors);
         const ParsedLora::Layers& layers = ad.parsed.layersFor(component);
@@ -303,17 +294,16 @@ LoraInjector::computeMerge(const std::vector<LoraEntry>& loras, LoraComponent co
         // The base weight: the companion file, else the model's own data file.
         std::vector<float> w;   // float32 accumulator (base + all LoRA deltas)
         if (companion.has(meta.onnxName)) {
-            try {
-                w = companion.read(meta.onnxName);
-            } catch (const std::exception& e) {
-                // Not skipped: a LoRA applied to some of its layers only is
-                // another image, saved as a success. The file is the model's.
+            auto base = companion.read(meta.onnxName);
+            // Not skipped: a LoRA applied to some of its layers only is
+            // another image, saved as a success. The file is the model's.
+            if (!base)
                 throw failure::Error(failure::input(
                     "The LoRA could not be applied: the model's weights file "
                         + std::filesystem::path(companion.path()).filename().string()
                         + " cannot be read. Import the model again.",
-                    e.what()));
-            }
+                    base.failure().userText));
+            w = std::move(base).value();
         } else if (!readExternalTensor(onnxDir, meta, w)) {
             Logger::info("  LoraInjector: base weight not found: '"
                          + meta.onnxName + "' — skipping");

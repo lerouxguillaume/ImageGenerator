@@ -14,7 +14,7 @@ namespace sd {
 
 detect::DepthMap detectDepth(const cv::Mat& bgr, const detect::DetectorInfo& detector, std::stop_token stopToken) {
     if (bgr.empty() || bgr.type() != CV_8UC3)
-        throw std::runtime_error("Detector: the image is empty or not 8-bit colour");
+        throw std::logic_error("Detector: the image is empty or not 8-bit colour");
     const detect::StageInfo& stage = detect::depthModel(detector).depth;
     const detect::InputSize size =
         detect::depthInputSize(bgr.cols, bgr.rows, stage.side, stage.multiple, stage.maxSide);
@@ -53,7 +53,7 @@ detect::DepthMap detectDepth(const cv::Mat& bgr, const detect::DetectorInfo& det
 cv::Mat drawDepth(const detect::DepthMap& depth, int w, int h) {
     if (w < 1 || h < 1 || depth.width < 1 || depth.height < 1
         || depth.nearness.size() != static_cast<std::size_t>(depth.width) * static_cast<std::size_t>(depth.height))
-        throw std::runtime_error("drawDepth: no depth map, or no size");
+        throw std::logic_error("drawDepth: no depth map, or no size");
     // Stretched as floats, then made 8-bit: no banding from an early rounding.
     const cv::Mat values(depth.height, depth.width, CV_32FC1, const_cast<float*>(depth.nearness.data()));
     cv::Mat sized;

@@ -54,7 +54,7 @@ inline void atomicWrite(const std::filesystem::path& path,
                         int                         indent,
                         bool                        keepBackup = true) {
     if (path.empty())
-        throw std::runtime_error("empty JSON output path");
+        throw std::logic_error("empty JSON output path");
 
     const std::filesystem::path parent = path.parent_path();
     if (!parent.empty())

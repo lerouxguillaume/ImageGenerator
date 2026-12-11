@@ -25,6 +25,7 @@ JobOutcome GenerationService::run(const GenerationJob& job,
         // The pipeline returns normally when stopped (the images written
         // before the stop stay).
         const std::stop_token stop = stopToken;
+        failure::Notes notes;
         pipeline_.run(
             job.prompt,
             job.negativePrompt,
@@ -35,8 +36,11 @@ JobOutcome GenerationService::run(const GenerationJob& job,
             progress.currentImage,
             std::move(stopToken),
             progress.stage,
-            progress.preview);
-        return stop.stop_requested() ? JobOutcome::stopped() : JobOutcome::done();
+            progress.preview,
+            &notes);
+        // A run stopped part-way says nothing of the images it wrote: the
+        // banner is not shown for a stop.
+        return stop.stop_requested() ? JobOutcome::stopped() : JobOutcome::done(notes.take());
     });
 }
 
@@ -49,10 +53,11 @@ JobOutcome GenerationService::runUpscale(const UpscaleJob& job,
         if (progress.stage)     progress.stage->store(GenerationStage::Upscaling);
 
         const sd::UpscaleProgress tiles{progress.step, progress.stepTotal};
+        failure::Notes notes;
         if (!sd::upscaleFile(pipeline_, job.sourcePath, job.outputPath, job.upscaler, job.scale,
-                             tiles, std::move(stopToken)))
+                             tiles, std::move(stopToken), &notes))
             return JobOutcome::stopped();   // nothing written
-        return JobOutcome::done();
+        return JobOutcome::done(notes.take());
     });
 }
 
@@ -66,12 +71,14 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
         if (progress.imageTotal)   progress.imageTotal->store(0);
         if (progress.currentImage) progress.currentImage->store(0);
 
-        const sd::RunHooks hooks{progress.step, nullptr, progress.stage, std::move(stopToken), progress.preview};
+        failure::Notes notes;
+        const sd::RunHooks hooks{progress.step, nullptr, progress.stage, std::move(stopToken), progress.preview,
+                                 &notes};
         const sd::DetailOutcome outcome = sd::detailFile(
             pipeline_, request, hooks, {progress.currentImage, progress.imageTotal, progress.stepTotal});
 
         if (outcome.stopped) return JobOutcome::stopped();   // nothing written
-        if (outcome.written()) return JobOutcome::done();
+        if (outcome.written()) return JobOutcome::done(notes.take());
         const int found = outcome.faces + outcome.hands;
         return JobOutcome::nothing("Nothing to detail",
             found == 0 ? "No face was found in this image."
@@ -91,7 +98,8 @@ JobOutcome GenerationService::runSheet(const SheetJob& job, GenerationProgress p
 JobOutcome GenerationService::runRecolour(const recolour::Request& job, GenerationProgress progress) const {
     return jobs::runJob(kRecolour, progress, [&] {
         if (progress.stage) progress.stage->store(GenerationStage::Recolouring);
-        recolour::recolourFile(job);
-        return JobOutcome::done();
+        failure::Notes notes;
+        recolour::recolourFile(job, &notes);
+        return JobOutcome::done(notes.take());
     });
 }

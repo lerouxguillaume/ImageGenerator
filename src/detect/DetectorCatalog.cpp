@@ -195,12 +195,12 @@ const char* taskName(Task task) {
 
 const PoseModels& poseModels(const DetectorInfo& detector) {
     if (const auto* models = std::get_if<PoseModels>(&detector.models)) return *models;
-    throw std::runtime_error("Detector " + detector.id + " does not find poses");
+    throw std::logic_error("Detector " + detector.id + " does not find poses");
 }
 
 const DepthModel& depthModel(const DetectorInfo& detector) {
     if (const auto* model = std::get_if<DepthModel>(&detector.models)) return *model;
-    throw std::runtime_error("Detector " + detector.id + " does not estimate depth");
+    throw std::logic_error("Detector " + detector.id + " does not estimate depth");
 }
 
 Catalog scan(const fs::path& dir) {

@@ -1,4 +1,5 @@
 #include "ControlImage.hpp"
+#include "../../failure/Failure.hpp"
 #include "PoseDetector.hpp"
 #include "DepthDetector.hpp"
 #include "../../detect/DetectorCatalog.hpp"
@@ -23,7 +24,7 @@ template <class... Fs> Overloaded(Fs...) -> Overloaded<Fs...>;
 
 detect::DetectorInfo detectorOf(const std::string& id, const ControlImageTools& tools) {
     if (id.empty())
-        throw std::runtime_error("makeControlImage: the spec names no detector (resolveControlSpec)");
+        throw std::logic_error("makeControlImage: the spec names no detector (resolveControlSpec)");
     return detect::describe(std::filesystem::path(tools.detectorDir) / id).orThrow();
 }
 
@@ -40,7 +41,7 @@ bool needsDetector(const controlnet::ImageSpec& spec) {
 
 Detected detectForControl(const cv::Mat& given, const controlnet::ImageSpec& spec,
                           const ControlImageTools& tools) {
-    if (given.empty()) throw std::runtime_error("makeControlImage: no image");
+    if (given.empty()) throw std::logic_error("makeControlImage: no image");
     return std::visit(Overloaded{
         [](const controlnet::AsGiven&)    -> Detected { return std::monostate{}; },
         [](const controlnet::CannyEdges&) -> Detected { return std::monostate{}; },
@@ -51,7 +52,7 @@ Detected detectForControl(const cv::Mat& given, const controlnet::ImageSpec& spe
             std::size_t seen = 0;
             for (const detect::Person& person : pose.people)
                 for (const detect::Keypoint& joint : person.body) seen += detect::visible(joint) ? 1 : 0;
-            if (seen == 0) throw std::runtime_error(kNoPoseFound);
+            if (seen == 0) throw failure::Error(failure::input(kNoPoseFound));
             Logger::info("ControlNet: pose of the image (" + detector.id + ", "
                          + std::to_string(pose.people.size()) + " person(s), " + std::to_string(seen)
                          + " body joints)");
@@ -71,7 +72,7 @@ Detected detectForControl(const cv::Mat& given, const controlnet::ImageSpec& spe
 cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec,
                          const Detected& detected, int w, int h) {
     if (given.empty() || w < 1 || h < 1)
-        throw std::runtime_error("makeControlImage: no image, or no size");
+        throw std::logic_error("makeControlImage: no image, or no size");
     // An image of another shape than the run keeps its shape: the control image
     // is made at the size it fits in and laid on black, which every kind of
     // ControlNet reads as nothing there (no line, no body, far away).
@@ -96,14 +97,14 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
         [&](const controlnet::CannyEdges& how) -> cv::Mat { return cannyEdges(given, fit.w, fit.h, how.low, how.high); },
         [&](const controlnet::PoseOf& how) -> cv::Mat {
             const auto* pose = std::get_if<detect::Pose>(&detected);
-            if (pose == nullptr) throw std::runtime_error("makeControlImage: no pose was detected for this image");
+            if (pose == nullptr) throw std::logic_error("makeControlImage: no pose was detected for this image");
             detect::DrawOptions options;
             options.hands = how.hands;
             return drawPose(detect::layoutPose(*pose, fit.w, fit.h, options), fit.w, fit.h);
         },
         [&](const controlnet::DepthOf& how) -> cv::Mat {
             const auto* depth = std::get_if<detect::DepthMap>(&detected);
-            if (depth == nullptr) throw std::runtime_error("makeControlImage: no depth was estimated for this image");
+            if (depth == nullptr) throw std::logic_error("makeControlImage: no depth was estimated for this image");
             if (how.bars) return drawDepth(*depth, fit.w, fit.h);
             // The part of the map that has the run's shape, at the run's size:
             // no bars, which a depth ControlNet reads as far away and draws as
@@ -132,7 +133,7 @@ cv::Mat drawControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec
 cv::Mat makeControlImage(const cv::Mat& given, const controlnet::ImageSpec& spec, int w, int h,
                          const ControlImageTools& tools) {
     if (given.empty() || w < 1 || h < 1)
-        throw std::runtime_error("makeControlImage: no image, or no size");
+        throw std::logic_error("makeControlImage: no image, or no size");
     const Detected detected = detectForControl(given, spec, tools);
     if (tools.stopToken.stop_requested()) return {};
     return drawControlImage(given, spec, detected, w, h);
@@ -153,10 +154,10 @@ controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, cons
     const detect::DetectorInfo* found = detect::select(catalog.detectors, task, asked);
     if (found == nullptr || (!asked.empty() && found->id != asked)) {
         for (const detect::Rejected& r : catalog.rejected)
-            if (r.id == asked) throw std::runtime_error("Detector not usable: " + r.reason);
-        throw std::runtime_error(asked.empty()
+            if (r.id == asked) throw failure::Error(failure::input("Detector not usable: " + r.reason));
+        throw failure::Error(failure::input(asked.empty()
             ? "No " + what + " detector in " + detectorDir
-            : "No " + what + " detector named " + asked + " in " + detectorDir);
+            : "No " + what + " detector named " + asked + " in " + detectorDir));
     }
     if (pose) {
         controlnet::PoseOf resolved = *pose;
@@ -167,7 +168,7 @@ controlnet::ImageSpec resolveControlSpec(const controlnet::ImageSpec& spec, cons
 }
 
 cv::Mat drawPose(const detect::PoseDrawing& drawing, int w, int h) {
-    if (w < 1 || h < 1) throw std::runtime_error("drawPose: no size");
+    if (w < 1 || h < 1) throw std::logic_error("drawPose: no size");
     cv::Mat canvas(h, w, CV_8UC3, cv::Scalar(0, 0, 0));
     const auto bgr   = [](detect::Rgb c) { return cv::Scalar(c.b, c.g, c.r); };
     const auto point = [](float x, float y) { return cv::Point(cvRound(x), cvRound(y)); };
@@ -196,7 +197,7 @@ cv::Mat drawPose(const detect::PoseDrawing& drawing, int w, int h) {
 
 cv::Mat cannyEdges(const cv::Mat& bgr, int w, int h, int low, int high) {
     if (bgr.empty() || w < 1 || h < 1)
-        throw std::runtime_error("cannyEdges: no image, or no size");
+        throw std::logic_error("cannyEdges: no image, or no size");
     cv::Mat colour;
     if (bgr.channels() == 1)      cv::cvtColor(bgr, colour, cv::COLOR_GRAY2BGR);
     else if (bgr.channels() == 4) cv::cvtColor(bgr, colour, cv::COLOR_BGRA2BGR);

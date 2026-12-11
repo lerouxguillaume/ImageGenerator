@@ -839,11 +839,6 @@ void ImageGeneratorController::reuseImageSettings(ImageGeneratorView& view) {
 
 // A preset picked in the menu bar: presets::planApply decides, this writes
 // its plan into the panel.
-void ImageGeneratorController::notePresetNotSaved() {
-    if (const auto notSaved = presetManager.takeSaveFailure())
-        runner_.status().note("Preset not saved", notSaved->userText);
-}
-
 void ImageGeneratorController::applyPreset(ImageGeneratorView& view, const Preset& preset) {
     auto& sp = view.settingsPanel;
     presets::Installed installed;
@@ -1186,7 +1181,6 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
             if (!pid.empty()) {
                 presetManager.updateFromGeneration(pid, buildGenerationSettings(view));
                 view.menuBar.setPresets(presetManager.getAllPresets(), pid);
-                notePresetNotSaved();
             }
         }
         if (view.menuBar.saveConfirmed) {
@@ -1197,7 +1191,6 @@ void ImageGeneratorController::handleEvent(const sf::Event& e, sf::RenderWindow&
                 buildGenerationSettings(view), name);
             view.settingsPanel.activePresetId = preset.id;
             view.menuBar.setPresets(presetManager.getAllPresets(), preset.id);
-            notePresetNotSaved();
         }
         return;
     }
@@ -1645,6 +1638,15 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
                                   "config.json could not be written in the app's folder (the log has the reason). "
                                   "The settings stay in use until the app is closed.");
         }
+    }
+
+    // A preset that could not be written is said the same way, and waits the
+    // same way: saved during a generation, the note written at once was
+    // replaced by the job's outcome. The preset manager holds the failure
+    // until it is taken here; a later save that succeeds drops it.
+    if (!view.resultPanel.generating && !runner_.status().outcome().shown()) {
+        if (const auto notSaved = presetManager.takeSaveFailure())
+            runner_.status().note("Preset not saved", notSaved->userText);
     }
 
     // Update DSL-derived display state (chips, compiled preview, token count)

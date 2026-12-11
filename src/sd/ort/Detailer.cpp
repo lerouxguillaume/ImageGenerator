@@ -1,10 +1,12 @@
 #include "Detailer.hpp"
+#include "../../failure/Failure.hpp"
 
 #include "PoseDetector.hpp"
 #include "../core/SdModelConfig.hpp"
 #include "SdPipelineImage.hpp"
 #include "../../gallery/ImageFile.hpp"
 #include "../../gallery/ImageMetadata.hpp"
+#include "../../gallery/RecordNote.hpp"
 #include "../../inpaint/InpaintMask.hpp"
 #include "../../managers/Logger.hpp"
 #include "../../region/RegionPlan.hpp"
@@ -68,14 +70,14 @@ DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const
     }
     const cv::Mat src = bytes.empty() ? cv::Mat() : cv::imdecode(bytes, cv::IMREAD_COLOR);
     if (src.empty())
-        throw std::runtime_error("Could not read the image to detail: " + request.sourcePath);
+        throw failure::Error(failure::input("Could not read the image to detail: " + request.sourcePath));
 
     // The model's own size is the size of every redraw, and a model that cannot
     // read an image back is refused before the detector runs.
     const ModelConfig cfg = loadModelConfig(request.modelDir).orThrow();
     if (!cfg.vaeEncoderAvailable)
-        throw std::runtime_error("This model cannot redraw an image: it has no VAE encoder. "
-                                 "Re-import the model.");
+        throw failure::Error(failure::input("This model cannot redraw an image: it has no VAE encoder. "
+                                 "Re-import the model."));
     const int runW = cfg.image_w, runH = cfg.image_h;
 
     DetailOutcome outcome;
@@ -205,10 +207,10 @@ DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const
             record->detail.faces    = outcome.facesRedrawn;
             record->detail.hands    = outcome.handsRedrawn;
             if (!gallery::embedRecord(png, *record))
-                Logger::warn("Generation data not written: unexpected PNG layout: " + request.outputPath);
+                gallery::recordNotWritten(request.outputPath, gallery::kUnexpectedPngLayout, hooks.notes);
         }
     } catch (const std::exception& e) {
-        Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + request.outputPath);
+        gallery::recordNotWritten(request.outputPath, e.what(), hooks.notes);
     }
 
     const std::filesystem::path outPath(request.outputPath);

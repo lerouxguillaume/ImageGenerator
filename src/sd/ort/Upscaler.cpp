@@ -1,9 +1,12 @@
 #include "Upscaler.hpp"
+#include "../../failure/Failure.hpp"
 #include "SmallModel.hpp"
+#include "OrtFailureError.hpp"
 #include "SdPipeline.hpp"
 #include "SdTiming.hpp"
 #include "../../gallery/ImageFile.hpp"
 #include "../../gallery/ImageMetadata.hpp"
+#include "../../gallery/RecordNote.hpp"
 #include "../../managers/Logger.hpp"
 
 #include <cmath>
@@ -23,11 +26,11 @@ namespace sd {
 cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
                      UpscaleProgress progress, std::stop_token stopToken, bool onCpu) {
     if (bgr.empty() || bgr.type() != CV_8UC3)
-        throw std::runtime_error("Upscaler: the image is empty or not 8-bit colour");
+        throw std::logic_error("Upscaler: the image is empty or not 8-bit colour");
     namespace fs = std::filesystem;
     const fs::path modelPath(upscaler.path);
     if (!fs::exists(modelPath))
-        throw std::runtime_error("Upscaler model not found: " + upscaler.path);
+        throw failure::Error(failure::input("Upscaler model not found: " + upscaler.path));
 
     const auto t0 = Clock::now();
     Logger::info("=== upscale === " + upscaler.name + " (" + upscaler.id + "), image "
@@ -122,7 +125,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
 
 bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::string& outputPath,
                  const upscale::UpscalerInfo& upscaler, int scale,
-                 UpscaleProgress progress, std::stop_token stopToken) {
+                 UpscaleProgress progress, std::stop_token stopToken, failure::Notes* notes) {
     // Read through a stream + imdecode, as the pipeline writes through imencode
     // + a stream: the same path handling on both sides.
     std::vector<uchar> bytes;
@@ -132,7 +135,7 @@ bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::s
     }
     const cv::Mat src = bytes.empty() ? cv::Mat() : cv::imdecode(bytes, cv::IMREAD_COLOR);
     if (src.empty())
-        throw std::runtime_error("Could not read the image to upscale: " + sourcePath);
+        throw failure::Error(failure::input("Could not read the image to upscale: " + sourcePath));
 
     // The SD model goes first. An SDXL generation alone peaks at 11.9 of the
     // 12.3 GB of the card and the upscaler needs up to 2.3 GB more. When the
@@ -144,7 +147,16 @@ bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::s
     if (modelLoaded)
         Logger::info("SD model released for the upscale (loaded again by the next generation)");
 
-    cv::Mat big = upscaleImage(src, upscaler, progress, stopToken);
+    // A full card is said in the upscale's words (the upscaler of a hires
+    // pass keeps the generation's: its catch is the pipeline's). Nothing to
+    // give back after it: the SD model is released above and the upscaler's
+    // session lives for the call only.
+    cv::Mat big;
+    try {
+        big = upscaleImage(src, upscaler, progress, stopToken);
+    } catch (const Ort::Exception& e) {
+        std::rethrow_exception(describeOrtFailure(e, OrtDuring::Upscale));
+    }
     if (big.empty()) return false;   // stopped
 
     const int modelScale = big.cols / src.cols;
@@ -173,10 +185,10 @@ bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::s
             record->upscale.width     = big.cols;
             record->upscale.height    = big.rows;
             if (!gallery::embedRecord(png, *record))
-                Logger::warn("Generation data not written: unexpected PNG layout: " + outputPath);
+                gallery::recordNotWritten(outputPath, gallery::kUnexpectedPngLayout, notes);
         }
     } catch (const std::exception& e) {
-        Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + outputPath);
+        gallery::recordNotWritten(outputPath, e.what(), notes);
     }
 
     gallery::writeImageFile(outputPath, png.data(), png.size()).orThrow();

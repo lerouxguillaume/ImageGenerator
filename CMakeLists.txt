@@ -202,6 +202,7 @@ set(RUNTIME_SOURCES
     src/sd/ort/LoraInjector.cpp
     src/sd/ort/ModelManager.cpp
     src/sd/ort/PoseDetector.cpp
+    src/sd/ort/OrtFailureError.cpp
     src/sd/ort/SdControlNet.cpp
     src/sd/ort/SdDenoise.cpp
     src/sd/ort/SdHires.cpp

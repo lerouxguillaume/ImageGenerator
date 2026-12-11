@@ -585,6 +585,37 @@ below on a real model.
    lines for it ("ONNX Runtime failure during inference (...)" and "Generation failed:
    ..."), whole.
 
+### What the completion of R17 added (written 2026-12-11)
+
+The rest of audit R17. Changed for the user: an out-of-memory error during an upscale
+or a detail has its own words; an image saved without its generation data is said; the
+"Preset not saved" banner waits for the end of a generation. Not changed for the
+user: the other failure texts (they are now sorted in the code into the user's doing,
+a mistake of the code, and a model that misbehaves), the import's messages when a new
+export cannot be moved in. Ran on Linux: the domain and runtime tests, golden `verify`
+exact 6/6 on SD 1.5 and SDXL with their LoRA (CUDA build). Not run: the
+window, Windows, a real out-of-memory error in an upscale or a detail, an image saved
+without its data (no way was found to make one on purpose: checks 9 and 10 say what
+to report if one is seen).
+
+8. Check 4 again, saving the preset while a generation runs.
+   Expected: no banner during the run; when the image is done, the banner "Preset not
+   saved". If the generation itself fails, its banner first; the preset's once that
+   one is gone (another image selected).
+9. An out-of-memory error during an **Upscale** and during a **Detail**, if one can be
+   made (another program holding most of the card).
+   Expected: "Out of GPU memory during the upscale. Close other programs that use the
+   card and try again." / "Out of GPU memory during the detail pass. ...", not a text
+   that speaks of hires, and not the runtime's own words. The next generation works.
+   To report if it cannot be made: nothing.
+10. To report whenever seen: a banner "Saved without its generation data", or a line
+    `note: ... was saved without its generation data` on the terminal, with the log's
+    "Generation data not written (...)" line.
+11. A LoRA, an Edit with a mask, a ControlNet with a pose read from a photo, an
+    upscale, a detail, a recolour and a re-import of a model: one of each.
+    Expected: as before. (Their code was touched: the LoRA file reader, the end of an
+    import, the refusals of each.)
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is

@@ -6,6 +6,8 @@
 #include "job/JobStatus.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
+#include "failure/Notes.hpp"
+#include "gallery/RecordNote.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptParser.hpp"
 #include "platform/Subprocess.hpp"
@@ -549,6 +551,27 @@ void testRunJob() {
         CHECK(o.kind == JobOutcome::Kind::Done && !o.shown());
         CHECK(s.stage.load() == GenerationStage::Done);
         CHECK(previewCleared(s));
+    }
+    // Done with notes: still Done (the stage, what the window does with the
+    // file), and shown in the banner under the notes' title. No note is the
+    // plain done. The notes are taken once.
+    {
+        JobStatus s;
+        fresh(s, GenerationStage::Denoising);
+        failure::Notes notes;
+        CHECK(notes.take().empty());
+        gallery::recordNotWritten("/out/dir/a_1.png", gallery::kUnexpectedPngLayout, &notes);
+        gallery::recordNotWritten("/out/dir/a_2.png", "disk", &notes);
+        gallery::recordNotWritten("/out/dir/a_3.png", "disk", nullptr);   // no one to tell: the log only
+        const JobOutcome o = jobs::runJob(names, s.progress(), [&] { return JobOutcome::done(notes.take()); });
+        CHECK(o.kind == JobOutcome::Kind::Done && o.shown());
+        CHECK(o.title == JobOutcome::kNotedTitle);
+        CHECK(o.message == gallery::recordNotWrittenText("a_1.png") + " " + gallery::recordNotWrittenText("a_2.png"));
+        CHECK(o.message.find("/out/dir") == std::string::npos && o.message.find("a_3") == std::string::npos);
+        CHECK(s.stage.load() == GenerationStage::Done);
+        CHECK(notes.take().empty());
+        const JobOutcome plain = JobOutcome::done(notes.take());
+        CHECK(plain.kind == JobOutcome::Kind::Done && !plain.shown() && plain.title.empty());
     }
     // Stopped and Nothing: the stage is left where the job was.
     {

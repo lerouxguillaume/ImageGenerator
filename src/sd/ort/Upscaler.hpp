@@ -1,4 +1,5 @@
 #pragma once
+#include "../../failure/Notes.hpp"
 #include "../../upscale/UpscalePlan.hpp"
 
 #include <atomic>
@@ -48,6 +49,7 @@ bool upscaleFile(Pipeline& pipeline,
                  const upscale::UpscalerInfo& upscaler,
                  int scale,
                  UpscaleProgress progress = {},
-                 std::stop_token stopToken = {});
+                 std::stop_token stopToken = {},
+                 failure::Notes* notes = nullptr);
 
 } // namespace sd

@@ -1,4 +1,5 @@
 #include "ContactSheet.hpp"
+#include "../failure/Failure.hpp"
 
 #include "../gallery/ImageFile.hpp"
 #include "../gallery/ImageMetadata.hpp"
@@ -48,9 +49,9 @@ std::string fitted(const std::string& fileName, std::optional<std::int64_t> seed
 
 void writeSheet(const std::vector<std::string>& paths, const std::string& outputPath, int cell) {
     const int count = static_cast<int>(paths.size());
-    if (count < 2) throw std::runtime_error("A contact sheet needs at least two images");
+    if (count < 2) throw failure::Error(failure::input("A contact sheet needs at least two images"));
     if (count > kMaxImages)
-        throw std::runtime_error("A contact sheet takes at most " + std::to_string(kMaxImages) + " images");
+        throw failure::Error(failure::input("A contact sheet takes at most " + std::to_string(kMaxImages) + " images"));
 
     const Layout l = layout(count, cell);
     cv::Mat canvas(l.height, l.width, CV_8UC3, cv::Scalar(24, 24, 24));
@@ -67,7 +68,7 @@ void writeSheet(const std::vector<std::string>& paths, const std::string& output
             if (in) bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         }
         const cv::Mat image = bytes.empty() ? cv::Mat() : cv::imdecode(bytes, cv::IMREAD_COLOR);
-        if (image.empty()) throw std::runtime_error("Could not read an image of the contact sheet: " + path);
+        if (image.empty()) throw failure::Error(failure::input("Could not read an image of the contact sheet: " + path));
 
         const Rect place = fit(imageBox(l, i), image.cols, image.rows);
         cv::Mat scaled;

@@ -34,6 +34,13 @@ inline bool throws(F&& f) {
     return false;
 }
 
+// A broken invariant of the caller, told apart from a failure of the user's.
+template <typename F>
+inline bool throwsLogicError(F&& f) {
+    try { f(); } catch (const std::logic_error&) { return true; } catch (const std::exception&) { return false; }
+    return false;
+}
+
 inline std::vector<int64_t> head(const std::vector<int64_t>& v, size_t n) {
     return {v.begin(), v.begin() + static_cast<std::ptrdiff_t>(std::min(n, v.size()))};
 }

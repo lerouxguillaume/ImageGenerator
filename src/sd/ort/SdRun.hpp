@@ -2,6 +2,7 @@
 // What the passes of one run share besides the model: where progress goes,
 // how the run is cancelled, and the noise schedule of a pass.
 #include "../../enum/enums.hpp"
+#include "../../failure/Notes.hpp"
 #include "../../preview/LatentPreview.hpp"
 #include <atomic>
 #include <stop_token>
@@ -16,6 +17,7 @@ struct RunHooks {
     std::atomic<GenerationStage>* stage        = nullptr;  // phase shown by the window
     std::stop_token               stopToken;
     preview::Slot*                preview      = nullptr;  // the image forming, a frame per step
+    failure::Notes*               notes        = nullptr;  // what a run that succeeds has to tell the user
 
     void setStage(GenerationStage s) const { if (stage) stage->store(s); }
     void stepDone() const { if (progressStep) progressStep->fetch_add(1); }

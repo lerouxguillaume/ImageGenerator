@@ -604,8 +604,17 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
         const bool  replaces = plan.mode == import_plan::Mode::Reimport;
         const char* what     = isControlNet ? "ControlNet" : "model";
         exportLog.close();   // it is inside the directory that is about to move
+        // The guard runs the install when no run has the model: its result
+        // comes out through `installed`. A guard that did not run it, or that
+        // threw, has changed nothing.
+        import_plan::Installed installed{import_plan::Installed::State::Unchanged,
+                                         "the replacement was not run", {}};
+        bool ran = false;
         try {
-            const auto install = [&] { import_plan::installStaged(outDir, exportDir); };
+            const auto install = [&] {
+                installed = import_plan::installStaged(outDir, exportDir);
+                ran       = true;
+            };
             if (replaces) {
                 setStatus(std::string("Replacing the ") + what + "…");
                 appendLog(std::string("Export complete - replacing the ") + what
@@ -614,21 +623,28 @@ void ModelImporter::runThread(const std::filesystem::path& path, std::string arc
             } else {
                 install();
             }
-        } catch (const import_plan::ModelLeftAside& e) {
+        } catch (const std::exception& e) {
+            // The guard's own failure. An install that ran keeps what it said:
+            // the model is where it says.
+            if (!ran) installed = {import_plan::Installed::State::Unchanged, e.what(), {}};
+            else      appendLog(std::string("After the replacement: ") + e.what());
+        }
+        if (installed.state == import_plan::Installed::State::LeftAside) {
             // The one case where the model is not where it was.
-            setStatus(std::string("The new export could not replace the ") + what + ": " + e.what()
-                      + ". The " + what + " is whole in " + e.heldIn.string()
+            setStatus(std::string("The new export could not replace the ") + what + ": " + installed.why
+                      + ". The " + what + " is whole in " + installed.heldIn.string()
                       + " and is put back when the app starts again.");
-            appendLog(std::string("The ") + what + " is in: " + e.heldIn.string());
+            appendLog(std::string("The ") + what + " is in: " + installed.heldIn.string());
             endRun(State::Failed);
             return;
-        } catch (const std::exception& e) {
+        }
+        if (!installed.done()) {
             setStatus(!replaces
                 ? "The export is complete but could not be moved to " + outDir.string()
-                      + ": " + e.what() + ". Import the same file again to retry (the "
+                      + ": " + installed.why + ". Import the same file again to retry (the "
                       "export is kept and not redone)."
                 : std::string("The new export is complete but could not replace the ") + what
-                      + ": " + e.what() + ". The " + what + " is unchanged; import the "
+                      + ": " + installed.why + ". The " + what + " is unchanged; import the "
                       "same file again to retry (the export is kept and not redone).");
             appendLog("New export kept in: " + exportDir.string());
             endRun(State::Failed);

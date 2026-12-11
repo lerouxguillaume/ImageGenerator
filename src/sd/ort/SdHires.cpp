@@ -1,4 +1,5 @@
 #include "SdHires.hpp"
+#include "../../failure/Failure.hpp"
 #include "../../family/ModelFamily.hpp"
 #include "SdControlNet.hpp"
 #include "SdDenoise.hpp"
@@ -127,7 +128,7 @@ HiresPlan planHires(const GenerationParams&   params,
         hiresSigmas  = buildSchedule(params.schedule, alphas_cumprod, hiresEff);
         if (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
             && params.hires.upscaler.path.empty())
-            throw std::runtime_error("Hires mode Upscaler: no upscaler model was given.");
+            throw failure::Error(failure::input("Hires mode Upscaler: no upscaler model was given."));
         Logger::info("Hires fix: mode=" + std::string(hiresModeName(params.hires.mode, ctx.vaeEncoderAvailable))
                      + (params.hires.mode == UpscaleMode::Upscaler && ctx.vaeEncoderAvailable
                             ? " (" + params.hires.upscaler.id

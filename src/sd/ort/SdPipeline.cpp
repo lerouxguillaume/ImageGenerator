@@ -2,6 +2,7 @@
 #include "../../family/ModelFamily.hpp"
 #include "../../gallery/ImageMetadata.hpp"
 #include "../../gallery/OutputGallery.hpp"
+#include "../../gallery/RecordNote.hpp"
 #include "SdPipeline.hpp"
 #include "SdPipelineImage.hpp"
 #include "SdControlNet.hpp"
@@ -12,6 +13,7 @@
 #include "SdUtils.hpp"
 #include "LoadStopped.hpp"
 #include "../core/OrtFailure.hpp"
+#include "OrtFailureError.hpp"
 #include "../../failure/Failure.hpp"
 #include "SdLoader.hpp"
 #include "ModelManager.hpp"
@@ -126,7 +128,7 @@ struct SourceImages {
 SourceImages readSourceImages(const GenerationParams& params, const MemoryImages* memory) {
     if (memory) {
         if (memory->source.empty())
-            throw std::runtime_error("No source image given for the run on an image in memory");
+            throw std::logic_error("No source image given for the run on an image in memory");
         SourceImages src;
         src.init = memory->source;
         src.mask = memory->mask;
@@ -142,8 +144,8 @@ SourceImages readSourceImages(const GenerationParams& params, const MemoryImages
     if (!params.initImagePath.empty()) {
         initImg = cv::imread(params.initImagePath, cv::IMREAD_COLOR);
         if (initImg.empty())
-            throw std::runtime_error("Could not read the source image for img2img: "
-                                     + params.initImagePath);
+            throw failure::Error(failure::input("Could not read the source image for img2img: "
+                                     + params.initImagePath));
     }
 
     // Inpainting: the mask is read here for the same reason. It only means
@@ -151,10 +153,10 @@ SourceImages readSourceImages(const GenerationParams& params, const MemoryImages
     cv::Mat& maskImg = src.mask;
     if (!params.maskPath.empty()) {
         if (params.initImagePath.empty())
-            throw std::runtime_error("A mask was given without a source image: " + params.maskPath);
+            throw failure::Error(failure::input("A mask was given without a source image: " + params.maskPath));
         maskImg = cv::imread(params.maskPath, cv::IMREAD_GRAYSCALE);
         if (maskImg.empty())
-            throw std::runtime_error("Could not read the mask for inpainting: " + params.maskPath);
+            throw failure::Error(failure::input("Could not read the mask for inpainting: " + params.maskPath));
     } else if (!params.maskGrey.empty() && !params.initImagePath.empty()
                && params.maskW > 0 && params.maskH > 0
                && params.maskGrey.size() == static_cast<std::size_t>(params.maskW) * params.maskH) {
@@ -175,19 +177,19 @@ SourceImages readSourceImages(const GenerationParams& params, const MemoryImages
 outpaint::Sides extendSources(SourceImages& src, const GenerationParams& params, const ModelConfig& cfg) {
     if (!params.extend.any()) return {};
     if (src.init.empty())
-        throw std::runtime_error("An extension of the image was asked without a source image");
+        throw failure::Error(failure::input("An extension of the image was asked without a source image"));
 
     const outpaint::Plan plan = outpaint::plan(src.init.cols, src.init.rows, params.extend, cfg.type);
     const auto sizeText = [](imagesize::Size s) { return std::to_string(s.w) + "x" + std::to_string(s.h); };
     if (!plan.added.any())
-        throw std::runtime_error("The image cannot be extended: at " + sizeText(plan.base)
-                                 + " it is already as large as this model family takes");
+        throw failure::Error(failure::input("The image cannot be extended: at " + sizeText(plan.base)
+                                 + " it is already as large as this model family takes"));
     const imagesize::Size own{cfg.image_w, cfg.image_h};
     if (plan.canvas != own && !(cfg.hiresCapable && cfg.pixelHiresCapable))
-        throw std::runtime_error("The image cannot be extended to " + sizeText(plan.canvas)
+        throw failure::Error(failure::input("The image cannot be extended to " + sizeText(plan.canvas)
                                  + ": this model's " + (cfg.hiresCapable ? "VAE encoder" : "UNet")
                                  + " has a fixed size (" + sizeText(own)
-                                 + "). Re-import the model to use other sizes.");
+                                 + "). Re-import the model to use other sizes."));
 
     const outpaint::Sides& a = plan.added;
     Logger::info("Outpainting: " + sizeText(plan.base) + " extended to " + sizeText(plan.canvas)
@@ -532,7 +534,7 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
 // ── Saving ───────────────────────────────────────────────────────────────────
 
 void saveImage(const cv::Mat& img, const std::string& outPath,
-               const gallery::GenerationRecord* record) {
+               const gallery::GenerationRecord* record, failure::Notes* notes) {
     // Normalise separators so cv::imwrite gets a consistent path on Windows.
     std::string normPath = outPath;
     std::replace(normPath.begin(), normPath.end(), '\\', '/');
@@ -542,13 +544,14 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
     if (!cv::imencode(".png", img, encBuf))
         throw std::runtime_error("Could not encode the image as PNG: " + normPath);
     // Generation data, as text chunks in the encoded file. An image without
-    // them is still a good image: a failure here is logged, never thrown.
+    // them is still a good image: a failure here is logged and noted for the
+    // user, never thrown.
     if (record) {
         try {
             if (!gallery::embedRecord(encBuf, *record))
-                Logger::warn("Generation data not written: unexpected PNG layout: " + normPath);
+                gallery::recordNotWritten(normPath, gallery::kUnexpectedPngLayout, notes);
         } catch (const std::exception& e) {
-            Logger::warn("Generation data not written (" + std::string(e.what()) + "): " + normPath);
+            gallery::recordNotWritten(normPath, e.what(), notes);
         }
     }
     gallery::writeImageFile(normPath, encBuf.data(), encBuf.size()).orThrow();
@@ -556,24 +559,6 @@ void saveImage(const cv::Mat& img, const std::string& outPath,
 }
 
 // ── Failures ─────────────────────────────────────────────────────────────────
-
-// An ONNX Runtime failure that is not a cancel, as the error the caller gets:
-// what sd::classifyOrtFailure names is a failure::Error in the app's words
-// (its detail the runtime's name and code; the runtime's own text is in the
-// line logged here), anything else is passed on as it is. Call it from the
-// catch block (it may return the current exception).
-std::exception_ptr describeOrtFailure(const Ort::Exception& e) {
-    const sd::OrtFailure kind    = sd::classifyOrtFailure(e.what());
-    const std::string    text    = sd::ortFailureUserText(kind);
-    // The code beside the message: see OrtFailure.hpp.
-    Logger::error(std::string("ONNX Runtime failure during inference (") + sd::ortFailureName(kind) + ", code "
-                  + std::to_string(static_cast<int>(e.GetOrtErrorCode())) + "): " + e.what());
-    if (text.empty()) return std::current_exception();
-    return std::make_exception_ptr(failure::Error(
-        {sd::cardIsFull(kind) ? failure::Kind::CardFull : failure::Kind::Other, text,
-         std::string("ONNX Runtime: ") + sd::ortFailureName(kind) + ", code "
-             + std::to_string(static_cast<int>(e.GetOrtErrorCode()))}));
-}
 
 // Images skipped because their own output was non-finite (see
 // NonFiniteOutputError). Reported once the rest of the batch has run.
@@ -717,7 +702,7 @@ static bool generateOneImage(GenerationContext&         ctx,
 
     // ── save ──
     if (job.into) *job.into = std::move(img);
-    else          saveImage(img, job.outPath, job.record);
+    else          saveImage(img, job.outPath, job.record, hooks.notes);
     return true;
 }
 
@@ -757,7 +742,7 @@ static void runPipelineImpl(PipelineState&     state,
     {
         std::error_code ec;
         if (!std::filesystem::is_directory(modelDir, ec))
-            throw std::runtime_error("Model folder not found: " + modelDir);
+            throw failure::Error(failure::input("Model folder not found: " + modelDir));
     }
 
     ModelConfig cfg = loadModelConfig(modelDir).orThrow();
@@ -766,7 +751,7 @@ static void runPipelineImpl(PipelineState&     state,
     if (!sources.init.empty()
         && (!cfg.vaeEncoderAvailable
             || !std::filesystem::exists(std::filesystem::path(modelDir) / "vae_encoder.onnx")))
-        throw std::runtime_error(kNoVaeEncoderMessage);
+        throw failure::Error(failure::input(kNoVaeEncoderMessage));
     if (params.control.enabled()) checkControl(params.control, cfg.type);
     // The model is loaded, and its sessions warmed up, at its own size
     // whatever the size of the run: a warm-up at a large size leaves the VAE
@@ -958,7 +943,7 @@ static void runPipelineImpl(PipelineState&     state,
         if (!ctx.vaeEncoderAvailable) {
             // Never an image made from the prompt alone in the place of the
             // edit that was asked for (and, for a redrawn part, pasted into it).
-            throw std::runtime_error(kNoVaeEncoderMessage);
+            throw failure::Error(failure::input(kNoVaeEncoderMessage));
         } else {
             hooks.setStage(GenerationStage::EncodingImage);
             const float clampedStrength = std::max(0.0f, std::min(params.strength, 1.0f));
@@ -1070,7 +1055,8 @@ static void runPipelineImpl(PipelineState&     state,
             // The cached model holds no state of the run or of a pass (see
             // Conditioning / PassGeometry), so the NEXT generation is clean.
             state.inferenceFailureSeen.store(true);
-            denoiseException = describeOrtFailure(e);
+            // A run on an image in memory is a detail's redraw.
+            denoiseException = describeOrtFailure(e, memory ? OrtDuring::Detail : OrtDuring::Generation);
             cardFull = sd::cardIsFull(sd::classifyOrtFailure(e.what()));
         }
     }
@@ -1102,9 +1088,10 @@ void Pipeline::run(const std::string& prompt,
                    std::atomic<int>*             currentImage,
                    std::stop_token               stopToken,
                    std::atomic<GenerationStage>* stage,
-                   preview::Slot*                preview) {
+                   preview::Slot*                preview,
+                   failure::Notes*               notes) {
     runPipelineImpl(*state_, prompt, neg_prompt, outputPath, params, modelDir,
-                    RunHooks{progressStep, currentImage, stage, std::move(stopToken), preview}, nullptr);
+                    RunHooks{progressStep, currentImage, stage, std::move(stopToken), preview, notes}, nullptr);
 }
 
 cv::Mat runPipelineOnImage(Pipeline& pipeline,
@@ -1116,7 +1103,7 @@ cv::Mat runPipelineOnImage(Pipeline& pipeline,
                            const cv::Mat& mask,
                            const RunHooks& hooks) {
     if (params.initImagePath.empty())
-        throw std::runtime_error("runPipelineOnImage: the settings must name the file the image comes from");
+        throw std::logic_error("runPipelineOnImage: the settings must name the file the image comes from");
     MemoryImages memory{source, mask, {}};
     runPipelineImpl(pipeline.state(), prompt, neg_prompt, {}, params, modelDir, hooks, &memory);
     return std::move(memory.result);

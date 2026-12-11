@@ -195,30 +195,40 @@ Plan planControlNetImport(const std::filesystem::path& controlnetDir,
 // or moved: the ControlNet folder is a setting, other tools may write there.
 bool madeByImport(const std::filesystem::path& dir);
 
-// The old model could not be put back after a swap that failed: `outDir` does
-// not exist and the model is whole in `heldIn` (`<outDir>.old`), where
-// recoverReplaced() finds it at the next start.
-struct ModelLeftAside : std::runtime_error {
-    ModelLeftAside(const std::string& why, std::filesystem::path where)
-        : std::runtime_error(why), heldIn(std::move(where)) {}
-    std::filesystem::path heldIn;
+// How the end of a staged export went. Three states, so its own type and not
+// a failure::Result: the caller words each one (ModelImporter).
+struct Installed {
+    enum class State {
+        Done,        // `outDir` is the new export
+        Unchanged,   // not done: `outDir` is as it was and `stagingDir` is untouched
+        LeftAside,   // not done, and the old model could not be put back: `outDir`
+                     // does not exist and the model is whole in `heldIn`
+                     // (`<outDir>.old`), where recoverReplaced() finds it at the
+                     // next start
+    };
+    State                 state = State::Done;
+    std::string           why;      // the filesystem's reason, when not Done
+    std::filesystem::path heldIn;   // LeftAside only
+
+    bool done() const { return state == State::Done; }
 };
 
 // End of a staged export: `stagingDir` becomes `outDir`, by swapStaged() when
-// `outDir` exists and by a plain rename when it does not. Throws like it.
-void installStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
+// `outDir` exists and by a plain rename when it does not.
+[[nodiscard]] Installed installStaged(const std::filesystem::path& outDir,
+                                      const std::filesystem::path& stagingDir);
 
 // End of a staged re-import: `stagingDir` becomes `outDir`. The model that was
 // there is moved aside first (`<outDir>.old`) and deleted last, and is put back
 // if the new one cannot be moved in, so `outDir` holds a whole model at every
 // step but between the two renames. Nothing may have a file of `outDir` open
 // (Windows refuses the rename): the caller unloads the model first.
-// Throws std::filesystem::filesystem_error; `outDir` is then the old model and
-// `stagingDir` is untouched. Throws ModelLeftAside in the one case where the
+// A rename that fails gives Unchanged, and LeftAside in the one case where the
 // old model could not be moved back. An `<outDir>.old` that is already there
 // is deleted first only when an import made it (madeByImport()); another one
 // makes the first rename fail, and nothing has changed.
-void swapStaged(const std::filesystem::path& outDir, const std::filesystem::path& stagingDir);
+[[nodiscard]] Installed swapStaged(const std::filesystem::path& outDir,
+                                   const std::filesystem::path& stagingDir);
 
 // App start, before removeStagingDirs(): what a swap that was interrupted left
 // in `managedDir`. For each `<id>.old` an import made:

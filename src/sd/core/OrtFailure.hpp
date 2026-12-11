@@ -30,10 +30,18 @@ inline bool cardIsFull(OrtFailure failure) {
     return failure == OrtFailure::OutOfMemory || failure == OrtFailure::CannotStart;
 }
 
+// What was running: the advice for a full card differs (a generation's speaks
+// of hires and of the image count, which an upscale and a detail do not have).
+enum class OrtDuring {
+    Generation,
+    Upscale,   // the Upscale button and command; not the upscaler of a hires pass
+    Detail,    // a redraw of a face or a hand
+};
+
 // What the user is told, in place of the runtime's text (which names files and
 // the machine). Empty for Terminated and Other: the first is not an error, the
 // second is passed on as it is.
-std::string ortFailureUserText(OrtFailure failure);
+std::string ortFailureUserText(OrtFailure failure, OrtDuring during = OrtDuring::Generation);
 
 // One word for the log.
 const char* ortFailureName(OrtFailure failure);

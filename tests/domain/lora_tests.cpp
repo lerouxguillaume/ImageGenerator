@@ -21,11 +21,12 @@ void testSafetensors(const fs::path& tmp) {
 
     writeSafetensors(f, R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,16]}})", four);
     const auto ok = sd::loadSafetensors(f.string());
-    CHECK(ok.size() == 1 && ok.begin()->second.data.size() == 4);
+    CHECK(ok.ok() && ok.value().size() == 1 && ok.value().begin()->second.data.size() == 4);
 
     auto bad = [&](const std::string& header, const std::string& data, uint64_t forced = UINT64_MAX) {
         writeSafetensors(f, header, data, forced);
-        return throws([&] { sd::loadSafetensors(f.string()); });
+        const auto loaded = sd::loadSafetensors(f.string());
+        return !loaded.ok() && loaded.failure().kind == failure::Kind::Input;
     };
     CHECK(bad("{}", "", uint64_t{1} << 62));                                             // absurd header length
     CHECK(bad("{}", "", 5000));                                                          // header longer than file
@@ -39,14 +40,14 @@ void testSafetensors(const fs::path& tmp) {
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[2,2],"data_offsets":[0,15]}})", four));    // not a multiple of 4
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[4,4],"data_offsets":[0,16]}})", four));    // shape != data
     CHECK(bad(R"({"w":{"dtype":"F32","shape":[-1,4],"data_offsets":[0,16]}})", four));   // negative dim
-    CHECK(throws([&] { sd::loadSafetensors((tmp / "missing.safetensors").string()); }));
+    CHECK(!sd::loadSafetensors((tmp / "missing.safetensors").string()).ok());
 
     // A value of the wrong JSON type is the same malformed entry, and every
     // error names the file.
     const auto message = [&](const std::string& header, const std::string& data) {
         writeSafetensors(f, header, data);
-        try { sd::loadSafetensors(f.string()); } catch (const std::exception& e) { return std::string(e.what()); }
-        return std::string();
+        const auto loaded = sd::loadSafetensors(f.string());
+        return loaded.ok() ? std::string() : loaded.failure().userText;
     };
     for (const char* header : {
              R"({"w":{"dtype":7,"shape":[2,2],"data_offsets":[0,16]}})",
@@ -74,7 +75,7 @@ void testSafetensors(const fs::path& tmp) {
                             R"("b":{"dtype":"F16","shape":[2],"data_offsets":[8,12]},)"
                             R"("c":{"dtype":"BF16","shape":[1,2],"data_offsets":[12,16]},)"
                             R"("d":{"dtype":"I64","shape":[1],"data_offsets":[16,24]}})", data);
-        const auto loaded = sd::loadSafetensors(f.string());
+        const auto loaded = sd::loadSafetensors(f.string()).orThrow();
         CHECK(loaded.size() == 3);
         if (loaded.size() == 3) {
             CHECK(loaded.at("a").data == (std::vector<float>{1.5f, -0.25f}));
@@ -86,26 +87,27 @@ void testSafetensors(const fs::path& tmp) {
         // The same file read tensor by tensor: the header lists what the whole
         // read gives, each tensor read alone has the same values in any order
         // and more than once, and a name that is not there is refused.
-        sd::SafetensorsFile file(f.string());
+        sd::SafetensorsFile file = sd::SafetensorsFile::open(f.string()).orThrow();
         CHECK(file.entries().size() == 3 && file.has("b") && !file.has("d") && !file.has("e"));
         CHECK(file.entries().at("c").shape == (std::vector<int64_t>{1, 2}));
-        CHECK(file.read("c") == (std::vector<float>{1.5f, -0.25f}));
-        CHECK(file.read("a") == (std::vector<float>{1.5f, -0.25f}));
-        CHECK(file.read("b") == (std::vector<float>{1.0f, -2.0f}));
-        CHECK(file.read("b") == (std::vector<float>{1.0f, -2.0f}));
-        CHECK(throws([&] { file.read("d"); }));
-        CHECK(throws([&] { file.read("e"); }));
-        CHECK(file.read("a") == (std::vector<float>{1.5f, -0.25f}));   // still readable after a refusal
+        CHECK(file.read("c").orThrow() == (std::vector<float>{1.5f, -0.25f}));
+        CHECK(file.read("a").orThrow() == (std::vector<float>{1.5f, -0.25f}));
+        CHECK(file.read("b").orThrow() == (std::vector<float>{1.0f, -2.0f}));
+        CHECK(file.read("b").orThrow() == (std::vector<float>{1.0f, -2.0f}));
+        // A name the file does not list is the caller's mistake, not the file's.
+        CHECK(throwsLogicError([&] { (void)file.read("d"); }));
+        CHECK(throwsLogicError([&] { (void)file.read("e"); }));
+        CHECK(file.read("a").orThrow() == (std::vector<float>{1.5f, -0.25f}));   // still readable after a refusal
 
         // A filter keeps the tensors it names; the header is checked whole
         // either way, so a broken entry it would leave out still refuses the file.
-        const auto onlyB = sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "b"; });
+        const auto onlyB = sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "b"; }).orThrow();
         CHECK(onlyB.size() == 1 && onlyB.count("b") == 1
               && onlyB.at("b").data == (std::vector<float>{1.0f, -2.0f}));
         writeSafetensors(f, R"({"a":{"dtype":"F32","shape":[2],"data_offsets":[0,8]},)"
                             R"("z":{"dtype":"F32","shape":[2],"data_offsets":[8,4096]}})", data);
-        CHECK(throws([&] { sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "a"; }); }));
-        CHECK(throws([&] { sd::SafetensorsFile broken(f.string()); }));
+        CHECK(!sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "a"; }).ok());
+        CHECK(!sd::SafetensorsFile::open(f.string()).ok());
     }
 }
 

@@ -123,12 +123,16 @@ int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
                  + (record ? "  (settings of the image)" : ""));
 
     sd::DetailOutcome outcome;
+    failure::Notes runNotes;   // `notes` above are those of the settings
     try {
-        outcome = sd::detailFile(pipeline, request);
+        sd::RunHooks hooks;
+        hooks.notes = &runNotes;
+        outcome = sd::detailFile(pipeline, request, hooks);
     } catch (const std::exception& e) {
         reportFailure("detail", e);
         return 1;
     }
+    reportNotes(runNotes);
     const std::string found = std::to_string(outcome.faces) + " face(s), " + std::to_string(outcome.hands)
                             + " hand(s) found";
     if (request.boxesOnly) {

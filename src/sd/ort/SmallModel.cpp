@@ -1,4 +1,5 @@
 #include "SmallModel.hpp"
+#include "../../failure/Failure.hpp"
 #include "SdUtils.hpp"
 #include "../../managers/Logger.hpp"
 
@@ -14,7 +15,7 @@ SmallModel::SmallModel(const std::filesystem::path& onnxFile, SmallModelDevice d
     : env_(ORT_LOGGING_LEVEL_WARNING, logName.c_str()),
       memory_(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)) {
     if (!std::filesystem::exists(onnxFile))
-        throw std::runtime_error("Model file not found: " + onnxFile.string());
+        throw failure::Error(failure::input("Model file not found: " + onnxFile.string()));
 
     Ort::SessionOptions opts;
     opts.SetIntraOpNumThreads(static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
@@ -83,10 +84,10 @@ std::vector<SmallTensor> SmallModel::run(std::vector<float>& data, const std::ve
 void imageToPlanes(const cv::Mat& bgr, const cv::Rect& region, const PixelFormat& format,
                    std::vector<float>& out) {
     if (bgr.empty() || bgr.type() != CV_8UC3)
-        throw std::runtime_error("imageToPlanes: the image is empty or not 8-bit colour");
+        throw std::logic_error("imageToPlanes: the image is empty or not 8-bit colour");
     if (region.width < 1 || region.height < 1 || region.x < 0 || region.y < 0
         || region.x + region.width > bgr.cols || region.y + region.height > bgr.rows)
-        throw std::runtime_error("imageToPlanes: the region is outside the image");
+        throw std::logic_error("imageToPlanes: the region is outside the image");
 
     const std::size_t plane = static_cast<std::size_t>(region.height) * region.width;
     out.resize(3 * plane);

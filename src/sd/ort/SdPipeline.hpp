@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "../../failure/Notes.hpp"
+
 namespace sd {
 
 // What a Pipeline holds (SdPipeline.cpp): the model cache, the mutex of a run
@@ -56,7 +58,8 @@ public:
              std::atomic<int>*             currentImage,
              std::stop_token               stopToken = {},
              std::atomic<GenerationStage>* stage     = nullptr,
-             preview::Slot*                preview   = nullptr);
+             preview::Slot*                preview   = nullptr,
+             failure::Notes*               notes     = nullptr);
 
     // Free the cached image model (its ONNX sessions and their VRAM). The next
     // run() loads it again. Waits for a run on another thread to return: the

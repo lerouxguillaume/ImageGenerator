@@ -455,6 +455,21 @@ void testOrtFailure() {
           && !sd::cardIsFull(OrtFailure::Other));
     CHECK(sd::ortFailureUserText(OrtFailure::OutOfMemory).find("Out of GPU memory") == 0);
     CHECK(sd::ortFailureUserText(OrtFailure::CannotStart).find("graphics card is full") != std::string::npos);
+    // A full card during an upscale or a detail: their own advice, which does
+    // not speak of hires or of the image count; the other texts are shared.
+    {
+        using sd::OrtDuring;
+        const std::string generation = sd::ortFailureUserText(OrtFailure::OutOfMemory);
+        const std::string upscale    = sd::ortFailureUserText(OrtFailure::OutOfMemory, OrtDuring::Upscale);
+        const std::string detail     = sd::ortFailureUserText(OrtFailure::OutOfMemory, OrtDuring::Detail);
+        CHECK(generation.find("hires") != std::string::npos && generation.find("image count") != std::string::npos);
+        CHECK(upscale.find("Out of GPU memory during the upscale") == 0 && upscale.find("hires") == std::string::npos);
+        CHECK(detail.find("Out of GPU memory during the detail pass") == 0 && detail.find("hires") == std::string::npos);
+        for (const OrtDuring during : {OrtDuring::Upscale, OrtDuring::Detail}) {
+            CHECK(sd::ortFailureUserText(OrtFailure::CannotStart, during) == sd::ortFailureUserText(OrtFailure::CannotStart));
+            CHECK(sd::ortFailureUserText(OrtFailure::Other, during).empty());
+        }
+    }
     CHECK(sd::ortFailureUserText(OrtFailure::StaticEncoder).find("static") != std::string::npos);
     CHECK(sd::ortFailureUserText(OrtFailure::Terminated).empty() && sd::ortFailureUserText(OrtFailure::Other).empty());
 }

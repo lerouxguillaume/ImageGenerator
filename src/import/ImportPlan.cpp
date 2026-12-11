@@ -251,10 +251,12 @@ static bool holdsModel(const fs::path& dir) {
     return fs::exists(dir / "model.json", ec) || fs::exists(dir / "controlnet.json", ec);
 }
 
-void installStaged(const fs::path& outDir, const fs::path& stagingDir) {
+Installed installStaged(const fs::path& outDir, const fs::path& stagingDir) {
     std::error_code ec;
-    if (fs::exists(outDir, ec)) swapStaged(outDir, stagingDir);
-    else                        fs::rename(stagingDir, outDir);
+    if (fs::exists(outDir, ec)) return swapStaged(outDir, stagingDir);
+    fs::rename(stagingDir, outDir, ec);
+    if (ec) return {Installed::State::Unchanged, ec.message(), {}};
+    return {};
 }
 
 bool madeByImport(const fs::path& dir) {
@@ -262,26 +264,28 @@ bool madeByImport(const fs::path& dir) {
     return fs::exists(dir / kFingerprintFile, ec) || holdsModel(dir);
 }
 
-void swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
+Installed swapStaged(const fs::path& outDir, const fs::path& stagingDir) {
     fs::path replaced = outDir;
     replaced += kReplacedSuffix;
+    std::error_code ec;
     // Left by a swap that was interrupted. One that no import made is not
     // ours to delete: the rename below then fails and nothing has changed.
-    if (madeByImport(replaced)) fs::remove_all(replaced);
-    fs::rename(outDir, replaced);      // throws: nothing has changed
-    try {
-        fs::rename(stagingDir, outDir);
-    } catch (const std::exception& e) {
-        std::error_code ec;
+    // So does one of ours that could not be deleted.
+    if (madeByImport(replaced)) fs::remove_all(replaced, ec);
+    fs::rename(outDir, replaced, ec);
+    if (ec) return {Installed::State::Unchanged, ec.message(), {}};   // nothing has changed
+    fs::rename(stagingDir, outDir, ec);
+    if (ec) {
+        const std::string why = ec.message();
         fs::rename(replaced, outDir, ec);   // put the old model back
         if (ec)
-            throw ModelLeftAside(std::string(e.what()) + "; and the old one could not be "
-                                 "moved back (" + ec.message() + ")", replaced);
-        throw;
+            return {Installed::State::LeftAside,
+                    why + "; and the old one could not be moved back (" + ec.message() + ")", replaced};
+        return {Installed::State::Unchanged, why, {}};
     }
     // The new model is in place; a leftover of the old one is only disk space.
-    std::error_code ec;
     fs::remove_all(replaced, ec);
+    return {};
 }
 
 ReplacedRecovery recoverReplaced(const fs::path& managedDir) {

@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "../failure/Notes.hpp"
+
 // Recolouring a painted area of an image file into a new file.
 //CPU only, no model.
 namespace recolour {
@@ -25,6 +27,7 @@ struct Request {
 // size, with the source's generation data plus a `recolour` entry. Throws
 // std::runtime_error when the image or the mask cannot be read, when nothing
 // is painted, or when the file cannot be written.
-void recolourFile(const Request& request);
+// `notes`: told when the file is written without its generation data.
+void recolourFile(const Request& request, failure::Notes* notes = nullptr);
 
 } // namespace recolour

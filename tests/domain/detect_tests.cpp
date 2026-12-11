@@ -538,6 +538,9 @@ void testDetection(const fs::path& tmp) {
             CHECK(m.keypoints.inputW == 288 && m.keypoints.inputH == 384 && m.keypoints.rgb);
             CHECK(near(m.keypoints.mean[0], 123.675f) && near(m.keypoints.scale[2], 57.375f));
             CHECK(throws([&] { depthModel(dw); }));
+            // A detector of the other task is the caller's mistake: every path
+            // picks its detector by task (detect::select).
+            CHECK(throwsLogicError([&] { (void)depthModel(dw); }));
             CHECK(!dw.license.empty() && !dw.source.empty());
         }
         const fs::path shippedDepth = fs::path(DETECTORS_SOURCE_DIR) / "depth_anything_v2_small" / "detector.json";

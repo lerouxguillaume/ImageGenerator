@@ -1,4 +1,5 @@
 #pragma once
+#include "../../failure/Failure.hpp"
 #include "../../import/SafetensorsLimits.hpp"
 #include <cstdint>
 #include <cstring>
@@ -6,6 +7,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include <nlohmann/json.hpp>
 
@@ -94,7 +96,10 @@ static inline bool isIntegerArray(const nlohmann::json& v) {
 // a LoRA patches them one tensor at a time.
 // Only F32 / F16 / BF16 tensors are listed; integer tensors are passed over
 // (not used in LoRA files).
-// Throws std::runtime_error on I/O or format errors, each naming the file.
+// The file is the user's (a LoRA, a model's companion file): one that cannot
+// be opened or read is a failure::Result, each failure naming the file. The
+// caller has the words for the user (which LoRA, which model); the text here
+// is what the log gets.
 
 class SafetensorsFile {
 public:
@@ -106,26 +111,30 @@ public:
     };
     using Entries = std::map<std::string, Entry>;
 
-    explicit SafetensorsFile(const std::string& path)
-        : path_(path), f_(path, std::ios::binary) {
-        if (!f_) throw std::runtime_error("Cannot open safetensors: " + path);
+    // The file opened and its header checked whole.
+    static failure::Result<SafetensorsFile> open(const std::string& path) {
+        SafetensorsFile file;
+        file.path_ = path;
+        file.f_.open(path, std::ios::binary);
+        std::ifstream& f = file.f_;
+        if (!f) return failure::input("Cannot open safetensors: " + path);
 
         uint64_t headerLen = 0;
-        f_.read(reinterpret_cast<char*>(&headerLen), 8);
-        if (!f_ || headerLen == 0 || headerLen > kSafetensorsMaxHeaderBytes)
-            throw std::runtime_error("Invalid safetensors header in: " + path);
+        f.read(reinterpret_cast<char*>(&headerLen), 8);
+        if (!f || headerLen == 0 || headerLen > kSafetensorsMaxHeaderBytes)
+            return failure::input("Invalid safetensors header in: " + path);
 
         // Everything below comes from an untrusted file: validate lengths/offsets
         // against the real file size before allocating or copying anything.
-        f_.seekg(0, std::ios::end);
-        const uint64_t fileSize = static_cast<uint64_t>(f_.tellg());
+        f.seekg(0, std::ios::end);
+        const uint64_t fileSize = static_cast<uint64_t>(f.tellg());
         if (headerLen > fileSize - 8u)
-            throw std::runtime_error("Truncated safetensors header in: " + path);
-        f_.seekg(8, std::ios::beg);
+            return failure::input("Truncated safetensors header in: " + path);
+        f.seekg(8, std::ios::beg);
 
         std::string headerJson(headerLen, '\0');
-        f_.read(headerJson.data(), static_cast<std::streamsize>(headerLen));
-        if (!f_) throw std::runtime_error("Cannot read safetensors header in: " + path);
+        f.read(headerJson.data(), static_cast<std::streamsize>(headerLen));
+        if (!f) return failure::input("Cannot read safetensors header in: " + path);
         const size_t dataOffset = 8u + static_cast<size_t>(headerLen);
         const uint64_t dataSize = fileSize - dataOffset;
 
@@ -133,21 +142,21 @@ public:
         // file below, not left to the parser's own exception.
         const auto meta = nlohmann::json::parse(headerJson, nullptr, /*allow_exceptions=*/false);
         if (meta.is_discarded())
-            throw std::runtime_error("Invalid safetensors header (not JSON) in: " + path);
+            return failure::input("Invalid safetensors header (not JSON) in: " + path);
         if (!meta.is_object())
-            throw std::runtime_error("Invalid safetensors header (not an object) in: " + path);
+            return failure::input("Invalid safetensors header (not an object) in: " + path);
 
         for (const auto& [name, info] : meta.items()) {
             if (name == "__metadata__") continue;
 
             if (!info.is_object() || !info.contains("dtype") || !info.contains("data_offsets")
                 || !info.contains("shape"))
-                throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
+                return failure::input("Malformed tensor entry '" + name + "' in: " + path);
             // A value of the wrong JSON type (a dtype that is not a string, an
             // offset that is not a number) is the same malformed entry.
             if (!info["dtype"].is_string() || !isUnsignedArray(info["data_offsets"])
                 || !isIntegerArray(info["shape"]))
-                throw std::runtime_error("Malformed tensor entry '" + name + "' in: " + path);
+                return failure::input("Malformed tensor entry '" + name + "' in: " + path);
             const std::string dtypeStr = info["dtype"].get<std::string>();
             Entry e;
             if (dtypeStr == "F32")       e.dtype = Entry::Dtype::F32;
@@ -157,7 +166,7 @@ public:
 
             const auto offsets = info["data_offsets"].get<std::vector<uint64_t>>();
             if (offsets.size() != 2 || offsets[0] > offsets[1] || offsets[1] > dataSize)
-                throw std::runtime_error("Tensor '" + name + "' has out-of-range data offsets in: " + path);
+                return failure::input("Tensor '" + name + "' has out-of-range data offsets in: " + path);
             e.begin = dataOffset + static_cast<size_t>(offsets[0]);
             const size_t byteLen = static_cast<size_t>(offsets[1] - offsets[0]);
             const size_t elemSz  = e.dtype == Entry::Dtype::F32 ? 4u : 2u;  // F16 and BF16 are both 2 bytes
@@ -169,26 +178,28 @@ public:
             uint64_t shapeElems = 1;
             for (const int64_t d : e.shape) {
                 if (d < 0 || (d != 0 && shapeElems > (uint64_t{1} << 40) / static_cast<uint64_t>(d)))
-                    throw std::runtime_error("Tensor '" + name + "' has an invalid shape in: " + path);
+                    return failure::input("Tensor '" + name + "' has an invalid shape in: " + path);
                 shapeElems *= static_cast<uint64_t>(d);
             }
             if (byteLen % elemSz != 0 || shapeElems != e.numElems)
-                throw std::runtime_error("Tensor '" + name + "' shape does not match its data size in: " + path);
+                return failure::input("Tensor '" + name + "' shape does not match its data size in: " + path);
 
-            entries_.emplace(name, std::move(e));
+            file.entries_.emplace(name, std::move(e));
         }
+        return file;
     }
 
     const Entries& entries() const { return entries_; }
     const std::string& path() const { return path_; }
     bool has(const std::string& name) const { return entries_.count(name) != 0; }
 
-    // The values of one tensor, widened to float32. Throws when the file has
-    // no such tensor or cannot be read.
-    std::vector<float> read(const std::string& name) {
+    // The values of one tensor, widened to float32; a failure when the file
+    // cannot be read. A name the file does not list is the caller's mistake
+    // (has() says): std::logic_error.
+    failure::Result<std::vector<float>> read(const std::string& name) {
         const auto it = entries_.find(name);
         if (it == entries_.end())
-            throw std::runtime_error("No tensor '" + name + "' in: " + path_);
+            throw std::logic_error("No tensor '" + name + "' in: " + path_);
         const Entry& e = it->second;
 
         std::vector<float> data(e.numElems);
@@ -198,12 +209,12 @@ public:
             // Already the stored form: read where it stays.
             f_.read(reinterpret_cast<char*>(data.data()),
                     static_cast<std::streamsize>(e.numElems * 4u));
-            if (!f_) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path_);
+            if (!f_) return failure::input("Cannot read tensor '" + name + "' in: " + path_);
         } else {
             std::vector<uint16_t> raw(e.numElems);
             f_.read(reinterpret_cast<char*>(raw.data()),
                     static_cast<std::streamsize>(e.numElems * 2u));
-            if (!f_) throw std::runtime_error("Cannot read tensor '" + name + "' in: " + path_);
+            if (!f_) return failure::input("Cannot read tensor '" + name + "' in: " + path_);
             if (e.dtype == Entry::Dtype::F16) {
                 for (size_t i = 0; i < e.numElems; ++i) data[i] = fp16ToFloat(raw[i]);
             } else {  // BF16
@@ -214,6 +225,8 @@ public:
     }
 
 private:
+    SafetensorsFile() = default;   // open() makes one
+
     std::string   path_;
     std::ifstream f_;
     Entries       entries_;
@@ -223,23 +236,27 @@ private:
 // Loads a .safetensors file and returns its F32/F16/BF16 tensors as float32:
 // all of them, or those whose name `keep` accepts (the whole header is checked
 // either way). Integer tensors are silently skipped (not used in LoRA files).
-// Throws std::runtime_error on I/O or format errors.
+// A failure for a file that cannot be opened or read, as SafetensorsFile.
 
 template <typename Keep>
-inline SafetensorsMap loadSafetensors(const std::string& path, Keep&& keep) {
-    SafetensorsFile file(path);
-    SafetensorsMap  result;
+inline failure::Result<SafetensorsMap> loadSafetensors(const std::string& path, Keep&& keep) {
+    auto opened = SafetensorsFile::open(path);
+    if (!opened) return opened.failure();
+    SafetensorsFile& file = opened.value();
+    SafetensorsMap   result;
     for (const auto& [name, entry] : file.entries()) {
         if (!keep(name)) continue;
+        auto data = file.read(name);
+        if (!data) return data.failure();
         SafeTensor t;
         t.shape = entry.shape;
-        t.data  = file.read(name);
+        t.data  = std::move(data).value();
         result.emplace(name, std::move(t));
     }
     return result;
 }
 
-inline SafetensorsMap loadSafetensors(const std::string& path) {
+inline failure::Result<SafetensorsMap> loadSafetensors(const std::string& path) {
     return loadSafetensors(path, [](const std::string&) { return true; });
 }
 

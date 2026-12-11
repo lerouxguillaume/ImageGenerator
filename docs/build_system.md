@@ -93,7 +93,9 @@ rule of each layer:
   setting, a record), and throws only for a broken invariant;
 - the code that runs models throws; what it can say in the app's words it throws as a
   `failure::Error`, which carries a `Failure` (an ONNX Runtime failure that
-  `sd::classifyOrtFailure` names, a LoRA file that cannot be read);
+  `sd::classifyOrtFailure` names, a file or a setting of the user's that cannot be
+  used). A mistake of the calling code is a `std::logic_error`; what a model or a
+  library does wrong stays a `std::runtime_error`;
 - the edge of a job or of a command turns what was thrown into a `Failure` with
   `failure::of` (`jobs::runJob`, `jobs::Runner`, `jobs::Task`,
   `headless::reportFailure`): the banner and the terminal get the user's text, the log
@@ -101,11 +103,16 @@ rule of each layer:
 - a command line that cannot be run as typed is a `headless::BadCommandLine`, thrown
   while the flags are read and said once with the help's hint. It is not
   `std::invalid_argument`, which the standard library and other code throw too;
-- an exception is not caught and only logged unless the line says why.
+- an exception is not caught and only logged unless the line says why;
+- a run that succeeded and still has something to tell the user (an image saved
+  without its generation data) adds it to a `failure::Notes`
+  (`src/failure/Notes.hpp`): the job ends as done and the banner shows the notes, a
+  command prints them as `note:` lines and exits 0.
 
-The user's texts of an ONNX Runtime failure are not used for an upscale or a detail's
-own models: they speak of the hires scale and the image count, which is a generation's
-advice. Such a failure is shown there with the runtime's words.
+The user's text of a full card depends on what was running (`sd::OrtDuring`): a
+generation's speaks of the hires scale and the image count, which an upscale and a
+detail do not have. The detectors (pose, depth) run on the CPU and have no such text:
+their ONNX Runtime failure is shown with the runtime's words.
 
 ## Presets
 
