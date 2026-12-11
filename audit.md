@@ -245,6 +245,9 @@ names and its input types (`TextEncoder`, `UNet` with its CPU copy, `VaeDecoder`
 is made by `injectorFor()` only (a key only that function can make). Dropped: a
 `Latent` that knows whether it is scaled. The scale is used in one place of the C++
 (after an encode, `SdVae.cpp`); the division of the decode is in the exported graph.
+Checked on the card at `a0603ee` (2026-12-11): CUDA build without warnings, golden
+`verify-all` exact on SD 1.5 and SDXL with their LoRA (6 and 19 images each), and
+`cancel-restore` on both (SDXL at hires scale 1.125).
 Then four small ones. `-Wshadow` is on for every target (17 findings on the Linux CPU
 build, all a local hiding a local: 2 in `src`, 12 in the domain tests, renamed; 3 in
 ONNX Runtime's headers, now system includes). ThreadSanitizer on `domain_tests`: the
@@ -362,13 +365,11 @@ Advice for the port, so that it does not repeat the faults of the current window
 ## Refactors for the long term
 
 Each with its current shape, target, steps, what checks it, what it breaks and what it
-makes possible. R10 (one job runner), R11 (one front door for a generation), R13 (a
-`ModelFamily` description), R14 (one load path and an execution plan) and R15 (the
-split of `GoldenRun.cpp`) are done and removed; old S1, S5 and R9 were folded
-into R10.
-
-**R17. An error policy carried by types** (independent; medium; medium; yes). See
-"Practice and tooling".
+makes possible. All are done and removed: R10 (one job runner), R11 (one front door
+for a generation), R13 (a `ModelFamily` description), R14 (one load path and an
+execution plan), R15 (the split of `GoldenRun.cpp`), R16 (the export scripts around
+one frame) and R17 (an error policy carried by types; its record is under "Practice
+and tooling", its Windows checks in `qa.md`); old S1, S5 and R9 were folded into R10.
 
 ---
 
@@ -600,18 +601,15 @@ names, flags, kept text, the cancel handle, all public).
 - `g_stop`, `g_interrupts` (`CommandLineMain.cpp`): justified by the signal handler.
 - The NVML static, the file drop target: justified.
 
-**Q5. Error handling: four ways at once.**
-
-- Exceptions: `std::runtime_error` for the pipeline, `std::invalid_argument` as the
-  command line's "bad command line", `NonFiniteOutputError` subclasses.
-- `std::optional` for "absent or broken" (records, the A1111 text).
-- `bool` returns (`writeText`, `setWantedState`, `upscaleFile`'s "stopped").
-- Strings: `lora_catalog::refusal` returns "" for success.
-- Errors logged and dropped: `PresetManager`'s saves (not read); `warmupSession` (deliberate); the registry add (logged as error, deliberate);
-  the Python swallowed exceptions the subagent listed (`ort_probe.import_ort`,
-  `_graph_has_dynamic_spatial`, `load_single_file_pipeline`'s first attempt).
-
-  See "Practice and tooling" for the policy.
+**Q5. Error handling.** It was four ways at once; since R17 there is a policy
+("Practice and tooling"): a failure the user is told about is a `failure::Failure`,
+`domain` returns a `Result`, the code that runs models throws and the job runner or the
+command turns it into a failure. Left on purpose: the structs that carry their own
+`error` or `reason` text, strings such as `lora_catalog::refusal` ("" for success), and
+`bool` returns that mean "it was not done" (`writeText`, `setWantedState`,
+`upscaleFile`'s "stopped"), which Q7's `[[nodiscard]]` would cover. On the Python
+side, the swallowed exceptions of the sweep are still there (`ort_probe.import_ort`,
+`_graph_has_dynamic_spatial`, `load_single_file_pipeline`'s first attempt).
 
 **Q6. Types and interfaces**:
 
@@ -628,7 +626,6 @@ names, flags, kept text, the cancel handle, all public).
 
 - `std::span<const float>` for the feeds and the latent views (no copies, no lifetime
   by comment).
-- An `expected`-like result for user-facing failures (R17).
 - `enum class` for the hires mode in the record (the strings above).
 - `[[nodiscard]]` on the `bool` results that mean "it was not done" (`setWantedState`,
   `writeText`, `upscaleFile`, `embedRecord`).
@@ -677,9 +674,7 @@ screens is the port's Activity panel, `ideas.md`).
 - The command line prints `userText`, logs `detail`.
 - Nothing is caught and only logged unless the line carries the reason
   (`// NOLINT(bugprone-empty-catch): ...` already does this for empty catches).
-- Cost: medium, file by file, starting with the job outcome
-  (`JobOutcome`, which already carries a title and a message).
-- State: steps 1 to 5 are written; CPU build without warnings and `ctest` passed.
+- State: done. Steps 1 to 5 are written; CPU build without warnings and `ctest` passed.
   1 and 2: `failure::Failure`, `Error` and `Result<T>`
   (`src/failure/Failure.hpp`); `failure::of` at the four edges (`jobs::runJob`,
   `jobs::Runner`, `jobs::Task`, the commands' `headless::reportFailure`); `JobOutcome`
