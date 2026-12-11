@@ -10,13 +10,16 @@
 #include "../ui/widgets/ImportModelModal.hpp"
 #include "../job/DialogTask.hpp"
 
+namespace sd { class Pipeline; }
+
 enum class AppScreen : std::uint8_t { MENU, Playing, ImageGenerator, Train };
 
 class MenuController {
 public:
     // `settings` is the app's (read for the ControlNet folder, changed for the
     // folder of the import chooser); it outlives this.
-    explicit MenuController(settings::Store& settings);
+    // `pipeline`: a re-import replaces the files of a model it may hold.
+    MenuController(settings::Store& settings, sd::Pipeline& pipeline);
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
                      MenuView& screen, AppScreen& appScreen);

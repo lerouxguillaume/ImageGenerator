@@ -229,7 +229,7 @@ what is added (outpainting). No golden uses them.
 
 `--debug-save-latent FILE` also writes the latent the image is decoded from, as a
 NumPy file: float32, shape (1, 4, h, w), in the sampler's scale, before the VAE's
-scaling factor (`sd::setDebugLatentPath`, `SdPipeline.cpp`). It is what locates a gap
+scaling factor (`DebugDumps` in `GenerationParams.hpp`, written by `SdPipeline.cpp`). It is what locates a gap
 with PyTorch: the reference script has `--save-latent`, and `--load-latent FILE`, which
 decodes a given latent with its fp32 VAE alone (last section). `--debug-save-cond PREFIX`
 writes what the UNet is given for the text: `PREFIX.cond.npy` and

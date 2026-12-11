@@ -95,7 +95,8 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - Never call `cpu_unet` with `ctx.session_opts` — must use `ctx.cpu_session_opts`
 - Never call `AddExternalInitializers` on shared opts — `Clone()` first
 - `ModelManager` holds one model (one `std::optional` slot): never make it hold two; a different key evicts the resident model before the load
-- Never create local `LoraInjector` — use references from `s_injectors`
+- Never create local `LoraInjector` — use references from the model cache's injectors (`ModelManager`, handed to the loader)
+- The process has one `sd::Pipeline`, made in `main()` and handed down: never make a second one outside a test, never put the model cache, the noise source or a debug path back in a static
 - Never destroy `LoraOverrides` before `Ort::Session` constructor returns
 - Never mask the padding for the CLIP text encoders — a legacy `attention_mask` input is fed all ones, and new exports have no such input
 - Never pad the SDXL second text encoder (OpenCLIP-G) with the end-of-text token — its padding is id 0; CLIP-L keeps end-of-text

@@ -120,7 +120,7 @@ cv::Mat upscaleImage(const cv::Mat& bgr, const upscale::UpscalerInfo& upscaler,
     return result;
 }
 
-bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
+bool upscaleFile(Pipeline& pipeline, const std::string& sourcePath, const std::string& outputPath,
                  const upscale::UpscalerInfo& upscaler, int scale,
                  UpscaleProgress progress, std::stop_token stopToken) {
     // Read through a stream + imdecode, as the pipeline writes through imencode
@@ -139,8 +139,8 @@ bool upscaleFile(const std::string& sourcePath, const std::string& outputPath,
     // card overflows nothing fails: the memory spills into shared memory and
     // the upscale crawls (5 minutes instead of 9 s, seen once with another
     // program also holding 3.3 GB). The next generation loads the SD model again.
-    const bool modelLoaded = !noModelLoaded();
-    releaseLoadedModels();
+    const bool modelLoaded = !pipeline.noModelLoaded();
+    pipeline.releaseModels();
     if (modelLoaded)
         Logger::info("SD model released for the upscale (loaded again by the next generation)");
 

@@ -24,20 +24,18 @@ inline std::vector<Ort::Float16_t> toFp16(const std::vector<float>& src) {
 
 // ── RNG ───────────────────────────────────────────────────────────────────────
 
-// One N(0,1) draw from the pipeline's noise source (see SdNoise.hpp) — diffusion
-// models require N(0,1) latent initialisation.
-inline float randNormal() {
-    return pipelineNoise().normal();
-}
-
-// seed < 0 → generate randomly; otherwise use the provided value, all 64 bits
-// of it. Returns the concrete seed applied (useful for logging/reproducing a
-// random run).
-inline uint64_t seedRng(int64_t seed = -1) {
+// The noise of a run is the run's own (a NoiseRng of Pipeline::run(), SdNoise.hpp),
+// handed to the passes that draw from it: N(0,1), as diffusion models require
+// for the latent they start from.
+//
+// Seeds it. seed < 0 → generate randomly; otherwise use the provided value, all
+// 64 bits of it. Returns the concrete seed applied (useful for
+// logging/reproducing a random run).
+inline uint64_t seedRng(NoiseRng& noise, int64_t seed) {
     const uint64_t s = (seed < 0)
         ? ((static_cast<uint64_t>(std::random_device{}()) << 32) | std::random_device{}())
         : static_cast<uint64_t>(seed);
-    pipelineNoise().seed(s);
+    noise.seed(s);
     Logger::info("RNG seed: " + std::to_string(s));
     return s;
 }

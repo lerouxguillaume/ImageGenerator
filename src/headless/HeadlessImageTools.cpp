@@ -22,7 +22,7 @@
 
 using namespace headless;
 
-int runUpscale(int argc, char** argv) {
+int runUpscale(int argc, char** argv, sd::Pipeline& pipeline) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     const char* id  = argValue(argc, argv, "--upscaler", "");
@@ -43,7 +43,7 @@ int runUpscale(int argc, char** argv) {
         throw std::invalid_argument("--scale must be between 1 and the upscaler's own scale");
 
     try {
-        if (!sd::upscaleFile(in, out, *chosen, scale, {}, stopToken())) return kStoppedExitCode;
+        if (!sd::upscaleFile(pipeline, in, out, *chosen, scale, {}, stopToken())) return kStoppedExitCode;
     } catch (const std::exception& e) {
         Logger::error(std::string("upscale failed: ") + e.what());
         std::cerr << "upscale failed: " << e.what() << "\n";

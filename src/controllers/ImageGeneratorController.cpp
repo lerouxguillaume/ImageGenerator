@@ -30,7 +30,7 @@
 #include "../prompt/PromptMerge.hpp"
 #include "../prompt/PromptTokenCount.hpp"
 #include "../sd/ort/ControlImage.hpp"
-#include "../sd/ort/SdLoader.hpp"   // resourceDir()
+#include "../sd/ort/SdLoader.hpp"   // clipTokenizer()
 #include "../sd/ort/SdPipeline.hpp"
 #include "../sampling/SdSampler.hpp"
 #include "../ui/Thumbnail.hpp"
@@ -189,21 +189,17 @@ std::unique_ptr<IPromptEnhancer> ImageGeneratorController::loadEnhancer(const st
     return PromptEnhancerFactory::create(true, platform::appPath(modelDir));
 }
 
-// The LLM is loaded again by an Enhance after a generation: the image model,
-// still cached, goes first (the next Generate loads it again).
-void ImageGeneratorController::freeImageModels() { sd::releaseLoadedModels(); }
-
 bool ImageGeneratorController::giveBackModels() {
     if (runner_.busy() && !runner_.status().finished()) return false;
     enhancerSession_.park();
     // After a failed inference call, freeing the sessions can throw from inside
     // ONNX Runtime where nothing catches it (see main()): the model is left.
-    if (sd::inferenceFailureSeen()) {
+    if (pipeline_.inferenceFailureSeen()) {
         Logger::info("The image model is not unloaded for the training: a GPU error was seen in this session");
         return true;
     }
-    if (!sd::noModelLoaded()) {
-        sd::withLoadedModelsReleased([] {});
+    if (!pipeline_.noModelLoaded()) {
+        pipeline_.withModelsReleased([] {});
         Logger::info("Image model unloaded for a LoRA training (loaded again by the next generation)");
     }
     return true;
@@ -1578,7 +1574,7 @@ void ImageGeneratorController::update(ImageGeneratorView& view) {
     // programs: kept for the "does the hires upscaler fit" question.
     // The reading itself changes once per second: asked at the same pace.
     if (diskCheckDue && !runner_.busy() && view.menuBar.gpuMemory.detected
-        && sd::noModelLoaded())
+        && pipeline_.noModelLoaded())
         gpuOtherUsedMb_ = view.menuBar.gpuMemory.usedMb;
 
     // The job's state on the Generate button and the result panel: busy until

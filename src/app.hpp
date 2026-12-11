@@ -24,6 +24,7 @@ class App {
     TrainController       trainController;
 
 public:
-    App();
+    // `pipeline`: the process's one (main()), which the screens generate on.
+    explicit App(sd::Pipeline& pipeline);
     void run();
 };

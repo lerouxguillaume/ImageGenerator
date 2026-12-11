@@ -45,11 +45,26 @@ struct ControlConfig {
     controlnet::ImageSpec image;
     float       strength = 1.0f;   // how strongly it steers, [0, 2]; 1 = as trained
     // Where the detectors are, for a control image made by one (a pose).
-    // Empty = the "detectors" folder next to the binary.
+    // jobbuilder::build() gives the "detectors" folder of the app when the
+    // settings name none; the pipeline reads this folder and no other.
     std::string detectorDir;
 
     bool enabled() const { return !modelDir.empty(); }
     bool operator==(const ControlConfig&) const = default;
+};
+
+// Debug dumps of a run, for comparing the app's numbers with a reference's
+// (docs/golden_harness.md). Not an input of the image. Empty = off.
+struct DebugDumps {
+    // `generate --debug-save-latent FILE`: the latent each image is decoded
+    // from, as a NumPy array, float32, shape (1, 4, h, w), in the scale the
+    // sampler works in (before the VAE's scaling factor).
+    std::string latentPath;
+    // `--debug-save-cond PREFIX`: what the UNet is given for the text, as NumPy
+    // arrays: PREFIX.cond.npy and PREFIX.uncond.npy (1, 77, dim), and on SDXL
+    // PREFIX.pool.npy and PREFIX.unpool.npy (1, 1280).
+    std::string condPath;
+    bool operator==(const DebugDumps&) const = default;
 };
 
 // Parameters shared by all generation entry points.
@@ -100,6 +115,7 @@ struct GenerationParams {
     // (gallery/ImageMetadata.hpp); when not, the files carry none. Not an input
     // of the image itself.
     std::optional<gallery::GenerationSource> source;
+    DebugDumps debug;                    // the command line's --debug-save-...; empty → inert
 
     // ── Hires step accounting (single source of truth for pipeline + UI) ──────
     // The pipeline uses these to drive the pass-2 denoise; the progress bar uses

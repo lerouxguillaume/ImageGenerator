@@ -579,9 +579,9 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     if (plan) run.changed.insert(run.changed.begin(), plan->notes.begin(), plan->notes.end());
     run.thenUpscale = std::move(thenUpscale);
     // Debug: the latent the image is decoded from and the text conditioning,
-    // as NumPy files (SdPipeline.hpp).
-    run.debugLatentPath = argValue(argc, argv, "--debug-save-latent", "");
-    run.debugCondPath   = argValue(argc, argv, "--debug-save-cond", "");
+    // as NumPy files (DebugDumps, GenerationParams.hpp).
+    run.job.params.debug.latentPath = argValue(argc, argv, "--debug-save-latent", "");
+    run.job.params.debug.condPath   = argValue(argc, argv, "--debug-save-cond", "");
     if (preset)
         run.fromImageNote = "preset: settings of " + preset->name + " (" + preset->id + ")";
     if (record)

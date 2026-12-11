@@ -1,10 +1,12 @@
 #pragma once
 #include <filesystem>
 
+namespace sd { class Pipeline; }
+
 // The commands that run generations: generate and sequence. The flags of
 // generate are read into the window's job by GenerateFlags (parseGenerate,
 // jobbuilder::build); this is the run itself. `argv` is the command's own (the
-// program, then the flags).
+// program, then the flags); `pipeline` the process's one (main()).
 //
 // The golden harness drives both (docs/golden_harness.md). Two things here are
 // for it alone:
@@ -18,7 +20,7 @@
 // generate: one run, "generate OK: <out>  (seed N)" or "generate failed: ..."
 // (exit code 1). --then-upscale ID also writes "<out>.upscaled.png". Ctrl+C
 // stops it as Cancel does.
-int runGenerate(int argc, char** argv);
+int runGenerate(int argc, char** argv, sd::Pipeline& pipeline);
 
 // sequence FILE [--repeat N] [--out-dir DIR] [--config FILE | --no-config]: the runs of FILE one
 // after the other in this one process, the model cache shared, as runs made
@@ -32,4 +34,4 @@ int runGenerate(int argc, char** argv);
 // Exit code 1 when a run failed; the runs after it are still made.
 // `launchDir`: the folder the command was typed in, which the paths of a line
 // are counted from, as those of the command line are.
-int runSequence(int argc, char** argv, const std::filesystem::path& launchDir);
+int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, sd::Pipeline& pipeline);

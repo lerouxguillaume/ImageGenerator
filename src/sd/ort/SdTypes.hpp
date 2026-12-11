@@ -14,14 +14,14 @@
 namespace sd {
 
 // A NaN/Inf UNet or VAE output for ONE image. It depends on that image's
-// latent (seed), not on pipeline state, so runPipeline() skips the image and
+// latent (seed), not on pipeline state, so Pipeline::run() skips the image and
 // carries on with the rest of the batch instead of aborting it.
 struct NonFiniteOutputError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
 // The UNet variant. Told apart because a UNet that fails on EVERY image points
-// at the export, not the seed (see the unetChecked hint in runPipeline()).
+// at the export, not the seed (see the unetChecked hint in Pipeline::run()).
 struct UnetNonFiniteError : NonFiniteOutputError {
     using NonFiniteOutputError::NonFiniteOutputError;
 };
@@ -43,7 +43,7 @@ struct Latent {
 struct ControlSource;   // SdControlNet.hpp
 
 // ── What one run conditions the UNet with ─────────────────────────────────────
-// Built once per runPipeline() call, the same for every image and every pass
+// Built once per Pipeline::run() call, the same for every image and every pass
 // of the run. The SDXL-only fields stay empty on SD 1.5.
 struct Conditioning {
     std::vector<float>   text_embed,   uncond_embed;

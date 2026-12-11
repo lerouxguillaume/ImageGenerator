@@ -200,6 +200,15 @@ are, on purpose: the flush of each line (the last one before a crash is in the f
 no debug level (nothing would use one), the strings built before the call (P8 has the
 per-step lines).
 
+Then T4, the pipeline's globals: the process has one `sd::Pipeline` (`SdPipeline.hpp`),
+made in `main()` and handed to the window's controllers and to the commands that
+generate, upscale or import; it owns the model cache, the mutex of a run and the
+"an inference call failed" flag, and `ModelManager` owns the LoRA injectors of its
+model's files. The noise source is a local of the run, passed to the passes that draw;
+the two debug dumps are `GenerationParams::debug`; the detectors folder a run reads is
+the one `jobbuilder::build()` gives it (the app's `detectors` when the settings name
+none). T4 and Q4's four lines are removed below. It gave no test: see T7.
+
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
 read; "not read" means it was not, and the point is to be checked before any work. The
@@ -342,8 +351,8 @@ Grepped one by one on `5e65b64`. No breach found:
 - `cpu_unet` is loaded with `cpu_session_opts`.
 - `AddExternalInitializers` only on clones (`LoraInjector::applyLoras` clones the
   options it is given; since R14).
-- The cache uses `emplace` + `std::move`; `s_injectors` uses `operator[]`, which the
-  invariant does not cover (the map of injectors, not the cache).
+- The cache uses `emplace` + `std::move`; the cache's map of injectors uses
+  `operator[]`, which the invariant does not cover (the injectors, not the model).
 - No local `LoraInjector`.
 - `LoraOverrides` lives until the session is built: it comes in a `PatchedOptions`
   with the options that point into it (since R14).
@@ -372,7 +381,7 @@ Which ones the structure could enforce instead of a sentence:
 - **`cpu_unet` options**, **`Clone()` first**, **`LoraOverrides` lifetime**: done by
   R14 (the plan gives `cpu_unet` the CPU's options, `applyLoras` clones, `PatchedOptions`).
 - **Cache `operator[]`**: done by S8 (one `std::optional` slot, no `operator[]`).
-- **Local `LoraInjector`**: a private constructor with `s_injectors`' owner as friend.
+- **Local `LoraInjector`**: a private constructor with `ModelManager` (the injectors' owner since T4) as friend.
 - **Raw prompt string as state**: the panel's text fields are the state today; in Qt the
   prompt object holds a `Prompt`, and strings exist only at the edges.
 - **Display name from the path**: done: `models::Entry` is built only by
@@ -483,13 +492,15 @@ rules were moved out; empty where they were not.
   LCM, Latent hires, a batch with a contact sheet, the Windows build's bytes ("not
   checked"). Not run since 1.32.0: ControlNet, regions, detectors, upscaler. Do: a
   combo per feature on SD 1.5 (short), in a `verify-all` mode. Medium / medium / yes.
-- **T4. Hard to test because of globals, not because of the code**: the model cache
-  and its mutex (`modelManager()`, `pipelineMutex()` in `SdPipeline.cpp`), the noise
-  source (`pipelineNoise()`), `s_injectors`, the debug paths (`g_debugLatentPath`),
-  the tokenizer, `Logger`, `platform::executableDir()` read deep in the code
-  (`resourceDir()` in the pipeline for detectors). A `RunContext` passed to
-  `runPipelineImpl` (cache, noise, paths, logger) would let a test run the pipeline with
-  stand-ins. Medium / large / yes.
+- **T7. No test runs the pipeline** (found while doing T4, which did not give one: the
+  globals were not what kept it untested): no test target links `runtime`, and there is
+  no model small enough to run. ONNX Runtime on the CPU runs a hand-made graph of a few
+  kB in milliseconds (`tests/scripts/graphs.py` makes such graphs for the script tests),
+  so the real loader, cache, LoRA merge and passes could run on toy models, each test
+  with its own `sd::Pipeline`, with no seam at the session. To read first: what the
+  loader asks of a graph (input names, `model.json`, the text-length and ControlNet
+  patches at load, the companion safetensors). Covers T1's `ModelManager`, loader and
+  job flow. Medium / medium / yes.
 - **T6. The Python side** (I5, and the training loop, which only a real training
   checks).
 
@@ -587,16 +598,8 @@ names, flags, kept text, the cancel handle, all public).
 **Q4. Singletons and globals**, and whether each is justified:
 
 - `Theme::instance()`: justified for the SFML window; becomes the QML token singleton.
-- `modelManager()`, `pipelineMutex()`, `s_inferenceFailureSeen` (`SdPipeline.cpp`): one
-  model per process is a real constraint, but as statics they hide it → T4's
-  `RunContext`.
-- `pipelineNoise()`: a global RNG serialised by the pipeline mutex → belongs to the run.
-- `s_injectors` (`SdLoader.cpp`): a cache of metadata per model → member of the cache.
-- `g_debugLatentPath`, `g_debugCondPath`: debug flags set by the command line, read by
-  the pipeline → fields of `GenerationParams` (debug section).
 - `sd::clipTokenizer()`: justified (immutable, read once).
-- `platform::executableDir()`, `Logger`: justified, but read deep in the pipeline
-  (`resourceDir()` for the detectors).
+- `platform::executableDir()`, `Logger`: justified.
 - `g_stop`, `g_interrupts` (`CommandLineMain.cpp`): justified by the signal handler.
 - The NVML static, the file drop target: justified.
 

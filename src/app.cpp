@@ -34,14 +34,14 @@ static void maximizeWindow(sf::RenderWindow& win) {
 #endif
 }
 
-App::App()
+App::App(sd::Pipeline& pipeline)
     : settings(platform::appPath("config.json"))
     , win(sf::VideoMode(Theme::instance().metrics().windowWidth,
                         Theme::instance().metrics().windowHeight),
           "Image generator", sf::Style::Close | sf::Style::Resize)
-    , menuController(settings)
-    , imageGenController(settings)
-    , trainController(settings)
+    , menuController(settings, pipeline)
+    , imageGenController(settings, pipeline)
+    , trainController(settings, pipeline)
 {
     // A training takes the card: the Generate screen's models are given back first.
     trainController.setGiveBackModels([this] { return imageGenController.giveBackModels(); });

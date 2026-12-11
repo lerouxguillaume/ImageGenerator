@@ -31,17 +31,19 @@ struct DetailProgress {
     std::atomic<int>* stepTotal   = nullptr;   // denoising steps of one redraw
 };
 
-// Runs the detector on the CPU, then one inpainting run per region with the
-// model loaded once. A region whose area would not be shown enlarged to the
+class Pipeline;
+
+// Runs the detector on the CPU, then one inpainting run per region on
+// `pipeline`, with the model loaded once. A region whose area would not be shown enlarged to the
 // model is left as it is. The file is written only when at least one region was
 // redrawn; it carries the source's generation data with a "detail" entry added
 // (gallery::GenerationRecord::Detail). Outside the redrawn regions the pixels
 // are the source's own.
-// Must not run while a generation does: both go through the one generation
-// thread. Throws std::runtime_error on a file, a detector or a model it cannot
+// Each of its runs waits for a generation that runs on `pipeline`: the window
+// starts both from the one generation thread. Throws std::runtime_error on a file, a detector or a model it cannot
 // use, and lets the pipeline's errors through.
 // `hooks.currentImage` is not used: `progress.region` says which region is on.
-DetailOutcome detailFile(const DetailRequest& request, const RunHooks& hooks = {},
+DetailOutcome detailFile(Pipeline& pipeline, const DetailRequest& request, const RunHooks& hooks = {},
                          DetailProgress progress = {});
 
 } // namespace sd

@@ -1,10 +1,12 @@
 #pragma once
 #include "SdTypes.hpp"
+#include "LoraInjector.hpp"
 #include "../core/LoraEntry.hpp"
 #include "../../prompt/ClipTokenizer.hpp"
 #include <filesystem>
 #include <stop_token>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace sd {
@@ -22,9 +24,12 @@ std::filesystem::path resourceDir();
 // Throws std::runtime_error when the files cannot be read.
 const ClipTokenizer& clipTokenizer();
 
-// Forget the ONNX metadata kept per model file for LoRA injection. To call when
-// a model's files are replaced on disk; never while loadModels() is running.
-void dropLoraInjectors();
+// The LoRA injectors of a model's files, one per .onnx path. They belong to
+// the model cache (ModelManager), which hands them to each load: kept across
+// loads, the ONNX metadata of a file is parsed once. The weights are NOT kept:
+// each load releases them when its sessions are built, and drops the injectors
+// of any other model's files.
+using LoraInjectors = std::unordered_map<std::string, LoraInjector>;
 
 // loadModelConfig() is declared in SdModelConfig.hpp (included via SdTypes.hpp).
 
@@ -49,11 +54,12 @@ void dropLoraInjectors();
 void releaseTextEncoders(GenerationContext& ctx);
 void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
                         const std::string& modelDir, const std::vector<LoraEntry>& loras,
-                        std::stop_token stop = {});
+                        LoraInjectors& injectors, std::stop_token stop = {});
 
 ModelInstance loadModels(const ModelConfig&            cfg,
                          const std::string&            modelDir,
-                         const std::vector<LoraEntry>& loras = {},
+                         const std::vector<LoraEntry>& loras,
+                         LoraInjectors&                injectors,
                          std::stop_token               stop  = {});
 
 } // namespace sd

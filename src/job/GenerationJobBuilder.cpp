@@ -1,6 +1,7 @@
 #include "GenerationJobBuilder.hpp"
 
 #include "../gallery/ImageMetadata.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include "../prompt/PromptCompiler.hpp"
 #include "../prompt/PromptForRun.hpp"
 #include "../size/ImageSize.hpp"
@@ -93,7 +94,10 @@ Built build(const Request& request) {
     bound(params.hires.strength, 0.0f, 1.0f, "hires strength", changed);
 
     params.control             = request.control;
-    params.control.detectorDir = request.detectorDir;
+    // The pipeline reads this folder and no other: settings that name none
+    // mean the app's own "detectors" folder.
+    params.control.detectorDir = request.detectorDir.empty() ? platform::appPath("detectors")
+                                                             : request.detectorDir;
 
     // A prompt per region: the card's, or the given ones.
     params.regions    = request.regionsOn ? region::fromCard(request.regionCard) : request.givenRegions;

@@ -64,9 +64,6 @@ struct GenerateRun {
     std::string        fromImageNote; // what --from-image or --preset took, for the log
     std::vector<std::string> notes;   // what was taken from the settings, for the log
     std::vector<std::string> changed; // what build()'s rules changed of what was asked, said as warnings
-    // --debug-save-latent, --debug-save-cond: set by the runner just before
-    // this run (pipeline globals), so that each line of a sequence has its own.
-    std::string debugLatentPath, debugCondPath;
     // --then-upscale ID: the upscaler, found before anything is loaded.
     std::optional<upscale::UpscalerInfo> thenUpscale;
 };

@@ -42,17 +42,13 @@
 #include <stop_token>
 #include <variant>
 
-// runPipeline() is the order of a run; each step it names is a function of this
+// runPipelineImpl() is the order of a run; each step it names is a function of this
 // file, or its own file for the two that are passes: SdDenoise (the denoising
 // loop) and SdHires (the hires pass).
 
 namespace sd {
 
 namespace {
-
-// Debug dumps (`--debug-save-latent`, `--debug-save-cond`): empty = off.
-std::string g_debugLatentPath;
-std::string g_debugCondPath;
 
 // A NumPy .npy file (version 1.0): float32, little-endian, of the given shape
 // (its values must multiply to the count).
@@ -93,7 +89,7 @@ constexpr int64_t kImg2ImgSeedOffset = 0x85EBCA6B;  // fixed constant
 // of inpainting a post-processor, and neither touches the control flow in
 // generateOneImage(). A refinement pass maps a latent to a latent (at a
 // possibly different resolution); a post-processor maps a decoded image.
-using RefinementPass     = std::function<Latent(Latent, GenerationContext&)>;
+using RefinementPass     = std::function<Latent(Latent, GenerationContext&, NoiseRng&)>;
 using ImagePostProcessor = std::function<cv::Mat(cv::Mat)>;
 
 
@@ -308,7 +304,9 @@ void takeKeptText(const KeptText& kept, Conditioning& cond) {
     cond.regions            = kept.regions;
 }
 
-void logEmbeddingStats(const Conditioning& cond) {
+// `condPath`: the debug dump of what the UNet is given for the text
+// (DebugDumps::condPath); empty = none.
+void logEmbeddingStats(const Conditioning& cond, const std::string& condPath) {
     // RMS norm and cosine similarity between cond/uncond embeddings.
     // Near-identical embeddings (sim > 0.99) mean CFG has no effect.
     auto rms = [](const std::vector<float>& v) {
@@ -326,15 +324,15 @@ void logEmbeddingStats(const Conditioning& cond) {
     Logger::info("Embeddings: cond_rms=" + std::to_string(rms(cond.text_embed))
                  + "  uncond_rms=" + std::to_string(rms(cond.uncond_embed))
                  + "  cosine_sim=" + std::to_string(sim));
-    if (!g_debugCondPath.empty()) {
+    if (!condPath.empty()) {
         // What the UNet is given for the text: the prompt's and the negative's
         // embeddings, and on SDXL their pooled outputs.
         const std::vector<std::size_t> shape(cond.embed_shape.begin(), cond.embed_shape.end());
-        writeNpy(g_debugCondPath + ".cond.npy", cond.text_embed, shape);
-        writeNpy(g_debugCondPath + ".uncond.npy", cond.uncond_embed, shape);
+        writeNpy(condPath + ".cond.npy", cond.text_embed, shape);
+        writeNpy(condPath + ".uncond.npy", cond.uncond_embed, shape);
         if (!cond.text_embeds_pool.empty()) {
-            writeNpy(g_debugCondPath + ".pool.npy", cond.text_embeds_pool, {1, cond.text_embeds_pool.size()});
-            writeNpy(g_debugCondPath + ".unpool.npy", cond.uncond_embeds_pool, {1, cond.uncond_embeds_pool.size()});
+            writeNpy(condPath + ".pool.npy", cond.text_embeds_pool, {1, cond.text_embeds_pool.size()});
+            writeNpy(condPath + ".unpool.npy", cond.uncond_embeds_pool, {1, cond.uncond_embeds_pool.size()});
         }
     }
     if (sim > 0.99f) {
@@ -597,37 +595,35 @@ struct SkippedImage { int index; int64_t seed; std::string reason; bool unet; };
 
 } // namespace
 
-// The one model cache of the process (ModelManager keeps a single model resident).
-static ModelManager& modelManager() {
-    static ModelManager manager;
-    return manager;
+struct PipelineState {
+    // The model cache (ModelManager keeps a single model resident), with the
+    // LoRA injectors of its files.
+    ModelManager      models;
+    // Held for the whole of a run: the run works on a reference into the
+    // model cache, so nothing may free or replace the model meanwhile.
+    std::mutex        mutex;
+    std::atomic<bool> inferenceFailureSeen{false};
+};
+
+Pipeline::Pipeline() : state_(std::make_unique<PipelineState>()) {}
+Pipeline::~Pipeline() = default;
+
+bool Pipeline::inferenceFailureSeen() const { return state_->inferenceFailureSeen.load(); }
+
+void Pipeline::releaseModels() {
+    std::lock_guard lk(state_->mutex);
+    state_->models.clear();
 }
 
-// Held for the whole of runPipeline(): the pipeline works on a reference into
-// the model cache, so nothing may free or replace the model meanwhile.
-static std::mutex& pipelineMutex() {
-    static std::mutex m;
-    return m;
+bool Pipeline::noModelLoaded() {
+    std::unique_lock lk(state_->mutex, std::try_to_lock);
+    return lk.owns_lock() && state_->models.empty();
 }
 
-static std::atomic<bool> s_inferenceFailureSeen{false};
-
-bool inferenceFailureSeen() { return s_inferenceFailureSeen.load(); }
-
-void releaseLoadedModels() {
-    std::lock_guard lk(pipelineMutex());
-    modelManager().clear();
-}
-
-bool noModelLoaded() {
-    std::unique_lock lk(pipelineMutex(), std::try_to_lock);
-    return lk.owns_lock() && modelManager().empty();
-}
-
-void withLoadedModelsReleased(const std::function<void()>& action) {
-    std::lock_guard lk(pipelineMutex());
-    modelManager().clear();
-    dropLoraInjectors();   // their ONNX metadata describes the files being replaced
+void Pipeline::withModelsReleased(const std::function<void()>& action) {
+    std::lock_guard lk(state_->mutex);
+    state_->models.clear();
+    state_->models.forgetFiles();   // their ONNX metadata describes the files being replaced
     action();
 }
 
@@ -644,9 +640,6 @@ struct ImageJob {
     cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
 };
 
-void setDebugLatentPath(std::string path) { g_debugLatentPath = std::move(path); }
-void setDebugCondPath(std::string path)   { g_debugCondPath = std::move(path); }
-
 static bool generateOneImage(GenerationContext&         ctx,
                              const Conditioning&        cond,
                              const PassGeometry&        basePass,
@@ -657,17 +650,19 @@ static bool generateOneImage(GenerationContext&         ctx,
                              const std::vector<float>*  keepMask,
                              const std::vector<RefinementPass>&     refinements,
                              const std::vector<ImagePostProcessor>& postProcessors,
-                             const RunHooks&            hooks) {
+                             const RunHooks&            hooks,
+                             NoiseRng&                  noise,
+                             const DebugDumps&          debug) {
     // Seed immediately before the base pass. Nothing between here and the first
-    // randNormal() draw inside denoiseLatent consumes the RNG. txt2img
+    // draw inside denoiseLatent consumes the RNG. txt2img
     // draws from the image's seed itself; img2img (an init latent is present)
     // draws from its own offset stream, see kImg2ImgSeedOffset.
-    seedRng(initLatent.empty() ? job.seed : job.seed + kImg2ImgSeedOffset);
+    seedRng(noise, initLatent.empty() ? job.seed : job.seed + kImg2ImgSeedOffset);
 
     // ── base pass ──
     hooks.setStage(GenerationStage::Denoising);
     Latent latent = denoiseLatent(baseSchedule, alphas_cumprod, cond, basePass, ctx,
-                                  hooks, initLatent, keepMask);
+                                  hooks, noise, initLatent, keepMask);
     if (latent.empty()) return false;             // cancelled/aborted inside denoising
     if (hooks.cancelled()) return false;
 
@@ -685,12 +680,12 @@ static bool generateOneImage(GenerationContext&         ctx,
 
     // ── refinement passes ──
     for (const auto& pass : refinements) {
-        latent = pass(std::move(latent), ctx);
+        latent = pass(std::move(latent), ctx, noise);
         if (latent.empty() || hooks.cancelled()) return false;
     }
 
-    if (!g_debugLatentPath.empty() && latent.w > 0 && latent.h > 0)
-        writeNpy(g_debugLatentPath, latent.data,
+    if (!debug.latentPath.empty() && latent.w > 0 && latent.h > 0)
+        writeNpy(debug.latentPath, latent.data,
                  {1, latent.data.size() / (static_cast<std::size_t>(latent.w) * static_cast<std::size_t>(latent.h)),
                   static_cast<std::size_t>(latent.h), static_cast<std::size_t>(latent.w)});
 
@@ -709,17 +704,18 @@ static bool generateOneImage(GenerationContext&         ctx,
 
 // ── Main pipeline ─────────────────────────────────────────────────────────────
 
-// The run itself. `memory` null: the run of runPipeline(), its images saved
+// The run itself. `memory` null: the run of Pipeline::run(), its images saved
 // from `outputPath`. Set: the run of runPipelineOnImage(), one image, handed
 // back in memory->result and not saved.
-static void runPipelineImpl(const std::string& prompt,
+static void runPipelineImpl(PipelineState&     state,
+                            const std::string& prompt,
                             const std::string& neg_prompt,
                             const std::string& outputPath,
                             const GenerationParams& params,
                             const std::string& modelDir,
                             const RunHooks&     hooks,
                             MemoryImages*       memory) {
-    std::lock_guard pipelineLock(pipelineMutex());
+    std::lock_guard pipelineLock(state.mutex);
     const std::stop_token& stopToken = hooks.stopToken;
     auto tTotal = Clock::now();
 
@@ -801,8 +797,7 @@ static void runPipelineImpl(const std::string& prompt,
     controlnet::ImageSpec controlSpec = params.control.image;
     cv::Mat controlImage;
     if (controlRuns) {
-        const std::string detectorDir = params.control.detectorDir.empty()
-            ? (resourceDir() / "detectors").string() : params.control.detectorDir;
+        const std::string& detectorDir = params.control.detectorDir;
         controlSpec = resolveControlSpec(params.control.image, detectorDir);
         if (std::holds_alternative<controlnet::PoseOf>(controlSpec))
             hooks.setStage(GenerationStage::DetectingPose);
@@ -830,7 +825,7 @@ static void runPipelineImpl(const std::string& prompt,
     // The load checks the stop between its sessions (LoadStopped.hpp).
     GenerationContext* loaded = nullptr;
     try {
-        loaded = &modelManager().get(modelCfg, modelDir, params.loras, stopToken);
+        loaded = &state.models.get(modelCfg, modelDir, params.loras, stopToken);
     } catch (const LoadStopped&) {
         Logger::info("=== Pipeline cancelled during the model load after " + fmtMs(tTotal) + " ===");
         return;
@@ -860,7 +855,7 @@ static void runPipelineImpl(const std::string& prompt,
     if (textStep.reload) {
         releaseControl(ctx);
         try {
-            reloadTextEncoders(ctx, cfg, modelDir, params.loras, stopToken);
+            state.models.reloadTextEncoders(ctx, cfg, modelDir, params.loras, stopToken);
         } catch (const LoadStopped&) {
             Logger::info("=== Pipeline cancelled while the text encoders loaded, after " + fmtMs(tTotal) + " ===");
             return;
@@ -899,7 +894,7 @@ static void runPipelineImpl(const std::string& prompt,
     }
     if (isSdxl)
         basePass.time_ids = sdxlTimeIds(cfg.image_w, cfg.image_h, params.cropTop, params.cropLeft);
-    logEmbeddingStats(cond);
+    logEmbeddingStats(cond, params.debug.condPath);
     if (textStep.release) releaseTextEncoders(ctx);
     if (stoppedBefore("the ControlNet")) return;
 
@@ -936,7 +931,7 @@ static void runPipelineImpl(const std::string& prompt,
     if (inpainting.on) postProcessors.push_back(inpainting.pasteBack);
 
     // img2img: encode the input image once before the per-image loop.
-    // sample=false (posterior mean) is deterministic, so the latent is identical
+    // The posterior mean (no sampling) is deterministic, so the latent is identical
     // across all N images — no need to re-encode per iteration.
     Latent initLatent;
     if (!params.initImagePath.empty()) {
@@ -950,7 +945,7 @@ static void runPipelineImpl(const std::string& prompt,
             const int startStep = params.baseStartStep();   // the bar counts with the same rule
             baseSchedule.startStep = startStep;
             initLatent = encodeImage(inpainting.filledSource.empty() ? sources.init : inpainting.filledSource,
-                                     cfg.image_w, cfg.image_h, ctx, /*sample=*/false);
+                                     cfg.image_w, cfg.image_h, ctx);
             Logger::info("img2img: strength=" + std::to_string(clampedStrength)
                          + "  startStep=" + std::to_string(startStep)
                          + "/" + std::to_string(num_steps));
@@ -973,6 +968,9 @@ static void runPipelineImpl(const std::string& prompt,
 
     std::vector<SkippedImage> skipped;
     std::vector<std::string> savedPaths;   // the files written, for the contact sheet
+    // The noise of this run: seeded at the start of each image's base pass and
+    // again at its hires pass, so nothing of a run before is in it.
+    NoiseRng noise;
 
     std::exception_ptr denoiseException;
     bool cardFull = false;   // the run failed for lack of GPU memory
@@ -995,8 +993,9 @@ static void runPipelineImpl(const std::string& prompt,
             std::vector<RefinementPass> refinements;
             if (hires.on) {
                 refinements.push_back(
-                    [&hires, &alphas_cumprod, &cond, &hooks, imgSeed](const Latent& base, GenerationContext& c) -> Latent {
-                        return runHiresPass(base, hires, imgSeed, alphas_cumprod, cond, c, hooks);
+                    [&hires, &alphas_cumprod, &cond, &hooks, imgSeed](const Latent& base, GenerationContext& c,
+                                                                      NoiseRng& rng) -> Latent {
+                        return runHiresPass(base, hires, imgSeed, alphas_cumprod, cond, c, hooks, rng);
                     });
             }
 
@@ -1015,7 +1014,7 @@ static void runPipelineImpl(const std::string& prompt,
                 produced = generateOneImage(
                     ctx, cond, basePass, baseSchedule, alphas_cumprod, job, initLatent,
                     inpainting.on ? &inpainting.latentMask : nullptr,
-                    refinements, postProcessors, hooks);
+                    refinements, postProcessors, hooks, noise, params.debug);
             } catch (const NonFiniteOutputError& e) {
                 // Content-dependent failure of this image only: nothing was saved
                 // for it, and the cached model holds no state of a pass, so the
@@ -1050,7 +1049,7 @@ static void runPipelineImpl(const std::string& prompt,
         } else {
             // The cached model holds no state of the run or of a pass (see
             // Conditioning / PassGeometry), so the NEXT generation is clean.
-            s_inferenceFailureSeen.store(true);
+            state.inferenceFailureSeen.store(true);
             denoiseException = describeOrtFailure(e);
             cardFull = sd::cardIsFull(sd::classifyOrtFailure(e.what()));
         }
@@ -1064,7 +1063,7 @@ static void runPipelineImpl(const std::string& prompt,
         // card. `ctx` is dead from here on: nothing below reads it.
         Logger::info("Out of GPU memory: the loaded model is released, the next run loads it again.");
         stopCallback.reset();   // a Cancel now would reach a freed RunOptions
-        modelManager().clear();
+        state.models.clear();
     }
 
     if (denoiseException)
@@ -1074,21 +1073,22 @@ static void runPipelineImpl(const std::string& prompt,
         throwForSkipped(skipped, num_images, cfg.unetChecked);
 }
 
-void runPipeline(const std::string& prompt,
-                 const std::string& neg_prompt,
-                 const std::string& outputPath,
-                 const GenerationParams& params,
-                 const std::string& modelDir,
-                 std::atomic<int>*             progressStep,
-                 std::atomic<int>*             currentImage,
-                 std::stop_token               stopToken,
-                 std::atomic<GenerationStage>* stage,
-                 preview::Slot*                preview) {
-    runPipelineImpl(prompt, neg_prompt, outputPath, params, modelDir,
+void Pipeline::run(const std::string& prompt,
+                   const std::string& neg_prompt,
+                   const std::string& outputPath,
+                   const GenerationParams& params,
+                   const std::string& modelDir,
+                   std::atomic<int>*             progressStep,
+                   std::atomic<int>*             currentImage,
+                   std::stop_token               stopToken,
+                   std::atomic<GenerationStage>* stage,
+                   preview::Slot*                preview) {
+    runPipelineImpl(*state_, prompt, neg_prompt, outputPath, params, modelDir,
                     RunHooks{progressStep, currentImage, stage, std::move(stopToken), preview}, nullptr);
 }
 
-cv::Mat runPipelineOnImage(const std::string& prompt,
+cv::Mat runPipelineOnImage(Pipeline& pipeline,
+                           const std::string& prompt,
                            const std::string& neg_prompt,
                            const GenerationParams& params,
                            const std::string& modelDir,
@@ -1098,7 +1098,7 @@ cv::Mat runPipelineOnImage(const std::string& prompt,
     if (params.initImagePath.empty())
         throw std::runtime_error("runPipelineOnImage: the settings must name the file the image comes from");
     MemoryImages memory{source, mask, {}};
-    runPipelineImpl(prompt, neg_prompt, {}, params, modelDir, hooks, &memory);
+    runPipelineImpl(pipeline.state(), prompt, neg_prompt, {}, params, modelDir, hooks, &memory);
     return std::move(memory.result);
 }
 

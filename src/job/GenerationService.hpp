@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+namespace sd { class Pipeline; }
+
 // The Upscale action: one file of the gallery enlarged into a new file.
 struct UpscaleJob {
     std::string           sourcePath;
@@ -40,6 +42,10 @@ struct DetailJob {
 // before the stop stays. Failed: the text of the error, already logged.
 class GenerationService {
 public:
+    // `pipeline`: the process's one (main()), on which the generations and
+    // the details run.
+    explicit GenerationService(sd::Pipeline& pipeline) : pipeline_(pipeline) {}
+
     JobOutcome run(const GenerationJob& job,
                    GenerationProgress progress,
                    std::stop_token stopToken) const;
@@ -59,4 +65,7 @@ public:
     JobOutcome runDetail(const DetailJob& job,
                          GenerationProgress progress,
                          std::stop_token stopToken) const;
+
+private:
+    sd::Pipeline& pipeline_;
 };

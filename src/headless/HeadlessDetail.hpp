@@ -15,4 +15,7 @@
 // large enough already).
 // Its flags are in CommandLine.hpp; `argv` is the command's own (the program,
 // then the flags).
-int runDetail(int argc, char** argv);
+namespace sd { class Pipeline; }
+
+// `pipeline`: the process's one (main()).
+int runDetail(int argc, char** argv, sd::Pipeline& pipeline);

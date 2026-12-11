@@ -13,7 +13,7 @@ std::filesystem::path MenuController::localDataDir() {
 
 // ── Constructor ───────────────────────────────────────────────────────────────
 
-MenuController::MenuController(settings::Store& settings)
+MenuController::MenuController(settings::Store& settings, sd::Pipeline& pipeline)
     : settings_(settings)
     , config_(settings.get())
     , importer_(platform::executableDir() / "scripts", model_store::modelsDir(), localDataDir())
@@ -24,8 +24,8 @@ MenuController::MenuController(settings::Store& settings)
 
     // A re-import replaces a model that may be loaded, or in use by a running
     // generation: the swap waits for the run and unloads the model first.
-    importer_.setReplaceGuard([](const std::function<void()>& replace) {
-        sd::withLoadedModelsReleased(replace);
+    importer_.setReplaceGuard([&pipeline](const std::function<void()>& replace) {
+        pipeline.withModelsReleased(replace);
     });
 }
 

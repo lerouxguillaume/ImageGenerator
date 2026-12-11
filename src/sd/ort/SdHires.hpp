@@ -5,6 +5,7 @@
 #include "../core/GenerationParams.hpp"
 #include "SdRun.hpp"
 #include "SdTypes.hpp"
+#include "../core/SdNoise.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -33,8 +34,9 @@ HiresPlan planHires(const GenerationParams&   params,
 const char* hiresModeName(UpscaleMode mode, bool vaeEncoderAvailable);
 
 // Grows `base` to the hires size (by the plan's mode) and denoises it again.
-// Its noise comes from its own stream, seeded from imageSeed, so turning hires
-// on never changes the base pass or the other images of a batch.
+// Its noise comes from its own stream: `noise`, the run's source, is seeded
+// again from imageSeed, so turning hires on never changes the base pass or the
+// other images of a batch.
 // Returns an empty Latent when the run was cancelled.
 Latent runHiresPass(const Latent&             base,
                     const HiresPlan&          plan,
@@ -42,6 +44,7 @@ Latent runHiresPass(const Latent&             base,
                     const std::vector<float>& alphas_cumprod,
                     const Conditioning&       cond,
                     GenerationContext&        ctx,
-                    const RunHooks&           hooks);
+                    const RunHooks&           hooks,
+                    NoiseRng&                 noise);
 
 } // namespace sd

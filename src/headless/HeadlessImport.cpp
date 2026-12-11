@@ -47,7 +47,7 @@ const char* statusOf(ModelImporter::VerifyCheck::Status s) {
 
 } // namespace
 
-int runImport(int argc, char** argv) {
+int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     const std::filesystem::path file = operandOf(argc, argv);
     const Settings settings = readSettings(argc, argv);
     std::cout << settingsLine(settings) << "\n";
@@ -58,7 +58,8 @@ int runImport(int argc, char** argv) {
     importer.setControlNetDir(folderOf(argc, argv, "--controlnets-dir", settings.config.controlnetDir));
     // Nothing is loaded by this command; the guard is the window's, so that a
     // re-import replaces a model the same way wherever it was started.
-    importer.setReplaceGuard([](const std::function<void()>& replace) { sd::withLoadedModelsReleased(replace); });
+    importer.setReplaceGuard(
+        [&pipeline](const std::function<void()>& replace) { pipeline.withModelsReleased(replace); });
 
     std::cout << "Importing " << file.string() << "\n" << std::flush;
     importer.start(file);

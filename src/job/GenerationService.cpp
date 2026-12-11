@@ -25,7 +25,7 @@ JobOutcome GenerationService::run(const GenerationJob& job,
         // The pipeline returns normally when stopped (the images written
         // before the stop stay).
         const std::stop_token stop = stopToken;
-        sd::runPipeline(
+        pipeline_.run(
             job.prompt,
             job.negativePrompt,
             job.outputPath,
@@ -49,7 +49,7 @@ JobOutcome GenerationService::runUpscale(const UpscaleJob& job,
         if (progress.stage)     progress.stage->store(GenerationStage::Upscaling);
 
         const sd::UpscaleProgress tiles{progress.step, progress.stepTotal};
-        if (!sd::upscaleFile(job.sourcePath, job.outputPath, job.upscaler, job.scale,
+        if (!sd::upscaleFile(pipeline_, job.sourcePath, job.outputPath, job.upscaler, job.scale,
                              tiles, std::move(stopToken)))
             return JobOutcome::stopped();   // nothing written
         return JobOutcome::done();
@@ -68,7 +68,7 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
 
         const sd::RunHooks hooks{progress.step, nullptr, progress.stage, std::move(stopToken), progress.preview};
         const sd::DetailOutcome outcome = sd::detailFile(
-            request, hooks, {progress.currentImage, progress.imageTotal, progress.stepTotal});
+            pipeline_, request, hooks, {progress.currentImage, progress.imageTotal, progress.stepTotal});
 
         if (outcome.stopped) return JobOutcome::stopped();   // nothing written
         if (outcome.written()) return JobOutcome::done();

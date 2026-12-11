@@ -18,6 +18,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
                      const PassGeometry&       pass,
                      GenerationContext&        ctx,
                      const RunHooks&           hooks,
+                     NoiseRng&                 noise,
                      const Latent&             initLatent,
                      const std::vector<float>* keepMask) {
     const std::vector<float>& sigmas = schedule.sigmas;
@@ -37,7 +38,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
     if (initLatent.empty() || startStep == 0) {
         // txt2img: pure noise at sigmas[0]
         for (int j = 0; j < latent_size; ++j) {
-            const float n = randNormal();
+            const float n = noise.normal();
             if (inpainting) startNoise[j] = n;
             x[j] = n * sigmas[0];
         }
@@ -45,7 +46,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         // img2img: init latent + noise at the truncated start sigma
         const float sigma0 = sigmas[startStep];
         for (int j = 0; j < latent_size; ++j) {
-            const float n = randNormal();
+            const float n = noise.normal();
             if (inpainting) startNoise[j] = n;
             x[j] = initLatent.data[j] + n * sigma0;
         }
@@ -94,7 +95,7 @@ Latent denoiseLatent(const DenoiseSchedule&    schedule,
         // Live preview: what the image would be if the run stopped here.
         hooks.showEstimate(denoised, pass.latentW, pass.latentH, ctx.model_type);
 
-        samplerStep(schedule.sampler, x, denoised, sigma, sigma_next, sampler, [] { return randNormal(); });
+        samplerStep(schedule.sampler, x, denoised, sigma, sigma_next, sampler, [&noise] { return noise.normal(); });
 
         // Outside the mask: the source image at the noise level this step ends
         // at (none after the last step).

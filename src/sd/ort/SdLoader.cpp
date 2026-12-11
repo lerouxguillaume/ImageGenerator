@@ -29,14 +29,6 @@ extern "C" OrtStatus* OrtSessionOptionsAppendExecutionProvider_DML(
 #endif
 
 namespace sd {
-    // Persistent per-component LoRA injectors keyed by .onnx path.
-    // Survives across loadModels() calls so the ONNX metadata is parsed once
-    // per model. The weights are NOT kept: each load releases them when its
-    // sessions are built, and the injectors of other models are dropped.
-    static std::unordered_map<std::string, LoraInjector> s_injectors;
-
-    void dropLoraInjectors() { s_injectors.clear(); }
-
     // The folder of the executable (platform::executableDir()): where models/,
     // detectors/ and the tokenizer files are.
     std::filesystem::path resourceDir() { return platform::executableDir(); }
@@ -344,11 +336,12 @@ namespace sd {
     // Whatever happens in a load (a session that fails to load included), no
     // injector keeps its weights past it.
     struct ReleaseInjectorWeights {
-        ReleaseInjectorWeights() = default;
+        explicit ReleaseInjectorWeights(LoraInjectors& all) : injectors(all) {}
         ReleaseInjectorWeights(const ReleaseInjectorWeights&) = delete;
         ReleaseInjectorWeights& operator=(const ReleaseInjectorWeights&) = delete;
+        LoraInjectors& injectors;
         ~ReleaseInjectorWeights() {
-            for (auto& [path, injector] : s_injectors) injector.releaseWeights();
+            for (auto& [path, injector] : injectors) injector.releaseWeights();
         }
     };
 
@@ -369,13 +362,14 @@ namespace sd {
     static Ort::Session loadComponent(GenerationContext& ctx, const Component& c,
                                       const OnnxModelBundle& bundle,
                                       const std::vector<LoraEntry>& loras,
-                                      const std::stop_token& stop) {
+                                      const std::stop_token& stop,
+                                      LoraInjectors& injectors) {
         Ort::SessionOptions& opts = ctx.optionsFor(c.device);
         std::optional<PatchedOptions> patched;
         if (!loras.empty() && c.lora) {
             Logger::info("  Preparing " + std::string(c.label) + " with LoRA...");
             const std::string onnx = bundle.onnxPath.string();
-            LoraInjector& injector = s_injectors[onnx];
+            LoraInjector& injector = injectors[onnx];
             injector.loadModelMetadata(onnx);   // idempotent
             const std::string weights = (bundle.onnxPath.parent_path()
                                          / (bundle.onnxPath.stem().string() + "_weights.safetensors"))
@@ -395,6 +389,7 @@ namespace sd {
     ModelInstance loadModels(const ModelConfig&            cfg,
                              const std::string&            modelDir,
                              const std::vector<LoraEntry>& loras,
+                             LoraInjectors&                injectors,
                              std::stop_token               stop) {
         const int latent_w = cfg.image_w / 8;
         const int latent_h = cfg.image_h / 8;
@@ -487,10 +482,10 @@ namespace sd {
         // Only one model is resident (ModelManager): drop the injectors of any
         // other model, with or without LoRAs this time.
         const fs::path folder = bundles.front().onnxPath.parent_path();
-        std::erase_if(s_injectors, [&](const auto& e) {
+        std::erase_if(injectors, [&](const auto& e) {
             return fs::path(e.first).parent_path() != folder;
         });
-        const ReleaseInjectorWeights releaseWeightsOnExit;
+        const ReleaseInjectorWeights releaseWeightsOnExit(injectors);
 
         if (loras.empty())
             Logger::info("No LoRA adapters — loading models directly from disk");
@@ -501,7 +496,7 @@ namespace sd {
             const Component& c = components[i];
             checkStop(c.label);
             try {
-                ctx.*c.session = loadComponent(ctx, c, bundles[i], loras, stop);
+                ctx.*c.session = loadComponent(ctx, c, bundles[i], loras, stop, injectors);
             } catch (const LoadStopped&) {
                 throw;
             } catch (const std::exception& e) {
@@ -515,7 +510,7 @@ namespace sd {
                 components.begin() + static_cast<std::ptrdiff_t>(i) + 1, components.end(),
                 [&](const Component& next) { return std::string_view(next.file) == c.file; });
             if (!fileUsedLater)
-                if (auto it = s_injectors.find(bundles[i].onnxPath.string()); it != s_injectors.end())
+                if (auto it = injectors.find(bundles[i].onnxPath.string()); it != injectors.end())
                     it->second.releaseWeights();
         }
         ctx.cpuFallbackAvailable = static_cast<OrtSession*>(ctx.cpu_unet) != nullptr;
@@ -658,7 +653,7 @@ namespace sd {
 
     void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
                             const std::string& modelDir, const std::vector<LoraEntry>& loras,
-                            std::stop_token stop) {
+                            LoraInjectors& injectors, std::stop_token stop) {
         if (!ctx.textEncodersReleased) return;
         namespace fs = std::filesystem;
         const auto t0 = Clock::now();
@@ -666,7 +661,7 @@ namespace sd {
         // device, with the LoRAs of this model merged in, or from the file when
         // there are none or none matches. Stopped part-way, the encoders stay
         // marked released: the next run loads both again.
-        const ReleaseInjectorWeights releaseWeightsOnExit;
+        const ReleaseInjectorWeights releaseWeightsOnExit(injectors);
         const fs::path dir(modelDir);
         for (const Component& c : componentsOf(cfg.type, ctx.plan, /*vaeEncoder=*/false)) {
             if (c.lora != LoraComponent::TextEncoder && c.lora != LoraComponent::TextEncoder2) continue;
@@ -675,9 +670,9 @@ namespace sd {
                 throw LoadStopped();
             }
             const OnnxModelBundle bundle = resolveBundle(dir / c.file);
-            ctx.*c.session = loadComponent(ctx, c, bundle, loras, stop);
+            ctx.*c.session = loadComponent(ctx, c, bundle, loras, stop, injectors);
             // Its merged weights go before the next encoder's are made.
-            if (auto it = s_injectors.find(bundle.onnxPath.string()); it != s_injectors.end())
+            if (auto it = injectors.find(bundle.onnxPath.string()); it != injectors.end())
                 it->second.releaseWeights();
         }
         ctx.textEncodersReleased = false;

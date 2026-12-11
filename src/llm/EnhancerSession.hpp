@@ -6,7 +6,7 @@
 // Before "Before the port" 13 of audit.md these rules were seven members of
 // ImageGeneratorController. Headless: the model's loading and the image
 // model's release are given by the caller (the window passes
-// PromptEnhancerFactory::create and sd::releaseLoadedModels), so the domain
+// PromptEnhancerFactory::create and sd::Pipeline::releaseModels), so the domain
 // tests run it with a stand-in.
 //
 // Used from one thread (the window's); the load and the Enhance run on their

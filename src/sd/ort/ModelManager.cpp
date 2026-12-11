@@ -70,6 +70,12 @@ void ModelManager::clear() {
     resident_.reset();
 }
 
+void ModelManager::reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
+                                      const std::string& modelDir, const std::vector<LoraEntry>& loras,
+                                      std::stop_token stop) {
+    sd::reloadTextEncoders(ctx, cfg, modelDir, loras, injectors_, std::move(stop));
+}
+
 // ── ModelManager::get ─────────────────────────────────────────────────────────
 
 GenerationContext& ModelManager::get(const ModelConfig&            cfg,
@@ -90,7 +96,7 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
             resident_.reset();
         }
         Logger::info("ModelManager: cache miss — loading models.");
-        ModelInstance inst = loadModels(cfg, modelDir, loras, std::move(stop));
+        ModelInstance inst = loadModels(cfg, modelDir, loras, injectors_, std::move(stop));
         inst.config = cfg;
         resident_.emplace(key, std::move(inst));
     } else {

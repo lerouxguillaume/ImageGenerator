@@ -35,7 +35,8 @@ class TrainController {
 public:
     // `settings` is the app's (the output folder is read, `trainDatasets`
     // changed); it outlives this.
-    explicit TrainController(settings::Store& settings);
+    // `pipeline`: the images of the sheet of the epochs are made on it.
+    TrainController(settings::Store& settings, sd::Pipeline& pipeline);
     // The app closes: a training still running is stopped by its runner, and
     // the log says so.
     ~TrainController();

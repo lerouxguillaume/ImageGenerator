@@ -157,7 +157,8 @@ Latent runHiresPass(const Latent&             base,
                     const std::vector<float>& alphas_cumprod,
                     const Conditioning&       cond,
                     GenerationContext&        c,
-                    const RunHooks&           hooks) {
+                    const RunHooks&           hooks,
+                    NoiseRng&                 noise) {
     const HiresConfig& hires        = plan.config;
     const UpscaleMode  mode         = hires.mode;
     const int          hiresLatentW = plan.latentW;
@@ -183,7 +184,7 @@ Latent runHiresPass(const Latent&             base,
             bigImg = resizeToCover(bigImg, hiresPxW, hiresPxH,
                                    bigImg.cols > hiresPxW ? cv::INTER_AREA : cv::INTER_CUBIC);
         hooks.setStage(GenerationStage::HiresDenoising);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false,
+        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
                          /*beforeHiresPass=*/true);
     } else if (mode == UpscaleMode::Pixel && c.vaeEncoderAvailable) {
         // Pixel route: decode base → sharp bicubic RGB upscale →
@@ -201,7 +202,7 @@ Latent runHiresPass(const Latent&             base,
         // pixel_hires_capable. The guard remains for presets / headless runs.
         cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
         const cv::Mat bigImg = resizeToCover(baseImg, hiresPxW, hiresPxH, cv::INTER_CUBIC);
-        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sample=*/false,
+        up = encodeImage(bigImg, hiresPxW, hiresPxH, c, /*sampleWith=*/nullptr,
                          /*beforeHiresPass=*/true);
     } else {
         // Latent route (no VAE encoder, or explicitly selected).
@@ -215,7 +216,7 @@ Latent runHiresPass(const Latent&             base,
     // from the base/batch RNG stream. The base pass has already
     // consumed all its draws, and the next image reseeds at its
     // own start, so this reseed shifts neither.
-    seedRng(imageSeed + kHiresSeedOffset);
+    seedRng(noise, imageSeed + kHiresSeedOffset);
     // The pass-2 UNet runs at the hires size. On SDXL its
     // time_ids match that size too (original size == target
     // size, no crop: the diffusers SDXL img2img default).
@@ -228,7 +229,7 @@ Latent runHiresPass(const Latent&             base,
     setRegionWeights(hiresPass, cond);
     if (c.model_type == ModelType::SDXL)
         hiresPass.time_ids = sdxlTimeIds(up.w * 8, up.h * 8);
-    return denoiseLatent(plan.schedule, alphas_cumprod, cond, hiresPass, c, hooks, up);
+    return denoiseLatent(plan.schedule, alphas_cumprod, cond, hiresPass, c, hooks, noise, up);
 }
 
 } // namespace sd

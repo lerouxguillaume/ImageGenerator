@@ -1,5 +1,6 @@
 #pragma once
 #include "SdTypes.hpp"
+#include "../core/SdNoise.hpp"
 #include <opencv2/core.hpp>
 #include <vector>
 
@@ -23,8 +24,9 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = 
 // img is resized to (cfg_w × cfg_h), converted BGR→RGB, normalised to [-1,1],
 // and transposed to CHW before inference. The encoder output has shape
 // [1, 8, H/8, W/8]: the first 4 channels are the mean; the remaining 4 are
-// log-variance. With sample=false (default) the posterior mean is returned —
-// deterministic, preferred for img2img. With sample=true, z = mean + std*eps.
+// log-variance. Without `sampleWith` (default) the posterior mean is returned —
+// deterministic, preferred for img2img. With it, z = mean + std*eps, eps drawn
+// from that noise source.
 // Result is scaled by ctx.vaeScalingFactor before return, wrapped in a Latent
 // carrying its latent-grid dimensions (cfg_w/8 × cfg_h/8).
 // Requires ctx.vaeEncoderAvailable — caller must check before calling.
@@ -35,7 +37,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = 
 Latent encodeImage(const cv::Mat& img,
                     int cfg_w, int cfg_h,
                     GenerationContext& ctx,
-                    bool sample = false,
+                    NoiseRng* sampleWith = nullptr,
                     bool beforeHiresPass = false);
 
 } // namespace sd

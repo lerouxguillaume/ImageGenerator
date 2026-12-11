@@ -192,7 +192,7 @@ Only when the script has ended well does `import_plan::swapStaged()` rename `<id
 `<id>.old`, the staging folder to `<id>`, and delete `<id>.old`; if the new export
 cannot be moved in, the old model is moved back.
 
-- The swap runs inside the replace guard (`sd::withLoadedModelsReleased()`): it waits
+- The swap runs inside the replace guard (`sd::Pipeline::withModelsReleased()`): it waits
   for a running generation and unloads the cached model first. The cache is keyed by
   the folder, and Windows refuses to rename a folder that holds an open file.
 - A staging folder left by a cancelled or failed re-import is kept for the session (the

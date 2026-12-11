@@ -92,15 +92,18 @@ struct Runner {
     // Reads the model list (--model, an image's model): what earlier imports
     // left is put right first, and a lost list rebuilt, as at a window start.
     bool readsModels = false;
+    // In place of `run`, for a command that works on the process's pipeline
+    // (a generation, or a model's files replaced under it).
+    int (*runOnPipeline)(int, char**, sd::Pipeline&) = nullptr;
 };
 // sequence is the one command that is also given the folder it was typed in
 // (the paths of its file's lines are counted from it), so it is not in the table.
 constexpr std::string_view kSequence = "sequence";
 constexpr Runner kRunners[] = {
-    {"generate", runGenerate, true}, {"upscale", runUpscale},     {"detail", runDetail, true},
+    {"generate", nullptr, true, runGenerate}, {"upscale", nullptr, false, runUpscale}, {"detail", nullptr, true, runDetail},
     {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
-    {"python-env", runPythonEnv},  {"import", runImport, true}, {"train start", runTrainStart, true},
+    {"python-env", runPythonEnv},  {"import", nullptr, true, runImport}, {"train start", runTrainStart, true},
     {"train list", runTrainList},  {"list", runList},
     {"delete", runDelete},
     {"train delete", runTrainDelete},
@@ -140,7 +143,8 @@ std::string versionText() {
 bool stopAsked() { return g_stop.stop_requested(); }
 std::stop_token stopToken() { return g_stop.get_token(); }
 
-std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir) {
+std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir,
+                                    sd::Pipeline& pipeline) {
     if (argc < 2) return std::nullopt;
     const Command* command = nullptr;
     try {
@@ -178,7 +182,9 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         if (sequence || runner->readsModels)
             model_store::repairAtStart(
                 model_store::modelsDir(), folderOf(n, args.data(), "--controlnets-dir", readSettings(n, args.data()).config.controlnetDir));
-        const int code = sequence ? runSequence(n, args.data(), launchDir) : runner->run(n, args.data());
+        const int code = sequence                ? runSequence(n, args.data(), launchDir, pipeline)
+                       : runner->runOnPipeline ? runner->runOnPipeline(n, args.data(), pipeline)
+                                               : runner->run(n, args.data());
         if (!stopAsked()) return code;
         Logger::info(std::string(command->name) + ": stopped");
         std::cout << command->name << ": stopped\n";

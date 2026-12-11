@@ -22,7 +22,7 @@
 
 using namespace headless;
 
-int runDetail(int argc, char** argv) {
+int runDetail(int argc, char** argv, sd::Pipeline& pipeline) {
     const char* in  = inputArg(argc, argv, "");
     const char* out = outputArg(argc, argv, "");
     if (!*in || !*out)
@@ -124,7 +124,7 @@ int runDetail(int argc, char** argv) {
 
     sd::DetailOutcome outcome;
     try {
-        outcome = sd::detailFile(request);
+        outcome = sd::detailFile(pipeline, request);
     } catch (const std::exception& e) {
         Logger::error(std::string("detail failed: ") + e.what());
         std::cerr << "detail failed: " << e.what() << "\n";

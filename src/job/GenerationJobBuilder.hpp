@@ -57,7 +57,8 @@ struct Request {
     // The panel's settings as they stand (size fields committed).
     GenerationParams panel;
 
-    // The CONTROLNET card (inert when off) and where the detectors are.
+    // The CONTROLNET card (inert when off) and where the detectors are (empty:
+    // the app's own "detectors" folder).
     ControlConfig control;
     std::string   detectorDir;
 

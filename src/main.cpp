@@ -48,22 +48,24 @@ void onTerminate() {
     std::_Exit(1);
 }
 
-// The model cache is static. Left to static destruction, its sessions are freed
-// after the CUDA runtime has shut down, which throws ("driver shutting down")
-// and turns a successful run into exit code 1. Free it while CUDA is alive.
+// The model the pipeline keeps loaded is freed here, while the CUDA runtime is
+// alive: freed after its shutdown (when the cache was a static, at static
+// destruction), its sessions throw ("driver shutting down") and turn a
+// successful run into exit code 1. The pipeline is main()'s own for the same
+// reason: what is left of it goes when main() returns, before any static.
 //
 // After a failed inference call (out of GPU memory) the release itself can throw
 // from inside ONNX Runtime's own destructors ("CUDA failure 2 ... cudaFreeHost"),
 // which no catch here can stop: the process ended on "Unhandled exception". In
 // that case nothing is released and the process leaves at once; the system frees
-// the memory, and the static cache is not destroyed either.
-void releaseModelBeforeExit(int exitCode) {
-    if (sd::inferenceFailureSeen()) {
+// the memory, and the pipeline is not destroyed either.
+void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode) {
+    if (pipeline.inferenceFailureSeen()) {
         Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
         std::_Exit(exitCode);
     }
     try {
-        sd::releaseLoadedModels();
+        pipeline.releaseModels();
     } catch (const std::exception& e) {
         Logger::error("Releasing the model at exit failed: " + std::string(e.what()));
     }
@@ -130,8 +132,11 @@ int main(int argc, char** argv) {
 
     // With an argument: one command without the window (headless/CommandLine.hpp).
     // Without any: nothing is returned and the window opens.
-    if (auto code = headless::maybeRunHeadless(argc, argv, launchDir)) {
-        releaseModelBeforeExit(*code);
+    // The one pipeline of the process, and the one image model it keeps
+    // loaded: the command's, or the window's.
+    sd::Pipeline pipeline;
+    if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline)) {
+        releaseModelBeforeExit(pipeline, *code);
         return *code;
     }
 
@@ -147,7 +152,7 @@ int main(int argc, char** argv) {
 #endif
 
     try {
-        App app;
+        App app(pipeline);
         app.run();
     }
     catch (const Ort::Exception& e) {
@@ -160,6 +165,6 @@ int main(int argc, char** argv) {
         Logger::error("[UNKNOWN ERROR] Unhandled exception occurred");
     }
 
-    releaseModelBeforeExit(0);
+    releaseModelBeforeExit(pipeline, 0);
     return 0;
 }

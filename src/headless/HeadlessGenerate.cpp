@@ -38,7 +38,7 @@ namespace {
 // a genuine error (cancellation is NOT an error: the pipeline swallows it).
 // `progress` and `stage`, when given, are the pipeline's step counter and
 // stage, read by the caller (sequence times the passes with them).
-bool runOne(const std::string& prompt, const std::string& neg, const std::string& out,
+bool runOne(sd::Pipeline& pipeline, const std::string& prompt, const std::string& neg, const std::string& out,
             const GenerationParams& params, const std::string& model,
             std::optional<int> cancelAt,
             std::atomic<int>* progress = nullptr, std::atomic<GenerationStage>* stage = nullptr) {
@@ -59,8 +59,8 @@ bool runOne(const std::string& prompt, const std::string& neg, const std::string
 
     bool ok = true;
     try {
-        sd::runPipeline(prompt, neg, out, params, model,
-                        &progressStep, nullptr, src.get_token(), stage);
+        pipeline.run(prompt, neg, out, params, model,
+                     &progressStep, nullptr, src.get_token(), stage);
     } catch (const std::exception& e) {
         Logger::error(std::string("generate failed: ") + e.what());
         std::cerr << "generate failed: " << e.what() << "\n";
@@ -126,7 +126,7 @@ struct RunTiming {
 // One run of a sequence, on a thread of its own as a run from the window is
 // (ONNX Runtime keeps some GPU state per thread), timed from its stage and
 // step counter. The card is read before, every 100 ms during, and after.
-RunTiming runTimed(const GenerateRun& run) {
+RunTiming runTimed(sd::Pipeline& pipeline, const GenerateRun& run) {
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::duration d) { return std::chrono::duration<double>(d).count(); };
     const auto usedMb = [] {
@@ -142,10 +142,8 @@ RunTiming runTimed(const GenerateRun& run) {
     bool                         ok = false;
 
     const Clock::time_point start = Clock::now();
-    sd::setDebugLatentPath(run.debugLatentPath);
-    sd::setDebugCondPath(run.debugCondPath);
     std::jthread worker([&] {
-        ok = runOne(run.job.prompt, run.job.negativePrompt, run.job.outputPath, run.job.params, run.job.modelDir,
+        ok = runOne(pipeline, run.job.prompt, run.job.negativePrompt, run.job.outputPath, run.job.params, run.job.modelDir,
                     std::nullopt, &step, &stage);
         done.store(true);
     });
@@ -213,11 +211,9 @@ RunTiming runTimed(const GenerateRun& run) {
 
 } // namespace
 
-int runGenerate(int argc, char** argv) {
+int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
     const Settings settings = readSettings(argc, argv);
     const GenerateRun run = parseGenerate(argc, argv, settings, nullptr);
-    sd::setDebugLatentPath(run.debugLatentPath);
-    sd::setDebugCondPath(run.debugCondPath);
     Logger::info(settingsLine(settings));
     logGenerate(run);
     const std::string&        prompt      = run.job.prompt;
@@ -228,8 +224,8 @@ int runGenerate(int argc, char** argv) {
     const std::optional<int>& cancelAfter = run.cancelAfter;
 
     // Cancel-restore mode: run a first generation that self-cancels mid-pass
-    // (pick N inside the hires pass), then — in the SAME process, sharing the
-    // static ModelManager cache — a clean native generation to --out. If
+    // (pick N inside the hires pass), then — in the SAME process, on the same
+    // pipeline and its model cache — a clean native generation to --out. If
     // ScopedLatentResolution failed to restore ctx dims on the cancel path, the
     // second (native) output would be wrong; comparing it to an existing native
     // golden proves the restore.
@@ -237,20 +233,20 @@ int runGenerate(int argc, char** argv) {
         const std::string cancelledOut = std::string(out) + ".cancelled.png";
         Logger::info("cancel-restore: pass 1 self-cancels after "
                      + std::to_string(*cancelAfter) + " steps → " + cancelledOut);
-        runOne(prompt, neg, cancelledOut, p, model, cancelAfter);   // may abort mid-hires
+        runOne(pipeline, prompt, neg, cancelledOut, p, model, cancelAfter);   // may abort mid-hires
         if (stopAsked()) return kStoppedExitCode;
 
         GenerationParams nativeParams = p;
         nativeParams.hires.enabled = false;   // pass 2: native, no hires
         Logger::info("cancel-restore: pass 2 native generation → " + std::string(out));
-        if (!runOne(prompt, neg, out, nativeParams, model, std::nullopt))
+        if (!runOne(pipeline, prompt, neg, out, nativeParams, model, std::nullopt))
             return 1;
         if (stopAsked()) return kStoppedExitCode;
         std::cout << "generate OK (cancel-restore): " << out << "\n";
         return 0;
     }
 
-    if (!runOne(prompt, neg, out, p, model, std::nullopt))
+    if (!runOne(pipeline, prompt, neg, out, p, model, std::nullopt))
         return 1;
     // A run that Ctrl+C stopped wrote no image: it is no "OK".
     if (stopAsked()) return kStoppedExitCode;
@@ -263,7 +259,8 @@ int runGenerate(int argc, char** argv) {
     if (const auto& chosen = run.thenUpscale) {
         const std::string upOut = std::string(out) + ".upscaled.png";
         try {
-            if (!sd::upscaleFile(out, upOut, *chosen, chosen->scale, {}, stopToken())) return kStoppedExitCode;
+            if (!sd::upscaleFile(pipeline, out, upOut, *chosen, chosen->scale, {}, stopToken()))
+                return kStoppedExitCode;
         } catch (const std::exception& e) {
             Logger::error(std::string("then-upscale failed: ") + e.what());
             std::cerr << "then-upscale failed: " << e.what() << "\n";
@@ -274,7 +271,7 @@ int runGenerate(int argc, char** argv) {
     return 0;
 }
 
-int runSequence(int argc, char** argv, const std::filesystem::path& launchDir) {
+int runSequence(int argc, char** argv, const std::filesystem::path& launchDir, sd::Pipeline& pipeline) {
     const char* file = operandOf(argc, argv);
     const Settings settings = readSettings(argc, argv);   // of every line
     int repeat = 1;
@@ -336,7 +333,7 @@ int runSequence(int argc, char** argv, const std::filesystem::path& launchDir) {
             Logger::info("--- sequence run " + std::to_string(index) + "/" + std::to_string(total)
                          + " (repeat " + std::to_string(r) + ", line " + std::to_string(line.number) + ")");
             logGenerate(run);
-            const RunTiming t = runTimed(run);
+            const RunTiming t = runTimed(pipeline, run);
             allOk = allOk && t.ok;
 
             char row[512];

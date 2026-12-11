@@ -10,4 +10,7 @@
 // the checks of the model at the end, then "import OK: <id> in <folder>" or
 // "import FAILED: <why>" (exit code 1). Ctrl+C cancels the import as Cancel
 // does; the same file imported again resumes it.
-int runImport(int argc, char** argv);
+namespace sd { class Pipeline; }
+
+// `pipeline`: the process's one (main()).
+int runImport(int argc, char** argv, sd::Pipeline& pipeline);

@@ -1,4 +1,5 @@
 #pragma once
+#include "SdLoader.hpp"   // LoraInjectors
 #include "SdTypes.hpp"
 #include "../core/LoraEntry.hpp"
 #include <memory>
@@ -64,9 +65,21 @@ public:
                            const std::vector<LoraEntry>& loras,
                            std::stop_token               stop = {});
 
+    // The text encoders of the resident model `ctx` loaded again after a
+    // release (SdLoader.hpp, reloadTextEncoders), with the arguments the model
+    // was loaded with. Throws LoadStopped as get() does.
+    void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
+                            const std::string& modelDir, const std::vector<LoraEntry>& loras,
+                            std::stop_token stop = {});
+
     // Drop the resident model and free its GPU sessions. Any reference handed
     // out by get() is dead afterwards: never call it while a generation runs.
     void clear();
+
+    // Forget what was parsed from the model files (the LoRA injectors' ONNX
+    // metadata). To call, after clear(), when a model's files are replaced on
+    // disk: the metadata describes the files that go.
+    void forgetFiles() { injectors_.clear(); }
 
     // Whether a model is resident.
     bool empty() const { return !resident_.has_value(); }
@@ -75,6 +88,9 @@ private:
     // The one resident model and its key (a map once, for a cache cleared
     // before every insert: audit S8).
     std::optional<std::pair<ModelCacheKey, ModelInstance>> resident_;
+    // The LoRA injectors of the resident model's files (SdLoader.hpp): the
+    // only ones there are, handed to every load.
+    LoraInjectors injectors_;
 };
 
 } // namespace sd

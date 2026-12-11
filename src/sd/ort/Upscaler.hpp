@@ -10,6 +10,8 @@
 // upscale::UpscalePlan; this file only adds ONNX Runtime and OpenCV.
 namespace sd {
 
+class Pipeline;
+
 struct UpscaleProgress {
     std::atomic<int>* tilesDone  = nullptr;   // counts up to *tilesTotal
     std::atomic<int>* tilesTotal = nullptr;   // set before the first tile
@@ -35,11 +37,13 @@ cv::Mat upscaleImage(const cv::Mat& bgr,
 // The source's generation data, when it has some, is copied into the new file
 // with an "upscale" entry added (gallery::GenerationRecord::Upscale); a source
 // without data gives a file without data.
-// Releases the loaded SD model first (sd::releaseLoadedModels), so it must not
-// run while a generation does: both go through the one generation thread.
+// Releases the SD model `pipeline` keeps loaded first (Pipeline::releaseModels),
+// which waits for a generation that runs: the window starts both from the one
+// generation thread.
 // Returns false, with nothing written, when stopped. Throws like upscaleImage,
 // and when the source cannot be read or the result cannot be written.
-bool upscaleFile(const std::string& sourcePath,
+bool upscaleFile(Pipeline& pipeline,
+                 const std::string& sourcePath,
                  const std::string& outputPath,
                  const upscale::UpscalerInfo& upscaler,
                  int scale,

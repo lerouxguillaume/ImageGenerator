@@ -29,17 +29,23 @@
 #include "../upscale/HiresUpscalerFit.hpp"
 #include "../views/ImageGeneratorView.hpp"
 #include "../job/GenerationService.hpp"
+#include "../sd/ort/SdPipeline.hpp"
 #include "../job/JobRunner.hpp"
 #include "../models/ModelSelection.hpp"
 #include "MenuController.hpp"
 
 class ImageGeneratorController {
 public:
-    explicit ImageGeneratorController(settings::Store& settings)
+    // `pipeline`: the process's one (main()), which this screen generates on.
+    ImageGeneratorController(settings::Store& settings, sd::Pipeline& pipeline)
         : settings_(settings)
         , config(settings.get())
         , presetManager(platform::appPath("presets.json"))
-        , enhancerSession_(&loadEnhancer, &freeImageModels)
+        , pipeline_(pipeline)
+        , generationService_(pipeline)
+        // The LLM is loaded again by an Enhance after a generation: the image
+        // model, still cached, goes first (the next Generate loads it again).
+        , enhancerSession_(&loadEnhancer, [&pipeline] { pipeline.releaseModels(); })
     {
         enhancerSession_.setFolder(config.promptEnhancer.modelDir);
     }
@@ -78,10 +84,9 @@ private:
     void onModelChange(ImageGeneratorView& view, const models::Change& change);
 
     // ── The prompt enhancer's model (llm::EnhancerSession) ────────────────────
-    // What the session is given: the model of a folder, and the image model
-    // given back before the LLM is loaded again.
+    // What the session is given: the model of a folder (the image model given
+    // back before the LLM is loaded again is the pipeline's, in the constructor).
     static std::unique_ptr<IPromptEnhancer> loadEnhancer(const std::string& modelDir);
-    static void freeImageModels();
 
     // ── Generation ────────────────────────────────────────────────────────────
     // Where the upscaler of the hires mode "Upscaler" runs. Ask: on the GPU when
@@ -122,6 +127,7 @@ private:
     // so it is said once and not at every change that follows.
     std::string                      saveErrorShown_;
     PresetManager                    presetManager;
+    sd::Pipeline&                    pipeline_;
     GenerationService                generationService_;
     // Memory of the graphics card, read once per second on its own thread: the
     // meter of the top bar, the line of the settings window, the log lines at

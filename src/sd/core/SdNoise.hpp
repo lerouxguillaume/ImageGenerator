@@ -69,11 +69,4 @@ inline int64_t randomSeed() {
     return seedFromEntropy(hi, lo);
 }
 
-// The pipeline's noise source (seedRng() / randNormal() in SdUtils.hpp).
-// Generation is serialised on one thread at a time, like rand() before it.
-inline NoiseRng& pipelineNoise() {
-    static NoiseRng rng;
-    return rng;
-}
-
 } // namespace sd

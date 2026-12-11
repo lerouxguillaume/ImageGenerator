@@ -116,7 +116,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
 Latent encodeImage(const cv::Mat& img,
                    int cfg_w, int cfg_h,
                    GenerationContext& ctx,
-                   bool sample,
+                   NoiseRng* sampleWith,
                    bool beforeHiresPass) {
     // Resize and convert BGR→RGB
     cv::Mat resized;
@@ -175,7 +175,7 @@ Latent encodeImage(const cv::Mat& img,
     }
 
     std::vector<float> latent(latent_size);
-    if (!sample) {
+    if (!sampleWith) {
         // Use posterior mean directly (deterministic).
         std::copy(params_f.begin(), params_f.begin() + static_cast<ptrdiff_t>(latent_size),
                   latent.begin());
@@ -185,7 +185,7 @@ Latent encodeImage(const cv::Mat& img,
             float mean   = params_f[j];
             float logvar = std::max(-30.0f, std::min(params_f[latent_size + j], 20.0f));
             float std_   = std::exp(0.5f * logvar);
-            latent[j]    = mean + std_ * randNormal();
+            latent[j]    = mean + std_ * sampleWith->normal();
         }
     }
 
