@@ -356,7 +356,7 @@ namespace sd {
     // merged in:
     //   1. LoraInjector::loadModelMetadata() — parse the .onnx for initializer
     //      metadata (once per file)
-    //   2. LoraInjector::applyLoras() — load the base weights from the
+    //   2. LoraInjector::applyLoras() — read each patched base weight from the
     //      companion <stem>_weights.safetensors, compute W_merged = W_base +
     //      Σ deltas, add them to a clone of the options; the clone and the
     //      merged tensors come back as one value (PatchedOptions)
@@ -509,7 +509,7 @@ namespace sd {
                 Logger::info(std::string(c.label) + " load failed — GPU fallback disabled: " + e.what());
             }
             // Each injector's weights go as soon as the last session of its file
-            // is built, so the base weights of two components are never held
+            // is built, so the merged weights of two components are never held
             // together.
             const bool fileUsedLater = std::any_of(
                 components.begin() + static_cast<std::ptrdiff_t>(i) + 1, components.end(),

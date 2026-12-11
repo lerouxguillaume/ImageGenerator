@@ -117,6 +117,25 @@ static const char* unsupportedType(const std::string& body, size_t& baseLen) {
     return nullptr;
 }
 
+std::optional<LoraComponent> loraKeyComponent(const std::string& key, size_t* prefixLen) {
+    // lora_unet_  → UNet layers
+    // lora_te_    → text encoder (SD 1.5)
+    // lora_te1_   → text encoder 1 (SDXL, CLIP-L)
+    // lora_te2_   → text encoder 2 (SDXL, OpenCLIP-G)
+    static const struct { const char* prefix; LoraComponent component; } kPrefixes[] = {
+        {"lora_unet_", LoraComponent::Unet},
+        {"lora_te2_", LoraComponent::TextEncoder2},
+        {"lora_te1_", LoraComponent::TextEncoder},
+        {"lora_te_", LoraComponent::TextEncoder},
+    };
+    for (const auto& p : kPrefixes)
+        if (key.rfind(p.prefix, 0) == 0) {
+            if (prefixLen) *prefixLen = std::char_traits<char>::length(p.prefix);
+            return p.component;
+        }
+    return std::nullopt;
+}
+
 ParsedLora parseLoraLayers(const SafetensorsMap& lora) {
     ParsedLora result;
 
@@ -124,32 +143,30 @@ ParsedLora parseLoraLayers(const SafetensorsMap& lora) {
         std::string              body;
         ParsedLora::Layers*      layers      = nullptr;
         ParsedLora::Unsupported* unsupported = nullptr;
-        // Strip known kohya LoRA prefixes.
-        // lora_unet_  → UNet layers
-        // lora_te_    → text encoder (SD 1.5)
-        // lora_te1_   → text encoder 1 (SDXL, CLIP-L)
-        // lora_te2_   → text encoder 2 (SDXL, OpenCLIP-G)
-        if (key.rfind("lora_unet_", 0) == 0) {
-            // Translate the layer name only, not the ".lora_down.weight" tail.
-            const size_t dot = key.find('.', 10);
-            body = ldmUnetKeyToDiffusers(key.substr(10, dot == std::string::npos ? dot : dot - 10));
-            if (dot != std::string::npos) body += key.substr(dot);
-            layers = &result.unet;
-            unsupported = &result.unsupportedUnet;
-        } else if (key.rfind("lora_te2_", 0) == 0) {
-            body   = key.substr(9);
-            layers = &result.textEncoder2;
-            unsupported = &result.unsupportedTextEncoder2;
-        } else if (key.rfind("lora_te1_", 0) == 0) {
-            body   = key.substr(9);
-            layers = &result.textEncoder;
-            unsupported = &result.unsupportedTextEncoder;
-        } else if (key.rfind("lora_te_", 0) == 0) {
-            body   = key.substr(8);
-            layers = &result.textEncoder;
-            unsupported = &result.unsupportedTextEncoder;
-        } else {
-            continue;
+        size_t                   prefix      = 0;
+        const std::optional<LoraComponent> component = loraKeyComponent(key, &prefix);
+        if (!component) continue;
+        switch (*component) {
+            case LoraComponent::Unet: {
+                // Translate the layer name only, not the ".lora_down.weight" tail.
+                const size_t dot = key.find('.', prefix);
+                body = ldmUnetKeyToDiffusers(
+                    key.substr(prefix, dot == std::string::npos ? dot : dot - prefix));
+                if (dot != std::string::npos) body += key.substr(dot);
+                layers      = &result.unet;
+                unsupported = &result.unsupportedUnet;
+                break;
+            }
+            case LoraComponent::TextEncoder2:
+                body        = key.substr(prefix);
+                layers      = &result.textEncoder2;
+                unsupported = &result.unsupportedTextEncoder2;
+                break;
+            case LoraComponent::TextEncoder:
+                body        = key.substr(prefix);
+                layers      = &result.textEncoder;
+                unsupported = &result.unsupportedTextEncoder;
+                break;
         }
 
         size_t baseLen = 0;

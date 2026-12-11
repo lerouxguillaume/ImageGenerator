@@ -177,6 +177,15 @@ Then B1's first step: `-Werror` on `domain` and `domain_tests` (option
 Then T5: each domain test has a temporary folder of its own, `domain_tests` takes an
 area name, and `ctest` has one entry per area (17). No test turned out to depend on
 another: every area passes alone and their checks add up to the whole run's.
+Then F1 and L1: a LoRA is merged one target tensor at a time (`computeMerge`, two
+passes: which layer changes which tensor, then each tensor read, changed and narrowed);
+the base weights are read by name from the companion file (`sd::SafetensorsFile`) and
+never held whole, and a component reads only its own keys of a LoRA file
+(`sd::loraKeyComponent`). Golden `verify` exact on both models with their LoRA. On
+Linux the peak of the app's memory with an SDXL LoRA barely moves (9.1 GB against
+9.47 GB): it is the building of the UNet session, with the merged tensors beside the
+model's data, not the merge. Whether the 19.4 GB of private bytes on Windows goes
+down is `qa.md`'s check.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -394,19 +403,6 @@ Solid: the safetensors loader validates offsets, shapes and sizes before allocat
 (`loadSafetensors`); the list refuses checkpoints, VAEs, ControlNets and files over 2 GB
 (`lora_catalog::refusal`, also for `--lora-file`); weights are released after each load.
 
-- **F1. A LoRA file is read whole, upcast to float32, once per component** (old, still
-  there, read): `LoraInjector::computeMerge` calls `loadSafetensors(lo.path)` for the
-  text encoder, the UNet and the second text encoder: three full reads per SDXL load, each
-  doubling an fp16 file in memory. Do: read the header once per load, then only the
-  tensors of the component (a filter on the name in `loadSafetensors`). Needs a golden
-  run with a LoRA. Medium / small / yes.
-- **L1. A candidate for the 19.4 GB of private bytes** (`backlog.md`, not measured):
-  `ensureBaseWeights` loads the whole companion file of a component into `baseWeights_`
-  as float32, and `computeMerge` builds the merged float32 tensors beside it; both are
-  held until the session is built. For the SDXL UNet that is the linear weights twice in
-  float32. Merging tensor by tensor (read the base tensor, merge, keep only the merged
-  one) would halve the peak. To measure on Windows before and after; the Windows heap's
-  keeping of freed blocks is the other candidate. Medium / medium / yes.
 - Formats (LoHa, LoKr), training: in `roadmap.md`, nothing to add.
 
 ## Import and the Python side
@@ -504,7 +500,9 @@ The UNet dominates a run; only these matter.
 - Model load time: the loader reads the UNet graph (a few MB) and edits it in memory at
   each load; the weights load is ONNX Runtime's. Nothing to propose without a
   measurement.
-- Memory peaks: L1 (LoRA merge). Qt's GPU rendering beside SDXL (G section).
+- Memory peaks: the UNet session built with a LoRA (the merged tensors, 4.5 GB on SDXL,
+  beside the model's data as ONNX Runtime reads it). Qt's GPU rendering beside SDXL
+  (G section).
 
 ## Build and dependencies
 
@@ -742,7 +740,9 @@ exhaustively; the code uses values, `unique_ptr`, `shared_ptr`). Rules to keep:
 
 ## For other files (not written there; yours to decide)
 
-- `backlog.md`, Medium, LoRA memory: L1 as the candidate to measure first.
+- `backlog.md`, Medium, LoRA memory: the merge no longer holds the base weights (F1,
+  L1, done); the item's last sentence and its figures are to be updated after the
+  Windows measure of `qa.md`.
 - `backlog.md`, Low: D5's two SFML items marked "closed by the port's step 9 unless seen
   again".
 - `roadmap_ui.md`, step 0: add to the spike's pass list the card memory with the Qt

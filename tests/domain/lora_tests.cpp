@@ -82,6 +82,30 @@ void testSafetensors(const fs::path& tmp) {
             CHECK(loaded.at("c").data == (std::vector<float>{1.5f, -0.25f}));
             CHECK(loaded.at("c").shape == (std::vector<int64_t>{1, 2}));
         }
+
+        // The same file read tensor by tensor: the header lists what the whole
+        // read gives, each tensor read alone has the same values in any order
+        // and more than once, and a name that is not there is refused.
+        sd::SafetensorsFile file(f.string());
+        CHECK(file.entries().size() == 3 && file.has("b") && !file.has("d") && !file.has("e"));
+        CHECK(file.entries().at("c").shape == (std::vector<int64_t>{1, 2}));
+        CHECK(file.read("c") == (std::vector<float>{1.5f, -0.25f}));
+        CHECK(file.read("a") == (std::vector<float>{1.5f, -0.25f}));
+        CHECK(file.read("b") == (std::vector<float>{1.0f, -2.0f}));
+        CHECK(file.read("b") == (std::vector<float>{1.0f, -2.0f}));
+        CHECK(throws([&] { file.read("d"); }));
+        CHECK(throws([&] { file.read("e"); }));
+        CHECK(file.read("a") == (std::vector<float>{1.5f, -0.25f}));   // still readable after a refusal
+
+        // A filter keeps the tensors it names; the header is checked whole
+        // either way, so a broken entry it would leave out still refuses the file.
+        const auto onlyB = sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "b"; });
+        CHECK(onlyB.size() == 1 && onlyB.count("b") == 1
+              && onlyB.at("b").data == (std::vector<float>{1.0f, -2.0f}));
+        writeSafetensors(f, R"({"a":{"dtype":"F32","shape":[2],"data_offsets":[0,8]},)"
+                            R"("z":{"dtype":"F32","shape":[2],"data_offsets":[8,4096]}})", data);
+        CHECK(throws([&] { sd::loadSafetensors(f.string(), [](const std::string& n) { return n == "a"; }); }));
+        CHECK(throws([&] { sd::SafetensorsFile broken(f.string()); }));
     }
 }
 
@@ -624,6 +648,17 @@ void testLoraMatching() {
     lora["lora_unet_input_blocks_4_1_transformer_blocks_0_attn1_to_q.lora_up.weight"] = {{8, 4}, std::vector<float>(32)};
     const sd::ParsedLora parsed = sd::parseLoraLayers(lora);
     CHECK(parsed.unet.count("some_other_format.weight") == 0);
+    // The component of a key, by its prefix: what a loader reads of a file.
+    {
+        using C = sd::LoraComponent;
+        size_t len = 0;
+        CHECK(sd::loraKeyComponent("lora_unet_a.alpha", &len) == C::Unet && len == 10);
+        CHECK(sd::loraKeyComponent("lora_te_a.alpha", &len) == C::TextEncoder && len == 8);
+        CHECK(sd::loraKeyComponent("lora_te1_a.alpha", &len) == C::TextEncoder && len == 9);
+        CHECK(sd::loraKeyComponent("lora_te2_a.alpha", &len) == C::TextEncoder2 && len == 9);
+        CHECK(!sd::loraKeyComponent("some_other_format.weight"));
+        CHECK(!sd::loraKeyComponent("xlora_unet_a") && !sd::loraKeyComponent(""));
+    }
     const auto q = parsed.unet.find("down_blocks_0_attn1_to_q");
     CHECK(q != parsed.unet.end());
     if (q != parsed.unet.end())

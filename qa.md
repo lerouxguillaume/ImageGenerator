@@ -487,6 +487,31 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## A LoRA merged one tensor at a time (written 2026-12-11)
+
+Audit F1 and L1. A model loaded with a LoRA read the whole file of base weights of each
+component into memory (about 9 GB for an SDXL UNet) and each LoRA file whole once per
+component; now each weight a LoRA changes is read, changed and narrowed in turn, and a
+component reads only its own part of the LoRA. The image is the same, byte for byte.
+In the log, "LoraInjector: base weights from unet_weights.safetensors (743 tensor(s)
+listed)" replaces "loading base weights from ..." / "loaded N base weight tensor(s)",
+and the "N of M ... layer(s) patched from ..." lines come after the merge of the
+component. Ran on Linux: the domain tests, golden `verify` exact 6/6 on SD 1.5 and
+SDXL with their LoRA (CUDA build); the SDXL UNet's merge took 16 s, and the peak of
+the app's memory in the SDXL run was 9.1 GB (9.47 GB before: on Linux the peak is the
+building of the UNet session, not the merge). Not run: Windows, two LoRAs at once, a
+LoCon.
+
+1. Windows: an SDXL model, one LoRA ticked, Generate from a fresh start. Expected: an
+   image with the LoRA, as before. To report: the peak of private bytes and of the
+   working set, and the time of the load (the pass-25 figures were 19.4 GB of private
+   bytes, 9.3 GB of working set, 123 s for the run, 61 s of it loading the UNet).
+2. Windows: the same with two LoRAs ticked, then a LoCon (`Warrior_Couture.safetensors`
+   on SD 1.5). Expected: the images as before this change (the same seed and settings
+   give the same image as the deployed build's).
+3. Windows: Cancel clicked while "LoraInjector: applying" is the log's last line.
+   Expected: "merge stopped" within a second or two, and the next Generate works.
+
 ## LoRAs left out in one place (written 2026-12-11)
 
 Audit Q2. A model that takes no LoRA had its LoRAs left out twice (when the job is

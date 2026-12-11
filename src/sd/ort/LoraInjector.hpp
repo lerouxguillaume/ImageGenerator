@@ -1,6 +1,7 @@
 #pragma once
 #include "../core/SdOnnxPatcher.hpp"
 #include "../core/LoraEntry.hpp"
+#include "../core/SdSafetensors.hpp"
 #include <stop_token>
 #include <memory>
 #include <mutex>
@@ -49,11 +50,10 @@ struct PatchedOptions {
 //   4.  patched goes out of scope
 //   5.  injector.releaseWeights()                      — merged tensors freed
 //
-// The base weights are held only while applyLoras() computes the merge.
+// The base weights are read one tensor at a time while applyLoras() computes
+// the merge, and only those an adapter changes.
 //
-// Between loads an injector keeps only the ONNX metadata (names, shapes): the
-// base weights of an SDXL model are about 12 GB once upcast to fp32, and used
-// to stay in memory for the life of the process.
+// Between loads an injector keeps only the ONNX metadata (names, shapes).
 //
 // Base weights are read from a companion safetensors file produced by the
 // export script (e.g. unet_weights.safetensors next to unet.onnx).  If the
@@ -88,17 +88,16 @@ public:
     // Returns the clone and the merged tensors as one value (PatchedOptions);
     // nullopt when nothing matched (load from `opts`). `opts` is never modified.
     // Thread-safe (serialised by internal mutex).
-    // Throws LoadStopped when `stop` is triggered between two LoRAs or two
-    // layers of the merge (not during the read of the base weights).
+    // Throws LoadStopped when `stop` is triggered between two LoRAs, two
+    // layers or two merged tensors.
     std::optional<PatchedOptions> applyLoras(const Ort::SessionOptions& opts,
                              const std::string&             weightsPath,
                              const std::vector<LoraEntry>& loras,
                              LoraComponent                  component,
                              std::stop_token                stop = {});
 
-    // Free the merged tensors (and the base weights, if a merge left any). Call
-    // once the sessions that use this injector are built; the next applyLoras()
-    // reads the companion file again. The ONNX metadata is kept.
+    // Free the merged tensors. Call once the sessions that use this injector
+    // are built; the next applyLoras() merges again. The ONNX metadata is kept.
     void releaseWeights();
 
 private:
@@ -116,11 +115,6 @@ private:
     OnnxExternalIndex       extIndex_;
     OnnxExternalSuffixIndex extSuffixIndex_;
 
-    // Base weights loaded from the companion safetensors file.
-    // Loaded by applyLoras() on a cache miss and freed when its merge is done.
-    std::string                                          loadedWeightsPath_;
-    std::unordered_map<std::string, std::vector<float>> baseWeights_;
-
     // Merged-tensor cache: avoids recomputing matmuls when the same LoRA
     // configuration is asked for twice during ONE model load (the CPU-fallback
     // UNet session). Holds a single entry; freed by releaseWeights().
@@ -128,15 +122,13 @@ private:
     std::unordered_map<size_t, std::shared_ptr<std::vector<CachedTensor>>> mergeCache_;
     std::mutex cacheMutex_;
 
-    // Load base weights from weightsPath into baseWeights_.
-    // Returns false if the file is absent or fails to parse.
-    bool ensureBaseWeights(const std::string& weightsPath);
-
-    // Compute merged tensors for the given LoRA set.
-    // Reads extSuffixIndex_ and takes the tensors it patches out of
-    // baseWeights_; must be called with cacheMutex_ held.
+    // Compute merged tensors for the given LoRA set, target tensor by target
+    // tensor. Reads extSuffixIndex_ and the base weights from `companion` (the
+    // opened companion file) or the model's data file; must be called with
+    // cacheMutex_ held.
     std::vector<CachedTensor> computeMerge(const std::vector<LoraEntry>& loras,
                                            LoraComponent                  component,
+                                           SafetensorsFile&               companion,
                                            const std::stop_token&         stop);
 
     // Build a LoraOverrides: Ort::Value views into the cached tensors, which

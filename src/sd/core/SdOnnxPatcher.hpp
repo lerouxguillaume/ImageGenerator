@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -118,6 +119,13 @@ struct ParsedLora {
         }
     }
 };
+
+// The component a LoRA file's tensor belongs to, by its kohya prefix
+// (lora_unet_, lora_te_, lora_te1_, lora_te2_); nullopt for any other name.
+// `prefixLen`, when given, receives the length of that prefix. A loader reads
+// only its component's tensors of the file with it.
+std::optional<LoraComponent> loraKeyComponent(const std::string& key,
+                                              size_t* prefixLen = nullptr);
 
 // Groups safetensors keys from `lora` into ParsedLora by stripping the kohya
 // prefix (lora_unet_, lora_te_, lora_te1_, lora_te2_) and suffixes
