@@ -487,6 +487,26 @@ that cannot be written.
 4. Windows: an image from outside with a transparent background in the output folder.
    Expected: its thumbnail as before the cache.
 
+## The command line's file split (written 2026-12-11)
+
+Audit R15. `GoldenRun.cpp` is now the dispatch (`CommandLineMain.cpp`) and five files
+of commands; code was moved, nothing a command takes or prints changed. Ran on Linux
+(CPU build, a scratch app folder, SD 1.5): `--version`, `help`, `gpu-info`,
+`list models`, an unknown command and an unknown flag (refused), `generate` twice,
+`info`, `sheet`, `canny`, `detect` (pose and depth), `recolour`, `detail --boxes-only`,
+`upscale --scale 2`, `sequence` typed from another folder with a relative `--out` on
+its line (the image where the command was typed), `python-env` with a wrong word
+(refused), Ctrl+C during a generation ("stopping", "stopped", exit code 130, no
+image). Not run: Windows (the new files are not compiled there yet), CUDA, the golden
+harness, `detail` with a redraw, `generate --then-upscale`, the cancel-restore run,
+Ctrl+C during an upscale, a sequence, a training or an import.
+
+1. Windows: `--version`, `help`, then one command of each file: `generate`, `sequence`
+   with one line, `detail`, `detect`, `upscale`, `info`, `gpu-info`. Expected: each as
+   before.
+2. Windows: Ctrl+C during `generate`, during `upscale` and during `train start
+   --length 10`. Expected: each stops as before ("stopped", exit code 130).
+
 ## ONNX Runtime's failures named in one place (written 2026-12-11)
 
 Audit G2. An out-of-memory error, a cancel, a static VAE encoder and "the GPU

@@ -2,7 +2,7 @@
 
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
-#include "GoldenRun.hpp"
+#include "Interrupt.hpp"
 #include "../import/ModelImporter.hpp"
 #include "../import/ModelStore.hpp"
 #include "../managers/Logger.hpp"

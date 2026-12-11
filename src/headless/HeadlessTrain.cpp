@@ -2,7 +2,7 @@
 
 #include "CommandLine.hpp"
 #include "CommandSettings.hpp"
-#include "GoldenRun.hpp"
+#include "Interrupt.hpp"
 #include "HeadlessArgs.hpp"
 #include "../config/AppConfig.hpp"
 #include "../gpu/GpuMemoryMonitor.hpp"

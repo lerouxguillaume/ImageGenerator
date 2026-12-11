@@ -207,7 +207,12 @@ set(RUNTIME_SOURCES
 
 # ── cli: the commands of the command line ─────────────────────────────────────
 set(CLI_SOURCES
-    src/headless/GoldenRun.cpp
+    src/headless/CommandLineMain.cpp
+    src/headless/HeadlessGenerate.cpp
+    src/headless/HeadlessDetail.cpp
+    src/headless/HeadlessDetect.cpp
+    src/headless/HeadlessImageTools.cpp
+    src/headless/HeadlessSystem.cpp
     src/headless/HeadlessTrain.cpp
     src/headless/HeadlessImport.cpp
     src/headless/HeadlessList.cpp
@@ -354,7 +359,7 @@ add_library(cli STATIC ${CLI_SOURCES})
 image_generator_options(cli)
 target_link_libraries(cli PUBLIC runtime)
 
-# The commit the build is made from, for `image_generator --version` (GoldenRun.cpp):
+# The commit the build is made from, for `image_generator --version` (CommandLineMain.cpp):
 # written again at every build, so a build after a commit says the new one.
 add_custom_target(build_info
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/generated/BuildInfo.hpp

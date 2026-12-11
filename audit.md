@@ -155,6 +155,12 @@ runtime has no code for a full card. The code is logged with each failure, and
 `docs/build_system.md` says what to do at a runtime upgrade. Not done: the cancel in
 `runUnet` is still known by its message, not by the run's own stop (the context does
 not hold it).
+Then R15: `GoldenRun.cpp` is split. `CommandLineMain` is the dispatch, the version
+text and the Ctrl+C watch (`Interrupt.hpp` is what a command sees of it);
+`HeadlessGenerate` (generate, sequence), `HeadlessDetail`, `HeadlessDetect` (detect,
+canny), `HeadlessImageTools` (upscale, sheet, recolour, info) and `HeadlessSystem`
+(gpu-info, python-env) are the commands, beside the four that had their file. Grouped,
+not one file per command: the small ones are 20 to 35 lines each.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -237,17 +243,9 @@ Advice for the port, so that it does not repeat the faults of the current window
 
 Each with its current shape, target, steps, what checks it, what it breaks and what it
 makes possible. R10 (one job runner), R11 (one front door for a generation), R13 (a
-`ModelFamily` description) and R14 (one load path and an execution plan) are done and
-removed; old S1, S5 and R9 were folded
+`ModelFamily` description), R14 (one load path and an execution plan) and R15 (the
+split of `GoldenRun.cpp`) are done and removed; old S1, S5 and R9 were folded
 into R10.
-
-**R15. `GoldenRun.cpp` split** (independent; medium; small; yes)
-- Now: 899 lines, every command of the command line but the parse of
-  `generate`, the Ctrl+C watch, the sequence timing, the version text. R11 moved the
-  parse of `generate` and the shared choosers (`modelChoice`, `addLoras`,
-  `modelFolderOf`, `readRecord`) to `src/headless/GenerateFlags` (in `domain`). Target:
-  one file per command (`cmd_generate.cpp`, `cmd_detail.cpp`, ...). Checked by
-  `headless_tests` and the golden harness. Breaks nothing.
 
 **R16. The export scripts around one component table** (independent; medium; medium;
 yes)
@@ -442,7 +440,6 @@ need none.
   so the help and the parsing can drift. Since R11 `generate`'s flags fill a
   `jobbuilder::Request` (`parseGenerate`); the table could carry a setter per
   flag into the `Request`. Low / medium / yes.
-- R15 (the split of `GoldenRun.cpp`).
 
 ## Tests
 
@@ -572,7 +569,6 @@ paths (`path::c_str()`), the file dialogs and the drop use the wide APIs.
 | `controllers/ImageGeneratorController.cpp` | 1,709 | its rules are out (Before the port); what is left is glue | rewritten |
 | `ui/widgets/SettingsPanel.cpp` | 2,136 | old S4 / S5: dropped with the port | rewritten |
 | `controllers/TrainController.cpp` | 1,404 | glue; nothing to move | rewritten |
-| `headless/GoldenRun.cpp` | 933 | R15 | kept |
 | `sd/ort/SdPipeline.cpp` | 1,105 | the record building (`buildRecord`) and the saving out of the run; `runPipelineImpl` (330 lines) cut into setup / per-image / end | kept |
 | `ui/widgets/ResultPanel.cpp` | 987 | dropped with the port | rewritten |
 | `views/TrainView.cpp` | 812 | dropped with the port | rewritten |
@@ -603,8 +599,7 @@ names, flags, kept text, the cancel handle, all public).
 - `sd::clipTokenizer()`: justified (immutable, read once).
 - `platform::executableDir()`, `Logger`: justified, but read deep in the pipeline
   (`resourceDir()` for the detectors).
-- `g_stop`, `g_interrupts`, `g_launchDir` (`GoldenRun.cpp`): justified by the signal
-  handler.
+- `g_stop`, `g_interrupts` (`CommandLineMain.cpp`): justified by the signal handler.
 - The NVML static, the file drop target: justified.
 
 **Q5. Error handling: four ways at once.**
@@ -671,7 +666,6 @@ screens is the port's Activity panel, `ideas.md`).
 
 - `Theme.h` among `.hpp`.
 - `managers/` holds only the logger; `enum/` one header.
-- `GoldenRun.cpp` holds every command, not the golden run.
 - `ModelType::SD15` vs `"sd15"` vs "SD 1.5".
 - Comments are mostly reasons, with the QA pass that found them, which is what the
   project wants.

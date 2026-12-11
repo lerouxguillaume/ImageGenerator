@@ -163,8 +163,9 @@ read; the reading of a value (a flag given twice, `--seed`) is in
 `src/headless/GenerateFlags.cpp` and its job is built by `jobbuilder::build()`, as the
 window's is (a domain test checks the two give the same job): a change to a rule of
 `build()` or of the prompt's compile (`prompt::compileForRun`) can change a golden's
-bytes, and is checked with a `verify`. What a command does is in
-`src/headless/GoldenRun.cpp`.
+bytes, and is checked with a `verify`. What a command does is in the
+`src/headless/Headless*.cpp` files (`generate` and `sequence` in `HeadlessGenerate.cpp`);
+the dispatch is `CommandLineMain.cpp`.
 
 A flag that is only for the harness or an investigation is named `--debug-...`
 (`--debug-cancel-after-steps`, `--debug-save-latent`, `--debug-save-cond`): the help

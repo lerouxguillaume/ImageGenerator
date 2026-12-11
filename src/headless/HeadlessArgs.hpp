@@ -25,7 +25,7 @@
 
 // The readers of a command line's values. No ONNX Runtime, no files: covered by
 // domain_tests. The commands and the flags of each are in CommandLine.hpp, what
-// a command does in GoldenRun.cpp; the settings of a run taken from an image's
+// a command does in the Headless*.cpp files; the settings of a run taken from an image's
 // data (--from-image) are sd::applyRecord (sd/core/RecordParams.hpp).
 namespace headless {
 

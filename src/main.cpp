@@ -1,5 +1,5 @@
 #include "app.hpp"
-#include "headless/GoldenRun.hpp"
+#include "headless/CommandLineMain.hpp"
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sd/ort/SdPipeline.hpp"

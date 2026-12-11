@@ -2,7 +2,7 @@
 // The flags of generate turned into the job it runs (parseGenerate), and the
 // readers its flags share with detail. No ONNX Runtime, no OpenCV: in the
 // domain library, so that the domain tests can check that the command line
-// builds the window's job (jobbuilder::build). Running it is GoldenRun.cpp's.
+// builds the window's job (jobbuilder::build). Running it is HeadlessGenerate.cpp's.
 #include "CommandSettings.hpp"
 #include "HeadlessArgs.hpp"
 #include "../gallery/ImageMetadata.hpp"

@@ -14,7 +14,7 @@
 // The commands of the command line and the flags of each: one table, read by
 // the check of a command line (requireKnownFlags) and by the help, so the two
 // cannot say different things. No ONNX Runtime, no files: covered by
-// domain_tests. What a command does is in GoldenRun.cpp and HeadlessTrain.cpp;
+// domain_tests. What a command does is in the Headless*.cpp files;
 // the readers of the values are in HeadlessArgs.hpp.
 //
 //   image_generator                      the window
