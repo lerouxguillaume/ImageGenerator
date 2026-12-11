@@ -12,6 +12,7 @@
 #include "../controlnet/ControlNetCatalog.hpp"
 #include "../detect/DetectorCatalog.hpp"
 #include "ControlPreviewWorker.hpp"
+#include "../job/DetailJobBuilder.hpp"
 #include "../job/DialogTask.hpp"
 #include "../enum/enums.hpp"
 #include "../gallery/ImageMetadata.hpp"
@@ -102,6 +103,7 @@ private:
     void launchRecolour(ImageGeneratorView& view);
     // "Detail" on the shown image: its faces redrawn, a new file.
     void launchDetail(ImageGeneratorView& view);
+    detail::Installed detailInstalled(const SettingsPanel& sp) const;
     void launchEnhancement(ImageGeneratorView& view);
     void refreshGallery(ImageGeneratorView& view, const std::string& preferredSelection = {});
     void selectGalleryImage(ImageGeneratorView& view, int index);

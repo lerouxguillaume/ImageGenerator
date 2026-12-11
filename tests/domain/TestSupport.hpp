@@ -82,6 +82,7 @@ void testSameJobBothWays(const fs::path& tmp);
 void testRecordNamesAndThenUpscale(const fs::path& tmp);
 void testModelSelection(const fs::path& tmp);
 void testJobBuilder();
+void testDetailRequest();
 void testJobStatus();
 void testRunJob();
 void testJobRunner();

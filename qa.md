@@ -465,6 +465,34 @@ generation, a restart with the image deleted (the domain test has it).
 4. Windows: Choose image with a file that is not an image. Expected: the note "Control
    image not readable: <file>" beside the image's buttons and the card without an image.
 
+## Detail's request in one place (written 2026-12-11)
+
+"Before the port" 17: the window's Detail and the `detail` command build their request
+from the image's data with one function (`detail::requestFromRecord`). Nothing the user
+sees changes in the window; the command says when a model takes no LoRA.
+Ran on Linux (CPU build, SD 1.5, an image without a face): the command with
+`--boxes-only` and without it takes the image's steps and seed ("settings of the
+image"), `--steps 10 --seed 5` win, exit code 2 and "nothing redrawn" with no face, an
+image without data is refused with "give --model (or --model-dir) and --prompt"; in
+Xephyr, Detail is live on an image of the app and ends as "Nothing to detail / No face
+was found in this image", and an image without data greys it with "Detail needs an
+image made in the app". Not run: a Detail that redraws a face, an image with a LoRA,
+a missing LoRA or model in the window (the domain test has them), a model that takes
+no LoRA.
+
+1. Windows: Detail on an image with a small face, made with a LoRA. Expected: the face
+   redrawn in the image's style, a new file, as before.
+2. Windows: select in turn an image of another tool, an image whose model was removed
+   from the list, an image of the app. Expected: the note beside Detail ("Detail needs
+   an image made in the app", "Detail: the image's model is not installed"), then the
+   button live.
+3. Windows: move the image's LoRA out of the LoRA folder, Detail. Expected: the banner
+   "This image was made with the LoRA <file>, which is not in the LoRA folder...", no
+   run.
+4. Windows: `detail --in image.png --out detailed.png` on an image with data, and the
+   same with `--steps 10 --seed 5`. Expected: the image's own settings in the first
+   (the log's `steps=` and `seed=`), the flags' in the second.
+
 ## The LLM's life in one place (written 2026-12-11)
 
 "Before the port" 13: the enhancer's model (its load, its parking before a run, the

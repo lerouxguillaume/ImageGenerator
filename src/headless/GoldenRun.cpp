@@ -12,6 +12,7 @@
 #include "../import/ImportedModelRegistry.hpp"
 #include "../import/ModelStore.hpp"
 #include "../import/PythonEnvManager.hpp"
+#include "../job/DetailJobBuilder.hpp"
 #include "../job/GenerationJobBuilder.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../sd/ort/ControlImage.hpp"
@@ -434,14 +435,34 @@ int runDetail(int argc, char** argv) {
         throw std::invalid_argument(std::string("detail: no generation data in ") + in
                                     + ": give --model (or --model-dir) and --prompt");
 
-    sd::DetailRequest request;
-    request.sourcePath     = in;
-    request.outputPath     = out;
     // Checked above: without a record, both --model and --prompt are given.
     // NOLINTBEGIN(bugprone-unchecked-optional-access)
-    request.modelDir       = modelArg  ? modelArg->dir : modelFolderOf(*record);
-    const std::string modelId = modelArg ? modelArg->id
-                                         : std::filesystem::path(request.modelDir).filename().string();
+    const std::string modelDir = modelArg ? modelArg->dir : modelFolderOf(*record);
+    const std::string modelId  = modelArg ? modelArg->id : std::filesystem::path(modelDir).filename().string();
+    // An image with data: the request the window's Detail builds from it
+    // (detail::requestFromRecord), on the model the command runs with; every
+    // flag below is applied over it and wins. The image's LoRAs and the
+    // detector are found the command's way (addLoras, as generate --from-image:
+    // a name inside the LoRA folder only; --detector).
+    sd::DetailRequest request;
+    bool lorasLeftOut = false;
+    if (record) {
+        detail::Installed::Model model{record->modelId, modelDir};
+        try {
+            const sd::ModelConfig cfg = sd::loadModelConfig(modelDir);
+            model.vaeEncoder     = cfg.vaeEncoderAvailable;
+            model.loraCompatible = cfg.loraCompatible;
+        } catch (const std::exception&) {   // NOLINT(bugprone-empty-catch)
+            // a model.json that cannot be read: sd::detailFile says so
+        }
+        detail::FromRecord built = detail::requestFromRecord(&*record, {{model}, {}, {}});
+        lorasLeftOut = built.lorasLeftOut;
+        request      = std::move(built.request);
+        request.params.loras.clear();
+    }
+    request.sourcePath = in;
+    request.outputPath = out;
+    request.modelDir   = modelDir;
     const Settings settings = readSettings(argc, argv);
     Logger::info(settingsLine(settings));
     // NOLINTEND(bugprone-unchecked-optional-access)
@@ -452,9 +473,7 @@ int runDetail(int argc, char** argv) {
     request.negativePrompt = std::move(prompts.negative);
 
     GenerationParams& p = request.params;
-    if (record) {
-        sd::applyRecord(*record, p);
-    } else {
+    if (!record) {
         p.seed = 0;   // a run that can be made again
         applyModelSettings(argc, argv, settings, modelId, p, notes);
     }
@@ -465,7 +484,12 @@ int runDetail(int argc, char** argv) {
     if (auto v = argValue(argc, argv, "--schedule"))    p.schedule      = scheduleOf(v);
     if (auto v = argValue(argc, argv, "--guidance"))    p.guidanceScale = floatOf("--guidance", v);
     if (auto v = argValue(argc, argv, "--cfg-rescale")) p.cfgRescale    = floatOf("--cfg-rescale", v);
-    addLoras(argc, argv, record, folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir), p);
+    // A model that takes no LoRA: the image's are left out, as in the window.
+    const bool loraFlag = argValue(argc, argv, "--lora") || argValue(argc, argv, "--lora-file");
+    if (lorasLeftOut && !loraFlag)
+        std::cerr << "warning: the model takes no LoRA: the image's LoRAs are left out\n";
+    addLoras(argc, argv, lorasLeftOut ? std::nullopt : record,
+             folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir), p);
 
     if (auto v = argValue(argc, argv, "--strength")) request.strength   = floatOf("--strength", v);
     if (auto v = argValue(argc, argv, "--max-regions")) request.maxRegions = intOf("--max-regions", v);

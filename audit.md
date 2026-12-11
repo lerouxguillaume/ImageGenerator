@@ -98,6 +98,15 @@ panel holds it and draws it; the controller gives it what is installed, saves it
 runs the preview's thread. One visible change, asked for: a preset or Reuse selects its
 ControlNet for its own family only (the id was written for both, and the other family
 fell back on its first ControlNet).
+Then 17, Detail's request: `detail::requestFromRecord` (`src/job/DetailJobBuilder`)
+builds it from an image's generation data (the prompts, the settings, the model by id,
+the LoRAs by file name, the first pose detector) and says why Detail is not offered or
+cannot start; the window's button note, its launch and the `detail` command call it,
+and `sd::DetailRequest` is a headless header (`sd/core/DetailRequest.hpp`). The command
+applies its flags over it and still finds the image's LoRAs with `addLoras`, as
+`generate --from-image` does (a name inside the LoRA folder only, audit X1), and its
+detector with `--detector`. A model that takes no LoRA leaves the image's out before
+the job, in the command too (a `warning:` line), and they are then not looked for.
 
 How to read an item: what is wrong, where (file and function), why it matters, what to
 do, then **value** / **effort** / **survives the Qt port**. "Read" means the code was
@@ -138,11 +147,8 @@ here.
 
 Step 4 (Create) needs nothing more: its small rules (14) are done.
 
-**For step 5 (Create's tools)**
-
-17. **Detail's request** (`launchDetail`): the record read, the model found by id, each
-    LoRA looked for by file name in the list; `headless::runDetail` builds the same
-    request its own way. One `detail::requestFromRecord`.
+Step 5 (Create's tools) needs nothing more: the CONTROLNET card (16) and Detail's
+request (17) are done.
 
 **For step 6 (Library)**
 
@@ -591,9 +597,9 @@ names, flags, kept text, the cancel handle, all public).
 
 **Q2. Duplication** (each with the one shape that replaces it):
 
-- The detail request built twice (`launchDetail`, `runDetail`) → Before the port 17.
 - LoRAs dropped for a model without the capability twice (`jobbuilder::build`,
-  `GenerationService::run` and `runDetail`) → once, in the builder.
+  `GenerationService::run`; Detail's is in `detail::requestFromRecord` since 17) → once,
+  in the builder.
 - The catalogs scanned and watched each their own way (LoRA stamp, ControlNet folder
   time, registry file time) → Before the port 20.
 - Python: R16.

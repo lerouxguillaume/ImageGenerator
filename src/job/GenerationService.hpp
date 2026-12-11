@@ -30,10 +30,9 @@ struct SheetJob {
 };
 
 // The Detail action: the faces of one file of the gallery redrawn into a new
-// file.
+// file. The request is detail::requestFromRecord's (DetailJobBuilder.hpp).
 struct DetailJob {
     sd::DetailRequest request;
-    bool loraCompatible = true;   // false: the LoRAs of the request are left out
 };
 
 // Each run never throws: it returns how the job ended (JobOutcome). Done: the

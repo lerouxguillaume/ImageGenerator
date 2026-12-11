@@ -104,6 +104,7 @@ int main(int argc, char** argv) {
         testRecordNamesAndThenUpscale(tmp);
         testModelSelection(tmp);
         testJobBuilder();
+        testDetailRequest();
         testJobStatus();
         testRunJob();
         testJobRunner();

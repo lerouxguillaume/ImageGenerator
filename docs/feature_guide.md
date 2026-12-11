@@ -537,6 +537,7 @@ no face is found or the faces are large enough.
 [--max-regions N] [--boxes boxes.png] [--boxes-only] [--hands] [--no-faces]`. `--boxes` writes
 the image with what was found drawn on it. Exit code 2 and no file when nothing was
 redrawn. An image without generation data needs `--model` (or `--model-dir`) and `--prompt`.
+With a model that takes no LoRA the image's LoRAs are left out, said in a `warning:` line.
 
 Needs the `dwpose` detector and a model with a VAE encoder.
 

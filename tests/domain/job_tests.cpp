@@ -1,5 +1,6 @@
 #include "TestSupport.hpp"
 
+#include "job/DetailJobBuilder.hpp"
 #include "job/GenerationJobBuilder.hpp"
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
@@ -845,4 +846,102 @@ void testTask() {
         CHECK(std::chrono::duration<double>(Clock::now() - t0).count() < 5.0);
     }
 #endif
+}
+
+// A Detail's request from an image's generation data (DetailJobBuilder.hpp):
+// whether it is offered and why not, the model, the LoRAs by file name, the
+// image's own prompts and settings.
+void testDetailRequest() {
+    using detail::Installed;
+    using detail::requestFromRecord;
+
+    Installed installed;
+    installed.models = {{"m1", "/models/m1", true, true},
+                        {"noenc", "/models/noenc", false, true},
+                        {"nolora", "/models/nolora", true, false}};
+    installed.loras  = {"/loras/style.safetensors", "/loras/kael.safetensors"};
+    detect::DetectorInfo depth;
+    depth.id   = "depth_one";
+    depth.task = detect::Task::Depth;
+    detect::DetectorInfo pose;
+    pose.id   = "pose_one";
+    pose.task = detect::Task::Pose;
+    installed.detectors = {depth, pose};
+
+    gallery::GenerationRecord record;
+    record.modelId          = "m1";
+    record.compiledPrompt   = "a knight, masterpiece";
+    record.compiledNegative = "blurry";
+    record.steps            = 31;
+    record.cfg              = 5.5f;
+    record.seed             = 1234;
+    record.loras            = {{"kael.safetensors", 0.7f}, {"C:\\loras\\style.safetensors", 1.0f}};
+
+    // The image's own request.
+    {
+        const auto built = requestFromRecord(&record, installed, "/out/a.png", "/out/b.png");
+        CHECK(built.ok() && built.unavailable().empty() && built.missingLora().empty());
+        CHECK(built.ours && built.detector && built.model && built.model->id == "m1");
+        const sd::DetailRequest& r = built.request;
+        CHECK(r.sourcePath == "/out/a.png" && r.outputPath == "/out/b.png" && r.modelDir == "/models/m1");
+        CHECK(r.prompt == "a knight, masterpiece" && r.negativePrompt == "blurry");
+        CHECK(r.params.numSteps == 31 && r.params.guidanceScale == 5.5f && r.params.seed == 1234);
+        CHECK(r.detector.id == "pose_one");                  // the first pose detector, not the depth one
+        CHECK(r.strength == sd::kDetailStrength && r.maxRegions == sd::kDetailMaxRegions);
+        CHECK(r.params.loras.size() == 2);
+        if (r.params.loras.size() == 2) {
+            CHECK(r.params.loras[0] == (LoraEntry{"/loras/kael.safetensors", 0.7f}));
+            CHECK(r.params.loras[1] == (LoraEntry{"/loras/style.safetensors", 1.0f}));   // by file name
+        }
+    }
+
+    // Not offered, in the order the window says it.
+    {
+        CHECK(requestFromRecord(nullptr, installed).unavailable() == "Detail needs an image made in the app");
+        gallery::GenerationRecord other = record;
+        other.otherTool.enabled = true;
+        const auto notOurs = requestFromRecord(&other, installed);
+        CHECK(!notOurs.ours && notOurs.unavailable() == "Detail needs an image made in the app");
+        CHECK(notOurs.request.prompt.empty() && notOurs.request.params.loras.empty());
+
+        gallery::GenerationRecord gone = record;
+        gone.modelId = "removed";
+        const auto noModel = requestFromRecord(&gone, installed);
+        CHECK(!noModel.model && noModel.unavailable() == "Detail: the image's model is not installed");
+        CHECK(noModel.request.modelDir.empty());
+
+        gallery::GenerationRecord enc = record;
+        enc.modelId = "noenc";
+        CHECK(requestFromRecord(&enc, installed).unavailable() == "Detail: the image's model has no VAE encoder");
+
+        Installed noPose = installed;
+        noPose.detectors = {depth};
+        const auto noDetector = requestFromRecord(&record, noPose);
+        CHECK(!noDetector.detector && noDetector.unavailable() == "Detail: no pose detector installed");
+        // The model comes before the detector.
+        CHECK(requestFromRecord(&gone, noPose).unavailable() == "Detail: the image's model is not installed");
+    }
+
+    // A LoRA of the image that is not in the folder: offered, but it cannot start.
+    {
+        gallery::GenerationRecord r = record;
+        r.loras.push_back({"lost.safetensors", 0.5f});
+        const auto built = requestFromRecord(&r, installed);
+        CHECK(built.unavailable().empty() && !built.ok());
+        CHECK(built.missingLoras == std::vector<std::string>{"lost.safetensors"});
+        CHECK(built.missingLora() == "This image was made with the LoRA lost.safetensors, which is not in the "
+                                     "LoRA folder: its faces cannot be redrawn in the same style.");
+        CHECK(built.request.params.loras.size() == 2);       // the two that are there
+    }
+
+    // A model that takes no LoRA: the image's are left out, and not looked for.
+    {
+        gallery::GenerationRecord r = record;
+        r.modelId = "nolora";
+        r.loras.push_back({"lost.safetensors", 0.5f});
+        const auto built = requestFromRecord(&r, installed);
+        CHECK(built.ok() && built.lorasLeftOut && built.request.params.loras.empty());
+        r.loras.clear();
+        CHECK(!requestFromRecord(&r, installed).lorasLeftOut);
+    }
 }

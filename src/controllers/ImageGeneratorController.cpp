@@ -573,47 +573,33 @@ void ImageGeneratorController::launchDetail(ImageGeneratorView& view) {
     if (runner_.busy()) return;   // one job at a time (see launchGeneration)
     rp.detailing = false;
 
-    // The button is disabled in each of these cases (selectGalleryImage).
     const std::string source = rp.displayedImagePath;
     if (source.empty()) return;
     const std::optional<gallery::GenerationRecord> record = recordOfShown(rp);
-    const detect::DetectorInfo* detector = detect::select(detectors_.detectors, detect::Task::Pose, "");
-    if (!record || record->otherTool.enabled || !detector) return;
-    const models::Entry* model = sp.modelSelection.find(record->modelId);
-    if (!model || !model->capabilities.vaeEncoderAvailable) return;
+    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
+    detail::FromRecord built = detail::requestFromRecord(
+        record ? &*record : nullptr, detailInstalled(sp), source,
+        (std::filesystem::path(outputDirOf(config))
+         / gallery::outputFileName(static_cast<std::int64_t>(now))).string());
+    // The button is disabled in each of these cases (refreshDetailAvailability).
+    if (!built.unavailable().empty() || !built.model) return;
+    const std::string modelId = built.model->id;
 
     if (outputDirRefused("Detail")) return;
 
-    DetailJob job;
-    sd::DetailRequest& request = job.request;
-    request.sourcePath     = source;
-    const auto now = std::chrono::system_clock::now().time_since_epoch().count();
-    request.outputPath     = (std::filesystem::path(outputDirOf(config))
-                              / gallery::outputFileName(static_cast<std::int64_t>(now))).string();
-    request.modelDir       = model->path;
-    request.prompt         = record->compiledPrompt;
-    request.negativePrompt = record->compiledNegative;
-    request.detector       = *detector;
-    sd::applyRecord(*record, request.params);
-    job.loraCompatible     = model->capabilities.loraCompatible;
-    // The image's LoRAs: the record has the file names. Without one of them the
-    // faces would be redrawn in another style than the rest of the image.
-    for (const auto& lora : record->loras) {
-        const int file = lora_catalog::findByName(sp.availableLoras, lora.file);
-        if (file < 0) {
-            const std::string message = "This image was made with the LoRA " + lora.file
-                + ", which is not in the LoRA folder: its faces cannot be redrawn in the same style.";
-            runner_.status().fail(message);
-            Logger::error("Detail aborted: " + message);
-            return;
-        }
-        request.params.loras.push_back({sp.availableLoras[static_cast<std::size_t>(file)], lora.scale});
+    if (const std::string message = built.missingLora(); !message.empty()) {
+        runner_.status().fail(message);
+        Logger::error("Detail aborted: " + message);
+        return;
     }
+    if (built.lorasLeftOut) Logger::info("LoRA entries cleared: model does not support LoRA injection");
+    DetailJob job{std::move(built.request)};
+    const sd::DetailRequest& request = job.request;
 
     enhancerSession_.park();   // leave the LLM's VRAM to the image model
     Logger::info("GPU memory at the start of the detail: " + gpu::describe(gpuMemory_.latest()));
-    Logger::info("Detail requested: " + source + " with " + model->id + ", strength "
-                 + std::to_string(request.strength) + ", detector " + detector->id);
+    Logger::info("Detail requested: " + source + " with " + modelId + ", strength "
+                 + std::to_string(request.strength) + ", detector " + request.detector.id);
 
     rp.detailing = true;
     // Nothing redrawn ends as Nothing: said in the same banner, under its own
@@ -762,26 +748,30 @@ const std::optional<gallery::GenerationRecord>& ImageGeneratorController::record
     return shownRecord_;
 }
 
-// Whether the shown image can be detailed, and when not, why: the faces are
-// redrawn with the model the image was made with, so its data and that model
-// are needed.
+// What Detail looks the image's names up in: the models of the list, the LoRA
+// folder's files, the detectors.
+detail::Installed ImageGeneratorController::detailInstalled(const SettingsPanel& sp) const {
+    detail::Installed installed;
+    for (const auto& m : sp.modelSelection.list())
+        installed.models.push_back({m.id, m.path, m.capabilities.vaeEncoderAvailable,
+                                    m.capabilities.loraCompatible});
+    installed.loras     = sp.availableLoras;
+    installed.detectors = detectors_.detectors;
+    return installed;
+}
+
+// Whether the shown image can be detailed, and when not, why
+// (detail::requestFromRecord): the faces are redrawn with the model the image
+// was made with, so its data and that model are needed.
 void ImageGeneratorController::refreshDetailAvailability(ImageGeneratorView& view) {
     auto& rp = view.resultPanel;
     rp.detailAvailable = false;
     rp.detailNote.clear();
     if (rp.displayedImagePath.empty()) return;
     const auto& record = recordOfShown(rp);
-    const models::Entry* model = record ? view.settingsPanel.modelSelection.find(record->modelId) : nullptr;
-    if (!record || record->otherTool.enabled)
-        rp.detailNote = "Detail needs an image made in the app";
-    else if (!model)
-        rp.detailNote = "Detail: the image's model is not installed";
-    else if (!model->capabilities.vaeEncoderAvailable)
-        rp.detailNote = "Detail: the image's model has no VAE encoder";
-    else if (!detect::select(detectors_.detectors, detect::Task::Pose, ""))
-        rp.detailNote = "Detail: no pose detector installed";
-    else
-        rp.detailAvailable = true;
+    rp.detailNote = detail::requestFromRecord(record ? &*record : nullptr,
+                                              detailInstalled(view.settingsPanel)).unavailable();
+    rp.detailAvailable = rp.detailNote.empty();
 }
 
 // "Reuse" on the shown image: its generation data goes back in the settings

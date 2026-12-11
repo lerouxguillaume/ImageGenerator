@@ -63,11 +63,7 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
                                         GenerationProgress progress,
                                         std::stop_token stopToken) const {
     return jobs::runJob(kDetail, progress, [&] {
-        sd::DetailRequest request = job.request;
-        if (!job.loraCompatible && !request.params.loras.empty()) {
-            Logger::info("LoRA entries cleared: model does not support LoRA injection");
-            request.params.loras.clear();
-        }
+        const sd::DetailRequest& request = job.request;
         if (progress.stepTotal)    progress.stepTotal->store(0);
         if (progress.step)         progress.step->store(0);
         if (progress.imageTotal)   progress.imageTotal->store(0);
