@@ -42,8 +42,11 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   imgproc, imgcodecs; `OPENCV_VERSION`, 4.14.0 since 2026-12-08, 4.10.0 before). Its
   own PNG library went from 1.6.43 to 1.6.57 with that change; QA pass 26 made 22
   images again on Windows and each was the same file as with 4.10.0.
-- No window library on the `qt` branch: SFML (2.6.1) is used on `main` only. Qt comes
-  with the first file of the new window (`roadmap_ui.md`, "The toolkit").
+- Qt 6.12.1, fetched by `scripts/fetch_qt.sh` into `~/libs/qt/6.12.1/`: `gcc_64/` (the
+  Linux kit, and the host tools the Windows cross-build runs) and `mingw_64/` (the
+  Windows kit, built with MinGW GCC 15.1, `msvcrt`). The two are always the same
+  version. Base packages only (Base, Declarative, SVG, Tools); nothing links them
+  yet. SFML (2.6.1) is used on `main` only.
 - The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
   box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
 
