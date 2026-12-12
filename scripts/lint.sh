@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # clang-tidy with the repo's profile (.clang-tidy) over src/, or over the files
-# given. About ten minutes for everything, at 4 jobs; nothing else heavy beside it.
+# given. About three minutes for everything, at 4 jobs; nothing else heavy beside it.
 #
 #   scripts/lint.sh                              everything under src/
 #   scripts/lint.sh src/sd/ort/Upscaler.cpp ...      these files only
@@ -37,9 +37,21 @@ else
     files=("$root/src/.*\\.cpp\$")
 fi
 
+# The C++ headers clang-tidy reads: the system's GCC, not those of the GCC 16
+# the builds are made with (cmake/toolchain-gcc16.cmake), which it would take
+# from the compile commands. clang-tidy 18 stops inside GCC 16's own headers
+# (stl_iterator.h, "member access into incomplete type") before it reads a line
+# of ours. LINT_GCC_DIR names another one, or nothing to give no such option.
+gcc_dir="${LINT_GCC_DIR-/usr/lib/gcc/x86_64-linux-gnu/13}"
+extra=()
+if [ -n "$gcc_dir" ]; then
+    [ -d "$gcc_dir" ] || { echo "lint: no $gcc_dir (the system's GCC headers; LINT_GCC_DIR names another)" >&2; exit 2; }
+    extra=("-extra-arg=--gcc-install-dir=$gcc_dir")
+fi
+
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-run-clang-tidy -p "$build" -j "$jobs" -quiet -header-filter="$root/src/.*" "${files[@]}" >"$log" 2>&1
+run-clang-tidy -p "$build" -j "$jobs" -quiet -header-filter="$root/src/.*" "${extra[@]}" "${files[@]}" >"$log" 2>&1
 
 grep -E "(warning|error):" "$log" | sort -u
 count="$(grep -E "(warning|error):" "$log" | sort -u | wc -l)"

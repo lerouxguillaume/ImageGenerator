@@ -107,8 +107,15 @@ From the audit of 2026-12-10 (read, nothing measured).
   57 findings, 56 of them `clang-diagnostic-sign-conversion` (an `int` used as an
   index or a size) and the "too many errors" stop that follows. Known: 12 are in
   `src/sd/core/OnnxControlInputs.cpp` and were there before `e0b9390`; the lint of
-  the touched files alone passes, which is how the commits since were checked. Not
-  checked: which other files hold the rest, and since when. A guess: since
+  the touched files alone passes, which is how the commits since were checked. The
+  whole run of 2026-12-12 (branch `qt`, files identical on `main`) gives where they
+  are: `inpaint/InpaintMask.cpp` 19 (it is the file that reaches clang's limit of 20
+  errors, so its other checks do not run), `sd/core/OnnxControlInputs.cpp` 12,
+  `sampling/SdScheduler.cpp` 9, `sampling/SdSampler.cpp` 7, `inpaint/MaskCanvas.cpp` 3,
+  `detail/DetailPlan.cpp` 2, and one each in `recolour/Recolour.cpp`,
+  `prompt/ClipTokenizer.cpp`, `gallery/ThumbCache.cpp`, `detect/YoloxDecode.cpp`. Not
+  checked: since when, and each one by one (those read are sizes made of a width and
+  a height). A guess: since
   `-Wconversion` came in `497c5f2`, which clang reads as including the change of sign
   and gcc does not (both builds compile without a warning). To do: either an explicit
   cast at each place (as that commit did for the conversions gcc saw), or

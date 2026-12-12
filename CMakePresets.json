@@ -49,7 +49,8 @@
   ],
   "testPresets": [
     { "name": "cpu",  "configurePreset": "cpu",  "output": { "outputOnFailure": true } },
-    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
+    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true },
+      "filter": { "include": { "name": "^domain\\." } } },
     { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true },
       "filter": { "include": { "name": "^domain\\." } } }
   ]

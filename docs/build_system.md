@@ -186,8 +186,10 @@ have. A compiler newer than Qt's is the direction that works.
   reason beside them (a warning stops the build of `domain` and `domain_tests`): a sum
   of three strings in `train::freeName` (`-Wrestrict`), and lists written in place in
   seven `CHECK`s of `testLoraCatalog` (`-Wdangling-pointer`).
-- Not known: whether `clang-tidy` (18 on 24.04) reads GCC 16's headers; `scripts/lint.sh`
-  has not been run since.
+- `clang-tidy` (18 on 24.04) does not read GCC 16's headers: it stops inside them.
+  `scripts/lint.sh` makes it read the system's GCC 13 headers, so the lint checks our
+  code against the C++ library of 13, not of 16. A clang-tidy that reads 16's is not in
+  24.04 (19 and 20 are packaged there; neither was tried).
 
 ---
 
