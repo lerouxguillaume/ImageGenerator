@@ -2,6 +2,7 @@
 #include "../family/ModelFamily.hpp"
 #include "LlmAnswer.hpp"
 #include "../managers/Logger.hpp"
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <nlohmann/json.hpp>
@@ -43,6 +44,17 @@ void logText(const std::string& label, const std::string& text) {
     }
 }
 } // namespace
+
+namespace {
+// The library was entered (a model asked for): there is something to shut down.
+std::atomic<bool> g_libraryUsed{false};
+} // namespace
+
+void OrtLlmEnhancer::shutdownLibrary() {
+    if (!g_libraryUsed.exchange(false)) return;
+    Logger::info("LLM library: shut down");
+    OgaShutdown();
+}
 
 struct OrtLlmEnhancer::Impl {
     std::unique_ptr<OgaModel>     model;
@@ -266,6 +278,7 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
     auto tLoad = Clock::now();
     try {
         Logger::info("  loading OgaModel...");
+        g_libraryUsed = true;
         impl_->model     = OgaModel::Create(modelDir.c_str());
         Logger::info("  loading OgaTokenizer...");
         impl_->tokenizer = OgaTokenizer::Create(*impl_->model);
@@ -440,6 +453,7 @@ OrtLlmEnhancer::OrtLlmEnhancer(const std::string& modelDir)
 OrtLlmEnhancer::~OrtLlmEnhancer() = default;
 bool OrtLlmEnhancer::isAvailable() const { return false; }
 bool OrtLlmEnhancer::builtIn() { return false; }
+void OrtLlmEnhancer::shutdownLibrary() {}
 
 LLMResponse OrtLlmEnhancer::transform(const LLMRequest&, std::stop_token) {
     return LLMResponse::failure("this build has no LLM support");

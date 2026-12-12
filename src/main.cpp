@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "headless/CommandLineMain.hpp"
+#include "llm/OrtLlmEnhancer.hpp"
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sd/ort/SdPipeline.hpp"
@@ -58,12 +59,17 @@ void onTerminate() {
 // from inside ONNX Runtime's own destructors ("CUDA failure 2 ... cudaFreeHost"),
 // which no catch here can stop: the process ended on "Unhandled exception". In
 // that case nothing is released and the process leaves at once; the system frees
-// the memory, and the pipeline is not destroyed either.
+// the memory, and the pipeline is not destroyed either. The LLM library is not
+// shut down on that path either: its shutdown frees card memory the same way.
 void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode) {
     if (pipeline.inferenceFailureSeen()) {
         Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
         std::_Exit(exitCode);
     }
+    // The LLM library first: every LLM object is gone here (the window's with
+    // the window, a command's with the command), and the library gives back
+    // its hold on ONNX Runtime before the app gives back its own.
+    OrtLlmEnhancer::shutdownLibrary();
     try {
         pipeline.releaseModels();
     } catch (const std::exception& e) {

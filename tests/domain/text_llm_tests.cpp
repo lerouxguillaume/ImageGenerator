@@ -567,19 +567,20 @@ void testEnhancerSession() {
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("");
+        s.setFolder("", false);
         CHECK(s.state() == S::State::Unloaded && !s.offered() && !s.loading());
     }
     // A folder: loading (not offered), then ready; an Enhance gives its answer.
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("llm");
+        s.setFolder("llm", false);
         CHECK(s.state() == S::State::Loading && !s.offered());
         fake->release();
         const auto p = settle(s, false);
         CHECK(s.state() == S::State::Ready && s.offered() && !p.wantsRequest && p.error.empty());
         CHECK(fake->dirs == std::vector<std::string>{"llm"});
+        CHECK(fake->freed == 1);   // the image model was given back before the load
         CHECK(s.enhance(true) == S::Ask::Refused);      // a run is alive
         CHECK(s.enhance(false) == S::Ask::StartNow);
         s.start(request("a cat"));
@@ -593,8 +594,8 @@ void testEnhancerSession() {
         s.park();
         CHECK(s.state() == S::State::Parked && s.offered());
         CHECK(s.enhance(false) == S::Ask::AfterLoad);
-        CHECK(fake->freed == 1 && s.loading() && !s.offered());
-        CHECK(s.enhance(false) == S::Ask::AfterLoad && fake->freed == 1);   // one load, one release
+        CHECK(fake->freed == 2 && s.loading() && !s.offered());
+        CHECK(s.enhance(false) == S::Ask::AfterLoad && fake->freed == 2);   // one load, one release
         fake->release();
         const auto reload = settle(s, false);
         CHECK(reload.wantsRequest && reload.error.empty() && s.state() == S::State::Ready);
@@ -604,7 +605,7 @@ void testEnhancerSession() {
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("llm");
+        s.setFolder("llm", false);
         fake->release();
         settle(s, false);
         s.park();
@@ -618,12 +619,12 @@ void testEnhancerSession() {
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("bad");
+        s.setFolder("bad", false);
         fake->release();
         settle(s, false);
         CHECK(s.state() == S::State::Unloaded && !s.offered());
 
-        s.setFolder("llm");
+        s.setFolder("llm", false);
         fake->release();
         settle(s, false);
         s.park();
@@ -639,25 +640,72 @@ void testEnhancerSession() {
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("a");
-        s.setFolder("b");
+        s.setFolder("a", false);
+        s.setFolder("b", false);
         fake->release(2);
         settle(s, false);
         CHECK((fake->dirs == std::vector<std::string>{"a", "b"}) && s.state() == S::State::Ready);
 
         auto fake2 = std::make_shared<FakeLlm>();
         S s2 = makeSession(fake2);
-        s2.setFolder("a");
-        s2.setFolder("");
+        s2.setFolder("a", false);
+        s2.setFolder("", false);
         fake2->release();
         settle(s2, false);
         CHECK(fake2->dirs == std::vector<std::string>{"a"} && s2.state() == S::State::Unloaded && !s2.offered());
+    }
+    // Another folder with the image model loaded: given back before each load,
+    // not for an empty folder.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("", false);
+        CHECK(fake->freed == 0);
+        s.setFolder("a", false);
+        CHECK(fake->freed == 1 && s.loading());
+        fake->release();
+        settle(s, false);
+        s.setFolder("b", false);
+        CHECK(fake->freed == 2 && s.state() == S::State::Loading);
+        fake->release();
+        settle(s, false);
+        CHECK((fake->dirs == std::vector<std::string>{"a", "b"}) && s.state() == S::State::Ready);
+    }
+    // Another folder during a run: nothing loaded and nothing given back; the
+    // bar stays, and the Enhance after the run loads the new folder.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("a", false);
+        fake->release();
+        settle(s, false);
+        s.park();
+        s.setFolder("b", true);
+        CHECK(fake->freed == 1 && !s.loading() && s.state() == S::State::Parked && s.offered());
+        CHECK(s.enhance(true) == S::Ask::Refused);
+        CHECK(s.enhance(false) == S::Ask::AfterLoad && fake->freed == 2);
+        fake->release();
+        const auto p = settle(s, false);
+        CHECK(p.wantsRequest && s.state() == S::State::Ready);
+        CHECK((fake->dirs == std::vector<std::string>{"a", "b"}));
+    }
+    // Another folder during a load, a run alive when that load ends: the load
+    // is dropped and the new folder waits for an Enhance.
+    {
+        auto fake = std::make_shared<FakeLlm>();
+        S s = makeSession(fake);
+        s.setFolder("a", false);
+        s.setFolder("b", true);
+        fake->release();
+        settle(s, true);
+        CHECK(fake->dirs == std::vector<std::string>{"a"} && fake->freed == 1);
+        CHECK(s.state() == S::State::Parked && s.offered());
     }
     // A run started during an Enhance stops it: its answer is not given.
     {
         auto fake = std::make_shared<FakeLlm>();
         S s = makeSession(fake);
-        s.setFolder("llm");
+        s.setFolder("llm", false);
         fake->release();
         settle(s, false);
         { std::lock_guard lock(fake->m); fake->holdEnhance = true; }
@@ -672,7 +720,7 @@ void testEnhancerSession() {
         const auto t0 = std::chrono::steady_clock::now();
         {
             S s = makeSession(fake);
-            s.setFolder("llm");
+            s.setFolder("llm", false);
             fake->release();
             settle(s, false);
             { std::lock_guard lock(fake->m); fake->holdEnhance = true; }

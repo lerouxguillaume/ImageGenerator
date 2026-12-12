@@ -363,6 +363,41 @@ no LoRA.
    beside Detail, "Detail: the image's model is not installed". (The note of an image
    of another tool was seen in QA pass 35b.)
 
+## The close after an LLM on the card (written 2026-12-12)
+
+The app shuts the LLM library down before it ends (`OrtLlmEnhancer::shutdownLibrary`);
+build `e0b9390` crashed at every close with `llama32-onnx` (set up for the card) as
+the LLM folder (`qa-report-35c`). Not testable on Linux, whose builds have no LLM.
+After each close: `Get-WinEvent` on the Application log, Id 1000, since the close.
+
+1. Windows, window, `llama32-onnx` as the LLM folder from the start: wait for the
+   Enhance bar, close with the X. Expected: the log ends with `LLM library: shut
+   down`, no Application Error.
+2. The same with one SDXL image before the close. Expected: `LLM library: shut down`,
+   then `ModelManager: releasing 1 cached model(s) on request.`, no Application Error.
+3. The same with an Enhance and its answer before the close, and once with the close
+   during the Enhance. Expected: no Application Error.
+4. Windows: `enhance --model ID --prompt "a knight, castle" --llm-dir` with the
+   `llama32-onnx` folder. Expected: the rewrite, exit code 0, `LLM library: shut down`
+   in the log, no Application Error. Not known: whether `e0b9390` crashed here too.
+5. Windows, window, a processor LLM (`llama32-abliterated`): one image, an Enhance,
+   close. Expected: as before, with the `LLM library: shut down` line.
+6. Windows, window, no LLM folder: close. Expected: no `LLM library` line.
+
+## The LLM folder changed with an image model loaded (written 2026-12-12)
+
+A change of the LLM folder gives the image model back before it loads the LLM
+(`EnhancerSession::setFolder`), for the rule that the LLM is never kept beside the
+image model. Domain tests cover the rule. Not run: Windows.
+
+1. Windows, window: one SDXL image, then another LLM folder saved in Settings.
+   Expected: the log has `ModelManager: releasing 1 cached model(s) on request.` before
+   the LLM's `ready in`; the next Generate loads its model again (`cache miss`).
+2. Windows, window: another LLM folder saved in Settings while a generation runs.
+   Expected: `LLM folder changed during a generation: loaded on the next Enhance`, the
+   run ends with its image, the bar is there after it and Enhance loads the new folder
+   (`modelDir:` in the log) and rewrites the prompt.
+
 ## Left from QA pass 20
 
 1. An image made before 2026-12-08 with a depth ControlNet and a photo of another shape

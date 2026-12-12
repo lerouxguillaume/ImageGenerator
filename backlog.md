@@ -27,24 +27,23 @@ Nothing open (QA pass 19 closed the last two).
     of it loading the UNet with the LoRA (the merge 14.3 s), where pass 34 had 123 s
     and 61 s with 19.4 GB, before the merge went one tensor at a time. The base
     weights are freed before the session is built and the merged tensors not copied.
-- The window crashed once when it was closed (QA pass 35b, build `e0b9390`, Windows):
-  an access violation in `onnxruntime_providers_cuda.dll` (0xc0000005, offset
-  0xd11a8f), right after `ModelManager: releasing 1 cached model(s) on request.`, the
-  log's last line. Known from the log: the SDXL model and the LLM were both loaded,
-  which no other close of that day had. That state is reached in one way: after a
-  generation (the image model loaded, the LLM unloaded), a change of the LLM folder in
-  Settings loads the LLM without giving the image model back
-  (`EnhancerSession::setFolder` does not call the release that `enhance()` calls). It
-  is also against the rule that the LLM is never kept beside the image model. At the
-  close the window goes first, the LLM with it, then `main()` releases the image
-  model. Not known: whether the crash comes each time in that state (to try by hand:
-  one SDXL image, another LLM folder saved in Settings, wait for the Enhance bar,
-  close with the X); whether it is the order of the two releases or the two having
-  been loaded together; why the app's crash line is not in the log. To do, proposed
-  and not decided: `setFolder` gives the image model back before it loads the LLM,
-  with a domain test; cost, the generation after a change of the LLM folder loads its
-  model again (10 to 25 s). The event's text is in
-  `qa-report-35b\logs\N_close_crash_events.txt` on the share.
+- The app crashes at its close when the LLM ran on the card (QA pass 35b, build
+  `e0b9390`, Windows): an access violation in `onnxruntime_providers_cuda.dll`
+  (0xc0000005, offset 0xd11a8f). Tries by hand on 2026-12-12, same build
+  (`qa-report-35c\report.md` on the share): 4 closes of 4 crashed with `llama32-onnx`
+  as the LLM folder (its `genai_config.json` names the CUDA provider), with an image
+  model loaded or none; 5 of 5 were clean with a processor LLM, the image model and
+  the LLM both loaded in 3 of them. Cause, by the library's own header
+  (`ort_genai_c.h`): `OgaShutdown()` is to be called before the process ends, or the
+  library's globals go at static destruction in no set order; the app did not call it.
+  Written on 2026-12-12, not seen on Windows: `OrtLlmEnhancer::shutdownLibrary()`,
+  called by `main()` before the image model is released (checks in `qa.md`). Left as
+  it is: after a GPU error the process leaves without releasing anything, the LLM
+  library included, so a crash at that exit is possible with a CUDA LLM. The app's
+  crash line was in no log: the handler is `std::signal(SIGSEGV)`, which on Windows
+  may not see an access violation from another DLL (not checked; a
+  `SetUnhandledExceptionFilter` handler to consider). This item goes when the checks
+  pass.
 
 ## Low Priority
 

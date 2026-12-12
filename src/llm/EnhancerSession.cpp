@@ -36,23 +36,35 @@ bool EnhancerSession::offered() const {
 }
 
 void EnhancerSession::startLoad(const std::string& dir) {
-    if (loadFuture_.valid()) {
-        nextFolder_ = dir;
-        return;
-    }
-    if (dir.empty()) return;
     loadFuture_ = std::async(std::launch::async, [load = load_, dir] {
         const Logger::ThreadTag tag("llm");
         return load(dir);
     });
 }
 
-void EnhancerSession::setFolder(const std::string& dir) {
+void EnhancerSession::loadOrPark(const std::string& dir, bool runBusy) {
+    if (dir.empty()) return;
+    if (runBusy) {
+        parked_ = true;
+        Logger::info("LLM folder changed during a generation: loaded on the next Enhance");
+        return;
+    }
+    // No generation thread is alive here: nothing uses the image model that
+    // is given back.
+    if (freeImageModels_) freeImageModels_();
+    startLoad(dir);
+}
+
+void EnhancerSession::setFolder(const std::string& dir, bool runBusy) {
     folder_           = dir;
     enhancer_         = std::make_shared<NullPromptEnhancer>();
     parked_           = false;
     enhanceAfterLoad_ = false;
-    startLoad(dir);
+    if (loadFuture_.valid()) {
+        nextFolder_ = dir;   // after the load that runs (poll)
+        return;
+    }
+    loadOrPark(dir, runBusy);
 }
 
 void EnhancerSession::park() {
@@ -103,9 +115,8 @@ EnhancerSession::Polled EnhancerSession::poll(bool runBusy) {
             nextFolder_.reset();
             loaded.reset();
             Logger::info("LLM load dropped: the folder changed while it was loading");
-            startLoad(next);
-        }
-        if (!loadFuture_.valid()) {   // not loading the folder asked for meanwhile
+            loadOrPark(next, runBusy);
+        } else {
             const bool usable = loaded && loaded->isAvailable();
             if (usable && runBusy) {
                 // A generation started while the model was loading: not kept

@@ -49,7 +49,11 @@ public:
     // new folder forgets the model and a waiting Enhance, and is loaded; asked
     // while a load runs, it is loaded after it (that load is dropped). An empty
     // folder leaves no model, and cancels a load that is waiting.
-    void setFolder(const std::string& dir);
+    // The image model is given back before the load (freeImageModels), as for
+    // an Enhance: the LLM is never kept beside it. `runBusy`: a generation is
+    // alive and uses the image model, so nothing is loaded now; the session is
+    // parked and the next Enhance loads the folder.
+    void setFolder(const std::string& dir, bool runBusy);
 
     // Before a generation, an upscale, a Detail or a training: an Enhance that
     // runs is stopped (its answer is not given), and a loaded model is unloaded.
@@ -85,6 +89,9 @@ public:
 
 private:
     void startLoad(const std::string& dir);
+    // A folder to load now: parked instead while a run is alive, and after the
+    // image model is given back otherwise. Nothing for an empty folder.
+    void loadOrPark(const std::string& dir, bool runBusy);
 
     Loader                           load_;
     std::function<void()>            freeImageModels_;

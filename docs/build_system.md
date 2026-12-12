@@ -31,8 +31,10 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   name any more (read from the file), where the 0.12.0 one imported `cudart64_12.dll`;
   that DLL is loaded only for a model whose `genai_config.json` names the CUDA
   provider. The model in use has none (`"provider_options": []`): it runs on the CPU
-  and loads nothing of CUDA (QA pass 25, on 0.12.0). A model set up for CUDA has been
-  tried by nobody, on either version.
+  and loads nothing of CUDA (QA pass 25, on 0.12.0). A model set up for CUDA
+  (`llama32-onnx`) was first run on 0.20.0 in QA pass 35b: it loads and answers, and
+  the process crashed at its close until the app called the library's `OgaShutdown()`
+  before it ends (`OrtLlmEnhancer::shutdownLibrary`).
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
 - OpenCV: the system's package on Linux (4.6.0 on the dev box); on Windows it is

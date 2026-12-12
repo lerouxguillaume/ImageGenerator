@@ -304,8 +304,9 @@ void ImageGeneratorController::saveSettings(ImageGeneratorView& view) {
 
     if (changed.llm) {
         view.llmBar.promptEnhancerAvailable = false;
-        // An empty folder cancels a load that is waiting.
-        enhancerSession_.setFolder(config.promptEnhancer.modelDir);
+        // An empty folder cancels a load that is waiting. The image model is
+        // given back before the load; during a run nothing is loaded.
+        enhancerSession_.setFolder(config.promptEnhancer.modelDir, runner_.busy());
     }
     if (changed.output) {
         galleryRead_ = false;   // another folder: its newest image is shown

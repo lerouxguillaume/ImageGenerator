@@ -47,7 +47,7 @@ public:
         // model, still cached, goes first (the next Generate loads it again).
         , enhancerSession_(&loadEnhancer, [&pipeline] { pipeline.releaseModels(); })
     {
-        enhancerSession_.setFolder(config.promptEnhancer.modelDir);
+        enhancerSession_.setFolder(config.promptEnhancer.modelDir, false);
     }
 
     void handleEvent(const sf::Event& event, sf::RenderWindow& win,
