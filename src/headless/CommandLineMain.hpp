@@ -15,7 +15,15 @@ namespace sd { class Pipeline; }
 // Ctrl+C watched (Interrupt.hpp), the command run.
 namespace headless {
 
-// Without an argument: nothing, the window opens. With any: runs the command
+// What the command `window` asks of the window (its two --debug flags).
+struct WindowRun {
+    std::filesystem::path shot;          // the window's picture is saved there; empty: none
+    int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
+};
+
+// Without an argument, or with the command `window` (whose flags are checked
+// as any command's and written to `window`): nothing is returned, and main()
+// opens the window. With any other: runs the command
 // and returns the exit code (0 when it worked, 1 on an error or a bad command
 // line, kStoppedExitCode when it was stopped; detail has 2 for "nothing to
 // redraw"). `launchDir`: the folder the command was typed in, which the paths
@@ -27,6 +35,6 @@ namespace headless {
 std::string versionText();
 
 std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir,
-                                    sd::Pipeline& pipeline);
+                                    sd::Pipeline& pipeline, WindowRun& window);
 
 } // namespace headless

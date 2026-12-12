@@ -69,6 +69,8 @@ constexpr std::string_view logTagOf(std::string_view command) {
 
 // ── The flags ────────────────────────────────────────────────────────────────
 
+inline constexpr std::string_view kWindowCommand = "window";
+
 // Of every command that puts a model on the graphics card (BusyCard.hpp).
 inline constexpr Flag kAllowBusyCard = {"--allow-busy-card", FlagValues::None, "",
                                         "runs even when other programs hold much of the graphics card"};
@@ -274,6 +276,13 @@ inline constexpr Flag kSequenceFlags[] = {
     kAllowBusyCard,
 };
 
+// The window started as a command, for a run nobody watches (a check under
+// Xephyr, a start through WMI on Windows).
+inline constexpr Flag kWindowFlags[] = {
+    {"--debug-shot", FlagValues::One, "FILE", "saves the window's picture after its first frames", true},
+    {"--debug-exit-after", FlagValues::One, "MS", "closes the window by itself after that many milliseconds", true},
+};
+
 // ── The commands ─────────────────────────────────────────────────────────────
 
 inline constexpr Command kCommands[] = {
@@ -301,6 +310,9 @@ inline constexpr Command kCommands[] = {
     {"train list", "", "prints the trainings of the LoRA folder", {{kTrainListFlags, kTrainFolderFlags, kSettingsFlags}}},
     {"train delete", "NAME", "removes a training: its files and its LoRA",
      {{kTrainDeleteFlags, kTrainFolderFlags, kSettingsFlags}}},
+    // The one command that is not run by the command line's door: main() is
+    // told to open the window (CommandLineMain.hpp, WindowRun).
+    {kWindowCommand, "", "opens the window, as the program without a command does", {{kWindowFlags}}},
     {"sequence", "FILE", "the runs of a file, one per line, in one process, each timed",
      {{kSequenceFlags, kSettingsFlags}}, true},
 };

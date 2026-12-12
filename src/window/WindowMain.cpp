@@ -1,0 +1,136 @@
+#include "WindowMain.hpp"
+
+#include "../managers/Logger.hpp"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QImage>
+#include <QLibraryInfo>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QString>
+#include <QSysInfo>
+#include <QTimer>
+
+#include <exception>
+#include <string>
+
+namespace window {
+namespace {
+
+// Qt's own messages (a QML error, a warning of a plugin) go to the app's log:
+// Qt prints them to a console, and the window has none on Windows.
+void qtMessageToLog(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+    std::string line = "Qt: " + message.toStdString();
+    if (context.file && context.line > 0)
+        line += " (" + std::string(context.file) + ":" + std::to_string(context.line) + ")";
+    switch (type) {
+        case QtDebugMsg:
+        case QtInfoMsg:     Logger::info(line); break;
+        case QtWarningMsg:  Logger::warn(line); break;
+        case QtCriticalMsg:
+        case QtFatalMsg:    Logger::error(line); break;
+    }
+}
+
+std::string apiName(QSGRendererInterface::GraphicsApi api) {
+    switch (api) {
+        case QSGRendererInterface::Software:   return "software";
+        case QSGRendererInterface::OpenGL:     return "OpenGL";
+        case QSGRendererInterface::Direct3D11: return "Direct3D 11";
+        case QSGRendererInterface::Direct3D12: return "Direct3D 12";
+        case QSGRendererInterface::Vulkan:     return "Vulkan";
+        case QSGRendererInterface::Metal:      return "Metal";
+        default:                               return "another one (" + std::to_string(static_cast<int>(api)) + ")";
+    }
+}
+
+int runWindow(char* program, const RunOptions& options) {
+#if defined(__linux__)
+    // Without a display Qt ends the process itself (an abort, which the crash
+    // handler would log as a crash): said here in its place. QT_QPA_PLATFORM
+    // names another way to draw (offscreen), which needs none.
+    if (qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+        && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        Logger::error("Window: no display to open it on (DISPLAY and WAYLAND_DISPLAY are not set). "
+                      "The commands need none: image_generator help");
+        return 1;
+    }
+#endif
+    QElapsedTimer sinceStart;
+    sinceStart.start();
+    qInstallMessageHandler(qtMessageToLog);
+
+    // Qt is given the program's name alone: the command line is the app's
+    // (headless/CommandLine.hpp), and Qt reads none of its own flags from it.
+    int   argc   = 1;
+    char* argv[] = {program, nullptr};
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName("ImageGenerator");
+    QGuiApplication::setApplicationDisplayName("Image Generator");
+
+    Logger::info(std::string("Window: Qt ") + qVersion() + " (built against " + QT_VERSION_STR + "), "
+                 + QSysInfo::prettyProductName().toStdString() + ", platform plugin "
+                 + QGuiApplication::platformName().toStdString());
+    Logger::info("Window: plugins read from " + QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString()
+                 + ", QML modules from " + QLibraryInfo::path(QLibraryInfo::QmlImportsPath).toStdString());
+
+    QQmlApplicationEngine engine;
+    engine.loadFromModule("ImageGenerator", "Main");
+    auto* page = engine.rootObjects().isEmpty() ? nullptr
+                                                : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+    if (!page) {
+        // Why is in the lines Qt logged just above.
+        Logger::error("Window: the page could not be made");
+        return 2;
+    }
+
+    bool firstFrame = false;
+    QObject::connect(page, &QQuickWindow::frameSwapped, &app, [&] {
+        if (firstFrame) return;
+        firstFrame = true;
+        Logger::info("Window: first frame after " + std::to_string(sinceStart.elapsed()) + " ms, drawn by "
+                     + apiName(page->rendererInterface()->graphicsApi()) + ", " + std::to_string(page->width()) + "x"
+                     + std::to_string(page->height()) + ", pixel ratio "
+                     + QString::number(page->devicePixelRatio()).toStdString());
+        if (options.shot.empty()) return;
+        // A few frames later: the first one can be read back empty.
+        QTimer::singleShot(400, page, [&] {
+            const QImage  picture = page->grabWindow();
+            const QString file    = QString::fromStdString(options.shot.string());
+            if (picture.save(file))
+                Logger::info("Window: picture " + std::to_string(picture.width()) + "x"
+                             + std::to_string(picture.height()) + " saved to " + options.shot.string());
+            else
+                Logger::error("Window: the picture could not be saved to " + options.shot.string());
+        });
+    });
+    if (options.exitAfterMs > 0) {
+        QTimer::singleShot(options.exitAfterMs, &app, [&] {
+            if (!firstFrame) Logger::error("Window: no frame was drawn before --debug-exit-after");
+            QCoreApplication::exit(firstFrame ? 0 : 3);
+        });
+    }
+    const int code = QGuiApplication::exec();
+    Logger::info("Window: closed, exit code " + std::to_string(code));
+    return code;
+}
+
+}  // namespace
+
+int run(char* program, const RunOptions& options) {
+    // Qt's event loop does not carry an exception across itself: one that
+    // leaves a slot ends here, logged, and the model is still given back.
+    try {
+        return runWindow(program, options);
+    } catch (const std::exception& e) {
+        Logger::error("Window: stopped by an error: " + std::string(e.what()));
+    } catch (...) {
+        Logger::error("Window: stopped by an unknown error");
+    }
+    return 1;
+}
+
+}  // namespace window

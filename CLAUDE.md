@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **ImageGenerator** — C++20 application with embedded Stable Diffusion inference (ONNX Runtime). Python is used only by the model import pipeline, never at runtime.
 
-**The `qt` branch has no window.** The SFML window (`src/ui`, `src/views`, `src/controllers`, `src/app.*`) is on `main` only; the Qt window that replaces it is built here step by step (`roadmap_ui.md`, its rules in "How the Qt code is built"). Until it exists the program is the commands only. To read how the old window did something: `git show main:src/controllers/ImageGeneratorController.cpp`. A fix to the headless code goes on `main` and is merged here.
+**The `qt` branch has the Qt window, not yet the app's.** The SFML window (`src/ui`, `src/views`, `src/controllers`, `src/app.*`) is on `main` only; the Qt window that replaces it (`src/window`, the `window` library) is built here step by step (`roadmap_ui.md`, its rules in "How the Qt code is built"): today a frame that generates nothing, so the program's use is still its commands. Qt stays in `src/window`: no other target has its include paths, `main.cpp` includes no Qt header, and a command makes no Qt object. To read how the old window did something: `git show main:src/controllers/ImageGeneratorController.cpp`. A fix to the headless code goes on `main` and is merged here.
 
 This file holds the working rules, the build commands and the invariants.
 

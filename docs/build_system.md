@@ -37,7 +37,9 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   before it ends (`OrtLlmEnhancer::shutdownLibrary`).
 - `ORT_GENAI_ROOT` — ONNX Runtime GenAI root (`$HOME/libs/ort-genai` on Linux); only
   consulted when `USE_GENAI=ON`, and checked the same way.
-- OpenCV: the system's package on Linux (4.6.0 on the dev box); on Windows it is
+- OpenCV: the system's package on Linux (4.6.0 on the dev box), of which only core,
+  imgproc and imgcodecs are linked (asked for whole, its highgui loads Qt 5 beside the
+  window's Qt 6); on Windows it is
   compiled from source by `scripts/build-windows.sh` and linked into the exe (core,
   imgproc, imgcodecs; `OPENCV_VERSION`, 4.14.0 since 2026-12-08, 4.10.0 before). Its
   own PNG library went from 1.6.43 to 1.6.57 with that change; QA pass 26 made 22
@@ -45,8 +47,10 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
 - Qt 6.12.1, fetched by `scripts/fetch_qt.sh` into `~/libs/qt/6.12.1/`: `gcc_64/` (the
   Linux kit, and the host tools the Windows cross-build runs) and `mingw_64/` (the
   Windows kit, built with MinGW GCC 15.1, `msvcrt`). The two are always the same
-  version. Base packages only (Base, Declarative, SVG, Tools); nothing links them
-  yet. SFML (2.6.1) is used on `main` only.
+  version. Base packages only (Base, Declarative, SVG, Tools). The `window` library
+  links Core, Gui, Qml and Quick of the Linux kit (`QT_KIT` for another place); the
+  Windows cross-build does not know Qt yet and stops at its configure. SFML (2.6.1)
+  is used on `main` only.
 - The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
   box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
 
@@ -240,17 +244,21 @@ only for that check, so the next build runs it again after a file is added.
 
 ## The targets
 
-Three static libraries and the executable, each linking only the ones below it. On
-the `qt` branch there is no window: the SFML one (the `window` library of `main`) is
-removed, and the Qt one (`roadmap_ui.md`) gets a library of its own beside `cli`.
-Until then the program is the commands only, and says so when started without one.
+Four static libraries and the executable, each linking only the ones below it. On
+the `qt` branch the `window` library is the Qt window (`roadmap_ui.md`), beside `cli`;
+the SFML one of `main` is removed. Qt's include paths and its code generators (moc,
+the QML module) are given to that target alone, so the headless code cannot come to
+depend on Qt, and a command makes no Qt object (`main.cpp` decides before the window's
+one function is called). The exe still loads Qt's libraries at its start, for a
+command too: they must be found, on Windows in the app folder.
 
 | Target | What | Links |
 |---|---|---|
 | `domain` (`DOMAIN_SOURCES`) | the headless rules, parsers, import, config, train rules; `domain_tests` links it | the JSON library |
 | `runtime` (`RUNTIME_SOURCES`) | ONNX Runtime and OpenCV: `src/sd/ort`, the job service, the detectors, the upscaler, the sheet, the LLM enhancer | `domain`, ONNX Runtime, OpenCV (GenAI) |
 | `cli` (`CLI_SOURCES`) | the commands of the command line (`src/headless`) | `runtime` |
-| `image_generator` (`APP_SOURCES`) | `main.cpp`: the command line | `cli` |
+| `window` (`WINDOW_SOURCES`, `WINDOW_QML`) | the Qt window (`src/window`, its pages in `src/window/qml`) | `runtime`, Qt (Core, Gui, Qml, Quick) |
+| `image_generator` (`APP_SOURCES`) | `main.cpp`: a command or the window | `cli`, `window` and its QML plugin |
 
 - `USE_CUDA`, `USE_DML` and `USE_GENAI` are defines of `runtime`, given to every
   target above it (headers of the runtime read them); `domain` never sees them.

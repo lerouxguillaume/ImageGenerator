@@ -159,7 +159,7 @@ bool stopAsked() { return g_stop.stop_requested(); }
 std::stop_token stopToken() { return g_stop.get_token(); }
 
 std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem::path& launchDir,
-                                    sd::Pipeline& pipeline) {
+                                    sd::Pipeline& pipeline, WindowRun& window) {
     if (argc < 2) return std::nullopt;
     const Command* command = nullptr;
     try {
@@ -182,6 +182,12 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         // Its paths, counted from the folder the command was typed in.
         std::vector<std::string> own = withAbsolutePaths(*command, n, args.data(), launchDir);
         for (std::size_t k = 0; k < own.size(); ++k) args[k] = own[k].data();
+        if (command->name == kWindowCommand) {
+            if (const char* shot = argValue(n, args.data(), "--debug-shot")) window.shot = shot;
+            if (const char* ms = argValue(n, args.data(), "--debug-exit-after"))
+                window.exitAfterMs = intOf("--debug-exit-after", ms, 1);
+            return std::nullopt;
+        }
         const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),
                                          [&](const Runner& r) { return r.name == command->name; });
         const bool sequence = command->name == kSequence;

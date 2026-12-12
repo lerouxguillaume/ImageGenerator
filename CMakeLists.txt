@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.14)
+# 3.22: what Qt 6.12's QML modules ask for (the window, below).
+cmake_minimum_required(VERSION 3.22)
 project(ImageGenerator CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -31,7 +32,10 @@ else()
 endif()
 
 find_package(nlohmann_json REQUIRED)
-find_package(OpenCV REQUIRED)
+# The three modules the code includes, and no other: asked for whole, OpenCV
+# links every module of the system's package, and its highgui loads Qt 5 into
+# a program that has Qt 6 (the window).
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 
 if(NOT DEFINED ONNXRUNTIME_ROOT)
     if(WIN32)
@@ -65,8 +69,8 @@ else()
     find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
 endif()
 
-# Sources are listed per target, one list each: domain, runtime, cli and the
-# executable. A .cpp that is in no list, or in two, stops the configure with
+# Sources are listed per target, one list each: domain, runtime, cli, window
+# and the executable. A .cpp that is in no list, or in two, stops the configure with
 # its name (the check after the lists); with CONFIGURE_DEPENDS the next build
 # runs that check again after a file is added or removed.
 #
@@ -76,12 +80,11 @@ endif()
 #   runtime  ONNX Runtime and OpenCV: the pipeline (src/sd/ort), the job service,
 #            the detectors, the upscaler, the sheet, the LLM enhancer
 #   cli      the commands of the command line (src/headless); no window toolkit
-#   image_generator  main.cpp: the command line, one executable
-#
-# This branch has no window: the SFML one (the `window` library: app,
-# controllers, views, widgets, OS dialogs) is on `main` only, and the Qt one
-# that replaces it (roadmap_ui.md) gets its own library here, above runtime and
-# beside cli, when its first file is written.
+#   window   the Qt window (src/window): the only code with Qt's include paths,
+#            so a Qt include anywhere else does not compile. Beside cli: neither
+#            includes the other
+#   image_generator  main.cpp: a command or the window, one executable. It
+#            includes no Qt header, and a command makes no Qt object
 
 # ── domain: the headless code, one static library for the app and the tests ───
 # Everything that needs neither a window toolkit, OpenCV nor ONNX Runtime (rules, parsers,
@@ -248,11 +251,26 @@ set(CLI_SOURCES
     src/headless/HeadlessDelete.cpp
 )
 
+# ── window: the Qt window ─────────────────────────────────────────────────────
+set(WINDOW_SOURCES
+    src/window/WindowMain.cpp
+)
+# Its pages, in src/window/qml/. Theme is the singleton of the tokens.
+set(WINDOW_QML
+    Main.qml
+    IconBar.qml
+    ImageArea.qml
+    PromptPanel.qml
+)
+set(WINDOW_QML_SINGLETONS
+    Theme.qml
+)
+
 set(APP_SOURCES src/main.cpp)
 
 # Every .cpp under src/ in exactly one list.
 file(GLOB_RECURSE _found_sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "src/*.cpp")
-set(_listed_sources ${DOMAIN_SOURCES} ${RUNTIME_SOURCES} ${CLI_SOURCES} ${APP_SOURCES})
+set(_listed_sources ${DOMAIN_SOURCES} ${RUNTIME_SOURCES} ${CLI_SOURCES} ${WINDOW_SOURCES} ${APP_SOURCES})
 set(_source_errors "")
 foreach(_source ${_found_sources})
     set(_count 0)
@@ -274,7 +292,7 @@ foreach(_listed ${_listed_sources})
 endforeach()
 if(_source_errors)
     message(FATAL_ERROR "Each .cpp under src/ belongs to one target's list "
-                        "(DOMAIN_SOURCES, RUNTIME_SOURCES, CLI_SOURCES, APP_SOURCES):"
+                        "(DOMAIN_SOURCES, RUNTIME_SOURCES, CLI_SOURCES, WINDOW_SOURCES, APP_SOURCES):"
                         "${_source_errors}")
 endif()
 
@@ -372,6 +390,65 @@ add_custom_target(build_info
 add_dependencies(cli build_info)
 target_include_directories(cli PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
+# ── window: Qt 6.12 and Qt Quick ─────────────────────────────────────────────
+# The kit scripts/fetch_qt.sh fetches. Only its LGPL modules: the GPL-only
+# ones are listed in roadmap_ui.md ("The toolkit") and must never be linked.
+if(NOT DEFINED QT_KIT)
+    if(DEFINED ENV{QT_ROOT})
+        set(QT_KIT "$ENV{QT_ROOT}/6.12.1/gcc_64" CACHE PATH "The Qt kit the window is built with")
+    else()
+        set(QT_KIT "$ENV{HOME}/libs/qt/6.12.1/gcc_64" CACHE PATH "The Qt kit the window is built with")
+    endif()
+endif()
+if(NOT EXISTS "${QT_KIT}/lib/cmake/Qt6/Qt6Config.cmake")
+    message(FATAL_ERROR
+        "Qt 6.12 not found in ${QT_KIT}.\n"
+        "Fetch it with: bash scripts/fetch_qt.sh, or give its kit: -DQT_KIT=/path/to/6.12.1/gcc_64\n"
+        "(docs/build_system.md)")
+endif()
+list(APPEND CMAKE_PREFIX_PATH "${QT_KIT}")
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick)
+# Qt's present behaviour for a QML module, said here and not through
+# qt_standard_project_setup(), which turns Qt's code generators on for every
+# target of the project: a module's files are under /qt/qml in the program's
+# resources (QTP0001), and a page in a subfolder gets what it needs to find
+# the others (QTP0004).
+qt_policy(SET QTP0001 NEW)
+qt_policy(SET QTP0004 NEW)
+
+add_library(window STATIC ${WINDOW_SOURCES})
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(window PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wold-style-cast -Wnon-virtual-dtor)
+endif()
+if(UNIX)
+    # As the rest of the app, but position-independent: the Linux kit refuses
+    # code that is not (it is built with "reduce relocations"), where the other
+    # libraries are compiled with -fno-pie. The executable is still linked
+    # without PIE.
+    target_compile_options(window PRIVATE -g -fno-omit-frame-pointer)
+    set_target_properties(window PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
+# moc for this target only (a class with signals or properties that QML reads).
+set_target_properties(window PROPERTIES AUTOMOC ON)
+target_link_libraries(window PUBLIC runtime Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+
+# The pages, compiled into the program as the QML module "ImageGenerator". In
+# the module each has its file name alone, whatever its folder here.
+set(_window_qml "")
+foreach(_qml ${WINDOW_QML} ${WINDOW_QML_SINGLETONS})
+    set_source_files_properties(src/window/qml/${_qml} PROPERTIES QT_RESOURCE_ALIAS ${_qml})
+    list(APPEND _window_qml src/window/qml/${_qml})
+endforeach()
+foreach(_qml ${WINDOW_QML_SINGLETONS})
+    set_source_files_properties(src/window/qml/${_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+endforeach()
+qt_add_qml_module(window
+    URI ImageGenerator
+    # Where the module's own files are written in the build folder (its qmldir,
+    # for Qt's tools); the program reads the copy it carries.
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/ImageGenerator
+    QML_FILES ${_window_qml})
+
 # ── image_generator: the executable ──────────────────────────────────────────
 # Embed the application icon.
 # Generate all icon assets first with:  python scripts/generate_icon.py
@@ -399,7 +476,9 @@ else()
     add_executable(image_generator ${APP_SOURCES})
 endif()
 image_generator_options(image_generator)
-target_link_libraries(image_generator cli)
+# windowplugin: the QML module of a static library is found at run time only
+# when its plugin is linked into the program by name.
+target_link_libraries(image_generator window windowplugin cli)
 
 if(UNIX AND NOT APPLE)
     target_link_options(image_generator PRIVATE -rdynamic -no-pie)

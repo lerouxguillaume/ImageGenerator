@@ -225,7 +225,11 @@ the dispatch is `CommandLineMain.cpp`.
 A flag that is only for the harness or an investigation is named `--debug-...`
 (`--debug-cancel-after-steps`, `--debug-save-latent`, `--debug-save-cond`): the help
 leaves it out, and this file is where it is described. It observes or stops the real
-run; it is no other code path.
+run; it is no other code path. The command `window` has two, for a start nobody
+watches (under Xephyr, through WMI on Windows): `--debug-shot FILE` saves the window's
+picture 400 ms after its first frame, `--debug-exit-after MS` closes it (exit code 3
+when no frame was drawn by then). The log's `Window:` lines say the Qt version, what
+draws the window and the time to the first frame.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a
 folder that need not be in the list: the harness and the sequence files give a folder.

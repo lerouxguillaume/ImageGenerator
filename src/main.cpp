@@ -3,6 +3,7 @@
 #include "managers/Logger.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sd/ort/SdPipeline.hpp"
+#include "window/WindowMain.hpp"
 
 #include <csignal>
 #include <cstdlib>
@@ -117,36 +118,38 @@ int main(int argc, char** argv) {
     std::filesystem::path launchDir = std::filesystem::current_path(launchError);
     if (launchError) launchDir = platform::executableDir();
     std::filesystem::current_path(platform::executableDir());
-    // Opening the log empties it: a command opens it at its first log line, so
-    // that help, --version or a command line that is refused before anything is
-    // done leave the log of the run before as it is.
+    // Opening the log empties it. The window opens it at once; a command at
+    // its first log line, so that help, --version or a command line that is
+    // refused before anything is done leave the log of the run before as it is.
     // Under its header the log says which build writes it, as --version does.
     {
         std::string build = headless::versionText();
         while (!build.empty() && build.back() == '\n') build.pop_back();
         Logger::setBuildLine(build);
     }
-    Logger::initAtFirstLine("Image_generator.log");
+    if (argc < 2) Logger::init("Image_generator.log");
+    else          Logger::initAtFirstLine("Image_generator.log");
 
     std::set_terminate(onTerminate);
     std::signal(SIGSEGV, onSignal);
     std::signal(SIGABRT, onSignal);
     std::signal(SIGFPE,  onSignal);
 
-    // No window on this branch: the SFML one is on `main` only and the Qt one
-    // (roadmap_ui.md) is not written yet. Without an argument the program says
-    // so and does nothing; with one it runs the command
-    // (headless/CommandLine.hpp).
-    if (argc < 2) {
-        std::cerr << "This build has no window: the new one is being written.\n"
-                     "Type `image_generator help` for the commands.\n";
-        return 1;
+    // With a command: it runs without the window, and nothing of Qt is made
+    // (headless/CommandLine.hpp). Without any, or with the command `window`:
+    // nothing is returned and the window opens.
+    // The one pipeline of the process, and the one image model it keeps
+    // loaded: the command's, or the window's.
+    sd::Pipeline pipeline;
+    headless::WindowRun asked;
+    if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline, asked)) {
+        releaseModelBeforeExit(pipeline, *code);
+        return *code;
     }
 
-    // The one pipeline of the process, and the one image model it keeps
-    // loaded: the command's.
-    sd::Pipeline pipeline;
-    const int code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline).value_or(1);
+    // Every Qt object is made and gone inside this call: the model is given
+    // back after the window, as after a command.
+    const int code = window::run(argv[0], {.shot = asked.shot, .exitAfterMs = asked.exitAfterMs});
     releaseModelBeforeExit(pipeline, code);
     return code;
 }

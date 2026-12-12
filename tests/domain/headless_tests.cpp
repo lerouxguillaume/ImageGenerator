@@ -152,6 +152,10 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "import", "m.safetensors", "--arch", "sdxl"}) != "");
     CHECK(refusal({"image_generator", "import", "m.safetensors", "--model", "x"}) != "");
     CHECK(refusal({"image_generator", "sequence", "runs.txt", "--repeat", "2", "--out-dir", "o"}) == "");
+    // The window as a command: its two flags, and no other command's.
+    CHECK(refusal({"image_generator", "window"}) == "");
+    CHECK(refusal({"image_generator", "window", "--debug-shot", "w.png", "--debug-exit-after", "4000"}) == "");
+    CHECK(refusal({"image_generator", "window", "--prompt", "a cat"}) != "");
     {
         std::vector<std::string> words = {"image_generator", "info", "a.png", "--chain"};
         std::vector<char*> own = {words[0].data(), words[2].data(), words[3].data()};

@@ -244,12 +244,14 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    (`tools/qt_probe/deploy_windows.py`: the QML modules through the host kit's
    `qmlimportscanner`, the plugins by name, the DLLs by following the imports), 76 MB
    for a page that imports Qt Quick alone, 30 MB of it Ubuntu's unstripped
-   `libstdc++-6.dll`. Left, in the app itself: a Qt window with the icon bar, the
-   prompt panel and the image, which runs one real generation through
+   `libstdc++-6.dll`. In the app since 2026-12-12: the `window` library (`src/window`),
+   the only code with Qt, opens a frame with the icon bar, an empty prompt panel and an
+   empty image area (letters for icons, a first set of tokens), from one exe whose
+   commands make no Qt object. Left: that window runs one real generation through
    `jobbuilder::build()`, with progress and Cancel, presses a named control the
-   assistant's way (pressed, lit, tagged), and shows a notice. That is where the app's
-   `CMakeLists.txt` and `scripts/build-windows.sh` learn Qt, where the exe stops
-   carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's DLLs load the
+   assistant's way (pressed, lit, tagged), and shows a notice. Then Windows, where
+   `scripts/build-windows.sh` learns Qt (it stops at its configure until then), where
+   the exe stops carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's DLLs load the
    runtime DLL, and one program must not run two), and where the deploy script of the
    probe becomes the app's. It passes when: the image is byte-identical to the golden;
    the animation is smooth; a field takes accented text and undo; an image dropped on
