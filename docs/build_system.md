@@ -132,6 +132,40 @@ They are the same builds as the command lines of `CLAUDE.md`; a folder configure
 hand keeps working. The Windows cross-build has no preset: `scripts/build-windows.sh`
 fetches its libraries and gives their paths.
 
+## The Windows cross-compiler: MinGW GCC 16.2, installed by hand (branch `qt`)
+
+Qt 6.12's Windows libraries are built with MinGW GCC 15.1 (read from `Qt6Core.dll` and
+`qconfig.pri` of the kit; Qt's package listing says 13.1.0 for most of 6.12.0 and is
+wrong). Their DLLs need a C++ runtime at least that new: with Ubuntu 24.04's MinGW 13.2,
+`Qt6Core.dll` and the Windows platform plugin import a function the runtime does not
+have. A compiler newer than Qt's is the direction that works.
+
+- No Ubuntu or Debian release packages MinGW 15 (24.04 and 26.04 have 13.2; 26.10 and
+  Debian's next have 16.2). The box has **Ubuntu 26.10's packages, installed on 24.04
+  with `sudo apt-get install ~/libs/mingw-16.2-debs/*.deb`** (2026-12-12): the four
+  `*-mingw-w64-*` compiler packages at `16.2.0-3ubuntu1+29ubuntu3`, and
+  `mingw-w64-x86-64-dev` and `mingw-w64-common` at `13.0.0-2ubuntu1`. Everything they
+  depend on is in 24.04 at a new enough version. The linker stays 24.04's
+  (`binutils-mingw-w64-x86-64` 2.41: 26.10's asks the system's binutils to move).
+  24.04 no longer updates these six; a newer one is installed the same way. To go
+  back, `apt-get install --allow-downgrades` with 24.04's versions
+  (`13.2.0-6ubuntu1+26.1`, `11.0.1-3build1`).
+- Same build as before: POSIX threads, `msvcrt` (as Qt's kit; a `ucrt` MinGW, such as
+  xPack's 15.2, must not be mixed with it). Every function the 161 DLLs of the Qt
+  6.12.0 kit import from `libstdc++-6.dll`, `libgcc_s_seh-1.dll` and
+  `libwinpthread-1.dll` is in 16.2's.
+- `scripts/build-windows.sh` refuses a MinGW older than 15.
+- OpenCV, the one C++ library compiled for Windows, has a folder per compiler
+  (`deps/windows/opencv-<version>-gcc16`); the one built with 13 is beside it. The
+  other libraries are DLLs reached through C interfaces and are shared.
+- `build-windows/` keeps the compiler's version in `.compiler`, and the script removes
+  the objects when it differs. `main`'s script does not, and `main` is now built for
+  Windows with 16.2 too: remove `build-windows/CMakeFiles` by hand when changing
+  branch.
+- The Linux compiler is still GCC 13.3. Guillaume wants both on 16.2: GCC 16.2 for
+  Linux is to be built from source under `~/libs/` (24.04 has no package of it; 26.10's
+  would replace the system's C++ runtime and linker).
+
 ---
 
 # Configuration flags

@@ -136,11 +136,21 @@ of step 0: if one fails, the answer changes as said under "If it fails".
 - Qt 6.12 is the long-term version (released 2026-09-30, patches until 2031-09-30;
   6.12.1 is out). 6.8, the one before, gets its patches for commercial customers only.
   6.12 is the last to support Windows 10.
-- The compiler: Qt's download repository lists the 6.12.0 Windows libraries as built
-  with MinGW 13.1.0, the family of the cross-compiler here (13.2), though Qt's page
-  for Windows names MinGW 15.1 as the supported one. Not proved before the first
-  link of step 0. No compiler or C++ upgrade is needed for Qt (it asks C++17; the
-  project stays on C++20 and GCC 13).
+- The compiler. Read from the libraries themselves (`Qt6Core.dll` and `qconfig.pri`
+  of the downloaded kits), not from Qt's listing, which labels most 6.12.0 packages
+  "MinGW 13.1.0" and is wrong: the Windows libraries of **6.12.0 and 6.12.1 are built
+  with MinGW GCC 15.1** (POSIX threads, `msvcrt`, as the cross-compiler here); 6.11.3
+  is the last built with 13.1. The box's MinGW 13.2 cannot serve them: `Qt6Core.dll`
+  and the Windows platform plugin import a function its C++ runtime does not have,
+  and the runtime DLLs of Qt's kit lack four that code compiled here needs. No Ubuntu
+  or Debian release packages MinGW 15 (26.04 has 13.2; 26.10 and Debian's next have
+  16.2). Decided with Guillaume: Ubuntu 26.10's MinGW 16.2 packages installed on the
+  box (`docs/build_system.md`, "The Windows cross-compiler"), a compiler newer than
+  Qt's, whose runtime has every function the 161 DLLs of the 6.12.0 kit import. A
+  container with that compiler was tried first and built the app; he wants the
+  compiler on the box, and the Linux build on 16.2 too (to do, from source). Qt asks
+  C++17; the project stays on C++20. Not proved before the first Qt window starts on
+  Windows (step 0).
 - Licence: LGPL v3 for Qt Quick and QML, Qt linked as DLLs (fine for a closed
   program). **Never use a GPL-only module**, which would make the whole app GPL: Qt
   Canvas Painter, Qt Graphs, Qt Quick 3D (and its Physics), Qt Quick Timeline, Qt

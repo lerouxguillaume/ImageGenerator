@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Cross-compile for Windows from Linux using MinGW-w64.
+# It asks for MinGW GCC 15 or newer, for Qt's libraries; Ubuntu 24.04's is 13.2
+# (docs/build_system.md, "The Windows cross-compiler": which one, and how it was
+# installed).
 # Usage:
 #   bash scripts/build-windows.sh                    # DirectML (default)
 #   bash scripts/build-windows.sh --cuda             # CUDA GPU
@@ -55,6 +58,25 @@ if ! command -v x86_64-w64-mingw32-g++-posix >/dev/null 2>&1; then
     echo "Or set as default: sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix"
     exit 1
 fi
+# Qt 6.12's Windows libraries are built with MinGW GCC 15.1 and need a C++
+# runtime at least that new.
+GCC_MAJOR=$(x86_64-w64-mingw32-g++-posix -dumpversion | cut -d. -f1 | cut -d- -f1)
+if [ "$GCC_MAJOR" -lt 15 ]; then
+    echo "The cross-compiler here is MinGW GCC $GCC_MAJOR; this build needs 15 or newer."
+    echo "See docs/build_system.md, \"The Windows cross-compiler\"."
+    exit 1
+fi
+# Objects of another compiler version are not linked with this one's (the build
+# folder was main's, built with MinGW 13).
+COMPILER_STAMP="$BUILD_DIR/.compiler"
+COMPILER_NOW="$(x86_64-w64-mingw32-g++-posix --version | head -1)"
+for dir in "$BUILD_DIR" "$DML_CHECK_DIR"; do
+    if [ -d "$dir/CMakeFiles" ] && [ "$(cat "$dir/.compiler" 2>/dev/null)" != "$COMPILER_NOW" ]; then
+        echo "$dir was built with another compiler: its objects are removed."
+        rm -rf "$dir/CMakeFiles" "$dir"/*.a
+    fi
+done
+echo "$COMPILER_NOW" > "$COMPILER_STAMP"
 
 # ── ONNX Runtime ──────────────────────────────────────────────────────────────
 # Helper: generate a MinGW-compatible import library from a DLL.
@@ -148,7 +170,9 @@ EOF
 fi
 
 # ── OpenCV ────────────────────────────────────────────────────────────────────
-OPENCV_DIR="$DEPS_DIR/opencv-$OPENCV_VERSION"
+# Static libraries of C++ code: one folder per compiler version (the one built
+# with MinGW 13 is opencv-$OPENCV_VERSION and stays).
+OPENCV_DIR="$DEPS_DIR/opencv-$OPENCV_VERSION-gcc$GCC_MAJOR"
 OPENCV_SRC="$DEPS_DIR/opencv-src-$OPENCV_VERSION"
 if [ ! -f "$OPENCV_DIR/lib/cmake/opencv4/OpenCVConfig.cmake" ]; then
     echo "Building OpenCV $OPENCV_VERSION for Windows (this takes a while)..."
@@ -274,6 +298,7 @@ if $DML_CHECK && $USE_CUDA_BUILD; then
         -Dnlohmann_json_DIR="$JSON_DIR" \
         -DUSE_DML=ON -DUSE_CUDA=OFF -DUSE_GENAI=OFF \
         || { echo "DirectML compile check: the configure failed"; exit 1; }
+    echo "$COMPILER_NOW" > "$DML_CHECK_DIR/.compiler"
     cmake --build "$DML_CHECK_DIR" \
         || { echo "DirectML compile check: the build failed"; exit 1; }
     echo "DirectML compile check: passed ($DML_CHECK_DIR, not to deploy)."
