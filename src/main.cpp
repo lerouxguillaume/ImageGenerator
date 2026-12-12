@@ -147,6 +147,17 @@ int main(int argc, char** argv) {
         return *code;
     }
 
+#if defined(_WIN32)
+    // The Windows build is a console program (the commands print there). Started
+    // from a shortcut or the Explorer, the app gets a console of its own, which
+    // would stay beside the window: let it go. Started from a terminal, the
+    // console belongs to the terminal too and is kept.
+    {
+        DWORD owners[2];
+        if (GetConsoleProcessList(owners, 2) == 1) FreeConsole();
+    }
+#endif
+
     // Every Qt object is made and gone inside this call: the model is given
     // back after the window, as after a command.
     const int code = window::run(argv[0],

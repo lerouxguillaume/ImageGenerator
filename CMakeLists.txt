@@ -402,6 +402,8 @@ target_include_directories(cli PRIVATE ${CMAKE_BINARY_DIR}/generated)
 # ── window: Qt 6.12 and Qt Quick ─────────────────────────────────────────────
 # The kit scripts/fetch_qt.sh fetches. Only its LGPL modules: the GPL-only
 # ones are listed in roadmap_ui.md ("The toolkit") and must never be linked.
+# The Windows cross-build gives QT_KIT (the Windows kit) and takes Qt's own
+# toolchain file, which finds the kit (scripts/build-windows.sh).
 if(NOT DEFINED QT_KIT)
     if(DEFINED ENV{QT_ROOT})
         set(QT_KIT "$ENV{QT_ROOT}/6.12.1/gcc_64" CACHE PATH "The Qt kit the window is built with")
@@ -457,8 +459,9 @@ endforeach()
 qt_add_qml_module(window
     URI ImageGenerator
     # Where the module's own files are written in the build folder (its qmldir,
-    # for Qt's tools); the program reads the copy it carries.
-    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/ImageGenerator
+    # for Qt's tools); the program reads the copy it carries. Not under qml/:
+    # in the Windows build folder that is where Qt's modules are put to run from.
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/window_qml/ImageGenerator
     QML_FILES ${_window_qml})
 
 # ── image_generator: the executable ──────────────────────────────────────────
@@ -494,11 +497,10 @@ target_link_libraries(image_generator window windowplugin cli)
 
 if(UNIX AND NOT APPLE)
     target_link_options(image_generator PRIVATE -rdynamic -no-pie)
-elseif(NOT UNIX)
-    # Statically link GCC/C++ runtimes so libgcc_s_seh-1.dll / libstdc++-6.dll
-    # don't need to be shipped alongside the executable.
-    target_link_options(image_generator PRIVATE -static-libgcc -static-libstdc++)
 endif()
+# On Windows the C++ runtime is a DLL (copied beside the exe below), not linked
+# into it as it was before Qt: Qt's libraries load libstdc++-6.dll, and one
+# program must not run two C++ runtimes.
 
 # Copy the genai DLL next to the binary on Windows.
 if(USE_GENAI AND WIN32)

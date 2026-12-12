@@ -48,8 +48,15 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   Linux kit, and the host tools the Windows cross-build runs) and `mingw_64/` (the
   Windows kit, built with MinGW GCC 15.1, `msvcrt`). The two are always the same
   version. Base packages only (Base, Declarative, SVG, Tools). The `window` library
-  links Core, Gui, Qml and Quick of the Linux kit (`QT_KIT` for another place); the
-  Windows cross-build does not know Qt yet and stops at its configure. SFML (2.6.1)
+  links Core, Gui, Qml and Quick: of the Linux kit (`QT_KIT` for another place), and
+  of the Windows kit in the cross-build, which is configured through Qt's own toolchain
+  file loading ours, with the Linux kit as `QT_HOST_PATH`. After that build
+  `tools/deploy_qt_windows.py` puts beside the exe what the window runs with (`qml/`,
+  `plugins/`, the DLLs these and the exe import, each followed to the end):
+  `windeployqt` is a Windows program. On Windows the exe no longer carries the C++
+  runtime (`-static-libstdc++` until Qt): Qt's DLLs load `libstdc++-6.dll`, and one
+  program must not run two; the three runtime DLLs of the build folder are stripped of
+  Ubuntu's debug information (30 MB to 5 for `libstdc++-6.dll`). SFML (2.6.1)
   is used on `main` only.
 - The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
   box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
@@ -436,6 +443,12 @@ it refuses while the app runs on Windows, copies, puts `docs/feature_guide.md` t
 `FEATURES.md`, and fails when the settings file changed, when the exe is not the one
 built or when `scripts/` on the share differs from the build's. It does not start the
 exe: `--version` on Windows is run after it. Nothing is removed from the share.
+
+On the `qt` branch the script's folder is `image-generation-qt`, not the app of `main`
+that is used every day (`image-generation-windows-cuda-genai`): the Qt window does not
+do yet what that one does, and a deploy from `qt` must not replace it. Its
+`models/imported/registry.json` names the model folders of the other by their full
+path, so no model is copied.
 
 # Static analysis and formatting
 

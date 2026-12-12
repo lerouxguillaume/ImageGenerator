@@ -13,7 +13,11 @@ three things by reading the files:
      DLLs these import, found in the kit's bin/ or beside the compiler
      (libstdc++, libgcc, winpthread). A DLL found in neither is the system's.
 
-  deploy_windows.py EXE QML_SOURCE_DIR WINDOWS_KIT HOST_KIT OUT_DIR
+  deploy_qt_windows.py EXE QML_SOURCE_DIR WINDOWS_KIT HOST_KIT OUT_DIR
+
+OUT_DIR is made anew and gets the program too (tools/qt_probe), unless it is
+the program's own folder (the app: build-windows/), which is then completed in
+place: qml/ and plugins/ are made again, and a DLL that is there stays.
 """
 import json
 import shutil
@@ -40,10 +44,17 @@ def copy_file(src: Path, dst: Path) -> None:
 
 def main() -> int:
     exe, qml_src, win_kit, host_kit, out = (Path(a) for a in sys.argv[1:6])
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    copy_file(exe, out / exe.name)
+    in_place = out.resolve() == exe.parent.resolve()
+    if in_place:
+        # Only what this script makes: the rest of the folder is the build's.
+        for made in ("qml", "plugins"):
+            if (out / made).exists():
+                shutil.rmtree(out / made)
+    else:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        copy_file(exe, out / exe.name)
     binaries = [out / exe.name]
 
     # 1. The QML modules.
@@ -93,8 +104,9 @@ def main() -> int:
             copied.append(name)
             queue.append(out / name)
 
-    size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    print(f"{out}: {size / 1e6:.1f} MB")
+    made = [out] if not in_place else [out / "qml", out / "plugins"] + [out / name for name in copied]
+    size = sum(f.stat().st_size for m in made for f in ([m] if m.is_file() else m.rglob("*")) if f.is_file())
+    print(f"{out}: {size / 1e6:.1f} MB" + (" added" if in_place else ""))
     print(f"  QML modules ({len(modules)}): {', '.join(sorted(modules))}")
     print(f"  DLLs ({len(copied)}): {', '.join(sorted(copied))}")
     print(f"  left to the system ({len(system)}): {', '.join(sorted(system))}")

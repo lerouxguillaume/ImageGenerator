@@ -23,5 +23,5 @@ cmake -S tools/qt_probe -B "$BUILD_DIR" \
     -DQT_CHAINLOAD_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
     -DQT_HOST_PATH="$HOST_KIT"
 cmake --build "$BUILD_DIR"
-python3 tools/qt_probe/deploy_windows.py \
+python3 tools/deploy_qt_windows.py \
     "$BUILD_DIR/qt_probe.exe" tools/qt_probe "$WIN_KIT" "$HOST_KIT" "$BUILD_DIR/dist"

@@ -43,6 +43,12 @@ OPENCV_VERSION="4.14.0"
 GENAI_VERSION="0.20.0"
 # Header-only; a fixed version, so that a new checkout builds with the same file.
 JSON_VERSION="3.12.0"
+# The two Qt kits (scripts/fetch_qt.sh): the Windows one the window links, and
+# the Linux one of the same version, whose tools (moc, the QML tools) run here.
+QT_VERSION="6.12.1"
+QT_ROOT="${QT_ROOT:-$HOME/libs/qt}"
+QT_WIN_KIT="$QT_ROOT/$QT_VERSION/mingw_64"
+QT_HOST_KIT="$QT_ROOT/$QT_VERSION/gcc_64"
 
 mkdir -p "$DEPS_DIR" "$BUILD_DIR" "$INSTALL_DIR"
 
@@ -77,6 +83,17 @@ for dir in "$BUILD_DIR" "$DML_CHECK_DIR"; do
     fi
 done
 echo "$COMPILER_NOW" > "$COMPILER_STAMP"
+for kit in "$QT_WIN_KIT" "$QT_HOST_KIT"; do
+    [ -d "$kit" ] || { echo "Missing: $kit (run scripts/fetch_qt.sh)"; exit 1; }
+done
+# Qt's toolchain file adds the kit to what CMake may find, then loads ours (the
+# compiler, and a search closed to the Linux system's libraries).
+QT_CMAKE_FLAGS=(
+    -DCMAKE_TOOLCHAIN_FILE="$QT_WIN_KIT/lib/cmake/Qt6/qt.toolchain.cmake"
+    -DQT_CHAINLOAD_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake"
+    -DQT_HOST_PATH="$QT_HOST_KIT"
+    -DQT_KIT="$QT_WIN_KIT"
+)
 
 # ── ONNX Runtime ──────────────────────────────────────────────────────────────
 # Helper: generate a MinGW-compatible import library from a DLL.
@@ -259,7 +276,7 @@ echo "Configuring ($LABEL)..."
 rm -f "$BUILD_DIR/CMakeCache.txt"
 
 cmake -S . -B "$BUILD_DIR" \
-    -DCMAKE_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
+    "${QT_CMAKE_FLAGS[@]}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
     -DONNXRUNTIME_ROOT="$ONNX_DIR" \
@@ -271,6 +288,18 @@ cmake -S . -B "$BUILD_DIR" \
 echo "Building..."
 cmake --build "$BUILD_DIR"
 
+# What the window runs with, beside the exe: Qt's QML modules (qml/), its
+# plugins (plugins/) and every DLL these and the exe import. windeployqt, Qt's
+# tool for this, is a Windows program.
+echo "Adding Qt's files..."
+python3 tools/deploy_qt_windows.py \
+    "$BUILD_DIR/image_generator.exe" src/window/qml "$QT_WIN_KIT" "$QT_HOST_KIT" "$BUILD_DIR"
+# Ubuntu's MinGW runtime DLLs carry their debug information (libstdc++-6.dll
+# is 30 MB with it): the copies of the build folder go without.
+for dll in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
+    [ -f "$BUILD_DIR/$dll" ] && x86_64-w64-mingw32-strip --strip-debug "$BUILD_DIR/$dll"
+done
+
 echo "Syncing runtime scripts..."
 cmake -E copy_directory "$(pwd)/scripts" "$BUILD_DIR/scripts"
 
@@ -280,7 +309,8 @@ $USE_GENAI_BUILD && ZIP_SUFFIX="${ZIP_SUFFIX}-genai"
 ZIP_OUT="$(pwd)/image-generation-windows${ZIP_SUFFIX}.zip"
 echo "Packaging..."
 cd "$BUILD_DIR"
-zip -r "$ZIP_OUT" . -x "*.o" "*.a" "CMakeFiles/*" "cmake_install.cmake" "Makefile" "CMakeCache.txt"
+zip -q -r "$ZIP_OUT" . -x "*.o" "*.a" "CMakeFiles/*" "cmake_install.cmake" "Makefile" "CMakeCache.txt" \
+    ".qt/*" ".rcc/*" "window_qml/*" "*_autogen/*" "meta_types/*" "qmltypes/*" "generated/*" "compile_commands.json" "*.cpp" "*.qrc" "*.qmltypes"
 cd - > /dev/null
 
 # ── DirectML compile check (--dml-check) ──────────────────────────────────────
@@ -290,8 +320,11 @@ if $DML_CHECK && $USE_CUDA_BUILD; then
     echo "DirectML compile check..."
     fetch_dml_ort
     mkdir -p "$DML_CHECK_DIR"
+    # As for the build above: a cache keeps the toolchain file it was made
+    # with, and that one changed with Qt.
+    rm -f "$DML_CHECK_DIR/CMakeCache.txt"
     cmake -S . -B "$DML_CHECK_DIR" \
-        -DCMAKE_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
+        "${QT_CMAKE_FLAGS[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DONNXRUNTIME_ROOT="$DML_ONNX_DIR" \
         -DOpenCV_DIR="$OPENCV_CMAKE_DIR" \

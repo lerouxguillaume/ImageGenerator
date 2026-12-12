@@ -258,12 +258,10 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    a remark of a job done leaves after 6 s, the same notice is one card. Not there:
    the image forming during the run, the questions before a run (a busy card, the
    hires upscaler's place), any choice but the two texts, an action on a notice (Undo,
-   step 6), the errors kept in Activity (step 2). Then Windows, where
-   `scripts/build-windows.sh` learns Qt (it stops at its configure until then), where
-   the exe stops carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's
-   DLLs load the runtime DLL, and one program must not run two), and where the deploy
-   script of the
-   probe becomes the app's. It passes when: the image is byte-identical to the golden;
+   step 6), the errors kept in Activity (step 2). The Windows build knows Qt
+   (`docs/build_system.md`): the exe no longer carries the C++ runtime, the probe's
+   deploy tool is the app's, and the `qt` build goes to a folder of its own on the
+   share. Left: the measures on Windows and the checks by hand. It passes when: the image is byte-identical to the golden;
    the animation is smooth; a field takes accented text and undo; an image dropped on
    the window is read on both systems (these three by Guillaume's hand, the probe on
    the share has the first two); the start time is acceptable; the card's memory with

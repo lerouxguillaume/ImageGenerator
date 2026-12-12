@@ -5,7 +5,10 @@
 #   bash scripts/deploy-windows.sh          # what would be copied; copies nothing
 #   bash scripts/deploy-windows.sh --go     # the copy, then its checks
 #
-# The app folder is $DEPLOY_DIR when set, or the path below.
+# The app folder is $DEPLOY_DIR when set, or the path below. On the `qt`
+# branch that is a folder of its own, not the app of `main` that is used every
+# day: the Qt window does not do yet what that one does. Its model list points
+# at the model folders of the other.
 #
 # What is left out is listed here and nowhere else. Until 2026-12-12 the command
 # was typed by hand from a note; on 2026-12-11 its list had `config.json` without
@@ -17,7 +20,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build-windows"
-dest="${DEPLOY_DIR:-/mnt/c/Users/guill/Desktop/shared_vm/image-generation-windows-cuda-genai}"
+dest="${DEPLOY_DIR:-/mnt/c/Users/guill/Desktop/shared_vm/image-generation-qt}"
 tasklist=/mnt/c/Windows/System32/tasklist.exe
 
 go=false
@@ -42,6 +45,17 @@ excludes=(
     --exclude=/cmake_install.cmake
     --exclude=/compile_commands.json
     --exclude=/generated
+    --exclude=/.compiler
+    # Qt's build files (the QML module's own, moc's, the type registration's).
+    --exclude=/.qt
+    --exclude=/.rcc
+    --exclude=/window_qml
+    --exclude='/*_autogen'
+    --exclude=/meta_types
+    --exclude=/qmltypes
+    --exclude='/*.qmltypes'
+    --exclude='/*.cpp'
+    --exclude='/*.qrc'
     --exclude='/*.a'
     # Made on each machine.
     --exclude=__pycache__
