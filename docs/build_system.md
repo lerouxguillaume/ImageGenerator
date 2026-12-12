@@ -357,6 +357,19 @@ The build copies runtime assets next to the binary via POST_BUILD commands:
 
 ---
 
+## The Windows deploy
+
+`bash scripts/deploy-windows.sh` copies `build-windows/` to the app folder on the share
+(`$DEPLOY_DIR`, or the path in the script). Without `--go` it only lists what it would
+copy: read that list first. What is left out (the app's settings, the images, the
+imported models, the build's own files) is in the script and nowhere else: the list
+typed by hand on 2026-12-11 had `config.json` without its leading slash and dropped
+the 10 `config.json` of `scripts/hf_configs/`, which stopped QA pass 35. With `--go`
+it refuses while the app runs on Windows, copies, puts `docs/feature_guide.md` there as
+`FEATURES.md`, and fails when the settings file changed, when the exe is not the one
+built or when `scripts/` on the share differs from the build's. It does not start the
+exe: `--version` on Windows is run after it. Nothing is removed from the share.
+
 # Static analysis and formatting
 
 CMake exports `build/compile_commands.json` for editor tooling and `clang-tidy`.

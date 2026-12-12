@@ -123,15 +123,6 @@ From the audit of 2026-12-10 (read, nothing measured).
   cast at each place (as that commit did for the conversions gcc saw), or
   `-Wno-sign-conversion` for the lint if the check is judged not worth it; then one
   whole run of the lint.
-- The Windows deploy is typed by hand from a note outside the repo: the rsync of
-  `build-windows/` to the share with its list of things left out, the copy of
-  `docs/feature_guide.md` as `FEATURES.md`, the check that the app is closed. On
-  2026-12-11 the list had `config.json` without its leading slash, every file of that
-  name was dropped (the 10 of `scripts/hf_configs/`), and QA pass 35 stopped at its
-  imports. To do: `scripts/deploy-windows.sh` holding the list (`/config.json`), a dry
-  run first, the app's settings file compared before and after, and at the end a
-  comparison of `scripts/` between the build and the share; `docs/build_system.md`
-  then names it.
 - The window lags with a long prompt in the prompt field (QA pass 35b, O3; seen and
   confirmed by Guillaume, Windows, build `e0b9390`). The prompt that showed it is the
   one of `img_1797025172591258600.png` in the output folder: 2000 characters as
