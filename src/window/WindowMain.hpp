@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 namespace sd { class Pipeline; }
 
@@ -14,6 +15,8 @@ struct RunOptions {
     std::filesystem::path shot;              // the window's picture is saved there; empty: none
     int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
     std::optional<std::int64_t> seed;        // the seed of every generation; none: a fresh one each
+    std::string           pressControl;      // a control pressed the assistant's way; empty: none
+    int                   pressAfterMs = 0;  // that long after the first frame
 };
 
 // Opens the window and returns when it is closed: 0, or 2 when the page could

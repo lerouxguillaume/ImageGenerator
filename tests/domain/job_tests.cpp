@@ -4,6 +4,7 @@
 #include "job/GenerationJobBuilder.hpp"
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
+#include "notice/NoticeList.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
 #include "failure/Notes.hpp"
@@ -1052,4 +1053,48 @@ void testDetailRequest() {
         r.loras.clear();
         CHECK(!requestFromRecord(&r, installed).lorasLeftOut);
     }
+}
+
+// The notices of the window's frame (notice::List): an error stays, something
+// done leaves by itself, the same notice is not shown twice.
+void testNotices() {
+    using notice::Kind;
+    using namespace std::chrono_literals;
+    const notice::List::Clock::time_point t0{};
+    const auto stays = notice::List::kDoneStays;
+
+    notice::List list;
+    CHECK(list.shown().empty() && !list.nextExpiry() && !list.expire(t0));
+
+    // An error stays whatever the time; a done one leaves when its time is over.
+    const int error = list.post(Kind::Error, "Generation failed", "Out of memory.", t0);
+    const int done  = list.post(Kind::Done, "Saved without its generation data", "a.png", t0 + 1s);
+    CHECK(error != done && list.shown().size() == 2);
+    CHECK(list.shown()[0].id == error && list.shown()[0].kind == Kind::Error && list.shown()[0].text == "Out of memory.");
+    CHECK(list.nextExpiry() == t0 + 1s + stays);
+    CHECK(!list.expire(t0 + stays));          // one second too early for the done one
+    CHECK(list.shown().size() == 2);
+    CHECK(list.expire(t0 + 1s + stays));
+    CHECK(list.shown().size() == 1 && list.shown()[0].id == error);
+    CHECK(!list.nextExpiry() && !list.expire(t0 + 100 * stays));
+    CHECK(list.shown().size() == 1);
+
+    // The same error again: the card that is there, not a second one. Another text: a second card.
+    CHECK(list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 20s) == error);
+    CHECK(list.shown().size() == 1);
+    const int other = list.post(Kind::Error, "Generation failed", "The model could not be loaded.", t0 + 20s);
+    CHECK(other != error && list.shown().size() == 2);
+
+    // The same done notice again: its time is counted from the second post.
+    const int note = list.post(Kind::Done, "Note", "x", t0 + 30s);
+    CHECK(list.post(Kind::Done, "Note", "x", t0 + 33s) == note);
+    CHECK(list.nextExpiry() == t0 + 33s + stays);
+    CHECK(!list.expire(t0 + 30s + stays) && list.expire(t0 + 33s + stays));
+    // The same words as an error are another notice.
+    CHECK(list.post(Kind::Done, "Generation failed", "Out of memory.", t0 + 60s) != error);
+
+    // Close: once; an id that left is never given again.
+    CHECK(list.close(error) && !list.close(error) && !list.close(done) && !list.close(9999));
+    const int fresh = list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 70s);
+    CHECK(fresh != error && fresh > other);
 }

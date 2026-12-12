@@ -6,6 +6,7 @@
 // the window's thread as a queued call: no timer reads the worker's values.
 #include "../job/GenerationService.hpp"
 #include "../job/JobRunner.hpp"
+#include "../notice/NoticeList.hpp"
 
 #include <QObject>
 #include <QString>
@@ -43,16 +44,16 @@ class JobQueue : public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     // The image to show: the last one a job wrote. Empty before the first.
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
-    // What the last job has to say, "" when nothing: a failure, a job that
-    // had nothing to do, a note of a job done (JobOutcome::shown). A value,
-    // for the frame's notice to show.
-    Q_PROPERTY(QString noticeTitle READ noticeTitle NOTIFY changed)
-    Q_PROPERTY(QString noticeText READ noticeText NOTIFY changed)
 
 public:
+    // What a job has to say once it is over goes to the frame's notices
+    // through this: a failure or a job that had nothing to do as an error, a
+    // remark of a job done (an image saved without its data) as done.
+    using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
+
     // `prompt`: gives the prompt as typed when Generate is called. `seed`: the
     // seed of every run (the command's --debug-seed); none: a fresh one each.
-    JobQueue(Session& session, std::function<Prompt()> prompt, std::optional<std::int64_t> seed,
+    JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise, std::optional<std::int64_t> seed,
              QObject* parent = nullptr);
 
     Q_INVOKABLE void generate();
@@ -66,8 +67,6 @@ public:
     QString stage() const;
     double  progress() const;
     QUrl    image() const { return image_; }
-    QString noticeTitle() const { return noticeTitle_; }
-    QString noticeText() const { return noticeText_; }
 
 signals:
     void changed();
@@ -79,13 +78,12 @@ private:
 
     Session&                    session_;
     std::function<Prompt()>     prompt_;
+    Raise                       raise_;
     std::optional<std::int64_t> seed_;
     GenerationService           service_;
     std::string                 outputPath_;   // of the job posted last
     int                         steps_ = 0;    // its denoising steps
     QUrl                        image_;
-    QString                     noticeTitle_;
-    QString                     noticeText_;
     // A queued sync() is on its way: the worker asks for one at a time.
     std::atomic<bool>           syncAsked_{false};
     // Last: its worker is stopped and joined before anything above goes.

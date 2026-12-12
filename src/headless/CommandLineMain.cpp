@@ -192,6 +192,15 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
                 if (value < 0) throw BadCommandLine("--debug-seed: a seed from 0, not " + std::string(seed));
                 window.seed = value;
             }
+            if (const char* press = argValue(n, args.data(), "--debug-press")) {
+                const std::string_view given = press;
+                const std::size_t at = given.rfind('@');
+                if (at == std::string_view::npos || at == 0)
+                    throw BadCommandLine("--debug-press: a control and a time, as create.generate@3000, not "
+                                         + std::string(given));
+                window.pressControl = std::string(given.substr(0, at));
+                window.pressAfterMs = intOf("--debug-press", given.substr(at + 1), 0);
+            }
             return std::nullopt;
         }
         const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),

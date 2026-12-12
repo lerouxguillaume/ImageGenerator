@@ -12,6 +12,7 @@ QtObject {
     readonly property color text: "#f1e6dc"
     readonly property color textDim: "#b79f8e"
     readonly property color accent: "#e0a070"
+    readonly property color error: "#e07a6a"
 
     readonly property int iconBarWidth: 56
     readonly property int iconSize: 40
@@ -27,4 +28,7 @@ QtObject {
     readonly property int fieldHeightSmall: 80
     readonly property int cardWidth: 360
     readonly property int barHeight: 6
+    readonly property int litBorder: 2
+    readonly property int tagSize: 11
+    readonly property int noticeWidth: 340
 }

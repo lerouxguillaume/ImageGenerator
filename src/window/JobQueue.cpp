@@ -48,9 +48,10 @@ bool countsSteps(GenerationStage stage) {
 
 }  // namespace
 
-JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, std::optional<std::int64_t> seed,
-                   QObject* parent)
-    : QObject(parent), session_(session), prompt_(std::move(prompt)), seed_(seed), service_(session.pipeline) {
+JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise,
+                   std::optional<std::int64_t> seed, QObject* parent)
+    : QObject(parent), session_(session), prompt_(std::move(prompt)), raise_(std::move(raise)), seed_(seed),
+      service_(session.pipeline) {
     // Called on the worker's thread at each step and at the job's end: one
     // queued call at a time brings the window's thread to read.
     runner_.status().onChange([this] {
@@ -85,17 +86,13 @@ void JobQueue::generate() {
     const models::Entry* model = session_.models.current();
     if (busy() || !model) return;
     const AppConfig& config = session_.settings.get();
-    noticeTitle_.clear();
-    noticeText_.clear();
 
     // The output folder is made when missing; one that cannot be used stops
     // the run here, with its reason for the user.
     if (const std::string problem = gallery::outputDirProblem(config.outputDir, platform::executableDir());
         !problem.empty()) {
         Logger::error("Generation aborted: output directory not usable: " + config.outputDir);
-        noticeTitle_ = JobOutcome::kFailedTitle;
-        noticeText_  = QString::fromStdString(problem);
-        emit changed();
+        raise_(notice::Kind::Error, JobOutcome::kFailedTitle, problem);
         return;
     }
     const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
@@ -147,10 +144,9 @@ void JobQueue::sync() {
     if (const std::optional<JobOutcome> outcome = runner_.collect()) {
         if (outcome->kind == JobOutcome::Kind::Done)
             image_ = QUrl::fromLocalFile(QString::fromStdString(outputPath_));
-        if (outcome->shown()) {
-            noticeTitle_ = QString::fromStdString(outcome->title);
-            noticeText_  = QString::fromStdString(outcome->message);
-        }
+        if (outcome->shown())
+            raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
+                   outcome->title, outcome->message);
     }
     emit changed();
 }

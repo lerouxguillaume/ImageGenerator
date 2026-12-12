@@ -1,0 +1,55 @@
+#include "Notices.hpp"
+
+#include <QVariantMap>
+
+#include <algorithm>
+#include <chrono>
+
+namespace window {
+
+Notices::Notices(QObject* parent) : QObject(parent) {
+    timer_.setSingleShot(true);
+    connect(&timer_, &QTimer::timeout, this, &Notices::leaveWhenDue);
+}
+
+void Notices::post(notice::Kind kind, const std::string& title, const std::string& text) {
+    list_.post(kind, title, text, notice::List::Clock::now());
+    armTimer();
+    emit changed();
+}
+
+QVariantList Notices::shown() const {
+    QVariantList out;
+    for (const notice::Notice& n : list_.shown())
+        out.push_back(QVariantMap{{"id", n.id},
+                                  {"error", n.kind == notice::Kind::Error},
+                                  {"title", QString::fromStdString(n.title)},
+                                  {"text", QString::fromStdString(n.text)}});
+    return out;
+}
+
+void Notices::close(int id) {
+    if (!list_.close(id)) return;
+    armTimer();
+    emit changed();
+}
+
+void Notices::leaveWhenDue() {
+    const bool left = list_.expire(notice::List::Clock::now());
+    armTimer();
+    if (left) emit changed();
+}
+
+void Notices::armTimer() {
+    const auto next = list_.nextExpiry();
+    if (!next) {
+        timer_.stop();
+        return;
+    }
+    const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(*next - notice::List::Clock::now());
+    // A little after its time: a timer that rings a millisecond early would
+    // find nothing to remove and have to be set again.
+    timer_.start(static_cast<int>(std::max<std::chrono::milliseconds::rep>(wait.count(), 0)) + 20);
+}
+
+}  // namespace window

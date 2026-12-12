@@ -282,6 +282,7 @@ inline constexpr Flag kWindowFlags[] = {
     {"--debug-shot", FlagValues::One, "FILE", "saves the window's picture after its first frames", true},
     {"--debug-exit-after", FlagValues::One, "MS", "closes the window by itself after that many milliseconds", true},
     {"--debug-seed", FlagValues::One, "N", "the seed of every generation of the window, which has no seed field", true},
+    {"--debug-press", FlagValues::One, "NAME@MS", "presses a control the assistant's way, that long after the first frame", true},
 };
 
 // ── The commands ─────────────────────────────────────────────────────────────

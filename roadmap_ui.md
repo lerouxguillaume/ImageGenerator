@@ -250,10 +250,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    `jobbuilder::build()` with progress and Cancel: on Linux, under Xephyr, the image
    has the pixels of the golden (SD 1.5, `c1`), also after a cancelled run. The worker
    tells the window of a change (`JobStatus::onChange`, a queued call); no timer reads
-   its values. Not there: the image forming during the run, a failure on screen, the
-   questions before a run (a busy card, the hires upscaler's place), any choice but
-   the two texts. Left: that window presses a named control the
-   assistant's way (pressed, lit, tagged), and shows a notice. Then Windows, where
+   its values. A control with a name (`create.generate`, `create.cancel`) is pressed the
+   assistant's way by `AssistantHand`: shown pressed, lit and tagged "Assistant" for
+   700 ms, then its own click fires (until step 3, where the command runs the action
+   and names the control to light). The frame has its notices (`notice::List`, the
+   rules, with a domain test; `NoticeStack.qml`): a job's failure stays until closed,
+   a remark of a job done leaves after 6 s, the same notice is one card. Not there:
+   the image forming during the run, the questions before a run (a busy card, the
+   hires upscaler's place), any choice but the two texts, an action on a notice (Undo,
+   step 6), the errors kept in Activity (step 2). Then Windows, where
    `scripts/build-windows.sh` learns Qt (it stops at its configure until then), where
    the exe stops carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's
    DLLs load the runtime DLL, and one program must not run two), and where the deploy

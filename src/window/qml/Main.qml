@@ -34,10 +34,17 @@ Window {
         anchors.bottom: parent.bottom
     }
     ImageArea {
+        id: imageArea
         jobs: root.jobs
         anchors.left: iconBar.right
         anchors.right: promptPanel.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+    }
+    // The frame's notices, over whatever screen is shown.
+    NoticeStack {
+        anchors.right: imageArea.right
+        anchors.top: imageArea.top
+        anchors.margins: 2 * Theme.gap
     }
 }

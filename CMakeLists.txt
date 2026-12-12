@@ -182,6 +182,7 @@ set(DOMAIN_SOURCES
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
     src/job/Task.cpp
+    src/notice/NoticeList.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp
@@ -253,7 +254,9 @@ set(CLI_SOURCES
 
 # ── window: the Qt window ─────────────────────────────────────────────────────
 set(WINDOW_SOURCES
+    src/window/AssistantHand.cpp
     src/window/JobQueue.cpp
+    src/window/Notices.cpp
     src/window/PromptDraft.cpp
     src/window/Session.cpp
     src/window/WindowMain.cpp
@@ -263,6 +266,7 @@ set(WINDOW_QML
     Main.qml
     IconBar.qml
     ImageArea.qml
+    NoticeStack.qml
     PromptPanel.qml
     PushButton.qml
     TextBox.qml

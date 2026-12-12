@@ -1,6 +1,8 @@
 #include "WindowMain.hpp"
 
+#include "AssistantHand.hpp"
 #include "JobQueue.hpp"
+#include "Notices.hpp"
 #include "PromptDraft.hpp"
 #include "Session.hpp"
 #include "../managers/Logger.hpp"
@@ -11,6 +13,7 @@
 #include <QImage>
 #include <QLibraryInfo>
 #include <QQmlApplicationEngine>
+#include <QtQml/qqml.h>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
@@ -84,9 +87,19 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The objects the pages read, made before the engine and gone after it:
     // a page never outlives what it is bound to. The job queue asks the
     // prompt through a function, so that neither object knows the other.
-    Session     session(pipeline);
-    PromptDraft draft;
-    JobQueue    jobs(session, [&draft] { return draft.prompt(); }, options.seed);
+    Session       session(pipeline);
+    AssistantHand hand;
+    Notices       notices;
+    PromptDraft   draft;
+    JobQueue      jobs(session, [&draft] { return draft.prompt(); },
+                       [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
+                           notices.post(kind, title, text);
+                       },
+                       options.seed);
+    // The two objects of the whole frame, which any page names without being
+    // handed them. Create's own two are properties of its pages.
+    qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Hand", &hand);
+    qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Notices", &notices);
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)}, {"jobs", QVariant::fromValue(&jobs)}});
@@ -107,6 +120,10 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      + apiName(page->rendererInterface()->graphicsApi()) + ", " + std::to_string(page->width()) + "x"
                      + std::to_string(page->height()) + ", pixel ratio "
                      + QString::number(page->devicePixelRatio()).toStdString());
+        if (!options.pressControl.empty())
+            QTimer::singleShot(options.pressAfterMs, &hand, [&] {
+                hand.press(QString::fromStdString(options.pressControl));
+            });
         if (options.shot.empty()) return;
         // A few frames later: the first one can be read back empty.
         QTimer::singleShot(400, page, [&] {

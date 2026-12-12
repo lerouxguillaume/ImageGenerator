@@ -231,7 +231,10 @@ picture 400 ms after its first frame, `--debug-exit-after MS` closes it (exit co
 when no frame was drawn by then), and `--debug-seed N` is the seed of every generation
 of the window, which has no seed field: with it, the texts of a golden typed in the
 two fields and the model's steps and guidance in a scratch `config.json`, the window's
-image has the golden's pixels (the file differs: it carries its generation data). The log's `Window:` lines say the Qt version, what
+image has the golden's pixels (the file differs: it carries its generation data).
+`--debug-press NAME@MS` presses a named control the assistant's way that long after the
+first frame (`create.generate@9000`, `create.cancel`): it is shown pressed and tagged
+for 700 ms, then its own click fires; a press nothing answers is a `WARN` line. The log's `Window:` lines say the Qt version, what
 draws the window and the time to the first frame.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a

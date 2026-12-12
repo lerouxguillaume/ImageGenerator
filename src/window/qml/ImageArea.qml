@@ -68,6 +68,7 @@ Item {
             }
             PushButton {
                 text: "Cancel"
+                controlName: "create.cancel"
                 enabled: !area.jobs.stopping
                 onClicked: area.jobs.cancel()
             }

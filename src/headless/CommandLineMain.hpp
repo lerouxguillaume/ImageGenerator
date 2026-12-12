@@ -21,6 +21,8 @@ struct WindowRun {
     std::filesystem::path shot;          // the window's picture is saved there; empty: none
     int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
     std::optional<std::int64_t> seed;        // the seed of every generation of the window
+    std::string           pressControl;      // a control pressed the assistant's way; empty: none
+    int                   pressAfterMs = 0;  // that long after the first frame
 };
 
 // Without an argument, or with the command `window` (whose flags are checked
