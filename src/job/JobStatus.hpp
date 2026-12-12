@@ -4,8 +4,10 @@
 // worker that runs it and the window that shows it. Owned by the controller;
 // the window reads it, the worker writes it.
 //
-// The counters are atomics: they are written at each denoising step and read
-// at each frame, and a lock would buy nothing. The outcome (the banner's title
+// The counters are atomics: they are written at each denoising step, and a
+// lock would buy nothing. A window that draws on change (the Qt one) sets a
+// listener with onChange() and reads them when told; one that draws each frame
+// (the SFML one of `main`) reads them as they are. The outcome (the banner's title
 // and text) is behind a mutex: it is written by the worker and by the window
 // (a refusal before the start, an image selected after a failure), and two
 // strings cannot be published atomically.
@@ -79,12 +81,20 @@ class JobStatus {
 public:
     static constexpr const char* kFailedTitle = JobOutcome::kFailedTitle;
 
+    JobStatus();
+
+    // Who is told when a counter or the stage is written, and when a run is
+    // finished: called on the worker's thread, so it only hands over to its
+    // own thread (a queued signal). Set while no job runs. The preview does
+    // not tell: a frame comes with a step, which does.
+    void onChange(jobs::ChangeListener listener) { listener_ = std::move(listener); }
+
     // ── Live progress (written by the worker) ────────────────────────────────
-    std::atomic<int>             step{0};
-    std::atomic<int>             stepTotal{0};
-    std::atomic<int>             image{0};       // 1-based; a detail: the face being redrawn
-    std::atomic<int>             imageTotal{1};
-    std::atomic<GenerationStage> stage{GenerationStage::Idle};
+    jobs::Reported<int>             step{0};
+    jobs::Reported<int>             stepTotal{0};
+    jobs::Reported<int>             image{0};       // 1-based; a detail: the face being redrawn
+    jobs::Reported<int>             imageTotal{1};
+    jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
     preview::Slot                preview;
 
     // A new job: the counters at their start, the stage given, no outcome.
@@ -115,6 +125,7 @@ public:
     JobOutcome outcome() const;   // a copy
 
 private:
+    jobs::ChangeListener listener_;
     mutable std::mutex m_;
     JobOutcome         outcome_;
     int                runId_ = 0;   // under m_

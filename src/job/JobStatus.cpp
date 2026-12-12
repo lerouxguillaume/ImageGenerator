@@ -2,6 +2,14 @@
 
 #include <utility>
 
+JobStatus::JobStatus() {
+    step.listenThrough(&listener_);
+    stepTotal.listenThrough(&listener_);
+    image.listenThrough(&listener_);
+    imageTotal.listenThrough(&listener_);
+    stage.listenThrough(&listener_);
+}
+
 void JobStatus::begin(GenerationStage first, int firstImage, int images) {
     step.store(0);
     stepTotal.store(0);
@@ -31,10 +39,14 @@ int JobStatus::start() {
 }
 
 void JobStatus::finish(int runId, JobOutcome outcome) {
-    std::lock_guard<std::mutex> lock(m_);
-    if (runId_ != runId) return;
-    outcome_ = std::move(outcome);
-    finished_.store(true);
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (runId_ != runId) return;
+        outcome_ = std::move(outcome);
+        finished_.store(true);
+    }
+    // After the lock: the listener may be answered at once by a reader.
+    if (listener_) listener_();
 }
 
 void JobStatus::fail(std::string message) {

@@ -1,9 +1,16 @@
 import QtQuick
+import ImageGenerator
 
 // The window's frame: the icon bar, the image, the prompt panel. Layout only:
 // a value a page shows is computed in C++ (roadmap_ui.md, "How the Qt code is
 // built").
 Window {
+    id: root
+
+    // The window's objects, made in C++ before the page (WindowMain.cpp).
+    required property PromptDraft draft
+    required property JobQueue jobs
+
     width: 1440
     height: 900
     minimumWidth: 700
@@ -20,11 +27,14 @@ Window {
     }
     PromptPanel {
         id: promptPanel
+        draft: root.draft
+        jobs: root.jobs
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
     }
     ImageArea {
+        jobs: root.jobs
         anchors.left: iconBar.right
         anchors.right: promptPanel.left
         anchors.top: parent.top

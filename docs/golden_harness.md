@@ -228,7 +228,10 @@ leaves it out, and this file is where it is described. It observes or stops the 
 run; it is no other code path. The command `window` has two, for a start nobody
 watches (under Xephyr, through WMI on Windows): `--debug-shot FILE` saves the window's
 picture 400 ms after its first frame, `--debug-exit-after MS` closes it (exit code 3
-when no frame was drawn by then). The log's `Window:` lines say the Qt version, what
+when no frame was drawn by then), and `--debug-seed N` is the seed of every generation
+of the window, which has no seed field: with it, the texts of a golden typed in the
+two fields and the model's steps and guidance in a scratch `config.json`, the window's
+image has the golden's pixels (the file differs: it carries its generation data). The log's `Window:` lines say the Qt version, what
 draws the window and the time to the first frame.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a

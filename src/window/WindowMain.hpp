@@ -1,5 +1,9 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
+#include <optional>
+
+namespace sd { class Pipeline; }
 
 // The Qt window (roadmap_ui.md). Everything of Qt is behind this header, which
 // names none of it: main.cpp and the command line are compiled without a Qt
@@ -9,11 +13,13 @@ namespace window {
 struct RunOptions {
     std::filesystem::path shot;              // the window's picture is saved there; empty: none
     int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
+    std::optional<std::int64_t> seed;        // the seed of every generation; none: a fresh one each
 };
 
 // Opens the window and returns when it is closed: 0, or 2 when the page could
 // not be made, 3 when no frame was drawn before `exitAfterMs`. The Qt
-// application object lives inside this call only. `program`: argv[0].
-int run(char* program, const RunOptions& options);
+// application object lives inside this call only. `program`: argv[0];
+// `pipeline`: the process's one, which the window's generations run on.
+int run(char* program, const RunOptions& options, sd::Pipeline& pipeline);
 
 }  // namespace window

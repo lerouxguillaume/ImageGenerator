@@ -88,7 +88,7 @@ void testUnetNaN(const Given& in) {
     {
         GenerationParams batch = smallRun(7);
         batch.numImages = 2;
-        std::atomic<int> current{0};
+        jobs::Reported<int> current{0};
         std::string said;
         try {
             pipeline.run({"a cat", "", (in.tmp / "batch.png").string(), batch, broken.string()},

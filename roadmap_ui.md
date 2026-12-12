@@ -245,14 +245,19 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    `qmlimportscanner`, the plugins by name, the DLLs by following the imports), 76 MB
    for a page that imports Qt Quick alone, 30 MB of it Ubuntu's unstripped
    `libstdc++-6.dll`. In the app since 2026-12-12: the `window` library (`src/window`),
-   the only code with Qt, opens a frame with the icon bar, an empty prompt panel and an
-   empty image area (letters for icons, a first set of tokens), from one exe whose
-   commands make no Qt object. Left: that window runs one real generation through
-   `jobbuilder::build()`, with progress and Cancel, presses a named control the
+   the only code with Qt, opens a frame (letters for icons, a first set of tokens) from
+   one exe whose commands make no Qt object, and runs a real generation through
+   `jobbuilder::build()` with progress and Cancel: on Linux, under Xephyr, the image
+   has the pixels of the golden (SD 1.5, `c1`), also after a cancelled run. The worker
+   tells the window of a change (`JobStatus::onChange`, a queued call); no timer reads
+   its values. Not there: the image forming during the run, a failure on screen, the
+   questions before a run (a busy card, the hires upscaler's place), any choice but
+   the two texts. Left: that window presses a named control the
    assistant's way (pressed, lit, tagged), and shows a notice. Then Windows, where
    `scripts/build-windows.sh` learns Qt (it stops at its configure until then), where
-   the exe stops carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's DLLs load the
-   runtime DLL, and one program must not run two), and where the deploy script of the
+   the exe stops carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's
+   DLLs load the runtime DLL, and one program must not run two), and where the deploy
+   script of the
    probe becomes the app's. It passes when: the image is byte-identical to the golden;
    the animation is smooth; a field takes accented text and undo; an image dropped on
    the window is read on both systems (these three by Guillaume's hand, the probe on

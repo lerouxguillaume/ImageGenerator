@@ -281,6 +281,7 @@ inline constexpr Flag kSequenceFlags[] = {
 inline constexpr Flag kWindowFlags[] = {
     {"--debug-shot", FlagValues::One, "FILE", "saves the window's picture after its first frames", true},
     {"--debug-exit-after", FlagValues::One, "MS", "closes the window by itself after that many milliseconds", true},
+    {"--debug-seed", FlagValues::One, "N", "the seed of every generation of the window, which has no seed field", true},
 };
 
 // ── The commands ─────────────────────────────────────────────────────────────

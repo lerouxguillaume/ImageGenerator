@@ -1,5 +1,8 @@
 #include "WindowMain.hpp"
 
+#include "JobQueue.hpp"
+#include "PromptDraft.hpp"
+#include "Session.hpp"
 #include "../managers/Logger.hpp"
 
 #include <QCoreApplication>
@@ -13,6 +16,7 @@
 #include <QString>
 #include <QSysInfo>
 #include <QTimer>
+#include <QVariant>
 
 #include <exception>
 #include <string>
@@ -47,7 +51,7 @@ std::string apiName(QSGRendererInterface::GraphicsApi api) {
     }
 }
 
-int runWindow(char* program, const RunOptions& options) {
+int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) {
 #if defined(__linux__)
     // Without a display Qt ends the process itself (an abort, which the crash
     // handler would log as a crash): said here in its place. QT_QPA_PLATFORM
@@ -77,7 +81,15 @@ int runWindow(char* program, const RunOptions& options) {
     Logger::info("Window: plugins read from " + QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString()
                  + ", QML modules from " + QLibraryInfo::path(QLibraryInfo::QmlImportsPath).toStdString());
 
+    // The objects the pages read, made before the engine and gone after it:
+    // a page never outlives what it is bound to. The job queue asks the
+    // prompt through a function, so that neither object knows the other.
+    Session     session(pipeline);
+    PromptDraft draft;
+    JobQueue    jobs(session, [&draft] { return draft.prompt(); }, options.seed);
+
     QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)}, {"jobs", QVariant::fromValue(&jobs)}});
     engine.loadFromModule("ImageGenerator", "Main");
     auto* page = engine.rootObjects().isEmpty() ? nullptr
                                                 : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -120,11 +132,11 @@ int runWindow(char* program, const RunOptions& options) {
 
 }  // namespace
 
-int run(char* program, const RunOptions& options) {
+int run(char* program, const RunOptions& options, sd::Pipeline& pipeline) {
     // Qt's event loop does not carry an exception across itself: one that
     // leaves a slot ends here, logged, and the model is still given back.
     try {
-        return runWindow(program, options);
+        return runWindow(program, options, pipeline);
     } catch (const std::exception& e) {
         Logger::error("Window: stopped by an error: " + std::string(e.what()));
     } catch (...) {

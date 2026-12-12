@@ -4,6 +4,7 @@
 #include "../../enum/enums.hpp"
 #include "../../failure/Notes.hpp"
 #include "../../preview/LatentPreview.hpp"
+#include "../../job/Reported.hpp"
 #include <atomic>
 #include <stop_token>
 #include <vector>
@@ -12,9 +13,9 @@ namespace sd {
 
 // Progress out, cancel in. Every pointer may be null (headless runs pass few).
 struct RunHooks {
-    std::atomic<int>*             progressStep = nullptr;  // +1 after each denoising step
-    std::atomic<int>*             currentImage = nullptr;  // 1-based index of the image being made
-    std::atomic<GenerationStage>* stage        = nullptr;  // phase shown by the window
+    jobs::Reported<int>*             progressStep = nullptr;  // +1 after each denoising step
+    jobs::Reported<int>*             currentImage = nullptr;  // 1-based index of the image being made
+    jobs::Reported<GenerationStage>* stage        = nullptr;  // phase shown by the window
     std::stop_token               stopToken{};
     preview::Slot*                preview      = nullptr;  // the image forming, a frame per step
     failure::Notes*               notes        = nullptr;  // what a run that succeeds has to tell the user

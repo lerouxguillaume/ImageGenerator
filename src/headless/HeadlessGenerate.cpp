@@ -44,9 +44,9 @@ namespace {
 bool runOne(sd::Pipeline& pipeline, const std::string& prompt, const std::string& neg, const std::string& out,
             const GenerationParams& params, const std::string& model,
             std::optional<int> cancelAt,
-            std::atomic<int>* progress = nullptr, std::atomic<GenerationStage>* stage = nullptr) {
-    std::atomic<int> localStep{0};
-    std::atomic<int>& progressStep = progress ? *progress : localStep;
+            jobs::Reported<int>* progress = nullptr, jobs::Reported<GenerationStage>* stage = nullptr) {
+    jobs::Reported<int> localStep{0};
+    jobs::Reported<int>& progressStep = progress ? *progress : localStep;
     std::stop_source src;
     // Ctrl+C stops the run as Cancel does in the window.
     const std::stop_callback onCtrlC(stopToken(), [&src] { src.request_stop(); });
@@ -142,8 +142,8 @@ RunTiming runTimed(sd::Pipeline& pipeline, const GenerateRun& run) {
 
     RunTiming t;
     t.gpuBeforeMb = t.gpuPeakMb = usedMb();
-    std::atomic<int>             step{0};
-    std::atomic<GenerationStage> stage{GenerationStage::Idle};
+    jobs::Reported<int>           step{0};
+    jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
     std::atomic<bool>            done{false};
     bool                         ok = false;
 

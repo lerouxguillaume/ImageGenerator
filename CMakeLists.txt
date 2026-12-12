@@ -253,6 +253,9 @@ set(CLI_SOURCES
 
 # ── window: the Qt window ─────────────────────────────────────────────────────
 set(WINDOW_SOURCES
+    src/window/JobQueue.cpp
+    src/window/PromptDraft.cpp
+    src/window/Session.cpp
     src/window/WindowMain.cpp
 )
 # Its pages, in src/window/qml/. Theme is the singleton of the tokens.
@@ -261,6 +264,8 @@ set(WINDOW_QML
     IconBar.qml
     ImageArea.qml
     PromptPanel.qml
+    PushButton.qml
+    TextBox.qml
 )
 set(WINDOW_QML_SINGLETONS
     Theme.qml
@@ -431,6 +436,9 @@ endif()
 # moc for this target only (a class with signals or properties that QML reads).
 set_target_properties(window PROPERTIES AUTOMOC ON)
 target_link_libraries(window PUBLIC runtime Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+# The classes QML reads (QML_ELEMENT) are registered by generated code, which
+# includes their headers by name.
+target_include_directories(window PRIVATE src/window)
 
 # The pages, compiled into the program as the QML module "ImageGenerator". In
 # the module each has its file name alone, whatever its folder here.

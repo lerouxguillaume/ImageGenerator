@@ -19,8 +19,8 @@ void testRun(const Given& in) {
     CHECK(pipeline.noModelLoaded() && !pipeline.inferenceFailureSeen());
 
     // A run writes its image, at the size asked, and counts its steps.
-    std::atomic<int>             step{0}, image{0};
-    std::atomic<GenerationStage> stage{GenerationStage::Idle};
+    jobs::Reported<int>             step{0}, image{0};
+    jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
     const fs::path out = in.tmp / "a.png";
     pipeline.run({"a cat", "blurry", out.string(), smallRun(7), in.toy.string()},
                  {.progressStep = &step, .currentImage = &image, .stage = &stage});
@@ -56,7 +56,7 @@ void testRun(const Given& in) {
         GenerationParams batch = smallRun(7);
         batch.numImages = 2;
         const fs::path base = in.tmp / "batch.png";
-        std::atomic<int> current{0};
+        jobs::Reported<int> current{0};
         pipeline.run({"a cat", "", base.string(), batch, in.toy.string()}, {.currentImage = &current});
         CHECK(current.load() == 2);
         CHECK(!fs::exists(base));
@@ -113,7 +113,7 @@ void testRunStopped(const Given& in) {
     {
         GenerationParams longRun = smallRun(7);
         longRun.numSteps = 150;   // the most a run takes: a toy step is under a millisecond
-        std::atomic<int> step{0};
+        jobs::Reported<int> step{0};
         const fs::path out = in.tmp / "during.png";
         bool landed = false;   // the stop came before the last step (stopWhen)
         for (int attempt = 0; attempt < kStopAttempts && !landed; ++attempt) {

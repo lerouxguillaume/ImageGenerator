@@ -149,7 +149,8 @@ int main(int argc, char** argv) {
 
     // Every Qt object is made and gone inside this call: the model is given
     // back after the window, as after a command.
-    const int code = window::run(argv[0], {.shot = asked.shot, .exitAfterMs = asked.exitAfterMs});
+    const int code = window::run(argv[0], {.shot = asked.shot, .exitAfterMs = asked.exitAfterMs, .seed = asked.seed},
+                                 pipeline);
     releaseModelBeforeExit(pipeline, code);
     return code;
 }

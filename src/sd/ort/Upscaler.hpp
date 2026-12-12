@@ -2,6 +2,7 @@
 #include "../../failure/Notes.hpp"
 #include "../../upscale/UpscalePlan.hpp"
 
+#include "../../job/Reported.hpp"
 #include <atomic>
 #include <opencv2/core.hpp>
 #include <stop_token>
@@ -14,8 +15,8 @@ namespace sd {
 class Pipeline;
 
 struct UpscaleProgress {
-    std::atomic<int>* tilesDone  = nullptr;   // counts up to *tilesTotal
-    std::atomic<int>* tilesTotal = nullptr;   // set before the first tile
+    jobs::Reported<int>* tilesDone  = nullptr;   // counts up to *tilesTotal
+    jobs::Reported<int>* tilesTotal = nullptr;   // set before the first tile
 };
 
 // `bgr` (8-bit, 3 channels) enlarged by the model's scale. The session is

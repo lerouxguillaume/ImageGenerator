@@ -6,18 +6,19 @@
 #include "../enum/enums.hpp"
 #include "../preview/LatentPreview.hpp"
 
+#include "Reported.hpp"
 #include <atomic>
 
 struct GenerationProgress {
-    std::atomic<int>*              step         = nullptr;
+    jobs::Reported<int>*              step         = nullptr;
     // Denominator of `step` when the settings do not give it: the number of
     // tiles of an upscale. 0 = not known yet. Unused by a generation.
-    std::atomic<int>*              stepTotal    = nullptr;
-    std::atomic<int>*              currentImage = nullptr;
+    jobs::Reported<int>*              stepTotal    = nullptr;
+    jobs::Reported<int>*              currentImage = nullptr;
     // A detail: how many faces will be redrawn (currentImage says which is
     // on). 0 until they are found.
-    std::atomic<int>*              imageTotal   = nullptr;
-    std::atomic<GenerationStage>*  stage        = nullptr;
+    jobs::Reported<int>*              imageTotal   = nullptr;
+    jobs::Reported<GenerationStage>*  stage        = nullptr;
     // The image forming, a frame per denoising step; emptied when the run
     // ends. Unused by an upscale.
     preview::Slot*                 preview      = nullptr;

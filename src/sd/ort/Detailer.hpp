@@ -26,9 +26,9 @@ struct DetailOutcome {
 // Where the progress of a detail goes besides the hooks of a run; each may be
 // null. The hooks' step counter counts the steps of the redraw in progress.
 struct DetailProgress {
-    std::atomic<int>* region      = nullptr;   // 1-based, among those redrawn
-    std::atomic<int>* regionTotal = nullptr;   // how many will be redrawn; set once they are found
-    std::atomic<int>* stepTotal   = nullptr;   // denoising steps of one redraw
+    jobs::Reported<int>* region      = nullptr;   // 1-based, among those redrawn
+    jobs::Reported<int>* regionTotal = nullptr;   // how many will be redrawn; set once they are found
+    jobs::Reported<int>* stepTotal   = nullptr;   // denoising steps of one redraw
 };
 
 class Pipeline;

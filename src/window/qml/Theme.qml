@@ -22,4 +22,9 @@ QtObject {
     readonly property int textSize: 14
     readonly property int titleSize: 16
     readonly property int pressMs: 120
+    readonly property int controlHeight: 36
+    readonly property int fieldHeight: 160
+    readonly property int fieldHeightSmall: 80
+    readonly property int cardWidth: 360
+    readonly property int barHeight: 6
 }

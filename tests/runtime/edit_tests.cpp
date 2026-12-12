@@ -38,7 +38,7 @@ void testEdit(const Given& in) {
 
     // An Edit runs the part of the steps its strength leaves, and its image
     // comes from the source: another source gives another image.
-    std::atomic<int> step{0};
+    jobs::Reported<int> step{0};
     pipeline.run({"a cat", "", (in.tmp / "edit.png").string(), edit, in.toy.string()}, {.progressStep = &step});
     const cv::Mat edited = pixels(in.tmp / "edit.png");
     CHECK(edited.cols == 256 && edited.rows == 256);
@@ -136,8 +136,8 @@ void testHires(const Given& in) {
         GenerationParams p = hires;
         p.hires.mode = mode;
         p.seed       = seed;
-        std::atomic<int>             step{0};
-        std::atomic<GenerationStage> stage{GenerationStage::Idle};
+        jobs::Reported<int>             step{0};
+        jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
         pipeline.run({"a cat", "", (in.tmp / name).string(), p, in.toy.string()},
                      {.progressStep = &step, .stage = &stage});
         CHECK(step.load() == p.totalDenoiseSteps());
@@ -165,8 +165,8 @@ void testHires(const Given& in) {
         GenerationParams longHires = hires;
         longHires.hires.mode  = UpscaleMode::Pixel;
         longHires.hires.steps = 150;
-        std::atomic<int>             step{0};
-        std::atomic<GenerationStage> stage{GenerationStage::Idle};
+        jobs::Reported<int>             step{0};
+        jobs::Reported<GenerationStage> stage{GenerationStage::Idle};
         const fs::path out = in.tmp / "stopped.png";
         bool landed = false;   // the stop came before the last step (stopWhen)
         for (int attempt = 0; attempt < kStopAttempts && !landed; ++attempt) {

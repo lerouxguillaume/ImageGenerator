@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@ namespace headless {
 struct WindowRun {
     std::filesystem::path shot;          // the window's picture is saved there; empty: none
     int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
+    std::optional<std::int64_t> seed;        // the seed of every generation of the window
 };
 
 // Without an argument, or with the command `window` (whose flags are checked

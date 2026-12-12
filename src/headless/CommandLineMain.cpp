@@ -186,6 +186,12 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
             if (const char* shot = argValue(n, args.data(), "--debug-shot")) window.shot = shot;
             if (const char* ms = argValue(n, args.data(), "--debug-exit-after"))
                 window.exitAfterMs = intOf("--debug-exit-after", ms, 1);
+            if (const char* seed = argValue(n, args.data(), "--debug-seed")) {
+                // A seed the window can lock: not negative (that asks for a random one).
+                const std::int64_t value = resolveSeed(seed, std::nullopt);
+                if (value < 0) throw BadCommandLine("--debug-seed: a seed from 0, not " + std::string(seed));
+                window.seed = value;
+            }
             return std::nullopt;
         }
         const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),

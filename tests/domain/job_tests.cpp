@@ -379,6 +379,33 @@ void testJobStatus() {
         CHECK(s.image.load() == 1 && s.imageTotal.load() == 4);
     }
 
+    // ── the listener: told at each write of a counter or of the stage and at
+    // the run's end, not at a finish that is no longer the latest run's; a
+    // status without one is written as before ────────────────────────────────
+    {
+        JobStatus s;
+        int told = 0;
+        s.onChange([&told] { ++told; });
+        const GenerationProgress p = s.progress();
+        p.stage->store(GenerationStage::Denoising);
+        p.step->store(1);
+        p.step->fetch_add(1);
+        CHECK(told == 3 && s.step.load() == 2);
+        p.currentImage->store(2);
+        p.imageTotal->store(4);
+        p.stepTotal->store(9);
+        CHECK(told == 6);
+        const int old    = s.start();
+        const int latest = s.start();
+        s.finish(old, JobOutcome::done());
+        CHECK(told == 6);
+        s.finish(latest, JobOutcome::done());
+        CHECK(told == 7 && s.finished());
+        s.onChange(nullptr);
+        p.step->store(5);
+        CHECK(told == 7 && s.step.load() == 5);
+    }
+
     // ── progress: every pointer is this status's own ─────────────────────────
     {
         JobStatus s;
