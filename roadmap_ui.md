@@ -149,8 +149,8 @@ of step 0: if one fails, the answer changes as said under "If it fails".
   Qt's, whose runtime has every function the 161 DLLs of the 6.12.0 kit import. A
   container with that compiler was tried first and built the app; he wants the
   compiler on the box, and the Linux build on 16.2 too (to do, from source). Qt asks
-  C++17; the project stays on C++20. Not proved before the first Qt window starts on
-  Windows (step 0).
+  C++17; the project stays on C++20. Seen working on 2026-12-12: `tools/qt_probe`,
+  compiled by MinGW 16.2 against the 6.12.1 kit, opens its window on Windows 11.
 - Licence: LGPL v3 for Qt Quick and QML, Qt linked as DLLs (fine for a closed
   program). **Never use a GPL-only module**, which would make the whole app GPL: Qt
   Canvas Painter, Qt Graphs, Qt Quick 3D (and its Physics), Qt Quick Timeline, Qt
@@ -237,21 +237,27 @@ Left in the SFML window on purpose, to settle at its step:
 Each step ends with a Windows QA pass on what it built (`qa.md`). **(A)** marks a step
 the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 
-0. **The proof, 2 to 3 days.** Qt 6.12 installed under `~/libs/qt/` (the Linux kit
-   and the Windows MinGW kit of the same version), and the first check before any
-   screen: an empty Qt Quick window cross-built from Linux starts on Windows (the
-   MinGW question of "The toolkit"). Then a Qt window with the icon bar, the prompt
-   panel and the image. It runs one real generation through `jobbuilder::build()`, with progress and
-   Cancel, presses a named control the assistant's way (pressed, lit, tagged), and shows
-   a notice. Cross-built from Linux, run on Windows. It passes when: the cross-build
-   works; the image is byte-identical to the golden; the animation is smooth; a field
-   takes accented text and undo; an image dropped on the window is read on both
-   systems; the size of the DLLs and the start time are acceptable; the card's memory
-   with the window open, before and during an SDXL run, leaves SDXL its margin on
-   12 GB (Qt Quick draws through the card); the QML modules and plugins are copied to
-   the Windows folder from Linux (`windeployqt` does not run there: a list by hand, or
-   `qt_generate_deploy_qml_app_script`, which asks CMake 3.24; the box has 3.28).
-   A check that fails changes the toolkit as "If it fails" says.
+0. **The proof: what is left.** Done on 2026-12-12 with `tools/qt_probe` (a Qt Quick
+   page of its own, outside the app): the cross-build from Linux works and its window
+   opens on Windows 11 (first frame after 655 ms, drawn by Direct3D 11; 309 ms on
+   Linux, OpenGL); the folder to run from is made on Linux without `windeployqt`
+   (`tools/qt_probe/deploy_windows.py`: the QML modules through the host kit's
+   `qmlimportscanner`, the plugins by name, the DLLs by following the imports), 76 MB
+   for a page that imports Qt Quick alone, 30 MB of it Ubuntu's unstripped
+   `libstdc++-6.dll`. Left, in the app itself: a Qt window with the icon bar, the
+   prompt panel and the image, which runs one real generation through
+   `jobbuilder::build()`, with progress and Cancel, presses a named control the
+   assistant's way (pressed, lit, tagged), and shows a notice. That is where the app's
+   `CMakeLists.txt` and `scripts/build-windows.sh` learn Qt, where the exe stops
+   carrying its own copy of the C++ runtime (`-static-libstdc++`: Qt's DLLs load the
+   runtime DLL, and one program must not run two), and where the deploy script of the
+   probe becomes the app's. It passes when: the image is byte-identical to the golden;
+   the animation is smooth; a field takes accented text and undo; an image dropped on
+   the window is read on both systems (these three by Guillaume's hand, the probe on
+   the share has the first two); the start time is acceptable; the card's memory with
+   the window open, before and during an SDXL run, leaves SDXL its margin on 12 GB (Qt
+   Quick draws through the card). A check that fails changes the toolkit as "If it
+   fails" says.
 1. **The design system.** Colours, spacing and type from the prototype, in one place
    (what `Theme::instance()` is today). The components: button, icon button, segmented
    control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
