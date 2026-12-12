@@ -38,3 +38,5 @@
 /image-generation-windows-cuda.zip
 /image-generation-windows-cuda-genai.zip
 /models_local/
+/build-qt-probe/
+/build-qt-probe-windows/
