@@ -35,6 +35,25 @@ Nothing open (QA pass 19 closed the last two).
   crash of 35b was in no log of the app. The handler is `std::signal(SIGSEGV)`, which
   on Windows may not see an access violation from another DLL (not checked; a
   `SetUnhandledExceptionFilter` handler to consider).
+- On a machine with Avast, an exe its Ransomware Shield does not know cannot write an
+  image, and nothing tells the user why. Seen on the Windows machine on 2026-12-12 with
+  the first `qt` build (`ee224e6`, in `image-generation-qt`): a generation runs to its
+  end, then "Could not write the image file (check the output directory and free disk
+  space)", from the window and from `generate`. The shield protects pictures and
+  documents under the Desktop, where the share is, and refuses the rename
+  `x.png.tmp` -> `x.png` of `platform::writeFileAtomic` with "access denied" (the same
+  for `.jpg` and `.txt`; `.bin` and `.json` pass). Avast asks nothing, on screen or
+  started through WMI; its `AvastSvc.log` has one `Rpc_AavmShowAntiRansomwareDialog ...
+  finished with :0x44444444` line at the second of each refusal, and that is the only
+  trace. Reproduced with a 30-line program in three folders, its runtime static or a
+  DLL: not the folder, not our runtime. With the shield off the same runs write their
+  image. Not known: why the daily app of `main` is let through (same code for this
+  write; an exe Avast has known for long), why a second rename a few ms later passed
+  in the test program, whether a new build of an allowed exe stays allowed. Ruled out
+  as a fix, at Guillaume's word: trying the rename again (a workaround that hides the
+  cause). To decide: what the app says when a write is refused with "access denied"
+  (the message names the disk, not a protection), and whether the image should be
+  written another way than a rename onto a picture's name.
 
 ## Low Priority
 

@@ -237,7 +237,7 @@ Left in the SFML window on purpose, to settle at its step:
 Each step ends with a Windows QA pass on what it built (`qa.md`). **(A)** marks a step
 the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 
-0. **The proof: what is left.** Done on 2026-12-12 with `tools/qt_probe` (a Qt Quick
+0. **The proof: passed.** Done on 2026-12-12 with `tools/qt_probe` (a Qt Quick
    page of its own, outside the app): the cross-build from Linux works and its window
    opens on Windows 11 (first frame after 655 ms, drawn by Direct3D 11; 309 ms on
    Linux, OpenGL); the folder to run from is made on Linux without `windeployqt`
@@ -264,13 +264,18 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    step 6), the errors kept in Activity (step 2). The Windows build knows Qt
    (`docs/build_system.md`): the exe no longer carries the C++ runtime, the probe's
    deploy tool is the app's, and the `qt` build goes to a folder of its own on the
-   share. Left: the measures on Windows and the checks by hand. It passes when: the image is byte-identical to the golden;
-   the animation is smooth; a field takes accented text and undo; an image dropped on
-   the window is read on both systems (these three by Guillaume's hand, the probe on
-   the share has the first two); the start time is acceptable; the card's memory with
-   the window open, before and during an SDXL run, leaves SDXL its margin on 12 GB (Qt
-   Quick draws through the card). A check that fails changes the toolkit as "If it
-   fails" says.
+   share. It passed on 2026-12-12 (build `ee224e6`, Windows 11, a 12 GB
+   card): the window's SDXL image has the pixels of the `generate` command's, typed and
+   pressed by the hand; the animation, accents and undo in a field and a dropped image
+   were fine by Guillaume's hand; the first frame comes after 230 to 310 ms (678 ms on
+   the first start after a deploy); the card holds 19 MiB more with the window open, and
+   the SDXL peak is the same with it and without (11.83 and 11.82 GB, sampled each
+   second). Qt Quick stays. What it leaves: Generate does not change under the mouse
+   (the first form of the button gives a hover state to a plain button only; step 1);
+   a real drop was not tried on Linux (Xephyr has no way; `--debug-drop` reaches the
+   same code); Qt warned "Retrying to obtain clipboard" three times during copies and
+   pastes that worked (to watch); a Generate writes no image while Avast's Ransomware
+   Shield is on (`backlog.md`).
 1. **The design system.** Colours, spacing and type from the prototype, in one place
    (what `Theme::instance()` is today). The components: button, icon button, segmented
    control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
