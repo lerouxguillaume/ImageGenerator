@@ -144,8 +144,9 @@ wrong). Their DLLs need a C++ runtime at least that new: with Ubuntu 24.04's Min
 have. A compiler newer than Qt's is the direction that works.
 
 - No Ubuntu or Debian release packages MinGW 15 (24.04 and 26.04 have 13.2; 26.10 and
-  Debian's next have 16.2). The box has **Ubuntu 26.10's packages, installed on 24.04
-  with `sudo apt-get install ~/libs/mingw-16.2-debs/*.deb`** (2026-12-12): the four
+  Debian's next have 16.2). The box has **Ubuntu 26.10's packages, installed on 24.04**
+  (2026-12-12; fetched with `apt-get download` in an `ubuntu:26.10` container, then
+  `sudo apt-get install ./*.deb` on the box; the files were not kept): the four
   `*-mingw-w64-*` compiler packages at `16.2.0-3ubuntu1+29ubuntu3`, and
   `mingw-w64-x86-64-dev` and `mingw-w64-common` at `13.0.0-2ubuntu1`. Everything they
   depend on is in 24.04 at a new enough version. The linker stays 24.04's
@@ -165,9 +166,15 @@ have. A compiler newer than Qt's is the direction that works.
   the objects when it differs. `main`'s script does not, and `main` is now built for
   Windows with 16.2 too: remove `build-windows/CMakeFiles` by hand when changing
   branch.
-- The Linux compiler is still GCC 13.3. Guillaume wants both on 16.2: GCC 16.2 for
-  Linux is to be built from source under `~/libs/` (24.04 has no package of it; 26.10's
-  would replace the system's C++ runtime and linker).
+- The Linux compiler: GCC 16.2.0 built from its source by `scripts/build_gcc.sh` into
+  `~/libs/gcc-16.2.0/` (2026-12-12, 38 minutes at 8 jobs, lowest available memory
+  9.4 GiB), so that both sides are on one version, as Guillaume asked. 24.04 has no
+  package of it, and 26.10's would replace the system's C++ runtime and linker. The
+  full three-stage build; C and C++, 64-bit only; its own `libstdc++` and sanitizer
+  libraries. The system's GCC 13.3 stays the default `g++`. It needs `libgmp-dev`,
+  `libmpfr-dev`, `libmpc-dev` and `libisl-dev` from the system. It lacks the hardening
+  defaults Ubuntu patches into its own GCC (stack protector, `_FORTIFY_SOURCE`,
+  `-fcf-protection`, relro): a build that wants them asks for them.
 
 ---
 
