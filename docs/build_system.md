@@ -131,11 +131,13 @@ cmake --preset asan  && cmake --build --preset asan && ctest --preset asan   # b
 cmake --preset tsan  && cmake --build --preset tsan && ctest --preset tsan   # build-tsan/, domain_tests only
 ```
 
-They are the same builds as the command lines of `CLAUDE.md`; a folder configured by
-hand keeps working. The Windows cross-build has no preset: `scripts/build-windows.sh`
+Each names `cmake/toolchain-gcc16.cmake`, the compiler of the Linux builds ("The
+compilers", below). A folder configured by hand needs it too
+(`-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-gcc16.cmake`): the configure refuses a GCC
+older than 16. The Windows cross-build has no preset: `scripts/build-windows.sh`
 fetches its libraries and gives their paths.
 
-## The Windows cross-compiler: MinGW GCC 16.2, installed by hand (branch `qt`)
+## The compilers: GCC 16.2 on both sides (branch `qt`)
 
 Qt 6.12's Windows libraries are built with MinGW GCC 15.1 (read from `Qt6Core.dll` and
 `qconfig.pri` of the kit; Qt's package listing says 13.1.0 for most of 6.12.0 and is
@@ -175,6 +177,17 @@ have. A compiler newer than Qt's is the direction that works.
   `libmpfr-dev`, `libmpc-dev` and `libisl-dev` from the system. It lacks the hardening
   defaults Ubuntu patches into its own GCC (stack protector, `_FORTIFY_SOURCE`,
   `-fcf-protection`, relro): a build that wants them asks for them.
+- `cmake/toolchain-gcc16.cmake` names it (or `$GCC16_ROOT`) and gives every program
+  the path of its `libstdc++` (an rpath): the libraries built with an older GCC that
+  the program loads (ONNX Runtime, OpenCV) then run on that newer runtime.
+  `CMakeLists.txt` refuses a GCC older than 16, so that a build made the old way does
+  not take the system's 13 in silence.
+- GCC 16 reads faults into correct code in two places so far, both reworded, with the
+  reason beside them (a warning stops the build of `domain` and `domain_tests`): a sum
+  of three strings in `train::freeName` (`-Wrestrict`), and lists written in place in
+  seven `CHECK`s of `testLoraCatalog` (`-Wdangling-pointer`).
+- Not known: whether `clang-tidy` (18 on 24.04) reads GCC 16's headers; `scripts/lint.sh`
+  has not been run since.
 
 ---
 
@@ -344,9 +357,9 @@ files from outside (safetensors header, ONNX protobuf wire, PNG chunks). In a bu
 of its own, about a minute to build:
 
 ```bash
-cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON
-cmake --build build-asan --target domain_tests
-ctest --test-dir build-asan --output-on-failure
+cmake --preset asan
+cmake --build --preset asan
+ctest --preset asan
 ```
 
 A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-06. The
@@ -384,7 +397,7 @@ to the build (the environment the app makes for imports), else `python3`. It pri
 which one it took, or that the test is not registered. On the Linux dev box:
 
 ```bash
-cmake -B build -DIMPORT_TEST_PYTHON=$HOME/sd_models/.import_venv/bin/python
+cmake --preset cpu -DIMPORT_TEST_PYTHON=$HOME/sd_models/.import_venv/bin/python
 ```
 
 An export itself (the trace of a real checkpoint) is not covered by them: that is checked

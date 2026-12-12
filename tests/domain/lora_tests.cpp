@@ -339,23 +339,28 @@ void testLoraCatalog(const fs::path& tmp) {
         return wordsOf({{key, value}});
     };
     const Words own = wordsOf({{"imagegen.trigger_word", " mira_tw\n"}, {"ss_tag_frequency", R"({"img":{"other":9}})"}});
-    CHECK(own.exact && !own.declared && own.words == std::vector<Word>({{"mira_tw", 0}}));
+    // The lists to compare with have names: written in place in a CHECK, GCC 16
+    // reads each as used after its end (-Wdangling-pointer, a false alarm) and
+    // a warning stops the build of the tests.
+    const std::vector<Word> ownWord{{"mira_tw", 0}};
+    CHECK(own.exact && !own.declared && own.words == ownWord);
     // The model spec's trigger phrase: split at the commas, each once, in its
     // order; before the tags, after the app's own word.
     const Words spec = wordsOf({{"modelspec.trigger_phrase", " mira style, red cloak,,mira style , \n"},
                                 {"ss_tag_frequency", R"({"img":{"other":9}})"}});
-    CHECK(spec.exact && spec.declared
-          && spec.words == std::vector<Word>({{"mira style", 0}, {"red cloak", 0}}));
+    const std::vector<Word> phraseWords{{"mira style", 0}, {"red cloak", 0}};
+    CHECK(spec.exact && spec.declared && spec.words == phraseWords);
     const Words ownFirst = wordsOf({{"imagegen.trigger_word", "mira_tw"}, {"modelspec.trigger_phrase", "other"}});
-    CHECK(!ownFirst.declared && ownFirst.words == std::vector<Word>({{"mira_tw", 0}}));
+    CHECK(!ownFirst.declared && ownFirst.words == ownWord);
     const Words emptySpec = wordsOf({{"modelspec.trigger_phrase", " , "}, {"ss_tag_frequency", R"({"img":{"other":9}})"}});
-    CHECK(!emptySpec.exact && emptySpec.words == std::vector<Word>({{"other", 9}}));
+    const std::vector<Word> tagWord{{"other", 9}};
+    CHECK(!emptySpec.exact && emptySpec.words == tagWord);
     // One from elsewhere: the tags of its training folders, the counts added,
     // the most used first, the name between equal counts.
     const Words tags = words("ss_tag_frequency",
         R"({"5_gown":{"hc_gown":122," a woman":60,"armored":3},"5_glam":{"war_glam":72,"a woman ":50,"armored":3,"":4}})");
-    CHECK(!tags.exact && tags.words == std::vector<Word>({{"hc_gown", 122}, {"a woman", 110}, {"war_glam", 72},
-                                                          {"armored", 6}}));
+    const std::vector<Word> addedTags{{"hc_gown", 122}, {"a woman", 110}, {"war_glam", 72}, {"armored", 6}};
+    CHECK(!tags.exact && tags.words == addedTags);
     // No more than kMaxTrainingTags of them.
     std::string many = R"({"img":{)";
     for (int i = 0; i < 30; ++i) many += (i ? "," : "") + ("\"tag" + std::to_string(i) + "\":" + std::to_string(100 - i));
@@ -380,9 +385,9 @@ void testLoraCatalog(const fs::path& tmp) {
     const Catalog withWords = scan(wdir);
     CHECK(withWords.loras.size() == 3);
     if (withWords.loras.size() == 3) {
-        CHECK(withWords.loras[0].words.exact && withWords.loras[0].words.words == std::vector<Word>({{"mira_tw", 0}}));
-        CHECK(!withWords.loras[1].words.exact
-              && withWords.loras[1].words.words == std::vector<Word>({{"goblin", 278}, {"1girl", 239}}));
+        const std::vector<Word> goblinTags{{"goblin", 278}, {"1girl", 239}};
+        CHECK(withWords.loras[0].words.exact && withWords.loras[0].words.words == ownWord);
+        CHECK(!withWords.loras[1].words.exact && withWords.loras[1].words.words == goblinTags);
         CHECK(withWords.loras[2].words.empty() && withWords.loras[0].family == Family::Sd15);
     }
 }

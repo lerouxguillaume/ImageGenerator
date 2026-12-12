@@ -177,9 +177,8 @@ A ControlNet, the regions, the detectors and the upscaler were first run with 1.
 the feature combos (2026-12-11); they were never compared with 1.24.4.
 
 ```bash
-cmake -B build-cuda -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=ON -DBUILD_TESTS=OFF \
-      -DONNXRUNTIME_ROOT=~/libs/onnxruntime/onnxruntime-linux-x64-gpu_cuda13-1.32.0
-cmake --build build-cuda
+cmake --preset cuda -DBUILD_TESTS=OFF
+cmake --build --preset cuda
 scripts/golden/golden_harness.sh verify \
     --bin build-cuda/image_generator --model ~/sd_models/perfectdeliberate_v5SD15 \
     --lora ~/sd_models/lora/goblin_v0.1a.safetensors

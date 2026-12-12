@@ -145,7 +145,7 @@ of step 0: if one fails, the answer changes as said under "If it fails".
   and the runtime DLLs of Qt's kit lack four that code compiled here needs. No Ubuntu
   or Debian release packages MinGW 15 (26.04 has 13.2; 26.10 and Debian's next have
   16.2). Decided with Guillaume: Ubuntu 26.10's MinGW 16.2 packages installed on the
-  box (`docs/build_system.md`, "The Windows cross-compiler"), a compiler newer than
+  box (`docs/build_system.md`, "The compilers"), a compiler newer than
   Qt's, whose runtime has every function the 161 DLLs of the 6.12.0 kit import. A
   container with that compiler was tried first and built the app; he wants the
   compiler on the box, and the Linux build on 16.2 too (to do, from source). Qt asks

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cross-compile for Windows from Linux using MinGW-w64.
 # It asks for MinGW GCC 15 or newer, for Qt's libraries; Ubuntu 24.04's is 13.2
-# (docs/build_system.md, "The Windows cross-compiler": which one, and how it was
+# (docs/build_system.md, "The compilers": which one, and how it was
 # installed).
 # Usage:
 #   bash scripts/build-windows.sh                    # DirectML (default)
@@ -63,7 +63,7 @@ fi
 GCC_MAJOR=$(x86_64-w64-mingw32-g++-posix -dumpversion | cut -d. -f1 | cut -d- -f1)
 if [ "$GCC_MAJOR" -lt 15 ]; then
     echo "The cross-compiler here is MinGW GCC $GCC_MAJOR; this build needs 15 or newer."
-    echo "See docs/build_system.md, \"The Windows cross-compiler\"."
+    echo "See docs/build_system.md, \"The compilers\"."
     exit 1
 fi
 # Objects of another compiler version are not linked with this one's (the build

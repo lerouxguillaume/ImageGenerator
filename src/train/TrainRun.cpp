@@ -49,7 +49,14 @@ bool nameTaken(const fs::path& loraDir, std::string_view name) {
 
 std::string freeName(const fs::path& loraDir, std::string_view base) {
     std::string name(base);
-    for (int n = 2; nameTaken(loraDir, name) && n < 10000; ++n) name = std::string(base) + "_" + std::to_string(n);
+    // Piece by piece, not `std::string(base) + "_" + ...`: GCC 16 reads a copy
+    // of a text over itself into that sum (-Wrestrict, a false alarm in its
+    // own string code), and a warning stops the build of this library.
+    for (int n = 2; nameTaken(loraDir, name) && n < 10000; ++n) {
+        name.assign(base);
+        name += '_';
+        name += std::to_string(n);
+    }
     return name;
 }
 

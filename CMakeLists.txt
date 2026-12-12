@@ -5,6 +5,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# One compiler version for every build: GCC 16 (Linux: cmake/toolchain-gcc16.cmake,
+# which the presets name; Windows: the MinGW that scripts/build-windows.sh
+# checks). Without this, `cmake -B build` alone takes the system's GCC 13 and
+# says nothing. docs/build_system.md, "The compilers".
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+    message(FATAL_ERROR
+        "The compiler is GCC ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER}); the project is built with GCC 16.\n"
+        "Linux: cmake --preset cpu (or cuda, asan, tsan), or -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-gcc16.cmake.\n"
+        "Windows: bash scripts/build-windows.sh.")
+endif()
+
 option(USE_CUDA  "Enable CUDA GPU acceleration via ONNX Runtime" OFF)
 option(USE_DML   "Enable DirectML GPU acceleration via ONNX Runtime (Windows)" OFF)
 option(USE_GENAI "Enable ONNX Runtime GenAI for offline LLM prompt enhancement" OFF)
