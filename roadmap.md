@@ -305,7 +305,14 @@ description block. The training itself is built ("Training a LoRA" below); the c
   is paler, lower in contrast and hazier than the rest, with no seam, though the log
   says the LoRA is applied; on three people one face lost its stubble. Cause not
   looked for. To look at with the face detector above, since nothing of the detailer
-  is tuned until then.
+  is tuned until then. Seen again in QA pass 36 (J4, build `328de9f`,
+  `qa-report-36\img\J4_base.png` and `J4_detail.png`, zoom in
+  `shots\J4_faces_zoom.png`): `Warrior_Couture` on `perfectdeliberate_v5SD15`, a
+  face of 43x46 in a 512 image, its area of 91x91 redrawn at 512x512 at strength
+  0.5 (the last 13 of 25 steps, from timestep 427) with the image's whole prompt;
+  the eyes and the mouth came out softer than in the source. Two things to
+  separate when it is looked at, neither tried: the LoRA (both cases have one), and
+  a strength too low for a face enlarged 5.6 times.
 
 **5. Guidance variants.** Not run. At each step the model predicts with and without the
 prompt, and CFG is how hard the image is pushed from the second to the first; a hard push

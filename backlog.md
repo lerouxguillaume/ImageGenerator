@@ -27,23 +27,14 @@ Nothing open (QA pass 19 closed the last two).
     of it loading the UNet with the LoRA (the merge 14.3 s), where pass 34 had 123 s
     and 61 s with 19.4 GB, before the merge went one tensor at a time. The base
     weights are freed before the session is built and the merged tensors not copied.
-- The app crashes at its close when the LLM ran on the card (QA pass 35b, build
-  `e0b9390`, Windows): an access violation in `onnxruntime_providers_cuda.dll`
-  (0xc0000005, offset 0xd11a8f). Tries by hand on 2026-12-12, same build
-  (`qa-report-35c\report.md` on the share): 4 closes of 4 crashed with `llama32-onnx`
-  as the LLM folder (its `genai_config.json` names the CUDA provider), with an image
-  model loaded or none; 5 of 5 were clean with a processor LLM, the image model and
-  the LLM both loaded in 3 of them. Cause, by the library's own header
-  (`ort_genai_c.h`): `OgaShutdown()` is to be called before the process ends, or the
-  library's globals go at static destruction in no set order; the app did not call it.
-  Written on 2026-12-12, not seen on Windows: `OrtLlmEnhancer::shutdownLibrary()`,
-  called by `main()` before the image model is released (checks in `qa.md`). Left as
-  it is: after a GPU error the process leaves without releasing anything, the LLM
-  library included, so a crash at that exit is possible with a CUDA LLM. The app's
-  crash line was in no log: the handler is `std::signal(SIGSEGV)`, which on Windows
-  may not see an access violation from another DLL (not checked; a
-  `SetUnhandledExceptionFilter` handler to consider). This item goes when the checks
-  pass.
+- After a GPU error the process leaves without releasing anything, the LLM library
+  included (`OgaShutdown()` is not called on that exit): with an LLM that ran on the
+  card, a crash at that exit is possible. Not seen, not tried. It is what is left of
+  the crash on close of QA pass 35b, whose every other exit was clean in pass 36
+  (build `328de9f`, 13 closes and commands, no Application Error). Beside it: the
+  crash of 35b was in no log of the app. The handler is `std::signal(SIGSEGV)`, which
+  on Windows may not see an access violation from another DLL (not checked; a
+  `SetUnhandledExceptionFilter` handler to consider).
 
 ## Low Priority
 

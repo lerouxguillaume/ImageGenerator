@@ -178,6 +178,16 @@ Left in the SFML window on purpose, to settle at its step:
   is the Activity panel (step 2).
 - **`docs/ui.md`** describes the SFML patterns (action flags, hit rectangles, clipped
   views): rewritten at step 9.
+- **Undo goes with the last image** (QA pass 36, M1; left at Guillaume's word,
+  2026-12-12). The Undo of a Delete is drawn in the image's button row, which is there
+  only while an image is shown: after the only image of a folder is deleted (or the
+  one shown is unselected) there is no Undo, and the image comes back only by
+  `delete --undo` or by hand from `trash\`. The notice with Undo of the frame (step 2)
+  depends on no selection.
+- **The open model menu is drawn over** (QA pass 36, I5,
+  `qa-report-36\shots\I5_model_menu.png`): a band of the page's background, at the gap
+  between the MODEL & LORA card and the PROMPT card and wider than the menu, lies over
+  the bottom of the menu's row there and over its border. Cause not looked for.
 
 ## The order of work
 

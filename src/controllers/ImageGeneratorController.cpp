@@ -196,12 +196,12 @@ bool ImageGeneratorController::giveBackModels() {
     // After a failed inference call, freeing the sessions can throw from inside
     // ONNX Runtime where nothing catches it (see main()): the model is left.
     if (pipeline_.inferenceFailureSeen()) {
-        Logger::info("The image model is not unloaded for the training: a GPU error was seen in this session");
+        Logger::info("The image model is not unloaded for the Train page: a GPU error was seen in this session");
         return true;
     }
     if (!pipeline_.noModelLoaded()) {
         pipeline_.withModelsReleased([] {});
-        Logger::info("Image model unloaded for a LoRA training (loaded again by the next generation)");
+        Logger::info("Image model unloaded for the Train page (loaded again by the next generation)");
     }
     return true;
 }

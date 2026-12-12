@@ -107,11 +107,6 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
     for (const ModelImporter::VerifyCheck& c : importer.getVerifyChecks())
         std::cout << "Check " << c.name << ": " << statusOf(c.status)
                   << (c.detail.empty() ? "" : " (" + c.detail + ")") << "\n";
-    // Only when an export wrote it (a file already exported has none to show).
-    std::error_code ec;
-    if (const std::filesystem::path log = importer.getExportLogPath(); !log.empty() && std::filesystem::exists(log, ec))
-        std::cout << "Export log: " << log.string() << "\n";
-
     if (stopAsked() || importer.getState() == State::Cancelled) {
         // The import has ended (its process too): what a stopped re-import
         // exported so far is removed now, not at the next start. A failure
@@ -119,6 +114,12 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
         model_store::removeUnfinishedImports(model_store::modelsDir(), controlnetDir);
         return kStoppedExitCode;
     }
+    // Only when an export wrote it (a file already exported has none to show),
+    // and not after a stop: its folder has just been removed, and the line
+    // named a file that was gone (QA pass 36, C3).
+    std::error_code ec;
+    if (const std::filesystem::path log = importer.getExportLogPath(); !log.empty() && std::filesystem::exists(log, ec))
+        std::cout << "Export log: " << log.string() << "\n";
     if (importer.getState() != State::Done) {
         Logger::error("import failed: " + importer.getStatusMsg());
         std::cout << "import FAILED: " << importer.getStatusMsg() << "\n";

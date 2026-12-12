@@ -1,5 +1,6 @@
 #include "AppConfig.hpp"
 #include "../platform/JsonFileIO.hpp"
+#include "../platform/ExecutablePath.hpp"
 #include "../controlnet/ControlJson.hpp"
 #include "../managers/Logger.hpp"
 #include <fstream>
@@ -138,8 +139,10 @@ AppConfig AppConfig::load(const std::string& configPath) {
         // and never becomes the `.bak` (atomicWrite).
         if (fromBackup) cfg.save(configPath);
     }
+    // The folder with the system's separators, as every other line prints it:
+    // the settings keep it as typed ("C:/..." stayed in this line, QA pass 36).
     if (!unusable || fromBackup)
-        Logger::info("Config loaded: outputDir=" + cfg.outputDir);
+        Logger::info("Config loaded: outputDir=" + platform::systemPath(cfg.outputDir));
     return cfg;
 }
 
