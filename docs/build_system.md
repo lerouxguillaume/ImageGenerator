@@ -42,8 +42,8 @@ ImageGenerator uses CMake as its primary build system with optional GPU backends
   imgproc, imgcodecs; `OPENCV_VERSION`, 4.14.0 since 2026-12-08, 4.10.0 before). Its
   own PNG library went from 1.6.43 to 1.6.57 with that change; QA pass 26 made 22
   images again on Windows and each was the same file as with 4.10.0.
-- SFML: the system's package on Linux (2.6.1 on the dev box); on Windows the 2.6.1
-  MinGW package that `scripts/build-windows.sh` downloads (`SFML_VERSION`).
+- No window library on the `qt` branch: SFML (2.6.1) is used on `main` only. Qt comes
+  with the first file of the new window (`roadmap_ui.md`, "The toolkit").
 - The JSON library (nlohmann/json): the system's package on Linux (3.11.3 on the dev
   box); on Windows the single header the script downloads (`JSON_VERSION`, 3.12.0).
 
@@ -181,17 +181,17 @@ only for that check, so the next build runs it again after a file is added.
 
 ## The targets
 
-Four static libraries and the executable, each linking only the ones below it. They
-follow the line of the Qt port (`roadmap_ui.md`): the window is the only part
-written again.
+Three static libraries and the executable, each linking only the ones below it. On
+the `qt` branch there is no window: the SFML one (the `window` library of `main`) is
+removed, and the Qt one (`roadmap_ui.md`) gets a library of its own beside `cli`.
+Until then the program is the commands only, and says so when started without one.
 
 | Target | What | Links |
 |---|---|---|
 | `domain` (`DOMAIN_SOURCES`) | the headless rules, parsers, import, config, train rules; `domain_tests` links it | the JSON library |
 | `runtime` (`RUNTIME_SOURCES`) | ONNX Runtime and OpenCV: `src/sd/ort`, the job service, the detectors, the upscaler, the sheet, the LLM enhancer | `domain`, ONNX Runtime, OpenCV (GenAI) |
 | `cli` (`CLI_SOURCES`) | the commands of the command line (`src/headless`) | `runtime` |
-| `window` (`WINDOW_SOURCES`) | the SFML window: app, controllers, views, widgets, OS dialogs | `runtime`, SFML |
-| `image_generator` (`APP_SOURCES`) | `main.cpp`: the command line or the window | `window`, `cli` |
+| `image_generator` (`APP_SOURCES`) | `main.cpp`: the command line | `cli` |
 
 - `USE_CUDA`, `USE_DML` and `USE_GENAI` are defines of `runtime`, given to every
   target above it (headers of the runtime read them); `domain` never sees them.
@@ -203,7 +203,7 @@ written again.
 
 ## The `domain` library
 
-- A file of `DOMAIN_SOURCES` must not include SFML, OpenCV or ONNX Runtime headers:
+- A file of `DOMAIN_SOURCES` must not include a window toolkit's, OpenCV's or ONNX Runtime's headers:
   the library has no include path for them, so it does not compile.
 - `ENABLE_SANITIZERS` builds the library with the sanitizers too.
 
@@ -214,14 +214,14 @@ Runtime and OpenCV are system includes: their warnings are not shown). In `domai
 `domain_tests` a warning stops the build (`-Werror`, option `WARNINGS_AS_ERRORS`): ON
 for the native builds, OFF when cross-compiling (the Windows build has another
 compiler version, and its own warnings must not stop a deploy: read them in its
-output) and in the sanitizer build. `runtime`, `cli` and `window` are not under it:
-they include ONNX Runtime, OpenCV and SFML headers. A warning that is wrong about the
+output) and in the sanitizer build. `runtime` and `cli` are not under it:
+they include ONNX Runtime and OpenCV headers. A warning that is wrong about the
 code is silenced where it is, with its reason, not by turning the option off.
 
 ## Tests
 
 `domain_tests` (`tests/domain/`, option `BUILD_TESTS`, ON by default, skipped
-when cross-compiling) is a headless test executable — no SFML window, no ONNX model. It
+when cross-compiling) is a headless test executable — no window, no ONNX model. It
 links the `domain` static library (see "The `domain` library" above) and covers the CLIP tokenizer
 (against reference token ids), prompt parse / compile / merge, the Karras schedule edge
 cases, the Normal and SGM uniform schedules and one step of each sampler (`src/sampling/SdSampler.cpp`), the safetensors loader on malformed input, the imported-model registry (incl.
@@ -295,7 +295,7 @@ merge, a UNet that gives NaN); `./build/runtime_tests tests/runtime/models [AREA
 
 The same tests under the address and undefined-behaviour sanitizers (option
 `ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app
-links ONNX Runtime and SFML, which are not built for it). The parsers the tests cover read
+links ONNX Runtime, which is not built for it). The parsers the tests cover read
 files from outside (safetensors header, ONNX protobuf wire, PNG chunks). In a build folder
 of its own, about a minute to build:
 

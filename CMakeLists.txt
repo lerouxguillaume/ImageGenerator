@@ -19,10 +19,6 @@ else()
     option(WARNINGS_AS_ERRORS "A warning in domain or domain_tests stops the build" ON)
 endif()
 
-# ── Find SFML ─────────────────────────────────────────────────────────────────
-# If SFML is not in a standard location, set SFML_DIR:
-#   cmake -DSFML_DIR=/path/to/sfml/lib/cmake/SFML ..
-find_package(SFML 2.5 COMPONENTS graphics window system REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(OpenCV REQUIRED)
 
@@ -58,22 +54,26 @@ else()
     find_library(ONNXRUNTIME_LIB onnxruntime PATHS ${ONNXRUNTIME_ROOT}/lib NO_DEFAULT_PATH REQUIRED)
 endif()
 
-# Sources are listed per target, one list each: domain, runtime, cli, window and
-# the executable. A .cpp that is in no list, or in two, stops the configure with
+# Sources are listed per target, one list each: domain, runtime, cli and the
+# executable. A .cpp that is in no list, or in two, stops the configure with
 # its name (the check after the lists); with CONFIGURE_DEPENDS the next build
 # runs that check again after a file is added or removed.
 #
 # The layers, each linking only the ones below it:
-#   domain   the headless rules: no SFML, OpenCV or ONNX Runtime (no include
+#   domain   the headless rules: no window toolkit, OpenCV or ONNX Runtime (no include
 #            path for them, so such an include does not compile); domain_tests
 #   runtime  ONNX Runtime and OpenCV: the pipeline (src/sd/ort), the job service,
 #            the detectors, the upscaler, the sheet, the LLM enhancer
-#   cli      the commands of the command line (src/headless); no SFML
-#   window   the SFML window: app, controllers, views, widgets, OS dialogs
-#   image_generator  main.cpp: the command line or the window, one executable
+#   cli      the commands of the command line (src/headless); no window toolkit
+#   image_generator  main.cpp: the command line, one executable
+#
+# This branch has no window: the SFML one (the `window` library: app,
+# controllers, views, widgets, OS dialogs) is on `main` only, and the Qt one
+# that replaces it (roadmap_ui.md) gets its own library here, above runtime and
+# beside cli, when its first file is written.
 
 # ── domain: the headless code, one static library for the app and the tests ───
-# Everything that needs neither SFML, OpenCV nor ONNX Runtime (rules, parsers,
+# Everything that needs neither a window toolkit, OpenCV nor ONNX Runtime (rules, parsers,
 # the import, the config).
 set(DOMAIN_SOURCES
     src/prompt/ClipTokenizer.cpp
@@ -237,39 +237,11 @@ set(CLI_SOURCES
     src/headless/HeadlessDelete.cpp
 )
 
-# ── window: the SFML window ───────────────────────────────────────────────────
-set(WINDOW_SOURCES
-    src/app.cpp
-    src/controllers/ControlPreviewWorker.cpp
-    src/controllers/ImageGeneratorController.cpp
-    src/controllers/MenuController.cpp
-    src/controllers/TrainController.cpp
-    src/platform/FileDialogs.cpp
-    src/platform/FileDrop.cpp
-    src/ui/Buttons.cpp
-    src/ui/Helpers.cpp
-    src/ui/Theme.cpp
-    src/ui/Thumbnail.cpp
-    src/ui/widgets/ChoiceModal.cpp
-    src/ui/widgets/ImportModelModal.cpp
-    src/ui/widgets/LlmBar.cpp
-    src/ui/widgets/MenuBar.cpp
-    src/ui/widgets/MultiLineTextArea.cpp
-    src/ui/widgets/ResultPanel.cpp
-    src/ui/widgets/SettingsModal.cpp
-    src/ui/widgets/SettingsPanel.cpp
-    src/ui/widgets/SingleLineTextField.cpp
-    src/views/ImageGeneratorView.cpp
-    src/views/MenuView.cpp
-    src/views/Screen.cpp
-    src/views/TrainView.cpp
-)
-
 set(APP_SOURCES src/main.cpp)
 
 # Every .cpp under src/ in exactly one list.
 file(GLOB_RECURSE _found_sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "src/*.cpp")
-set(_listed_sources ${DOMAIN_SOURCES} ${RUNTIME_SOURCES} ${CLI_SOURCES} ${WINDOW_SOURCES} ${APP_SOURCES})
+set(_listed_sources ${DOMAIN_SOURCES} ${RUNTIME_SOURCES} ${CLI_SOURCES} ${APP_SOURCES})
 set(_source_errors "")
 foreach(_source ${_found_sources})
     set(_count 0)
@@ -291,7 +263,7 @@ foreach(_listed ${_listed_sources})
 endforeach()
 if(_source_errors)
     message(FATAL_ERROR "Each .cpp under src/ belongs to one target's list "
-                        "(DOMAIN_SOURCES, RUNTIME_SOURCES, CLI_SOURCES, WINDOW_SOURCES, APP_SOURCES):"
+                        "(DOMAIN_SOURCES, RUNTIME_SOURCES, CLI_SOURCES, APP_SOURCES):"
                         "${_source_errors}")
 endif()
 
@@ -311,7 +283,7 @@ endfunction()
 
 add_library(runtime STATIC ${RUNTIME_SOURCES})
 image_generator_options(runtime)
-# PUBLIC: the headers of the runtime that the window, the command line and
+# PUBLIC: the headers of the runtime that the command line and
 # main.cpp include bring ONNX Runtime's and OpenCV's.
 # SYSTEM: a warning inside these headers is not ours to fix (-Wshadow finds
 # three in ONNX Runtime 1.32.0's).
@@ -389,23 +361,6 @@ add_custom_target(build_info
 add_dependencies(cli build_info)
 target_include_directories(cli PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
-add_library(window STATIC ${WINDOW_SOURCES})
-image_generator_options(window)
-target_link_libraries(window PUBLIC
-    runtime
-    sfml-graphics
-    sfml-window
-    sfml-system
-)
-if(WIN32)
-    # shell32: SHCreateItemFromParsingName; SHBrowseForFolder / SHGetPathFromIDList (the fallback)
-    # ole32:   CoInitialize / CoCreateInstance / CoUninitialize / CoTaskMemFree;
-    #          OleInitialize / RegisterDragDrop / ReleaseStgMedium (files dropped on the window)
-    # uuid:    CLSID_FileOpenDialog and the dialog's interface ids (IFileOpenDialog, the folder chooser)
-    # comdlg32: GetOpenFileName (file picker for import modal)
-    target_link_libraries(window PUBLIC shell32 ole32 comdlg32 uuid)
-endif()
-
 # ── image_generator: the executable ──────────────────────────────────────────
 # Embed the application icon.
 # Generate all icon assets first with:  python scripts/generate_icon.py
@@ -433,7 +388,7 @@ else()
     add_executable(image_generator ${APP_SOURCES})
 endif()
 image_generator_options(image_generator)
-target_link_libraries(image_generator window cli)
+target_link_libraries(image_generator cli)
 
 if(UNIX AND NOT APPLE)
     target_link_options(image_generator PRIVATE -rdynamic -no-pie)
@@ -511,7 +466,6 @@ if(WIN32)
 
     set(_WIN_DLL_DIRS
         "${ONNXRUNTIME_ROOT}/lib"
-        "${SFML_DIR}/../../../bin"
         "${OpenCV_DIR}/../../../bin"  # OpenCV_DIR is lib/cmake/opencv4; go up 3 levels to install root
     )
     # Copy MinGW runtime DLLs individually (they may come from different dirs)
@@ -529,9 +483,9 @@ if(WIN32)
 endif()
 
 
-# ── Domain tests (headless: no SFML window, no ONNX model) ────────────────────
+# ── Domain tests (headless: no window, no ONNX model) ────────────────────
 # Run with:  ctest --test-dir build --output-on-failure
-# They link the `domain` library (above): the code with no SFML / OpenCV /
+# They link the `domain` library (above): the code with no window toolkit / OpenCV /
 # ONNX Runtime dependency, listed once for the app and for them.
 option(BUILD_TESTS "Build the headless domain-logic tests" ON)
 if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
@@ -560,8 +514,8 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     endif()
     # The tests under AddressSanitizer + UndefinedBehaviorSanitizer: the parsers
     # they cover (safetensors header, ONNX protobuf wire, PNG chunks) read files
-    # from outside. Only this target: the app links ONNX Runtime and SFML, which
-    # are not built for it. Use a build folder of its own:
+    # from outside. Only this target: the app links ONNX Runtime, which
+    # is not built for it. Use a build folder of its own:
     #   cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON
     #   cmake --build build-asan --target domain_tests && ctest --test-dir build-asan --output-on-failure
     option(ENABLE_SANITIZERS "Build domain_tests with the address and undefined-behaviour sanitizers" OFF)

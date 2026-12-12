@@ -93,9 +93,8 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 - **A reusable character.** Proposed: "Kael" becomes a character (name, LoRA, reference
   image) offered in the Character block, when the reusable character of `roadmap.md` is
   built.
-- **The toolkit** (below): recommended, not decided.
 - **The rounding in `latentToImage`.** It truncates where it should round; fixing it
-  changes every golden. The spike (step 0) checks byte identity with the goldens, so
+  changes every golden. Step 0 checks byte identity with the goldens, so
   not before it; the time to round is the day the goldens are captured again for
   another reason (a runtime upgrade).
 - **`presets.json` without a version.** The file is a bare array. Step 4 turns presets
@@ -104,34 +103,68 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 
 ## The toolkit
 
-Recommended: **Qt 6 with Qt Quick (QML)**. Not decided; a spike decides it.
+Decided, 2026-12-12: **Qt 6.12 (LTS) with Qt Quick (QML)**, on the branch `qt`, which
+has no SFML window from its first commit (Guillaume: "The new branch goes full Qt and
+do not need to handle old views"). The first days of the branch are still the checks
+of step 0: if one fails, the answer changes as said under "If it fails".
 
-- What desktop image apps in C++ use: Krita, OBS, DaVinci Resolve, Maya (Qt). Dear
-  ImGui is the standard for developer tools and game editors, not for a calm app a
-  stranger opens. Hand-made widgets (SFML today) is what nobody does past this size.
+- What desktop image apps in C++ use: Krita, OBS, DaVinci Resolve, Maya. They use Qt
+  Widgets, the older half of Qt: they say "Qt", not "Qt Quick". Qt Quick is chosen for
+  the prototype's look (custom, calm, animated), which Widgets gives with difficulty.
 - What the prototype needs and Qt gives: layers and animation, tooltips, menus,
-  notices, drag and drop on both systems (replaces the Windows-only OLE drop of
-  `platform/FileDrop`), text fields with undo and IME, high-DPI, accessibility, and
-  HTTPS with TLS (Qt Network: settles the library question of the agent's online brain).
-- Staying on SFML: every one of those built by hand. ImGui: can be added screen by
-  screen in the SFML window (the convenient route), but the calm, animated look and
-  wrapped multi-line text with IME fight it.
+  notices, drag and drop on both systems (the Windows-only OLE drop of
+  `platform/FileDrop` went with the SFML window), text fields with undo and IME,
+  high-DPI, accessibility, and HTTPS with TLS (Qt Network: settles the library
+  question of the agent's online brain).
+- Weighed and not taken:
+  - A web view (the window is an embedded browser, the app behind it): what most
+    Stable Diffusion tools do (ComfyUI, A1111 / Forge, InvokeAI, Fooocus), because
+    their engine is a Python server. For it: the prototype is already HTML, and a QA
+    agent reads a page's controls more easily. Against it: every value and click
+    becomes a message between two programs, the image tools (paint, extend, regions)
+    work far from the pixels, a dropped file gives no path, and the engine is not the
+    same on Linux (WebKitGTK) and Windows (WebView2).
+  - Dear ImGui: the standard for developer tools and game editors, not for a calm app
+    a stranger opens. Slint, wxWidgets, GTK, Flutter: younger or smaller on Windows,
+    or a third language for no gain.
+- **If it fails** (step 0): the cross-build does not work or is fragile → the web
+  view. Qt Quick takes too much of the 12 GB card → Qt Widgets on the same C++
+  objects, with a plainer look.
+
+**Checked on the web, 2026-12-12** (nothing installed yet):
+
+- Qt 6.12 is the long-term version (released 2026-09-30, patches until 2031-09-30;
+  6.12.1 is out). 6.8, the one before, gets its patches for commercial customers only.
+  6.12 is the last to support Windows 10.
+- The compiler: Qt's download repository lists the 6.12.0 Windows libraries as built
+  with MinGW 13.1.0, the family of the cross-compiler here (13.2), though Qt's page
+  for Windows names MinGW 15.1 as the supported one. Not proved before the first
+  link of step 0. No compiler or C++ upgrade is needed for Qt (it asks C++17; the
+  project stays on C++20 and GCC 13).
+- Licence: LGPL v3 for Qt Quick and QML, Qt linked as DLLs (fine for a closed
+  program). **Never use a GPL-only module**, which would make the whole app GPL: Qt
+  Canvas Painter, Qt Graphs, Qt Quick 3D (and its Physics), Qt Quick Timeline, Qt
+  Lottie Animation, Qt Virtual Keyboard, Qt HTTP Server, Qt Network Authorization,
+  Qt Qml Compiler, Qt CoAP, Qt MQTT, Qt GRPC, Qt Wayland Compositor; Qt Charts and
+  Qt Data Visualization too. The prototype needs none. The list is from a page that
+  may be older than 6.12: read again when Qt is installed.
 
 **What it costs.**
 
-- Rewritten: about 13,000 lines, `src/ui` (7,100), `src/views` (1,200) and the window
-  part of `src/controllers` (5,100). SFML is included by 29 files, all there, plus
-  `app.cpp`. Untouched: the headless rules (the `domain` library and its tests), the
-  job builder, the SD pipeline, the command line. The "action flags" pattern of
-  `docs/ui.md` goes: the controllers become C++ objects that QML reads.
-- The Windows cross-build: Qt's official MinGW libraries for Windows plus the Linux host
-  tools of the same version (`QT_HOST_PATH`), in place of SFML's prebuilt zip in
+- Written again: the window, about 12,000 lines on `main` (`src/ui` 6,600,
+  `src/views` 1,200, `src/controllers` 4,000, `src/app.*`, the dialogs and the drop
+  of `src/platform`). Untouched: the headless rules (the `domain` library and its
+  tests), the runtime, the job builder, the command line. The "action flags" pattern
+  of `docs/ui.md` goes: the controllers become C++ objects that QML reads.
+- The Windows cross-build: Qt's official MinGW libraries for Windows plus the Linux
+  host tools of the same version (`QT_HOST_PATH`), where SFML's prebuilt zip was in
   `scripts/build-windows.sh`. The main risk.
-- Licence: LGPLv3, Qt linked as DLLs (fine for a closed program). About 40 to 60 MB of
-  DLLs more in the app folder.
+- About 40 to 60 MB of DLLs more in the app folder.
 - QML is a second language, close to JavaScript.
-- Two windows for a while: the SFML one stays buildable until the Qt one does all it
-  does.
+- **Two branches until the merge.** `qt` has no window until step 4 gives it one that
+  generates: until then the app that is used and deployed is `main`'s. `main` gets
+  fixes only, each merged into `qt`. The old window is read from `main`
+  (`git show main:src/...`), not kept beside the new one.
 
 ## How the Qt code is built
 
@@ -194,8 +227,11 @@ Left in the SFML window on purpose, to settle at its step:
 Each step ends with a Windows QA pass on what it built (`qa.md`). **(A)** marks a step
 the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 
-0. **Spike, 2 to 3 days.** A Qt window with the icon bar, the prompt panel and the
-   image. It runs one real generation through `jobbuilder::build()`, with progress and
+0. **The proof, 2 to 3 days.** Qt 6.12 installed under `~/libs/qt/` (the Linux kit
+   and the Windows MinGW kit of the same version), and the first check before any
+   screen: an empty Qt Quick window cross-built from Linux starts on Windows (the
+   MinGW question of "The toolkit"). Then a Qt window with the icon bar, the prompt
+   panel and the image. It runs one real generation through `jobbuilder::build()`, with progress and
    Cancel, presses a named control the assistant's way (pressed, lit, tagged), and shows
    a notice. Cross-built from Linux, run on Windows. It passes when: the cross-build
    works; the image is byte-identical to the golden; the animation is smooth; a field
@@ -204,8 +240,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    with the window open, before and during an SDXL run, leaves SDXL its margin on
    12 GB (Qt Quick draws through the card); the QML modules and plugins are copied to
    the Windows folder from Linux (`windeployqt` does not run there: a list by hand, or
-   `qt_generate_deploy_qml_app_script`, which asks CMake 3.24). Then the toolkit is
-   decided.
+   `qt_generate_deploy_qml_app_script`, which asks CMake 3.24; the box has 3.28).
+   A check that fails changes the toolkit as "If it fails" says.
 1. **The design system.** Colours, spacing and type from the prototype, in one place
    (what `Theme::instance()` is today). The components: button, icon button, segmented
    control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
@@ -225,7 +261,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    Undo and the record of deletions **(A**, for the preferences**)**.
 7. **Models and profiles, Import, Settings.**
 8. **Train:** a port; its rules are already headless (`src/train/`).
-9. **The SFML window removed.**
+9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
+   window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
+   are written again for the new window by then.
 
 Then the assistant, in the order of `roadmap.md`: the test set, the chat panel, the
 visible clicks (need step 3), the online brain (Qt Network), the local brain, its eyes.

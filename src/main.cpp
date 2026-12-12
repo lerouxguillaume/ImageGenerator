@@ -1,4 +1,3 @@
-#include "app.hpp"
 #include "headless/CommandLineMain.hpp"
 #include "llm/OrtLlmEnhancer.hpp"
 #include "managers/Logger.hpp"
@@ -9,8 +8,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <onnxruntime_cxx_api.h>
-#include <optional>
+#include <iostream>
 #include <string>
 
 #if defined(_WIN32)
@@ -66,8 +64,8 @@ void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode) {
         Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
         std::_Exit(exitCode);
     }
-    // The LLM library first: every LLM object is gone here (the window's with
-    // the window, a command's with the command), and the library gives back
+    // The LLM library first: every LLM object is gone here (a command's with
+    // the command), and the library gives back
     // its hold on ONNX Runtime before the app gives back its own.
     OrtLlmEnhancer::shutdownLibrary();
     try {
@@ -119,58 +117,36 @@ int main(int argc, char** argv) {
     std::filesystem::path launchDir = std::filesystem::current_path(launchError);
     if (launchError) launchDir = platform::executableDir();
     std::filesystem::current_path(platform::executableDir());
-    // Opening the log empties it. The window opens it at once; a command at
-    // its first log line, so that help, --version or a command line that is
-    // refused before anything is done leave the log of the run before as it is.
+    // Opening the log empties it: a command opens it at its first log line, so
+    // that help, --version or a command line that is refused before anything is
+    // done leave the log of the run before as it is.
     // Under its header the log says which build writes it, as --version does.
     {
         std::string build = headless::versionText();
         while (!build.empty() && build.back() == '\n') build.pop_back();
         Logger::setBuildLine(build);
     }
-    if (argc < 2) Logger::init("Image_generator.log");
-    else          Logger::initAtFirstLine("Image_generator.log");
+    Logger::initAtFirstLine("Image_generator.log");
 
     std::set_terminate(onTerminate);
     std::signal(SIGSEGV, onSignal);
     std::signal(SIGABRT, onSignal);
     std::signal(SIGFPE,  onSignal);
 
-    // With an argument: one command without the window (headless/CommandLine.hpp).
-    // Without any: nothing is returned and the window opens.
+    // No window on this branch: the SFML one is on `main` only and the Qt one
+    // (roadmap_ui.md) is not written yet. Without an argument the program says
+    // so and does nothing; with one it runs the command
+    // (headless/CommandLine.hpp).
+    if (argc < 2) {
+        std::cerr << "This build has no window: the new one is being written.\n"
+                     "Type `image_generator help` for the commands.\n";
+        return 1;
+    }
+
     // The one pipeline of the process, and the one image model it keeps
-    // loaded: the command's, or the window's.
+    // loaded: the command's.
     sd::Pipeline pipeline;
-    if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline)) {
-        releaseModelBeforeExit(pipeline, *code);
-        return *code;
-    }
-
-#if defined(_WIN32)
-    // The Windows build is a console program (the commands print there). Started
-    // from a shortcut or the Explorer, the app gets a console of its own, which
-    // covered the window during imports: let it go. Started from a terminal, the
-    // console belongs to the terminal too and is kept.
-    {
-        DWORD owners[2];
-        if (GetConsoleProcessList(owners, 2) == 1) FreeConsole();
-    }
-#endif
-
-    try {
-        App app(pipeline);
-        app.run();
-    }
-    catch (const Ort::Exception& e) {
-        Logger::error("[ORT ERROR]: " + std::string(e.what()));
-    }
-    catch (const std::exception& e) {
-        Logger::error("[STD ERROR]: " + std::string(e.what()));
-    }
-    catch (...) {
-        Logger::error("[UNKNOWN ERROR] Unhandled exception occurred");
-    }
-
-    releaseModelBeforeExit(pipeline, 0);
-    return 0;
+    const int code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline).value_or(1);
+    releaseModelBeforeExit(pipeline, code);
+    return code;
 }

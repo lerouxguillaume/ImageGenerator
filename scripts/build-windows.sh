@@ -29,7 +29,6 @@ BUILD_DIR="$(pwd)/build-windows"
 DML_CHECK_DIR="$(pwd)/build-windows-dml"
 INSTALL_DIR="$(pwd)/dist-windows"
 
-SFML_VERSION="2.6.1"
 ONNX_VERSION="1.32.0"
 # The CUDA line of the ONNX Runtime package (gpu_cuda12 or gpu_cuda13 in its name):
 # the target machine needs the CUDA Toolkit and the cuDNN of that line.
@@ -55,15 +54,6 @@ if ! command -v x86_64-w64-mingw32-g++-posix >/dev/null 2>&1; then
     echo "Install with: sudo apt install gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix"
     echo "Or set as default: sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix"
     exit 1
-fi
-
-# ── SFML ──────────────────────────────────────────────────────────────────────
-SFML_DIR="$DEPS_DIR/SFML-$SFML_VERSION"
-if [ ! -d "$SFML_DIR" ]; then
-    echo "Downloading SFML $SFML_VERSION for Windows..."
-    wget -q "https://www.sfml-dev.org/files/SFML-${SFML_VERSION}-windows-gcc-13.1.0-mingw-64-bit.zip" -O "$DEPS_DIR/sfml.zip"
-    unzip -q "$DEPS_DIR/sfml.zip" -d "$DEPS_DIR"
-    rm "$DEPS_DIR/sfml.zip"
 fi
 
 # ── ONNX Runtime ──────────────────────────────────────────────────────────────
@@ -248,7 +238,6 @@ cmake -S . -B "$BUILD_DIR" \
     -DCMAKE_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
-    -DSFML_DIR="$SFML_DIR/lib/cmake/SFML" \
     -DONNXRUNTIME_ROOT="$ONNX_DIR" \
     -DOpenCV_DIR="$OPENCV_CMAKE_DIR" \
     -Dnlohmann_json_DIR="$JSON_DIR" \
@@ -280,7 +269,6 @@ if $DML_CHECK && $USE_CUDA_BUILD; then
     cmake -S . -B "$DML_CHECK_DIR" \
         -DCMAKE_TOOLCHAIN_FILE="$(pwd)/cmake/toolchain-mingw64.cmake" \
         -DCMAKE_BUILD_TYPE=Release \
-        -DSFML_DIR="$SFML_DIR/lib/cmake/SFML" \
         -DONNXRUNTIME_ROOT="$DML_ONNX_DIR" \
         -DOpenCV_DIR="$OPENCV_CMAKE_DIR" \
         -Dnlohmann_json_DIR="$JSON_DIR" \

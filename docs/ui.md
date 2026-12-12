@@ -1,5 +1,10 @@
 # UI Architecture
 
+**On the `qt` branch this file describes a window that is not there.** It is the SFML
+window of `main` (`src/ui/`, `src/views/`, `src/controllers/`, removed from this branch):
+kept to read what was decided for each screen while it is ported, and written again
+for the Qt window as its patterns settle (`roadmap_ui.md`, step 9).
+
 SFML UI. This file holds the patterns, the behaviours that were decided, and the traps.
 Which field or rectangle a control uses is read in the code (`src/ui/widgets/`,
 `src/views/`, `src/controllers/`). The version of this file that listed them is in git

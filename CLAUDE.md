@@ -2,7 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**ImageGenerator** — C++20 / SFML application with embedded Stable Diffusion inference (ONNX Runtime). Python is used only by the model import pipeline, never at runtime.
+**ImageGenerator** — C++20 application with embedded Stable Diffusion inference (ONNX Runtime). Python is used only by the model import pipeline, never at runtime.
+
+**The `qt` branch has no window.** The SFML window (`src/ui`, `src/views`, `src/controllers`, `src/app.*`) is on `main` only; the Qt window that replaces it is built here step by step (`roadmap_ui.md`, its rules in "How the Qt code is built"). Until it exists the program is the commands only. To read how the old window did something: `git show main:src/controllers/ImageGeneratorController.cpp`. A fix to the headless code goes on `main` and is merged here.
 
 This file holds the working rules, the build commands and the invariants.
 
@@ -43,7 +45,7 @@ cmake --build build
 
 Tests: `ctest --test-dir build --output-on-failure` runs `domain_tests` (the headless rules of every subsystem), one entry per area; `./build/domain_tests models` runs them in one process and prints the count of all the checks. It also runs `runtime_tests` (CPU build only): the real loader, model cache and pipeline on a toy model of a few kB (`tests/runtime/`), which checks the path of a run and not its image. Everything else (UI, the images of the real models) is verified by running the binary / the golden harness.
 
-The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at each launch of the window and at the first log line of a command, so `help`, `--version` and a refused command line leave it as it is; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
+The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at the first log line of a command, so `help`, `--version` and a refused command line leave it as it is; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
 
 ---
 
@@ -54,7 +56,7 @@ The binary expects `models/vocab.json` and `models/merges.txt` in the working di
 - `docs/feature_guide.md`: what the app can do, in the window and from the command line, for someone without the source. Copied to the app folder as `FEATURES.md` at each deploy; the QA agent on Windows works from it.
 - `docs/build_system.md`: the builds (Linux, CUDA, the Windows cross-build), the libraries and their versions, the tests.
 - `docs/golden_harness.md`: running the golden harness, what makes a golden stale.
-- `docs/ui.md`: the UI's patterns, the behaviours that were decided, the traps; the Train screen.
+- `docs/ui.md`: the SFML window of `main` (its patterns, the behaviours that were decided, the traps; the Train screen); written again for the Qt window.
 - `docs/import.md`: the import's rules and their reasons, the two states of the Python packages.
 
 **Writing.** After a change, update `feature_guide.md` when something the user sees or types changed, and one of the four others only when a decision or a trap it holds changed. Do not describe new fields, functions or files in a doc: a reason goes in a comment beside the code. `qa.md`, `backlog.md`, `roadmap.md`, `roadmap_ui.md` (the revisit of the window) and `ideas.md` are working files and are kept up as before.
@@ -82,7 +84,6 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - the LoRA list of the window (the ticks, the strengths as typed and as numbers, which rows the selected model's family shows, what a run takes): `lora_catalog::Picks` (`src/lora/LoraPicks`); a tick or a strength changes only through it
 - the lists read from folders (LoRAs, upscalers, ControlNets, detectors), when each is read again, and the watch of the model list's file: `catalogs::Watcher` (`src/catalogs/CatalogWatcher`); the window acts on what `look()` says was read again and scans no folder itself
 - the window's settings (`config.json`): `settings::Store` (`src/config/SettingsStore`); a screen reads `get()` and changes them through `change()` or `setFolders()`, nothing else calls `AppConfig::save`
-- UI colours, metrics and typography: `Theme::instance()` (`src/ui/Theme.h`)
 - a model family's own figures (id, name, sizes, hires ceilings, VAE factor, memory, preview) and the parse of a family id, which refuses an unknown one: `src/family/ModelFamily.hpp` (`modelfamily::of`, `modelfamily::fromId`); never compare an arch or type string with `"sdxl"`
 - what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`
 - a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
