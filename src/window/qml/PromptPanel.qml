@@ -27,6 +27,7 @@ Rectangle {
             width: parent.width
             height: Theme.fieldHeight
             name: "Prompt"
+            controlName: "create.prompt"
             onTextChanged: panel.draft.edit(positive.text, negative.text)
         }
         TextBox {
@@ -34,6 +35,7 @@ Rectangle {
             width: parent.width
             height: Theme.fieldHeightSmall
             name: "Not in the picture"
+            controlName: "create.negative"
             onTextChanged: panel.draft.edit(positive.text, negative.text)
         }
         Text {

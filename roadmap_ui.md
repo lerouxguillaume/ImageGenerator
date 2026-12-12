@@ -253,7 +253,10 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    its values. A control with a name (`create.generate`, `create.cancel`) is pressed the
    assistant's way by `AssistantHand`: shown pressed, lit and tagged "Assistant" for
    700 ms, then its own click fires (until step 3, where the command runs the action
-   and names the control to light). The frame has its notices (`notice::List`, the
+   and names the control to light); it types into a named field (`create.prompt`,
+   `create.negative`) the same way, the field tagged while its text fills. The image
+   area takes a dropped image file and shows it (`ShownImage`; what a dropped file is
+   for comes with the tools that use one). The frame has its notices (`notice::List`, the
    rules, with a domain test; `NoticeStack.qml`): a job's failure stays until closed,
    a remark of a job done leaves after 6 s, the same notice is one card. Not there:
    the image forming during the run, the questions before a run (a busy card, the

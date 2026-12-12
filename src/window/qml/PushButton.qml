@@ -43,24 +43,7 @@ Rectangle {
         onClicked: button.clicked()
     }
     // Who presses, when it is not the mouse.
-    Rectangle {
-        visible: button.assisted
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.gapSmall
-        anchors.verticalCenter: parent.top
-        width: tag.implicitWidth + 2 * Theme.gapSmall
-        height: tag.implicitHeight + Theme.gapSmall / 2
-        radius: height / 2
-        color: Theme.accent
-
-        Text {
-            id: tag
-            anchors.centerIn: parent
-            text: "Assistant"
-            color: Theme.window
-            font.pixelSize: Theme.tagSize
-        }
-    }
+    AssistantTag { visible: button.assisted }
     Connections {
         target: Hand
         function onFire(name) {

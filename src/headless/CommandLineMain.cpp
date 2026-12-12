@@ -201,6 +201,20 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
                 window.pressControl = std::string(given.substr(0, at));
                 window.pressAfterMs = intOf("--debug-press", given.substr(at + 1), 0);
             }
+            if (const char* dropped = argValue(n, args.data(), "--debug-drop")) window.dropped = dropped;
+            // Given once per field: every one is read.
+            for (int i = 1; i + 1 < n; ++i) {
+                if (std::string_view(args[static_cast<std::size_t>(i)]) != "--debug-type") continue;
+                const std::string_view given = args[static_cast<std::size_t>(i) + 1];
+                const std::size_t equals = given.find('=');
+                const std::size_t at     = given.rfind('@');
+                if (equals == std::string_view::npos || equals == 0 || at == std::string_view::npos || at < equals)
+                    throw BadCommandLine("--debug-type: a field, a text and a time, as create.prompt=a cat@1000, not "
+                                         + std::string(given));
+                window.typed.push_back({std::string(given.substr(0, equals)),
+                                        std::string(given.substr(equals + 1, at - equals - 1)),
+                                        intOf("--debug-type", given.substr(at + 1), 0)});
+            }
             return std::nullopt;
         }
         const auto runner = std::find_if(std::begin(kRunners), std::end(kRunners),

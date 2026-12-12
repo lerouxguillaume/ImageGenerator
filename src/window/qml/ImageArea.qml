@@ -1,11 +1,13 @@
 import QtQuick
 import ImageGenerator
 
-// The middle of Create: the image, and over it the card of the running job.
+// The middle of Create: the image (the last one made, or one dropped here),
+// and over it the card of the running job.
 Item {
     id: area
 
     required property JobQueue jobs
+    required property ShownImage shown
 
     Rectangle {
         id: frame
@@ -13,16 +15,28 @@ Item {
         anchors.margins: Theme.gap
         radius: Theme.radius
         color: "transparent"
-        border.color: Theme.line
+        border.color: target.containsDrag ? Theme.accent : Theme.line
+        border.width: target.containsDrag ? Theme.litBorder : 1
 
         Image {
             anchors.fill: parent
             anchors.margins: Theme.gapSmall
-            source: area.jobs.image
+            source: area.shown.image
             fillMode: Image.PreserveAspectFit
             // The file of a run is read once and is not kept for the next one.
             cache: false
             asynchronous: true
+        }
+        // Files only; of several, the first.
+        DropArea {
+            id: target
+            anchors.fill: parent
+            onEntered: (drag) => { drag.accepted = drag.hasUrls }
+            onDropped: (drop) => {
+                if (!drop.hasUrls) return
+                drop.accept()
+                area.shown.drop(drop.urls[0])
+            }
         }
     }
 

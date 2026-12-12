@@ -1,17 +1,22 @@
 import QtQuick
+import ImageGenerator
 
 // A field of several lines, with its name shown while it is empty. A first
-// form, until the design system has its own.
+// form, until the design system has its own. With a name for the assistant,
+// it can be typed into: it is then lit and tagged while its text fills.
 Rectangle {
     id: box
 
     property alias text: edit.text
     property string name
+    // Its name for the assistant ("create.prompt"); empty: it has none.
+    property string controlName
+    readonly property bool assisted: controlName.length > 0 && Hand.control === controlName
 
     radius: Theme.radius
     color: Theme.window
-    border.color: edit.activeFocus ? Theme.accent : Theme.line
-    clip: true
+    border.color: assisted || edit.activeFocus ? Theme.accent : Theme.line
+    border.width: assisted ? Theme.litBorder : 1
 
     Text {
         anchors.fill: edit
@@ -24,6 +29,8 @@ Rectangle {
         id: edit
         anchors.fill: parent
         anchors.margins: Theme.gapSmall
+        // The text is cut at the field's edge; the tag, on that edge, is not.
+        clip: true
         color: Theme.text
         selectionColor: Theme.line
         selectedTextColor: Theme.text
@@ -32,5 +39,15 @@ Rectangle {
         selectByMouse: true
         activeFocusOnTab: true
         Accessible.name: box.name
+    }
+    AssistantTag { visible: box.assisted }
+    Connections {
+        target: Hand
+        function onTyped(name, text) {
+            if (name !== box.controlName || !box.enabled || !box.visible) return
+            Hand.took(name)
+            edit.text = text
+            edit.cursorPosition = edit.length
+        }
     }
 }

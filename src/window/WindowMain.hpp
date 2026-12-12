@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace sd { class Pipeline; }
 
@@ -17,6 +18,15 @@ struct RunOptions {
     std::optional<std::int64_t> seed;        // the seed of every generation; none: a fresh one each
     std::string           pressControl;      // a control pressed the assistant's way; empty: none
     int                   pressAfterMs = 0;  // that long after the first frame
+    // Texts typed the assistant's way into named fields, each that long after
+    // the first frame.
+    struct Typed {
+        std::string control;
+        std::string text;
+        int         afterMs = 0;
+    };
+    std::vector<Typed>    typed;
+    std::string           dropped;           // a file taken as if dropped on the image; empty: none
 };
 
 // Opens the window and returns when it is closed: 0, or 2 when the page could

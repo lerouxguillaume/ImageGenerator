@@ -10,6 +10,7 @@ Window {
     // The window's objects, made in C++ before the page (WindowMain.cpp).
     required property PromptDraft draft
     required property JobQueue jobs
+    required property ShownImage shown
 
     width: 1440
     height: 900
@@ -36,6 +37,7 @@ Window {
     ImageArea {
         id: imageArea
         jobs: root.jobs
+        shown: root.shown
         anchors.left: iconBar.right
         anchors.right: promptPanel.left
         anchors.top: parent.top

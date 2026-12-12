@@ -259,11 +259,13 @@ set(WINDOW_SOURCES
     src/window/Notices.cpp
     src/window/PromptDraft.cpp
     src/window/Session.cpp
+    src/window/ShownImage.cpp
     src/window/WindowMain.cpp
 )
 # Its pages, in src/window/qml/. Theme is the singleton of the tokens.
 set(WINDOW_QML
     Main.qml
+    AssistantTag.qml
     IconBar.qml
     ImageArea.qml
     NoticeStack.qml

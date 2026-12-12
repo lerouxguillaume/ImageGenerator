@@ -4,6 +4,7 @@
 #include "JobQueue.hpp"
 #include "Notices.hpp"
 #include "PromptDraft.hpp"
+#include "ShownImage.hpp"
 #include "Session.hpp"
 #include "../managers/Logger.hpp"
 
@@ -91,18 +92,21 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     AssistantHand hand;
     Notices       notices;
     PromptDraft   draft;
-    JobQueue      jobs(session, [&draft] { return draft.prompt(); },
-                       [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
-                           notices.post(kind, title, text);
-                       },
-                       options.seed);
+    const auto    raise = [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
+        notices.post(kind, title, text);
+    };
+    ShownImage    shown(raise);
+    JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
+                       [&shown](const std::string& path) { shown.show(path); }, options.seed);
     // The two objects of the whole frame, which any page names without being
     // handed them. Create's own two are properties of its pages.
     qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Hand", &hand);
     qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Notices", &notices);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)}, {"jobs", QVariant::fromValue(&jobs)}});
+    engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)},
+                                 {"jobs", QVariant::fromValue(&jobs)},
+                                 {"shown", QVariant::fromValue(&shown)}});
     engine.loadFromModule("ImageGenerator", "Main");
     auto* page = engine.rootObjects().isEmpty() ? nullptr
                                                 : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -120,6 +124,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      + apiName(page->rendererInterface()->graphicsApi()) + ", " + std::to_string(page->width()) + "x"
                      + std::to_string(page->height()) + ", pixel ratio "
                      + QString::number(page->devicePixelRatio()).toStdString());
+        if (!options.dropped.empty())
+            shown.drop(QUrl::fromLocalFile(QString::fromStdString(options.dropped)));
+        for (const RunOptions::Typed& typed : options.typed)
+            QTimer::singleShot(typed.afterMs, &hand, [&hand, &typed] {
+                hand.type(QString::fromStdString(typed.control), QString::fromStdString(typed.text));
+            });
         if (!options.pressControl.empty())
             QTimer::singleShot(options.pressAfterMs, &hand, [&] {
                 hand.press(QString::fromStdString(options.pressControl));

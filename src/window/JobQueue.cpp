@@ -49,9 +49,9 @@ bool countsSteps(GenerationStage stage) {
 }  // namespace
 
 JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise,
-                   std::optional<std::int64_t> seed, QObject* parent)
-    : QObject(parent), session_(session), prompt_(std::move(prompt)), raise_(std::move(raise)), seed_(seed),
-      service_(session.pipeline) {
+                   std::function<void(const std::string&)> show, std::optional<std::int64_t> seed, QObject* parent)
+    : QObject(parent), session_(session), prompt_(std::move(prompt)), raise_(std::move(raise)),
+      show_(std::move(show)), seed_(seed), service_(session.pipeline) {
     // Called on the worker's thread at each step and at the job's end: one
     // queued call at a time brings the window's thread to read.
     runner_.status().onChange([this] {
@@ -142,8 +142,7 @@ void JobQueue::cancel() {
 void JobQueue::sync() {
     syncAsked_.store(false);
     if (const std::optional<JobOutcome> outcome = runner_.collect()) {
-        if (outcome->kind == JobOutcome::Kind::Done)
-            image_ = QUrl::fromLocalFile(QString::fromStdString(outputPath_));
+        if (outcome->kind == JobOutcome::Kind::Done) show_(outputPath_);
         if (outcome->shown())
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
                    outcome->title, outcome->message);

@@ -234,7 +234,13 @@ two fields and the model's steps and guidance in a scratch `config.json`, the wi
 image has the golden's pixels (the file differs: it carries its generation data).
 `--debug-press NAME@MS` presses a named control the assistant's way that long after the
 first frame (`create.generate@9000`, `create.cancel`): it is shown pressed and tagged
-for 700 ms, then its own click fires; a press nothing answers is a `WARN` line. The log's `Window:` lines say the Qt version, what
+for 700 ms, then its own click fires; a press nothing answers is a `WARN` line.
+`--debug-type NAME=TEXT@MS`, once per field (`create.prompt`, `create.negative`), types
+a text into a named field the same way, a character every 25 ms, in place of what it
+holds: with it a run of the window needs no simulated keys, so it can be started
+through WMI on Windows. One thing at a time: a press asked while a field fills is
+refused with a `WARN` line, so leave the typing its time. `--debug-drop FILE` shows a
+file at the first frame as if it had been dropped on the image. The log's `Window:` lines say the Qt version, what
 draws the window and the time to the first frame.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a

@@ -10,7 +10,6 @@
 
 #include <QObject>
 #include <QString>
-#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 #include <atomic>
@@ -42,8 +41,6 @@ class JobQueue : public QObject {
     // stage has no steps to count.
     Q_PROPERTY(QString stage READ stage NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
-    // The image to show: the last one a job wrote. Empty before the first.
-    Q_PROPERTY(QUrl image READ image NOTIFY changed)
 
 public:
     // What a job has to say once it is over goes to the frame's notices
@@ -51,9 +48,11 @@ public:
     // remark of a job done (an image saved without its data) as done.
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
 
-    // `prompt`: gives the prompt as typed when Generate is called. `seed`: the
-    // seed of every run (the command's --debug-seed); none: a fresh one each.
-    JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise, std::optional<std::int64_t> seed,
+    // `prompt`: gives the prompt as typed when Generate is called. `show`: is
+    // given the file of a job done, for Create to show. `seed`: the seed of
+    // every run (the command's --debug-seed); none: a fresh one each.
+    JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise,
+             std::function<void(const std::string&)> show, std::optional<std::int64_t> seed,
              QObject* parent = nullptr);
 
     Q_INVOKABLE void generate();
@@ -66,7 +65,6 @@ public:
     bool    stopping() const { return runner_.stopAsked(); }
     QString stage() const;
     double  progress() const;
-    QUrl    image() const { return image_; }
 
 signals:
     void changed();
@@ -79,11 +77,11 @@ private:
     Session&                    session_;
     std::function<Prompt()>     prompt_;
     Raise                       raise_;
+    std::function<void(const std::string&)> show_;
     std::optional<std::int64_t> seed_;
     GenerationService           service_;
     std::string                 outputPath_;   // of the job posted last
     int                         steps_ = 0;    // its denoising steps
-    QUrl                        image_;
     // A queued sync() is on its way: the worker asks for one at a time.
     std::atomic<bool>           syncAsked_{false};
     // Last: its worker is stopped and joined before anything above goes.

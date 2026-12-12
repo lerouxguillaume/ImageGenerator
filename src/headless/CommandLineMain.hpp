@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace sd { class Pipeline; }
 
@@ -23,6 +24,14 @@ struct WindowRun {
     std::optional<std::int64_t> seed;        // the seed of every generation of the window
     std::string           pressControl;      // a control pressed the assistant's way; empty: none
     int                   pressAfterMs = 0;  // that long after the first frame
+    // Texts typed the assistant's way into named fields (--debug-type).
+    struct Typed {
+        std::string control;
+        std::string text;
+        int         afterMs = 0;
+    };
+    std::vector<Typed>    typed;
+    std::string           dropped;           // a file taken as if dropped on the image (--debug-drop)
 };
 
 // Without an argument, or with the command `window` (whose flags are checked
