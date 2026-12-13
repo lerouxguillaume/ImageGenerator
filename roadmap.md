@@ -776,37 +776,77 @@ red on the training page whatever it says, so a confirmation has no place.
   become cards (a refusal that names a field may be better left beside it); one place
   for all the screens.
 
-## The log: rotation, and what hangs on it (asked 2026-12-12, nothing designed)
+## The log: rotation, and what hangs on it (asked 2026-12-12, decided 2026-12-13, nothing built)
 
 Asked by Guillaume after QA pass 35b: the logs are to be improved, with a rotation
 among other things. Today there is one `Image_generator.log`, emptied at each start of
-the window and at the first log line of each command, and a second instance writes
-`Image_generator.<pid>.log`, never removed. What that cost in pass 35b, and what a
-design has to settle:
+the window and at the first log line of each command; a second instance writes
+`Image_generator.<pid>.log`, never removed; no size limit. What that cost in pass 35b:
+the window's log of a check (K5) was gone when a command ran after the window closed;
+16 `<pid>` logs piled up in the app's folder; the crash on close left no `[CRASH]` line
+(`backlog.md`). Decided by Guillaume on 2026-12-13, as proposed by Claude: the five
+parts below, A first and alone (a fault of today), then B to E together.
 
-- A log written over is lost. The window's log of a check (K5) was gone when a command
-  ran after the window was closed, and the finding could not be settled; the `<pid>`
-  logs pile up in the app's folder (16 after the pass). To decide: how many logs of
-  earlier runs are kept and under what names, whether a command writes in the
-  window's log or in one of its own, a size above which a log is cut, who removes the
-  old ones.
-- "Am I the first instance?" is answered by the opening of the log
-  (`Logger::isPrimaryInstance`, true until then). Since a command opens its log at its
-  first line, a command asks too early. Seen: the busy-card text of `enhance` lacks
-  "Another Image Generator is running" (J1). Read in the code and not tried: the
-  cleanup at a command's start (`model_store::repairAtStart`, called by `generate`,
-  `detail`, `import`, `train start` and `enhance` before their first line) believes
-  it is alone beside a window, and would remove the `.staging` folder of a re-import
-  the window is running; in L2 the command's log has no "another instance is running"
-  line. This is a fault of today, kept here at Guillaume's word because its cure
-  belongs to this design: the claim (a named mutex on Windows, a lock file elsewhere)
-  taken when the logger is set up, apart from the file. Until then: no command beside
-  a window that is importing.
-- The crash on close of pass 35b left no `[CRASH]` line in the log (`backlog.md`):
-  whether the handler ran is not known.
-- What holds and stays: `help`, `--version` and a refused command line leave the log
-  as it is; the second line names the build; a job's lines carry its name; a command
-  prints its log on the console.
+**A. A lock on what is protected, and the instance claim apart from the log** (first,
+its own commit). The fault, read in the code and not tried: "am I the first
+instance?" is answered by the opening of the log (`Logger::isPrimaryInstance`, true
+until then), and a command opens its log at its first line, after
+`model_store::repairAtStart` (`CommandLineMain.cpp`): a `generate` beside a window
+that re-imports a model would remove that import's `.staging` folder. The busy-card
+text of a command (`BusyCard.hpp`) asks too early in the same way (J1 of pass 35b: no
+"Another Image Generator is running"). And the question is not the right one: the
+cleanup needs "is an import running?", which the order of starts does not tell (a
+second window beside an idle first could clean; a window started while a command
+imports may claim first).
+- An import holds a lock on the model store for its whole run (a lock file with
+  `flock` on Linux, a named mutex on Windows: the system lets it go on a crash, as
+  `claimLogFile` today); `removeUnfinishedImports` tries it without waiting and, when
+  it is held, touches nothing and says so in the log. The rule of `ModelStore.hpp`
+  changes to this.
+- The instance claim is taken first in `main()`, before the logger and any command;
+  only the busy card and the log's header read it.
+- One headless lock type for both (`platform::ExclusiveLock`: try, held for a scope or
+  the process). Tests: a second holder refused, the lock free after its holder.
+- Until A is built: no command beside a window that is importing.
+
+**B. One file per run, in `logs/` beside the executable** (the app is portable and the
+QA reads the share; not the user's folder).
+- Named `logs/<YYYY-MM-DD_HH-MM-SS>_<kind>_<pid>.log`: `window`, or the command's
+  name (`generate`, `import`...). The time sorts them, the kind says which run, the
+  pid keeps two of the same second apart. No file is ever written over.
+- `Image_generator.log` and the `.<pid>.log` names go (the question "which is the
+  latest?" has no answer with processes side by side).
+- `help`, `--version` and a refused command line still write no file (the open at the
+  first line stays).
+- The header gains the pid and, from A's claim, whether another instance runs. A
+  command's last line on the console is the path of its log.
+
+**C. What is kept**, at each start, after the claim: the 30 newest files, none older
+than 14 days, 200 MB in all; the 5 newest always, whatever their age (a QA pass after
+a month away keeps its logs). A file in use is never removed: on Linux each carries
+its writer's `flock`, on Windows the removal of an open file fails (opened without
+`FILE_SHARE_DELETE`: to verify on Windows) and it is passed over. The rule is headless
+(names, days, sizes and in use in, the files to remove out): a `domain_tests` area,
+with the names of B.
+
+**D. A size per file that keeps the start and the end.** At 20 MB a run goes on in
+`<name>.tail.log`, which starts again each time it is full: the start of the run (the
+build, the settings, the load) stays in the first file, its last 20 MB in the second.
+40 MB at most for one run.
+
+**E. The crash on Windows.** A `SetUnhandledExceptionFilter` handler beside the
+signals (`std::signal(SIGSEGV)` may not see an access violation from another DLL: CUDA,
+ONNX Runtime, the driver): the `[CRASH]` line with the exception's code and the module
+it came from, and a minidump in `logs/` (`MiniDumpWriteDump`, `dbghelp`; a few MB a
+crash), which lets a crash as the one of 35b be read after it. Seen only by a QA pass.
+
+What holds and stays: the form of a line, the tags of a job, a flush per line, Qt's
+messages in the log, a command printing its log on the console, the second line naming
+the build. Out of it: the Python logs (`train.log`, `python_env_setup.log`) in their own
+folders.
+
+When built: `docs/feature_guide.md` (the log's row, the command line), the QA prompt,
+CLAUDE.md (the log's name under the build commands), this section cut to what is left.
 
 ## From the comic-strip tests (wishlist of 2026-12-05)
 
