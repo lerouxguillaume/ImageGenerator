@@ -29,12 +29,14 @@ Nothing open (QA pass 19 closed the last two).
     weights are freed before the session is built and the merged tensors not copied.
 - After a GPU error the process leaves without releasing anything, the LLM library
   included (`OgaShutdown()` is not called on that exit): with an LLM that ran on the
-  card, a crash at that exit is possible. Not seen, not tried. It is what is left of
-  the crash on close of QA pass 35b, whose every other exit was clean in pass 36
-  (build `328de9f`, 13 closes and commands, no Application Error). Beside it: the
-  crash of 35b was in no log of the app; since 2026-12-13 a filter of the app writes
-  the `[CRASH]` line with its module and a minidump (`src/platform/CrashTrace`), and
-  says when a library had replaced it (not seen on Windows yet, `qa.md`).
+  card, a crash at that exit was possible, ExitProcess running each DLL's own
+  shutdown. Since 2026-12-13 that exit ends the process with TerminateProcess on
+  Windows, which runs none (`main.cpp`, `releaseModelBeforeExit`); `generate
+  --debug-gpu-error-exit` takes that exit without a GPU error. Not seen on Windows
+  (`qa.md`); the item goes when it is. Beside it: the crash of 35b was in no log of
+  the app; a filter of the app writes the `[CRASH]` line with its module and a
+  minidump (`src/platform/CrashTrace`), which QA pass 40 did not see (fixed after it,
+  `qa.md`).
 - On a machine with Avast, an exe its Ransomware Shield does not know cannot write an
   image, and nothing tells the user why. Seen on the Windows machine on 2026-12-12 with
   the first `qt` build (`ee224e6`, in `image-generation-qt`): a generation runs to its

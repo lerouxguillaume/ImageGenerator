@@ -77,6 +77,9 @@ public:
     // run, but freeing its sessions can then throw from inside ONNX Runtime, where
     // nothing can catch it: see main().
     bool inferenceFailureSeen() const;
+    // Says one was seen without one: for generate --debug-gpu-error-exit, the
+    // exit after a GPU error on purpose.
+    void markInferenceFailureSeen();
 
     // Run `action` while no model is loaded and no generation is running: waits for
     // a running run() to return, frees the cached model and what was parsed

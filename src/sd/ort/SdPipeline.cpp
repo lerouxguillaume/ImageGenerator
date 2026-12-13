@@ -127,6 +127,7 @@ Pipeline::Pipeline() : state_(std::make_unique<PipelineState>()) {}
 Pipeline::~Pipeline() = default;
 
 bool Pipeline::inferenceFailureSeen() const { return state_->inferenceFailureSeen.load(); }
+void Pipeline::markInferenceFailureSeen() { state_->inferenceFailureSeen.store(true); }
 
 void Pipeline::releaseModels() {
     std::lock_guard lk(state_->mutex);

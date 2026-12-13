@@ -889,6 +889,11 @@ void testGeneratePreset(const fs::path& tmp) {
                                              "--seed", "7", "--neg", "text"});
         CHECK(n.job.prompt == "a portrait, soft light" && n.job.negativePrompt == "text");
     }
+    // --debug-gpu-error-exit is read, and off without it.
+    {
+        CHECK(run({"--model-dir", m1, "--out", out, "--prompt", "x", "--debug-gpu-error-exit"}).gpuErrorExit);
+        CHECK(!run({"--model-dir", m1, "--out", out, "--prompt", "x"}).gpuErrorExit);
+    }
     // On a model of the other family the size is that family's, as in the window.
     {
         const headless::GenerateRun r = run({"--preset", "Portrait", "--presets", file, "--model-dir", xl, "--out", out,

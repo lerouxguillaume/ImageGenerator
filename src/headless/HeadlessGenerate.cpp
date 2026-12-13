@@ -223,6 +223,12 @@ int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
     Logger::info(settingsLine(settings));
     logGenerate(run);
     if (busyCardRefused(argc, argv, "generate")) return kBusyCardExitCode;
+    // The exit after a GPU error, which no run can be made to have on purpose
+    // (qa.md, "Not reachable"): the pipeline is told one was seen, main() reads it.
+    if (run.gpuErrorExit) {
+        Logger::info("generate: the process leaves as after a GPU error (--debug-gpu-error-exit)");
+        pipeline.markInferenceFailureSeen();
+    }
     const std::string&        prompt      = run.job.prompt;
     const std::string&        neg         = run.job.negativePrompt;
     const std::string&        model       = run.job.modelDir;

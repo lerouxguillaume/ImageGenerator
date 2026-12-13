@@ -150,6 +150,8 @@ inline constexpr Flag kGenerateOnlyFlags[] = {
     {"--then-upscale", FlagValues::One, "ID", "then upscales the image with that upscaler, to <out>.upscaled.png"},
     {"--debug-cancel-after-steps", FlagValues::One, "N",
      "two runs: one cancelled after N steps, then one without hires to --out", true},
+    {"--debug-gpu-error-exit", FlagValues::None, "",
+     "leaves as after a GPU error: nothing released, the process ended at once", true},
     kAllowBusyCard,
 };
 

@@ -50,6 +50,14 @@ void onTerminate() {
     std::_Exit(1);
 }
 
+// A command's last console line: where its log is, after the release's own
+// line; a command that wrote none (help, --version, a command line refused)
+// says nothing.
+void sayLogPath() {
+    // Flushed: the path after a GPU error ends the process at once, which flushes nothing.
+    if (const std::string log = Logger::currentPath(); !log.empty()) std::cout << "Log: " << log << '\n' << std::flush;
+}
+
 // The model the pipeline keeps loaded is freed here, while the CUDA runtime is
 // alive: freed after its shutdown (when the cache was a static, at static
 // destruction), its sessions throw ("driver shutting down") and turn a
@@ -62,18 +70,19 @@ void onTerminate() {
 // that case nothing is released and the process leaves at once; the system frees
 // the memory, and the pipeline is not destroyed either. The LLM library is not
 // shut down on that path either: its shutdown frees card memory the same way.
-// A command's last console line: where its log is, after the release's own
-// line; a command that wrote none (help, --version, a command line refused)
-// says nothing.
-void sayLogPath() {
-    // Flushed: the path after a GPU error ends in std::_Exit, which flushes nothing.
-    if (const std::string log = Logger::currentPath(); !log.empty()) std::cout << "Log: " << log << '\n' << std::flush;
-}
-
+// On Windows the process is ended by TerminateProcess, not std::_Exit: _Exit
+// goes through ExitProcess, which still runs each DLL's own shutdown (ONNX
+// Runtime's, whose CUDA frees throw there, and the LLM library's, whose
+// shutdown not called was the crash on close of QA pass 35b). TerminateProcess
+// runs none. On Linux std::_Exit already runs no library's shutdown.
 void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode, bool isCommand) {
     if (pipeline.inferenceFailureSeen()) {
         Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
         if (isCommand) sayLogPath();
+        std::cerr << std::flush;
+#if defined(_WIN32)
+        TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
+#endif
         std::_Exit(exitCode);
     }
     // The LLM library first: every LLM object is gone here (a command's with

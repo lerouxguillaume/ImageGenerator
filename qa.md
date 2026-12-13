@@ -141,6 +141,12 @@ What the pass found, changed on Linux.
 4. The search opened, Down twice, Escape; opened again.
    Expected: the current row is the first (pass 40 saw the third, the row run or left
    last).
+5. `generate` of one step with `--debug-gpu-error-exit` (no command runs the LLM and a
+   generation in one process: the case of an LLM on the card is not reachable here).
+   Expected: the log's `generate: the process leaves as after a GPU error` and, last,
+   `Exit after a GPU error: nothing more is released, the process ends now.`; the
+   console's last line `Log: <its path>`; exit code 0; no Application Error in the
+   event log (Id 1000) and no `[CRASH]` line.
 
 ## The list command (written 2026-12-11)
 
