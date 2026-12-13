@@ -262,6 +262,7 @@ set(WINDOW_SOURCES
     src/window/Notices.cpp
     src/window/PromptDraft.cpp
     src/window/Session.cpp
+    src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
     src/window/WindowMain.cpp
@@ -273,6 +274,7 @@ set(WINDOW_QML
     Main.qml
     ActivityCard.qml
     ActivityPanel.qml
+    AssistantPanel.qml
     AssistantPress.qml
     AssistantTag.qml
     AssistantTyping.qml
@@ -293,6 +295,7 @@ set(WINDOW_QML
     ProgressCard.qml
     PromptPanel.qml
     PushButton.qml
+    Screen.qml
     SegmentedControl.qml
     Slider.qml
     TextBox.qml

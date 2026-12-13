@@ -159,7 +159,24 @@ open (the card's figures did not move during the looks).
    the words of the progress card (`Step 7 / 25`), which follow it; the entry leaves
    when the run ends, and a finished run adds none.
 6. The test page maximized (its fourth column is past 1440 px): the two buttons with
-   a count, the three cards, the panel with entries and the one with `Nothing yet`.
+   a count, the three cards, the panel with entries and the one with `Nothing yet`,
+   the assistant's head; under the first column, the title of a screen.
+7. The frame, the icon bar: each entry clicked, and by the keyboard (Tab, then Enter).
+   Expected: Train, Library, Models and Settings show their title alone (`Train a
+   LoRA`, `Library`, `Models`, `Settings`) and their entry is lit; back on Create the
+   texts typed before are there, with their undo. The log has `Window: screen Train`.
+8. A generation started, then Library while it runs, then Create.
+   Expected: the run goes on (Activity has it, with its blue `1`); back on Create the
+   progress card is there, and the image at its end. A failure made while another
+   screen is shown has its notice at the bottom right of that screen.
+9. Assistant in the icon bar, twice; then opened and hidden by the arrow of its panel
+   (the hand: `nav.assistant`, `assistant.hide`).
+   Expected: a panel with `Assistant` and an arrow, nothing under them, between the
+   icon bar and the page, which gets narrower; the entry is lit while it is open,
+   beside the entry of the screen shown.
+10. The window made narrower than 1280 px with the assistant open, on Create.
+    Expected: the panel lies over the image, with a shadow, and the prompt panel keeps
+    its width; wider again, it is beside the image.
 
 ## The list command (written 2026-12-11)
 

@@ -1,9 +1,10 @@
 import QtQuick
 import ImageGenerator
 
-// The window's frame: the top bar, the icon bar, the image, the prompt panel. Layout only:
-// a value a page shows is computed in C++ (roadmap_ui.md, "How the Qt code is
-// built").
+// The window's frame: the top bar, the icon bar, the assistant's panel, and
+// the screen that is shown (Shell says which); over them the Activity panel
+// and the notices. Layout only: a value a page shows is computed in C++
+// (roadmap_ui.md, "How the Qt code is built").
 Window {
     id: root
 
@@ -33,22 +34,52 @@ Window {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
     }
-    PromptPanel {
-        id: promptPanel
-        draft: root.draft
-        jobs: root.jobs
+    // Where a screen is shown: right of the icon bar, and of the assistant's
+    // panel when it is open in a window wide enough to have both side by side.
+    Item {
+        id: page
+        anchors.left: iconBar.right
+        anchors.leftMargin: Shell.assistantOpen && !assistant.over ? assistant.width : 0
         anchors.right: parent.right
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
+
+        // Create is kept while another screen is shown: its texts with their
+        // undo, its image, the card of a job that goes on.
+        Item {
+            anchors.fill: parent
+            visible: Shell.screen === Shell.Create
+
+            PromptPanel {
+                id: promptPanel
+                draft: root.draft
+                jobs: root.jobs
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+            }
+            ImageArea {
+                jobs: root.jobs
+                shown: root.shown
+                anchors.left: parent.left
+                anchors.right: promptPanel.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+            }
+        }
+        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
+        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Library; title: "Library" }
+        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Models; title: "Models" }
+        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; title: "Settings" }
     }
-    ImageArea {
-        id: imageArea
-        jobs: root.jobs
-        shown: root.shown
+    AssistantPanel {
+        id: assistant
+        visible: Shell.assistantOpen
+        over: root.width < Theme.assistantOverUnder
         anchors.left: iconBar.right
-        anchors.right: promptPanel.left
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
+        onHidden: Shell.assistantOpen = false
     }
     // The Activity panel, over the page. A click on the page closes it, as
     // its cross, its button of the top bar and Escape do.
@@ -75,11 +106,12 @@ Window {
         enabled: Activity.open
         onActivated: Activity.open = false
     }
-    // The frame's notices, over whatever screen is shown.
+    // The frame's notices, over whatever screen is shown: at the bottom
+    // right of the page, and on Create left of the prompt panel.
     NoticeStack {
-        anchors.right: imageArea.right
-        anchors.rightMargin: Theme.space24
-        anchors.bottom: imageArea.bottom
+        anchors.right: page.right
+        anchors.rightMargin: Theme.space24 + (Shell.screen === Shell.Create ? promptPanel.width : 0)
+        anchors.bottom: page.bottom
         anchors.bottomMargin: Theme.noticeBottom
     }
 }

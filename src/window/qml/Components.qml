@@ -140,6 +140,12 @@ Window {
                     Field { name: "Not offered"; small: true; enabled: false }
                 }
                 Heading { id: given; text: "Given: nothing yet (Enter gives, Escape puts back)" }
+                Heading { text: "Screen not built yet: its title" }
+                Screen {
+                    width: Theme.panelWidth
+                    height: Theme.controlHero + Theme.space24
+                    title: "Library"
+                }
             }
             Column {
                 spacing: Theme.space16
@@ -346,6 +352,8 @@ Window {
                            { error: false, title: "A title alone", note: "14:02" }]
                 }
                 ActivityPanel { height: Theme.promptHeight }
+                Heading { text: "Assistant panel: its head (the chat is not built)" }
+                AssistantPanel { height: 2 * Theme.contextBarHeight }
             }
         }
     }

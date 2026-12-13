@@ -1,15 +1,22 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
+import ImageGenerator
 
 // The left bar: the assistant, then one entry per screen, Settings at the
-// bottom. Until the shell has its screens (roadmap_ui.md, step 2) an entry
-// only marks itself.
+// bottom. The entry of the screen shown is lit; the assistant's is lit while
+// its panel is open, beside it. It keeps nothing: Shell has both, and each
+// entry has a name for the assistant's hand (nav.train).
 Rectangle {
     id: bar
 
-    property int current: 1
     readonly property list<string> labels: ["Assistant", "Create", "Train", "Library", "Models", "Settings"]
+    readonly property list<string> names: ["nav.assistant", "nav.create", "nav.train", "nav.library", "nav.models",
+                                           "nav.settings"]
+    // The screen of each entry. The first entry is the assistant's, which
+    // shows none: its place in the list is not read.
+    readonly property list<int> screens: [Shell.Create, Shell.Create, Shell.Train, Shell.Library, Shell.Models,
+                                          Shell.Settings]
     readonly property list<string> paths: [Icons.chat, Icons.create, Icons.train, Icons.library, Icons.models,
                                            Icons.settings]
 
@@ -17,7 +24,7 @@ Rectangle {
         id: entry
 
         required property int index
-        readonly property bool lit: bar.current === index
+        readonly property bool lit: index === 0 ? Shell.assistantOpen : Shell.screen === bar.screens[index]
 
         implicitWidth: Theme.navWidth
         implicitHeight: words.implicitHeight + 2 * Theme.space8
@@ -25,7 +32,12 @@ Rectangle {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         text: bar.labels[index]
-        onClicked: bar.current = index
+        onClicked: {
+            if (index === 0) Shell.assistantOpen = !Shell.assistantOpen
+            else Shell.screen = bar.screens[index]
+        }
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
 
         background: Rectangle {
             radius: Theme.radiusField
@@ -57,8 +69,14 @@ Rectangle {
 
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         FocusRing {
-            visible: entry.visualFocus
+            visible: entry.visualFocus && !assist.active
             corner: Theme.radiusField
+        }
+        AssistantPress {
+            id: assist
+            name: bar.names[entry.index]
+            corner: Theme.radiusField
+            onFired: entry.clicked()
         }
     }
 

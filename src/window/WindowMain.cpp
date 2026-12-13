@@ -9,6 +9,7 @@
 #include "PromptDraft.hpp"
 #include "ShownImage.hpp"
 #include "Session.hpp"
+#include "Shell.hpp"
 #include "../managers/Logger.hpp"
 
 #include <QCoreApplication>
@@ -128,6 +129,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     Session       session(pipeline);
     AssistantHand hand;
     Notices       notices;
+    Shell         shell;
     GpuMeter      gpuMeter;
     PromptDraft   draft;
     const auto    raise = [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
@@ -145,6 +147,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     lendToPages(engine, NoticesForPages::kName, &notices);
     lendToPages(engine, GpuMeterForPages::kName, &gpuMeter);
     lendToPages(engine, ActivityForPages::kName, &activity);
+    lendToPages(engine, ShellForPages::kName, &shell);
     if (options.components) {
         // The page of the design system, which reads none of Create's objects.
         engine.loadFromModule("ImageGenerator", "Components");

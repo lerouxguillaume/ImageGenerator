@@ -83,10 +83,9 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 - **Latent hires.** Sharpen detail works on a kept image, so it cannot use the Latent
   mode (the latents are gone; Pixel and Upscaler work). Drop Latent from the window, or
   keep "always sharpen" in the model's profile so that a run can still do it in one go.
-- **The assistant at first start:** open or closed. Proposed: closed until a brain is
-  set up.
-- **Narrow windows.** Proposed: below about 1280 px wide the assistant slides over the
-  image instead of pushing it aside. Today's minimum is 700 × 550.
+- **The assistant at first start:** closed for now (2026-12-13), and nothing of the
+  frame is remembered from the time before. To decide again when a brain can be set
+  up: open at the first start, the last screen remembered.
 - **Profiles.** `ideas.md` says a profile per model was hard to keep by hand. Proposed: a
   profile starts from the model's known values (`model.json`), and "Save as this
   model's profile" is offered after a Reuse or a Fine-tune.
@@ -309,8 +308,13 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    closes (the 50 latest; `notice::List`). The count on the button is the jobs that run
    and the errors not seen yet, red with such an error; opening the panel is the look
    (the prototype counts every error, for good). The panel closes by its cross, its
-   button, Escape or a click on the page. Left: the icon bar changing screens (it only
-   marks an entry, and Assistant marks itself as a screen does). Left out: a finished
+   button, Escape or a click on the page. The icon bar changes screens (`window::Shell`
+   has the screen shown and whether the assistant is open): Train, Library, Models and
+   Settings are their title alone until their step; Create is kept as it is while
+   another is shown. The assistant's entry opens and hides its panel, which is its
+   head alone until the chat: beside the page, and over it in a window under 1280 px
+   wide (decided 2026-12-13; on a screen other than Create it then covers the title).
+   Left: the Windows QA pass of the step (`qa.md`). Left out: a finished
    generation as an entry (its image says it); "Details" on an error's notice (the
    notice shows all the panel would); the record kept across starts (the prototype's
    "yesterday"), to settle with the Train port (step 8). Seen and left: with the panel

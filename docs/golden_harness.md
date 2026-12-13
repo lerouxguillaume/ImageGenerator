@@ -234,7 +234,9 @@ two fields and the model's steps and guidance in a scratch `config.json`, the wi
 image has the golden's pixels (the file differs: it carries its generation data).
 `--debug-press NAME@MS` presses a named control the assistant's way that long after the
 first frame (`create.generate@9000`, `create.cancel`, `frame.activity`, the button of the
-Activity panel): it is shown pressed and tagged
+Activity panel; `nav.create`, `nav.train`, `nav.library`, `nav.models`, `nav.settings`,
+the icon bar's screens, `nav.assistant` and `assistant.hide`, the assistant's panel): it
+is shown pressed and tagged
 for 700 ms, then its own click fires; a press nothing answers is a `WARN` line.
 `--debug-type NAME=TEXT@MS`, once per field (`create.prompt`, `create.negative`), types
 a text into a named field the same way, a character every 25 ms, in place of what it
