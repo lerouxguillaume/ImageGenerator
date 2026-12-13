@@ -1872,6 +1872,37 @@ void testModelStoreRepair(const fs::path& tmp) {
         CHECK(!fs::exists(m / "registry.json"));
     }
 
+    // While an import runs (its lock held, here or in another process),
+    // nothing it may own is touched: not the staging folders, not `<id>.old`.
+    {
+        const fs::path m = tmp / "store_busy", c = tmp / "store_busy_cn";
+        finished(m / "alpha", "sd15");
+        finished(m / "gamma.old", "sd15");
+        import_plan::writeFingerprint(m / "gamma.old", import_plan::fingerprintOf(m / "alpha" / "model.json")).orThrow();
+        fs::create_directories(m / "alpha.staging");
+        import_plan::writeFingerprint(m / "alpha.staging", import_plan::fingerprintOf(m / "alpha" / "model.json")).orThrow();
+        fs::create_directories(c / "canny.staging");
+        import_plan::writeFingerprint(c / "canny.staging", import_plan::fingerprintOf(m / "alpha" / "model.json")).orThrow();
+        const auto untouched = [&] {
+            return fs::exists(m / "alpha.staging") && fs::exists(c / "canny.staging") && fs::exists(m / "gamma.old")
+                && !fs::exists(m / "gamma");
+        };
+        {
+            const platform::ExclusiveLock importing = model_store::importLock(m);
+            CHECK(importing.taken());
+            model_store::removeUnfinishedImports(m, c);
+            CHECK(untouched());
+            model_store::repairAtStart(m, c);
+            CHECK(untouched());
+        }
+        // The lock file is no model, and the cleanup let its own lock go.
+        CHECK(fs::exists(m / ".import.lock"));
+        model_store::removeUnfinishedImports(m, c);
+        CHECK(!fs::exists(m / "alpha.staging") && !fs::exists(c / "canny.staging"));
+        CHECK(fs::exists(m / "gamma" / "model.json") && !fs::exists(m / "gamma.old"));
+        CHECK(model_store::importLock(m).taken());
+    }
+
     // No registry: the finished exports are registered again.
     model_store::repairAtStart(managed, cnets);
     CHECK(fs::exists(managed / "beta" / "model.json") && !fs::exists(managed / "beta.old"));

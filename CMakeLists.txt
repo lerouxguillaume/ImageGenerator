@@ -149,6 +149,7 @@ set(DOMAIN_SOURCES
     src/gallery/ParametersText.cpp
     src/gallery/ImageFile.cpp
     src/platform/AtomicFile.cpp
+    src/platform/ExclusiveLock.cpp
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp

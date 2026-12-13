@@ -6,7 +6,6 @@
 #include <ctime>
 #include <mutex>
 #include <filesystem>
-#include <functional>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -23,9 +22,7 @@
 #  include <fcntl.h>
 #  include <io.h>
 #else
-#  include <cerrno>
 #  include <fcntl.h>
-#  include <sys/file.h>
 #  include <unistd.h>
 #endif
 
@@ -84,32 +81,6 @@ static void writeLine(const std::string& line) {
     }
 }
 
-// True when this process is the first live one to claim the log at `path`.
-// The claim is held until the process exits (the OS releases it, also on a
-// crash), so a stale lock can never block a later launch. If the claim cannot
-// be attempted at all, behave like the only instance.
-static bool claimLogFile(const std::string& path) {
-    std::error_code ec;
-    std::filesystem::path abs = std::filesystem::absolute(path, ec);
-    if (ec) abs = path;
-#if defined(_WIN32)
-    // Named mutex rather than a lock file: nothing to create on the (possibly
-    // shared / read-only) app folder. Deliberately leaked.
-    const std::string name = "Local\\ImageGenerator.log."
-                           + std::to_string(std::hash<std::string>{}(abs.string()));
-    const HANDLE h = CreateMutexA(nullptr, FALSE, name.c_str());
-    if (!h) return true;
-    return GetLastError() != ERROR_ALREADY_EXISTS;
-#else
-    const int fd = ::open((abs.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (fd < 0) return true;
-    if (::flock(fd, LOCK_EX | LOCK_NB) == 0) return true;   // fd deliberately leaked
-    const bool held = (errno == EWOULDBLOCK);
-    ::close(fd);
-    return !held;
-#endif
-}
-
 static unsigned long currentPid() {
 #if defined(_WIN32)
     return static_cast<unsigned long>(GetCurrentProcessId());
@@ -145,9 +116,9 @@ static void openPending() {
 // With s_logMutex held.
 static void openLog(const std::string& path) {
     // A second instance must not truncate the log the first one is writing:
-    // it logs to "<stem>.<pid><ext>" next to it instead.
+    // it logs to "<stem>.<pid><ext>" next to it instead (setPrimaryInstance).
     std::string target = path;
-    const bool primary = claimLogFile(path);
+    const bool primary = s_primary.load();
     if (!primary) {
         std::filesystem::path p(path);
         const std::string ext = p.extension().string();
@@ -158,6 +129,9 @@ static void openLog(const std::string& path) {
     // of its own, and a stream that kept its own position would write its next
     // line over the crash line.
     { const std::ofstream emptied(target, std::ios::out | std::ios::trunc); }
+    // A stream still open (init() called again) would refuse to open.
+    if (s_logFile.is_open()) s_logFile.close();
+    s_logFile.clear();
     s_logFile.open(target, std::ios::out | std::ios::app);
 #if defined(_WIN32)
     // Log lines are UTF-8 (em dashes, arrows). Without a BOM, Notepad and
@@ -167,8 +141,7 @@ static void openLog(const std::string& path) {
     writeLine("=== Image generation log — " + currentTimestamp() + " ===");
     if (!s_buildLine.empty()) writeLine(s_buildLine);
     if (!primary)
-        writeLine("Another instance is already writing " + path + "; this instance logs to " + target);
-    s_primary.store(primary);
+        writeLine("Another instance is running and writes " + path + "; this instance logs to " + target);
     if (s_logFile.is_open()) {
 #if defined(_WIN32)
         const int fd = ::_open(target.c_str(), _O_WRONLY | _O_APPEND | _O_BINARY);
@@ -182,6 +155,10 @@ static void openLog(const std::string& path) {
         if (before >= 0) ::close(before);
 #endif
     }
+}
+
+void Logger::setPrimaryInstance(bool primary) {
+    s_primary.store(primary);
 }
 
 bool Logger::isPrimaryInstance() {

@@ -2,6 +2,7 @@
 
 #include "ImportPlan.hpp"
 #include "ImportedModelRegistry.hpp"
+#include "ModelStore.hpp"
 #include "Sha256.hpp"
 #include "PythonEnvManager.hpp"
 #include "SafetensorsInspector.hpp"
@@ -94,6 +95,10 @@ void ModelImporter::start(const std::filesystem::path& path, const std::string& 
 
 void ModelImporter::cancel() {
     task_.cancel();
+}
+
+void ModelImporter::wait() {
+    task_.wait();
 }
 
 void ModelImporter::reset() {
@@ -276,6 +281,23 @@ bool ModelImporter::registerModel(const std::string& id, const std::filesystem::
 }
 
 void ModelImporter::runThread(const std::filesystem::path& path, std::string archOverride) {
+    // The store's import lock, for the whole run: the cleanup at the start of
+    // another process (model_store::removeUnfinishedImports) leaves this
+    // run's staging folder and `<id>.old` alone. Another import that runs is
+    // not waited for: two exports at once would need twice the memory. A lock
+    // that cannot be tried does not stop an import.
+    const platform::ExclusiveLock storeLock = model_store::importLock(managedModelsDir_);
+    if (storeLock.state() == platform::ExclusiveLock::State::Held) {
+        setStatus("Another import is running in another Image Generator (a window or a command): "
+                  "wait for it to end.");
+        Logger::info("Import: refused, the import lock in " + managedModelsDir_.string() + " is held");
+        endRun(State::Failed);
+        return;
+    }
+    if (!storeLock.taken())
+        Logger::warn("Import: the import lock in " + managedModelsDir_.string()
+                     + " could not be tried; the import goes on without it");
+
     // 1. Inspect safetensors header ───────────────────────────────────────────
     state_ = State::Analyzing;
     setStatus("Analyzing file…");

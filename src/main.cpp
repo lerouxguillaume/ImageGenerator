@@ -1,6 +1,7 @@
 #include "headless/CommandLineMain.hpp"
 #include "llm/OrtLlmEnhancer.hpp"
 #include "managers/Logger.hpp"
+#include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sd/ort/SdPipeline.hpp"
 #include "window/WindowMain.hpp"
@@ -118,6 +119,13 @@ int main(int argc, char** argv) {
     std::filesystem::path launchDir = std::filesystem::current_path(launchError);
     if (launchError) launchDir = platform::executableDir();
     std::filesystem::current_path(platform::executableDir());
+    // The instance claim, first and for the whole process: whether another
+    // Image Generator of this folder runs (a window, a command) is known before
+    // the log opens and before any command, which reads it for the busy card.
+    // One that cannot be tried counts as the first.
+    const platform::ExclusiveLock instance =
+        platform::ExclusiveLock::tryTake(platform::executableDir() / ".instance.lock");
+    Logger::setPrimaryInstance(instance.state() != platform::ExclusiveLock::State::Held);
     // Opening the log empties it. The window opens it at once; a command at
     // its first log line, so that help, --version or a command line that is
     // refused before anything is done leave the log of the run before as it is.

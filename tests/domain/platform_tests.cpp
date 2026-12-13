@@ -2,6 +2,7 @@
 
 #include "job/DialogTask.hpp"
 #include "managers/Logger.hpp"
+#include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/ScriptProtocol.hpp"
 #include "import/ImportPlan.hpp"
@@ -173,6 +174,33 @@ void testDialogStartFolder(const fs::path& tmp) {
     CHECK(dialogStartFolder("loras/a.safetensors", base) == native(base / "loras"));
 }
 
+// The lock other processes of the app see (the instance claim, the model
+// store's import lock). A second take in the same process is refused too, as
+// one from another process: the same answer on Linux (flock) and Windows (a
+// named mutex).
+void testExclusiveLock(const fs::path& tmp) {
+    using platform::ExclusiveLock;
+    const fs::path key = tmp / "locks" / "deeper" / "a.lock";   // its folders are made
+    {
+        ExclusiveLock first = ExclusiveLock::tryTake(key);
+        CHECK(first.taken());
+        CHECK(ExclusiveLock::tryTake(key).state() == ExclusiveLock::State::Held);
+        // Another key is another lock.
+        CHECK(ExclusiveLock::tryTake(tmp / "locks" / "b.lock").taken());
+        // Moved, it is still held; the lock moved from holds nothing.
+        ExclusiveLock moved = std::move(first);
+        CHECK(moved.taken() && first.state() == ExclusiveLock::State::Failed);   // NOLINT(bugprone-use-after-move)
+        CHECK(ExclusiveLock::tryTake(key).state() == ExclusiveLock::State::Held);
+        // A relative key and its absolute path are the same lock.
+        const fs::path before = fs::current_path();
+        fs::current_path(tmp);
+        CHECK(ExclusiveLock::tryTake(fs::path("locks") / "deeper" / "a.lock").state() == ExclusiveLock::State::Held);
+        fs::current_path(before);
+    }
+    // Let go with its object: taken again.
+    CHECK(ExclusiveLock::tryTake(key).taken());
+}
+
 // The line a signal handler writes: in the log file, after what the stream
 // wrote, with no lock taken. Starts the logger on a file of the temporary
 // folder (the last test to run: what follows would log there).
@@ -230,6 +258,27 @@ void testLoggerCrashLine(const fs::path& tmp) {
     CHECK(stream != std::string::npos && crash != std::string::npos && after != std::string::npos);
     CHECK(stream < crash && crash < after);
     CHECK(text.find("before init") == std::string::npos);
+
+    // Not the first instance (main()'s claim, held by another): the log is
+    // "<stem>.<pid><ext>" beside the first one's, which is not touched.
+    Logger::setPrimaryInstance(false);
+    CHECK(!Logger::isPrimaryInstance());
+    const fs::path second = tmp / "second.log";
+    Logger::init(second.string());
+    Logger::info("a line of the second");
+    CHECK(!fs::exists(second));
+    fs::path written;
+    for (const auto& entry : fs::directory_iterator(tmp)) {
+        const std::string name = entry.path().filename().string();
+        if (name.starts_with("second.") && name != "second.log" && name.ends_with(".log")) written = entry.path();
+    }
+    CHECK(!written.empty());
+    if (!written.empty()) {
+        const std::string secondText = slurp(written);
+        CHECK(secondText.find("Another instance is running and writes " + second.string()) != std::string::npos);
+        CHECK(secondText.find("a line of the second") != std::string::npos);
+    }
+    Logger::setPrimaryInstance(true);
 }
 
 // ── The system memory still to take ───────────────────────────────────────────

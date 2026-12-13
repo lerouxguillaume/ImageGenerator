@@ -66,6 +66,11 @@ public:
     // point (or kill the subprocess immediately).
     void cancel();
 
+    // Waits for the run's thread to return. The state turns terminal a moment
+    // before: what must come after the run's end (the cleanup after a stopped
+    // import, which takes the store's import lock the run holds) waits here.
+    void wait();
+
     // Reset to Idle after Done/Failed/Cancelled so the modal can start a new import.
     void reset();
 

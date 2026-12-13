@@ -110,6 +110,7 @@ const std::vector<Test>& tests() {
         {"platform", "testZenityCommand", [](const Given& in) { (void)in; testZenityCommand(); }},
         {"platform", "testScriptProtocol", [](const Given& in) { (void)in; testScriptProtocol(); }},
         {"platform", "testDialogStartFolder", [](const Given& in) { (void)in; testDialogStartFolder(in.tmp); }},
+        {"platform", "testExclusiveLock", [](const Given& in) { (void)in; testExclusiveLock(in.tmp); }},
         {"platform", "testLoggerCrashLine", [](const Given& in) { (void)in; testLoggerCrashLine(in.tmp); }},
         // text_llm_tests.cpp
         {"text_llm", "testEnhancementApply", [](const Given& in) { (void)in; testEnhancementApply(); }},

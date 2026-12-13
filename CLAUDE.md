@@ -79,6 +79,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - the gallery's thumbnails on disk (where, when stale, which go): `src/gallery/ThumbCache`; made by `gallery::ensureThumb` (`src/gallery/ThumbFile`)
 - deleting an image (to the output folder's trash, with a line in the record of deletions), Undo and emptying: `src/gallery/Trash` (`gallery::deleteImage`); nothing else removes an image file
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
+- what an import leaves (`.staging`, `<id>.old`): touched only with the model store's import lock taken (`model_store::importLock`, `src/import/ModelStore`), which an import holds for its whole run; whether another instance runs is the claim `main()` takes first (`Logger::isPrimaryInstance`), never the log's opening
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)
 - the CONTROLNET card (on, the ControlNet of each family, the image and how it is read, when its preview is asked for): `controlnet::CardState` (`src/controlnet/ControlCardState`); the card changes only through it
 - an Edit's source and what belongs to it (the mask, the brush, the sides to extend): `edit::Session` (`src/edit/EditSession`); the source changes only through it

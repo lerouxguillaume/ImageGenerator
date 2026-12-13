@@ -127,6 +127,26 @@ What the pass found, changed on Linux. The app folder is `image-generation-qt`.
    (not asked by passes 38 and 39).
    Expected: the tip's figure is the card's at that moment.
 
+## The import lock and the instance claim (branch `qt`, written 2026-12-13)
+
+Part A of the log's design (`roadmap.md`), seen on Linux with a lock held by another
+process; on Windows the lock is a named mutex, not seen yet. The app folder is
+`image-generation-qt`.
+
+1. An `import` of a checkpoint started, and while it exports, a second `import`
+   (any file) from another console.
+   Expected: the second ends at once with `import FAILED: Another import is running
+   in another Image Generator (a window or a command): wait for it to end.`, and the
+   first goes on to its end.
+2. While the first import of 1 exports (a re-import of a model already in the list,
+   so that it writes `<id>.staging`), a `generate` from another console.
+   Expected: the `generate`'s log has `Import: an import is running; what earlier
+   imports left is not touched`, the staging folder is still there, and the
+   re-import ends with its model replaced.
+3. The window open, then any command from a console.
+   Expected: the command logs to `Image_generator.<pid>.log`, whose third line says
+   another instance is running; the window's `Image_generator.log` is untouched.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

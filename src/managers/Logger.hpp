@@ -29,9 +29,15 @@ public:
         std::string before_;
     };
 
+    // Whether this process is the first live one of the app: the instance
+    // claim, taken by main() before init() (platform::ExclusiveLock). Not the
+    // first: init() writes to "<stem>.<pid><ext>", and isPrimaryInstance()
+    // says so.
+    static void setPrimaryInstance(bool primary);
+
     // Open (or create) the log file at path. Truncates any existing content —
-    // unless another live instance already holds that log, in which case this
-    // one writes to "<stem>.<pid><ext>" instead of clobbering it.
+    // unless this is not the first instance (setPrimaryInstance), in which case
+    // it writes to "<stem>.<pid><ext>" instead of clobbering the first one's.
     static void init(const std::string& path);
 
     // The same, put off until the first info(), warn() or error(): a run that
@@ -57,8 +63,8 @@ public:
     // line has no timestamp, building one is not allowed there.
     static void crashLine(const char* text) noexcept;
 
-    // False for an instance started while another one holds the log (see
-    // init()); true before init().
+    // False for an instance started while another one runs
+    // (setPrimaryInstance); true until it is told.
     static bool isPrimaryInstance();
 };
 

@@ -776,7 +776,7 @@ red on the training page whatever it says, so a confirmation has no place.
   become cards (a refusal that names a field may be better left beside it); one place
   for all the screens.
 
-## The log: rotation, and what hangs on it (asked 2026-12-12, decided 2026-12-13, nothing built)
+## The log: rotation, and what hangs on it (asked 2026-12-12, decided 2026-12-13, A built)
 
 Asked by Guillaume after QA pass 35b: the logs are to be improved, with a rotation
 among other things. Today there is one `Image_generator.log`, emptied at each start of
@@ -787,27 +787,11 @@ the window's log of a check (K5) was gone when a command ran after the window cl
 (`backlog.md`). Decided by Guillaume on 2026-12-13, as proposed by Claude: the five
 parts below, A first and alone (a fault of today), then B to E together.
 
-**A. A lock on what is protected, and the instance claim apart from the log** (first,
-its own commit). The fault, read in the code and not tried: "am I the first
-instance?" is answered by the opening of the log (`Logger::isPrimaryInstance`, true
-until then), and a command opens its log at its first line, after
-`model_store::repairAtStart` (`CommandLineMain.cpp`): a `generate` beside a window
-that re-imports a model would remove that import's `.staging` folder. The busy-card
-text of a command (`BusyCard.hpp`) asks too early in the same way (J1 of pass 35b: no
-"Another Image Generator is running"). And the question is not the right one: the
-cleanup needs "is an import running?", which the order of starts does not tell (a
-second window beside an idle first could clean; a window started while a command
-imports may claim first).
-- An import holds a lock on the model store for its whole run (a lock file with
-  `flock` on Linux, a named mutex on Windows: the system lets it go on a crash, as
-  `claimLogFile` today); `removeUnfinishedImports` tries it without waiting and, when
-  it is held, touches nothing and says so in the log. The rule of `ModelStore.hpp`
-  changes to this.
-- The instance claim is taken first in `main()`, before the logger and any command;
-  only the busy card and the log's header read it.
-- One headless lock type for both (`platform::ExclusiveLock`: try, held for a scope or
-  the process). Tests: a second holder refused, the lock free after its holder.
-- Until A is built: no command beside a window that is importing.
+**A. Built on 2026-12-13** (`platform::ExclusiveLock`, `model_store::importLock`, the
+instance claim first in `main()`; seen on Linux, the Windows mutex in `qa.md`). An
+import holds the model store's lock for its run and another is refused while it is
+held; the cleanup at a start touches nothing while it is held; whether another
+instance runs is known before the log opens and before any command.
 
 **B. One file per run, in `logs/` beside the executable** (the app is portable and the
 QA reads the share; not the user's folder).

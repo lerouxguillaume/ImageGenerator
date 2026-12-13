@@ -39,9 +39,22 @@ void cleanUp(const std::filesystem::path& dir, const char* what, const char* unf
 
 } // namespace
 
+platform::ExclusiveLock importLock(const std::filesystem::path& managedDir) {
+    return platform::ExclusiveLock::tryTake(managedDir / ".import.lock");
+}
+
 void removeUnfinishedImports(const std::filesystem::path& managedDir, const std::filesystem::path& controlnetDir) {
-    if (!Logger::isPrimaryInstance()) {
-        Logger::info("Import: another instance is running; what earlier imports left is not touched");
+    // Held for the whole cleanup: no import starts in the middle of it. A lock
+    // that cannot be tried cleans nothing: what is left costs disk space until
+    // a later start, a wrong guess would remove an import that runs.
+    const platform::ExclusiveLock lock = importLock(managedDir);
+    if (lock.state() == platform::ExclusiveLock::State::Held) {
+        Logger::info("Import: an import is running; what earlier imports left is not touched");
+        return;
+    }
+    if (!lock.taken()) {
+        Logger::warn("Import: the import lock in " + managedDir.string()
+                     + " could not be tried; what earlier imports left is not touched");
         return;
     }
     try {

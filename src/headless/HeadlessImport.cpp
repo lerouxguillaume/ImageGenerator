@@ -103,6 +103,8 @@ int runImport(int argc, char** argv, sd::Pipeline& pipeline) {
         show();
     }
     show();
+    // The run's thread has returned, and with it the store's import lock.
+    importer.wait();
 
     for (const ModelImporter::VerifyCheck& c : importer.getVerifyChecks())
         std::cout << "Check " << c.name << ": " << statusOf(c.status)
