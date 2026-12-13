@@ -264,7 +264,7 @@ command too: they must be found, on Windows in the app folder.
 | `domain` (`DOMAIN_SOURCES`) | the headless rules, parsers, import, config, train rules; `domain_tests` links it | the JSON library |
 | `runtime` (`RUNTIME_SOURCES`) | ONNX Runtime and OpenCV: `src/sd/ort`, the job service, the detectors, the upscaler, the sheet, the LLM enhancer | `domain`, ONNX Runtime, OpenCV (GenAI) |
 | `cli` (`CLI_SOURCES`) | the commands of the command line (`src/headless`) | `runtime` |
-| `window` (`WINDOW_SOURCES`, `WINDOW_QML`) | the Qt window (`src/window`, its pages in `src/window/qml`) | `runtime`, Qt (Core, Gui, Qml, Quick) |
+| `window` (`WINDOW_SOURCES`, `WINDOW_QML`, `WINDOW_FONTS`) | the Qt window (`src/window`, its pages in `src/window/qml`, its font in `src/window/fonts`) | `runtime`, Qt (Core, Gui, Qml, Quick; its pages import Qt Quick Shapes, Effects and Templates, loaded at run time) |
 | `image_generator` (`APP_SOURCES`) | `main.cpp`: a command or the window | `cli`, `window` and its QML plugin |
 
 - `USE_CUDA`, `USE_DML` and `USE_GENAI` are defines of `runtime`, given to every
@@ -427,6 +427,7 @@ The build copies runtime assets next to the binary via POST_BUILD commands:
 - `models/` (tokenizer files `vocab.json` + `merges.txt`)
 - `scripts/` (the model-import Python)
 - creates `assets/generated/` (output dir) with a `.gitkeep`
+- `licenses/` (the text of the font's licence, which must go with the app: the exe carries Inter)
 - on Windows: required runtime DLLs
 
 ---

@@ -10,7 +10,10 @@
 #include "../managers/Logger.hpp"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImage>
 #include <QLibraryInfo>
@@ -55,6 +58,34 @@ std::string apiName(QSGRendererInterface::GraphicsApi api) {
     }
 }
 
+// The text's font: every file of the program's /fonts (the weights of one
+// family, listed in CMakeLists.txt) is loaded, and the family they give is
+// the application's, so that no page names a font. Without them the text is
+// in the system's font, and the log says so.
+void loadTextFont() {
+    QString family;
+    int     loaded = 0;
+    const QDir fonts(QStringLiteral(":/fonts"));
+    for (const QString& file : fonts.entryList(QDir::Files, QDir::Name)) {
+        const int id = QFontDatabase::addApplicationFont(fonts.filePath(file));
+        if (id < 0) {
+            Logger::warn("Window: the font " + file.toStdString() + " could not be loaded");
+            continue;
+        }
+        ++loaded;
+        if (family.isEmpty()) family = QFontDatabase::applicationFontFamilies(id).value(0);
+    }
+    if (family.isEmpty()) {
+        Logger::warn("Window: no font of its own, the text is in the system's ("
+                     + QGuiApplication::font().family().toStdString() + ")");
+        return;
+    }
+    QFont font = QGuiApplication::font();
+    font.setFamily(family);
+    QGuiApplication::setFont(font);
+    Logger::info("Window: text in " + family.toStdString() + ", " + std::to_string(loaded) + " weights loaded");
+}
+
 int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) {
 #if defined(__linux__)
     // Without a display Qt ends the process itself (an abort, which the crash
@@ -84,6 +115,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                  + QGuiApplication::platformName().toStdString());
     Logger::info("Window: plugins read from " + QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString()
                  + ", QML modules from " + QLibraryInfo::path(QLibraryInfo::QmlImportsPath).toStdString());
+    loadTextFont();
 
     // The objects the pages read, made before the engine and gone after it:
     // a page never outlives what it is bound to. The job queue asks the

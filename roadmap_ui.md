@@ -279,8 +279,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 1. **The design system.** The tokens are in (`src/window/tokens.json`, the prototype's
    colours, spacing, sizes and times; `Theme.qml` is written from it, and `ctest`
    refuses a colour or a size written in a page), and the frame of step 0 reads them.
-   Left: the text is in the system's font, the prototype's is Inter, to carry in the
-   exe; the prototype's half-pixel text sizes are rounded down (the "Assistant" tag is
+   The text is in Inter 4.1, as the prototype's: four weights carried in the exe
+   (`src/window/fonts`, SIL Open Font License, its text in `licenses/` of the app
+   folder). Left: the prototype's half-pixel text sizes are rounded down (the "Assistant" tag is
    10 px), to judge on the components' page. There: the button (four looks, three
    sizes, under the mouse, held down, not offered), the icon button with its tooltip,
    the chip, the segmented control, the fields of one line and of several, the panel,

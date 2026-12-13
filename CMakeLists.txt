@@ -293,6 +293,16 @@ set(WINDOW_QML
     Tooltip.qml
 )
 
+# The text's font, in src/window/fonts/: Inter 4.1, the four weights the tokens
+# name (SIL Open Font License 1.1; its text, Inter-LICENSE.txt, goes with the
+# app). Carried in the program, so that both systems draw the same letters.
+set(WINDOW_FONTS
+    Inter-Regular.ttf
+    Inter-Medium.ttf
+    Inter-SemiBold.ttf
+    Inter-Bold.ttf
+)
+
 set(APP_SOURCES src/main.cpp)
 
 # Every .cpp under src/ in exactly one list.
@@ -494,6 +504,16 @@ qt_add_qml_module(window
     # in the Windows build folder that is where Qt's modules are put to run from.
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/window_qml/ImageGenerator
     QML_FILES ${_window_qml})
+# The fonts, in the program's resources under /fonts: the window loads every
+# file it finds there (WindowMain.cpp), so a weight is added here alone.
+set(_window_fonts "")
+foreach(_font ${WINDOW_FONTS})
+    list(APPEND _window_fonts src/window/fonts/${_font})
+endforeach()
+qt_add_resources(window "window_fonts"
+    PREFIX "/fonts"
+    BASE src/window/fonts
+    FILES ${_window_fonts})
 
 # ── image_generator: the executable ──────────────────────────────────────────
 # Embed the application icon.
@@ -555,6 +575,14 @@ add_custom_command(TARGET image_generator POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     "${CMAKE_SOURCE_DIR}/models"
     "$<TARGET_FILE_DIR:image_generator>/models")
+
+# The licence of what the program carries and must be given with it (the
+# font's), in licenses/ next to the binary: a deploy copies the folder.
+add_custom_command(TARGET image_generator POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:image_generator>/licenses"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/src/window/fonts/Inter-LICENSE.txt"
+    "$<TARGET_FILE_DIR:image_generator>/licenses/Inter-LICENSE.txt")
 
 # Copy the upscalers (description files, and the .onnx files when they have been
 # fetched: scripts/fetch_upscalers.sh) next to the binary
