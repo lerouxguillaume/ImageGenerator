@@ -150,6 +150,7 @@ set(DOMAIN_SOURCES
     src/gallery/ImageFile.cpp
     src/platform/AtomicFile.cpp
     src/platform/ExclusiveLock.cpp
+    src/platform/CrashTrace.cpp
     src/log/LogRetention.cpp
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp

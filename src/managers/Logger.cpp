@@ -1,6 +1,7 @@
 #include "Logger.hpp"
 
 #include "../log/LogRetention.hpp"
+#include "../platform/CrashTrace.hpp"
 #include "../platform/ExclusiveLock.hpp"
 
 #include <iostream>
@@ -197,7 +198,9 @@ static void openRun(const Logger::Run& run) {
     localtime_r(&now, &local);
 #endif
     const unsigned long pid = currentPid();
-    s_headPath = dir / (logfiles::runName(local, run.kind, pid) + std::string(logfiles::kLogExt));
+    const std::string name = logfiles::runName(local, run.kind, pid);
+    s_headPath = dir / (name + std::string(logfiles::kLogExt));
+    crashtrace::setDumpPath(dir / (name + std::string(logfiles::kDumpExt)));   // a crash's minidump, beside it
     s_tailPath.clear();
     s_inTail = false;
     s_cap    = run.cap;

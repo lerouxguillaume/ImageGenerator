@@ -3,6 +3,7 @@
 #include "job/DialogTask.hpp"
 #include "managers/Logger.hpp"
 #include "log/LogRetention.hpp"
+#include "platform/CrashTrace.hpp"
 #include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/ScriptProtocol.hpp"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <chrono>
 #include <fstream>
@@ -351,6 +353,39 @@ void testLoggerCrashLine(const fs::path& tmp) {
         const auto crashAt = tailText.find("[CRASH] SIGSEGV\n"), last = tailText.find("the last line");
         CHECK(crashAt != std::string::npos && last != std::string::npos && crashAt < last);
     }
+}
+
+// The [CRASH] line of the Windows filter, made without allocating.
+void testCrashLine() {
+    char line[256];
+    crashtrace::Seen seen;
+    seen.code          = 0xC0000005u;
+    seen.accessKind    = 1;
+    seen.accessAddress = 0;
+    seen.module        = "nvcuda64.dll";
+    seen.offset        = 0x1A2B3C;
+    seen.thread        = 4321;
+    seen.dumpName      = "2026-12-13_18-09-48_window_42.dmp";
+    CHECK(crashtrace::formatLine(seen, line, sizeof(line)) == std::strlen(line));
+    CHECK(std::string(line) == "exception 0xC0000005 (access violation, writing 0x0) in nvcuda64.dll+0x1a2b3c, "
+                               "thread 4321; minidump 2026-12-13_18-09-48_window_42.dmp");
+    // Reading, an address; no module known, no dump.
+    seen.accessKind    = 0;
+    seen.accessAddress = 0xFFFFFFFFFFFFFFFFull;
+    seen.module        = {};
+    seen.dumpName      = {};
+    crashtrace::formatLine(seen, line, sizeof(line));
+    CHECK(std::string(line) == "exception 0xC0000005 (access violation, reading 0xffffffffffffffff), thread 4321");
+    // A code with a name and no address; one without a name.
+    seen.code = 0xC00000FDu;
+    crashtrace::formatLine(seen, line, sizeof(line));
+    CHECK(std::string(line) == "exception 0xC00000FD (stack overflow), thread 4321");
+    seen.code = 0xE06D7363u;
+    crashtrace::formatLine(seen, line, sizeof(line));
+    CHECK(std::string(line) == "exception 0xE06D7363, thread 4321");
+    // A buffer too small: cut, always ended.
+    char small[12];
+    CHECK(crashtrace::formatLine(seen, small, sizeof(small)) == 11 && std::string(small) == "exception 0");
 }
 
 // The runs' files: their names, and which go when a run starts.

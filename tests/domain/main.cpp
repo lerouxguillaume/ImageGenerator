@@ -111,6 +111,7 @@ const std::vector<Test>& tests() {
         {"platform", "testScriptProtocol", [](const Given& in) { (void)in; testScriptProtocol(); }},
         {"platform", "testDialogStartFolder", [](const Given& in) { (void)in; testDialogStartFolder(in.tmp); }},
         {"platform", "testExclusiveLock", [](const Given& in) { (void)in; testExclusiveLock(in.tmp); }},
+        {"platform", "testCrashLine", [](const Given& in) { (void)in; testCrashLine(); }},
         {"platform", "testLogRetention", [](const Given& in) { (void)in; testLogRetention(in.tmp); }},
         {"platform", "testLoggerCrashLine", [](const Given& in) { (void)in; testLoggerCrashLine(in.tmp); }},
         // text_llm_tests.cpp

@@ -205,6 +205,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
             }
             if (const char* dropped = argValue(n, args.data(), "--debug-drop")) window.dropped = dropped;
             window.components = hasFlag(n, args.data(), "--debug-components");
+            if (const char* ms = argValue(n, args.data(), "--debug-crash-after"))
+                window.crashAfterMs = intOf("--debug-crash-after", ms, 1);
             // Given once per field: every one is read.
             for (int i = 1; i + 1 < n; ++i) {
                 if (std::string_view(args[static_cast<std::size_t>(i)]) != "--debug-type") continue;

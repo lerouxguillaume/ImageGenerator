@@ -434,6 +434,16 @@ The build copies runtime assets next to the binary via POST_BUILD commands:
 
 ---
 
+## Reading a crash's minidump
+
+A crash on Windows leaves `logs/<run>.dmp` beside its log (`src/platform/CrashTrace`).
+The deployed exe keeps its DWARF debug sections (a MinGW build has no PDB): WinDbg
+on Windows, or `minidump-stackwalk` (rust-minidump) on Linux, gives the stack as
+modules and offsets, and `x86_64-w64-mingw32-addr2line -f -C -e image_generator.exe
+<address>` turns an offset of ours into a function and a line. The trap: the address is
+only good for the exe that crashed. `build-windows/` holds it until the next build;
+keep a copy of a deployed exe for as long as its crash is being read.
+
 ## The Windows deploy
 
 `bash scripts/deploy-windows.sh` copies `build-windows/` to the app folder on the share

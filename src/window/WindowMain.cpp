@@ -13,6 +13,7 @@
 #include "Session.hpp"
 #include "Shell.hpp"
 #include "../managers/Logger.hpp"
+#include "../platform/CrashTrace.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -277,6 +278,14 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      + apiName(page->rendererInterface()->graphicsApi()) + ", " + std::to_string(page->width()) + "x"
                      + std::to_string(page->height()) + ", pixel ratio "
                      + QString::number(page->devicePixelRatio()).toStdString());
+        // The window's libraries are loaded: a crash filter put in place of ours is said.
+        crashtrace::ensureInstalled();
+        if (options.crashAfterMs > 0)
+            QTimer::singleShot(options.crashAfterMs, &app, [] {
+                Logger::info("Window: crashing on purpose (--debug-crash-after)");
+                int* volatile nowhere = nullptr;
+                *nowhere = 1;
+            });
         // The harness's flags ask the commands, as a drop and the assistant do.
         if (!options.dropped.empty()) commands.run("create.image", QString::fromStdString(options.dropped));
         for (const RunOptions::Typed& typed : options.typed)

@@ -166,6 +166,24 @@ Parts B to D of the log's design (`roadmap.md`), seen on Linux. The app folder i
 4. 35 or more commands in a row (`generate` of one step).
    Expected: 30 runs left in `logs\` at the start of the next one, the newest kept.
 
+## A crash on Windows (branch `qt`, written 2026-12-13)
+
+Part E of the log's design, seen on Linux only (`[CRASH] SIGSEGV`, exit code 1).
+
+1. `window --debug-crash-after 3000`, the window started by hand or through WMI.
+   Expected: no dialog; exit code -1073741819; the run's log ends with
+   `[CRASH] exception 0xC0000005 (access violation, writing 0x0) in
+   image_generator.exe+0x..., thread N; minidump <run>.dmp`, and that `.dmp` is
+   beside it (a few MB).
+2. A generation on the card, then the log read.
+   Expected: no `Crash trace: the crash filter had been replaced` line; if there is
+   one, report it with the line before it (a library loaded during the run).
+3. After any crash with no `[CRASH]` line: the event log's entry, with
+   `Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 5 | Format-List`.
+   Its code and module say what Windows ended (a heap corruption 0xC0000374 has no
+   line of ours). A full dump of such a crash needs Windows Error Reporting's
+   LocalDumps key on the machine (administrator): not set, to decide by Guillaume.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

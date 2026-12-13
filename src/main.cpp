@@ -1,6 +1,7 @@
 #include "headless/CommandLineMain.hpp"
 #include "llm/OrtLlmEnhancer.hpp"
 #include "managers/Logger.hpp"
+#include "platform/CrashTrace.hpp"
 #include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sd/ort/SdPipeline.hpp"
@@ -151,6 +152,10 @@ int main(int argc, char** argv) {
     std::signal(SIGSEGV, onSignal);
     std::signal(SIGABRT, onSignal);
     std::signal(SIGFPE,  onSignal);
+    // Windows: our own filter in place of MinGW's, which turned an exception
+    // into the signals above: the [CRASH] line with its module, and a minidump
+    // beside the run's log. Nothing elsewhere.
+    crashtrace::install();
 
     // With a command: it runs without the window, and nothing of Qt is made
     // (headless/CommandLine.hpp). Without any, or with the command `window`:
@@ -182,7 +187,7 @@ int main(int argc, char** argv) {
     // back after the window, as after a command.
     window::RunOptions options{.shot = asked.shot, .exitAfterMs = asked.exitAfterMs, .seed = asked.seed,
                                .pressControl = asked.pressControl, .pressAfterMs = asked.pressAfterMs, .typed = {}, .dropped = asked.dropped,
-                               .components = asked.components};
+                               .components = asked.components, .crashAfterMs = asked.crashAfterMs};
     for (const auto& typed : asked.typed) options.typed.push_back({typed.control, typed.text, typed.afterMs});
     const int code = window::run(argv[0], options, pipeline);
     releaseModelBeforeExit(pipeline, code);

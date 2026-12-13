@@ -33,6 +33,7 @@ struct WindowRun {
     std::vector<Typed>    typed;
     std::string           dropped;           // a file taken as if dropped on the image (--debug-drop)
     bool                  components = false; // the page of the design system (--debug-components)
+    int                   crashAfterMs = 0;   // a crash on purpose (--debug-crash-after); 0: none
 };
 
 // Without an argument, or with the command `window` (whose flags are checked

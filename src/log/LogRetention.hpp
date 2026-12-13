@@ -1,6 +1,6 @@
 #pragma once
 // The log files of the app's runs: their names, and which are removed when a
-// run starts (roadmap.md, "The log", parts B and C). One file per run in the
+// run starts (the log's design of 2026-12-13, parts B and C). One file per run in the
 // `logs` folder, never written over, named by when the run started, what it
 // is and its process; what belongs to one run (its log, the tail of a long
 // one, a crash's minidump) shares that name and goes together.

@@ -32,9 +32,9 @@ Nothing open (QA pass 19 closed the last two).
   card, a crash at that exit is possible. Not seen, not tried. It is what is left of
   the crash on close of QA pass 35b, whose every other exit was clean in pass 36
   (build `328de9f`, 13 closes and commands, no Application Error). Beside it: the
-  crash of 35b was in no log of the app. The handler is `std::signal(SIGSEGV)`, which
-  on Windows may not see an access violation from another DLL (not checked; a
-  `SetUnhandledExceptionFilter` handler to consider).
+  crash of 35b was in no log of the app; since 2026-12-13 a filter of the app writes
+  the `[CRASH]` line with its module and a minidump (`src/platform/CrashTrace`), and
+  says when a library had replaced it (not seen on Windows yet, `qa.md`).
 - On a machine with Avast, an exe its Ransomware Shield does not know cannot write an
   image, and nothing tells the user why. Seen on the Windows machine on 2026-12-12 with
   the first `qt` build (`ee224e6`, in `image-generation-qt`): a generation runs to its

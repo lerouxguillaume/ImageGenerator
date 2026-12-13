@@ -776,24 +776,6 @@ red on the training page whatever it says, so a confirmation has no place.
   become cards (a refusal that names a field may be better left beside it); one place
   for all the screens.
 
-## The log: the crash on Windows (decided 2026-12-13; A to D built)
-
-What is built of the log's design (decided by Guillaume on 2026-12-13): the model
-store's import lock and the instance claim (A); one file per run in `logs/`, what is
-kept, 20 MB per file with a tail (B to D, `src/log/LogRetention`, `Logger::Run`; seen
-on Linux, the Windows checks in `qa.md`). What is left:
-
-**E. The crash on Windows.** A `SetUnhandledExceptionFilter` handler installed in
-`main()` after the signals (`std::signal(SIGSEGV)` may not see an access violation from
-another DLL: CUDA, ONNX Runtime, the driver; the crash on close of pass 35b left no
-`[CRASH]` line, `backlog.md`): the `[CRASH]` line with the exception's code and the
-module and offset it came from, written into a fixed buffer (the heap may be broken),
-and a minidump `logs/<run>.dmp` (`MiniDumpWriteDump`, `dbghelp`; its path made when
-the log opens; a few MB a crash, counted and removed with its run by the retention).
-In the process, as is usual at this size (out of the process, as Crashpad does, is
-sturdier and much heavier). `window --debug-crash-after MS` crashes on purpose, for a
-QA pass to see it. Its own commit; seen only on Windows.
-
 ## From the comic-strip tests (wishlist of 2026-12-05)
 
 Four comic strips were made on Windows with the headless CLI (robot gardener and elf

@@ -7,6 +7,7 @@
 #include "GenerationProgress.hpp"
 #include "JobStatus.hpp"
 #include "../managers/Logger.hpp"
+#include "../platform/CrashTrace.hpp"
 
 #include <exception>
 #include <string>
@@ -23,6 +24,9 @@ struct JobNames {
 // `fn` does the job and returns Done, Stopped or Nothing; it may throw.
 template <class Fn>
 JobOutcome runJob(const JobNames& names, const GenerationProgress& progress, Fn&& fn) {
+    // A library of the card may put its own crash filter in place of ours
+    // when it loads, during a run (platform/CrashTrace.hpp).
+    crashtrace::ensureInstalled();
     JobOutcome outcome;
     try {
         outcome = std::forward<Fn>(fn)();
@@ -37,6 +41,7 @@ JobOutcome runJob(const JobNames& names, const GenerationProgress& progress, Fn&
     if (outcome.kind == JobOutcome::Kind::Done && progress.stage)
         progress.stage->store(GenerationStage::Done);
     if (progress.preview) progress.preview->clear();
+    crashtrace::ensureInstalled();
     return outcome;
 }
 
