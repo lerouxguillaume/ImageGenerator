@@ -17,7 +17,7 @@ std::pair<int, int> MaskCanvas::sizeFor(int imageW, int imageH, int maxSide) {
 void MaskCanvas::reset(int w, int h) {
     w_ = std::max(0, w);
     h_ = std::max(0, h);
-    grey_.assign(static_cast<std::size_t>(w_) * h_, 0);
+    grey_.assign(static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_), 0);
     painted_ = 0;
     ++revision_;
 }
@@ -48,7 +48,7 @@ void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bo
             const float t  = len2 > 0.0f ? std::clamp((px * dx + py * dy) / len2, 0.0f, 1.0f) : 0.0f;
             const float ex = px - t * dx, ey = py - t * dy;
             if (ex * ex + ey * ey > r2) continue;
-            std::uint8_t& cell = grey_[static_cast<std::size_t>(y) * w_ + x];
+            std::uint8_t& cell = grey_[static_cast<std::size_t>(y) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(x)];
             if (cell == value) continue;
             cell = value;
             if (paint) ++painted_; else --painted_;

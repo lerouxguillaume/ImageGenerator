@@ -8,6 +8,11 @@ namespace inpaint {
 
 namespace {
 
+// The index of the cell at (x, y) of a plane `w` cells wide; none is negative.
+std::size_t cell(int x, int y, int w) {
+    return static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+}
+
 // One pass of a filter along the rows, then along the columns. `op` reduces the
 // values of a window of 2 * radius + 1 cells (cut at the borders) to one.
 template <class Op>
@@ -16,14 +21,12 @@ std::vector<float> separable(const std::vector<float>& in, int w, int h, int rad
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             const int a = std::max(0, x - radius), b = std::min(w - 1, x + radius);
-            tmp[static_cast<std::size_t>(y) * w + x] =
-                op(&in[static_cast<std::size_t>(y) * w + a], 1, b - a + 1);
+            tmp[cell(x, y, w)] = op(&in[cell(a, y, w)], 1, b - a + 1);
         }
     for (int y = 0; y < h; ++y) {
         const int a = std::max(0, y - radius), b = std::min(h - 1, y + radius);
         for (int x = 0; x < w; ++x)
-            out[static_cast<std::size_t>(y) * w + x] =
-                op(&tmp[static_cast<std::size_t>(a) * w + x], w, b - a + 1);
+            out[cell(x, y, w)] = op(&tmp[cell(x, a, w)], w, b - a + 1);
     }
     return out;
 }
@@ -51,7 +54,7 @@ int featherRadiusFor(int w, int h, int asked) {
 }
 
 std::vector<float> fromGrey(const std::uint8_t* grey, int w, int h) {
-    std::vector<float> mask(static_cast<std::size_t>(w) * h);
+    std::vector<float> mask(cell(0, h, w));
     for (std::size_t i = 0; i < mask.size(); ++i) mask[i] = grey[i] > 127 ? 1.0f : 0.0f;
     return mask;
 }
@@ -82,18 +85,18 @@ std::vector<float> feather(const std::vector<float>& mask, int w, int h, int rad
 
 std::vector<float> toLatent(const std::vector<float>& feathered, int w, int h) {
     const int lw = w / 8, lh = h / 8;
-    std::vector<float> out(static_cast<std::size_t>(lw) * lh, 0.0f);
+    std::vector<float> out(cell(0, lh, lw), 0.0f);
     for (int cy = 0; cy < lh; ++cy)
         for (int cx = 0; cx < lw; ++cx) {
             float sum = 0.0f;
             bool  painted = false;
             for (int y = cy * 8; y < cy * 8 + 8; ++y)
                 for (int x = cx * 8; x < cx * 8 + 8; ++x) {
-                    const float m = feathered[static_cast<std::size_t>(y) * w + x];
+                    const float m = feathered[cell(x, y, w)];
                     sum += m;
                     painted = painted || m >= 1.0f;
                 }
-            out[static_cast<std::size_t>(cy) * lw + cx] = painted ? 1.0f : sum / 64.0f;
+            out[cell(cx, cy, lw)] = painted ? 1.0f : sum / 64.0f;
         }
     return out;
 }
@@ -115,8 +118,8 @@ void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
     {
         Level& l = levels[0];
         l.w = w; l.h = h;
-        l.colour.assign(static_cast<std::size_t>(w) * h * ch, 0.0f);
-        l.known.assign(static_cast<std::size_t>(w) * h, 0);
+        l.colour.assign(cell(0, h, w) * ch, 0.0f);
+        l.known.assign(cell(0, h, w), 0);
         bool anyUnknown = false;
         for (std::size_t i = 0; i < l.known.size(); ++i) {
             if (mask[i] > 0.0f) { anyUnknown = true; continue; }
@@ -133,15 +136,15 @@ void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
         Level coarse;
         coarse.w = (fine.w + 1) / 2;
         coarse.h = (fine.h + 1) / 2;
-        coarse.colour.assign(static_cast<std::size_t>(coarse.w) * coarse.h * ch, 0.0f);
-        coarse.known.assign(static_cast<std::size_t>(coarse.w) * coarse.h, 0);
+        coarse.colour.assign(cell(0, coarse.h, coarse.w) * ch, 0.0f);
+        coarse.known.assign(cell(0, coarse.h, coarse.w), 0);
         for (int y = 0; y < coarse.h; ++y)
             for (int x = 0; x < coarse.w; ++x) {
-                const std::size_t o = static_cast<std::size_t>(y) * coarse.w + x;
+                const std::size_t o = cell(x, y, coarse.w);
                 int n = 0;
                 for (int fy = 2 * y; fy < std::min(2 * y + 2, fine.h); ++fy)
                     for (int fx = 2 * x; fx < std::min(2 * x + 2, fine.w); ++fx) {
-                        const std::size_t i = static_cast<std::size_t>(fy) * fine.w + fx;
+                        const std::size_t i = cell(fx, fy, fine.w);
                         if (!fine.known[i]) continue;
                         ++n;
                         for (std::size_t c = 0; c < ch; ++c) coarse.colour[o * ch + c] += fine.colour[i * ch + c];
@@ -164,7 +167,7 @@ void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
         const Level& coarse = levels[li + 1];   // has a colour everywhere by now
         for (int y = 0; y < fine.h; ++y)
             for (int x = 0; x < fine.w; ++x) {
-                const std::size_t i = static_cast<std::size_t>(y) * fine.w + x;
+                const std::size_t i = cell(x, y, fine.w);
                 if (fine.known[i]) continue;
                 // The centre of this pixel in the coarse level's coordinates.
                 const float cx = std::clamp((static_cast<float>(x) + 0.5f) / 2.0f - 0.5f,
@@ -175,7 +178,7 @@ void fillFromSurroundings(std::uint8_t* image, const std::vector<float>& mask,
                 const int   x1 = std::min(x0 + 1, coarse.w - 1), y1 = std::min(y0 + 1, coarse.h - 1);
                 const float tx = cx - static_cast<float>(x0), ty = cy - static_cast<float>(y0);
                 const auto at = [&](int px, int py, std::size_t c) {
-                    return coarse.colour[(static_cast<std::size_t>(py) * coarse.w + px) * ch + c];
+                    return coarse.colour[cell(px, py, coarse.w) * ch + c];
                 };
                 for (std::size_t c = 0; c < ch; ++c)
                     fine.colour[i * ch + c] =
@@ -198,7 +201,7 @@ void fillWithColour(std::uint8_t* image, const std::vector<float>& mask,
                                  static_cast<std::uint8_t>((colour >> 8) & 0xFF),
                                  static_cast<std::uint8_t>((colour >> 16) & 0xFF)};
     const auto ch = static_cast<std::size_t>(channels);
-    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    const std::size_t pixels = cell(0, h, w);
     for (std::size_t i = 0; i < pixels; ++i) {
         if (mask[i] <= 0.0f) continue;
         for (std::size_t k = 0; k < std::min<std::size_t>(ch, 3); ++k)
@@ -218,7 +221,7 @@ void fillWithNoise(std::uint8_t* image, const std::vector<float>& mask,
         return z ^ (z >> 31);
     };
     const auto ch = static_cast<std::size_t>(channels);
-    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    const std::size_t pixels = cell(0, h, w);
     for (std::size_t i = 0; i < pixels; ++i) {
         if (mask[i] <= 0.0f) continue;
         const std::uint64_t r = next();
@@ -285,12 +288,12 @@ void keepOutside(std::vector<float>& x,
 
 void pasteBack(std::uint8_t* generated, const std::uint8_t* source,
                const std::vector<float>& feathered, int w, int h, int channels) {
-    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    const std::size_t pixels = cell(0, h, w);
     for (std::size_t i = 0; i < pixels; ++i) {
         const float m = feathered[i];
         if (m >= 1.0f) continue;
         for (int c = 0; c < channels; ++c) {
-            const std::size_t j = i * static_cast<std::size_t>(channels) + c;
+            const std::size_t j = i * static_cast<std::size_t>(channels) + static_cast<std::size_t>(c);
             generated[j] = m <= 0.0f
                 ? source[j]
                 : static_cast<std::uint8_t>(std::lround(m * static_cast<float>(generated[j])

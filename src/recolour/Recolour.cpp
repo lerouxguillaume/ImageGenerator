@@ -80,7 +80,7 @@ void apply(std::uint8_t* image, const std::vector<float>& mask, int w, int h, in
            std::uint32_t colour) {
     if (channels < 3) return;
     const auto        ch     = static_cast<std::size_t>(channels);
-    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
 
     // The mean colour of the area, in Lab.
     double sumL = 0.0, sumA = 0.0, sumB = 0.0;

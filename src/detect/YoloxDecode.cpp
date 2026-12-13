@@ -42,7 +42,7 @@ failure::Result<std::vector<PixelBox>> decodeYolox(const float* output, std::siz
     if (output == nullptr || inputW < 32 || inputH < 32)
         throw std::logic_error("YOLOX: no output, or an input under 32 pixels");
     std::size_t expected = 0;
-    for (const int s : kStrides) expected += static_cast<std::size_t>(inputW / s) * (inputH / s);
+    for (const int s : kStrides) expected += static_cast<std::size_t>(inputW / s) * static_cast<std::size_t>(inputH / s);
     if (rows != expected)
         return failure::input("YOLOX: " + std::to_string(rows) + " rows for an input of "
                               + std::to_string(inputW) + "x" + std::to_string(inputH)

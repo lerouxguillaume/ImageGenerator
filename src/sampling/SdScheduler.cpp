@@ -7,9 +7,9 @@ namespace sd {
 std::vector<float> buildAlphasCumprod(int T, float beta_start, float beta_end) {
     float sqrt_start = std::sqrt(beta_start);
     float sqrt_end   = std::sqrt(beta_end);
-    std::vector<float> alphas(T);
+    std::vector<float> alphas(static_cast<std::size_t>(T));
     float cum = 1.0f;
-    for (int ti = 0; ti < T; ++ti) {
+    for (std::size_t ti = 0; ti < alphas.size(); ++ti) {
         float t_frac = static_cast<float>(ti) / static_cast<float>(T - 1);
         float beta   = std::pow(sqrt_start + t_frac * (sqrt_end - sqrt_start), 2.0f);
         cum     *= (1.0f - beta);
@@ -22,7 +22,7 @@ std::vector<float> buildKarrasSchedule(const std::vector<float>& alphas_cumprod,
     auto alphaBarToSigma = [](float ab) { return std::sqrt((1.0f - ab) / ab); };
 
     const float rho = 7.0f;
-    int T = static_cast<int>(alphas_cumprod.size());
+    const std::size_t T = alphas_cumprod.size();
     float sigma_max     = alphaBarToSigma(alphas_cumprod[T - 1]);
     float sigma_min     = alphaBarToSigma(alphas_cumprod[0]);
     float inv_rho_max   = std::pow(sigma_max, 1.0f / rho);
@@ -30,14 +30,14 @@ std::vector<float> buildKarrasSchedule(const std::vector<float>& alphas_cumprod,
 
     // num_steps < 1 would index sigmas[-1] in callers; num_steps == 1 would
     // divide 0/0 below (NaN sigma). Treat both as a single step at sigma_max.
-    num_steps = std::max(num_steps, 1);
-    std::vector<float> sigmas(num_steps + 1);
-    for (int s = 0; s < num_steps; ++s) {
-        float ramp  = num_steps > 1
-            ? static_cast<float>(s) / static_cast<float>(num_steps - 1) : 0.0f;
+    const auto steps = static_cast<std::size_t>(std::max(num_steps, 1));
+    std::vector<float> sigmas(steps + 1);
+    for (std::size_t s = 0; s < steps; ++s) {
+        float ramp  = steps > 1
+            ? static_cast<float>(s) / static_cast<float>(steps - 1) : 0.0f;
         sigmas[s]   = std::pow(inv_rho_max + ramp * (inv_rho_min - inv_rho_max), rho);
     }
-    sigmas[num_steps] = 0.0f;
+    sigmas[steps] = 0.0f;
     return sigmas;
 }
 
@@ -101,14 +101,15 @@ int sigmaToTimestep(float sigma, const std::vector<float>& alphas_cumprod) {
     int lo = 0, hi = T - 1;
     while (lo < hi) {
         int mid = (lo + hi) / 2;
-        if (alphas_cumprod[mid] < ab) hi = mid;
+        if (alphas_cumprod[static_cast<std::size_t>(mid)] < ab) hi = mid;
         else lo = mid + 1;
     }
     // lo is the first index where alphas_cumprod[lo] < ab (upper bound).
     // Return the nearest neighbour rather than always rounding up.
     if (lo > 0 && lo < T) {
-        const float dist_lo   = ab - alphas_cumprod[lo];      // always >= 0
-        const float dist_prev = alphas_cumprod[lo - 1] - ab;  // always >= 0
+        const auto  at        = static_cast<std::size_t>(lo);
+        const float dist_lo   = ab - alphas_cumprod[at];      // always >= 0
+        const float dist_prev = alphas_cumprod[at - 1] - ab;  // always >= 0
         if (dist_prev < dist_lo) return lo - 1;
     }
     return std::min(lo, T - 1);

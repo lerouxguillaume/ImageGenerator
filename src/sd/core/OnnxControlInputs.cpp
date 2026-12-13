@@ -104,7 +104,7 @@ std::pair<std::string, int> readValueInfo(const char* d, std::size_t begin, std:
 // the sum instead of the tensor.
 struct Correction {
     std::string      tensor, input;
-    std::vector<int> readers;   // node indexes, ascending
+    std::vector<std::size_t> readers;   // node indexes, ascending
     std::string sum() const { return tensor + "/controlled"; }
 };
 
@@ -182,8 +182,8 @@ bool editGraph(const char* d, std::size_t begin, std::size_t end, Bytes& out) {
     if (elem != kFloat32 && elem != kFloat16) return false;
 
     // ── Where the corrections go ──
-    std::vector<std::tuple<int, int, int>> concats;   // block, k, node index
-    for (int i = 0; i < static_cast<int>(nodes.size()); ++i) {
+    std::vector<std::tuple<int, int, std::size_t>> concats;   // block, k, node index
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (nodes[i].opType != "Concat") continue;
         if (const auto at = upBlockConcat(nodes[i].name)) {
             if (nodes[i].inputs.size() != 2) return false;
@@ -195,16 +195,17 @@ bool editGraph(const char* d, std::size_t begin, std::size_t end, Bytes& out) {
 
     // The up blocks read the skip connections last made first: the residual
     // of the Concat number k (in block order) is total - 1 - k.
-    const int total = static_cast<int>(concats.size());
+    const std::size_t total = concats.size();
     std::vector<Correction> corrections(total + 1);
-    for (int k = 0; k < total; ++k) {
-        const int node = std::get<2>(concats[k]);
-        corrections[total - 1 - k] = {nodes[node].inputs[1], controlDownInputName(total - 1 - k), {node}};
+    for (std::size_t k = 0; k < total; ++k) {
+        const std::size_t node = std::get<2>(concats[k]);
+        const std::size_t residual = total - 1 - k;
+        corrections[residual] = {nodes[node].inputs[1], controlDownInputName(static_cast<int>(residual)), {node}};
     }
     Correction& mid = corrections[total];
     mid.tensor = nodes[std::get<2>(concats.front())].inputs[0];
     mid.input  = kControlMidInputName;
-    for (int i = 0; i < static_cast<int>(nodes.size()); ++i)
+    for (std::size_t i = 0; i < nodes.size(); ++i)
         if (std::find(nodes[i].inputs.begin(), nodes[i].inputs.end(), mid.tensor) != nodes[i].inputs.end())
             mid.readers.push_back(i);
     // Each tensor is corrected once: two corrections of one tensor would mean
@@ -213,20 +214,20 @@ bool editGraph(const char* d, std::size_t begin, std::size_t end, Bytes& out) {
         for (std::size_t b = a + 1; b < corrections.size(); ++b)
             if (corrections[a].tensor == corrections[b].tensor) return false;
 
-    std::map<int, std::vector<const Correction*>> addBefore, readBy;
+    std::map<std::size_t, std::vector<const Correction*>> addBefore, readBy;
     for (const Correction& c : corrections) {
         addBefore[c.readers.front()].push_back(&c);
-        for (int r : c.readers) readBy[r].push_back(&c);
+        for (const std::size_t r : c.readers) readBy[r].push_back(&c);
     }
 
     // ── The graph again, with them ──
-    int index = 0;
+    std::size_t index = 0;
     for (std::size_t pos = begin; pos < end;) {
         const Field f = readField(d, pos, end);
         pos = f.end;
         if (f.number == 13 && f.wire == 2) continue;
         if (f.number == 1 && f.wire == 2) {
-            const int i = index++;
+            const std::size_t i = index++;
             if (const auto it = addBefore.find(i); it != addBefore.end())
                 for (const Correction* c : it->second) writeLenField(out, 1, addNode(*c));
             if (const auto it = readBy.find(i); it != readBy.end()) {

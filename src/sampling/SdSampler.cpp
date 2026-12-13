@@ -63,7 +63,7 @@ namespace {
 // other samplers came: the golden images depend on it to the last bit.
 void stepDpmPp2M(std::vector<float>& x, const std::vector<float>& denoised,
                  float sigma, float sigma_next, SamplerState& state) {
-    const int   latent_size = static_cast<int>(x.size());
+    const std::size_t latent_size = x.size();
     const float ratio       = sigma_next / sigma;
     const float coeff       = 1.0f - ratio;
     const bool  is_last     = (sigma_next == 0.0f);
@@ -71,11 +71,11 @@ void stepDpmPp2M(std::vector<float>& x, const std::vector<float>& denoised,
     const float h           = is_last ? 0.0f : std::log(sigma / sigma_next);
 
     if (state.prevDenoised.empty() || is_last) {
-        for (int j = 0; j < latent_size; ++j)
+        for (std::size_t j = 0; j < latent_size; ++j)
             x[j] = ratio * x[j] + coeff * denoised[j];
     } else {
         const float r = state.hPrev / h;
-        for (int j = 0; j < latent_size; ++j) {
+        for (std::size_t j = 0; j < latent_size; ++j) {
             float D = (1.0f + 1.0f / (2.0f * r)) * denoised[j]
                     - (1.0f / (2.0f * r)) * state.prevDenoised[j];
             x[j] = ratio * x[j] + coeff * D;

@@ -20,8 +20,8 @@ fs::path thumbCacheDir(const fs::path& dataDir, const fs::path& outputDir) {
     // FNV-1a, 64 bits: the same digits at every start, which std::hash does
     // not promise.
     std::uint64_t h = 14695981039346656037ull;
-    for (const unsigned char c : folder.generic_string()) {
-        h ^= c;
+    for (const char c : folder.generic_string()) {
+        h ^= static_cast<unsigned char>(c);
         h *= 1099511628211ull;
     }
     char digits[17];

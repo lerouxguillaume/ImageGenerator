@@ -126,8 +126,8 @@ std::vector<int32_t> ClipTokenizer::encodeWord(const std::string& word) const {
     // One symbol per input byte (byte → mapped unicode char, as UTF-8).
     std::vector<std::string> chars;
     chars.reserve(word.size());
-    for (const unsigned char c : word)
-        chars.push_back(byteToUnicode_[c]);
+    for (const char c : word)
+        chars.push_back(byteToUnicode_[static_cast<unsigned char>(c)]);
     chars.back() += "</w>";
 
     // Apply BPE merges, then look up IDs

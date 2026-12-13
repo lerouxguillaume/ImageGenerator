@@ -126,24 +126,6 @@ From the audit of 2026-12-10 (read, nothing measured).
     build folder of its own, once per step of the port.
   - Not worth it: include-what-you-use (noisy; clang-tidy's include-cleaner does most
     of it).
-- The lint over all of `src/` does not pass: `scripts/lint.sh` without a file stops on
-  57 findings, 56 of them `clang-diagnostic-sign-conversion` (an `int` used as an
-  index or a size) and the "too many errors" stop that follows. Known: 12 are in
-  `src/sd/core/OnnxControlInputs.cpp` and were there before `e0b9390`; the lint of
-  the touched files alone passes, which is how the commits since were checked. The
-  whole run of 2026-12-12 (branch `qt`, files identical on `main`) gives where they
-  are: `inpaint/InpaintMask.cpp` 19 (it is the file that reaches clang's limit of 20
-  errors, so its other checks do not run), `sd/core/OnnxControlInputs.cpp` 12,
-  `sampling/SdScheduler.cpp` 9, `sampling/SdSampler.cpp` 7, `inpaint/MaskCanvas.cpp` 3,
-  `detail/DetailPlan.cpp` 2, and one each in `recolour/Recolour.cpp`,
-  `prompt/ClipTokenizer.cpp`, `gallery/ThumbCache.cpp`, `detect/YoloxDecode.cpp`. Not
-  checked: since when, and each one by one (those read are sizes made of a width and
-  a height). A guess: since
-  `-Wconversion` came in `497c5f2`, which clang reads as including the change of sign
-  and gcc does not (both builds compile without a warning). To do: either an explicit
-  cast at each place (as that commit did for the conversions gcc saw), or
-  `-Wno-sign-conversion` for the lint if the check is judged not worth it; then one
-  whole run of the lint.
 - The window lags with a long prompt in the prompt field (QA pass 35b, O3; seen and
   confirmed by Guillaume, Windows, build `e0b9390`). The prompt that showed it is the
   one of `img_1797025172591258600.png` in the output folder: 2000 characters as

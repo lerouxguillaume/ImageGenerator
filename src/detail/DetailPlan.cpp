@@ -153,7 +153,7 @@ std::vector<std::uint8_t> areaMask(const detect::PixelBox& box, const Area& area
         const float dy = (static_cast<float>(y) + 0.5f - cy) / ry;
         for (int x = 0; x < w; ++x) {
             const float dx = (static_cast<float>(x) + 0.5f - cx) / rx;
-            if (dx * dx + dy * dy <= 1.0f) mask[static_cast<std::size_t>(y) * w + x] = 255;
+            if (dx * dx + dy * dy <= 1.0f) mask[static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)] = 255;
         }
     }
     return mask;
