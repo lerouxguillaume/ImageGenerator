@@ -45,6 +45,15 @@ Rectangle {
         Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
         Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
     }
+    // A click on the box's margin, around the text, takes the keyboard too
+    // (QA pass 38: the bottom of the box took nothing).
+    TapHandler {
+        onTapped: (point) => {
+            if (edit.contains(edit.mapFromItem(box, point.position))) return
+            edit.forceActiveFocus(Qt.MouseFocusReason)
+            edit.cursorPosition = edit.length
+        }
+    }
     AssistantTyping {
         id: assist
         name: box.controlName

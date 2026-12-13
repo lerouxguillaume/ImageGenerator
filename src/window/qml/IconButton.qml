@@ -22,6 +22,13 @@ T.Button {
     // Under the mouse, for one that is offered: Qt says `hovered` of the
     // others too.
     readonly property bool lit: enabled && hovered
+    // Pressed since the mouse came: no tip until it has left, as a tip
+    // leaves at a press everywhere (QA pass 38: the Activity button's came
+    // back over the panel it had opened).
+    property bool pressedSince: false
+
+    onPressed: pressedSince = true
+    onHoveredChanged: if (!hovered) pressedSince = false
 
     implicitWidth: side
     implicitHeight: side
@@ -77,7 +84,7 @@ T.Button {
     Tooltip {
         text: button.tip
         side: button.tipSide
-        visible: button.lit && button.tip.length > 0
+        visible: button.lit && !button.pressedSince && button.tip.length > 0
     }
     FocusRing { visible: button.visualFocus && !assist.active }
     AssistantPress {

@@ -139,7 +139,7 @@ Window {
                     Field { name: "Left: who or what"; small: true }
                     Field { name: "Not offered"; small: true; enabled: false }
                 }
-                Heading { id: given; text: "Given: nothing yet (Enter gives, Escape puts back)" }
+                Heading { id: given; text: "Given: nothing yet (Enter or leaving gives, Escape puts back)" }
                 Heading { text: "Screen not built yet: its title" }
                 Screen {
                     width: Theme.panelWidth

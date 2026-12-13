@@ -26,6 +26,9 @@ Item {
             // The file of a run is read once and is not kept for the next one.
             cache: false
             asynchronous: true
+            // The one before stays until the new one is read (QA pass 38: an
+            // empty frame between the two).
+            retainWhileLoading: true
         }
         // Files only; of several, the first.
         DropArea {

@@ -297,8 +297,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    left (no value yet) and the "Esc" hint (a shortcut, step 3). Left out until the
    screen that needs it: the chip with a dashed border ("+ LoRA", step 4), a field that
    opens a list. The field of several lines is not a Template yet. Seen on Windows by
-   QA pass 37; what it found was changed and waits for the next pass (`qa.md`, "After
-   QA pass 37").
+   QA pass 37, and what that pass found by pass 38.
 2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
    happened" of `roadmap.md`: success fades, an error stays). There: the top bar with
    the app's mark and name and the memory meter (green, orange from 75 %,
@@ -314,7 +313,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    another is shown. The assistant's entry opens and hides its panel, which is its
    head alone until the chat: beside the page, and over it in a window under 1280 px
    wide (decided 2026-12-13; on a screen other than Create it then covers the title).
-   Left: the Windows QA pass of the step (`qa.md`). Left out: a finished
+   Seen on Windows by QA pass 38; what it found was changed and waits for the next
+   pass (`qa.md`, "After QA pass 38"). Left out: a finished
    generation as an entry (its image says it); "Details" on an error's notice (the
    notice shows all the panel would); the record kept across starts (the prototype's
    "yesterday"), to settle with the Train port (step 8). Seen and left: with the panel
