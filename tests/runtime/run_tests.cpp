@@ -104,9 +104,13 @@ void testRunStopped(const Given& in) {
         std::stop_source stop;
         stop.request_stop();
         const fs::path out = in.tmp / "before.png";
-        pipeline.run({"a cat", "", out.string(), smallRun(7), in.toy.string()}, {.stopToken = stop.get_token()});
+        const bool whole =
+            pipeline.run({"a cat", "", out.string(), smallRun(7), in.toy.string()}, {.stopToken = stop.get_token()});
+        CHECK(!whole);
         CHECK(!fs::exists(out));
     }
+    // Not stopped: the run says it made its image.
+    CHECK(pipeline.run({"a cat", "", (in.tmp / "whole.png").string(), smallRun(7), in.toy.string()}));
 
     // Stopped during the denoising: the run returns before its last step,
     // nothing is written.

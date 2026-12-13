@@ -11,7 +11,9 @@ Item {
     // The control's name for the assistant ("create.generate").
     property string name
     property real corner: Theme.radiusControl
-    readonly property bool active: name.length > 0 && Hand.control === name
+    // Never on a control that is not offered: the hand's press of it is
+    // answered by nothing, and the log says so.
+    readonly property bool active: name.length > 0 && Hand.control === name && parent.enabled
     signal fired()
 
     anchors.fill: parent

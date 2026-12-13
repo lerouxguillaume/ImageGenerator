@@ -26,14 +26,16 @@ JobOutcome GenerationService::run(const GenerationJob& job,
         // before the stop stay).
         const std::stop_token stop = stopToken;
         failure::Notes notes;
-        pipeline_.run(
+        const bool whole = pipeline_.run(
             {.prompt = job.prompt, .negativePrompt = job.negativePrompt, .outputPath = job.outputPath,
              .params = job.params, .modelDir = job.modelDir},
             {.progressStep = progress.step, .currentImage = progress.currentImage, .stage = progress.stage,
              .stopToken = std::move(stopToken), .preview = progress.preview, .notes = &notes});
         // A run stopped part-way says nothing of the images it wrote: the
-        // banner is not shown for a stop.
-        return stop.stop_requested() ? JobOutcome::stopped() : JobOutcome::done(notes.take());
+        // banner is not shown for a stop. A Cancel that came after the last
+        // image was made stopped nothing: the run is done, and its image is
+        // shown (QA pass 37: it was written and the window kept the old one).
+        return stop.stop_requested() && !whole ? JobOutcome::stopped() : JobOutcome::done(notes.take());
     });
 }
 

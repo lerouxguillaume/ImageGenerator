@@ -75,31 +75,15 @@ Rectangle {
             wrapMode: Text.Wrap
         }
     }
-    Rectangle {
+    IconButton {
         id: closer
         anchors.right: parent.right
         anchors.rightMargin: Theme.space8
         anchors.top: parent.top
         anchors.topMargin: Theme.space8
-        width: Theme.controlChip
-        height: Theme.controlChip
-        radius: Theme.radiusControl
-        color: closePointer.pressed ? Theme.selected : closePointer.containsMouse ? Theme.hover : "transparent"
-        Accessible.role: Accessible.Button
-        Accessible.name: "Close"
-
-        Icon {
-            anchors.centerIn: parent
-            path: Icons.x
-            color: closePointer.containsMouse ? Theme.textBright : Theme.textMuted
-            size: Theme.iconTiny
-        }
-        MouseArea {
-            id: closePointer
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: card.closed()
-        }
+        path: Icons.x
+        tip: "Close"
+        side: Theme.controlChip
+        onClicked: card.closed()
     }
 }

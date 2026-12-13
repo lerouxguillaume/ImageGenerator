@@ -506,8 +506,9 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
 
 // The run itself. `memory` null: the run of Pipeline::run(), its images saved
 // from `outputPath`. Set: the run of runPipelineOnImage(), one image, handed
-// back in memory->result and not saved.
-static void runPipelineImpl(PipelineState&     state,
+// back in memory->result and not saved. True when every image asked for was
+// made (Pipeline::run).
+static bool runPipelineImpl(PipelineState&     state,
                             const RunRequest&  request,
                             const RunHooks&    hooks,
                             MemoryImages*      memory) {
@@ -530,7 +531,7 @@ static void runPipelineImpl(PipelineState&     state,
     }
 
     std::optional<PreparedRun> prepared = prepareRun(state, request, hooks, memory, tTotal);
-    if (!prepared) return;   // stopped before the denoising
+    if (!prepared) return false;   // stopped before the denoising
     GenerationContext&                     ctx            = *prepared->ctx;
     const ModelConfig&                     cfg            = prepared->cfg;
     const int                              num_steps      = prepared->numSteps;
@@ -566,6 +567,11 @@ static void runPipelineImpl(PipelineState&     state,
 
     std::exception_ptr denoiseException;
     bool cardFull = false;   // the run failed for lack of GPU memory
+    // The images the run is through with, written or skipped. All of them: a
+    // stop asked since then (during the last decode) came too late to stop
+    // anything, and the run ends as one that was not stopped.
+    int  through = 0;
+    const auto stoppedShort = [&] { return stopToken.stop_requested() && through < num_images; };
     try {
         for (int i = 0; i < num_images; ++i) {
             if (hooks.cancelled()) break;
@@ -616,14 +622,16 @@ static void runPipelineImpl(PipelineState&     state,
                               + " (seed " + std::to_string(imgSeed) + ") skipped: " + e.what());
                 skipped.push_back({i + 1, imgSeed, e.what(),
                                    dynamic_cast<const UnetNonFiniteError*>(&e) != nullptr});
+                ++through;
                 continue;
             }
             if (!produced) break;  // cancelled or aborted
             if (!job.outPath.empty()) savedPaths.push_back(job.outPath);
+            ++through;
         }
         // The images of a batch side by side in one more file. Never a reason
         // to fail a run whose images are saved.
-        if (params.contactSheet && savedPaths.size() >= 2 && !stopToken.stop_requested()) {
+        if (params.contactSheet && savedPaths.size() >= 2 && !stoppedShort()) {
             const std::string sheetPath = sheet::batchSheetPath(outputPath);
             try {
                 sheet::writeSheet(savedPaths, sheetPath);
@@ -632,7 +640,7 @@ static void runPipelineImpl(PipelineState&     state,
                 Logger::error(std::string("Contact sheet not written: ") + e.what());
             }
         }
-        Logger::info(stopToken.stop_requested()
+        Logger::info(stoppedShort()
                          ? "=== Pipeline cancelled after " + fmtMs(tTotal) + " ==="
                          : "=== Pipeline complete in " + fmtMs(tTotal) + " ===");
     } catch (const Ort::Exception& e) {
@@ -663,12 +671,13 @@ static void runPipelineImpl(PipelineState&     state,
     if (denoiseException)
         std::rethrow_exception(denoiseException);
 
-    if (!skipped.empty() && !stopToken.stop_requested())
+    if (!skipped.empty() && !stoppedShort())
         throwForSkipped(skipped, num_images, cfg.unetChecked);
+    return through == num_images;
 }
 
-void Pipeline::run(const RunRequest& request, const RunHooks& hooks) {
-    runPipelineImpl(*state_, request, hooks, nullptr);
+bool Pipeline::run(const RunRequest& request, const RunHooks& hooks) {
+    return runPipelineImpl(*state_, request, hooks, nullptr);
 }
 
 cv::Mat runPipelineOnImage(Pipeline& pipeline,

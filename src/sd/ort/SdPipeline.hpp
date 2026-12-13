@@ -58,7 +58,10 @@ public:
     // immediately via std::stop_callback, with no polling delay.
     // A run on an image in memory (the detailer) is runPipelineOnImage(),
     // SdPipelineImage.hpp.
-    void run(const RunRequest& request, const RunHooks& hooks = {});
+    // True when every image asked for was made, false when a stop ended the
+    // run before that. A stop asked during the last image's decode ends
+    // nothing: the image is written and the answer is true.
+    bool run(const RunRequest& request, const RunHooks& hooks = {});
 
     // Free the cached image model (its ONNX sessions and their VRAM). The next
     // run() loads it again. Waits for a run on another thread to return: the

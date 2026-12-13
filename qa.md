@@ -9,7 +9,7 @@ and measured is its report (`qa-report-<n>/report.md` on the share) and the comm
 follows it (`git log --grep "QA pass"`). The paragraphs of passes 23 to 33 are this
 file at `e3b5a5d`; the checks pass 34 ran are this file at `11bb38f`,
 those of pass 35 (both runs) this file at `e0b9390`, those of pass 36 this file at
-`01bed87`.
+`01bed87`, those of pass 37 this file at `41e4869`.
 
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
@@ -90,8 +90,8 @@ report if one is seen).
 
 ## After QA pass 36 (written 2026-12-12)
 
-Three lines the pass found wrong, changed on Linux; they show on Windows only, or
-only in a console. Not built for Windows.
+Two log lines the pass found wrong, changed on Linux, that need the Settings and Train
+screens of `main`'s window (the two others were seen by pass 37).
 
 1. Windows: an output folder typed in Settings as `C:/<folder>/out`, Save, a restart.
    Expected: the log's `Config loaded: outputDir=C:\<folder>\out`, with backslashes
@@ -99,82 +99,36 @@ only in a console. Not built for Windows.
 2. The window, a model loaded by a generation, then the Train page opened.
    Expected: the log's `Image model unloaded for the Train page (loaded again by the
    next generation)`; it said `for a LoRA training`, with no training started.
-3. Windows: `import` of a checkpoint that is already in the list, Ctrl+C during the
-   UNet step.
-   Expected: `Cancelled.` and `Import: removed the unfinished re-import <id>.staging`,
-   and no `Export log:` line (it named a file of the folder just removed). An import
-   that fails still prints `Export log:`, and the file is there: to report if one is
-   seen.
-4. Windows, with the relative folders of the default settings: `list upscalers`.
-   Expected: no path with a forward slash (the other lists and the window's lines
-   were read in the pass).
 
-## The Qt window's design system (branch `qt`, written 2026-12-13)
+## After QA pass 37 (branch `qt`, written 2026-12-13)
 
-Step 1 of `roadmap_ui.md`, seen on Linux under Xephyr with a simulated pointer and
-keys; nothing of it on Windows. The app folder is `image-generation-qt`. The page of
-the components is `image_generator.exe window --debug-components`; the flags that
-press and type by themselves are in `docs/golden_harness.md`.
+What the pass found wrong on the test page and the frame, changed on Linux. The app
+folder is `image-generation-qt`; the page is `window --debug-components`.
 
-1. Windows: the page opened.
-   Expected: the log's `Window: text in Inter, 4 weights loaded` and no `WARN` line of
-   Qt about a module, a font or a page; the text in Inter, the same letters as the
-   Linux picture; every icon of the grid drawn, with round ends; the shadows of the
-   notices and the open menu soft, not a hard rectangle.
-2. The buttons, with the mouse: each look (plain, primary, danger, ghost) under the
-   mouse, held down, and the row that is not offered.
-   Expected: a lighter shade under the mouse and a darker one held down; a hand for a
-   pointer; the row not offered faint, with no change under the mouse and no hand.
-3. The keyboard: Tab from the first button through the page, Shift+Tab back, Space
-   and Enter on a button, a chip and a segment.
-   Expected: a ring a little off the control the keyboard is on, none after a click;
-   the controls not offered are passed over; Space and Enter do what a click does; a
-   slider's track is passed over and its field is not.
-4. An icon button: the mouse held still on each of the first three.
-   Expected: its tip after a moment (about 0.4 s), above the first, below the second,
-   at the right of the third; gone when the mouse leaves.
-5. The field of one line: a text typed and Enter; more typed and Escape; a text typed
-   and Tab.
-   Expected: `Given: <text>` under the fields after Enter and after Tab; Escape puts
-   back the text given last. With an accent and by the IME's keys (é, ñ): as typed.
-6. The first slider (1 to 4 by 0.25): a click on the track, a drag; in its field
-   `1.125`, `9`, `abc`, `2,5`, then `77` and Escape.
-   Expected: the drag stops on quarters; `1.125` is taken as it is; `9` becomes `4`;
-   `abc` puts the value of before back; `2,5` becomes `2.5`; Escape puts `2.5` back;
-   `Edited: <value>` follows each change and nothing else.
-7. The menu: its chip clicked; a row chosen by a click; opened again, the arrows and
-   Enter; opened again, Escape; opened again, a click elsewhere.
-   Expected: it opens above the chip, whole, the chosen row in the accent's colour;
-   the arrows start from that row; the chip takes the name of the row chosen; Escape
-   and the click elsewhere close it and choose nothing.
-8. The hand, one run each: `--debug-press components.primary@1500`, `components.icon`,
-   `components.chip`, `components.segment.1`; `--debug-type "components.line=red
-   fox@600"`, `"components.slider=3.25@600"`; `--debug-press components.opener@600`
-   with, in a second run, the row pressed while the menu is open if a way is found
-   (one press per run: to report if none).
-   Expected: the control outlined and tagged "Assistant", it shrinks and comes back
-   while a ring leaves it, then it does what a click does (the chip is on, the second
-   segment chosen, the menu open); a field glows and is tagged while its text fills,
-   and its text is given at the end (`Given: red fox`, `Edited: 3.25`);
-   `components.off` answers nothing and the log has the `WARN` line.
-9. The frame (`window`, a model in the list): the icon bar; a generation, looked at
-   while it loads and while it counts steps; Cancel during the steps; a generation
-   with an output folder that cannot be written to.
-   Expected: the icons and labels of the bar, Create marked; the progress card at the
-   bottom of the image, its bar full and breathing during the load, then filling
-   with the steps; Cancel stops the run and no file is written; the failure is one
-   card at the bottom right of the image, above the progress card's line, red, which
-   stays until its cross is clicked.
-10. The frame: an image file dropped on the image area with the mouse; a file that is
-    not an image.
-    Expected: the border lit while the file is held over the area; the image shown;
-    for the other a notice, and nothing shown. (Not tried on Linux: Xephyr has no
-    drop.)
-11. By eye, to report with a picture: the "Assistant" tag at 10 px and the text of
-    the chips and segments at 12 px (the prototype had 10.5 and 12.5); the tag above
-    Generate, which covers the end of the model's name during a press; the alert mark
-    of an error notice; whether a page of this size is sharp on a screen scaled to
-    125 % or 150 %.
+1. The keyboard: Tab from a field of several lines, forward and back; Enter on a
+   button, a chip and a segment; Tab to the cross of a notice, then Space.
+   Expected: Tab leaves the field and types nothing; Enter does what Space does; the
+   cross has the ring and closes its notice.
+2. The controls not offered, under the mouse; `--debug-press components.off@2000`.
+   Expected: no change of shade, no tip on the bin; no outline and no tag on the
+   button, and the log's `WARN` line.
+3. A click on an empty place of the page, then on a button, while the keyboard is in a
+   field; then a letter typed.
+   Expected: the field's border is no longer blue and the letter goes nowhere.
+4. By hand: the first slider dragged with the mouse going up and down.
+   Expected: the page does not move.
+5. `--debug-press components.icon@2000`.
+   Expected: the outline whole at the left of the first column.
+6. A one-line field entered with Tab and left with Tab, nothing typed.
+   Expected: the `Given:` line does not change.
+7. The frame: Cancel clicked while the card says `Decoding image...` (a try or two).
+   Expected: the new image is shown, the log ends with `Pipeline complete`. A Cancel
+   during the steps still keeps the image of before and writes no file. The card
+   never shows a part-filled bar at `Step 0`.
+8. The log's `Window: plugins read from` line.
+   Expected: backslashes.
+9. To look at: the slider field's name (`Hires ...`), seen with coloured fringes for
+   an instant when the assistant empties the field (pass 37, J5); cause not found.
 
 ## The list command (written 2026-12-11)
 

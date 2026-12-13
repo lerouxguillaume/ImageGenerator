@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// A field of one line, with its name shown while it is empty. Enter, or the
-// keyboard leaving it, gives its text (`committed`); Escape puts back the
+// A field of one line, with its name shown while it is empty. Enter gives its
+// text (`committed`), and so does the keyboard leaving it when the text is
+// not the one it came to; Escape puts back the
 // text it had when the keyboard came, or the one it gave last. With a name
 // for the assistant, it can be typed into (AssistantTyping), and what was
 // typed is given when the typing ends.
@@ -36,11 +37,16 @@ T.TextField {
     opacity: enabled ? 1 : Theme.offOpacity
     Accessible.name: name
 
-    onActiveFocusChanged: if (activeFocus) before = text
-    onEditingFinished: {
+    function give() {
         before = text
         committed(text)
     }
+
+    onActiveFocusChanged: {
+        if (activeFocus) before = text
+        else if (text !== before) give()
+    }
+    onAccepted: give()
     Keys.onEscapePressed: {
         text = before
         selectAll()
@@ -73,9 +79,6 @@ T.TextField {
             field.text = text
             field.cursorPosition = field.length
         }
-        onEnded: {
-            field.before = field.text
-            field.committed(field.text)
-        }
+        onEnded: field.give()
     }
 }

@@ -40,6 +40,10 @@ Rectangle {
         selectByMouse: true
         activeFocusOnTab: true
         Accessible.name: box.name
+        // Tab goes to the next control, as from any other: a prompt holds no
+        // tab character (QA pass 37: the keyboard could not leave the field).
+        Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+        Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
     }
     AssistantTyping {
         id: assist

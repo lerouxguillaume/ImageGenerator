@@ -20,6 +20,7 @@ Window {
     title: "Image Generator"
     color: Theme.window
 
+    Backdrop {}
     IconBar {
         id: iconBar
         anchors.left: parent.left

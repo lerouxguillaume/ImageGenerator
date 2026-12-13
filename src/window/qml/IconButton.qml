@@ -15,6 +15,9 @@ T.Button {
     property int side: Theme.controlField
     // Its name for the assistant; empty: it has none.
     property string controlName
+    // Under the mouse, for one that is offered: Qt says `hovered` of the
+    // others too.
+    readonly property bool lit: enabled && hovered
 
     implicitWidth: side
     implicitHeight: side
@@ -22,12 +25,16 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
+    // Enter presses as Space does, on every system (Qt asks the system which
+    // keys press a button, and Windows says Space alone).
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
     Accessible.name: tip
 
     background: Rectangle {
         radius: Theme.radiusControl
         color: button.down || button.checked || assist.active ? Theme.selected
-             : button.hovered ? Theme.raised : "transparent"
+             : button.lit ? Theme.raised : "transparent"
 
         Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
     }
@@ -35,7 +42,7 @@ T.Button {
         Icon {
             anchors.centerIn: parent
             path: button.path
-            color: button.hovered || button.checked ? Theme.textBright : Theme.textMuted
+            color: button.lit || button.checked ? Theme.textBright : Theme.textMuted
             size: button.side < Theme.controlField ? Theme.iconSmall : Theme.icon
         }
     }
@@ -44,7 +51,7 @@ T.Button {
     Tooltip {
         text: button.tip
         side: button.tipSide
-        visible: button.hovered && button.tip.length > 0
+        visible: button.lit && button.tip.length > 0
     }
     FocusRing { visible: button.visualFocus && !assist.active }
     AssistantPress {

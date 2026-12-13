@@ -23,14 +23,19 @@ Window {
         font.weight: Theme.weightMedium
     }
 
+    // The page's margin is inside what scrolls: an outline a little off a
+    // control of the first column is not cut (QA pass 37).
     Flickable {
         anchors.fill: parent
-        anchors.margins: Theme.space24
-        contentHeight: page.implicitHeight
+        contentWidth: Math.max(width, page.implicitWidth + 2 * Theme.space24)
+        contentHeight: Math.max(height, page.implicitHeight + 2 * Theme.space24)
         clip: true
 
+        Backdrop {}
         Row {
             id: page
+            x: Theme.space24
+            y: Theme.space24
             spacing: 2 * Theme.space24
 
             Column {

@@ -10,6 +10,9 @@ T.Button {
     property bool arrow: false
     // Its name for the assistant; empty: it has none.
     property string controlName
+    // Under the mouse, for one that is offered: Qt says `hovered` of the
+    // others too.
+    readonly property bool lit: enabled && hovered
 
     implicitWidth: row.implicitWidth + 2 * Theme.space10
     implicitHeight: Theme.controlChip
@@ -17,12 +20,16 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
+    // Enter presses as Space does, on every system (Qt asks the system which
+    // keys press a button, and Windows says Space alone).
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
 
     background: Rectangle {
         radius: height / 2
         color: chip.checked ? Theme.navOn : chip.down || assist.active ? Theme.selected : Theme.card
         border.width: Theme.hairline
-        border.color: chip.checked ? Theme.accentLine : chip.hovered ? Theme.lineStrong : Theme.line
+        border.color: chip.checked ? Theme.accentLine : chip.lit ? Theme.lineStrong : Theme.line
 
         Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
     }

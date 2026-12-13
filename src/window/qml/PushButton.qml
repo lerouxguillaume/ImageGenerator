@@ -16,6 +16,9 @@ T.Button {
     // Its name for the assistant ("create.generate"); empty: it has none.
     property string controlName
 
+    // Under the mouse, for one that is offered: Qt says `hovered` of the
+    // others too.
+    readonly property bool lit: enabled && hovered
     readonly property bool filled: look === PushButton.Look.Primary || look === PushButton.Look.Danger
     readonly property color atRest: look === PushButton.Look.Primary ? Theme.accent
                                   : look === PushButton.Look.Danger ? Theme.danger
@@ -36,13 +39,17 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
+    // Enter presses as Space does, on every system (Qt asks the system which
+    // keys press a button, and Windows says Space alone).
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
 
     background: Rectangle {
         radius: button.corner
-        color: button.down || assist.active ? button.heldDown : button.hovered ? button.underMouse : button.atRest
+        color: button.down || assist.active ? button.heldDown : button.lit ? button.underMouse : button.atRest
         border.width: Theme.hairline
         border.color: button.look !== PushButton.Look.Plain ? "transparent"
-                    : button.hovered ? Theme.lineStrong : Theme.line
+                    : button.lit ? Theme.lineStrong : Theme.line
 
         Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
     }
@@ -52,7 +59,7 @@ T.Button {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         color: button.filled ? Theme.textBright
-             : button.look === PushButton.Look.Ghost && !button.hovered ? Theme.textMuted : Theme.text
+             : button.look === PushButton.Look.Ghost && !button.lit ? Theme.textMuted : Theme.text
         font.pixelSize: button.size === PushButton.Size.Small ? Theme.textLabel
                       : button.size === PushButton.Size.Large ? Theme.textTitle : Theme.textBody
         font.weight: button.look === PushButton.Look.Primary ? Theme.weightStrong : Theme.weightRegular

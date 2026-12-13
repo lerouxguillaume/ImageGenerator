@@ -49,6 +49,10 @@ Rectangle {
                 focusPolicy: Qt.StrongFocus
                 text: modelData
                 onClicked: control.picked(index)
+                // Enter presses as Space does, on every system (Qt asks the system which
+                // keys press a button, and Windows says Space alone).
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
 
                 background: Rectangle {
                     radius: Theme.radiusSmall
@@ -61,7 +65,7 @@ Rectangle {
                     text: choice.text
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: choice.chosen || choice.hovered ? Theme.textBright : Theme.textMuted
+                    color: choice.chosen || (choice.enabled && choice.hovered) ? Theme.textBright : Theme.textMuted
                     font.pixelSize: Theme.textLabel
                 }
 

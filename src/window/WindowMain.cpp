@@ -113,8 +113,11 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     Logger::info(std::string("Window: Qt ") + qVersion() + " (built against " + QT_VERSION_STR + "), "
                  + QSysInfo::prettyProductName().toStdString() + ", platform plugin "
                  + QGuiApplication::platformName().toStdString());
-    Logger::info("Window: plugins read from " + QLibraryInfo::path(QLibraryInfo::PluginsPath).toStdString()
-                 + ", QML modules from " + QLibraryInfo::path(QLibraryInfo::QmlImportsPath).toStdString());
+    const auto folder = [](QLibraryInfo::LibraryPath which) {
+        return QDir::toNativeSeparators(QLibraryInfo::path(which)).toStdString();
+    };
+    Logger::info("Window: plugins read from " + folder(QLibraryInfo::PluginsPath) + ", QML modules from "
+                 + folder(QLibraryInfo::QmlImportsPath));
     loadTextFont();
 
     // The objects the pages read, made before the engine and gone after it:

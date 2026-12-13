@@ -12,7 +12,7 @@ Item {
     // The field's name for the assistant ("create.prompt").
     property string name
     property real corner: Theme.radiusField
-    readonly property bool active: name.length > 0 && Hand.control === name
+    readonly property bool active: name.length > 0 && Hand.control === name && parent.enabled
     signal typed(string text)
     signal ended()
 

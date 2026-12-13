@@ -81,6 +81,9 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            // A drag is the slider's, also in a column that scrolls (QA pass
+            // 37: the page moved under a drag that went up a little).
+            preventStealing: true
             onPressed: (mouse) => dragTo(mouse.x)
             onPositionChanged: (mouse) => { if (pressed) dragTo(mouse.x) }
         }

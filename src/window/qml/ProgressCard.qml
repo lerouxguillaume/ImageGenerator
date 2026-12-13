@@ -71,8 +71,10 @@ Rectangle {
                 color: Theme.accentLit
                 width: parent.width * card.share
 
+                // It slides forward only: from the full bar of a stage with
+                // no steps it goes straight to the first step's.
                 Behavior on width {
-                    enabled: card.counted
+                    enabled: card.counted && targetValue > fill.width
                     NumberAnimation { duration: Theme.hoverMs }
                 }
                 SequentialAnimation on opacity {

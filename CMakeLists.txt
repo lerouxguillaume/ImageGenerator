@@ -272,6 +272,7 @@ set(WINDOW_QML
     AssistantPress.qml
     AssistantTag.qml
     AssistantTyping.qml
+    Backdrop.qml
     Chip.qml
     Components.qml
     Field.qml
