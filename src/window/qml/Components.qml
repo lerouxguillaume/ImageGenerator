@@ -67,7 +67,79 @@ Window {
                         controlName: "components.large"
                     }
                 }
-                Heading { text: "Field: empty, with a text, not offered" }
+                Heading { text: "Icon button: at rest, on, smaller, not offered; its tip above, below, at the right" }
+                Row {
+                    spacing: Theme.space12
+
+                    IconButton { path: Icons.brush; tip: "Paint"; controlName: "components.icon" }
+                    IconButton { path: Icons.regions; tip: "Regions"; checked: true; tipSide: Tooltip.Side.Below }
+                    IconButton { path: Icons.heart; tip: "Keep"; tipSide: Tooltip.Side.Right }
+                    IconButton {
+                        path: Icons.feather
+                        tip: "Soft edge"
+                        side: Theme.controlSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    IconButton {
+                        path: Icons.x
+                        tip: "Close"
+                        side: Theme.controlChip
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    IconButton { path: Icons.trash; tip: "Delete"; enabled: false }
+                }
+                Heading { text: "Chip: off, on, one that opens a menu, not offered" }
+                Row {
+                    spacing: Theme.space8
+
+                    Chip {
+                        id: toggled
+                        text: "Portrait"
+                        controlName: "components.chip"
+                        onClicked: checked = !checked
+                    }
+                    Chip { text: "Landscape"; checked: true }
+                    Chip { text: "kael"; arrow: true }
+                    Chip { text: "Square"; enabled: false }
+                }
+                Heading { text: "Segmented control: at its own width, at a given width, not offered" }
+                SegmentedControl {
+                    id: paintModes
+                    choices: ["Paint", "Erase"]
+                    controlName: "components.segment"
+                    onPicked: (index) => current = index
+                }
+                SegmentedControl {
+                    id: sides
+                    width: Theme.panelWidth
+                    choices: ["Left", "Right", "Top", "Bottom"]
+                    current: 2
+                    onPicked: (index) => current = index
+                }
+                SegmentedControl {
+                    choices: ["x2", "x4"]
+                    enabled: false
+                }
+                Heading { text: "Field of one line: empty, with a text, smaller, not offered" }
+                Field {
+                    id: oneLine
+                    name: "Search prompts"
+                    controlName: "components.line"
+                    onCommitted: (text) => given.text = "Given: " + text
+                }
+                Field { name: "Top text"; text: "A fox in a forest" }
+                Row {
+                    spacing: Theme.space12
+
+                    Field { name: "Left: who or what"; small: true }
+                    Field { name: "Not offered"; small: true; enabled: false }
+                }
+                Heading { id: given; text: "Given: nothing yet (Enter gives, Escape puts back)" }
+            }
+            Column {
+                spacing: Theme.space16
+
+                Heading { text: "Field of several lines: empty, with a text, not offered" }
                 TextBox {
                     width: Theme.panelWidth
                     height: Theme.negativeHeight
@@ -86,10 +158,6 @@ Window {
                     name: "Not offered"
                     enabled: false
                 }
-            }
-            Column {
-                spacing: Theme.space16
-
                 Heading { text: "Notice: done, an error" }
                 NoticeCard {
                     title: "Saved without its data"
@@ -159,6 +227,23 @@ Window {
                     Icon { path: Icons.create; size: Theme.iconSmall }
                     Icon { path: Icons.create; size: Theme.iconTiny }
                     Icon { path: Icons.check; size: Theme.iconTiny; stroke: Theme.iconStrokeBold; color: Theme.okText }
+                }
+                Heading { text: "Panel" }
+                Panel {
+                    width: Theme.assistantWidth
+
+                    Heading { text: "Extend" }
+                    SegmentedControl {
+                        width: parent.width
+                        choices: ["Left", "Right", "Top", "Bottom"]
+                        onPicked: (index) => current = index
+                    }
+                    Row {
+                        spacing: Theme.space8
+
+                        PushButton { text: "Extend"; look: PushButton.Look.Primary }
+                        PushButton { text: "Cancel"; look: PushButton.Look.Ghost }
+                    }
                 }
             }
         }

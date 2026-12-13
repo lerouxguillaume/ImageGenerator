@@ -8,7 +8,7 @@
 #     "color"; "transparent" is not a colour and passes;
 #   - a number given to a property of size, text size, weight or time (width,
 #     height, radius, spacing, margins, padding, pixelSize, weight, duration,
-#     interval, blur, spread, offset...), but for 0, and for 2 as a factor
+#     interval, delay, blur, spread, offset...), but for 0, and for 2 as a factor
 #     (half of, twice);
 #   - a number given to opacity, scale, or the from and to of an animation,
 #     but for 0 and 1 (not there, whole).
@@ -23,7 +23,7 @@ if ! ls "$dir"/*.qml >/dev/null 2>&1; then
     exit 2
 fi
 
-sized='(width|height|radius|spacing|margins|margin|padding|pixelSize|pointSize|weight|duration|interval|size|blur|spread|offset|offset\.[xy])'
+sized='(width|height|radius|spacing|margins|margin|padding|pixelSize|pointSize|weight|duration|interval|delay|size|blur|spread|offset|offset\.[xy])'
 parts='(opacity|scale|from|to)'
 found=0
 

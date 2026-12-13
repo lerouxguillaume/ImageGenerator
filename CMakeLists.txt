@@ -267,17 +267,26 @@ set(WINDOW_SOURCES
 # src/window/tokens.json and icons.json (below).
 set(WINDOW_QML
     Main.qml
+    AssistantPress.qml
     AssistantTag.qml
+    AssistantTyping.qml
+    Chip.qml
     Components.qml
+    Field.qml
+    FocusRing.qml
     Icon.qml
     IconBar.qml
+    IconButton.qml
     ImageArea.qml
     NoticeCard.qml
     NoticeStack.qml
+    Panel.qml
     ProgressCard.qml
     PromptPanel.qml
     PushButton.qml
+    SegmentedControl.qml
     TextBox.qml
+    Tooltip.qml
 )
 
 set(APP_SOURCES src/main.cpp)

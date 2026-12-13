@@ -1,0 +1,81 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// A field of one line, with its name shown while it is empty. Enter, or the
+// keyboard leaving it, gives its text (`committed`); Escape puts back the
+// text it had when the keyboard came, or the one it gave last. With a name
+// for the assistant, it can be typed into (AssistantTyping), and what was
+// typed is given when the typing ends.
+T.TextField {
+    id: field
+
+    // What the field is for, shown while it is empty and read by a screen
+    // reader.
+    property string name
+    // The smaller one, for a tight row.
+    property bool small: false
+    // Its name for the assistant; empty: it has none.
+    property string controlName
+    signal committed(string text)
+
+    // What it held when the keyboard came, or what it gave last: for Escape.
+    property string before
+
+    implicitWidth: Theme.menuWidth
+    implicitHeight: small ? Theme.controlSmall : Theme.controlField
+    leftPadding: small ? Theme.space6 : Theme.space10
+    rightPadding: leftPadding
+    topPadding: 0
+    bottomPadding: 0
+    verticalAlignment: TextInput.AlignVCenter
+    color: Theme.text
+    selectionColor: Theme.selected
+    selectedTextColor: Theme.textBright
+    font.pixelSize: small ? Theme.textLabel : Theme.textBody
+    selectByMouse: true
+    opacity: enabled ? 1 : Theme.offOpacity
+    Accessible.name: name
+
+    onActiveFocusChanged: if (activeFocus) before = text
+    onEditingFinished: {
+        before = text
+        committed(text)
+    }
+    Keys.onEscapePressed: {
+        text = before
+        selectAll()
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusControl
+        color: Theme.field
+        border.color: assist.active ? Theme.accentLit : field.activeFocus ? Theme.accentFocus : Theme.line
+        border.width: assist.active ? Theme.litBorder : Theme.hairline
+
+        Behavior on border.color { ColorAnimation { duration: Theme.focusMs } }
+    }
+    Text {
+        anchors.fill: parent
+        anchors.leftMargin: field.leftPadding
+        anchors.rightMargin: field.rightPadding
+        visible: field.text.length === 0 && field.preeditText.length === 0
+        text: field.name
+        verticalAlignment: Text.AlignVCenter
+        color: Theme.textDim
+        font.pixelSize: field.font.pixelSize
+        elide: Text.ElideRight
+    }
+    AssistantTyping {
+        id: assist
+        name: field.controlName
+        corner: Theme.radiusControl
+        onTyped: (text) => {
+            field.text = text
+            field.cursorPosition = field.length
+        }
+        onEnded: {
+            field.before = field.text
+            field.committed(field.text)
+        }
+    }
+}
