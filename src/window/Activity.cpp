@@ -1,0 +1,47 @@
+#include "Activity.hpp"
+
+#include "JobQueue.hpp"
+#include "Notices.hpp"
+
+#include <QVariantMap>
+
+namespace window {
+
+Activity::Activity(Notices& notices, JobQueue& jobs, QObject* parent)
+    : QObject(parent), notices_(notices), jobs_(jobs) {
+    connect(&notices_, &Notices::keptChanged, this, &Activity::refresh);
+    connect(&jobs_, &JobQueue::changed, this, &Activity::refresh);
+    refresh();
+}
+
+void Activity::setOpen(bool open) {
+    if (open == open_) return;
+    open_ = open;
+    emit openChanged();
+    refresh();
+}
+
+void Activity::refresh() {
+    // An error that comes while the panel is open is seen there. markSeen()
+    // says so through keptChanged, which comes back here with nothing left
+    // to mark.
+    if (open_) notices_.markSeen();
+
+    QVariantList running;
+    if (jobs_.busy()) running.push_back(QVariantMap{{"title", jobs_.title()}, {"note", jobs_.stage()}});
+    if (running != running_) {
+        running_ = running;
+        emit runningChanged();
+    }
+
+    const int  unseen = notices_.unseenErrors();
+    const int  count  = static_cast<int>(running_.size()) + unseen;
+    const bool alert  = unseen > 0;
+    if (count != count_ || alert != alert_) {
+        count_ = count;
+        alert_ = alert;
+        emit countChanged();
+    }
+}
+
+}  // namespace window

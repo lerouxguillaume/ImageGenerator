@@ -1,7 +1,8 @@
 #pragma once
 // The frame's notices, for the pages: a thin adapter over notice::List, which
-// has the rules (an error stays, something done leaves, no card twice). The
-// only thing added here is the timer that makes the done ones leave.
+// has the rules (an error stays, something done leaves, no card twice, what
+// was said is kept in a record). The only things added here are the timer
+// that makes the done ones leave and the time of day of a kept one.
 #include "FrameObject.hpp"
 #include "../notice/NoticeList.hpp"
 
@@ -19,6 +20,9 @@ class Notices : public QObject {
     Q_OBJECT
     // Oldest first; each a map: id, error (bool), title, text.
     Q_PROPERTY(QVariantList shown READ shown NOTIFY changed)
+    // The record, for the Activity panel, latest first; each a map: id, error
+    // (bool), title, note (its text, then the time of day it was said).
+    Q_PROPERTY(QVariantList kept READ kept NOTIFY keptChanged)
 
 public:
     explicit Notices(QObject* parent = nullptr);
@@ -28,11 +32,17 @@ public:
     void post(notice::Kind kind, const std::string& title, const std::string& text);
 
     QVariantList shown() const;
+    QVariantList kept() const;
+    // The errors of the record nobody has looked at, and the look itself.
+    int  unseenErrors() const { return list_.unseenErrors(); }
+    void markSeen();
 
     Q_INVOKABLE void close(int id);
 
 signals:
     void changed();
+    // The record or what is seen of it: not said by a card that leaves.
+    void keptChanged();
 
 private:
     void leaveWhenDue();

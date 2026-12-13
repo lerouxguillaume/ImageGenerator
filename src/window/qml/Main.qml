@@ -50,6 +50,31 @@ Window {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
     }
+    // The Activity panel, over the page. A click on the page closes it, as
+    // its cross, its button of the top bar and Escape do.
+    MouseArea {
+        visible: Activity.open
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        onPressed: Activity.open = false
+    }
+    ActivityPanel {
+        visible: Activity.open
+        anchors.right: parent.right
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        running: Activity.running
+        kept: Notices.kept
+        onClosed: Activity.open = false
+        onVisibleChanged: if (visible) takeKeyboard()
+    }
+    Shortcut {
+        sequences: [StandardKey.Cancel]
+        enabled: Activity.open
+        onActivated: Activity.open = false
+    }
     // The frame's notices, over whatever screen is shown.
     NoticeStack {
         anchors.right: imageArea.right

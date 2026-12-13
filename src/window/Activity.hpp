@@ -1,0 +1,66 @@
+#pragma once
+// The Activity button of the top bar and its panel, for the pages: the jobs
+// that run now, the count on the button (the running jobs and the errors
+// nobody has looked at, red when there is such an error), and whether the
+// panel is open. The record of what was said is the notices' own
+// (notice::List); opening the panel is the look that marks it seen. A thin
+// adapter: it reads the job queue and the notices, and decides nothing else.
+#include "FrameObject.hpp"
+
+#include <QObject>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+namespace window {
+
+class JobQueue;
+class Notices;
+
+class Activity : public QObject {
+    Q_OBJECT
+    // The jobs running now; each a map: title, note (what it is doing).
+    Q_PROPERTY(QVariantList running READ running NOTIFY runningChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(bool alert READ alert NOTIFY countChanged)
+    Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY openChanged)
+
+public:
+    Activity(Notices& notices, JobQueue& jobs, QObject* parent = nullptr);
+
+    QVariantList running() const { return running_; }
+    int  count() const { return count_; }
+    bool alert() const { return alert_; }
+    bool open() const { return open_; }
+    void setOpen(bool open);
+
+signals:
+    void runningChanged();
+    void countChanged();
+    void openChanged();
+
+private:
+    // After a change of the job or of the record: what the pages read is
+    // computed again, and said when it is no longer the same.
+    void refresh();
+
+    Notices&     notices_;
+    JobQueue&    jobs_;
+    QVariantList running_;
+    int          count_ = 0;
+    bool         alert_ = false;
+    bool         open_  = false;
+};
+
+// As the pages name it: Activity, the window's one (FrameObject.hpp).
+struct ActivityForPages {
+    Q_GADGET
+    QML_FOREIGN(window::Activity)
+    QML_NAMED_ELEMENT(Activity)
+    QML_SINGLETON
+
+public:
+    static constexpr const char* kName = "window.activity";
+    static Activity* create(QQmlEngine* engine, QJSEngine*) { return frameObject<Activity>(engine, kName); }
+};
+
+}  // namespace window

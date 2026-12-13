@@ -1058,19 +1058,21 @@ void testDetailRequest() {
 }
 
 // The notices of the window's frame (notice::List): an error stays, something
-// done leaves by itself, the same notice is not shown twice.
+// done leaves by itself, the same notice is not shown twice; what was said is
+// kept in a record, where the errors not seen yet are counted.
 void testNotices() {
     using notice::Kind;
     using namespace std::chrono_literals;
     const notice::List::Clock::time_point t0{};
     const auto stays = notice::List::kDoneStays;
+    const notice::List::Wall::time_point w0{};
 
     notice::List list;
     CHECK(list.shown().empty() && !list.nextExpiry() && !list.expire(t0));
 
     // An error stays whatever the time; a done one leaves when its time is over.
-    const int error = list.post(Kind::Error, "Generation failed", "Out of memory.", t0);
-    const int done  = list.post(Kind::Done, "Saved without its generation data", "a.png", t0 + 1s);
+    const int error = list.post(Kind::Error, "Generation failed", "Out of memory.", t0, w0);
+    const int done  = list.post(Kind::Done, "Saved without its generation data", "a.png", t0 + 1s, w0);
     CHECK(error != done && list.shown().size() == 2);
     CHECK(list.shown()[0].id == error && list.shown()[0].kind == Kind::Error && list.shown()[0].text == "Out of memory.");
     CHECK(list.nextExpiry() == t0 + 1s + stays);
@@ -1082,23 +1084,54 @@ void testNotices() {
     CHECK(list.shown().size() == 1);
 
     // The same error again: the card that is there, not a second one. Another text: a second card.
-    CHECK(list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 20s) == error);
+    CHECK(list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 20s, w0) == error);
     CHECK(list.shown().size() == 1);
-    const int other = list.post(Kind::Error, "Generation failed", "The model could not be loaded.", t0 + 20s);
+    const int other = list.post(Kind::Error, "Generation failed", "The model could not be loaded.", t0 + 20s, w0);
     CHECK(other != error && list.shown().size() == 2);
 
     // The same done notice again: its time is counted from the second post.
-    const int note = list.post(Kind::Done, "Note", "x", t0 + 30s);
-    CHECK(list.post(Kind::Done, "Note", "x", t0 + 33s) == note);
+    const int note = list.post(Kind::Done, "Note", "x", t0 + 30s, w0);
+    CHECK(list.post(Kind::Done, "Note", "x", t0 + 33s, w0) == note);
     CHECK(list.nextExpiry() == t0 + 33s + stays);
     CHECK(!list.expire(t0 + 30s + stays) && list.expire(t0 + 33s + stays));
     // The same words as an error are another notice.
-    CHECK(list.post(Kind::Done, "Generation failed", "Out of memory.", t0 + 60s) != error);
+    CHECK(list.post(Kind::Done, "Generation failed", "Out of memory.", t0 + 60s, w0) != error);
 
     // Close: once; an id that left is never given again.
     CHECK(list.close(error) && !list.close(error) && !list.close(done) && !list.close(9999));
-    const int fresh = list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 70s);
+    const int fresh = list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 70s, w0);
     CHECK(fresh != error && fresh > other);
+
+    // The record: what was said stays after its card has left or was closed.
+    notice::List log;
+    CHECK(log.kept().empty() && log.unseenErrors() == 0 && !log.markSeen());
+    const int failed = log.post(Kind::Error, "Generation failed", "Out of memory.", t0, w0 + 1s);
+    const int saved  = log.post(Kind::Done, "Saved", "a.png", t0, w0 + 2s);
+    CHECK(log.kept().size() == 2 && log.kept()[0].id == failed && log.kept()[1].id == saved);
+    CHECK(log.kept()[0].kind == Kind::Error && log.kept()[0].text == "Out of memory." && log.kept()[0].at == w0 + 1s);
+    CHECK(log.unseenErrors() == 1);       // a done one is not counted
+    CHECK(log.close(failed) && log.expire(t0 + stays) && log.shown().empty());
+    CHECK(log.kept().size() == 2 && log.unseenErrors() == 1);
+
+    // Looked at: nothing is left to see, and nothing leaves the record.
+    CHECK(log.markSeen() && !log.markSeen());
+    CHECK(log.unseenErrors() == 0 && log.kept().size() == 2 && log.kept()[0].seen);
+
+    // The same error after its card was closed: another entry, not seen.
+    const int again = log.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 10s, w0 + 10s);
+    CHECK(again != failed && log.kept().size() == 3 && log.unseenErrors() == 1);
+    // Said again while its card is shown: the same entry, at its new time, the latest.
+    CHECK(log.markSeen());
+    const int unlike = log.post(Kind::Error, "Generation failed", "No model.", t0 + 11s, w0 + 11s);
+    CHECK(log.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 12s, w0 + 12s) == again);
+    CHECK(log.kept().size() == 4 && log.kept().back().id == again && log.kept().back().at == w0 + 12s);
+    CHECK(log.kept()[2].id == unlike && log.unseenErrors() == 2);
+
+    // No more than kKeptMax: the oldest go.
+    for (std::size_t i = 0; i < notice::List::kKeptMax; ++i)
+        log.post(Kind::Done, "Note", std::to_string(i), t0 + 20s, w0 + 20s);
+    CHECK(log.kept().size() == notice::List::kKeptMax && log.kept().front().text == "0");
+    CHECK(log.unseenErrors() == 0);
 }
 
 // A value set with a slider and the field beside it (slider::Value): a drag

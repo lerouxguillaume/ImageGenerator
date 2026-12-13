@@ -313,6 +313,40 @@ Window {
                     }
                 }
             }
+            Column {
+                spacing: Theme.space16
+
+                Heading { text: "Icon button with a count: jobs that run; an error not seen" }
+                Row {
+                    spacing: Theme.space12
+
+                    IconButton { path: Icons.activity; tip: "Activity"; count: 2 }
+                    IconButton { path: Icons.activity; tip: "Activity"; count: 12; alert: true }
+                }
+                Heading { text: "Activity card: a job that runs, something done, an error" }
+                ActivityCard {
+                    look: ActivityCard.Look.Running
+                    title: "Generating"
+                    note: "Step 10 / 25"
+                }
+                ActivityCard {
+                    title: "Saved without its data"
+                    note: "The image is in the output folder. · 14:32"
+                }
+                ActivityCard {
+                    look: ActivityCard.Look.Error
+                    title: "Generation failed"
+                    note: "The output folder cannot be written to: /a/folder/that/is/long/enough/to/wrap · 14:30"
+                }
+                Heading { text: "Activity panel: with entries, with none" }
+                ActivityPanel {
+                    height: Theme.menuWidth
+                    running: [{ title: "Generating", note: "Loading model..." }]
+                    kept: [{ error: true, title: "Generation failed", note: "Out of GPU memory. · 14:30" },
+                           { error: false, title: "A title alone", note: "14:02" }]
+                }
+                ActivityPanel { height: Theme.promptHeight }
+            }
         }
     }
 }

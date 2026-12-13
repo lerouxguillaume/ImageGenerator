@@ -145,6 +145,21 @@ open (the card's figures did not move during the looks).
 2. The test page: the four meters under `Memory meter`.
    Expected: green at half, orange at four fifths, red nearly full, and the last one
    dim and empty with the tip `Graphics memory: not detected`.
+3. Windows, the frame, Activity (the button at the right of the meter; the hand
+   presses it as `frame.activity`). With an output folder that cannot be written to
+   in `config.json`: Generate, the notice closed by its cross, then the button.
+   Expected: a red `1` on the button's corner with the notice; the panel has the
+   failure with its text and the time of day, and the count is gone once the panel
+   was opened; the same failure made again brings the red `1` back and the panel has
+   two entries, the latest first.
+4. The panel closed four ways: its cross, its button, Escape, a click on the image.
+   Expected: each closes it, and the click on the image does nothing else.
+5. A real generation with the panel open, then closed.
+   Expected: a blue `1` on the button while it runs; in the panel `Generating` with
+   the words of the progress card (`Step 7 / 25`), which follow it; the entry leaves
+   when the run ends, and a finished run adds none.
+6. The test page maximized (its fourth column is past 1440 px): the two buttons with
+   a count, the three cards, the panel with entries and the one with `Nothing yet`.
 
 ## The list command (written 2026-12-11)
 

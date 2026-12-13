@@ -1,5 +1,6 @@
 #include "WindowMain.hpp"
 
+#include "Activity.hpp"
 #include "AssistantHand.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
@@ -135,6 +136,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     ShownImage    shown(raise);
     JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
+    Activity      activity(notices, jobs);
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being
@@ -142,6 +144,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     lendToPages(engine, HandForPages::kName, &hand);
     lendToPages(engine, NoticesForPages::kName, &notices);
     lendToPages(engine, GpuMeterForPages::kName, &gpuMeter);
+    lendToPages(engine, ActivityForPages::kName, &activity);
     if (options.components) {
         // The page of the design system, which reads none of Create's objects.
         engine.loadFromModule("ImageGenerator", "Components");

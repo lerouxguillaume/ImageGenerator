@@ -1,5 +1,6 @@
 #include "Notices.hpp"
 
+#include <QDateTime>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -13,9 +14,27 @@ Notices::Notices(QObject* parent) : QObject(parent) {
 }
 
 void Notices::post(notice::Kind kind, const std::string& title, const std::string& text) {
-    list_.post(kind, title, text, notice::List::Clock::now());
+    list_.post(kind, title, text, notice::List::Clock::now(), notice::List::Wall::now());
     armTimer();
     emit changed();
+    emit keptChanged();
+}
+
+QVariantList Notices::kept() const {
+    QVariantList out;
+    const auto& kept = list_.kept();
+    for (auto k = kept.rbegin(); k != kept.rend(); ++k) {
+        const QString time = QDateTime::fromSecsSinceEpoch(notice::List::Wall::to_time_t(k->at)).toString("HH:mm");
+        out.push_back(QVariantMap{{"id", k->id},
+                                  {"error", k->kind == notice::Kind::Error},
+                                  {"title", QString::fromStdString(k->title)},
+                                  {"note", k->text.empty() ? time : QString::fromStdString(k->text) + " · " + time}});
+    }
+    return out;
+}
+
+void Notices::markSeen() {
+    if (list_.markSeen()) emit keptChanged();
 }
 
 QVariantList Notices::shown() const {

@@ -2,8 +2,9 @@ import QtQuick
 import ImageGenerator
 
 // The bar across the top of the window: the app's mark and name, and at the
-// right the graphics card's memory. The search with its commands (step 3)
-// and Activity come to it with what they open (roadmap_ui.md).
+// right the graphics card's memory and the button of the Activity panel,
+// with its count. The search with its commands comes to it with what it
+// opens (roadmap_ui.md, step 3).
 Rectangle {
     id: bar
 
@@ -46,12 +47,27 @@ Rectangle {
             font.weight: Theme.weightStrong
         }
     }
-    MemoryMeter {
+    Row {
         anchors.right: parent.right
-        anchors.rightMargin: Theme.space16 + Theme.space4
+        anchors.rightMargin: Theme.space16
         anchors.verticalCenter: parent.verticalCenter
-        used: GpuMeter.used
-        level: GpuMeter.level
-        tip: GpuMeter.tip
+        spacing: Theme.space12
+
+        MemoryMeter {
+            anchors.verticalCenter: parent.verticalCenter
+            used: GpuMeter.used
+            level: GpuMeter.level
+            tip: GpuMeter.tip
+        }
+        IconButton {
+            path: Icons.activity
+            tip: "Activity"
+            tipSide: Tooltip.Side.Below
+            checked: Activity.open
+            count: Activity.count
+            alert: Activity.alert
+            controlName: "frame.activity"
+            onClicked: Activity.open = !Activity.open
+        }
     }
 }

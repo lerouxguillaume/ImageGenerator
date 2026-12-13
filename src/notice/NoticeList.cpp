@@ -1,21 +1,46 @@
 #include "NoticeList.hpp"
 
 #include <cstddef>
+#include <vector>
 #include <utility>
 
 namespace notice {
 
-int List::post(Kind kind, std::string title, std::string text, Clock::time_point now) {
+int List::post(Kind kind, std::string title, std::string text, Clock::time_point now, Wall::time_point at) {
     for (std::size_t i = 0; i < notices_.size(); ++i) {
         const Notice& n = notices_[i];
         if (n.kind == kind && n.title == title && n.text == text) {
             leavesAt_[i] = now + kDoneStays;
+            keep(n, at);
             return n.id;
         }
     }
     notices_.push_back({++lastId_, kind, std::move(title), std::move(text)});
     leavesAt_.push_back(now + kDoneStays);
+    keep(notices_.back(), at);
     return lastId_;
+}
+
+void List::keep(const Notice& notice, Wall::time_point at) {
+    std::erase_if(kept_, [&](const Kept& k) { return k.id == notice.id; });
+    kept_.push_back({notice.id, notice.kind, notice.title, notice.text, at, false});
+    if (kept_.size() > kKeptMax) kept_.erase(kept_.begin());
+}
+
+int List::unseenErrors() const {
+    int count = 0;
+    for (const Kept& k : kept_)
+        if (k.kind == Kind::Error && !k.seen) ++count;
+    return count;
+}
+
+bool List::markSeen() {
+    bool changed = false;
+    for (Kept& k : kept_) {
+        changed = changed || !k.seen;
+        k.seen  = true;
+    }
+    return changed;
 }
 
 bool List::close(int id) {

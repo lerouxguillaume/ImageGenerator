@@ -63,6 +63,8 @@ public:
     QString whyNot() const;
     bool    busy() const { return runner_.busy(); }
     bool    stopping() const { return runner_.stopAsked(); }
+    // What the running job is, in a word, for the Activity panel.
+    QString title() const { return QStringLiteral("Generating"); }
     QString stage() const;
     double  progress() const;
 

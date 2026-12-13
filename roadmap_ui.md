@@ -304,10 +304,18 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    happened" of `roadmap.md`: success fades, an error stays). There: the top bar with
    the app's mark and name and the memory meter (green, orange from 75 %,
    red from 90 %, the figures in its tip; empty and dim without a card: the prototype's
-   is always green). Left: the Activity button with its count and its panel (the
-   running job, the errors kept after their notice is closed); the icon bar changing
-   screens (it only marks an entry, and Assistant marks itself as a screen does). The
-   search of the top bar comes with step 3.
+   is always green); the Activity button and its panel: the job that runs, then what
+   the notices said, the latest first, each with its time of day, kept until the app
+   closes (the 50 latest; `notice::List`). The count on the button is the jobs that run
+   and the errors not seen yet, red with such an error; opening the panel is the look
+   (the prototype counts every error, for good). The panel closes by its cross, its
+   button, Escape or a click on the page. Left: the icon bar changing screens (it only
+   marks an entry, and Assistant marks itself as a screen does). Left out: a finished
+   generation as an entry (its image says it); "Details" on an error's notice (the
+   notice shows all the panel would); the record kept across starts (the prototype's
+   "yesterday"), to settle with the Train port (step 8). Seen and left: with the panel
+   open, Tab still reaches the prompt panel under it. The search of the top bar comes
+   with step 3.
 3. **The command layer (A, blocker 1).** Every action a command, run through the same
    queue as the buttons (one job at a time, Cancel always works), with its limits; each
    command names the control it acts on, which is what lets the assistant's click show

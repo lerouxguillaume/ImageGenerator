@@ -255,6 +255,7 @@ set(CLI_SOURCES
 
 # ── window: the Qt window ─────────────────────────────────────────────────────
 set(WINDOW_SOURCES
+    src/window/Activity.cpp
     src/window/AssistantHand.cpp
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
@@ -270,6 +271,8 @@ set(WINDOW_SOURCES
 # src/window/tokens.json and icons.json (below).
 set(WINDOW_QML
     Main.qml
+    ActivityCard.qml
+    ActivityPanel.qml
     AssistantPress.qml
     AssistantTag.qml
     AssistantTyping.qml
