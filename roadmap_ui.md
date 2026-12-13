@@ -41,7 +41,7 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 - **Create.** The image in the middle. Its toolbar: Vary and Keep (labelled; Keep stays
   lit and a chip says the composition is kept), Redraw from this (today's Edit), Sharpen
   detail (replaces the hires switch), Fix faces (Detail), Upscale ×2 / ×4 with the
-  choice of upscaler, Favourite, More (Info and history, save as a recipe, copy, show in
+  choice of upscaler, Favourite, More (Info and history, copy, show in
   the Library, Delete). Cancel on the progress card. A strip of the session's images
   under the image, newest first.
 - **Tools beside the image:** Select, Regions (a text in each box on the image), Guide
@@ -50,7 +50,7 @@ below. Before a republish, check that the canvas was not edited on the page sinc
   Extend (the sides and how much, the size before and after), Text (meme, caption bar,
   bubble, with three ideas; saving writes a new file, keeps the original, and keeps the
   text editable).
-- **Right panel = the prompt.** A recipe (today's presets) at the top. Simple | Blocks,
+- **Right panel = the prompt.** Simple | Blocks,
   Simple by default; Blocks are today's six fields, stacked, with saved words offered
   under a focused block. Then Model with its LoRAs, Size, a "+ Fine-tune" fold (steps,
   guidance), Generate with its count (1 to 4, and one sheet of them).
@@ -80,9 +80,6 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 
 ## Open decisions
 
-- **Latent hires.** Sharpen detail works on a kept image, so it cannot use the Latent
-  mode (the latents are gone; Pixel and Upscaler work). Drop Latent from the window, or
-  keep "always sharpen" in the model's profile so that a run can still do it in one go.
 - **The assistant at first start:** closed for now (2026-12-13), and nothing of the
   frame is remembered from the time before. To decide again when a brain can be set
   up: open at the first start, the last screen remembered.
@@ -96,9 +93,12 @@ below. Before a republish, check that the canvas was not edited on the page sinc
   changes every golden. Step 0 checks byte identity with the goldens, so
   not before it; the time to round is the day the goldens are captured again for
   another reason (a runtime upgrade).
-- **`presets.json` without a version.** The file is a bare array. Step 4 turns presets
-  into recipes, a change of meaning: that change is the time to make the file an
-  object with a version.
+- **Presets.** Out of the new window (Guillaume, 2026-12-13: "I don't like how it is
+  currently done", a full revisit, and first what they are for). The prototype's recipe
+  at the top of the prompt panel and "save as a recipe" are not built. To decide: their
+  point, beside Reuse from an image and a model's profile; then their form.
+  `presets.json` is a bare array without a version: whatever replaces it is an object
+  with one.
 
 ## The toolkit
 
@@ -337,7 +337,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    why; a job's end is told (`ended`). `ctest` refuses a command named in a page that
    the table does not have (`qml_commands`). The user's own typing does not pass
    through the door (the field gives its text as before). Generate while a job runs
-   stays refused: a waiting line is to decide with the count (step 4). Generate
+   stays refused until the waiting line of step 4. Generate
    with no word in the prompt field is not offered either ("Type a prompt first.",
    decided 2026-12-13 after QA pass 39; `generate` on the command line is as it
    was). The search
@@ -346,7 +346,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    its title and its shortcut (`command::match`: every word typed in the title, a
    title that starts with the text first); the arrows, Enter, the mouse; Escape or a
    click outside closes it; a command not offered is faint with its reason and is not
-   picked. It lists the commands that take nothing; images, models and recipes come
+   picked. It lists the commands that take nothing; images and models come
    with their screens. The shortcuts are in the table and the keys are made from it:
    Ctrl+Enter is Generate, from any screen (Create is shown first), and the button
    says so. Not as the prototype: the field says "Type a command", without "or ask
@@ -357,8 +357,22 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    for an outside agent (on the table, after), the counting of the limits (the kind
    "asks first" is in the table and refuses the assistant; "n generations per
    request" comes with the chat).
-4. **Create:** the prompt panel, model and LoRAs, size, Fine-tune, recipes, Generate
-   with its count and Cancel, the image's toolbar, the strip.
+4. **Create:** the prompt panel, model and LoRAs, size, Fine-tune, Generate
+   with its count and Cancel, the image's toolbar, the strip. A waiting line (decided
+   2026-12-13): Generate is offered during a generation, and a press adds the request
+   behind it with the prompt and the choices of that moment; the button says how many
+   wait, Activity lists them and each can be removed there, with one "Clear" for all;
+   Cancel stops the one that runs and the next starts; a failed one does not stop
+   those behind it. Generations only: Generate stays refused during a training, an
+   import or the LLM. One worker as today, nothing in parallel on the card. Its rule
+   is headless, with a domain test; a piece of its own, after the model and the size.
+   Latent hires (decided 2026-12-13): Sharpen detail on a kept image uses the upscaler
+   when one is installed and Pixel otherwise, never Latent (the latents are gone). The
+   Fine-tune fold has a checkbox "Sharpen during the run (latent)", not ticked at
+   first, kept with the model's choices as steps and guidance are: ticked, each image
+   of the run is sharpened by Latent at Sharpen detail's factor, and Sharpen detail
+   is not offered on such an image ("Already sharpened"). "Always sharpen" in a
+   model's profile is decided with the profiles (step 7).
 5. **Create's tools:** Paint with its options, Extend, Recolour, Regions, Guide, Text.
 6. **Library:** the large view with its data, the selection bar, Compare, the trash with
    Undo and the record of deletions **(A**, for the preferences**)**.
@@ -370,3 +384,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 
 Then the assistant, in the order of `roadmap.md`: the test set, the chat panel, the
 visible clicks (need step 3), the online brain (Qt Network), the local brain, its eyes.
+
+To judge with the chat panel, when the assistant makes real chains of presses: the
+"Assistant" tag covers for 700 ms what is above the control it names (QA pass 38; left
+as built, 2026-12-13). The ways seen: the tag once per chain, then the outlines alone;
+the tag on the control's corner; no word at all.

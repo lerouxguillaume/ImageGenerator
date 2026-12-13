@@ -151,3 +151,19 @@ From the audit of 2026-12-10 (read, nothing measured).
   time of a frame against the prompt's length in the running window, in Classic and
   in Blocks, then what the measure names. The window's code is what `roadmap_ui.md`
   replaces: a fix in today's text field may not be worth it.
+- The memory meter reads about 0.27 GB above `nvidia-smi` (QA passes 38 and 39, the Qt
+  window's top bar; the same figure is in the logs and the out-of-memory messages).
+  Read in the code, not verified by a run: `GpuMemoryMonitor.cpp` asks
+  `nvmlDeviceGetMemoryInfo`, whose "used" counts the memory the driver keeps for
+  itself; `nvidia-smi` asks `nvmlDeviceGetMemoryInfo_v2`, which gives that part aside
+  as "reserved". To do (decided 2026-12-13): ask the `_v2` call and show "used"
+  without the reserved part, "free" as the driver gives it (the reserved part is not
+  the app's to take), the first call kept for a driver that lacks `_v2`. Headless
+  code: on `main` after the merge of `qt` (no change of `main` before it).
+- The Qt window's text has ClearType's coloured edges on Windows (QA passes 37 to 39,
+  seen in enlarged screenshots; left as built, 2026-12-13: the app sets nothing and Qt
+  follows the system). Not settled by a look: whether grey smoothing reads better on
+  the window's dark surfaces. To do, some day or never, not part of the UI revisit:
+  one build with grey smoothing forced (which Qt setting gives the best letters is to
+  try), the same screens beside today's on Windows, judged by Guillaume's eye at
+  normal distance, at the small sizes (10 to 13 px) above all.
