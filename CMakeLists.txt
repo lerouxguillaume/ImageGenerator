@@ -183,6 +183,7 @@ set(DOMAIN_SOURCES
     src/job/JobRunner.cpp
     src/job/Task.cpp
     src/notice/NoticeList.cpp
+    src/slider/SliderValue.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp
@@ -260,6 +261,7 @@ set(WINDOW_SOURCES
     src/window/PromptDraft.cpp
     src/window/Session.cpp
     src/window/ShownImage.cpp
+    src/window/SliderValue.cpp
     src/window/WindowMain.cpp
 )
 # Its pages, in src/window/qml/. Theme and Icons, the singletons of the tokens
@@ -278,6 +280,7 @@ set(WINDOW_QML
     IconBar.qml
     IconButton.qml
     ImageArea.qml
+    Menu.qml
     NoticeCard.qml
     NoticeStack.qml
     Panel.qml
@@ -285,6 +288,7 @@ set(WINDOW_QML
     PromptPanel.qml
     PushButton.qml
     SegmentedControl.qml
+    Slider.qml
     TextBox.qml
     Tooltip.qml
 )

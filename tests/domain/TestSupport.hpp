@@ -98,6 +98,7 @@ void testRunJob();
 void testJobRunner();
 void testTask();
 void testNotices();
+void testSliderValue();
 void testOutputDirProblem(const fs::path& tmp);
 void testWeightLabel();
 void testTextReuse();

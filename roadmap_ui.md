@@ -284,7 +284,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    10 px), to judge on the components' page. There: the button (four looks, three
    sizes, under the mouse, held down, not offered), the icon button with its tooltip,
    the chip, the segmented control, the fields of one line and of several, the panel,
-   the notice, the progress card, the icon (the prototype's 40 paths,
+   the slider with its typed value (its rule is `slider::Value`; `roadmap.md`, "Sliders:
+   a typed value beside each"), the menu (under its control or above it; the arrows,
+   Enter, Escape), the notice, the progress card, the icon (the prototype's 40 paths,
    `src/window/icons.json`), the icon bar with its icons, the assistant's press as the
    prototype shows it (outline, tag, the control shrinks, a ring leaves it), and the
    page that shows them all (`window --debug-components`). The buttons are Qt Quick
@@ -294,10 +296,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    shade, a control not offered is at 45 %. Left out of the progress card: the time
    left (no value yet) and the "Esc" hint (a shortcut, step 3). Left out until the
    screen that needs it: the chip with a dashed border ("+ LoRA", step 4), a field that
-   opens a list. The field of several lines is not a Template yet. To build: the
-   slider with a typed value beside it (closes "Sliders: a typed value beside each"
-   of `roadmap.md`) and the menu, each added to the page; then the Windows QA pass
-   on it.
+   opens a list. The field of several lines is not a Template yet. To do: the
+   Windows build with the Qt modules these use (Shapes, Effects, Templates), its
+   deploy, and the Windows QA pass on the page.
 2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
    happened" of `roadmap.md`: success fades, an error stays).
 3. **The command layer (A, blocker 1).** Every action a command, run through the same

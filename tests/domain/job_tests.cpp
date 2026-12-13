@@ -5,6 +5,7 @@
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
 #include "notice/NoticeList.hpp"
+#include "slider/SliderValue.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
 #include "failure/Notes.hpp"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <cstdint>
@@ -1097,4 +1099,68 @@ void testNotices() {
     CHECK(list.close(error) && !list.close(error) && !list.close(done) && !list.close(9999));
     const int fresh = list.post(Kind::Error, "Generation failed", "Out of memory.", t0 + 70s);
     CHECK(fresh != error && fresh > other);
+}
+
+// A value set with a slider and the field beside it (slider::Value): a drag
+// goes to a step, a typed value may fall between two, one outside the range
+// goes to its end, what is not a number changes nothing.
+void testSliderValue() {
+    using slider::Range;
+    using slider::Value;
+
+    // The hires scale: 1 to 4 by steps of 0.25.
+    Value scale(Range{1.0, 4.0, 0.25}, 2.0);
+    CHECK(scale.value() == 2.0 && scale.text() == "2");
+    CHECK(std::abs(scale.position() - 1.0 / 3.0) < 1e-9);
+
+    // A drag goes to the nearest step, and to the ends past them.
+    CHECK(scale.drag(0.5) && scale.value() == 2.5);
+    CHECK(scale.drag(0.52) == false && scale.value() == 2.5);
+    CHECK(scale.drag(0.05) && scale.value() == 1.25 && scale.text() == "1.25");
+    CHECK(scale.drag(-3.0) && scale.value() == 1.0);
+    CHECK(scale.drag(7.0) && scale.value() == 4.0);
+
+    // A typed value may fall between two steps; a comma is a decimal point.
+    CHECK(scale.type("1.125") && scale.value() == 1.125 && scale.text() == "1.125");
+    CHECK(scale.type(" 2,5 ") && scale.value() == 2.5 && scale.text() == "2.5");
+    CHECK(scale.type("+3") && scale.value() == 3.0);
+    // The same value typed again: a number, nothing changed.
+    CHECK(scale.type("3.0") && scale.value() == 3.0 && scale.text() == "3");
+    // Outside the range: its nearest end.
+    CHECK(scale.type("9") && scale.value() == 4.0);
+    CHECK(scale.type("-2") && scale.value() == 1.0);
+    CHECK(scale.type("0") && scale.value() == 1.0);
+    // Not a number: refused, the value stays.
+    CHECK(scale.type("2.5"));
+    for (const char* bad : {"", " ", "abc", "2.5x", "1.2.3", "1,2,3", ".", "-", "nan", "inf", "1e999", "0x10", "2 5"})
+        CHECK(!scale.type(bad) && scale.value() == 2.5);
+    CHECK(scale.type("1e0") && scale.value() == 1.0);
+
+    // A value from elsewhere: into the range, on a step or not.
+    CHECK(scale.set(1.3) && scale.value() == 1.3);
+    CHECK(!scale.set(1.3));
+    CHECK(scale.set(50.0) && scale.value() == 4.0);
+    CHECK(!scale.set(std::nan("")) && scale.value() == 4.0);
+
+    // Steps that are not binary fractions leave no noise in the value or its text.
+    Value strength(Range{0.05, 1.0, 0.05}, 0.5);
+    CHECK(strength.drag(0.1 / 0.95) && strength.value() == 0.15 && strength.text() == "0.15");
+    CHECK(strength.drag(1.0) && strength.value() == 1.0 && strength.text() == "1");
+    CHECK(strength.drag(0.0) && strength.text() == "0.05");
+
+    // A range that is not a whole number of steps: the last step stops at the end.
+    Value odd(Range{0.0, 1.0, 0.3}, 0.0);
+    CHECK(odd.drag(0.99) && odd.value() == 1.0);
+    CHECK(odd.drag(0.85) && odd.value() == 0.9);
+
+    // Whole numbers (a brush of 4 to 120 pixels).
+    Value brush(Range{4.0, 120.0, 1.0}, 40.0);
+    CHECK(brush.type("64") && brush.text() == "64");
+    CHECK(brush.type("64.5") && brush.text() == "64.5");
+    CHECK(brush.drag(0.5) && brush.value() == 62.0);
+
+    // A range given wrong is made sound, and the value taken into it.
+    Value wrong(Range{2.0, 2.0, 0.0}, 9.0);
+    CHECK(wrong.range().max > wrong.range().min && wrong.range().step > 0.0);
+    CHECK(wrong.value() == wrong.range().max);
 }

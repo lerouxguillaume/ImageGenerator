@@ -244,8 +244,10 @@ file at the first frame as if it had been dropped on the image. `--debug-compone
 shows the page of the design system in place of the app's: every component in each of
 its looks, live (a state under the mouse is seen with the mouse; the hand presses
 `components.plain`, `.primary`, `.danger`, `.ghost`, `.large`, `.cancel`, `.icon`,
-`.chip`, `.segment.0` and `.segment.1`, and types into `components.field` and
-`components.line`; `components.off` is not offered and answers nothing). The log's `Window:` lines say the Qt version, what
+`.chip`, `.segment.0` and `.segment.1`, `.opener` (which opens a menu, whose rows are
+`components.menu.0` to `.2` while it is open), and types into `components.field`,
+`components.line` and `components.slider` (the slider's field: the value is taken when
+the typing ends); `components.off` is not offered and answers nothing). The log's `Window:` lines say the Qt version, what
 draws the window and the time to the first frame.
 
 The model is `--model ID`, a model of the app's list by its id, or `--model-dir DIR`, a

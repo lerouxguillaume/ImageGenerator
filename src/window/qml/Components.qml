@@ -228,6 +228,59 @@ Window {
                     Icon { path: Icons.create; size: Theme.iconTiny }
                     Icon { path: Icons.check; size: Theme.iconTiny; stroke: Theme.iconStrokeBold; color: Theme.okText }
                 }
+                Heading { text: "Slider: with its typed value; a narrow one; not offered" }
+                Slider {
+                    id: scale
+                    name: "Hires scale"
+                    min: 1
+                    max: 4
+                    step: 0.25
+                    value: 2
+                    controlName: "components.slider"
+                    onEdited: (value) => edits.text = "Edited: " + value
+                }
+                Row {
+                    spacing: Theme.space16
+
+                    Slider {
+                        width: Theme.menuWidth / 2
+                        name: "Brush size"
+                        min: 4
+                        max: 120
+                        step: 1
+                        value: 40
+                    }
+                    Slider {
+                        name: "Strength"
+                        min: 0.05
+                        max: 1
+                        step: 0.05
+                        value: 0.5
+                        enabled: false
+                    }
+                }
+                Heading { id: edits; text: "Edited: nothing yet" }
+                Heading { text: "Menu: opened by a chip, above it; rows with a second line" }
+                Chip {
+                    id: opener
+
+                    property int chosen: 1
+
+                    text: upscalers.choices[chosen]
+                    arrow: true
+                    controlName: "components.opener"
+                    onClicked: upscalers.open()
+
+                    Menu {
+                        id: upscalers
+                        choices: ["Lanczos", "RealESRGAN x4", "4x-UltraSharp"]
+                        notes: ["", "General, 64 MB", "Sharper, 67 MB"]
+                        current: opener.chosen
+                        above: true
+                        controlName: "components.menu"
+                        onPicked: (index) => opener.chosen = index
+                    }
+                }
                 Heading { text: "Panel" }
                 Panel {
                     width: Theme.assistantWidth
