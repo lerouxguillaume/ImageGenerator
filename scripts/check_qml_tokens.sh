@@ -8,7 +8,10 @@
 #     "color"; "transparent" is not a colour and passes;
 #   - a number given to a property of size, text size, weight or time (width,
 #     height, radius, spacing, margins, padding, pixelSize, weight, duration,
-#     interval...), but for 0, and for 2 as a factor (half of, twice).
+#     interval, blur, spread, offset...), but for 0, and for 2 as a factor
+#     (half of, twice);
+#   - a number given to opacity, scale, or the from and to of an animation,
+#     but for 0 and 1 (not there, whole).
 #
 # It reads a line at a time: a number on the second line of a binding that
 # spans several is not seen. Run by ctest (qml_tokens) and by hand.
@@ -20,7 +23,8 @@ if ! ls "$dir"/*.qml >/dev/null 2>&1; then
     exit 2
 fi
 
-sized='(width|height|radius|spacing|margins|margin|padding|pixelSize|pointSize|weight|duration|interval|size)'
+sized='(width|height|radius|spacing|margins|margin|padding|pixelSize|pointSize|weight|duration|interval|size|blur|spread|offset|offset\.[xy])'
+parts='(opacity|scale|from|to)'
 found=0
 
 report() {  # what, then the lines as grep -n gives them
@@ -55,6 +59,17 @@ for file in "$dir"/*.qml; do
                   gsub(/[*\/][[:space:]]*2([^0-9.]|$)/, " ", value)
                   gsub(/(^|[^0-9.])2[[:space:]]*\*/, " ", value)
                   gsub(/(^|[^0-9.])0([^0-9.]|$)/, " ", value)
+                  if (value ~ /[0-9]/) print line
+              }')"
+
+    report "an opacity, a scale or an end of an animation written in a page" \
+        "$(grep -E -i "^[^:]+:[0-9]+:[[:space:]]*[A-Za-z.]*$parts[[:space:]]*:" <<< "$code" \
+            | awk '{
+                  line = $0
+                  value = $0
+                  sub(/^[^:]+:[0-9]+:[^:]*:/, "", value)
+                  gsub(/[A-Za-z_][A-Za-z0-9_.]*/, "", value)
+                  gsub(/(^|[^0-9.])[01]([^0-9.]|$)/, " ", value)
                   if (value ~ /[0-9]/) print line
               }')"
 done

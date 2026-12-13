@@ -2,12 +2,14 @@
 // The frame's notices, for the pages: a thin adapter over notice::List, which
 // has the rules (an error stays, something done leaves, no card twice). The
 // only thing added here is the timer that makes the done ones leave.
+#include "FrameObject.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QObject>
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
+#include <QtQml/qqmlregistration.h>
 
 #include <string>
 
@@ -38,6 +40,19 @@ private:
 
     notice::List list_;
     QTimer       timer_;
+};
+
+// The notices as the pages name them: Notices, the window's ones
+// (FrameObject.hpp).
+struct NoticesForPages {
+    Q_GADGET
+    QML_FOREIGN(window::Notices)
+    QML_NAMED_ELEMENT(Notices)
+    QML_SINGLETON
+
+public:
+    static constexpr const char* kName = "window.notices";
+    static Notices* create(QQmlEngine* engine, QJSEngine*) { return frameObject<Notices>(engine, kName); }
 };
 
 }  // namespace window

@@ -157,6 +157,7 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "window", "--debug-shot", "w.png", "--debug-exit-after", "4000"}) == "");
     CHECK(refusal({"image_generator", "window", "--debug-seed", "42", "--debug-press", "create.generate@3000",
                    "--debug-type", "create.prompt=a cat@500", "--debug-type", "create.negative=blurry@900"}) == "");
+    CHECK(refusal({"image_generator", "window", "--debug-components", "--debug-press", "components.primary@500"}) == "");
     CHECK(refusal({"image_generator", "window", "--prompt", "a cat"}) != "");
     {
         std::vector<std::string> words = {"image_generator", "info", "a.png", "--chain"};

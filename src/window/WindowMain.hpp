@@ -27,6 +27,7 @@ struct RunOptions {
     };
     std::vector<Typed>    typed;
     std::string           dropped;           // a file taken as if dropped on the image; empty: none
+    bool                  components = false; // the page of the design system in place of the app's
 };
 
 // Opens the window and returns when it is closed: 0, or 2 when the page could

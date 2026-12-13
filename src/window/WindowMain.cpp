@@ -1,6 +1,7 @@
 #include "WindowMain.hpp"
 
 #include "AssistantHand.hpp"
+#include "FrameObject.hpp"
 #include "JobQueue.hpp"
 #include "Notices.hpp"
 #include "PromptDraft.hpp"
@@ -14,7 +15,6 @@
 #include <QImage>
 #include <QLibraryInfo>
 #include <QQmlApplicationEngine>
-#include <QtQml/qqml.h>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
@@ -98,16 +98,21 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     ShownImage    shown(raise);
     JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
-    // The two objects of the whole frame, which any page names without being
-    // handed them. Create's own two are properties of its pages.
-    qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Hand", &hand);
-    qmlRegisterSingletonInstance("ImageGenerator", 1, 0, "Notices", &notices);
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)},
-                                 {"jobs", QVariant::fromValue(&jobs)},
-                                 {"shown", QVariant::fromValue(&shown)}});
-    engine.loadFromModule("ImageGenerator", "Main");
+    // The two objects of the whole frame, which any page names without being
+    // handed them. Create's own are properties of its pages.
+    lendToPages(engine, HandForPages::kName, &hand);
+    lendToPages(engine, NoticesForPages::kName, &notices);
+    if (options.components) {
+        // The page of the design system, which reads none of Create's objects.
+        engine.loadFromModule("ImageGenerator", "Components");
+    } else {
+        engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)},
+                                     {"jobs", QVariant::fromValue(&jobs)},
+                                     {"shown", QVariant::fromValue(&shown)}});
+        engine.loadFromModule("ImageGenerator", "Main");
+    }
     auto* page = engine.rootObjects().isEmpty() ? nullptr
                                                 : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
     if (!page) {

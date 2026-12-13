@@ -281,12 +281,17 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    refuses a colour or a size written in a page), and the frame of step 0 reads them.
    Left: the text is in the system's font, the prototype's is Inter, to carry in the
    exe; the prototype's half-pixel text sizes are rounded down (the "Assistant" tag is
-   10 px), to judge on the components' page. The components: button (its states under
-   the mouse, pressed, not offered), icon button with the prototype's icons, segmented
-   control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
-   value beside each" of `roadmap.md`), tooltip, menu, notice, progress card, panel. One
-   page that shows them all, for QA. With it: the hand and the notices are QML
-   singletons Qt's checker does not know the types of (step 0, piece 3).
+   10 px), to judge on the components' page. There: the button (four looks, three
+   sizes, under the mouse, held down, not offered), the field of several lines, the
+   notice, the progress card, the icon (the prototype's 40 paths, `src/window/icons.json`),
+   the assistant's press as the prototype shows it (outline, tag, the control shrinks,
+   a ring leaves it), and the page that shows them all (`window --debug-components`).
+   Not from the prototype, which has neither: a filled button held down is a darker
+   shade, a control not offered is at 45 %. Left out of the progress card: the time
+   left (no value yet) and the "Esc" hint (a shortcut, step 3). To build: icon button
+   and the icon bar's icons, segmented control, chip, field of one line, slider with a
+   typed value beside it (closes "Sliders: a typed value beside each" of `roadmap.md`),
+   tooltip, menu, panel, each added to the page; then the Windows QA pass on it.
 2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
    happened" of `roadmap.md`: success fades, an error stays).
 3. **The command layer (A, blocker 1).** Every action a command, run through the same

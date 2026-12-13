@@ -46,7 +46,8 @@ Window {
     // The frame's notices, over whatever screen is shown.
     NoticeStack {
         anchors.right: imageArea.right
-        anchors.top: imageArea.top
-        anchors.margins: Theme.space24
+        anchors.rightMargin: Theme.space24
+        anchors.bottom: imageArea.bottom
+        anchors.bottomMargin: Theme.noticeBottom
     }
 }

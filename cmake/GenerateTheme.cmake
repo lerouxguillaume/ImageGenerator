@@ -72,3 +72,42 @@ function(generate_theme tokens_file theme_file)
         file(WRITE "${theme_file}" "${_qml}")
     endif()
 endfunction()
+
+# The window's icons (src/window/icons.json: a name, and the path of its
+# strokes on the grid of the token iconGrid) written as the QML singleton
+# Icons: a page draws one with Icon { path: Icons.check }. `names` lists them,
+# for the page that shows them all. Under the same rules as the theme.
+#
+#   generate_icons(<icons.json> <Icons.qml to write>)
+function(generate_icons icons_file qml_file)
+    file(READ "${icons_file}" _json)
+    set(_qml "// Written by cmake/GenerateTheme.cmake from src/window/icons.json.\n")
+    string(APPEND _qml "// Not to be edited: change the icon there.\n")
+    string(APPEND _qml "pragma Singleton\nimport QtQuick\n\nQtObject {\n")
+    set(_names "")
+
+    string(JSON _count LENGTH "${_json}" icons)
+    math(EXPR _last "${_count} - 1")
+    foreach(_i RANGE ${_last})
+        string(JSON _icon MEMBER "${_json}" icons ${_i})
+        string(JSON _path GET "${_json}" icons "${_icon}")
+        if(NOT _icon MATCHES "^[a-z][A-Za-z0-9]*$" OR _icon STREQUAL "names")
+            message(FATAL_ERROR "${icons_file}: \"${_icon}\" is not a name an icon can have")
+        endif()
+        if(NOT _path MATCHES "^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+$")
+            message(FATAL_ERROR "${icons_file}: the path of ${_icon} has something that is not of an SVG path")
+        endif()
+        string(APPEND _qml "    readonly property string ${_icon}: \"${_path}\"\n")
+        list(APPEND _names "\"${_icon}\"")
+    endforeach()
+    list(JOIN _names ", " _names)
+    string(APPEND _qml "\n    readonly property list<string> names: [${_names}]\n}\n")
+
+    set(_old "")
+    if(EXISTS "${qml_file}")
+        file(READ "${qml_file}" _old)
+    endif()
+    if(NOT _old STREQUAL _qml)
+        file(WRITE "${qml_file}" "${_qml}")
+    endif()
+endfunction()

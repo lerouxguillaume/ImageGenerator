@@ -40,52 +40,15 @@ Item {
         }
     }
 
-    Rectangle {
-        id: card
+    ProgressCard {
         visible: area.jobs.busy
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.space24
-        width: Theme.progressCardWidth
-        height: column.implicitHeight + 2 * Theme.space16
-        radius: Theme.radiusCard
-        color: Theme.card
-        border.color: Theme.lineCard
-
-        Column {
-            id: column
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.space16
-            spacing: Theme.space8
-
-            Text {
-                text: area.jobs.stage
-                color: Theme.text
-                font.pixelSize: Theme.textBody
-            }
-            Rectangle {
-                width: parent.width
-                height: Theme.progressBarHeight
-                radius: height / 2
-                color: Theme.hover
-
-                Rectangle {
-                    height: parent.height
-                    radius: parent.radius
-                    color: Theme.accent
-                    width: parent.width * Math.max(0, area.jobs.progress)
-
-                    Behavior on width { NumberAnimation { duration: Theme.hoverMs } }
-                }
-            }
-            PushButton {
-                text: "Cancel"
-                controlName: "create.cancel"
-                enabled: !area.jobs.stopping
-                onClicked: area.jobs.cancel()
-            }
-        }
+        anchors.bottomMargin: 2 * Theme.space16
+        stage: area.jobs.stage
+        progress: area.jobs.progress
+        stopping: area.jobs.stopping
+        cancelName: "create.cancel"
+        onCancelled: area.jobs.cancel()
     }
 }

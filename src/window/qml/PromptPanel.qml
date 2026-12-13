@@ -41,6 +41,7 @@ Rectangle {
         }
         Text {
             width: parent.width
+            visible: text.length > 0
             text: panel.jobs.modelName
             color: Theme.textDim
             font.pixelSize: Theme.textLabel
@@ -50,7 +51,8 @@ Rectangle {
             width: parent.width
             text: "Generate"
             controlName: "create.generate"
-            primary: true
+            look: PushButton.Look.Primary
+            size: PushButton.Size.Large
             enabled: panel.jobs.canGenerate
             onClicked: panel.jobs.generate()
         }

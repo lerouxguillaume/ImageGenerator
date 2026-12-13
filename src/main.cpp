@@ -161,7 +161,8 @@ int main(int argc, char** argv) {
     // Every Qt object is made and gone inside this call: the model is given
     // back after the window, as after a command.
     window::RunOptions options{.shot = asked.shot, .exitAfterMs = asked.exitAfterMs, .seed = asked.seed,
-                               .pressControl = asked.pressControl, .pressAfterMs = asked.pressAfterMs, .typed = {}, .dropped = asked.dropped};
+                               .pressControl = asked.pressControl, .pressAfterMs = asked.pressAfterMs, .typed = {}, .dropped = asked.dropped,
+                               .components = asked.components};
     for (const auto& typed : asked.typed) options.typed.push_back({typed.control, typed.text, typed.afterMs});
     const int code = window::run(argv[0], options, pipeline);
     releaseModelBeforeExit(pipeline, code);

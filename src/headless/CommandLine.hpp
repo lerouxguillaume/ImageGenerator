@@ -285,6 +285,7 @@ inline constexpr Flag kWindowFlags[] = {
     {"--debug-press", FlagValues::One, "NAME@MS", "presses a control the assistant's way, that long after the first frame", true},
     {"--debug-type", FlagValues::One, "NAME=TEXT@MS", "types a text into a field the assistant's way; once per field", true},
     {"--debug-drop", FlagValues::One, "FILE", "shows a file as if dropped on the image, at the first frame", true},
+    {"--debug-components", FlagValues::None, "", "shows the page of the design system's components in place of the app's", true},
 };
 
 // ── The commands ─────────────────────────────────────────────────────────────

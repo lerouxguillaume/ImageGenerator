@@ -262,14 +262,19 @@ set(WINDOW_SOURCES
     src/window/ShownImage.cpp
     src/window/WindowMain.cpp
 )
-# Its pages, in src/window/qml/. Theme, the singleton of the tokens, is not
-# among them: it is written from src/window/tokens.json (below).
+# Its pages, in src/window/qml/. Theme and Icons, the singletons of the tokens
+# and of the icons, are not among them: they are written from
+# src/window/tokens.json and icons.json (below).
 set(WINDOW_QML
     Main.qml
     AssistantTag.qml
+    Components.qml
+    Icon.qml
     IconBar.qml
     ImageArea.qml
+    NoticeCard.qml
     NoticeStack.qml
+    ProgressCard.qml
     PromptPanel.qml
     PushButton.qml
     TextBox.qml
@@ -453,17 +458,22 @@ foreach(_qml ${WINDOW_QML})
     set_source_files_properties(src/window/qml/${_qml} PROPERTIES QT_RESOURCE_ALIAS ${_qml})
     list(APPEND _window_qml src/window/qml/${_qml})
 endforeach()
-# The tokens: Theme.qml is written here, at the configure, from the one file
-# that holds them, and a change of that file makes the next build configure
-# again. In window_qml/, which no deploy copies.
+# The tokens and the icons: Theme.qml and Icons.qml are written here, at the
+# configure, each from the one file that holds its values, and a change of
+# that file makes the next build configure again. In window_qml/, which no
+# deploy copies.
 include(cmake/GenerateTheme.cmake)
-set(_window_theme ${CMAKE_BINARY_DIR}/window_qml/tokens/Theme.qml)
-generate_theme(${CMAKE_SOURCE_DIR}/src/window/tokens.json ${_window_theme})
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/window/tokens.json)
-set_source_files_properties(${_window_theme} PROPERTIES
-    QT_RESOURCE_ALIAS Theme.qml
-    QT_QML_SINGLETON_TYPE TRUE)
-list(APPEND _window_qml ${_window_theme})
+set(_window_generated ${CMAKE_BINARY_DIR}/window_qml/tokens)
+generate_theme(${CMAKE_SOURCE_DIR}/src/window/tokens.json ${_window_generated}/Theme.qml)
+generate_icons(${CMAKE_SOURCE_DIR}/src/window/icons.json ${_window_generated}/Icons.qml)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    src/window/tokens.json src/window/icons.json)
+foreach(_qml Theme.qml Icons.qml)
+    set_source_files_properties(${_window_generated}/${_qml} PROPERTIES
+        QT_RESOURCE_ALIAS ${_qml}
+        QT_QML_SINGLETON_TYPE TRUE)
+    list(APPEND _window_qml ${_window_generated}/${_qml})
+endforeach()
 qt_add_qml_module(window
     URI ImageGenerator
     # Where the module's own files are written in the build folder (its qmldir,

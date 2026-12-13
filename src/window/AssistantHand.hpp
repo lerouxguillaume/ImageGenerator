@@ -6,8 +6,11 @@
 // text fills, a character at a time (roadmap_ui.md, "The assistant"). Until
 // the command layer exists (step 3) the control fires itself; then the
 // command will run the action and name the control to light.
+#include "FrameObject.hpp"
+
 #include <QObject>
 #include <QString>
+#include <QtQml/qqmlregistration.h>
 
 namespace window {
 
@@ -55,6 +58,18 @@ private:
     bool    taken_ = false;
     QString typing_;         // the text being typed
     int     typedChars_ = 0; // how much of it the field holds
+};
+
+// The hand as the pages name it: Hand, the window's one (FrameObject.hpp).
+struct HandForPages {
+    Q_GADGET
+    QML_FOREIGN(window::AssistantHand)
+    QML_NAMED_ELEMENT(Hand)
+    QML_SINGLETON
+
+public:
+    static constexpr const char* kName = "window.hand";
+    static AssistantHand* create(QQmlEngine* engine, QJSEngine*) { return frameObject<AssistantHand>(engine, kName); }
 };
 
 }  // namespace window
