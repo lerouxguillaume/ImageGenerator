@@ -12,10 +12,10 @@ Window {
     required property JobQueue jobs
     required property ShownImage shown
 
-    width: 1440
-    height: 900
-    minimumWidth: 700
-    minimumHeight: 550
+    width: Theme.windowWidth
+    height: Theme.windowHeight
+    minimumWidth: Theme.windowMinWidth
+    minimumHeight: Theme.windowMinHeight
     visible: true
     title: "Image Generator"
     color: Theme.window
@@ -47,6 +47,6 @@ Window {
     NoticeStack {
         anchors.right: imageArea.right
         anchors.top: imageArea.top
-        anchors.margins: 2 * Theme.gap
+        anchors.margins: Theme.space24
     }
 }

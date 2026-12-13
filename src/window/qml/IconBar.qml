@@ -13,9 +13,9 @@ Rectangle {
 
     Column {
         anchors.top: parent.top
-        anchors.topMargin: Theme.gapSmall
+        anchors.topMargin: Theme.space12
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: Theme.gapSmall
+        spacing: Theme.space6
 
         Repeater {
             model: bar.screens
@@ -27,21 +27,20 @@ Rectangle {
                 required property string modelData
                 readonly property bool lit: bar.current === index
 
-                width: Theme.iconSize
-                height: Theme.iconSize
-                radius: Theme.radius
-                color: lit ? Theme.panel : (pointer.containsMouse ? Theme.window : "transparent")
-                border.color: lit ? Theme.accent : "transparent"
+                width: Theme.controlLarge
+                height: Theme.controlLarge
+                radius: Theme.radiusField
+                color: lit ? Theme.navOn : (pointer.containsMouse ? Theme.raised : "transparent")
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData
 
-                Behavior on color { ColorAnimation { duration: Theme.pressMs } }
+                Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
 
                 Text {
                     anchors.centerIn: parent
                     text: entry.modelData.charAt(0)
-                    color: entry.lit ? Theme.accent : Theme.textDim
-                    font.pixelSize: Theme.titleSize
+                    color: entry.lit ? Theme.accentLit : Theme.textDim
+                    font.pixelSize: Theme.textTitle
                 }
                 MouseArea {
                     id: pointer

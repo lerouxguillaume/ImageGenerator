@@ -12,15 +12,15 @@ Item {
     Rectangle {
         id: frame
         anchors.fill: parent
-        anchors.margins: Theme.gap
-        radius: Theme.radius
+        anchors.margins: Theme.space16
+        radius: Theme.radiusCard
         color: "transparent"
-        border.color: target.containsDrag ? Theme.accent : Theme.line
-        border.width: target.containsDrag ? Theme.litBorder : 1
+        border.color: target.containsDrag ? Theme.accentLit : Theme.line
+        border.width: target.containsDrag ? Theme.litBorder : Theme.hairline
 
         Image {
             anchors.fill: parent
-            anchors.margins: Theme.gapSmall
+            anchors.margins: Theme.space8
             source: area.shown.image
             fillMode: Image.PreserveAspectFit
             // The file of a run is read once and is not kept for the next one.
@@ -45,31 +45,31 @@ Item {
         visible: area.jobs.busy
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2 * Theme.gap
-        width: Theme.cardWidth
-        height: column.implicitHeight + 2 * Theme.gap
-        radius: Theme.radius
-        color: Theme.panel
-        border.color: Theme.line
+        anchors.bottomMargin: Theme.space24
+        width: Theme.progressCardWidth
+        height: column.implicitHeight + 2 * Theme.space16
+        radius: Theme.radiusCard
+        color: Theme.card
+        border.color: Theme.lineCard
 
         Column {
             id: column
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: Theme.gap
-            spacing: Theme.gapSmall
+            anchors.margins: Theme.space16
+            spacing: Theme.space8
 
             Text {
                 text: area.jobs.stage
                 color: Theme.text
-                font.pixelSize: Theme.textSize
+                font.pixelSize: Theme.textBody
             }
             Rectangle {
                 width: parent.width
-                height: Theme.barHeight
+                height: Theme.progressBarHeight
                 radius: height / 2
-                color: Theme.window
+                color: Theme.hover
 
                 Rectangle {
                     height: parent.height
@@ -77,7 +77,7 @@ Item {
                     color: Theme.accent
                     width: parent.width * Math.max(0, area.jobs.progress)
 
-                    Behavior on width { NumberAnimation { duration: Theme.pressMs } }
+                    Behavior on width { NumberAnimation { duration: Theme.hoverMs } }
                 }
             }
             PushButton {

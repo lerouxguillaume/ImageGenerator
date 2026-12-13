@@ -10,22 +10,23 @@ Rectangle {
     required property JobQueue jobs
 
     width: Theme.panelWidth
-    color: Theme.panel
+    color: Theme.side
 
     Column {
         anchors.fill: parent
-        anchors.margins: Theme.gap
-        spacing: Theme.gap
+        anchors.margins: Theme.space16
+        spacing: Theme.space12
 
         Text {
             text: "Prompt"
             color: Theme.text
-            font.pixelSize: Theme.titleSize
+            font.pixelSize: Theme.textTitle
+            font.weight: Theme.weightStrong
         }
         TextBox {
             id: positive
             width: parent.width
-            height: Theme.fieldHeight
+            height: Theme.promptHeight
             name: "Prompt"
             controlName: "create.prompt"
             onTextChanged: panel.draft.edit(positive.text, negative.text)
@@ -33,7 +34,7 @@ Rectangle {
         TextBox {
             id: negative
             width: parent.width
-            height: Theme.fieldHeightSmall
+            height: Theme.negativeHeight
             name: "Not in the picture"
             controlName: "create.negative"
             onTextChanged: panel.draft.edit(positive.text, negative.text)
@@ -42,7 +43,7 @@ Rectangle {
             width: parent.width
             text: panel.jobs.modelName
             color: Theme.textDim
-            font.pixelSize: Theme.textSize
+            font.pixelSize: Theme.textLabel
             elide: Text.ElideRight
         }
         PushButton {
@@ -58,7 +59,7 @@ Rectangle {
             visible: text.length > 0
             text: panel.jobs.whyNot
             color: Theme.textDim
-            font.pixelSize: Theme.textSize
+            font.pixelSize: Theme.textLabel
             wrapMode: Text.Wrap
         }
     }

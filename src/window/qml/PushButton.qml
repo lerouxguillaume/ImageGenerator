@@ -14,27 +14,27 @@ Rectangle {
     readonly property bool assisted: controlName.length > 0 && Hand.control === controlName
     signal clicked()
 
-    implicitWidth: label.implicitWidth + 2 * Theme.gap
-    implicitHeight: Theme.controlHeight
-    radius: Theme.radius
-    color: !enabled ? Theme.panel
-         : pointer.pressed || assisted ? Theme.line
+    implicitWidth: label.implicitWidth + 2 * Theme.space12
+    implicitHeight: Theme.control
+    radius: Theme.radiusControl
+    color: !enabled ? Theme.raised
+         : pointer.pressed || assisted ? Theme.selected
          : primary ? Theme.accent
-         : pointer.containsMouse ? Theme.line : Theme.panel
-    border.color: assisted || (primary && enabled) ? Theme.accent : Theme.line
-    border.width: assisted ? Theme.litBorder : 1
+         : pointer.containsMouse ? Theme.hover : Theme.raised
+    border.color: assisted ? Theme.accentLit : (primary && enabled) ? Theme.accent : Theme.line
+    border.width: assisted ? Theme.litBorder : Theme.hairline
     Accessible.role: Accessible.Button
     Accessible.name: label.text
 
-    Behavior on color { ColorAnimation { duration: Theme.pressMs } }
+    Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
 
     Text {
         id: label
         anchors.centerIn: parent
         color: !button.enabled ? Theme.textDim
-             : button.assisted ? Theme.accent
-             : button.primary && !pointer.pressed ? Theme.window : Theme.text
-        font.pixelSize: Theme.textSize
+             : button.assisted ? Theme.accentLit
+             : button.primary ? Theme.textBright : Theme.text
+        font.pixelSize: Theme.textBody
     }
     MouseArea {
         id: pointer

@@ -13,28 +13,28 @@ Rectangle {
     property string controlName
     readonly property bool assisted: controlName.length > 0 && Hand.control === controlName
 
-    radius: Theme.radius
-    color: Theme.window
-    border.color: assisted || edit.activeFocus ? Theme.accent : Theme.line
-    border.width: assisted ? Theme.litBorder : 1
+    radius: Theme.radiusField
+    color: Theme.field
+    border.color: assisted ? Theme.accentLit : edit.activeFocus ? Theme.accentFocus : Theme.line
+    border.width: assisted ? Theme.litBorder : Theme.hairline
 
     Text {
         anchors.fill: edit
         visible: edit.text.length === 0
         text: box.name
         color: Theme.textDim
-        font.pixelSize: Theme.textSize
+        font.pixelSize: Theme.textBody
     }
     TextEdit {
         id: edit
         anchors.fill: parent
-        anchors.margins: Theme.gapSmall
+        anchors.margins: Theme.space10
         // The text is cut at the field's edge; the tag, on that edge, is not.
         clip: true
         color: Theme.text
-        selectionColor: Theme.line
+        selectionColor: Theme.selected
         selectedTextColor: Theme.text
-        font.pixelSize: Theme.textSize
+        font.pixelSize: Theme.textBody
         wrapMode: TextEdit.Wrap
         selectByMouse: true
         activeFocusOnTab: true

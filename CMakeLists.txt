@@ -262,7 +262,8 @@ set(WINDOW_SOURCES
     src/window/ShownImage.cpp
     src/window/WindowMain.cpp
 )
-# Its pages, in src/window/qml/. Theme is the singleton of the tokens.
+# Its pages, in src/window/qml/. Theme, the singleton of the tokens, is not
+# among them: it is written from src/window/tokens.json (below).
 set(WINDOW_QML
     Main.qml
     AssistantTag.qml
@@ -272,9 +273,6 @@ set(WINDOW_QML
     PromptPanel.qml
     PushButton.qml
     TextBox.qml
-)
-set(WINDOW_QML_SINGLETONS
-    Theme.qml
 )
 
 set(APP_SOURCES src/main.cpp)
@@ -451,13 +449,21 @@ target_include_directories(window PRIVATE src/window)
 # The pages, compiled into the program as the QML module "ImageGenerator". In
 # the module each has its file name alone, whatever its folder here.
 set(_window_qml "")
-foreach(_qml ${WINDOW_QML} ${WINDOW_QML_SINGLETONS})
+foreach(_qml ${WINDOW_QML})
     set_source_files_properties(src/window/qml/${_qml} PROPERTIES QT_RESOURCE_ALIAS ${_qml})
     list(APPEND _window_qml src/window/qml/${_qml})
 endforeach()
-foreach(_qml ${WINDOW_QML_SINGLETONS})
-    set_source_files_properties(src/window/qml/${_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-endforeach()
+# The tokens: Theme.qml is written here, at the configure, from the one file
+# that holds them, and a change of that file makes the next build configure
+# again. In window_qml/, which no deploy copies.
+include(cmake/GenerateTheme.cmake)
+set(_window_theme ${CMAKE_BINARY_DIR}/window_qml/tokens/Theme.qml)
+generate_theme(${CMAKE_SOURCE_DIR}/src/window/tokens.json ${_window_theme})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/window/tokens.json)
+set_source_files_properties(${_window_theme} PROPERTIES
+    QT_RESOURCE_ALIAS Theme.qml
+    QT_QML_SINGLETON_TYPE TRUE)
+list(APPEND _window_qml ${_window_theme})
 qt_add_qml_module(window
     URI ImageGenerator
     # Where the module's own files are written in the build folder (its qmldir,
@@ -706,6 +712,13 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
             add_test(NAME runtime.${_area}
                      COMMAND runtime_tests "${CMAKE_SOURCE_DIR}/tests/runtime/models" ${_area})
         endforeach()
+    endif()
+
+    # No colour and no size written in a page of the window: each is a token.
+    if(UNIX)
+        add_test(NAME qml_tokens
+                 COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/check_qml_tokens.sh"
+                         "${CMAKE_SOURCE_DIR}/src/window/qml")
     endif()
 
     # The import scripts' own tests (tests/scripts, Python unittest). They need

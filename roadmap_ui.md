@@ -276,11 +276,17 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    same code); Qt warned "Retrying to obtain clipboard" three times during copies and
    pastes that worked (to watch); a Generate writes no image while Avast's Ransomware
    Shield is on (`backlog.md`).
-1. **The design system.** Colours, spacing and type from the prototype, in one place
-   (what `Theme::instance()` is today). The components: button, icon button, segmented
+1. **The design system.** The tokens are in (`src/window/tokens.json`, the prototype's
+   colours, spacing, sizes and times; `Theme.qml` is written from it, and `ctest`
+   refuses a colour or a size written in a page), and the frame of step 0 reads them.
+   Left: the text is in the system's font, the prototype's is Inter, to carry in the
+   exe; the prototype's half-pixel text sizes are rounded down (the "Assistant" tag is
+   10 px), to judge on the components' page. The components: button (its states under
+   the mouse, pressed, not offered), icon button with the prototype's icons, segmented
    control, chip, field, slider with a typed value beside it (closes "Sliders: a typed
    value beside each" of `roadmap.md`), tooltip, menu, notice, progress card, panel. One
-   page that shows them all, for QA.
+   page that shows them all, for QA. With it: the hand and the notices are QML
+   singletons Qt's checker does not know the types of (step 0, piece 3).
 2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
    happened" of `roadmap.md`: success fades, an error stays).
 3. **The command layer (A, blocker 1).** Every action a command, run through the same

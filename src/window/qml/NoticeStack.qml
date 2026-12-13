@@ -4,7 +4,7 @@ import ImageGenerator
 // The frame's notices, one card each: what stays and what leaves is decided
 // in C++ (notice::List); this only draws what is shown now.
 Column {
-    spacing: Theme.gapSmall
+    spacing: Theme.space8
 
     Repeater {
         model: Notices.shown
@@ -15,10 +15,10 @@ Column {
             required property var modelData
 
             width: Theme.noticeWidth
-            height: words.implicitHeight + 2 * Theme.gap
-            radius: Theme.radius
-            color: Theme.panel
-            border.color: modelData.error ? Theme.error : Theme.line
+            height: words.implicitHeight + 2 * Theme.space12
+            radius: Theme.radiusField
+            color: modelData.error ? Theme.errorBack : Theme.raised
+            border.color: modelData.error ? Theme.errorLine : Theme.line
             Accessible.role: Accessible.AlertMessage
             Accessible.name: modelData.title + ". " + modelData.text
 
@@ -27,22 +27,22 @@ Column {
                 anchors.left: parent.left
                 anchors.right: closer.left
                 anchors.top: parent.top
-                anchors.margins: Theme.gap
-                spacing: Theme.gapSmall / 2
+                anchors.margins: Theme.space12
+                spacing: Theme.space4
 
                 Text {
                     width: parent.width
                     text: card.modelData.title
-                    color: card.modelData.error ? Theme.error : Theme.text
-                    font.pixelSize: Theme.textSize
-                    font.bold: true
+                    color: card.modelData.error ? Theme.errorText : Theme.text
+                    font.pixelSize: Theme.textBody
+                    font.weight: Theme.weightStrong
                     wrapMode: Text.Wrap
                 }
                 Text {
                     width: parent.width
                     text: card.modelData.text
                     color: Theme.text
-                    font.pixelSize: Theme.textSize
+                    font.pixelSize: Theme.textBody
                     wrapMode: Text.Wrap
                 }
             }
@@ -50,11 +50,11 @@ Column {
                 id: closer
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: Theme.gapSmall
-                width: Theme.controlHeight * 2 / 3
+                anchors.margins: Theme.space6
+                width: Theme.controlChip
                 height: width
-                radius: Theme.radius
-                color: closePointer.containsMouse ? Theme.line : "transparent"
+                radius: Theme.radiusSmall
+                color: closePointer.containsMouse ? Theme.hover : "transparent"
                 Accessible.role: Accessible.Button
                 Accessible.name: "Close"
 
@@ -62,7 +62,7 @@ Column {
                     anchors.centerIn: parent
                     text: "×"
                     color: Theme.textDim
-                    font.pixelSize: Theme.titleSize
+                    font.pixelSize: Theme.textTitle
                 }
                 MouseArea {
                     id: closePointer
