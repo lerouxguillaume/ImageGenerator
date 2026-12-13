@@ -567,19 +567,19 @@ void testSettingsStore(const fs::path& tmp) {
     fs::remove_all(dir);
 }
 
-// ── GPU memory: meter text, level, "does it fit" ─────────────────────────────
+// ── GPU memory: meter tip, level, "does it fit" ─────────────────────────────
 void testGpuMemory() {
     using namespace gpu;
     const GpuMemory none;
     CHECK(!none.detected && none.freeMb() == 0);
     CHECK(usedFraction(none) == 0.0f && levelOf(none) == Level::Unknown);
-    CHECK(meterText(none) == "GPU memory: not detected" && describe(none) == "not detected");
+    CHECK(meterTip(none) == "Graphics memory: not detected" && describe(none) == "not detected");
     CHECK(fits(none, 100) == Fit::Unknown);
 
     // The card of the dev box, as read on 2026-12-04.
     GpuMemory m{true, "NVIDIA GeForce RTX 4070 SUPER", 12282, 1105};
     CHECK(m.freeMb() == 11177);
-    CHECK(meterText(m) == "GPU  1.1 / 12.0 GB");
+    CHECK(meterTip(m) == "Graphics memory: 1.1 of 12.0 GB");
     CHECK(describe(m) == "NVIDIA GeForce RTX 4070 SUPER, 1.1 of 12.0 GB used (10.9 GB free)");
     CHECK(levelOf(m) == Level::Normal);
 
@@ -679,7 +679,7 @@ void testGpuMemory() {
     // A detected card with no total is treated as not detected.
     const GpuMemory odd{true, "x", 0, 0};
     CHECK(levelOf(odd) == Level::Unknown && fits(odd, 1) == Fit::Unknown
-          && meterText(odd) == "GPU memory: not detected");
+          && meterTip(odd) == "Graphics memory: not detected");
     // No name: the description still reads.
     CHECK(describe(GpuMemory{true, "", 2048, 1024}) == "GPU, 1.0 of 2.0 GB used (1.0 GB free)");
 }

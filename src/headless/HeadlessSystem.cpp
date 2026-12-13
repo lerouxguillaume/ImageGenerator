@@ -17,7 +17,7 @@ int runGpuInfo(int, char**) {
     std::cout << "GPU memory: " << gpu::describe(m) << "\n";
     if (m.detected)
         std::cout << "total=" << m.totalMb << " MiB  used=" << m.usedMb << " MiB  free="
-                  << m.freeMb() << " MiB  meter=\"" << gpu::meterText(m) << "\"\n";
+                  << m.freeMb() << " MiB  meter=\"" << gpu::meterTip(m) << "\"\n";
     return m.detected ? 0 : 1;
 }
 

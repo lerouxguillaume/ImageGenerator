@@ -2,6 +2,7 @@
 #include "GpuMemory.hpp"
 
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 
@@ -19,8 +20,12 @@ GpuMemory readGpuMemory();
 // second, so the thread that draws never waits on the driver.
 class GpuMemoryMonitor {
 public:
-    GpuMemoryMonitor();    // takes a first reading, then starts the thread
-    ~GpuMemoryMonitor();   // stops it
+    // Takes a first reading, then starts the thread. `onChange` is called on
+    // that thread, each time a reading is not the one before: the window
+    // then reads latest(), on its own thread, and no timer asks. Never called
+    // once the destructor has returned.
+    explicit GpuMemoryMonitor(std::function<void()> onChange = {});
+    ~GpuMemoryMonitor();   // stops the thread
 
     GpuMemoryMonitor(const GpuMemoryMonitor&)            = delete;
     GpuMemoryMonitor& operator=(const GpuMemoryMonitor&) = delete;
@@ -32,6 +37,7 @@ private:
     mutable std::mutex          mutex_;
     std::condition_variable_any wake_;
     GpuMemory                   latest_;
+    std::function<void()>       onChange_;
     std::jthread                thread_;   // last member: started when the rest exists
 };
 

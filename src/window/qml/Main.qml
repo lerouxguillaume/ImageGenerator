@@ -1,7 +1,7 @@
 import QtQuick
 import ImageGenerator
 
-// The window's frame: the icon bar, the image, the prompt panel. Layout only:
+// The window's frame: the top bar, the icon bar, the image, the prompt panel. Layout only:
 // a value a page shows is computed in C++ (roadmap_ui.md, "How the Qt code is
 // built").
 Window {
@@ -21,10 +21,16 @@ Window {
     color: Theme.window
 
     Backdrop {}
+    TopBar {
+        id: topBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+    }
     IconBar {
         id: iconBar
         anchors.left: parent.left
-        anchors.top: parent.top
+        anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
     }
     PromptPanel {
@@ -32,7 +38,7 @@ Window {
         draft: root.draft
         jobs: root.jobs
         anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
     }
     ImageArea {
@@ -41,7 +47,7 @@ Window {
         shown: root.shown
         anchors.left: iconBar.right
         anchors.right: promptPanel.left
-        anchors.top: parent.top
+        anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
     }
     // The frame's notices, over whatever screen is shown.

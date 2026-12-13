@@ -4,7 +4,7 @@
 #include <string>
 
 // What the app knows about the memory of the graphics card, and the rules built
-// on it: the text and level of the meter in the top bar, and whether something
+// on it: the tip and level of the meter in the top bar, and whether something
 // that needs N MiB can be expected to fit. Headless (no SFML, no driver call),
 // covered by domain_tests. The reading itself is GpuMemoryMonitor.
 namespace gpu {
@@ -18,6 +18,7 @@ struct GpuMemory {
     std::int64_t usedMb  = 0;
 
     std::int64_t freeMb() const { return totalMb > usedMb ? totalMb - usedMb : 0; }
+    friend bool  operator==(const GpuMemory&, const GpuMemory&) = default;
 };
 
 // Share of the card in use, 0 to 1. 0 when nothing is detected.
@@ -29,8 +30,9 @@ inline constexpr float kTightFrom = 0.75f;
 inline constexpr float kFullFrom  = 0.90f;
 Level levelOf(const GpuMemory& m);
 
-// "GPU  3.2 / 12.0 GB", or "GPU memory: not detected".
-std::string meterText(const GpuMemory& m);
+// The meter's tip, which has the figures the bar does not write:
+// "Graphics memory: 3.2 of 12.0 GB", or "Graphics memory: not detected".
+std::string meterTip(const GpuMemory& m);
 
 // For the log and the settings window:
 // "NVIDIA GeForce RTX 4070 SUPER, 3.2 of 12.0 GB used (8.8 GB free)", or

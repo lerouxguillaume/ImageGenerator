@@ -27,9 +27,9 @@ Level levelOf(const GpuMemory& m) {
     return f >= kFullFrom ? Level::Full : f >= kTightFrom ? Level::Tight : Level::Normal;
 }
 
-std::string meterText(const GpuMemory& m) {
-    if (!m.detected || m.totalMb <= 0) return "GPU memory: not detected";
-    return "GPU  " + gb(m.usedMb) + " / " + gb(m.totalMb) + " GB";
+std::string meterTip(const GpuMemory& m) {
+    if (!m.detected || m.totalMb <= 0) return "Graphics memory: not detected";
+    return "Graphics memory: " + gb(m.usedMb) + " of " + gb(m.totalMb) + " GB";
 }
 
 std::string describe(const GpuMemory& m) {

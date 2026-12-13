@@ -2,6 +2,7 @@
 
 #include "AssistantHand.hpp"
 #include "FrameObject.hpp"
+#include "GpuMeter.hpp"
 #include "JobQueue.hpp"
 #include "Notices.hpp"
 #include "PromptDraft.hpp"
@@ -126,6 +127,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     Session       session(pipeline);
     AssistantHand hand;
     Notices       notices;
+    GpuMeter      gpuMeter;
     PromptDraft   draft;
     const auto    raise = [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
         notices.post(kind, title, text);
@@ -135,10 +137,11 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
 
     QQmlApplicationEngine engine;
-    // The two objects of the whole frame, which any page names without being
+    // The objects of the whole frame, which any page names without being
     // handed them. Create's own are properties of its pages.
     lendToPages(engine, HandForPages::kName, &hand);
     lendToPages(engine, NoticesForPages::kName, &notices);
+    lendToPages(engine, GpuMeterForPages::kName, &gpuMeter);
     if (options.components) {
         // The page of the design system, which reads none of Create's objects.
         engine.loadFromModule("ImageGenerator", "Components");

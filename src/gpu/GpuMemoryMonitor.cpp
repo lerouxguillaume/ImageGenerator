@@ -2,6 +2,7 @@
 #include "../managers/Logger.hpp"
 
 #include <chrono>
+#include <utility>
 
 #if defined(_WIN32)
 #  include <windows.h>
@@ -124,8 +125,9 @@ GpuMemory readGpuMemory() {
     return m;
 }
 
-GpuMemoryMonitor::GpuMemoryMonitor()
+GpuMemoryMonitor::GpuMemoryMonitor(std::function<void()> onChange)
     : latest_(readGpuMemory()),
+      onChange_(std::move(onChange)),
       thread_([this](std::stop_token stop) {
           std::unique_lock lock(mutex_);
           while (!stop.stop_requested()) {
@@ -135,7 +137,12 @@ GpuMemoryMonitor::GpuMemoryMonitor()
               lock.unlock();
               GpuMemory now = readGpuMemory();
               lock.lock();
+              if (now == latest_) continue;
               latest_ = std::move(now);
+              if (!onChange_) continue;
+              lock.unlock();   // the listener may read latest()
+              onChange_();
+              lock.lock();
           }
       }) {
     Logger::info("GPU memory: " + describe(latest()));

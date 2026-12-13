@@ -297,11 +297,17 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    shade, a control not offered is at 45 %. Left out of the progress card: the time
    left (no value yet) and the "Esc" hint (a shortcut, step 3). Left out until the
    screen that needs it: the chip with a dashed border ("+ LoRA", step 4), a field that
-   opens a list. The field of several lines is not a Template yet. To do: the
-   Windows build with the Qt modules these use (Shapes, Effects, Templates), its
-   deploy, and the Windows QA pass on the page.
+   opens a list. The field of several lines is not a Template yet. Seen on Windows by
+   QA pass 37; what it found was changed and waits for the next pass (`qa.md`, "After
+   QA pass 37").
 2. **The shell.** Icon bar, top bar, Activity, notices (closes "Cards that say what
-   happened" of `roadmap.md`: success fades, an error stays).
+   happened" of `roadmap.md`: success fades, an error stays). There: the top bar with
+   the app's mark and name and the memory meter (green, orange from 75 %,
+   red from 90 %, the figures in its tip; empty and dim without a card: the prototype's
+   is always green). Left: the Activity button with its count and its panel (the
+   running job, the errors kept after their notice is closed); the icon bar changing
+   screens (it only marks an entry, and Assistant marks itself as a screen does). The
+   search of the top bar comes with step 3.
 3. **The command layer (A, blocker 1).** Every action a command, run through the same
    queue as the buttons (one job at a time, Cancel always works), with its limits; each
    command names the control it acts on, which is what lets the assistant's click show

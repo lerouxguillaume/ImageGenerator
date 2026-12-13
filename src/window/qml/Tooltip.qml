@@ -3,7 +3,8 @@ import QtQuick.Templates as T
 
 // A few words about the control it is put in, light on the dark window,
 // shown a moment after the mouse stops on the control: above it, or below,
-// or at its right. The control says when (visible: hovered).
+// or at its right. The control says when (visible: hovered). One that would
+// go past an edge of the window is moved in.
 T.ToolTip {
     id: tip
 
@@ -17,6 +18,7 @@ T.ToolTip {
     implicitWidth: words.implicitWidth + 2 * Theme.space8
     implicitHeight: words.implicitHeight + 2 * Theme.space4
     padding: 0
+    margins: Theme.space4
     delay: Theme.tipDelayMs
     closePolicy: T.Popup.NoAutoClose
 

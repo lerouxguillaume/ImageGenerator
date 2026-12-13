@@ -256,6 +256,7 @@ set(CLI_SOURCES
 # ── window: the Qt window ─────────────────────────────────────────────────────
 set(WINDOW_SOURCES
     src/window/AssistantHand.cpp
+    src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
     src/window/Notices.cpp
     src/window/PromptDraft.cpp
@@ -281,6 +282,7 @@ set(WINDOW_QML
     IconBar.qml
     IconButton.qml
     ImageArea.qml
+    MemoryMeter.qml
     Menu.qml
     NoticeCard.qml
     NoticeStack.qml
@@ -292,6 +294,7 @@ set(WINDOW_QML
     Slider.qml
     TextBox.qml
     Tooltip.qml
+    TopBar.qml
 )
 
 # The text's font, in src/window/fonts/: Inter 4.1, the four weights the tokens

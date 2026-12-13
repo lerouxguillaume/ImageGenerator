@@ -130,6 +130,22 @@ folder is `image-generation-qt`; the page is `window --debug-components`.
 9. To look at: the slider field's name (`Hires ...`), seen with coloured fringes for
    an instant when the assistant empties the field (pass 37, J5); cause not found.
 
+## The top bar of the Qt window (branch `qt`, written 2026-12-13)
+
+On Linux, under Xephyr: the bar in the frame, the four meters of the test page, the
+tip under the mouse. Not seen: the bar moving or changing colour while the window is
+open (the card's figures did not move during the looks).
+
+1. Windows, the frame: the mouse on `GPU` at the right of the top bar; then a
+   generation with an SDXL model, the bar watched.
+   Expected: the tip `Graphics memory: X of 12.0 GB` under the bar, whole inside the
+   window, its figures those of the Task Manager's dedicated memory (to 0.1 GB); the
+   bar grows as the model loads, without a jump, orange from 75 % and red from 90 %,
+   and comes back when the window is closed and opened again.
+2. The test page: the four meters under `Memory meter`.
+   Expected: green at half, orange at four fifths, red nearly full, and the last one
+   dim and empty with the tip `Graphics memory: not detected`.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

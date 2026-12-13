@@ -286,6 +286,15 @@ Window {
                         onPicked: (index) => opener.chosen = index
                     }
                 }
+                Heading { text: "Memory meter: normal, tight, full, no card detected; the figures are its tip" }
+                Row {
+                    spacing: Theme.space24
+
+                    MemoryMeter { used: 0.5; level: GpuMeter.Normal; tip: "Graphics memory: 6.0 of 12.0 GB" }
+                    MemoryMeter { used: 0.8; level: GpuMeter.Tight; tip: "Graphics memory: 9.6 of 12.0 GB" }
+                    MemoryMeter { used: 0.95; level: GpuMeter.Full; tip: "Graphics memory: 11.4 of 12.0 GB" }
+                    MemoryMeter { tip: "Graphics memory: not detected" }
+                }
                 Heading { text: "Panel" }
                 Panel {
                     width: Theme.assistantWidth
