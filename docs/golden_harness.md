@@ -236,7 +236,8 @@ image has the golden's pixels (the file differs: it carries its generation data)
 first frame, by its id, which is its control's name (`create.generate@9000`,
 `create.cancel`, `frame.activity`, the button of the Activity panel; `nav.create`,
 `nav.train`, `nav.library`, `nav.models`, `nav.settings`, the icon bar's screens,
-`nav.assistant` and `assistant.hide`, the assistant's panel): its screen is shown when
+`nav.assistant` and `assistant.hide`, the assistant's panel; `frame.search`, the search
+of the top bar): its screen is shown when
 another is, its control is shown pressed and tagged for 700 ms, then the command runs.
 The log has `Command: create.generate (assistant)`, as it has `(user)` for a click; a
 command not offered is `refused:` with why, and a press nothing answers is a `WARN`

@@ -3,8 +3,7 @@ import ImageGenerator
 
 // The bar across the top of the window: the app's mark and name, and at the
 // right the graphics card's memory and the button of the Activity panel,
-// with its count. The search with its commands comes to it with what it
-// opens (roadmap_ui.md, step 3).
+// with its count; in the middle the search, which opens over the page.
 Rectangle {
     id: bar
 
@@ -20,6 +19,7 @@ Rectangle {
         color: Theme.lineSoft
     }
     Row {
+        id: name
         anchors.left: parent.left
         anchors.leftMargin: Theme.topBarLeft
         anchors.verticalCenter: parent.verticalCenter
@@ -47,7 +47,15 @@ Rectangle {
             font.weight: Theme.weightStrong
         }
     }
+    SearchButton {
+        anchors.centerIn: parent
+        // Narrower in a window that has no room for it between the two sides.
+        width: Math.min(implicitWidth, sides.x - name.x - name.width - 2 * Theme.space16)
+        visible: width > Theme.menuWidth / 2
+        command: "frame.search"
+    }
     Row {
+        id: sides
         anchors.right: parent.right
         anchors.rightMargin: Theme.space16
         anchors.verticalCenter: parent.verticalCenter

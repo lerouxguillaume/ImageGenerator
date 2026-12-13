@@ -146,6 +146,25 @@ one. The log's `Command:` lines say each run and who asked.
    the log has `Command: create.image (user):` and its path.
 6. `window --debug-components --debug-press components.chip@2000`. Expected: the chip
    is pressed and turns on, as before (a sample has no command).
+7. Ctrl+K, and a click on "Search or run a command" in the top bar. Expected: the page
+   dims and a card opens near the top with a field and nine commands, the first one
+   current, "Cancel the generation" faint with "Nothing is running." at its right; a
+   mouse that lies on a row and does not move leaves the first row current.
+8. In the search: `lib` typed, then Enter. Expected: one row, "Open the Library"; Enter
+   shows the Library and closes the search; the log has `Command: nav.library
+   (palette)`. Then the arrows, the mouse on a row and a click on it, Enter on the
+   faint row (nothing happens), `zzz` ("No command for that").
+9. The search closed by Escape and by a click outside its card. Expected: closed each
+   time, and the keyboard back where it was (a text typed in the prompt, Ctrl+K,
+   Escape, a letter typed: it goes in the prompt). Tab with the search open: the
+   keyboard stays in its field. Escape was missed once on Linux under simulated keys
+   and not seen again in five tries: to report if seen.
+10. Ctrl+Enter with the keyboard in the prompt field, and from the Library screen.
+    Expected: the run starts each time, no line is added to the prompt, Create is
+    shown first from the Library; Generate reads "Generate  Ctrl ↵" and the "↵" is
+    drawn (not a box). Ctrl+Enter with the search open: nothing starts.
+11. The window made narrow. Expected: the search button of the top bar gets narrower,
+    then leaves; Ctrl+K still opens the search, whose card stays inside the window.
 
 ## The list command (written 2026-12-11)
 

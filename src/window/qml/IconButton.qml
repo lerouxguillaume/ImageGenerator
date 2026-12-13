@@ -43,10 +43,10 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
-    // Enter presses as Space does, on every system (Qt asks the system which
-    // keys press a button, and Windows says Space alone).
     enabled: whyNot.length === 0
     onClicked: if (command.length > 0) Commands.run(command)
+    // Enter presses as Space does, on every system (Qt asks the system which
+    // keys press a button, and Windows says Space alone).
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
     Accessible.name: tip

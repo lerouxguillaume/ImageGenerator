@@ -11,6 +11,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
@@ -26,6 +27,9 @@ class Commands : public QObject {
     // The commands not offered now, each with why: id -> text. One that is
     // not in it is offered.
     Q_PROPERTY(QVariantMap why READ why NOTIFY changed)
+    // The shortcuts of the table, for the page that makes the keys; each a
+    // map: id, keys (a list: Qt's names of the sequences that run it).
+    Q_PROPERTY(QVariantList shortcuts READ shortcuts CONSTANT)
 
 public:
     // How the action of a command went.
@@ -51,6 +55,9 @@ public:
         std::function<bool(const QString& name, const QString& text, Then then)> type;
         std::function<bool(command::Screen)>                                     shows;
         std::function<void(command::Screen)>                                     show;
+        // The search is open: the keys of the other commands are not for
+        // what lies under it.
+        std::function<bool()>                                                    searching;
     };
 
     explicit Commands(Frame frame, QObject* parent = nullptr);
@@ -63,6 +70,15 @@ public:
 
     // The user's own press of a control.
     Q_INVOKABLE void run(const QString& id, const QString& value = QString());
+
+    // The keys of a command were pressed.
+    Q_INVOKABLE void key(const QString& id);
+
+    // A command's shortcut as its button shows it ("Ctrl K"), "" without one.
+    Q_INVOKABLE QString keysOf(const QString& id) const;
+
+    // Why a command is not offered now, "" when it is.
+    QString whyNot(std::string_view id) const;
 
     // A run asked by `origin`. False: refused, and the log says why.
     bool ask(const QString& id, const QString& value, command::Origin origin);
@@ -79,7 +95,8 @@ public:
     // What a command is offered on has changed: `why` is read again.
     void refresh();
 
-    QVariantMap why() const { return why_; }
+    QVariantMap  why() const { return why_; }
+    QVariantList shortcuts() const;
 
 signals:
     void changed();
@@ -88,7 +105,6 @@ signals:
     void ended(const QString& id, bool done);
 
 private:
-    QString whyNot(std::string_view id) const;
     void    act(const command::Spec& spec, const QString& value, command::Origin origin);
     void    over(const command::Spec& spec, bool done);
 

@@ -8,11 +8,14 @@
 // ("create.generate" is the Generate button's name for the assistant's hand).
 // A new action of the window: one line here, what it does given to the
 // window's Commands (WindowMain.cpp), and `command: "its.id"` on its button.
+// Its shortcut is here too, and nowhere else: the window makes its keys from
+// this table.
 // These are not the commands of the command line (headless/CommandLine.hpp),
 // which need no window and know nothing of what is on screen.
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace command {
 
@@ -36,34 +39,47 @@ enum class Kind {
 enum class Origin {
     User,        // the control itself, under the mouse or the keyboard
     Palette,     // the search of the top bar
+    Shortcut,    // its keys, from any screen
     Assistant,   // shown: its screen first, its control lit, then the run
 };
 
 struct Spec {
     std::string_view id;
-    std::string_view title;   // what it does, in a few words
+    std::string_view title;   // what it does, in a few words: its row in the search
     Screen           screen  = Screen::Any;
     Takes            takes   = Takes::Nothing;
     Kind             kind    = Kind::Instant;
     bool             control = true;   // a control of that name is on its screen
+    // Its keys, as Qt writes them ("Ctrl+K", "Ctrl+Return"); "": it has none.
+    std::string_view shortcut = "";
+    // Its icon in the search, a name of src/window/icons.json; "": the search
+    // does not list it (it takes a value, or it only tidies the frame).
+    std::string_view icon = "";
+
+    constexpr bool listed() const { return !icon.empty(); }
 };
 
 inline constexpr Spec kCommands[] = {
-    {"create.generate", "Generate", Screen::Create, Takes::Nothing, Kind::Job},
-    {"create.cancel", "Cancel the generation", Screen::Create},
-    {"create.prompt", "Write the prompt", Screen::Create, Takes::Typed},
-    {"create.negative", "Write what is not in the picture", Screen::Create, Takes::Typed},
-    {"create.image", "Show an image file", Screen::Create, Takes::Value, Kind::Instant, false},
-    {"nav.create", "Open Create"},
-    {"nav.train", "Open Train"},
-    {"nav.library", "Open the Library"},
-    {"nav.models", "Open Models"},
-    {"nav.settings", "Open Settings"},
-    {"nav.assistant", "Show or hide the assistant"},
-    {"assistant.hide", "Hide the assistant"},
-    {"frame.activity", "Show or hide Activity"},
-    {"activity.close", "Close Activity", Screen::Any, Takes::Nothing, Kind::Instant, false},
-    {"notice.close", "Close a notice", Screen::Any, Takes::Value, Kind::Instant, false},
+    {.id = "create.generate", .title = "Generate", .screen = Screen::Create, .kind = Kind::Job,
+     .shortcut = "Ctrl+Return", .icon = "create"},
+    {.id = "create.cancel", .title = "Cancel the generation", .screen = Screen::Create, .icon = "stop"},
+    {.id = "create.prompt", .title = "Write the prompt", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.negative", .title = "Write what is not in the picture", .screen = Screen::Create,
+     .takes = Takes::Typed},
+    {.id = "create.image", .title = "Show an image file", .screen = Screen::Create, .takes = Takes::Value,
+     .control = false},
+    {.id = "nav.create", .title = "Open Create", .icon = "create"},
+    {.id = "nav.train", .title = "Open Train", .icon = "train"},
+    {.id = "nav.library", .title = "Open the Library", .icon = "library"},
+    {.id = "nav.models", .title = "Open Models", .icon = "models"},
+    {.id = "nav.settings", .title = "Open Settings", .icon = "settings"},
+    {.id = "nav.assistant", .title = "Show or hide the assistant", .icon = "chat"},
+    {.id = "assistant.hide", .title = "Hide the assistant"},
+    {.id = "frame.activity", .title = "Show or hide Activity", .icon = "activity"},
+    {.id = "activity.close", .title = "Close Activity", .control = false},
+    {.id = "notice.close", .title = "Close a notice", .takes = Takes::Value, .control = false},
+    {.id = "frame.search", .title = "Search or run a command", .shortcut = "Ctrl+K"},
+    {.id = "search.close", .title = "Close the search", .control = false},
 };
 
 inline constexpr std::span<const Spec> all() { return kCommands; }
@@ -79,6 +95,7 @@ constexpr std::string_view nameOf(Origin origin) {
     switch (origin) {
         case Origin::User:      return "user";
         case Origin::Palette:   return "palette";
+        case Origin::Shortcut:  return "shortcut";
         case Origin::Assistant: return "assistant";
     }
     return "";
@@ -99,8 +116,20 @@ struct Plan {
 // a value came with the id.
 //
 // A control under the user's hand is on screen already: nothing is shown or
-// lit for it. From the search the screen is shown first, so that what the
-// command did is seen. For the assistant the control is lit too.
+// lit for it. From the search and by its keys the screen is shown first, so
+// that what the command did is seen. For the assistant the control is lit
+// too.
 Plan planOf(const Spec& spec, Origin origin, std::string_view whyNot, bool screenShown, bool hasValue);
+
+// The commands the search lists for what was typed, the best first. Small
+// and capital letters are the same, and each word typed must be in the
+// title. A title that starts with the text comes first, then one in which a
+// word starts with it, then the others; among equals, the table's order.
+// Nothing typed: all of them.
+std::vector<const Spec*> match(std::string_view typed);
+
+// A shortcut as a button shows it: "Ctrl+Return" is "Ctrl ↵", "Ctrl+K" is
+// "Ctrl K".
+std::string shortcutLabel(std::string_view shortcut);
 
 }  // namespace command

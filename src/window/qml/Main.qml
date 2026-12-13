@@ -104,7 +104,7 @@ Window {
     }
     Shortcut {
         sequences: [StandardKey.Cancel]
-        enabled: Activity.open
+        enabled: Activity.open && !Palette.open
         onActivated: Commands.run("activity.close")
     }
     // The frame's notices, over whatever screen is shown: at the bottom
@@ -114,5 +114,58 @@ Window {
         anchors.rightMargin: Theme.space24 + (Shell.screen === Shell.Create ? promptPanel.width : 0)
         anchors.bottom: page.bottom
         anchors.bottomMargin: Theme.noticeBottom
+    }
+    // The search, over everything: the page dimmed under it, and a click
+    // there closes it, as Escape does.
+    Rectangle {
+        visible: Palette.open
+        anchors.fill: parent
+        color: Theme.scrim
+
+        MouseArea {
+            anchors.fill: parent
+            onPressed: Commands.run("search.close")
+        }
+    }
+    SearchPanel {
+        id: search
+
+        // What had the keyboard when the search opened, which gets it back.
+        property Item before: null
+
+        visible: Palette.open
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Theme.paletteTop
+        width: Math.min(Theme.paletteWidth, parent.width - 2 * Theme.space24)
+        rows: Palette.rows
+        onTypedChanged: Palette.typed = typed
+        onPicked: (id) => Palette.pick(id)
+        onVisibleChanged: {
+            if (visible) {
+                before = root.activeFocusItem
+                typed = ""
+                takeKeyboard()
+            } else if (before) {
+                before.forceActiveFocus()
+                before = null
+            }
+        }
+    }
+    Shortcut {
+        sequences: [StandardKey.Cancel]
+        enabled: Palette.open
+        onActivated: Commands.run("search.close")
+    }
+    // The keys of the commands, from the table: no page writes a shortcut.
+    Instantiator {
+        model: Commands.shortcuts
+
+        Shortcut {
+            required property var modelData
+
+            sequences: modelData.keys
+            context: Qt.ApplicationShortcut
+            onActivated: Commands.key(modelData.id)
+        }
     }
 }

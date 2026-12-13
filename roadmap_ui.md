@@ -337,12 +337,19 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    why; a job's end is told (`ended`). `ctest` refuses a command named in a page that
    the table does not have (`qml_commands`). The user's own typing does not pass
    through the door (the field gives its text as before). Generate while a job runs
-   stays refused: a waiting line is to decide with the count (step 4). Left: Ctrl K
-   (the search field of the top bar and the palette over the page: the prototype's is
-   560 px wide, rows of icon, title and shortcut, "Type a command, or ask the
-   assistant"), the shortcuts (Ctrl+Enter for Generate, as the prototype's button
-   says; Escape for Cancel left out, proposed: it already closes a menu, Activity and
-   a field's edit), the Windows pass. Left out, decided 2026-12-13: a setter per flag
+   stays refused: a waiting line is to decide with the count (step 4). The search
+   (Ctrl K, or its button in the middle of the top bar): a card over the dimmed page,
+   a field, and under it the commands found for what is typed, each with its icon,
+   its title and its shortcut (`command::match`: every word typed in the title, a
+   title that starts with the text first); the arrows, Enter, the mouse; Escape or a
+   click outside closes it; a command not offered is faint with its reason and is not
+   picked. It lists the commands that take nothing; images, models and recipes come
+   with their screens. The shortcuts are in the table and the keys are made from it:
+   Ctrl+Enter is Generate, from any screen (Create is shown first), and the button
+   says so. Not as the prototype: the field says "Type a command", without "or ask
+   the assistant" until there is one to ask; no Escape for Cancel (decided
+   2026-12-13: it already closes a menu, Activity and a field's edit). Left: the
+   Windows pass (`qa.md`, "The command layer"). Left out, decided 2026-12-13: a setter per flag
    in the command line's table (`roadmap.md`, blocker 1: on `main`), the MCP server
    for an outside agent (on the table, after), the counting of the limits (the kind
    "asks first" is in the table and refuses the assistant; "n generations per

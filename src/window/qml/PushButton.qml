@@ -23,6 +23,8 @@ T.Button {
     // own for a control without a command; empty: it has none.
     property string controlName: command
     readonly property string whyNot: command.length > 0 ? (Commands.why[command] ?? "") : ""
+    // Its shortcut, written after its text: its command's, from the table.
+    property string keys: command.length > 0 ? Commands.keysOf(command) : ""
 
     // Under the mouse, for one that is offered: Qt says `hovered` of the
     // others too.
@@ -40,17 +42,17 @@ T.Button {
                                      : size === PushButton.Size.Large ? Theme.space16 : Theme.space12
     readonly property int corner: size === PushButton.Size.Large ? Theme.radiusField : Theme.radiusControl
 
-    implicitWidth: label.implicitWidth + 2 * sidePadding
+    implicitWidth: words.implicitWidth + 2 * sidePadding
     implicitHeight: size === PushButton.Size.Small ? Theme.controlChip
                   : size === PushButton.Size.Large ? Theme.controlHero : Theme.control
     padding: 0
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
-    // Enter presses as Space does, on every system (Qt asks the system which
-    // keys press a button, and Windows says Space alone).
     enabled: whyNot.length === 0
     onClicked: if (command.length > 0) Commands.run(command)
+    // Enter presses as Space does, on every system (Qt asks the system which
+    // keys press a button, and Windows says Space alone).
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
 
@@ -63,16 +65,30 @@ T.Button {
 
         Behavior on color { ColorAnimation { duration: Theme.hoverMs } }
     }
-    contentItem: Text {
-        id: label
-        text: button.text
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        color: button.filled ? Theme.textBright
-             : button.look === PushButton.Look.Ghost && !button.lit ? Theme.textMuted : Theme.text
-        font.pixelSize: button.size === PushButton.Size.Small ? Theme.textLabel
-                      : button.size === PushButton.Size.Large ? Theme.textTitle : Theme.textBody
-        font.weight: button.look === PushButton.Look.Primary ? Theme.weightStrong : Theme.weightRegular
+    contentItem: Item {
+        Row {
+            id: words
+            anchors.centerIn: parent
+            spacing: Theme.space8
+
+            Text {
+                id: label
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.text
+                color: button.filled ? Theme.textBright
+                     : button.look === PushButton.Look.Ghost && !button.lit ? Theme.textMuted : Theme.text
+                font.pixelSize: button.size === PushButton.Size.Small ? Theme.textLabel
+                              : button.size === PushButton.Size.Large ? Theme.textTitle : Theme.textBody
+                font.weight: button.look === PushButton.Look.Primary ? Theme.weightStrong : Theme.weightRegular
+            }
+            KeyMark {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: button.keys.length > 0
+                text: button.keys
+                framed: !button.filled
+                color: label.color
+            }
+        }
     }
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }

@@ -1267,4 +1267,45 @@ void testCommands() {
     CHECK(planOf(asks, Origin::Palette, "", false, false).runs());
 
     CHECK(nameOf(Origin::User) == "user" && nameOf(Origin::Assistant) == "assistant");
+
+    // By its keys, as from the search: its screen first, no press.
+    plan = planOf(generate, Origin::Shortcut, "", false, false);
+    CHECK(plan.runs() && plan.showScreen && !plan.light);
+    CHECK(nameOf(Origin::Shortcut) == "shortcut");
+
+    // The shortcuts: no two commands have the same.
+    for (const Spec& spec : all())
+        CHECK(spec.shortcut.empty()
+              || std::count_if(all().begin(), all().end(),
+                               [&](const Spec& other) { return other.shortcut == spec.shortcut; }) == 1);
+    CHECK(generate.shortcut == "Ctrl+Return" && shortcutLabel(generate.shortcut) == "Ctrl ↵");
+    CHECK(shortcutLabel("Ctrl+K") == "Ctrl K" && shortcutLabel("") == "" && shortcutLabel("F2") == "F2");
+
+    // The search. Nothing typed: every command it lists, in the table's
+    // order; none that takes a value or only tidies the frame.
+    const auto ids = [](const std::vector<const Spec*>& found) {
+        std::string out;
+        for (const Spec* spec : found) out += (out.empty() ? "" : " ") + std::string(spec->id);
+        return out;
+    };
+    const std::vector<const Spec*> listed = match("");
+    CHECK(!listed.empty() && listed.front()->id == "create.generate");
+    for (const Spec* spec : listed) CHECK(spec->listed() && spec->takes == Takes::Nothing);
+    CHECK(ids(listed).find("create.prompt") == std::string::npos);
+    CHECK(ids(listed).find("activity.close") == std::string::npos);
+    CHECK(ids(listed).find("frame.search") == std::string::npos);
+    CHECK(ids(match("   ")) == ids(listed));
+    // A title that starts with the text, whatever the letters' case.
+    CHECK(ids(match("gen")) == "create.generate create.cancel");
+    CHECK(ids(match("GEN")) == ids(match("gen")));
+    // First the title that starts with it, then a word that does, then inside.
+    CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
+    CHECK(ids(match("lib")) == "nav.library");
+    CHECK(ids(match("the")) == "create.cancel nav.library nav.assistant");
+    CHECK(ids(match("show")) == "nav.assistant frame.activity");
+    CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
+    // Each word typed must be there, in any order.
+    CHECK(ids(match("activity show")) == "frame.activity");
+    CHECK(ids(match("open  train ")) == "nav.train");
+    CHECK(match("zebra").empty() && match("open zebra").empty());
 }

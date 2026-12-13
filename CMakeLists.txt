@@ -262,6 +262,7 @@ set(WINDOW_SOURCES
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
     src/window/Notices.cpp
+    src/window/Palette.cpp
     src/window/PromptDraft.cpp
     src/window/Session.cpp
     src/window/Shell.cpp
@@ -293,6 +294,9 @@ set(WINDOW_QML
     Menu.qml
     NoticeCard.qml
     NoticeStack.qml
+    SearchButton.qml
+    SearchPanel.qml
+    KeyMark.qml
     Panel.qml
     ProgressCard.qml
     PromptPanel.qml

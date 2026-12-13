@@ -22,8 +22,8 @@ if ! ls "$dir"/*.qml >/dev/null 2>&1; then
     exit 2
 fi
 
-# The ids: the first text of each line of the table.
-ids=$(sed -n '/kCommands\[\] = {/,/^};/p' "$table" | grep -oE '^[[:space:]]*\{"[a-z]+\.[a-z]+"' | grep -oE '[a-z]+\.[a-z]+')
+# The ids: the `.id = "..."` of each line of the table.
+ids=$(sed -n '/kCommands\[\] = {/,/^};/p' "$table" | grep -oE '\.id = "[a-z]+\.[a-z]+"' | grep -oE '[a-z]+\.[a-z]+')
 if [ -z "$ids" ]; then
     echo "check_qml_commands: no command read from $table" >&2
     exit 2

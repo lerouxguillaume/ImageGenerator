@@ -7,6 +7,7 @@
 #include "GpuMeter.hpp"
 #include "JobQueue.hpp"
 #include "Notices.hpp"
+#include "Palette.hpp"
 #include "PromptDraft.hpp"
 #include "ShownImage.hpp"
 #include "Session.hpp"
@@ -112,7 +113,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // the door here, where the window's objects are all known: none of them
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
-                  Activity& activity) {
+                  Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -149,6 +150,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });
+    instant("frame.search", [&palette] { palette.setOpen(true); });
+    instant("search.close", [&palette] { palette.setOpen(false); });
     commands.give("notice.close", {[&notices](const QString& id) {
                                        notices.close(id.toInt());
                                        return Ran::Done;
@@ -156,6 +159,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    {}});
     // What a command is offered on: the job, and nothing else yet.
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
+    QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
                      [&commands](bool done) { commands.jobEnded("create.generate", done); });
     commands.complete();
@@ -211,6 +215,13 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
     Activity      activity(notices, jobs);
+    // The search and the door name each other through functions: the search
+    // is made first, and asks a door that is there by the time it is opened.
+    Commands* door = nullptr;
+    Palette   palette([&door](const QString& id) { return door ? door->whyNot(id.toStdString()) : QString(); },
+                      [&door](const QString& id) {
+                          if (door) door->ask(id, QString(), command::Origin::Palette);
+                      });
     Commands      commands({[&hand](const QString& name, Commands::Then then) {
                                 return hand.press(name, std::move(then));
                             },
@@ -218,10 +229,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                 return hand.type(name, text, std::move(then));
                             },
                             [&shell](command::Screen screen) { return shell.screen() == screenOf(screen); },
-                            [&shell](command::Screen screen) { shell.show(screenOf(screen)); }});
+                            [&shell](command::Screen screen) { shell.show(screenOf(screen)); },
+                            [&palette] { return palette.open(); }});
+    door = &commands;
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
-    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, activity);
+    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, activity, palette);
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being
@@ -232,6 +245,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     lendToPages(engine, ActivityForPages::kName, &activity);
     lendToPages(engine, ShellForPages::kName, &shell);
     lendToPages(engine, CommandsForPages::kName, &commands);
+    lendToPages(engine, PaletteForPages::kName, &palette);
     if (options.components) {
         // The page of the design system, which reads none of Create's objects.
         engine.loadFromModule("ImageGenerator", "Components");

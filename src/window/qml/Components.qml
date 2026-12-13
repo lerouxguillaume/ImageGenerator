@@ -72,6 +72,14 @@ Window {
                         controlName: "components.large"
                     }
                 }
+                Heading { text: "Shortcut: on a filled button, on a plain one; the search of the top bar" }
+                Row {
+                    spacing: Theme.space12
+
+                    PushButton { text: "Generate"; look: PushButton.Look.Primary; keys: "Ctrl ↵" }
+                    PushButton { text: "Search"; keys: "Ctrl K" }
+                }
+                SearchButton { keys: "Ctrl K"; controlName: "components.search" }
                 Heading { text: "Icon button: at rest, on, smaller, not offered; its tip above, below, at the right" }
                 Row {
                     spacing: Theme.space12
@@ -352,6 +360,14 @@ Window {
                            { error: false, title: "A title alone", note: "14:02" }]
                 }
                 ActivityPanel { height: Theme.promptHeight }
+                Heading { text: "Search: its commands, one not offered; nothing found" }
+                SearchPanel {
+                    width: Theme.panelWidth
+                    rows: [{ id: "a", title: "Generate", icon: "create", keys: "Ctrl ↵", why: "" },
+                           { id: "b", title: "Cancel the generation", icon: "stop", keys: "", why: "Nothing is running." },
+                           { id: "c", title: "Open the Library", icon: "library", keys: "", why: "" }]
+                }
+                SearchPanel { width: Theme.panelWidth }
                 Heading { text: "Assistant panel: its head (the chat is not built)" }
                 AssistantPanel { height: 2 * Theme.contextBarHeight }
             }

@@ -54,6 +54,33 @@ void Commands::refresh() {
 
 void Commands::run(const QString& id, const QString& value) { ask(id, value, command::Origin::User); }
 
+void Commands::key(const QString& id) {
+    if (frame_.searching && frame_.searching() && id != QLatin1String("frame.search")) {
+        Logger::info("Command: the keys of " + id.toStdString() + " left unanswered, the search is open");
+        return;
+    }
+    ask(id, QString(), command::Origin::Shortcut);
+}
+
+QString Commands::keysOf(const QString& id) const {
+    const command::Spec* spec = command::find(id.toStdString());
+    return spec ? QString::fromStdString(command::shortcutLabel(spec->shortcut)) : QString();
+}
+
+QVariantList Commands::shortcuts() const {
+    QVariantList out;
+    for (const command::Spec& spec : command::all()) {
+        if (spec.shortcut.empty()) continue;
+        const QString keys = QString::fromUtf8(spec.shortcut.data(), static_cast<qsizetype>(spec.shortcut.size()));
+        QStringList   all{keys};
+        // The key of the number pad too, which Qt names apart.
+        if (keys.endsWith(QLatin1String("Return"))) all.push_back(keys.chopped(6) + QLatin1String("Enter"));
+        out.push_back(QVariantMap{{"id", QString::fromUtf8(spec.id.data(), static_cast<qsizetype>(spec.id.size()))},
+                                  {"keys", all}});
+    }
+    return out;
+}
+
 bool Commands::ask(const QString& id, const QString& value, command::Origin origin) {
     const command::Spec* spec = command::find(id.toStdString());
     if (!spec) {
