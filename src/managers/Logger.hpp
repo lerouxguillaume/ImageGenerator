@@ -1,8 +1,12 @@
 #pragma once
+#include <cstdint>
 #include <string>
+#include <string_view>
 
-// Simple append-only logger that writes timestamped lines to a file.
-// Call init() once at startup before any other method.
+// Simple append-only logger that writes timestamped lines to a file: one file
+// per run of the app, in the `logs` folder, never written over
+// (log/LogRetention.hpp: the names, what is kept). Call open() or
+// openAtFirstLine() once at startup before any other method.
 // All methods are safe to call from multiple threads (internally synchronised).
 //
 // A line: "[YYYY-MM-DD HH:MM:SS.mmm][INFO] msg", and from a thread that has a
@@ -13,7 +17,7 @@ class Logger {
 public:
     // The line that says which build writes the log (the text of --version),
     // written under the header of each log file opened after this call. Set
-    // by main() before init(): the logger knows nothing of the build.
+    // by main() before open(): the logger knows nothing of the build.
     static void setBuildLine(const std::string& line);
 
     // Names the lines the current thread logs while it lives ("job 3",
@@ -30,21 +34,41 @@ public:
     };
 
     // Whether this process is the first live one of the app: the instance
-    // claim, taken by main() before init() (platform::ExclusiveLock). Not the
-    // first: init() writes to "<stem>.<pid><ext>", and isPrimaryInstance()
-    // says so.
+    // claim, taken by main() before the log opens (platform::ExclusiveLock).
+    // Not the first: the log's header says another one runs.
     static void setPrimaryInstance(bool primary);
 
-    // Open (or create) the log file at path. Truncates any existing content —
-    // unless this is not the first instance (setPrimaryInstance), in which case
-    // it writes to "<stem>.<pid><ext>" instead of clobbering the first one's.
-    static void init(const std::string& path);
+    // The bytes of one file. A run that writes more goes on in its
+    // `<run>.tail.log`, which starts again each time it is full: the log keeps
+    // the start of the run, the tail its end.
+    static constexpr std::uintmax_t kFileCap = 20ull * 1024 * 1024;
+
+    struct Run {
+        std::string    dir;              // the logs folder (made when missing)
+        std::string    kind = "command"; // "window", or the command's name (nameRun)
+        std::uintmax_t cap  = kFileCap;  // 0: no limit
+        // Where the log files of the versions before the logs folder are
+        // removed (Image_generator.log, Image_generator.<pid>.log, its .lock);
+        // empty: nowhere.
+        std::string    oldNamesDir;
+    };
+
+    // Opens the run's file, `<dir>/<start>_<kind>_<pid>.log`, held by a lock
+    // that tells a later run it is in use; then removes the files of earlier
+    // runs past what is kept (logfiles::prune), and the old names.
+    static void open(const Run& run);
 
     // The same, put off until the first info(), warn() or error(): a run that
-    // logs nothing (a command's help, a command line refused at once) leaves
-    // the file of the run before as it is. Until then crashLine() writes to
-    // standard error only.
-    static void initAtFirstLine(const std::string& path);
+    // logs nothing (a command's help, a command line refused at once) makes no
+    // file. Until then crashLine() writes to standard error only.
+    static void openAtFirstLine(Run run);
+
+    // The kind of a run that is not open yet (openAtFirstLine): the command's
+    // name, once it is known. Nothing for a run already open.
+    static void nameRun(std::string_view kind);
+
+    // The log being written (its first file); empty while none is open.
+    static std::string currentPath();
 
     // Append an [INFO] line: "[YYYY-MM-DD HH:MM:SS.mmm][INFO] msg\n"
     static void info(const std::string& msg);

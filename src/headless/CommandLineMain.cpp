@@ -173,6 +173,8 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
         }
         const Asked asked = findCommand(argc, argv);
         command = asked.command;
+        // The run's log is named by its command (it opens at the first line).
+        Logger::nameRun(command->name);
         // The command's own arguments: the program, then what follows the command.
         std::vector<char*> args{argv[0]};
         args.insert(args.end(), argv + asked.first, argv + argc);

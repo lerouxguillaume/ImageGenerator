@@ -1,11 +1,16 @@
 #include "Logger.hpp"
 
+#include "../log/LogRetention.hpp"
+#include "../platform/ExclusiveLock.hpp"
+
 #include <iostream>
 #include <fstream>
 #include <chrono>
 #include <ctime>
 #include <mutex>
 #include <filesystem>
+#include <optional>
+#include <system_error>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -32,7 +37,7 @@ static std::ofstream s_logFile;
 static std::mutex    s_logMutex;
 
 // A second descriptor on the log file, for crashLine(): it must not touch the
-// stream above nor its mutex. -1 until init() has opened the file.
+// stream above nor its mutex. -1 until a run has opened its file.
 static std::atomic<int>  s_crashFd{-1};
 static std::atomic<bool> s_primary{true};
 
@@ -74,13 +79,6 @@ void Logger::setBuildLine(const std::string& line) {
 Logger::ThreadTag::ThreadTag(std::string tag) : before_(std::move(t_tag)) { t_tag = std::move(tag); }
 Logger::ThreadTag::~ThreadTag() { t_tag = std::move(before_); }
 
-static void writeLine(const std::string& line) {
-    if (s_logFile.is_open()) {
-        s_logFile << line << "\n";
-        s_logFile.flush();
-    }
-}
-
 static unsigned long currentPid() {
 #if defined(_WIN32)
     return static_cast<unsigned long>(GetCurrentProcessId());
@@ -89,72 +87,165 @@ static unsigned long currentPid() {
 #endif
 }
 
-// The path of initAtFirstLine() until the first line opens it. Under s_logMutex.
-static std::string s_pendingPath;
+// The run being written. Under s_logMutex.
+static std::optional<Logger::Run>            s_pending;   // openAtFirstLine(), until the first line
+static std::filesystem::path                 s_headPath;  // `<run>.log`; empty: no file
+static std::filesystem::path                 s_tailPath;  // `<run>.tail.log`, once the head is full
+static bool                                  s_inTail  = false;
+static std::uintmax_t                        s_cap     = 0;   // bytes per file; 0: none
+static std::uintmax_t                        s_written = 0;   // in the file being written
+// The lock each run holds on its log's path: a run that starts later does not
+// remove a file in use (logfiles::prune).
+static std::optional<platform::ExclusiveLock> s_runLock;
 
-static void openLog(const std::string& path);
+static void rollOver();
 
-void Logger::init(const std::string& path) {
-    const std::lock_guard<std::mutex> lock(s_logMutex);
-    s_pendingPath.clear();
-    openLog(path);
+static void writeLine(const std::string& line) {
+    if (!s_logFile.is_open()) return;
+    s_logFile << line << "\n";
+    s_logFile.flush();
+    s_written += line.size() + 1;
+    if (s_cap > 0 && s_written >= s_cap) rollOver();
 }
 
-void Logger::initAtFirstLine(const std::string& path) {
-    const std::lock_guard<std::mutex> lock(s_logMutex);
-    s_pendingPath = path;
+// The descriptor of crashLine() on `path`, the one before closed.
+static void pointCrashLineAt(const std::filesystem::path& path) {
+#if defined(_WIN32)
+    const int fd = ::_wopen(path.wstring().c_str(), _O_WRONLY | _O_APPEND | _O_BINARY);
+#else
+    const int fd = ::open(path.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC);
+#endif
+    const int before = s_crashFd.exchange(fd);
+#if defined(_WIN32)
+    if (before >= 0) ::_close(before);
+#else
+    if (before >= 0) ::close(before);
+#endif
 }
 
-// Called with s_logMutex held, before a line is written.
-static void openPending() {
-    if (s_pendingPath.empty()) return;
-    const std::string path = std::move(s_pendingPath);
-    s_pendingPath.clear();
-    openLog(path);
-}
-
-// With s_logMutex held.
-static void openLog(const std::string& path) {
-    // A second instance must not truncate the log the first one is writing:
-    // it logs to "<stem>.<pid><ext>" next to it instead (setPrimaryInstance).
-    std::string target = path;
-    const bool primary = s_primary.load();
-    if (!primary) {
-        std::filesystem::path p(path);
-        const std::string ext = p.extension().string();
-        p.replace_extension();
-        target = p.string() + "." + std::to_string(currentPid()) + ext;
-    }
-    // Emptied, then opened to append: crashLine() writes through a descriptor
-    // of its own, and a stream that kept its own position would write its next
-    // line over the crash line.
-    { const std::ofstream emptied(target, std::ios::out | std::ios::trunc); }
-    // A stream still open (init() called again) would refuse to open.
-    if (s_logFile.is_open()) s_logFile.close();
+// The stream on `path`, emptied, then opened to append: crashLine() writes
+// through a descriptor of its own, and a stream that kept its own position
+// would write its next line over the crash line.
+static void openStreamOn(const std::filesystem::path& path) {
+    { const std::ofstream emptied(path, std::ios::out | std::ios::trunc); }
+    if (s_logFile.is_open()) s_logFile.close();   // a stream still open would refuse to open
     s_logFile.clear();
-    s_logFile.open(target, std::ios::out | std::ios::app);
+    s_logFile.open(path, std::ios::out | std::ios::app);
+    s_written = 0;
 #if defined(_WIN32)
     // Log lines are UTF-8 (em dashes, arrows). Without a BOM, Notepad and
     // Windows PowerShell read the file as the ANSI code page and show mojibake.
     if (s_logFile.is_open()) s_logFile << "\xEF\xBB\xBF";
 #endif
-    writeLine("=== Image generation log — " + currentTimestamp() + " ===");
-    if (!s_buildLine.empty()) writeLine(s_buildLine);
-    if (!primary)
-        writeLine("Another instance is running and writes " + path + "; this instance logs to " + target);
-    if (s_logFile.is_open()) {
-#if defined(_WIN32)
-        const int fd = ::_open(target.c_str(), _O_WRONLY | _O_APPEND | _O_BINARY);
-#else
-        const int fd = ::open(target.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC);
-#endif
-        const int before = s_crashFd.exchange(fd);
-#if defined(_WIN32)
-        if (before >= 0) ::_close(before);
-#else
-        if (before >= 0) ::close(before);
-#endif
+}
+
+// The head is full: the run goes on in its tail, which starts again each time
+// it is full. The head keeps the start of the run (the build, the settings,
+// the load), the tail its last lines (what came before a crash).
+static void rollOver() {
+    constexpr std::uintmax_t kMb = 1024ull * 1024;
+    const auto mb = std::to_string(s_cap / kMb);
+    if (!s_inTail) {
+        s_inTail   = true;
+        s_tailPath = s_headPath.parent_path()
+                   / (s_headPath.stem().string() + std::string(logfiles::kTailExt));
+        openStreamOn(s_tailPath);
+        pointCrashLineAt(s_tailPath);
+        writeLine("=== Image generation log, its end — " + currentTimestamp() + " === " + s_headPath.filename().string()
+                  + " reached " + mb + " MB and keeps the start of the run; this file keeps its last lines");
+        return;
     }
+    // Emptied in place: the stream and crashLine()'s descriptor append, and
+    // go on at its new end.
+    s_logFile.flush();
+    std::error_code ec;
+    std::filesystem::resize_file(s_tailPath, 0, ec);
+    s_written = 0;
+#if defined(_WIN32)
+    if (!ec) s_logFile << "\xEF\xBB\xBF";
+#endif
+    writeLine("=== Image generation log, its end — " + currentTimestamp() + " === earlier lines dropped (this file reached "
+              + mb + " MB); the start of the run is in " + s_headPath.filename().string());
+}
+
+// The log files of the versions before the `logs` folder, in the app's folder.
+static int removeOldNames(const std::filesystem::path& dir) {
+    int removed = 0;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        const bool old = name == "Image_generator.log" || name == "Image_generator.log.lock"
+                      || (name.starts_with("Image_generator.") && name.ends_with(".log")
+                          && name.size() > 20
+                          && name.find_first_not_of("0123456789", 16) == name.size() - 4);
+        std::error_code removeError;
+        if (old && std::filesystem::remove(it->path(), removeError)) ++removed;
+    }
+    return removed;
+}
+
+// With s_logMutex held.
+static void openRun(const Logger::Run& run) {
+    const std::filesystem::path dir = run.dir;
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    const unsigned long pid = currentPid();
+    s_headPath = dir / (logfiles::runName(local, run.kind, pid) + std::string(logfiles::kLogExt));
+    s_tailPath.clear();
+    s_inTail = false;
+    s_cap    = run.cap;
+    // Before the file is written: a run that prunes meanwhile sees it in use.
+    s_runLock.reset();
+    s_runLock.emplace(platform::ExclusiveLock::tryTake(s_headPath));
+    openStreamOn(s_headPath);
+    writeLine("=== Image generation log — " + currentTimestamp() + " === process " + std::to_string(pid));
+    if (!s_buildLine.empty()) writeLine(s_buildLine);
+    if (!s_primary.load()) writeLine("Another Image Generator of this folder is running beside this one");
+    if (s_logFile.is_open()) pointCrashLineAt(s_headPath);
+
+    if (!run.oldNamesDir.empty())
+        if (const int old = removeOldNames(run.oldNamesDir); old > 0)
+            writeLine("Removed " + std::to_string(old) + " log file(s) of the versions before the logs folder, from "
+                      + run.oldNamesDir);
+    if (const logfiles::Pruned pruned = logfiles::prune(dir, now); pruned.files > 0)
+        writeLine("Removed " + std::to_string(pruned.files) + " file(s) of earlier runs from " + dir.string() + " ("
+                  + std::to_string((pruned.bytes + 512ull * 1024) / (1024ull * 1024)) + " MB)");
+}
+
+void Logger::open(const Run& run) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    s_pending.reset();
+    openRun(run);
+}
+
+void Logger::openAtFirstLine(Run run) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    s_pending = std::move(run);
+}
+
+void Logger::nameRun(std::string_view kind) {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    if (s_pending) s_pending->kind = std::string(kind);
+}
+
+std::string Logger::currentPath() {
+    const std::lock_guard<std::mutex> lock(s_logMutex);
+    return s_logFile.is_open() ? s_headPath.string() : std::string();
+}
+
+// Called with s_logMutex held, before a line is written.
+static void openPending() {
+    if (!s_pending) return;
+    const Logger::Run run = std::move(*s_pending);
+    s_pending.reset();
+    openRun(run);
 }
 
 void Logger::setPrimaryInstance(bool primary) {

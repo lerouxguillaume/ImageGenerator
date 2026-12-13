@@ -46,7 +46,7 @@ cmake --build --preset cuda
 
 Tests: `ctest --preset cpu` runs `domain_tests` (the headless rules of every subsystem), one entry per area; `./build/domain_tests models` runs them in one process and prints the count of all the checks. It also runs `runtime_tests` (CPU build only): the real loader, model cache and pipeline on a toy model of a few kB (`tests/runtime/`), which checks the path of a run and not its image. Everything else (UI, the images of the real models) is verified by running the binary / the golden harness.
 
-The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `Image_generator.log` (truncated at the first log line of a command, so `help`, `--version` and a refused command line leave it as it is; a second instance started while the first is alive logs to `Image_generator.<pid>.log` instead of clobbering it).
+The binary expects `models/vocab.json` and `models/merges.txt` in the working directory (CMake copies them post-build). Logs go to `logs/<start>_<kind>_<pid>.log` beside the binary, one file per run, never written over (`window`, or the command's name; a command opens it at its first log line, so `help`, `--version` and a refused command line make no file, and prints its path last); past 20 MB a run goes on in `<run>.tail.log`; each start removes the runs past the 30 newest, 14 days or 200 MB (`src/log/LogRetention`), never one in use.
 
 ---
 

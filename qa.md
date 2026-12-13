@@ -143,9 +143,28 @@ process; on Windows the lock is a named mutex, not seen yet. The app folder is
    Expected: the `generate`'s log has `Import: an import is running; what earlier
    imports left is not touched`, the staging folder is still there, and the
    re-import ends with its model replaced.
-3. The window open, then any command from a console.
-   Expected: the command logs to `Image_generator.<pid>.log`, whose third line says
-   another instance is running; the window's `Image_generator.log` is untouched.
+3. The window open, then a `generate` from a console.
+   Expected: each has its own file in `logs\`, and the command's third line says
+   another Image Generator of this folder is running.
+
+## The logs folder (branch `qt`, written 2026-12-13)
+
+Parts B to D of the log's design (`roadmap.md`), seen on Linux. The app folder is
+`image-generation-qt`; on its first start the old `Image_generator.log` and
+`Image_generator.<pid>.log` files of the folder are removed.
+
+1. The window opened and closed, then a `generate`, then `help` and `--version`.
+   Expected: two files in `logs\` (`..._window_<pid>.log`, `..._generate_<pid>.log`),
+   the second line of each naming the build; the command's last console line is
+   `Log: <its path>`; `help` and `--version` add none.
+2. A file of `logs\` opened in Notepad while the window runs, then a command.
+   Expected: the window's file is not removed, accents and dashes read right.
+3. To see once if it can be had: a run past 20 MB (a long session of generations).
+   Expected: `<same name>.tail.log` beside it, which starts with the name of the
+   first file; on Windows, when the tail is emptied it goes on writing (the emptying
+   of a file the app holds open is not seen on Windows yet).
+4. 35 or more commands in a row (`generate` of one step).
+   Expected: 30 runs left in `logs\` at the start of the next one, the newest kept.
 
 ## The list command (written 2026-12-11)
 

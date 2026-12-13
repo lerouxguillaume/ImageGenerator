@@ -2,13 +2,17 @@
 
 #include "job/DialogTask.hpp"
 #include "managers/Logger.hpp"
+#include "log/LogRetention.hpp"
 #include "platform/ExclusiveLock.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "platform/ScriptProtocol.hpp"
 #include "import/ImportPlan.hpp"
 #include "platform/ZenityCommand.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <ctime>
 #include <chrono>
 #include <fstream>
 #include <memory>
@@ -208,10 +212,22 @@ void testLoggerCrashLine(const fs::path& tmp) {
     CHECK(Logger::isPrimaryInstance());
     Logger::crashLine("before init");   // no file yet: standard error only, no crash
 
-    const fs::path log = tmp / "crash_test.log";
     Logger::setBuildLine("image_generator abc1234, a test build");
-    Logger::init(log.string());
+    {
+        Logger::Run run;
+        run.dir  = (tmp / "logs_crash").string();
+        run.kind = "test";
+        Logger::open(run);
+    }
     Logger::setBuildLine("");   // for this file only
+    // The run's file: `<start>_test_<pid>.log` in its folder.
+    const fs::path log = Logger::currentPath();
+    CHECK(log.parent_path() == tmp / "logs_crash" && fs::exists(log));
+    {
+        const auto run = logfiles::runOf(log.filename().string());
+        CHECK(run.has_value() && log.filename().string() == *run + ".log");
+        CHECK(log.filename().string().find("_test_") == 19);
+    }
     CHECK(Logger::isPrimaryInstance());
     Logger::info("a line of the stream");
     Logger::crashLine("SIGSEGV");
@@ -259,26 +275,191 @@ void testLoggerCrashLine(const fs::path& tmp) {
     CHECK(stream < crash && crash < after);
     CHECK(text.find("before init") == std::string::npos);
 
-    // Not the first instance (main()'s claim, held by another): the log is
-    // "<stem>.<pid><ext>" beside the first one's, which is not touched.
+    // Not the first instance (main()'s claim, held by another): the header
+    // says so; the file is its own as any run's.
     Logger::setPrimaryInstance(false);
     CHECK(!Logger::isPrimaryInstance());
-    const fs::path second = tmp / "second.log";
-    Logger::init(second.string());
-    Logger::info("a line of the second");
-    CHECK(!fs::exists(second));
-    fs::path written;
-    for (const auto& entry : fs::directory_iterator(tmp)) {
-        const std::string name = entry.path().filename().string();
-        if (name.starts_with("second.") && name != "second.log" && name.ends_with(".log")) written = entry.path();
+    {
+        Logger::Run run;
+        run.dir = (tmp / "logs_second").string();
+        Logger::open(run);
     }
-    CHECK(!written.empty());
-    if (!written.empty()) {
-        const std::string secondText = slurp(written);
-        CHECK(secondText.find("Another instance is running and writes " + second.string()) != std::string::npos);
+    Logger::info("a line of the second");
+    {
+        const std::string secondText = slurp(Logger::currentPath());
+        CHECK(secondText.find("Another Image Generator of this folder is running beside this one") != std::string::npos);
         CHECK(secondText.find("a line of the second") != std::string::npos);
     }
     Logger::setPrimaryInstance(true);
+
+    // A command's run: no file until its first line, then named by the command.
+    {
+        const fs::path dir = tmp / "logs_lazy";
+        Logger::Run run;
+        run.dir = dir.string();
+        Logger::openAtFirstLine(run);
+        Logger::nameRun("train start");
+        CHECK(!fs::exists(dir));
+        Logger::crashLine("SIGABRT");   // before the first line: standard error only
+        Logger::info("the command's first line");
+        const fs::path path = Logger::currentPath();
+        CHECK(path.parent_path() == dir && path.filename().string().find("_train-start_") == 19);
+        const std::string lazyText = slurp(path);
+        CHECK(lazyText.find("the command's first line") != std::string::npos
+              && lazyText.find("[CRASH]") == std::string::npos);
+    }
+
+    // The files of the versions before the logs folder go when a run opens.
+    {
+        const fs::path app = tmp / "old_app";
+        fs::create_directories(app);
+        for (const char* name : {"Image_generator.log", "Image_generator.log.lock", "Image_generator.4242.log",
+                                 "Image_generator.notes.log", "other.log"})
+            std::ofstream(app / name) << "x";
+        Logger::Run run;
+        run.dir         = (app / "logs").string();
+        run.oldNamesDir = app.string();
+        Logger::open(run);
+        CHECK(!fs::exists(app / "Image_generator.log") && !fs::exists(app / "Image_generator.log.lock")
+              && !fs::exists(app / "Image_generator.4242.log"));
+        CHECK(fs::exists(app / "Image_generator.notes.log") && fs::exists(app / "other.log"));
+        CHECK(slurp(Logger::currentPath()).find("Removed 3 log file(s) of the versions before") != std::string::npos);
+    }
+
+    // A run past its size: the log keeps its start, the tail its end, emptied
+    // when it is full; the crash line goes to the file being written.
+    {
+        Logger::Run run;
+        run.dir = (tmp / "logs_cap").string();
+        run.cap = 2000;
+        Logger::open(run);
+        const fs::path head = Logger::currentPath();
+        const fs::path tail = head.parent_path() / (head.stem().string() + ".tail.log");
+        Logger::info("the start of the run");
+        for (int i = 0; i < 200; ++i) Logger::info("line " + std::to_string(i) + " of a long run, with some words");
+        Logger::crashLine("SIGSEGV");
+        Logger::info("the last line");
+        CHECK(Logger::currentPath() == head.string());
+        const std::string headText = slurp(head), tailText = slurp(tail);
+        CHECK(headText.find("the start of the run") != std::string::npos);
+        CHECK(headText.find("line 199 ") == std::string::npos);
+        CHECK(fs::file_size(head) < 2000 + 200);
+        CHECK(fs::file_size(tail) < 2000 + 200);
+        CHECK(tailText.find("earlier lines dropped") != std::string::npos);
+        CHECK(tailText.find("the start of the run is in " + head.filename().string()) != std::string::npos);
+        CHECK(tailText.find("line 0 ") == std::string::npos);
+        const auto crashAt = tailText.find("[CRASH] SIGSEGV\n"), last = tailText.find("the last line");
+        CHECK(crashAt != std::string::npos && last != std::string::npos && crashAt < last);
+    }
+}
+
+// The runs' files: their names, and which go when a run starts.
+void testLogRetention(const fs::path& tmp) {
+    using logfiles::Seen;
+    // Names.
+    {
+        std::tm tm{};
+        tm.tm_year = 126; tm.tm_mon = 11; tm.tm_mday = 3; tm.tm_hour = 7; tm.tm_min = 5; tm.tm_sec = 9;
+        CHECK(logfiles::runName(tm, "generate", 42) == "2026-12-03_07-05-09_generate_42");
+        CHECK(logfiles::runName(tm, "train start", 7) == "2026-12-03_07-05-09_train-start_7");
+        CHECK(logfiles::kindOf("Train  Start!") == "train-start" && logfiles::kindOf("--") == "command");
+        CHECK(logfiles::runOf("2026-12-03_07-05-09_generate_42.log") == "2026-12-03_07-05-09_generate_42");
+        CHECK(logfiles::runOf("2026-12-03_07-05-09_generate_42.tail.log") == "2026-12-03_07-05-09_generate_42");
+        CHECK(logfiles::runOf("2026-12-03_07-05-09_generate_42.dmp") == "2026-12-03_07-05-09_generate_42");
+        for (const char* stranger : {"Image_generator.log", "2026-12-03_07-05-09_generate_42.txt",
+                                     "2026-12-03_07-05-09__42.log", "2026-12-03_07-05-09_generate_.log",
+                                     "2026-12-03_07-05-09_Generate_42.log", "2026-12-3_07-05-09_generate_42.log",
+                                     "notes.log"})
+            CHECK(!logfiles::runOf(stranger));
+        const auto start = logfiles::startOf("2026-12-03_07-05-09_generate_42");
+        CHECK(start.has_value());
+        if (start) {
+            std::tm back{};
+#if defined(_WIN32)
+            localtime_s(&back, &*start);
+#else
+            localtime_r(&*start, &back);
+#endif
+            CHECK(back.tm_mday == 3 && back.tm_hour == 7 && back.tm_min == 5 && back.tm_sec == 9);
+        }
+    }
+
+    // The rule. Runs a day apart, the newest today.
+    const std::time_t now = *logfiles::startOf("2026-12-20_12-00-00_window_1");
+    const auto dayRun = [](int day, const char* kind = "generate") {
+        char name[64];
+        std::snprintf(name, sizeof(name), "2026-12-%02d_12-00-00_%s_%d", day, kind, day);
+        return std::string(name);
+    };
+    const auto has = [](const std::vector<std::string>& v, const std::string& name) {
+        return std::find(v.begin(), v.end(), name) != v.end();
+    };
+    {
+        // Twenty days of runs, one a day, small: past 14 days they go, the
+        // tail and the dump of a run with it; a stranger file is not looked at.
+        std::vector<Seen> files{{"notes.log", 1}};
+        for (int day = 1; day <= 20; ++day) files.push_back({dayRun(day) + ".log", 100});
+        files.push_back({dayRun(3) + ".tail.log", 100});
+        files.push_back({dayRun(3) + ".dmp", 100});
+        const auto gone = logfiles::filesToRemove(files, {}, now);
+        CHECK(gone.size() == 5 + 2);   // days 1 to 5 (more than 14 days before the 20th, at noon)
+        CHECK(has(gone, dayRun(5) + ".log") && !has(gone, dayRun(6) + ".log"));
+        CHECK(has(gone, dayRun(3) + ".tail.log") && has(gone, dayRun(3) + ".dmp"));
+        CHECK(!has(gone, "notes.log"));
+        // A run in use stays, however old.
+        const auto inUse = logfiles::filesToRemove(files, {dayRun(2)}, now);
+        CHECK(!has(inUse, dayRun(2) + ".log") && has(inUse, dayRun(1) + ".log"));
+    }
+    {
+        // The five newest stay whatever their age (a month away).
+        std::vector<Seen> files;
+        for (int day = 1; day <= 8; ++day) files.push_back({dayRun(day) + ".log", 100});
+        const auto gone = logfiles::filesToRemove(files, {}, now + std::time_t{60} * 24 * 3600);
+        CHECK(gone.size() == 3 && has(gone, dayRun(3) + ".log") && !has(gone, dayRun(4) + ".log"));
+    }
+    {
+        // More than 30 runs of today: the oldest go, the newest 30 stay.
+        std::vector<Seen> files;
+        for (int i = 0; i < 35; ++i) {
+            char name[64];
+            std::snprintf(name, sizeof(name), "2026-12-20_10-%02d-00_generate_%d.log", i, i);
+            files.push_back({name, 100});
+        }
+        const auto gone = logfiles::filesToRemove(files, {}, now);
+        CHECK(gone.size() == 5 && has(gone, "2026-12-20_10-00-00_generate_0.log")
+              && has(gone, "2026-12-20_10-04-00_generate_4.log") && !has(gone, "2026-12-20_10-05-00_generate_5.log"));
+    }
+    {
+        // Too heavy: the oldest go until 200 MB, never one of the newest five
+        // (days 14 to 18 here: 300 MB stay).
+        const std::uintmax_t mb = 1024ull * 1024;
+        std::vector<Seen> files;
+        for (int day = 11; day <= 18; ++day) files.push_back({dayRun(day) + ".log", 60 * mb});
+        const auto gone = logfiles::filesToRemove(files, {}, now);
+        CHECK(gone.size() == 3 && has(gone, dayRun(13) + ".log") && !has(gone, dayRun(14) + ".log"));
+        // Lighter: they go until the limit is met, not one more.
+        for (Seen& f : files) f.size = 40 * mb;
+        const auto lighter = logfiles::filesToRemove(files, {}, now);
+        CHECK(lighter.size() == 3 && has(lighter, dayRun(13) + ".log"));   // 320 -> 200 MB
+        // All heavy and new: the five newest stay above the limit.
+        std::vector<Seen> five(files.end() - 5, files.end());
+        CHECK(logfiles::filesToRemove(five, {}, now).empty());
+    }
+
+    // On a folder: a run whose process holds its log's lock is in use.
+    {
+        const fs::path dir = tmp / "logs_prune";
+        fs::create_directories(dir);
+        for (int day = 1; day <= 8; ++day) std::ofstream(dir / (dayRun(day) + ".log")) << "a line\n";
+        std::ofstream(dir / "notes.txt") << "mine";
+        const platform::ExclusiveLock alive = platform::ExclusiveLock::tryTake(dir / (dayRun(1) + ".log"));
+        CHECK(alive.taken());
+        const logfiles::Pruned pruned = logfiles::prune(dir, now);
+        CHECK(pruned.files == 2 && pruned.bytes == 14);   // days 2 and 3; day 1 is in use
+        CHECK(fs::exists(dir / (dayRun(1) + ".log")) && !fs::exists(dir / (dayRun(2) + ".log"))
+              && !fs::exists(dir / (dayRun(3) + ".log")) && fs::exists(dir / (dayRun(4) + ".log")));
+        CHECK(fs::exists(dir / "notes.txt"));
+    }
 }
 
 // ── The system memory still to take ───────────────────────────────────────────

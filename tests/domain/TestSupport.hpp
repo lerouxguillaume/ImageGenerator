@@ -137,6 +137,7 @@ void testParametersText(const fs::path& tmp);
 void testDialogTask();
 void testLoggerCrashLine(const fs::path& tmp);
 void testExclusiveLock(const fs::path& tmp);
+void testLogRetention(const fs::path& tmp);
 void testZenityCommand();
 void testScriptProtocol();
 void testDialogStartFolder(const fs::path& tmp);

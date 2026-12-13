@@ -38,6 +38,9 @@ excludes=(
     --exclude=/assets
     --exclude=/models/imported
     --exclude='*.log'
+    # The runs' logs and crash dumps (written by the app, never deployed or
+    # removed by a deploy).
+    --exclude=/logs
     # The build's own files.
     --exclude=/CMakeFiles
     --exclude=/CMakeCache.txt

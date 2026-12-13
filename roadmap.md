@@ -776,61 +776,23 @@ red on the training page whatever it says, so a confirmation has no place.
   become cards (a refusal that names a field may be better left beside it); one place
   for all the screens.
 
-## The log: rotation, and what hangs on it (asked 2026-12-12, decided 2026-12-13, A built)
+## The log: the crash on Windows (decided 2026-12-13; A to D built)
 
-Asked by Guillaume after QA pass 35b: the logs are to be improved, with a rotation
-among other things. Today there is one `Image_generator.log`, emptied at each start of
-the window and at the first log line of each command; a second instance writes
-`Image_generator.<pid>.log`, never removed; no size limit. What that cost in pass 35b:
-the window's log of a check (K5) was gone when a command ran after the window closed;
-16 `<pid>` logs piled up in the app's folder; the crash on close left no `[CRASH]` line
-(`backlog.md`). Decided by Guillaume on 2026-12-13, as proposed by Claude: the five
-parts below, A first and alone (a fault of today), then B to E together.
+What is built of the log's design (decided by Guillaume on 2026-12-13): the model
+store's import lock and the instance claim (A); one file per run in `logs/`, what is
+kept, 20 MB per file with a tail (B to D, `src/log/LogRetention`, `Logger::Run`; seen
+on Linux, the Windows checks in `qa.md`). What is left:
 
-**A. Built on 2026-12-13** (`platform::ExclusiveLock`, `model_store::importLock`, the
-instance claim first in `main()`; seen on Linux, the Windows mutex in `qa.md`). An
-import holds the model store's lock for its run and another is refused while it is
-held; the cleanup at a start touches nothing while it is held; whether another
-instance runs is known before the log opens and before any command.
-
-**B. One file per run, in `logs/` beside the executable** (the app is portable and the
-QA reads the share; not the user's folder).
-- Named `logs/<YYYY-MM-DD_HH-MM-SS>_<kind>_<pid>.log`: `window`, or the command's
-  name (`generate`, `import`...). The time sorts them, the kind says which run, the
-  pid keeps two of the same second apart. No file is ever written over.
-- `Image_generator.log` and the `.<pid>.log` names go (the question "which is the
-  latest?" has no answer with processes side by side).
-- `help`, `--version` and a refused command line still write no file (the open at the
-  first line stays).
-- The header gains the pid and, from A's claim, whether another instance runs. A
-  command's last line on the console is the path of its log.
-
-**C. What is kept**, at each start, after the claim: the 30 newest files, none older
-than 14 days, 200 MB in all; the 5 newest always, whatever their age (a QA pass after
-a month away keeps its logs). A file in use is never removed: on Linux each carries
-its writer's `flock`, on Windows the removal of an open file fails (opened without
-`FILE_SHARE_DELETE`: to verify on Windows) and it is passed over. The rule is headless
-(names, days, sizes and in use in, the files to remove out): a `domain_tests` area,
-with the names of B.
-
-**D. A size per file that keeps the start and the end.** At 20 MB a run goes on in
-`<name>.tail.log`, which starts again each time it is full: the start of the run (the
-build, the settings, the load) stays in the first file, its last 20 MB in the second.
-40 MB at most for one run.
-
-**E. The crash on Windows.** A `SetUnhandledExceptionFilter` handler beside the
-signals (`std::signal(SIGSEGV)` may not see an access violation from another DLL: CUDA,
-ONNX Runtime, the driver): the `[CRASH]` line with the exception's code and the module
-it came from, and a minidump in `logs/` (`MiniDumpWriteDump`, `dbghelp`; a few MB a
-crash), which lets a crash as the one of 35b be read after it. Seen only by a QA pass.
-
-What holds and stays: the form of a line, the tags of a job, a flush per line, Qt's
-messages in the log, a command printing its log on the console, the second line naming
-the build. Out of it: the Python logs (`train.log`, `python_env_setup.log`) in their own
-folders.
-
-When built: `docs/feature_guide.md` (the log's row, the command line), the QA prompt,
-CLAUDE.md (the log's name under the build commands), this section cut to what is left.
+**E. The crash on Windows.** A `SetUnhandledExceptionFilter` handler installed in
+`main()` after the signals (`std::signal(SIGSEGV)` may not see an access violation from
+another DLL: CUDA, ONNX Runtime, the driver; the crash on close of pass 35b left no
+`[CRASH]` line, `backlog.md`): the `[CRASH]` line with the exception's code and the
+module and offset it came from, written into a fixed buffer (the heap may be broken),
+and a minidump `logs/<run>.dmp` (`MiniDumpWriteDump`, `dbghelp`; its path made when
+the log opens; a few MB a crash, counted and removed with its run by the retention).
+In the process, as is usual at this size (out of the process, as Crashpad does, is
+sturdier and much heavier). `window --debug-crash-after MS` crashes on purpose, for a
+QA pass to see it. Its own commit; seen only on Windows.
 
 ## From the comic-strip tests (wishlist of 2026-12-05)
 

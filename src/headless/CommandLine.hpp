@@ -488,7 +488,8 @@ inline std::string overview() {
         for (const Command& c : kCommands)
             if (c.testing == testing) text += "  " + padded(left(c), width + 2) + std::string(c.summary) + "\n";
     }
-    text += "\nA command prints its log to the console and to Image_generator.log, and ends with\n"
+    text += "\nA command prints its log to the console and to a file of the logs folder, named\n"
+            "on its last line, and ends with\n"
             "exit code 0 when it worked, 1 on an error, 130 when it was stopped (Ctrl+C).\n"
             "A path that is not absolute is counted from the folder the command is typed in.\n";
     return text;

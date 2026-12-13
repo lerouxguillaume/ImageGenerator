@@ -126,17 +126,26 @@ int main(int argc, char** argv) {
     const platform::ExclusiveLock instance =
         platform::ExclusiveLock::tryTake(platform::executableDir() / ".instance.lock");
     Logger::setPrimaryInstance(instance.state() != platform::ExclusiveLock::State::Held);
-    // Opening the log empties it. The window opens it at once; a command at
-    // its first log line, so that help, --version or a command line that is
-    // refused before anything is done leave the log of the run before as it is.
+    // One log file per run (Logger::Run). The window opens it at once; a
+    // command at its first log line, so that help, --version or a command line
+    // that is refused before anything is done make no file.
     // Under its header the log says which build writes it, as --version does.
     {
         std::string build = headless::versionText();
         while (!build.empty() && build.back() == '\n') build.pop_back();
         Logger::setBuildLine(build);
     }
-    if (argc < 2) Logger::init("Image_generator.log");
-    else          Logger::initAtFirstLine("Image_generator.log");
+    {
+        Logger::Run run;
+        run.dir         = (platform::executableDir() / "logs").string();
+        run.oldNamesDir = platform::executableDir().string();
+        if (argc < 2) {
+            run.kind = "window";
+            Logger::open(run);
+        } else {
+            Logger::openAtFirstLine(std::move(run));   // named by the command (nameRun)
+        }
+    }
 
     std::set_terminate(onTerminate);
     std::signal(SIGSEGV, onSignal);
@@ -151,6 +160,9 @@ int main(int argc, char** argv) {
     sd::Pipeline pipeline;
     headless::WindowRun asked;
     if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline, asked)) {
+        // Where its log is, last: a command that wrote none (help, --version,
+        // a command line refused) says nothing.
+        if (const std::string log = Logger::currentPath(); !log.empty()) std::cout << "Log: " << log << "\n";
         releaseModelBeforeExit(pipeline, *code);
         return *code;
     }
