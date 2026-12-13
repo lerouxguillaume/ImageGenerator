@@ -57,6 +57,15 @@ Nothing open (QA pass 19 closed the last two).
 
 ## Low Priority
 
+- ONNX Runtime writes its own messages to the console, not to the run's log: a
+  `generate` on the card prints about 1,135 `[W:onnxruntime ...]` lines on stderr
+  (QA pass 40, Windows CUDA, about 590 KB: initializers that appear in the graph's
+  inputs, Memcpy nodes, nodes not given to the preferred provider), and none is in
+  the log file. The environments are made at the WARNING level with the runtime's
+  default logger (`SdTypes.hpp`, `SmallModel.cpp`). To do: a logging function of
+  ours given to each `Ort::Env`, which writes the runtime's messages to the run's log
+  (the nodes on the processor say something about speed) and prints only its errors
+  on the console. The same on `main`.
 - Maximized on Windows, the window loses three rows of pixels (first seen in QA pass
   14, measured in passes 20 to 23). Nothing is planned: the rows are lost after the
   app, and trying the driver's settings is not in the scope (2026-12-08). Kept for the

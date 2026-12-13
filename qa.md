@@ -10,7 +10,8 @@ follows it (`git log --grep "QA pass"`). The paragraphs of passes 23 to 33 are t
 file at `e3b5a5d`; the checks pass 34 ran are this file at `11bb38f`,
 those of pass 35 (both runs) this file at `e0b9390`, those of pass 36 this file at
 `01bed87`, those of pass 37 this file at `41e4869`, those of pass 38 this file at
-`74f8e9d`, those of pass 39 this file at `c0de95b`.
+`74f8e9d`, those of pass 39 this file at `c0de95b`, those of pass 40 this file at
+`057b429`.
 
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
@@ -101,88 +102,45 @@ screens of `main`'s window (the two others were seen by pass 37).
    Expected: the log's `Image model unloaded for the Train page (loaded again by the
    next generation)`; it said `for a LoRA training`, with no training started.
 
-## After QA pass 39 (branch `qt`, written 2026-12-13)
+## Left from QA pass 39 (branch `qt`)
 
-What the pass found, changed on Linux. The app folder is `image-generation-qt`.
+The app folder is `image-generation-qt`.
 
-1. `window --debug-press frame.activity@2000`, on Create.
-   Expected: the "Assistant" tag whole under the Activity button, over the prompt
-   panel (the pass saw its top edge alone); with the search open, the top bar is
-   dimmed as the page is.
-2. The search open, the mouse moved onto a row and left there, then the arrows.
-   Expected: the arrows move the current row, and Enter runs the row they are on,
-   not the one under the mouse; a mouse that moves again takes the current row.
-3. The window just opened, nothing typed; then a letter typed in the prompt field;
-   then the field emptied (spaces alone too), with a negative prompt typed.
-   Expected: Generate is faint and answers nothing, by the mouse, Enter and
-   Ctrl+Enter, and its row of the search is faint with "Type a prompt first."; the
-   letter brings it back. `window --debug-press create.generate@2000` with no prompt:
-   the log has `Command: create.generate (assistant) refused: Type a prompt first.`
-4. An image file dropped by hand.
-   Expected: the log's `Command: create.image (user):` line has the file's path as
-   `--debug-drop` writes it (`C:\...`), not a `file:///` address.
-5. To report if seen: Ctrl + the number pad's Enter starting no run (the pass saw it
-   once; it worked when tried again by hand), with NumLock's state.
-6. The meter after the window is closed and opened again with a model's run before
-   (not asked by passes 38 and 39).
-   Expected: the tip's figure is the card's at that moment.
-
-## The import lock and the instance claim (branch `qt`, written 2026-12-13)
-
-Part A of the log's design (`roadmap.md`), seen on Linux with a lock held by another
-process; on Windows the lock is a named mutex, not seen yet. The app folder is
-`image-generation-qt`.
-
-1. An `import` of a checkpoint started, and while it exports, a second `import`
-   (any file) from another console.
-   Expected: the second ends at once with `import FAILED: Another import is running
-   in another Image Generator (a window or a command): wait for it to end.`, and the
-   first goes on to its end.
-2. While the first import of 1 exports (a re-import of a model already in the list,
-   so that it writes `<id>.staging`), a `generate` from another console.
-   Expected: the `generate`'s log has `Import: an import is running; what earlier
-   imports left is not touched`, the staging folder is still there, and the
-   re-import ends with its model replaced.
-3. The window open, then a `generate` from a console.
-   Expected: each has its own file in `logs\`, and the command's third line says
-   another Image Generator of this folder is running.
+1. To report if seen: Ctrl + the number pad's Enter in the prompt field, a prompt
+   typed, starting no run (pass 39 saw it once; it worked when tried again by hand;
+   pass 40 did not have that case), with NumLock's state.
 
 ## The logs folder (branch `qt`, written 2026-12-13)
 
-Parts B to D of the log's design (`roadmap.md`), seen on Linux. The app folder is
-`image-generation-qt`; on its first start the old `Image_generator.log` and
-`Image_generator.<pid>.log` files of the folder are removed.
+Parts B to D of the log's design, seen by pass 40 but for this one.
 
-1. The window opened and closed, then a `generate`, then `help` and `--version`.
-   Expected: two files in `logs\` (`..._window_<pid>.log`, `..._generate_<pid>.log`),
-   the second line of each naming the build; the command's last console line is
-   `Log: <its path>`; `help` and `--version` add none.
-2. A file of `logs\` opened in Notepad while the window runs, then a command.
-   Expected: the window's file is not removed, accents and dashes read right.
-3. To see once if it can be had: a run past 20 MB (a long session of generations).
+1. To see once if it can be had: a run past 20 MB (a long session of generations).
    Expected: `<same name>.tail.log` beside it, which starts with the name of the
    first file; on Windows, when the tail is emptied it goes on writing (the emptying
    of a file the app holds open is not seen on Windows yet).
-4. 35 or more commands in a row (`generate` of one step).
-   Expected: 30 runs left in `logs\` at the start of the next one, the newest kept.
 
-## A crash on Windows (branch `qt`, written 2026-12-13)
+## After QA pass 40 (branch `qt`, written 2026-12-13)
 
-Part E of the log's design, seen on Linux only (`[CRASH] SIGSEGV`, exit code 1).
+What the pass found, changed on Linux.
 
 1. `window --debug-crash-after 3000`, the window started by hand or through WMI.
    Expected: no dialog; exit code -1073741819; the run's log ends with
    `[CRASH] exception 0xC0000005 (access violation, writing 0x0) in
    image_generator.exe+0x..., thread N; minidump <run>.dmp`, and that `.dmp` is
-   beside it (a few MB).
-2. A generation on the card, then the log read.
-   Expected: no `Crash trace: the crash filter had been replaced` line; if there is
-   one, report it with the line before it (a library loaded during the run).
-3. After any crash with no `[CRASH]` line: the event log's entry, with
+   beside it (a few MB). Pass 40 saw `[CRASH] SIGSEGV`, exit code 1 and no dump:
+   the signal handlers of before ran first; they are no longer set on Windows for
+   SIGSEGV and SIGFPE.
+2. After any crash with no `[CRASH]` line: the event log's entry, with
    `Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 5 | Format-List`.
    Its code and module say what Windows ended (a heap corruption 0xC0000374 has no
    line of ours). A full dump of such a crash needs Windows Error Reporting's
    LocalDumps key on the machine (administrator): not set, to decide by Guillaume.
+3. A `generate`.
+   Expected: its last console line is `Log: <its path>`, after `ModelManager:
+   releasing 1 cached model(s) on request.` (pass 40 saw the release's line last).
+4. The search opened, Down twice, Escape; opened again.
+   Expected: the current row is the first (pass 40 saw the third, the row run or left
+   last).
 
 ## The list command (written 2026-12-11)
 

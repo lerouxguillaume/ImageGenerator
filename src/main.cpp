@@ -62,9 +62,18 @@ void onTerminate() {
 // that case nothing is released and the process leaves at once; the system frees
 // the memory, and the pipeline is not destroyed either. The LLM library is not
 // shut down on that path either: its shutdown frees card memory the same way.
-void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode) {
+// A command's last console line: where its log is, after the release's own
+// line; a command that wrote none (help, --version, a command line refused)
+// says nothing.
+void sayLogPath() {
+    // Flushed: the path after a GPU error ends in std::_Exit, which flushes nothing.
+    if (const std::string log = Logger::currentPath(); !log.empty()) std::cout << "Log: " << log << '\n' << std::flush;
+}
+
+void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode, bool isCommand) {
     if (pipeline.inferenceFailureSeen()) {
         Logger::info("Exit after a GPU error: nothing more is released, the process ends now.");
+        if (isCommand) sayLogPath();
         std::_Exit(exitCode);
     }
     // The LLM library first: every LLM object is gone here (a command's with
@@ -76,6 +85,7 @@ void releaseModelBeforeExit(sd::Pipeline& pipeline, int exitCode) {
     } catch (const std::exception& e) {
         Logger::error("Releasing the model at exit failed: " + std::string(e.what()));
     }
+    if (isCommand) sayLogPath();
 }
 
 #if defined(_WIN32)
@@ -149,12 +159,19 @@ int main(int argc, char** argv) {
     }
 
     std::set_terminate(onTerminate);
-    std::signal(SIGSEGV, onSignal);
+    // abort() goes through the signal alone, on every system.
     std::signal(SIGABRT, onSignal);
+#if !defined(_WIN32)
+    std::signal(SIGSEGV, onSignal);
     std::signal(SIGFPE,  onSignal);
-    // Windows: our own filter in place of MinGW's, which turned an exception
-    // into the signals above: the [CRASH] line with its module, and a minidump
-    // beside the run's log. Nothing elsewhere.
+#endif
+    // Windows: our own filter in place of MinGW's: the [CRASH] line with its
+    // module, and a minidump beside the run's log. SIGSEGV and SIGFPE are left
+    // to the system there: the exe and Qt's DLLs share msvcrt's table of
+    // signals, and a MinGW or msvcrt handler met before the filter called a
+    // handler set in it, which ended the process with "[CRASH] SIGSEGV", exit
+    // code 1 and no dump (QA pass 40). Left at their default, those handlers
+    // pass the exception on to the filter. Nothing elsewhere.
     crashtrace::install();
 
     // With a command: it runs without the window, and nothing of Qt is made
@@ -165,10 +182,7 @@ int main(int argc, char** argv) {
     sd::Pipeline pipeline;
     headless::WindowRun asked;
     if (auto code = headless::maybeRunHeadless(argc, argv, launchDir, pipeline, asked)) {
-        // Where its log is, last: a command that wrote none (help, --version,
-        // a command line refused) says nothing.
-        if (const std::string log = Logger::currentPath(); !log.empty()) std::cout << "Log: " << log << "\n";
-        releaseModelBeforeExit(pipeline, *code);
+        releaseModelBeforeExit(pipeline, *code, true);
         return *code;
     }
 
@@ -190,6 +204,6 @@ int main(int argc, char** argv) {
                                .components = asked.components, .crashAfterMs = asked.crashAfterMs};
     for (const auto& typed : asked.typed) options.typed.push_back({typed.control, typed.text, typed.afterMs});
     const int code = window::run(argv[0], options, pipeline);
-    releaseModelBeforeExit(pipeline, code);
+    releaseModelBeforeExit(pipeline, code, false);
     return code;
 }

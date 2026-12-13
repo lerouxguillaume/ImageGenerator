@@ -23,7 +23,12 @@ Rectangle {
     // row at the open and not from the arrows after (Windows says the mouse's
     // place again each time the rows are drawn: QA pass 39).
     property var rest: null
-    onVisibleChanged: rest = null
+    // Each open starts on the first row: the rows of an open are often those
+    // of the one before, which say no change (QA pass 40 saw the last row run).
+    onVisibleChanged: {
+        rest = null
+        current = 0
+    }
 
     function takeKeyboard() { field.forceActiveFocus() }
     function pickCurrent() {
