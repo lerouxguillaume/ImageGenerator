@@ -109,6 +109,73 @@ only in a console. Not built for Windows.
    Expected: no path with a forward slash (the other lists and the window's lines
    were read in the pass).
 
+## The Qt window's design system (branch `qt`, written 2026-12-13)
+
+Step 1 of `roadmap_ui.md`, seen on Linux under Xephyr with a simulated pointer and
+keys; nothing of it on Windows. The app folder is `image-generation-qt`. The page of
+the components is `image_generator.exe window --debug-components`; the flags that
+press and type by themselves are in `docs/golden_harness.md`.
+
+1. Windows: the page opened.
+   Expected: the log's `Window: text in Inter, 4 weights loaded` and no `WARN` line of
+   Qt about a module, a font or a page; the text in Inter, the same letters as the
+   Linux picture; every icon of the grid drawn, with round ends; the shadows of the
+   notices and the open menu soft, not a hard rectangle.
+2. The buttons, with the mouse: each look (plain, primary, danger, ghost) under the
+   mouse, held down, and the row that is not offered.
+   Expected: a lighter shade under the mouse and a darker one held down; a hand for a
+   pointer; the row not offered faint, with no change under the mouse and no hand.
+3. The keyboard: Tab from the first button through the page, Shift+Tab back, Space
+   and Enter on a button, a chip and a segment.
+   Expected: a ring a little off the control the keyboard is on, none after a click;
+   the controls not offered are passed over; Space and Enter do what a click does; a
+   slider's track is passed over and its field is not.
+4. An icon button: the mouse held still on each of the first three.
+   Expected: its tip after a moment (about 0.4 s), above the first, below the second,
+   at the right of the third; gone when the mouse leaves.
+5. The field of one line: a text typed and Enter; more typed and Escape; a text typed
+   and Tab.
+   Expected: `Given: <text>` under the fields after Enter and after Tab; Escape puts
+   back the text given last. With an accent and by the IME's keys (é, ñ): as typed.
+6. The first slider (1 to 4 by 0.25): a click on the track, a drag; in its field
+   `1.125`, `9`, `abc`, `2,5`, then `77` and Escape.
+   Expected: the drag stops on quarters; `1.125` is taken as it is; `9` becomes `4`;
+   `abc` puts the value of before back; `2,5` becomes `2.5`; Escape puts `2.5` back;
+   `Edited: <value>` follows each change and nothing else.
+7. The menu: its chip clicked; a row chosen by a click; opened again, the arrows and
+   Enter; opened again, Escape; opened again, a click elsewhere.
+   Expected: it opens above the chip, whole, the chosen row in the accent's colour;
+   the arrows start from that row; the chip takes the name of the row chosen; Escape
+   and the click elsewhere close it and choose nothing.
+8. The hand, one run each: `--debug-press components.primary@1500`, `components.icon`,
+   `components.chip`, `components.segment.1`; `--debug-type "components.line=red
+   fox@600"`, `"components.slider=3.25@600"`; `--debug-press components.opener@600`
+   with, in a second run, the row pressed while the menu is open if a way is found
+   (one press per run: to report if none).
+   Expected: the control outlined and tagged "Assistant", it shrinks and comes back
+   while a ring leaves it, then it does what a click does (the chip is on, the second
+   segment chosen, the menu open); a field glows and is tagged while its text fills,
+   and its text is given at the end (`Given: red fox`, `Edited: 3.25`);
+   `components.off` answers nothing and the log has the `WARN` line.
+9. The frame (`window`, a model in the list): the icon bar; a generation, looked at
+   while it loads and while it counts steps; Cancel during the steps; a generation
+   with an output folder that cannot be written to.
+   Expected: the icons and labels of the bar, Create marked; the progress card at the
+   bottom of the image, its bar full and breathing during the load, then filling
+   with the steps; Cancel stops the run and no file is written; the failure is one
+   card at the bottom right of the image, above the progress card's line, red, which
+   stays until its cross is clicked.
+10. The frame: an image file dropped on the image area with the mouse; a file that is
+    not an image.
+    Expected: the border lit while the file is held over the area; the image shown;
+    for the other a notice, and nothing shown. (Not tried on Linux: Xephyr has no
+    drop.)
+11. By eye, to report with a picture: the "Assistant" tag at 10 px and the text of
+    the chips and segments at 12 px (the prototype had 10.5 and 12.5); the tag above
+    Generate, which covers the end of the model's name during a press; the alert mark
+    of an error notice; whether a page of this size is sharp on a screen scaled to
+    125 % or 150 %.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux
