@@ -53,6 +53,11 @@ const std::vector<Test>& tests() {
         {"lora", "testLoraMerge", testLoraMerge},
         {"lora", "testUnetNaN", testUnetNaN},
         {"lora", "testCardFull", testCardFull},
+        // job_tests.cpp
+        {"job", "testJobDone", testJobDone},
+        {"job", "testJobStopped", testJobStopped},
+        {"job", "testJobFailed", testJobFailed},
+        {"job", "testSheetAndRecolour", testSheetAndRecolour},
     };
     return all;
 }

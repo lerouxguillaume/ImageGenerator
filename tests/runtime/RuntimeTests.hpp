@@ -31,3 +31,8 @@ void testHires(const Given& in);
 void testLoraMerge(const Given& in);
 void testUnetNaN(const Given& in);
 void testCardFull(const Given& in);
+// job_tests.cpp
+void testJobDone(const Given& in);
+void testJobStopped(const Given& in);
+void testJobFailed(const Given& in);
+void testSheetAndRecolour(const Given& in);

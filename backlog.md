@@ -94,11 +94,6 @@ Nothing open (QA pass 19 closed the last two).
 
 From the audit of 2026-12-10 (read, nothing measured).
 
-- No test runs a job from end to end: `GenerationService` on the toy model of
-  `tests/runtime/`, from a request to the file written and the status the window
-  reads. Covered beside it: the rules (`domain_tests`), and `ModelManager`, the loader
-  and a plain run, an Edit, hires, a LoRA merge, a full card (`runtime_tests`). To do:
-  one `runtime_tests` area that starts a job through the service and reads its outcome.
 - The Python side of a training has no test: the training loop (`train_lora`) is
   checked only by a real training. Tested beside it (`tests/scripts/`): the rules that
   need no model (`test_lora_train_rules.py`: the pairs, the trigger word, the sizes,

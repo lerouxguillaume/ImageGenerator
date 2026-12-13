@@ -350,8 +350,10 @@ with a VAE encoder, a weight in `unet.onnx.data` and its companion safetensors, 
 5 kB with the toy LoRA and the UNet that gives NaN beside it; a run in milliseconds). No
 card and no real model; the whole program runs in about three seconds. Built only in a build without a GPU provider (`build/`): with one the
 loader would put the toy sessions on the card. Its `ctest` entries are `runtime.cache`,
-`runtime.run`, `runtime.edit` (an Edit, inpainting, hires) and `runtime.lora` (a LoRA
-merge, a UNet that gives NaN); `./build/runtime_tests tests/runtime/models [AREA]` runs it by hand.
+`runtime.run`, `runtime.edit` (an Edit, inpainting, hires), `runtime.lora` (a LoRA
+merge, a UNet that gives NaN) and `runtime.job` (a job as the window runs it: built,
+posted to the worker, run by `GenerationService`, its outcome collected; a contact
+sheet and a recolour too); `./build/runtime_tests tests/runtime/models [AREA]` runs it by hand.
 
 - It checks the path of a run, not its image: a toy model's pixels mean nothing and are
   compared only with each other (the same seed, another seed, before and after a stop),

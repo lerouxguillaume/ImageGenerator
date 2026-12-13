@@ -757,7 +757,7 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     # One file per area (tests/runtime/<area>_tests.cpp) and one ctest entry
     # each, as for the domain tests.
     if(NOT USE_CUDA AND NOT USE_DML)
-        set(RUNTIME_TEST_AREAS cache run edit lora)
+        set(RUNTIME_TEST_AREAS cache run edit lora job)
         set(_runtime_test_sources tests/runtime/main.cpp)
         foreach(_area ${RUNTIME_TEST_AREAS})
             list(APPEND _runtime_test_sources tests/runtime/${_area}_tests.cpp)
