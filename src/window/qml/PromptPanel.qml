@@ -50,11 +50,9 @@ Rectangle {
         PushButton {
             width: parent.width
             text: "Generate"
-            controlName: "create.generate"
+            command: "create.generate"
             look: PushButton.Look.Primary
             size: PushButton.Size.Large
-            enabled: panel.jobs.canGenerate
-            onClicked: panel.jobs.generate()
         }
         Text {
             width: parent.width

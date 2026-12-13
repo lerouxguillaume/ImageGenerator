@@ -29,9 +29,10 @@ public:
     // A file the app wrote.
     void show(const std::string& path);
 
-    // What was dropped on the image area: its first file is shown when it is
-    // an image; anything else is said in a notice and changes nothing.
-    Q_INVOKABLE void drop(const QUrl& file);
+    // What was dropped on the image area (the command create.image): it is
+    // shown when it is an image; anything else is said in a notice and
+    // changes nothing. False then.
+    bool drop(const QUrl& file);
 
     QUrl image() const { return image_; }
 

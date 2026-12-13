@@ -182,6 +182,7 @@ set(DOMAIN_SOURCES
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
     src/job/Task.cpp
+    src/command/CommandTable.cpp
     src/notice/NoticeList.cpp
     src/slider/SliderValue.cpp
     src/train/TrainDataset.cpp
@@ -257,6 +258,7 @@ set(CLI_SOURCES
 set(WINDOW_SOURCES
     src/window/Activity.cpp
     src/window/AssistantHand.cpp
+    src/window/Commands.cpp
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
     src/window/Notices.cpp
@@ -780,6 +782,11 @@ if(BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME qml_tokens
                  COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/check_qml_tokens.sh"
                          "${CMAKE_SOURCE_DIR}/src/window/qml")
+        # A command a page names is one of the table (src/command/CommandTable.hpp).
+        add_test(NAME qml_commands
+                 COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/check_qml_commands.sh"
+                         "${CMAKE_SOURCE_DIR}/src/window/qml"
+                         "${CMAKE_SOURCE_DIR}/src/command/CommandTable.hpp")
     endif()
 
     # The import scripts' own tests (tests/scripts, Python unittest). They need

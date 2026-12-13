@@ -1,4 +1,5 @@
 import QtQuick
+import ImageGenerator
 import QtQuick.Templates as T
 
 // A small pill with a text: a choice that is on or off (`checked`), or, with
@@ -8,8 +9,14 @@ T.Button {
 
     // A small arrow after the text: the chip opens a menu.
     property bool arrow: false
-    // Its name for the assistant; empty: it has none.
-    property string controlName
+    // The command it runs when clicked ("create.generate"), of the window's
+    // table; empty: it has none, and its page says what a click does. With
+    // one it is offered when the command is.
+    property string command
+    // Its name for the assistant's hand: its command's id, or a name of its
+    // own for a control without a command; empty: it has none.
+    property string controlName: command
+    readonly property string whyNot: command.length > 0 ? (Commands.why[command] ?? "") : ""
     // Under the mouse, for one that is offered: Qt says `hovered` of the
     // others too.
     readonly property bool lit: enabled && hovered
@@ -22,6 +29,8 @@ T.Button {
     opacity: enabled ? 1 : Theme.offOpacity
     // Enter presses as Space does, on every system (Qt asks the system which
     // keys press a button, and Windows says Space alone).
+    enabled: whyNot.length === 0
+    onClicked: if (command.length > 0) Commands.run(command)
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
 
@@ -64,6 +73,7 @@ T.Button {
         id: assist
         name: chip.controlName
         corner: chip.height / 2
+        own: chip.command.length === 0
         onFired: chip.clicked()
     }
 }

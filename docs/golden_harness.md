@@ -232,20 +232,25 @@ when no frame was drawn by then), and `--debug-seed N` is the seed of every gene
 of the window, which has no seed field: with it, the texts of a golden typed in the
 two fields and the model's steps and guidance in a scratch `config.json`, the window's
 image has the golden's pixels (the file differs: it carries its generation data).
-`--debug-press NAME@MS` presses a named control the assistant's way that long after the
-first frame (`create.generate@9000`, `create.cancel`, `frame.activity`, the button of the
-Activity panel; `nav.create`, `nav.train`, `nav.library`, `nav.models`, `nav.settings`,
-the icon bar's screens, `nav.assistant` and `assistant.hide`, the assistant's panel): it
-is shown pressed and tagged
-for 700 ms, then its own click fires; a press nothing answers is a `WARN` line.
+`--debug-press NAME@MS` asks for a command the assistant's way that long after the
+first frame, by its id, which is its control's name (`create.generate@9000`,
+`create.cancel`, `frame.activity`, the button of the Activity panel; `nav.create`,
+`nav.train`, `nav.library`, `nav.models`, `nav.settings`, the icon bar's screens,
+`nav.assistant` and `assistant.hide`, the assistant's panel): its screen is shown when
+another is, its control is shown pressed and tagged for 700 ms, then the command runs.
+The log has `Command: create.generate (assistant)`, as it has `(user)` for a click; a
+command not offered is `refused:` with why, and a press nothing answers is a `WARN`
+line.
 `--debug-type NAME=TEXT@MS`, once per field (`create.prompt`, `create.negative`), types
 a text into a named field the same way, a character every 25 ms, in place of what it
 holds: with it a run of the window needs no simulated keys, so it can be started
 through WMI on Windows. One thing at a time: a press asked while a field fills is
 refused with a `WARN` line, so leave the typing its time. `--debug-drop FILE` shows a
-file at the first frame as if it had been dropped on the image. `--debug-components`
+file at the first frame as if it had been dropped on the image (the command
+`create.image`). `--debug-components`
 shows the page of the design system in place of the app's: every component in each of
-its looks, live (a state under the mouse is seen with the mouse; the hand presses
+its looks, live (its samples are controls without a command: the hand's press of one
+fires its own click; a state under the mouse is seen with the mouse; the hand presses
 `components.plain`, `.primary`, `.danger`, `.ghost`, `.large`, `.cancel`, `.icon`,
 `.chip`, `.segment.0` and `.segment.1`, `.opener` (which opens a menu, whose rows are
 `components.menu.0` to `.2` while it is open), and types into `components.field`,

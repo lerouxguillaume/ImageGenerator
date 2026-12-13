@@ -3,8 +3,9 @@ import ImageGenerator
 
 // The window's frame: the top bar, the icon bar, the assistant's panel, and
 // the screen that is shown (Shell says which); over them the Activity panel
-// and the notices. Layout only: a value a page shows is computed in C++
-// (roadmap_ui.md, "How the Qt code is built").
+// and the notices. Layout only: a value a page shows is computed in C++, and
+// what a page does is a command, asked of Commands (roadmap_ui.md, "How the
+// Qt code is built").
 Window {
     id: root
 
@@ -79,7 +80,7 @@ Window {
         anchors.left: iconBar.right
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
-        onHidden: Shell.assistantOpen = false
+        hideCommand: "assistant.hide"
     }
     // The Activity panel, over the page. A click on the page closes it, as
     // its cross, its button of the top bar and Escape do.
@@ -89,7 +90,7 @@ Window {
         anchors.right: parent.right
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
-        onPressed: Activity.open = false
+        onPressed: Commands.run("activity.close")
     }
     ActivityPanel {
         visible: Activity.open
@@ -98,13 +99,13 @@ Window {
         anchors.bottom: parent.bottom
         running: Activity.running
         kept: Notices.kept
-        onClosed: Activity.open = false
+        onClosed: Commands.run("activity.close")
         onVisibleChanged: if (visible) takeKeyboard()
     }
     Shortcut {
         sequences: [StandardKey.Cancel]
         enabled: Activity.open
-        onActivated: Activity.open = false
+        onActivated: Commands.run("activity.close")
     }
     // The frame's notices, over whatever screen is shown: at the bottom
     // right of the page, and on Create left of the prompt panel.

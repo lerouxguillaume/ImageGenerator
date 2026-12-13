@@ -6,15 +6,16 @@ import ImageGenerator
 // The left bar: the assistant, then one entry per screen, Settings at the
 // bottom. The entry of the screen shown is lit; the assistant's is lit while
 // its panel is open, beside it. It keeps nothing: Shell has both, and each
-// entry has a name for the assistant's hand (nav.train).
+// entry runs its command (nav.train), which is its name for the assistant's
+// hand too.
 Rectangle {
     id: bar
 
     readonly property list<string> labels: ["Assistant", "Create", "Train", "Library", "Models", "Settings"]
-    readonly property list<string> names: ["nav.assistant", "nav.create", "nav.train", "nav.library", "nav.models",
-                                           "nav.settings"]
-    // The screen of each entry. The first entry is the assistant's, which
-    // shows none: its place in the list is not read.
+    readonly property list<string> commands: ["nav.assistant", "nav.create", "nav.train", "nav.library",
+                                              "nav.models", "nav.settings"]
+    // The screen of each entry, for its light. The first entry is the
+    // assistant's, which shows none: its place in the list is not read.
     readonly property list<int> screens: [Shell.Create, Shell.Create, Shell.Train, Shell.Library, Shell.Models,
                                           Shell.Settings]
     readonly property list<string> paths: [Icons.chat, Icons.create, Icons.train, Icons.library, Icons.models,
@@ -32,10 +33,7 @@ Rectangle {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         text: bar.labels[index]
-        onClicked: {
-            if (index === 0) Shell.assistantOpen = !Shell.assistantOpen
-            else Shell.screen = bar.screens[index]
-        }
+        onClicked: Commands.run(bar.commands[index])
         Keys.onReturnPressed: click()
         Keys.onEnterPressed: click()
 
@@ -74,9 +72,9 @@ Rectangle {
         }
         AssistantPress {
             id: assist
-            name: bar.names[entry.index]
+            name: bar.commands[entry.index]
             corner: Theme.radiusField
-            onFired: entry.clicked()
+            own: false
         }
     }
 

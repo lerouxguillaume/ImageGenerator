@@ -11,8 +11,10 @@ Rectangle {
     // Cancel was asked: the job is winding down, and Cancel is not offered.
     property bool stopping: false
     // The name of its Cancel for the assistant; empty: it has none.
-    property string cancelName
-    signal cancelled()
+    // Cancel's command ("create.cancel"); a sample has none, and can give
+    // its Cancel a name for the hand.
+    property string cancelCommand
+    property string cancelName: cancelCommand
 
     readonly property bool counted: progress >= 0
     // How much of the bar is filled, 0 to 1.
@@ -53,9 +55,9 @@ Rectangle {
                 anchors.right: parent.right
                 text: "Cancel"
                 size: PushButton.Size.Small
+                command: card.cancelCommand
                 controlName: card.cancelName
-                enabled: !card.stopping
-                onClicked: card.cancelled()
+                enabled: !card.stopping && whyNot.length === 0
             }
         }
         Rectangle {

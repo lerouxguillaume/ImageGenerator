@@ -5,6 +5,8 @@
 // panel is open. The record of what was said is the notices' own
 // (notice::List); opening the panel is the look that marks it seen. A thin
 // adapter: it reads the job queue and the notices, and decides nothing else.
+// The panel is opened and closed by a command (frame.activity,
+// activity.close).
 #include "FrameObject.hpp"
 
 #include <QObject>
@@ -22,7 +24,7 @@ class Activity : public QObject {
     Q_PROPERTY(QVariantList running READ running NOTIFY runningChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool alert READ alert NOTIFY countChanged)
-    Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY openChanged)
+    Q_PROPERTY(bool open READ open NOTIFY openChanged)
 
 public:
     Activity(Notices& notices, JobQueue& jobs, QObject* parent = nullptr);

@@ -2,6 +2,7 @@
 
 #include "Activity.hpp"
 #include "AssistantHand.hpp"
+#include "Commands.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
 #include "JobQueue.hpp"
@@ -26,10 +27,14 @@
 #include <QString>
 #include <QSysInfo>
 #include <QTimer>
+#include <QUrl>
 #include <QVariant>
 
 #include <exception>
+#include <functional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace window {
 namespace {
@@ -89,6 +94,73 @@ void loadTextFont() {
     Logger::info("Window: text in " + family.toStdString() + ", " + std::to_string(loaded) + " weights loaded");
 }
 
+// The screen of a command, as the frame names it. Any has none: Create stands
+// for it and is not read.
+Shell::Screen screenOf(command::Screen screen) {
+    switch (screen) {
+        case command::Screen::Train:    return Shell::Train;
+        case command::Screen::Library:  return Shell::Library;
+        case command::Screen::Models:   return Shell::Models;
+        case command::Screen::Settings: return Shell::Settings;
+        case command::Screen::Any:
+        case command::Screen::Create:   break;
+    }
+    return Shell::Create;
+}
+
+// What each command of the table does (command/CommandTable.hpp), given to
+// the door here, where the window's objects are all known: none of them
+// knows another, or the door.
+void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
+                  Activity& activity) {
+    using Ran = Commands::Ran;
+    const auto instant = [&commands](std::string_view id, std::function<void()> act) {
+        commands.give(id, {[act = std::move(act)](const QString&) {
+                               act();
+                               return Ran::Done;
+                           },
+                           {}});
+    };
+    commands.give("create.generate",
+                  {[&jobs](const QString&) { return jobs.generate() ? Ran::Started : Ran::Failed; },
+                   [&jobs] { return jobs.busy() ? QStringLiteral("A generation is running.") : jobs.whyNot(); }});
+    commands.give("create.cancel", {[&jobs](const QString&) {
+                                        jobs.cancel();
+                                        return Ran::Done;
+                                    },
+                                    [&jobs] {
+                                        if (!jobs.busy()) return QStringLiteral("Nothing is running.");
+                                        return jobs.stopping() ? QStringLiteral("It is stopping.") : QString();
+                                    }});
+    // A file's path, or what a drop gives: a URL.
+    commands.give("create.image", {[&shown](const QString& file) {
+                                       const QUrl url(file);
+                                       const bool isUrl = url.isValid() && url.scheme().size() > 1;
+                                       return shown.drop(isUrl ? url : QUrl::fromLocalFile(file)) ? Ran::Done
+                                                                                                  : Ran::Failed;
+                                   },
+                                   {}});
+    instant("nav.create", [&shell] { shell.show(Shell::Create); });
+    instant("nav.train", [&shell] { shell.show(Shell::Train); });
+    instant("nav.library", [&shell] { shell.show(Shell::Library); });
+    instant("nav.models", [&shell] { shell.show(Shell::Models); });
+    instant("nav.settings", [&shell] { shell.show(Shell::Settings); });
+    instant("nav.assistant", [&shell] { shell.setAssistantOpen(!shell.assistantOpen()); });
+    instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
+    instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
+    instant("activity.close", [&activity] { activity.setOpen(false); });
+    commands.give("notice.close", {[&notices](const QString& id) {
+                                       notices.close(id.toInt());
+                                       return Ran::Done;
+                                   },
+                                   {}});
+    // What a command is offered on: the job, and nothing else yet.
+    QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
+    QObject::connect(&jobs, &JobQueue::ended, &commands,
+                     [&commands](bool done) { commands.jobEnded("create.generate", done); });
+    commands.complete();
+}
+
 int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) {
 #if defined(__linux__)
     // Without a display Qt ends the process itself (an abort, which the crash
@@ -139,6 +211,17 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
     Activity      activity(notices, jobs);
+    Commands      commands({[&hand](const QString& name, Commands::Then then) {
+                                return hand.press(name, std::move(then));
+                            },
+                            [&hand](const QString& name, const QString& text, Commands::Then then) {
+                                return hand.type(name, text, std::move(then));
+                            },
+                            [&shell](command::Screen screen) { return shell.screen() == screenOf(screen); },
+                            [&shell](command::Screen screen) { shell.show(screenOf(screen)); }});
+    // The page of the design system has no action of the app: its commands
+    // are given nothing, and its samples are controls without a command.
+    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, activity);
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being
@@ -148,6 +231,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     lendToPages(engine, GpuMeterForPages::kName, &gpuMeter);
     lendToPages(engine, ActivityForPages::kName, &activity);
     lendToPages(engine, ShellForPages::kName, &shell);
+    lendToPages(engine, CommandsForPages::kName, &commands);
     if (options.components) {
         // The page of the design system, which reads none of Create's objects.
         engine.loadFromModule("ImageGenerator", "Components");
@@ -173,15 +257,15 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      + apiName(page->rendererInterface()->graphicsApi()) + ", " + std::to_string(page->width()) + "x"
                      + std::to_string(page->height()) + ", pixel ratio "
                      + QString::number(page->devicePixelRatio()).toStdString());
-        if (!options.dropped.empty())
-            shown.drop(QUrl::fromLocalFile(QString::fromStdString(options.dropped)));
+        // The harness's flags ask the commands, as a drop and the assistant do.
+        if (!options.dropped.empty()) commands.run("create.image", QString::fromStdString(options.dropped));
         for (const RunOptions::Typed& typed : options.typed)
-            QTimer::singleShot(typed.afterMs, &hand, [&hand, &typed] {
-                hand.type(QString::fromStdString(typed.control), QString::fromStdString(typed.text));
+            QTimer::singleShot(typed.afterMs, &commands, [&commands, &typed] {
+                commands.typeByName(QString::fromStdString(typed.control), QString::fromStdString(typed.text));
             });
         if (!options.pressControl.empty())
-            QTimer::singleShot(options.pressAfterMs, &hand, [&] {
-                hand.press(QString::fromStdString(options.pressControl));
+            QTimer::singleShot(options.pressAfterMs, &commands, [&] {
+                commands.pressByName(QString::fromStdString(options.pressControl));
             });
         if (options.shot.empty()) return;
         // A few frames later: the first one can be read back empty.

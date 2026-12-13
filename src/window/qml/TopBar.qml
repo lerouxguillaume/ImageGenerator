@@ -66,8 +66,7 @@ Rectangle {
             checked: Activity.open
             count: Activity.count
             alert: Activity.alert
-            controlName: "frame.activity"
-            onClicked: Activity.open = !Activity.open
+            command: "frame.activity"
         }
     }
 }

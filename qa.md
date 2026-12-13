@@ -124,6 +124,29 @@ What the pass found wrong in the frame, changed on Linux. The app folder is
    (not asked by pass 38).
    Expected: the tip's figure is the card's at that moment.
 
+## The command layer (branch `qt`, written 2026-12-13)
+
+Every button of the window now runs a command, and the assistant's press runs the same
+one. The log's `Command:` lines say each run and who asked.
+
+1. Each button by the mouse: the six entries of the icon bar, the arrow that hides the
+   assistant, Activity (its button, its cross, Escape, a click on the page), a notice's
+   cross, Generate, Cancel. Expected: each does what it did in pass 38, and the log has
+   one `Command: <id> (user)` line per click.
+2. `window --debug-press create.generate@6000`, and a click on Train before the 6 s.
+   Expected: Create comes back by itself, Generate is shown pressed and tagged, the
+   run starts; `Command: create.generate (assistant)` in the log, and at the run's end
+   `Command: the job of create.generate is done`.
+3. Generate while a run goes on. Expected: the button is faint and answers nothing,
+   by the mouse and by Enter.
+4. `window --debug-press create.cancel@2000` with nothing running. Expected: nothing
+   is pressed; the log has `Command: create.cancel (assistant) refused: Nothing is
+   running.`
+5. An image file dropped on the image area by hand. Expected: it is shown, as before;
+   the log has `Command: create.image (user):` and its path.
+6. `window --debug-components --debug-press components.chip@2000`. Expected: the chip
+   is pressed and turns on, as before (a sample has no command).
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

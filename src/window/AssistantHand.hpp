@@ -1,16 +1,19 @@
 #pragma once
 // The assistant's hand: how something that is not the mouse or the keyboard
 // uses a control of the window, in sight. No pointer is drawn: a button named
-// is shown pressed, lit and tagged "Assistant" for a moment, then fires, and
-// what fires is the control's own click; a field named is tagged while its
-// text fills, a character at a time (roadmap_ui.md, "The assistant"). Until
-// the command layer exists (step 3) the control fires itself; then the
-// command will run the action and name the control to light.
+// is shown pressed, lit and tagged "Assistant" for a moment; a field named is
+// tagged while its text fills, a character at a time (roadmap_ui.md, "The
+// assistant"). The hand shows and acts on nothing: what a press runs is its
+// command, by the window's Commands once the press is over (`then`). A
+// control that has no command (a sample of the components' page, the row of
+// an open menu) fires its own click at that moment.
 #include "FrameObject.hpp"
 
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
+
+#include <functional>
 
 namespace window {
 
@@ -28,13 +31,18 @@ public:
     // Between two characters typed into a field.
     static constexpr int kTypeMs = 25;
 
+    // Called once the press or the typing is over. `answered`: a control of
+    // that name was on screen and offered.
+    using Then = std::function<void(bool answered)>;
+
     // Presses the control of that name ("create.generate"). One thing at a
-    // time: a press or a typing asked meanwhile is refused and logged.
-    void press(const QString& name);
+    // time: a press or a typing asked meanwhile is refused and logged, the
+    // answer is false and `then` is never called.
+    bool press(const QString& name, Then then = {});
 
     // Types `text` into the field of that name ("create.prompt"), in place of
     // what it holds. Under the same rule.
-    void type(const QString& name, const QString& text);
+    bool type(const QString& name, const QString& text, Then then = {});
 
     QString control() const { return control_; }
 
@@ -45,17 +53,21 @@ public:
 
 signals:
     void controlChanged();
-    // The moment the pressed control acts.
+    // The end of a press: the control of that name answers (took), and
+    // clicks when it has no command.
     void fire(const QString& name);
     // What the field of that name holds now, as the typing goes.
     void typed(const QString& name, const QString& text);
 
 private:
     void typeNext();
-    void release();
+    // The hand is free again, then `then` is told: what it runs may use the
+    // hand at once.
+    void release(bool answered);
 
     QString control_;
     bool    taken_ = false;
+    Then    then_;
     QString typing_;         // the text being typed
     int     typedChars_ = 0; // how much of it the field holds
 };

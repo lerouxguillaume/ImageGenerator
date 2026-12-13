@@ -4,6 +4,7 @@
 #include "job/GenerationJobBuilder.hpp"
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
+#include "command/CommandTable.hpp"
 #include "notice/NoticeList.hpp"
 #include "slider/SliderValue.hpp"
 #include "job/RunJob.hpp"
@@ -1196,4 +1197,74 @@ void testSliderValue() {
     Value wrong(Range{2.0, 2.0, 0.0}, 9.0);
     CHECK(wrong.range().max > wrong.range().min && wrong.range().step > 0.0);
     CHECK(wrong.value() == wrong.range().max);
+}
+
+// The window's commands (command::kCommands) and the rule of a run
+// (command::planOf): who is shown what before a command runs, and what is
+// refused.
+void testCommands() {
+    using namespace command;
+
+    // The table: an id is "group.name" in small letters, there once, with a title.
+    for (const Spec& spec : all()) {
+        const std::size_t dot = spec.id.find('.');
+        CHECK(dot != std::string_view::npos && dot > 0 && dot + 1 < spec.id.size());
+        CHECK(std::all_of(spec.id.begin(), spec.id.end(), [](char c) { return c == '.' || (c >= 'a' && c <= 'z'); }));
+        CHECK(!spec.title.empty());
+        CHECK(std::count_if(all().begin(), all().end(), [&](const Spec& other) { return other.id == spec.id; }) == 1);
+        CHECK(find(spec.id) == &spec);
+        // A text is typed into a field, which is a control.
+        CHECK(spec.takes != Takes::Typed || spec.control);
+    }
+    CHECK(find("create.nothing") == nullptr && find("") == nullptr);
+
+    const Spec& generate = *find("create.generate");
+    CHECK(generate.screen == Screen::Create && generate.kind == Kind::Job);
+
+    // Under the user's hand: it runs, and nothing is shown first.
+    Plan plan = planOf(generate, Origin::User, "", false, false);
+    CHECK(plan.runs() && !plan.showScreen && !plan.light && !plan.type);
+    // From the search: its screen first when another is shown, no press.
+    plan = planOf(generate, Origin::Palette, "", false, false);
+    CHECK(plan.runs() && plan.showScreen && !plan.light);
+    CHECK(!planOf(generate, Origin::Palette, "", true, false).showScreen);
+    // The assistant: its screen, then its control lit.
+    plan = planOf(generate, Origin::Assistant, "", false, false);
+    CHECK(plan.runs() && plan.showScreen && plan.light && !plan.type);
+    plan = planOf(generate, Origin::Assistant, "", true, false);
+    CHECK(plan.runs() && !plan.showScreen && plan.light);
+
+    // Not offered: refused with its reason, whoever asks.
+    for (const Origin origin : {Origin::User, Origin::Palette, Origin::Assistant}) {
+        plan = planOf(generate, origin, "No model yet.", true, false);
+        CHECK(!plan.runs() && plan.refused == "No model yet." && !plan.light && !plan.showScreen);
+    }
+
+    // A command of the frame has no screen to show.
+    const Spec& train = *find("nav.train");
+    plan = planOf(train, Origin::Assistant, "", false, false);
+    CHECK(plan.runs() && !plan.showScreen && plan.light);
+
+    // A text: typed into its field, by whoever asks; never a press.
+    const Spec& prompt = *find("create.prompt");
+    plan = planOf(prompt, Origin::Assistant, "", false, true);
+    CHECK(plan.runs() && plan.showScreen && plan.type && !plan.light);
+    CHECK(planOf(prompt, Origin::Palette, "", true, true).type);
+    CHECK(!planOf(prompt, Origin::Assistant, "", true, false).runs());
+
+    // A value handed over, for a command without a control: nothing to light.
+    const Spec& image = *find("create.image");
+    plan = planOf(image, Origin::Assistant, "", true, true);
+    CHECK(plan.runs() && !plan.light && !plan.type);
+    CHECK(!planOf(image, Origin::User, "", true, false).runs());
+    // A value given to a command that takes none.
+    CHECK(!planOf(generate, Origin::User, "", true, true).runs());
+
+    // One that asks first is not the assistant's to run.
+    const Spec asks{"library.delete", "Delete the image", Screen::Library, Takes::Nothing, Kind::Asks};
+    CHECK(!planOf(asks, Origin::Assistant, "", true, false).runs());
+    CHECK(planOf(asks, Origin::User, "", true, false).runs());
+    CHECK(planOf(asks, Origin::Palette, "", false, false).runs());
+
+    CHECK(nameOf(Origin::User) == "user" && nameOf(Origin::Assistant) == "assistant");
 }

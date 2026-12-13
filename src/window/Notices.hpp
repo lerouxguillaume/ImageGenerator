@@ -37,7 +37,8 @@ public:
     int  unseenErrors() const { return list_.unseenErrors(); }
     void markSeen();
 
-    Q_INVOKABLE void close(int id);
+    // The card of that id leaves (the command notice.close).
+    void close(int id);
 
 signals:
     void changed();

@@ -16,7 +16,7 @@ struct RunOptions {
     std::filesystem::path shot;              // the window's picture is saved there; empty: none
     int                   exitAfterMs = 0;   // the window closes by itself; 0: when it is closed
     std::optional<std::int64_t> seed;        // the seed of every generation; none: a fresh one each
-    std::string           pressControl;      // a control pressed the assistant's way; empty: none
+    std::string           pressControl;      // a command asked the assistant's way, by its control; empty: none
     int                   pressAfterMs = 0;  // that long after the first frame
     // Texts typed the assistant's way into named fields, each that long after
     // the first frame.

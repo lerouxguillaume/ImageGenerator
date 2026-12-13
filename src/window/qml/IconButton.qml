@@ -1,4 +1,5 @@
 import QtQuick
+import ImageGenerator
 import QtQuick.Templates as T
 
 // A square button with an icon and no text: what it does is its tip, shown
@@ -17,8 +18,14 @@ T.Button {
     // none at 0. `alert` makes it red.
     property int count: 0
     property bool alert: false
-    // Its name for the assistant; empty: it has none.
-    property string controlName
+    // The command it runs when clicked ("create.generate"), of the window's
+    // table; empty: it has none, and its page says what a click does. With
+    // one it is offered when the command is.
+    property string command
+    // Its name for the assistant's hand: its command's id, or a name of its
+    // own for a control without a command; empty: it has none.
+    property string controlName: command
+    readonly property string whyNot: command.length > 0 ? (Commands.why[command] ?? "") : ""
     // Under the mouse, for one that is offered: Qt says `hovered` of the
     // others too.
     readonly property bool lit: enabled && hovered
@@ -38,6 +45,8 @@ T.Button {
     opacity: enabled ? 1 : Theme.offOpacity
     // Enter presses as Space does, on every system (Qt asks the system which
     // keys press a button, and Windows says Space alone).
+    enabled: whyNot.length === 0
+    onClicked: if (command.length > 0) Commands.run(command)
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
     Accessible.name: tip
@@ -90,6 +99,7 @@ T.Button {
     AssistantPress {
         id: assist
         name: button.controlName
+        own: button.command.length === 0
         onFired: button.clicked()
     }
 }

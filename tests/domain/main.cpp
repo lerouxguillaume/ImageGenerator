@@ -168,6 +168,7 @@ const std::vector<Test>& tests() {
         {"job", "testTask", [](const Given& in) { (void)in; testTask(); }},
         {"job", "testNotices", [](const Given& in) { (void)in; testNotices(); }},
         {"job", "testSliderValue", [](const Given& in) { (void)in; testSliderValue(); }},
+        {"job", "testCommands", [](const Given& in) { (void)in; testCommands(); }},
     };
     return all;
 }

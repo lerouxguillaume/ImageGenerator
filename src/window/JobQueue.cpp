@@ -82,9 +82,9 @@ double JobQueue::progress() const {
     return static_cast<double>(status.step.load()) / steps_;
 }
 
-void JobQueue::generate() {
+bool JobQueue::generate() {
     const models::Entry* model = session_.models.current();
-    if (busy() || !model) return;
+    if (busy() || !model) return false;
     const AppConfig& config = session_.settings.get();
 
     // The output folder is made when missing; one that cannot be used stops
@@ -93,7 +93,7 @@ void JobQueue::generate() {
         !problem.empty()) {
         Logger::error("Generation aborted: output directory not usable: " + config.outputDir);
         raise_(notice::Kind::Error, JobOutcome::kFailedTitle, problem);
-        return;
+        return false;
     }
     const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
     const std::filesystem::path out =
@@ -130,6 +130,7 @@ void JobQueue::generate() {
                       return service->run(job, progress, std::move(stop));
                   }});
     emit changed();
+    return true;
 }
 
 void JobQueue::cancel() {
@@ -141,13 +142,15 @@ void JobQueue::cancel() {
 
 void JobQueue::sync() {
     syncAsked_.store(false);
-    if (const std::optional<JobOutcome> outcome = runner_.collect()) {
+    const std::optional<JobOutcome> outcome = runner_.collect();
+    if (outcome) {
         if (outcome->kind == JobOutcome::Kind::Done) show_(outputPath_);
         if (outcome->shown())
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
                    outcome->title, outcome->message);
     }
     emit changed();
+    if (outcome) emit ended(outcome->kind == JobOutcome::Kind::Done);
 }
 
 }  // namespace window

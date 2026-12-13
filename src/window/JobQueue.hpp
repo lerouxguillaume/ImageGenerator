@@ -1,6 +1,8 @@
 #pragma once
-// The one job the window runs at a time, for the pages: Generate and Cancel,
-// what the job is doing, the image it made, how it ended. A thin adapter over
+// The one job the window runs at a time, for the pages: what the job is
+// doing, the image it made, how it ended. Generate and Cancel are asked
+// through the window's commands (create.generate, create.cancel), not by a
+// page. A thin adapter over
 // jobs::Runner and GenerationService; the job itself is jobbuilder::build()'s.
 // The worker tells it of a change through JobStatus's listener, handed over to
 // the window's thread as a queued call: no timer reads the worker's values.
@@ -31,8 +33,7 @@ class JobQueue : public QObject {
 
     // The selected model's name, "" without one.
     Q_PROPERTY(QString modelName READ modelName CONSTANT)
-    // Whether Generate is offered, and why not when it is not.
-    Q_PROPERTY(bool canGenerate READ canGenerate NOTIFY changed)
+    // Why no generation can be asked for, said under Generate; "" when one can.
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed)
     // A job is running; Cancel was asked and it is winding down.
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -55,11 +56,12 @@ public:
              std::function<void(const std::string&)> show, std::optional<std::int64_t> seed,
              QObject* parent = nullptr);
 
-    Q_INVOKABLE void generate();
-    Q_INVOKABLE void cancel();
+    // False: no job was started (one runs, no model, an output folder that
+    // cannot be used, which a notice says).
+    bool generate();
+    void cancel();
 
     QString modelName() const;
-    bool    canGenerate() const { return !busy() && whyNot().isEmpty(); }
     QString whyNot() const;
     bool    busy() const { return runner_.busy(); }
     bool    stopping() const { return runner_.stopAsked(); }
@@ -70,6 +72,8 @@ public:
 
 signals:
     void changed();
+    // The job is over. `done`: its image was made.
+    void ended(bool done);
 
 private:
     // On the window's thread, after the worker told of a change: the job's

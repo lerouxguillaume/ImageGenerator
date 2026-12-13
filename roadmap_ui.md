@@ -251,8 +251,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    tells the window of a change (`JobStatus::onChange`, a queued call); no timer reads
    its values. A control with a name (`create.generate`, `create.cancel`) is pressed the
    assistant's way by `AssistantHand`: shown pressed, lit and tagged "Assistant" for
-   700 ms, then its own click fires (until step 3, where the command runs the action
-   and names the control to light); it types into a named field (`create.prompt`,
+   700 ms, then its command runs (step 3); it types into a named field (`create.prompt`,
    `create.negative`) the same way, the field tagged while its text fills. The image
    area takes a dropped image file and shows it (`ShownImage`; what a dropped file is
    for comes with the tools that use one). The frame has its notices (`notice::List`, the
@@ -323,8 +322,31 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 3. **The command layer (A, blocker 1).** Every action a command, run through the same
    queue as the buttons (one job at a time, Cancel always works), with its limits; each
    command names the control it acts on, which is what lets the assistant's click show
-   on it. Ctrl K comes with it. Before the screens, so that every new button calls a
-   command from its first day.
+   on it. Before the screens, so that every new button calls a command from its first
+   day. There: the table of the window's commands, headless
+   (`src/command/CommandTable.hpp`: id, title, screen, what it takes, its kind), and
+   the rule of a run (`command::planOf`, with a domain test): a control under the
+   user's hand runs at once; asked from the search, the command's screen is shown
+   first; asked by the assistant, its control is lit too, and a text is typed into its
+   field. `window::Commands` is the one door: the window gives it what each command
+   does and why it is not offered, a button carries its command (`command:
+   "create.generate"`), runs it on a click and is offered when it is, and a page can
+   no longer call Generate, Cancel, a change of screen, the Activity panel or a
+   notice's close any other way (they are not callable from a page). A command's id
+   is its control's name. A run is one line of the log with who asked; a refusal says
+   why; a job's end is told (`ended`). `ctest` refuses a command named in a page that
+   the table does not have (`qml_commands`). The user's own typing does not pass
+   through the door (the field gives its text as before). Generate while a job runs
+   stays refused: a waiting line is to decide with the count (step 4). Left: Ctrl K
+   (the search field of the top bar and the palette over the page: the prototype's is
+   560 px wide, rows of icon, title and shortcut, "Type a command, or ask the
+   assistant"), the shortcuts (Ctrl+Enter for Generate, as the prototype's button
+   says; Escape for Cancel left out, proposed: it already closes a menu, Activity and
+   a field's edit), the Windows pass. Left out, decided 2026-12-13: a setter per flag
+   in the command line's table (`roadmap.md`, blocker 1: on `main`), the MCP server
+   for an outside agent (on the table, after), the counting of the limits (the kind
+   "asks first" is in the table and refuses the assistant; "n generations per
+   request" comes with the chat).
 4. **Create:** the prompt panel, model and LoRAs, size, Fine-tune, recipes, Generate
    with its count and Cancel, the image's toolbar, the strip.
 5. **Create's tools:** Paint with its options, Extend, Recolour, Regions, Guide, Text.

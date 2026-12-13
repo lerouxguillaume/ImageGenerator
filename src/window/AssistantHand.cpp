@@ -4,16 +4,19 @@
 
 #include <QTimer>
 
+#include <utility>
+
 namespace window {
 
-void AssistantHand::press(const QString& name) {
+bool AssistantHand::press(const QString& name, Then then) {
     if (!control_.isEmpty()) {
         Logger::warn("Assistant: " + name.toStdString() + " not pressed, " + control_.toStdString()
                      + " is being used");
-        return;
+        return false;
     }
     Logger::info("Assistant: presses " + name.toStdString());
     control_ = name;
+    then_    = std::move(then);
     emit controlChanged();
     QTimer::singleShot(kPressMs, this, [this, name] {
         taken_ = false;
@@ -21,18 +24,20 @@ void AssistantHand::press(const QString& name) {
         if (!taken_)
             Logger::warn("Assistant: nothing answered the press of " + name.toStdString()
                          + " (no such control on screen, or it is not offered now)");
-        release();
+        release(taken_);
     });
+    return true;
 }
 
-void AssistantHand::type(const QString& name, const QString& text) {
+bool AssistantHand::type(const QString& name, const QString& text, Then then) {
     if (!control_.isEmpty()) {
         Logger::warn("Assistant: nothing typed into " + name.toStdString() + ", " + control_.toStdString()
                      + " is being used");
-        return;
+        return false;
     }
     Logger::info("Assistant: types into " + name.toStdString() + ": " + text.toStdString());
     control_    = name;
+    then_       = std::move(then);
     typing_     = text;
     typedChars_ = 0;
     emit controlChanged();
@@ -42,15 +47,16 @@ void AssistantHand::type(const QString& name, const QString& text) {
     if (!taken_) {
         Logger::warn("Assistant: nothing answered the typing into " + name.toStdString()
                      + " (no such field on screen)");
-        release();
-        return;
+        release(false);
+        return true;
     }
     typeNext();
+    return true;
 }
 
 void AssistantHand::typeNext() {
     if (typedChars_ >= typing_.size()) {
-        release();
+        release(true);
         return;
     }
     QTimer::singleShot(kTypeMs, this, [this] {
@@ -60,11 +66,14 @@ void AssistantHand::typeNext() {
     });
 }
 
-void AssistantHand::release() {
+void AssistantHand::release(bool answered) {
+    const Then then = std::move(then_);
+    then_ = {};
     control_.clear();
     typing_.clear();
     typedChars_ = 0;
     emit controlChanged();
+    if (then) then(answered);
 }
 
 void AssistantHand::took(const QString& name) {

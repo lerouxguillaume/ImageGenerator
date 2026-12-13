@@ -1,8 +1,8 @@
 #pragma once
 // The frame's own state, for the pages: which screen is shown, and whether
 // the assistant's panel is open (the assistant is no screen: its panel lies
-// beside whichever is shown). The icon bar reads it and asks it; a command
-// that goes to a screen will ask it too (roadmap_ui.md, step 3). The window
+// beside whichever is shown). The pages read it; what changes it is a
+// command (nav.train, nav.assistant, assistant.hide). The window
 // starts on Create with the assistant closed; nothing is remembered from the
 // time before.
 #include "FrameObject.hpp"
@@ -14,8 +14,8 @@ namespace window {
 
 class Shell : public QObject {
     Q_OBJECT
-    Q_PROPERTY(Screen screen READ screen WRITE show NOTIFY screenChanged)
-    Q_PROPERTY(bool assistantOpen READ assistantOpen WRITE setAssistantOpen NOTIFY assistantOpenChanged)
+    Q_PROPERTY(Screen screen READ screen NOTIFY screenChanged)
+    Q_PROPERTY(bool assistantOpen READ assistantOpen NOTIFY assistantOpenChanged)
 
 public:
     enum Screen { Create, Train, Library, Models, Settings };

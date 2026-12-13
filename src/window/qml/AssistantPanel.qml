@@ -9,7 +9,9 @@ Rectangle {
     id: panel
 
     property bool over: false
-    signal hidden()
+    // The command of the button that hides it ("assistant.hide"); a sample
+    // has none.
+    property string hideCommand
 
     width: Theme.assistantWidth
     color: Theme.side
@@ -57,8 +59,7 @@ Rectangle {
             path: Icons.left
             tip: "Hide"
             tipSide: Tooltip.Side.Below
-            controlName: "assistant.hide"
-            onClicked: panel.hidden()
+            command: panel.hideCommand
         }
         Rectangle {
             anchors.left: parent.left

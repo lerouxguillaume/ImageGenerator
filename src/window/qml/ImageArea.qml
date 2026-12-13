@@ -38,7 +38,7 @@ Item {
             onDropped: (drop) => {
                 if (!drop.hasUrls) return
                 drop.accept()
-                area.shown.drop(drop.urls[0])
+                Commands.run("create.image", drop.urls[0].toString())
             }
         }
     }
@@ -51,7 +51,6 @@ Item {
         stage: area.jobs.stage
         progress: area.jobs.progress
         stopping: area.jobs.stopping
-        cancelName: "create.cancel"
-        onCancelled: area.jobs.cancel()
+        cancelCommand: "create.cancel"
     }
 }
