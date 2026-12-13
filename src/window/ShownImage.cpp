@@ -2,6 +2,7 @@
 
 #include "../managers/Logger.hpp"
 
+#include <QDir>
 #include <QImageReader>
 #include <QSize>
 #include <QString>
@@ -15,6 +16,11 @@ ShownImage::ShownImage(Raise raise, QObject* parent) : QObject(parent), raise_(s
 void ShownImage::show(const std::string& path) {
     image_ = QUrl::fromLocalFile(QString::fromStdString(path));
     emit changed();
+}
+
+QString ShownImage::fileOf(const QUrl& dropped) const {
+    const QString path = dropped.toLocalFile();
+    return path.isEmpty() ? dropped.toString() : QDir::toNativeSeparators(path);
 }
 
 bool ShownImage::drop(const QUrl& file) {

@@ -26,4 +26,8 @@ struct Prompt {
     // whatever ignores the cut (compiler, merge) reads the same prompt.
     std::vector<PromptBlock> blocks;
     bool operator==(const Prompt&) const = default;
+
+    // Nothing to draw was written: no word in the prompt itself (the negative
+    // does not count). The window offers no run of such a prompt.
+    bool saysNothing() const { return !subject && positive.empty(); }
 };

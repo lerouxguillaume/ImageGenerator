@@ -28,6 +28,9 @@ Window {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
+        // Over the page: the assistant's tag under one of its buttons is
+        // drawn on the page's ground (QA pass 39: the prompt panel hid it).
+        z: 1
     }
     IconBar {
         id: iconBar
@@ -120,6 +123,7 @@ Window {
     Rectangle {
         visible: Palette.open
         anchors.fill: parent
+        z: 2
         color: Theme.scrim
 
         MouseArea {
@@ -134,6 +138,7 @@ Window {
         property Item before: null
 
         visible: Palette.open
+        z: 2
         anchors.horizontalCenter: parent.horizontalCenter
         y: Theme.paletteTop
         width: Math.min(Theme.paletteWidth, parent.width - 2 * Theme.space24)

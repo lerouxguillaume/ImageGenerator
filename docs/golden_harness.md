@@ -240,8 +240,9 @@ first frame, by its id, which is its control's name (`create.generate@9000`,
 of the top bar): its screen is shown when
 another is, its control is shown pressed and tagged for 700 ms, then the command runs.
 The log has `Command: create.generate (assistant)`, as it has `(user)` for a click; a
-command not offered is `refused:` with why, and a press nothing answers is a `WARN`
-line.
+command not offered is `refused:` with why (Generate with no word in the prompt
+field: `Type a prompt first.`, so a run needs its `--debug-type` before), and a press
+nothing answers is a `WARN` line.
 `--debug-type NAME=TEXT@MS`, once per field (`create.prompt`, `create.negative`), types
 a text into a named field the same way, a character every 25 ms, in place of what it
 holds: with it a run of the window needs no simulated keys, so it can be started

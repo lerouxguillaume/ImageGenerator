@@ -5,7 +5,9 @@
 namespace window {
 
 void PromptDraft::edit(const QString& positive, const QString& negative) {
-    prompt_ = PromptParser::parse(positive.toStdString(), negative.toStdString());
+    const bool before = prompt_.saysNothing();
+    prompt_           = PromptParser::parse(positive.toStdString(), negative.toStdString());
+    if (prompt_.saysNothing() != before) emit saysNothingChanged();
 }
 
 }  // namespace window

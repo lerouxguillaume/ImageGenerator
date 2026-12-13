@@ -10,7 +10,7 @@ follows it (`git log --grep "QA pass"`). The paragraphs of passes 23 to 33 are t
 file at `e3b5a5d`; the checks pass 34 ran are this file at `11bb38f`,
 those of pass 35 (both runs) this file at `e0b9390`, those of pass 36 this file at
 `01bed87`, those of pass 37 this file at `41e4869`, those of pass 38 this file at
-`74f8e9d`.
+`74f8e9d`, those of pass 39 this file at `c0de95b`.
 
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
@@ -101,70 +101,31 @@ screens of `main`'s window (the two others were seen by pass 37).
    Expected: the log's `Image model unloaded for the Train page (loaded again by the
    next generation)`; it said `for a LoRA training`, with no training started.
 
-## After QA pass 38 (branch `qt`, written 2026-12-13)
+## After QA pass 39 (branch `qt`, written 2026-12-13)
 
-What the pass found wrong in the frame, changed on Linux. The app folder is
-`image-generation-qt`.
+What the pass found, changed on Linux. The app folder is `image-generation-qt`.
 
-1. `window --debug-press frame.activity@2000`.
-   Expected: the "Assistant" tag whole, under the button (it has no room above); on
-   an entry of the icon bar it is above, as before.
-2. A failure's notice and its card in Activity.
-   Expected: the red mark reads as `!`, a line and a dot apart from it.
-3. A click in the prompt field's margin (its last pixels at the bottom, or beside
-   the text), then a letter typed; then a click in the middle of a text of two lines.
-   Expected: the border goes blue and the letter is at the text's end; the click in
-   the text puts the cursor where it was made.
-4. The mouse on the Activity button, a click, the mouse left on it; then away and back.
-   Expected: no `Activity` tip over the open panel; the tip is back once the mouse
-   has left and come again.
-5. A second generation, the image area watched as the new image replaces the old one.
-   Expected: no empty frame between the two.
+1. `window --debug-press frame.activity@2000`, on Create.
+   Expected: the "Assistant" tag whole under the Activity button, over the prompt
+   panel (the pass saw its top edge alone); with the search open, the top bar is
+   dimmed as the page is.
+2. The search open, the mouse moved onto a row and left there, then the arrows.
+   Expected: the arrows move the current row, and Enter runs the row they are on,
+   not the one under the mouse; a mouse that moves again takes the current row.
+3. The window just opened, nothing typed; then a letter typed in the prompt field;
+   then the field emptied (spaces alone too), with a negative prompt typed.
+   Expected: Generate is faint and answers nothing, by the mouse, Enter and
+   Ctrl+Enter, and its row of the search is faint with "Type a prompt first."; the
+   letter brings it back. `window --debug-press create.generate@2000` with no prompt:
+   the log has `Command: create.generate (assistant) refused: Type a prompt first.`
+4. An image file dropped by hand.
+   Expected: the log's `Command: create.image (user):` line has the file's path as
+   `--debug-drop` writes it (`C:\...`), not a `file:///` address.
+5. To report if seen: Ctrl + the number pad's Enter starting no run (the pass saw it
+   once; it worked when tried again by hand), with NumLock's state.
 6. The meter after the window is closed and opened again with a model's run before
-   (not asked by pass 38).
+   (not asked by passes 38 and 39).
    Expected: the tip's figure is the card's at that moment.
-
-## The command layer (branch `qt`, written 2026-12-13)
-
-Every button of the window now runs a command, and the assistant's press runs the same
-one. The log's `Command:` lines say each run and who asked.
-
-1. Each button by the mouse: the six entries of the icon bar, the arrow that hides the
-   assistant, Activity (its button, its cross, Escape, a click on the page), a notice's
-   cross, Generate, Cancel. Expected: each does what it did in pass 38, and the log has
-   one `Command: <id> (user)` line per click.
-2. `window --debug-press create.generate@6000`, and a click on Train before the 6 s.
-   Expected: Create comes back by itself, Generate is shown pressed and tagged, the
-   run starts; `Command: create.generate (assistant)` in the log, and at the run's end
-   `Command: the job of create.generate is done`.
-3. Generate while a run goes on. Expected: the button is faint and answers nothing,
-   by the mouse and by Enter.
-4. `window --debug-press create.cancel@2000` with nothing running. Expected: nothing
-   is pressed; the log has `Command: create.cancel (assistant) refused: Nothing is
-   running.`
-5. An image file dropped on the image area by hand. Expected: it is shown, as before;
-   the log has `Command: create.image (user):` and its path.
-6. `window --debug-components --debug-press components.chip@2000`. Expected: the chip
-   is pressed and turns on, as before (a sample has no command).
-7. Ctrl+K, and a click on "Search or run a command" in the top bar. Expected: the page
-   dims and a card opens near the top with a field and nine commands, the first one
-   current, "Cancel the generation" faint with "Nothing is running." at its right; a
-   mouse that lies on a row and does not move leaves the first row current.
-8. In the search: `lib` typed, then Enter. Expected: one row, "Open the Library"; Enter
-   shows the Library and closes the search; the log has `Command: nav.library
-   (palette)`. Then the arrows, the mouse on a row and a click on it, Enter on the
-   faint row (nothing happens), `zzz` ("No command for that").
-9. The search closed by Escape and by a click outside its card. Expected: closed each
-   time, and the keyboard back where it was (a text typed in the prompt, Ctrl+K,
-   Escape, a letter typed: it goes in the prompt). Tab with the search open: the
-   keyboard stays in its field. Escape was missed once on Linux under simulated keys
-   and not seen again in five tries: to report if seen.
-10. Ctrl+Enter with the keyboard in the prompt field, and from the Library screen.
-    Expected: the run starts each time, no line is added to the prompt, Create is
-    shown first from the Library; Generate reads "Generate  Ctrl ↵" and the "↵" is
-    drawn (not a box). Ctrl+Enter with the search open: nothing starts.
-11. The window made narrow. Expected: the search button of the top bar gets narrower,
-    then leaves; Ctrl+K still opens the search, whose card stays inside the window.
 
 ## The list command (written 2026-12-11)
 

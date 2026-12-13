@@ -38,7 +38,7 @@ Item {
             onDropped: (drop) => {
                 if (!drop.hasUrls) return
                 drop.accept()
-                Commands.run("create.image", drop.urls[0].toString())
+                Commands.run("create.image", area.shown.fileOf(drop.urls[0]))
             }
         }
     }

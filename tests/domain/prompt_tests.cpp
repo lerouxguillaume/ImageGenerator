@@ -98,6 +98,12 @@ void testPrompt() {
     auto commas = PromptParser::parse(" , ,, ", ",");
     CHECK(!commas.subject && commas.positive.empty() && commas.negative.empty());
 
+    // A prompt that says nothing: no word of its own, whatever the negative has.
+    CHECK(e.saysNothing() && commas.saysNothing());
+    CHECK(PromptParser::parse("   ", "blurry, ugly").saysNothing());
+    CHECK(!PromptParser::parse("a knight", "").saysNothing());
+    CHECK(!p.saysNothing());
+
     // Hostile weights are neutralised: never NaN/inf/negative/huge.
     for (const char* s : {"(a:nan)", "(a:inf)", "(a:-5)", "(a:1e30)", "(a:)", "(a:abc)", "(a:99)"}) {
         auto q = PromptParser::parse(s);

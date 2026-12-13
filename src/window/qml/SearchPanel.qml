@@ -18,8 +18,10 @@ Rectangle {
 
     // The row the arrows are on.
     property int current: 0
-    // Where the mouse was when it was first seen over the rows: a mouse that
-    // lies there and does not move takes the current row from no one.
+    // Where the mouse was last seen over the rows: a mouse that lies there
+    // and does not move takes the current row from no one, not from the first
+    // row at the open and not from the arrows after (Windows says the mouse's
+    // place again each time the rows are drawn: QA pass 39).
     property var rest: null
     onVisibleChanged: rest = null
 
@@ -155,11 +157,10 @@ Rectangle {
                     onPointChanged: {
                         if (!hovered) return
                         const at = point.scenePosition
-                        if (panel.rest === null) panel.rest = at
-                        else if (at.x !== panel.rest.x || at.y !== panel.rest.y) {
-                            panel.rest = Qt.point(-1, -1)
-                            panel.current = row.index
-                        }
+                        const moved = panel.rest !== null
+                                      && (at.x !== panel.rest.x || at.y !== panel.rest.y)
+                        panel.rest = at
+                        if (moved) panel.current = row.index
                     }
                 }
                 TapHandler { onTapped: panel.picked(row.modelData.id) }

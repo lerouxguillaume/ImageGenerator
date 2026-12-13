@@ -34,6 +34,11 @@ public:
     // changes nothing. False then.
     bool drop(const QUrl& file);
 
+    // What a drop gave, as create.image is asked for it: the file's path as
+    // the system writes it, so the log's line reads as one typed does
+    // (--debug-drop); what is not a file stays as it came, and is refused.
+    Q_INVOKABLE QString fileOf(const QUrl& dropped) const;
+
     QUrl image() const { return image_; }
 
 signals:

@@ -337,7 +337,10 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    why; a job's end is told (`ended`). `ctest` refuses a command named in a page that
    the table does not have (`qml_commands`). The user's own typing does not pass
    through the door (the field gives its text as before). Generate while a job runs
-   stays refused: a waiting line is to decide with the count (step 4). The search
+   stays refused: a waiting line is to decide with the count (step 4). Generate
+   with no word in the prompt field is not offered either ("Type a prompt first.",
+   decided 2026-12-13 after QA pass 39; `generate` on the command line is as it
+   was). The search
    (Ctrl K, or its button in the middle of the top bar): a card over the dimmed page,
    a field, and under it the commands found for what is typed, each with its icon,
    its title and its shortcut (`command::match`: every word typed in the title, a
@@ -348,8 +351,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    Ctrl+Enter is Generate, from any screen (Create is shown first), and the button
    says so. Not as the prototype: the field says "Type a command", without "or ask
    the assistant" until there is one to ask; no Escape for Cancel (decided
-   2026-12-13: it already closes a menu, Activity and a field's edit). Left: the
-   Windows pass (`qa.md`, "The command layer"). Left out, decided 2026-12-13: a setter per flag
+   2026-12-13: it already closes a menu, Activity and a field's edit). Seen on
+   Windows by QA pass 39; its four changes wait in `qa.md` ("After QA pass 39"). Left out, decided 2026-12-13: a setter per flag
    in the command line's table (`roadmap.md`, blocker 1: on `main`), the MCP server
    for an outside agent (on the table, after), the counting of the limits (the kind
    "asks first" is in the table and refuses the assistant; "n generations per

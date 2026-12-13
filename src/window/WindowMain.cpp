@@ -113,7 +113,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // the door here, where the window's objects are all known: none of them
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
-                  Activity& activity, Palette& palette) {
+                  PromptDraft& draft, Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -124,7 +124,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     };
     commands.give("create.generate",
                   {[&jobs](const QString&) { return jobs.generate() ? Ran::Started : Ran::Failed; },
-                   [&jobs] { return jobs.busy() ? QStringLiteral("A generation is running.") : jobs.whyNot(); }});
+                   [&jobs, &draft] {
+                       if (jobs.busy()) return QStringLiteral("A generation is running.");
+                       if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
+                       return draft.prompt().saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
+                   }});
     commands.give("create.cancel", {[&jobs](const QString&) {
                                         jobs.cancel();
                                         return Ran::Done;
@@ -133,7 +137,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         if (!jobs.busy()) return QStringLiteral("Nothing is running.");
                                         return jobs.stopping() ? QStringLiteral("It is stopping.") : QString();
                                     }});
-    // A file's path, or what a drop gives: a URL.
+    // A file's path (a drop's too: ShownImage::fileOf), or a URL when what
+    // was dropped is not a file.
     commands.give("create.image", {[&shown](const QString& file) {
                                        const QUrl url(file);
                                        const bool isUrl = url.isValid() && url.scheme().size() > 1;
@@ -157,8 +162,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        return Ran::Done;
                                    },
                                    {}});
-    // What a command is offered on: the job, and nothing else yet.
+    // What a command is offered on: the job, and a prompt that says something.
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
+    QObject::connect(&draft, &PromptDraft::saysNothingChanged, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
                      [&commands](bool done) { commands.jobEnded("create.generate", done); });
@@ -234,7 +240,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     door = &commands;
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
-    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, activity, palette);
+    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, draft, activity, palette);
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being

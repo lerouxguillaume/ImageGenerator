@@ -25,6 +25,11 @@ public:
 
     const Prompt& prompt() const { return prompt_; }
 
+signals:
+    // It says something where it said nothing, or the other way: what a run
+    // is offered on.
+    void saysNothingChanged();
+
 private:
     Prompt prompt_;
 };
