@@ -59,10 +59,11 @@ class OnnxExport(Dir):
                 self.calls = traced.call_args_list
         return self.calls[-1].kwargs
 
-    def test_legacy_keeps_the_weights_named_and_overridable(self):
+    def test_legacy_keeps_the_weights_out_of_the_inputs(self):
+        # As graph inputs, ONNX Runtime warns once per weight and cannot fold them.
         kwargs = self.export("legacy", SPATIAL)
         self.assertIs(kwargs["dynamo"], False)
-        self.assertIs(kwargs["keep_initializers_as_inputs"], True)
+        self.assertIs(kwargs["keep_initializers_as_inputs"], False)
         self.assertEqual(kwargs["dynamic_axes"], SPATIAL)
         self.assertEqual(self.calls[-1].args[1], ("one input",))   # a lone input becomes a tuple
 

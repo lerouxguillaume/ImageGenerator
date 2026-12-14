@@ -63,7 +63,9 @@ Nothing open (QA pass 19 closed the last two).
   `generate` on the card prints about 1,135 `[W:onnxruntime ...]` lines on stderr
   (QA pass 40, Windows CUDA, about 590 KB: initializers that appear in the graph's
   inputs, Memcpy nodes, nodes not given to the preferred provider), and none is in
-  the log file. The environments are made at the WARNING level with the runtime's
+  the log file. The first kind is gone from a model imported after 2026-12-14: the
+  export kept every weight as a graph input (`export_trace.py`); an older import
+  keeps those warnings until it is imported again. The environments are made at the WARNING level with the runtime's
   default logger (`SdTypes.hpp`, `SmallModel.cpp`). To do: a logging function of
   ours given to each `Ort::Env`, which writes the runtime's messages to the run's log
   (the nodes on the processor say something about speed) and prints only its errors

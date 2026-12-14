@@ -130,8 +130,8 @@ def _export_lora_weights(model: torch.nn.Module, output_path: str, *,
     """Save the parameters a LoRA can patch as safetensors, for use as base weights.
 
     Keys are the PyTorch parameter paths (e.g. ``unet.down_blocks.0...weight``),
-    which match the ONNX initializer names produced by the legacy tracer when
-    ``keep_initializers_as_inputs=True``.  The C++ ``LoraInjector`` uses an exact
+    which match the ONNX initializer names produced by the legacy tracer with
+    ``do_constant_folding=False`` (export_trace.py).  The C++ ``LoraInjector`` uses an exact
     lookup by ONNX name to retrieve these weights at inference time.
 
     Rank-2 tensors are saved: LoRA adapters target linear-projection and MLP

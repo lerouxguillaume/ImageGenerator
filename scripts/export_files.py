@@ -259,10 +259,9 @@ def verify_export(
     if n_init == 0:
         raise RuntimeError(
             f"verify: {name} has 0 named initializers.\n"
-            f"The model was likely exported without keep_initializers_as_inputs=True "
-            f"or with do_constant_folding=True, which collapses weights into anonymous "
-            f"Constant nodes.  LoRA patching will not work.  Re-export with the project "
-            f"scripts."
+            f"The model was likely exported with do_constant_folding=True, which "
+            f"collapses weights into anonymous Constant nodes.  LoRA patching will not "
+            f"work.  Re-export with the project scripts."
         )
 
     check_external_data_layout(model, os.path.dirname(path), name)

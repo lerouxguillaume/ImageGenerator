@@ -148,6 +148,28 @@ What the pass found, changed on Linux.
    console's last line `Log: <its path>`; exit code 0; no Application Error in the
    event log (Id 1000) and no `[CRASH]` line.
 
+## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
+
+The export kept every weight as a graph input, and ONNX Runtime printed one
+`Initializer ... appears in graph inputs` warning per weight at each session it made
+(`export_trace.py`). Seen on Linux on SD 1.5 (`perfectdeliberate_v5SD15`): a `generate`
+with a LoRA printed 1,138 `[W:onnxruntime` lines before, 24 after (13 for the
+ControlNet inputs, which stay inputs; 11 Memcpy and node-placement lines); the LoRA
+changes the image as before; a plain image moves by a mean of 0.6 of 255, along edges.
+SDXL was not imported on Linux (not enough memory).
+
+1. Import `juggernautXL_ragnarokBy` again from its safetensors, under another id (the
+   one of before kept beside it).
+   Expected: the import ends; its log says the LoRA base weights of the UNet are all
+   usable (as many as the import of before says).
+2. `generate` on each of the two, same prompt and seed, with the JesscaTG LoRA, the
+   console kept.
+   Expected: the new one's console has no `appears in graph inputs` line but those of
+   the ControlNet inputs (`down_block_residual_*`, `mid_block_residual`); the old one's
+   has about a thousand more. The two images look the same.
+3. The same two without the LoRA.
+   Expected: each LoRA image differs from its plain one about as much on both models.
+
 ## The list command (written 2026-12-11)
 
 "Before the port" 8, first part: `list WHAT` prints what is installed. Ran on Linux

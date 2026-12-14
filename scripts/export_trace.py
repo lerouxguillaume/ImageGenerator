@@ -57,8 +57,16 @@ def _legacy_export(
     dynamic_axes: dict[str, dict[int, str]] | None,
     do_constant_folding: bool,
 ) -> None:
-    # The legacy tracer path preserves the initializer layout and names the LoRA
-    # patcher expects for SD 1.5 and SDXL shared components.
+    # The legacy tracer names each weight by its PyTorch path (unet.down_blocks...),
+    # the names the LoRA merge looks up (LoraInjector, AddExternalInitializers),
+    # as long as the caller leaves do_constant_folding off: folding turns a
+    # weight.T into a new, nameless constant. The weights are not graph inputs
+    # (keep_initializers_as_inputs=False): as inputs, ONNX Runtime prints a
+    # warning for each one at every session it makes and cannot optimize them
+    # as constants. They were inputs from 2026-04-08 (14c66a4, which credited
+    # the names to that flag while it was the folding turned off that kept them)
+    # to 2026-12-14. The UNet's ControlNet inputs, which must be both an input and
+    # an initializer, are added by the app at load (OnnxControlInputs), not here.
     torch.onnx.export(
         model,
         dummy_inputs,
@@ -69,7 +77,7 @@ def _legacy_export(
         output_names=output_names,
         dynamic_axes=dynamic_axes or {},
         do_constant_folding=do_constant_folding,
-        keep_initializers_as_inputs=True,
+        keep_initializers_as_inputs=False,
         export_params=True,
     )
 
