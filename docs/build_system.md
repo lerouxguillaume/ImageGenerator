@@ -373,7 +373,7 @@ The same tests under the address and undefined-behaviour sanitizers (option
 `ENABLE_SANITIZERS`, OFF by default, GCC / Clang, the `domain_tests` target only: the app
 links ONNX Runtime, which is not built for it). The parsers the tests cover read
 files from outside (safetensors header, ONNX protobuf wire, PNG chunks). In a build folder
-of its own, about a minute to build:
+of its own, about seven minutes to build (GCC 16, 2026-12-14):
 
 ```bash
 cmake --preset asan
@@ -381,17 +381,19 @@ cmake --build --preset asan
 ctest --preset asan
 ```
 
-A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-06. The
-compile prints `-Wmaybe-uninitialized` warnings from the standard library's `<regex>`;
-they come with the sanitizer flags on GCC 13 and say nothing about the project's code
-(this build turns `-Werror` off for itself).
+A finding stops the run (`-fno-sanitize-recover=undefined`). Clean on 2026-12-14 with
+GCC 16, and the compile prints no warning. On GCC 13 it printed `-Wmaybe-uninitialized`
+warnings from the standard library's `<regex>`, which came with the sanitizer flags and
+said nothing about the project's code (this build turns `-Werror` off for itself).
 
 The same tests under the thread sanitizer (option `ENABLE_THREAD_SANITIZER`, the `tsan`
 preset, `build-tsan/`; a folder cannot have both sanitizers): the job runner, the long
-tasks, the work queue and the reader of a child process have threads. About a minute to
-build. The tests are started through `setarch -R`: GCC 13's thread sanitizer stops at
-start with "unexpected memory mapping" under the kernel's address randomisation. The
-preset runs the `domain.` entries only. Clean on 2026-12-11.
+tasks, the work queue and the reader of a child process have threads. About six minutes
+to build (GCC 16). The tests are started through `setarch -R`: GCC 13's thread sanitizer
+stopped at start with "unexpected memory mapping" under the kernel's address
+randomisation. GCC 16's runs without it (2026-12-14, the tests started directly); it is
+kept as a precaution, at no cost. The preset runs the `domain.` entries only. Clean on
+2026-12-14 with GCC 16.
 
 Pipeline output itself is covered by the golden harness (`docs/golden_harness.md`),
 which needs a real model.
