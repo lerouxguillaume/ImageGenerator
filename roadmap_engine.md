@@ -1,0 +1,279 @@
+# Roadmap: generation in PyTorch (the engine)
+
+The plan for moving the generation from ONNX Runtime in C++ to PyTorch in a Python
+process of its own, the engine. Nothing of it is built. It follows the rules of
+`roadmap.md` (only what is not built; a step that is built is cut to what is left in the
+same commit, and the decisions that hold go beside the code or in `docs/`). As in
+`roadmap_ui.md`, the steps have an order: each needs the ones before it.
+
+Branch `engine`, made from `qt` at `00a0740` on 2026-12-14. The window goes on in
+parallel on `qt`; whether Create (`roadmap_ui.md` step 4) waits for the engine is
+decided when that step starts.
+
+The engine is not a script: it is a second program of the app, which every image goes
+through. It is built to the same standard as the C++ side: a package of its own, a
+written protocol, tests on every step, lint and type checks in `ctest`.
+
+## Why
+
+Decided by Guillaume on 2026-12-14, after the rework of the export (`export-dynamo`,
+steps 1 to 4 of its plan) kept meeting the limits of the exporter and of ONNX Runtime:
+a wrong image from ONNX Runtime's Flash attention at head size 160, no kernel for
+GroupNormalization (the SDXL VAE slow, latent hires at 1.5x out of memory on 12 GB),
+SDXL sessions loading in 17 to 95 s, weight names lost or folded (LoRAs), a Concat of
+fp16 and fp32 the exporter writes without promotion. C++ was never what made the
+generation fast: almost all of a step is GPU work, the same kernels whoever calls them.
+
+Measured on the Linux box on 2026-12-14 (RTX 4070 SUPER, torch 2.15.0+cu132, diffusers
+0.43.0, fp16, SDPA attention, DPM++ 2M Karras, seed 42; the app's figures from the
+same day's logs, old export):
+
+- SD 1.5, 512, 20 steps: 44 ms a step against 87; VAE decode 65 ms (fp16) or 124 ms
+  (fp32) against 170.
+- SDXL (dreamshaperXL Lightning), 1024, 6 steps, guidance 2: 238 ms a step against 377;
+  VAE decode in fp16 285 ms against 1.5 s, no NaN, 0.06/255 from fp32.
+- SDXL latent hires decode at 1536 in fp16: 1.25 s, peak 10 GB: it fits.
+- Load: SD 1.5 2.1 s (app 2.8); SDXL from the single safetensors 51 s + 9 s to the card
+  (app 6 s), which a conversion at import should remove (step 1 measures it).
+- First image after a load 9 to 11 s with cuDNN's autotune on.
+- `torch.compile`: SD 1.5 at 40 ms a step, for a 200 s first run and 11 GB of RAM:
+  not taken.
+
+The time from a cold start, worked out from these (four parts estimated, measured at
+step 1): one image is 2 to 6 s slower than today; from about the third (SD 1.5) or the
+fourth (SDXL, converted) image on, the engine is ahead, and once a model is loaded each
+image takes about half the time. In the window the engine starts with it, so the cold
+start is mostly hidden; the command line pays it at each command, the golden harness
+and the QA commands included: accepted.
+
+**What it costs, said once:** today an image is made without Python. With the engine
+the Python environment is on the path of every image: no environment, no image. Its
+install (torch for CUDA, several GB), its state and its versions become part of the
+app's own health, checked at each start of the engine (see "The environment").
+
+## The shape
+
+- **One engine process per app process**, started by the app, one model loaded at a
+  time. Started with the window so that its start (torch's import, the model's load)
+  overlaps the typing of the prompt; started by a command at its first run.
+- **C++ keeps what decides; the engine keeps the denoising loop.** C++: the job
+  builder, the prompt DSL and its compile to chunks and weights, the LoRA picks, the
+  noise, the plans (size, hires, detail, regions, outpaint, the upscaler's tile grid),
+  the ControlNet card and its control image, the edit session, the gallery, the
+  settings, the commands. The engine: the models, the sampler and everything done at
+  each step (the guidance and its rescale, the negative guidance, the regions' extra
+  UNet calls, the inpaint mask put back at each step, the ControlNet's strength and
+  step range), the hires second pass, the VAE, the upscalers. It takes a job with
+  everything resolved and gives back images; it reads no setting and decides no plan.
+- **The seam is `sd::Pipeline` and the three users that reach past `run()`**: the
+  Detailer (`runPipelineOnImage`), the Upscale action (`upscaleFile`), the LLM's
+  release before it loads (`EnhancerSession`). A new client behind the same interface
+  serves them all, so `GenerationService`, the window and the commands do not change.
+  What the interface has for ONNX Runtime only goes with it: `profileSessions`,
+  `inferenceFailureSeen` / `markInferenceFailureSeen` and the exit after a GPU error
+  (`releaseModelBeforeExit`, `e50f237`): a torch out-of-memory error is an exception
+  the engine catches, and the engine is restarted if it is left unusable.
+- **The noise stays in C++** (`SdNoise`, `std::mt19937_64` with its own Box-Muller): a
+  seed gives the same noise as today. C++ draws every stream of a run in the order the
+  run takes it and sends them with the job: the starting latent of each image, the
+  noise of every step for the samplers that take one (Euler a, LCM), the hires pass's,
+  the img2img offsets. The engine draws no random number (SDXL at 1024, 20 steps of
+  Euler a: 21 x 65 536 floats, 5.5 MB a image). **Our sampler is ported to Python**
+  (DPM++ 2M, Euler, Euler a, LCM; Karras, Normal, SGM uniform), not replaced by
+  diffusers' schedulers, and checked against the C++ one before that one goes. An
+  image of an old record is close but not pixel-identical (other fp16 kernels).
+- **diffusers for its models only**: `UNet2DConditionModel`, `AutoencoderKL`,
+  `ControlNetModel`, the CLIP text models of transformers; never a `DiffusionPipeline`,
+  never a diffusers scheduler. The loop is ours.
+- **The memory of the card has one owner at a time.** The engine owns it while a model
+  is loaded. The detectors run on the CPU (below), so a ControlNet preview or a Detail
+  never takes the model off the card. Before anything else in the app uses the card
+  (an LLM on CUDA, the training), the app sends `release`: the engine drops the model, empties torch's
+  cache (`torch.cuda.empty_cache()`) and says what it still holds (its CUDA context,
+  a few hundred MB, measured at step 1). Where that is not enough (the training), the
+  engine is stopped, which gives back its context too. The upscalers run in the engine
+  (below), so a hires pass with an upscaler never leaves it.
+- **The upscalers move into the engine** (Guillaume, 2026-12-14): Real-ESRGAN models
+  are PyTorch models, loaded with `spandrel`. A hires pass with an upscaler (decode,
+  upscale, encode, second pass) runs whole in the engine; the Upscale action is an
+  engine job. The tile grid and the blend weights stay the C++ plan
+  (`upscale::UpscalePlan`), sent with the job. The upscaler files become safetensors
+  (`scripts/fetch_upscalers.sh` and the files' `upscalers/<id>.json` change with
+  them); the catalog (`catalogs::Watcher`) lists them by their new extension.
+- **Stays on ONNX Runtime in C++**: the detectors (pose, depth, the Detailer's face
+  detector) and the LLM (onnxruntime-genai). Small models, not part of this change.
+  **The detectors move to the CPU** (Guillaume, 2026-12-14), if step 1 finds them fast
+  enough there: on CUDA today (`SmallModel`), with ONNX Runtime's arena, which keeps
+  what it took, each ControlNet preview or Detail would make the engine drop its model
+  (an SDXL reload of seconds before the next image). On the CPU the engine is the
+  card's only user and the C++ build needs ONNX Runtime's CPU package only (the LLM's
+  onnxruntime-genai keeps its own CUDA build while a model folder names CUDA). If
+  they are too slow on the CPU, they move into the engine instead.
+- **No vendor lock-in**, so that AMD or Intel can be added later: the device is a
+  setting sent at the engine's start, never a hard-coded `.cuda()`; attention through
+  torch's SDPA, no xformers, flash-attn or CUDA kernel of our own; the Python
+  environment's plan picks the torch build (CUDA now; ROCm or XPU later); the card's
+  memory is read through the engine, not through NVML. NVIDIA only for now
+  (Guillaume, 2026-12-14); DirectML was not supported before either.
+- **Loads no pickle.** The engine opens safetensors and the converted diffusers folder
+  only; a `.ckpt` or `.pt` checkpoint is read once, at import, by the import's
+  conversion (`weights_only=True`), never by the engine. The same for the upscalers
+  and the LoRAs.
+- **No backward compatibility** (Guillaume, 2026-12-14): an ONNX import is refused with
+  a message to import the model again.
+
+## The protocol
+
+Written down in one place (`engine/protocol.md` beside the code, and the message
+types in one Python module and one C++ header), tested from both sides.
+
+- **The channel**: JSON lines, the app to the engine on its stdin, the engine to the
+  app on a pipe of its own (a descriptor given at start), not its stdout. Its stdout
+  and stderr are both the log: the engine points `sys.stdout` at stderr before any
+  import, so a `print`, a tqdm bar or a library's warning can never break a message.
+  The app writes the engine's stderr into the run's log file (`src/log`), each line
+  marked as the engine's.
+- **The handshake**: the engine's first message is `ready`, with the protocol's
+  version, torch's, diffusers', CUDA's and the device's name and memory; the app
+  refuses an engine whose protocol version is not its own and says why. The versions
+  go to the log.
+- **A job**: an id, the job resolved (everything `GenerationParams` holds, the prompt
+  compiled to chunks of token ids and weights), the paths of its large data in a
+  temporary folder of the run (the noise streams, the init image, the mask, the
+  control image), the output paths. Out: `stage`, `step` (with the latent of the step
+  for the preview: C++ keeps `preview::toFrame`), `image` (a file written), `done`,
+  `failed`. Every message out carries the job's id.
+- **Failures** have a kind the app maps to its own messages (`failure::Notes`,
+  `failure::Error`): out of GPU memory, a model that cannot be loaded, a bad input,
+  an internal error (with its Python traceback in the log, not in the message).
+- **Cancel**: a message with the job's id, read by a thread of the engine while the
+  GPU works, checked between steps, between tiles, and between the parts of a load.
+  A cancel that is not answered within a time set at step 3 (the VAE decode of a
+  large image, a load stuck in a read) ends in the engine being killed and started
+  again; the run says it was stopped.
+- **The lifecycle**: states starting, ready, busy, stopped, told to the app and shown
+  by the window. The engine exits when its stdin closes, so a crash of the app leaves
+  no engine behind (the Job Object on Windows, the process group on Linux, as
+  `Subprocess` does now). A crash of the engine is seen, logged, said to the user, and
+  the engine is started again; after three crashes in a row it is not, and the window
+  says so. While busy the engine sends a beat about every second from the thread
+  that reads the cancels, whatever the GPU is doing (a long decode, a load, an upscale
+  send nothing else for a minute): no beat for a set time is a hang, treated as a
+  crash.
+- `Subprocess` (`src/platform`) reads a child's output only: it gets a writable stdin
+  and the extra pipe, on Linux and Windows.
+
+## The environment
+
+- The engine runs in the Python environment the app already installs for the import
+  and the training (`src/import/PythonEnvPlan`); on Windows it already holds torch
+  2.15.0+cu132. Its packages are pinned by the constraints file, the engine's added.
+- At its start the engine checks its packages' versions against the pins and refuses
+  to start on a mismatch, with a message the window shows (the environment to repair),
+  instead of making images with an untested set.
+- The engine's code is a package of the repo, `engine/`, not a file of `scripts/`;
+  it is deployed with the app and started as `python -m engine`.
+- What the user sees when there is no environment yet (the first start): decided at
+  step 3 with `roadmap_ui.md`, the window's shell showing the engine's state.
+
+## Where the code goes
+
+Every file of `src/sd/ort`, `src/sd/core` and `src/sampling`, and what becomes of it.
+"Python" means its logic is ported to the engine and the C++ file goes at step 9.
+
+| File | Becomes |
+| --- | --- |
+| `sd/ort/SdPipeline`, `SdRun`, `SdPipelineImage` | the client of the engine, same interface |
+| `sd/ort/SdDenoise`, `SdUNet`, `SdHires`, `SdControlNet`, `SdVae` | Python |
+| `sd/ort/SdTextEncoder` | Python (the encode); the chunks and weights come compiled from C++ |
+| `sd/ort/SdRunSources`, `SdRunOutput` | split: reading the sources and writing the PNG with its record stay C++, the latents' use goes to Python |
+| `sd/ort/Upscaler` | Python (the model run); `upscaleFile`'s file handling and record stay C++ |
+| `sd/ort/Detailer` | C++ (the detection, the crops, the paste back); each crop an engine job |
+| `sd/ort/ControlImage`, `PoseDetector`, `DepthDetector`, `SmallModel` | C++, on ONNX Runtime, on the CPU (step 1) |
+| `sd/ort/ModelManager`, `SdLoader`, `LoraInjector`, `LoadStopped`, `InputDtypes`, `OrtFeed`, `OrtFailureError`, `SdUtils`, `SdTypes`, `SdTiming` | go (their part for the detectors kept where `SmallModel` needs it) |
+| `sd/core/SdNoise`, `GenerationParams`, `RecordParams`, `DetailRequest`, `LoraEntry`, `TextReuse`, `SdModelConfig` | C++ |
+| `sd/core/LoraParser`, `LoraMath`, `SdLoraMatch`, `SdSafetensors` | Python (the LoRA's read and fuse), unless step 1 keeps our parser for formats PEFT does not read |
+| `sd/core/OnnxControlInputs`, `OnnxTextLength`, `OnnxIndex`, `OnnxParser`, `ProtoWire`, `SdOnnxPatcher`, `ExecutionPlan`, `OrtFailure`, `ParallelFor` | go |
+| `sampling/SdSampler`, `SdScheduler` | Python, checked against the C++ one first; the names and ids (`samplerLabel`, `scheduleFromId`) stay C++ |
+
+## Tests
+
+From step 3 on, not at the end:
+
+- **Python**: pytest for the engine in `tests/engine/`; ruff and a type checker
+  (pyright) on `engine/`; all three in `ctest` beside `domain_tests`.
+- **The toy model**: a diffusers UNet, VAE and CLIP of a tiny config with seeded
+  random weights, made by the test (a few kB, as the toy ONNX model of
+  `tests/runtime/`); the engine runs a whole job on it on the CPU in seconds.
+- **Parity, before any C++ goes**: the Python sampler against the C++ one on fixed
+  inputs (fp32, CPU, every sampler and schedule; a relative tolerance about 1e-5, the
+  figure set from the first comparison: C++ and torch round `exp`, `log` and `sqrt`
+  differently); the noise streams read back
+  equal to `NoiseRng`'s; the prompt's weights applied the same way; the inpaint blend
+  and the regions' mix on fixed latents.
+- **The client**: the C++ client against a fake engine (a small Python script that
+  answers as told): the handshake and a refused version, a job, a cancel, a cancel not
+  answered, a crash, a hang, three crashes in a row.
+- **Side by side**: for each feature of steps 4 to 7, the old path and the engine on
+  the same model, seed and job, the mean difference under a figure set at step 3
+  (today's export change measured 0.08 to 2.6/255); the ONNX path is deleted only once
+  all of them pass and the Windows QA is done.
+
+## The order of work
+
+Each step ends with its build, its tests (the ones above it has reached) and a look at
+the images, under the guard on the Linux box.
+
+1. **Measure**: torch's import in a fresh process; the load of an SDXL model converted
+   to a diffusers folder; the first image with cuDNN's autotune off; a LoRA's load and
+   fuse on SD 1.5 and SDXL, and which of our LoRAs PEFT reads (each LoRA on the box);
+   the engine's RAM at rest and the card's memory it keeps after `release`, with the
+   C++ process's ONNX Runtime context beside it; DWPose, the depth model and the face
+   detector on the CPU (their time against CUDA's); SD 1.5's text encoder in fp16
+   against fp32 (fp32 was needed on the ONNX route); the same figures on Windows. What
+   they say may change step 2's format, the autotune setting, the LoRA route and where
+   the detectors run.
+2. **Import**: the checkpoint becomes a diffusers fp16 folder (`save_pretrained`, from
+   safetensors, or from a pickle read with `weights_only=True`) under
+   `models/imported/<id>/`; the precision of each part (text encoders, UNet, VAE) is a
+   rule of the import, written in `model.json` (the VAE's from `force_upcast` and an
+   fp16-fix VAE; the text encoders' from step 1); `model.json` gets a format version;
+   the registry refuses an ONNX model.
+3. **The engine's skeleton**: the `engine/` package, the protocol and its versions,
+   the environment check, the channel (`Subprocess` with stdin and the extra pipe),
+   start, ready, load and release a model, txt2img on SD 1.5 and SDXL with DPM++ 2M,
+   cancel, a crash seen and the engine started again; the client behind
+   `sd::Pipeline`; `generate` runs through it. The tests of the toy model, the client
+   against the fake engine, and the Python checks in `ctest` come with it.
+4. **Windows, a first run**: the cross-build, the engine started from the app on the
+   box, one image of SD 1.5 and SDXL, a cancel, a crash: process, pipes, paths with
+   accents, the antivirus, the start time on Windows, before more is built on them.
+5. **The prompt and the samplers**: the C++ compiler's chunks and weights applied to
+   the embeddings; clip skip; SDXL's two text encoders and the pooled text; the CLIP
+   padding rules of `CLAUDE.md` kept; every sampler and schedule, with the noise
+   streams; the parity tests of the sampler and the prompt.
+6. **LoRAs** (several, each with its strength, fused; a change of strength unfuses
+   from a kept copy or loads again, never fuses on top), **img2img**, **hires** (latent,
+   pixel, upscaler), the **upscalers** (the Upscale action too), the **latent preview**.
+7. **ControlNet**, **inpaint** (Paint), **outpaint** (Extend), **regions**, **Detail**
+   (faces), the **LLM** with its release first.
+8. **Training**: the engine is stopped before a training starts and started again
+   after it.
+9. **What goes**, once every side-by-side check passes: the files the table marks
+   "go" and the C++ files ported to Python; `src/sampling`'s math; the ONNX upscalers;
+   the export scripts (`scripts/export_*.py`, `sdxl_export_onnx_models.py`,
+   `verify_model.py`), onnxconverter-common and onnxsim from the requirements; the
+   GPU-error exit; the ONNX Runtime invariants of `CLAUDE.md` written again for the
+   engine.
+10. **The goldens captured again**, and the rounding of `latentToImage` settled then
+    (`roadmap_ui.md`, open decisions); the golden harness on the engine; the runtime
+    tests of `tests/runtime/` moved to the toy torch model.
+11. **Windows, the release**: build, deploy to the `qt` folder, a QA pass (speed, and
+    every feature of `docs/feature_guide.md`); `docs/import.md`,
+    `docs/build_system.md`, `docs/feature_guide.md`; `roadmap_ui.md` (the engine's state
+    in the shell, step 7's import simpler, the latent hires limit gone); `backlog.md`.
+
+## Left as it is
+
+- `export-dynamo` (steps 1 to 4 of the new export, `be87a25`, `27d7f6a`, `4e33daa`):
+  kept, not merged (Guillaume, 2026-12-14).
