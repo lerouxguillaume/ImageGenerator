@@ -229,6 +229,12 @@ int runGenerate(int argc, char** argv, sd::Pipeline& pipeline) {
         Logger::info("generate: the process leaves as after a GPU error (--debug-gpu-error-exit)");
         pipeline.markInferenceFailureSeen();
     }
+    // Before the first load: the profile is set when a session is made.
+    if (!run.ortProfile.empty()) {
+        Logger::info("generate: ONNX Runtime profiles each session to " + run.ortProfile
+                     + "_<session>_<time>.json, written when the session ends (--debug-ort-profile)");
+        pipeline.profileSessions(run.ortProfile);
+    }
     const std::string&        prompt      = run.job.prompt;
     const std::string&        neg         = run.job.negativePrompt;
     const std::string&        model       = run.job.modelDir;

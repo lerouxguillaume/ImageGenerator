@@ -81,6 +81,12 @@ public:
     // exit after a GPU error on purpose.
     void markInferenceFailureSeen();
 
+    // For generate --debug-ort-profile: ONNX Runtime's profiler on each session
+    // of the models loaded from now on, one file per session,
+    // <prefix>_<session>_<time>.json, written when the session ends. Empty: off.
+    // A model already loaded is not profiled: called before the first run.
+    void profileSessions(const std::string& prefix);
+
     // Run `action` while no model is loaded and no generation is running: waits for
     // a running run() to return, frees the cached model and what was parsed
     // from its files, runs `action`, and only then lets the next run()

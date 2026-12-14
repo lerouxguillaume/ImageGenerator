@@ -128,6 +128,7 @@ Pipeline::~Pipeline() = default;
 
 bool Pipeline::inferenceFailureSeen() const { return state_->inferenceFailureSeen.load(); }
 void Pipeline::markInferenceFailureSeen() { state_->inferenceFailureSeen.store(true); }
+void Pipeline::profileSessions(const std::string& prefix) { state_->models.profileSessions(prefix); }
 
 void Pipeline::releaseModels() {
     std::lock_guard lk(state_->mutex);

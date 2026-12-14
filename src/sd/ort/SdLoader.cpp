@@ -385,10 +385,21 @@ namespace sd {
             if (!patched)
                 Logger::info("  No LoRA matches for " + std::string(c.label) + " — loading from path");
         }
+        // The profiler, on options of this session's own: ONNX Runtime names a
+        // profile by the second it starts, so sessions sharing a prefix made in
+        // the same second would write the same file.
+        std::optional<Ort::SessionOptions> profiled;
+        if (!ctx.profilePrefix.empty()) {
+            Ort::SessionOptions& own = patched ? patched->options : profiled.emplace(opts.Clone());
+            const std::filesystem::path prefix = ctx.profilePrefix + "_" + c.label;
+            own.EnableProfiling(prefix.c_str());
+            Logger::info("  " + std::string(c.label) + ": profiled to " + prefix.string() + "_<time>.json");
+        }
+        Ort::SessionOptions& sessionOpts = patched ? patched->options : profiled ? *profiled : opts;
+        const Options whose = patched || profiled ? Options::Own : Options::Shared;
         if (c.editedGraph)
-            return patched ? loadUnetSession(ctx.env, c.label, bundle, patched->options, Options::Own)
-                           : loadUnetSession(ctx.env, c.label, bundle, opts, Options::Shared);
-        return loadSession(ctx.env, c.label, bundle.onnxPath, patched ? patched->options : opts);
+            return loadUnetSession(ctx.env, c.label, bundle, sessionOpts, whose);
+        return loadSession(ctx.env, c.label, bundle.onnxPath, sessionOpts);
     }
 
     // ── Session loading ───────────────────────────────────────────────────────────
@@ -397,7 +408,8 @@ namespace sd {
                              const std::string&            modelDir,
                              const std::vector<LoraEntry>& loras,
                              LoraInjectors&                injectors,
-                             std::stop_token               stop) {
+                             std::stop_token               stop,
+                             const std::string&            profilePrefix) {
         const int latent_w = cfg.image_w / 8;
         const int latent_h = cfg.image_h / 8;
         auto t0 = Clock::now();
@@ -405,6 +417,7 @@ namespace sd {
         GenerationContext& ctx = result.ctx;
         ctx.model_type = cfg.type;
         ctx.vaeScalingFactor = cfg.vae_scaling_factor;
+        ctx.profilePrefix = profilePrefix;
         const int numThreads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
         Logger::info("=== loadModels ===");
         Logger::info("Model dir: " + modelDir);

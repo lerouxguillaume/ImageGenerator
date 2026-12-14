@@ -152,6 +152,8 @@ inline constexpr Flag kGenerateOnlyFlags[] = {
      "two runs: one cancelled after N steps, then one without hires to --out", true},
     {"--debug-gpu-error-exit", FlagValues::None, "",
      "leaves as after a GPU error: nothing released, the process ended at once", true},
+    {"--debug-ort-profile", FlagValues::One, "PREFIX",
+     "ONNX Runtime's profile of each session, to PREFIX_<session>_<time>.json", true},
     kAllowBusyCard,
 };
 

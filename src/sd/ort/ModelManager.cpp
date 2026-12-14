@@ -96,7 +96,7 @@ GenerationContext& ModelManager::get(const ModelConfig&            cfg,
             resident_.reset();
         }
         Logger::info("ModelManager: cache miss — loading models.");
-        ModelInstance inst = loadModels(cfg, modelDir, loras, injectors_, std::move(stop));
+        ModelInstance inst = loadModels(cfg, modelDir, loras, injectors_, std::move(stop), profilePrefix_);
         inst.config = cfg;
         resident_.emplace(key, std::move(inst));
     } else {

@@ -894,6 +894,12 @@ void testGeneratePreset(const fs::path& tmp) {
         CHECK(run({"--model-dir", m1, "--out", out, "--prompt", "x", "--debug-gpu-error-exit"}).gpuErrorExit);
         CHECK(!run({"--model-dir", m1, "--out", out, "--prompt", "x"}).gpuErrorExit);
     }
+    // --debug-ort-profile PREFIX is read, and off (empty) without it.
+    {
+        CHECK(run({"--model-dir", m1, "--out", out, "--prompt", "x", "--debug-ort-profile", "prof/run"}).ortProfile
+              == "prof/run");
+        CHECK(run({"--model-dir", m1, "--out", out, "--prompt", "x"}).ortProfile.empty());
+    }
     // On a model of the other family the size is that family's, as in the window.
     {
         const headless::GenerateRun r = run({"--preset", "Portrait", "--presets", file, "--model-dir", xl, "--out", out,

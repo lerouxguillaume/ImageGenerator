@@ -53,10 +53,14 @@ void reloadTextEncoders(GenerationContext& ctx, const ModelConfig& cfg,
                         const std::string& modelDir, const std::vector<LoraEntry>& loras,
                         LoraInjectors& injectors, std::stop_token stop = {});
 
+// `profilePrefix`: ONNX Runtime's profiler on each session the model makes,
+// then and at a reload of its text encoders (GenerationContext::profilePrefix);
+// empty: off.
 ModelInstance loadModels(const ModelConfig&            cfg,
                          const std::string&            modelDir,
                          const std::vector<LoraEntry>& loras,
                          LoraInjectors&                injectors,
-                         std::stop_token               stop  = {});
+                         std::stop_token               stop  = {},
+                         const std::string&            profilePrefix = {});
 
 } // namespace sd

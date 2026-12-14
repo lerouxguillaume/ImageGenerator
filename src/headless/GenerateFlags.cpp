@@ -574,6 +574,7 @@ GenerateRun parseGenerate(int argc, char** argv, const Settings& settings, const
     run.job         = std::move(built.job);
     run.cancelAfter = cancelAfter;
     run.gpuErrorExit = hasFlag(argc, argv, "--debug-gpu-error-exit");
+    run.ortProfile   = argValue(argc, argv, "--debug-ort-profile", "");
     run.notes       = std::move(notes);
     run.changed     = std::move(built.changed);
     // What the preset could not restore, in planApply's words.

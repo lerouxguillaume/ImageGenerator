@@ -167,7 +167,7 @@ Such a command line is refused with a message that says so. What changed with th
 
 | Command | What it does |
 |---|---|
-| `generate` | one generation (or a batch), with everything the window can set. For testing, `--debug-gpu-error-exit` makes it leave as after a GPU error: `Exit after a GPU error: nothing more is released, the process ends now.` in the log, `Log: ...` last, nothing released, the process ended at once with the run's exit code |
+| `generate` | one generation (or a batch), with everything the window can set. For testing, `--debug-gpu-error-exit` makes it leave as after a GPU error: `Exit after a GPU error: nothing more is released, the process ends now.` in the log, `Log: ...` last, nothing released, the process ended at once with the run's exit code. `--debug-ort-profile PREFIX` turns ONNX Runtime's profiler on for each session of the model: one file per session, `PREFIX_<session>_<time>.json` (Chrome trace format, the time of every node of every call), written when the session ends |
 | `upscale` | enlarges an image |
 | `detail` | redraws the small faces of an image made by the app |
 | `recolour` | gives a masked area a new colour |

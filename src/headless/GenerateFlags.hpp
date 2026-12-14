@@ -64,6 +64,7 @@ struct GenerateRun {
     GenerationJob      job;
     std::optional<int> cancelAfter;   // --debug-cancel-after-steps
     bool               gpuErrorExit = false;   // --debug-gpu-error-exit
+    std::string        ortProfile;             // --debug-ort-profile PREFIX; empty: off
     std::string        fromImageNote; // what --from-image or --preset took, for the log
     std::vector<std::string> notes;   // what was taken from the settings, for the log
     std::vector<std::string> changed; // what build()'s rules changed of what was asked, said as warnings

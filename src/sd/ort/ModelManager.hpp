@@ -84,6 +84,10 @@ public:
     // Whether a model is resident.
     bool empty() const { return !resident_.has_value(); }
 
+    // ONNX Runtime's profiler on the sessions of the loads from now on
+    // (Pipeline::profileSessions). Empty: off.
+    void profileSessions(std::string prefix) { profilePrefix_ = std::move(prefix); }
+
 private:
     // The one resident model and its key (a map once, for a cache cleared
     // before every insert: audit S8).
@@ -91,6 +95,7 @@ private:
     // The LoRA injectors of the resident model's files (SdLoader.hpp): the
     // only ones there are, handed to every load.
     LoraInjectors injectors_;
+    std::string   profilePrefix_;   // handed to every load; empty: no profile
 };
 
 } // namespace sd

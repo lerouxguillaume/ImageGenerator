@@ -221,6 +221,11 @@ struct GenerationContext {
 
     StoppableRuns stoppable;   // the cancel handle of the UNet and ControlNet calls
 
+    // generate --debug-ort-profile: each session of this model is made with
+    // ONNX Runtime's profiler on, to <prefix>_<session>_<time>.json (loadComponent).
+    // Kept here so a reload of the text encoders profiles them too. Empty: off.
+    std::string profilePrefix;
+
     // The ControlNet of the last run that used one; null when none is loaded.
     // Declared last: released before the sessions above.
     std::unique_ptr<ControlNet> controlnet;
