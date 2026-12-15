@@ -41,6 +41,23 @@ void writeNpy(const std::string& path, const std::vector<float>& values, const s
     else     Logger::error("Not saved: cannot write " + path);
 }
 
+gallery::GenerationRecord::Hires recordOfHires(const GenerationParams& params, const HiresPlan& hires,
+                                               bool vaeEncoderAvailable) {
+    gallery::GenerationRecord::Hires out;
+    out.enabled  = true;
+    out.mode     = hiresModeName(params.hires.mode, vaeEncoderAvailable);
+    out.scale    = hires.scale;
+    out.strength = params.hires.strength;
+    out.steps    = params.hires.steps;
+    out.width    = hires.latentW * 8;
+    out.height   = hires.latentH * 8;
+    if (out.mode == "upscaler") {
+        out.upscaler     = params.hires.upscaler.id;
+        out.upscalerName = params.hires.upscaler.name;
+    }
+    return out;
+}
+
 // With the values this run uses. No source from the caller: no data (see
 // GenerationParams::source).
 std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& params,
@@ -81,15 +98,7 @@ std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& par
         for (const auto& lora : params.loras)
             record->loras.push_back(
                 {std::filesystem::path(lora.path).filename().string(), lora.scale});
-        if (hires.on) {
-            record->hires = {true, hiresModeName(params.hires.mode, vaeEncoderAvailable),
-                             hires.scale, params.hires.strength, params.hires.steps,
-                             hires.latentW * 8, hires.latentH * 8, {}, {}};
-            if (record->hires.mode == "upscaler") {
-                record->hires.upscaler     = params.hires.upscaler.id;
-                record->hires.upscalerName = params.hires.upscaler.name;
-            }
-        }
+        if (hires.on) record->hires = recordOfHires(params, hires, vaeEncoderAvailable);
         if (img2imgOn)
             record->img2img = {true,
                                std::filesystem::path(params.initImagePath).filename().string(),

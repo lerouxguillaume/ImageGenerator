@@ -63,4 +63,25 @@ HiresRun hiresRun(const HiresInput& in) {
     return r;
 }
 
+std::optional<SharpenPass> sharpenPass(Size base, ModelType family, long long cardMb) {
+    if (base.w <= 0 || base.h <= 0) return std::nullopt;
+    std::optional<SharpenPass> best;
+    double                     bestCut = 1.0;
+    // From the largest down, in steps finer than the sizes that come of them.
+    constexpr int kParts = 200;
+    for (int at = static_cast<int>(kSharpenScale * kParts); at > kParts; --at) {
+        const float scale = static_cast<float>(at) / kParts;
+        const Size  size  = hiresPassSize(base, scale, family);
+        if ((best && best->size == size) || hiresPassSlow(size, family, cardMb)) continue;
+        const Cover  cover = coverOf(base, size);
+        const double cut   = 1.0 - static_cast<double>(size.pixels()) / static_cast<double>(cover.scaled.pixels());
+        if (cut < bestCut) {
+            best    = SharpenPass{scale, size};
+            bestCut = cut;
+        }
+        if (cut <= kSharpenCut) break;
+    }
+    return best;
+}
+
 } // namespace imagesize

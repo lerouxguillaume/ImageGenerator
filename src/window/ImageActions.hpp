@@ -1,15 +1,18 @@
 #pragma once
 // What the toolbar of Create does with the image shown, but for the runs
 // (JobQueue's): copy it, delete it, bring back the last one deleted, and its
-// data, which Vary and Keep go by. Not seen by the pages: each action is a
-// command, with why it is not offered. The rules are gallery::Trash's,
-// vary::requestFromRecord's and create::ImageStrip's.
+// data, which Vary and Keep go by. Each action is a command, with why it is not
+// offered; the pages read only what a tip says of the image. The rules are
+// gallery::Trash's, vary::requestFromRecord's, sharpen::requestFromRecord's and
+// create::ImageStrip's.
 #include "../gallery/ImageMetadata.hpp"
 #include "../job/DetailJobBuilder.hpp"
+#include "../job/SharpenJobBuilder.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QObject>
 #include <QString>
+#include <QtQml/qqmlregistration.h>
 
 #include <cstdint>
 #include <functional>
@@ -25,12 +28,20 @@ class ShownImage;
 
 class ImageActions : public QObject {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by the window")
+
+    // "Sharpen detail · 1152 × 1152": the size it would make of this image.
+    Q_PROPERTY(QString sharpenSaid READ sharpenSaid NOTIFY changed)
 
 public:
     // `loras`: the files of the LoRA folder. `detectors`: those installed.
+    // `upscaler`: the one in use, null for none; `cardMb`: the card's memory.
     ImageActions(Session& session, ShownImage& shown, Notices& notices,
                  std::function<std::vector<std::string>()> loras,
-                 std::function<std::vector<detect::DetectorInfo>()> detectors, QObject* parent = nullptr);
+                 std::function<std::vector<detect::DetectorInfo>()> detectors,
+                 std::function<const upscale::UpscalerInfo*()> upscaler, std::function<long long()> cardMb,
+                 QObject* parent = nullptr);
 
     // The file shown, "" for none; its seed, when it was made by the app.
     const std::string&          file() const { return file_; }
@@ -38,12 +49,16 @@ public:
 
     // What Fix faces looks the names of an image up in.
     detail::Installed installed() const;
+    // The same for Sharpen detail, with what enlarges it.
+    sharpen::Installed forSharpen() const;
+    QString            sharpenSaid() const;
 
     // Why each is not offered; "" when it is.
     QString whyNotShown() const;
     QString whyNotVary() const;
     QString whyNotKeep() const;
     QString whyNotFaces() const;
+    QString whyNotSharpen() const;
     QString whyNotDelete() const;
     QString whyNotUndo() const;
 
@@ -59,6 +74,7 @@ signals:
 
 private:
     void        read();
+    sharpen::FromRecord sharpenRequest() const;
     std::string outputDir() const;
 
     Session&                                  session_;
@@ -66,6 +82,8 @@ private:
     Notices&                                  notices_;
     std::function<std::vector<std::string>()> loras_;
     std::function<std::vector<detect::DetectorInfo>()> detectors_;
+    std::function<const upscale::UpscalerInfo*()>      upscaler_;
+    std::function<long long()>                         cardMb_;
     std::string                               file_;
     std::optional<gallery::GenerationRecord>  record_;
     bool                                      inOutput_ = false;   // directly in the output folder

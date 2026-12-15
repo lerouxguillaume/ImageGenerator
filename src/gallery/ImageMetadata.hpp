@@ -78,6 +78,9 @@ struct GenerationRecord {
         int         height   = 0;
         std::string upscaler;       // "upscaler" mode: upscaler id (file stem)
         std::string upscalerName;   // and its display name at the time
+        // Sharpen detail: the file the pass was given to. Empty when it ran
+        // inside the generation.
+        std::string source = {};
     } hires;
 
     struct Img2Img {

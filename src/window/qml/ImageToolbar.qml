@@ -9,6 +9,7 @@ Rectangle {
     // The composition of an image is kept for the next runs.
     property bool keeps: false
     required property UpscaleChoice upscale
+    required property ImageActions actions
 
     width: tools.implicitWidth + 2 * Theme.space4
     height: tools.implicitHeight + 2 * Theme.space4
@@ -35,6 +36,7 @@ Rectangle {
             command: "create.keep"
             checked: bar.keeps
         }
+        ImageTool { path: Icons.sharpen; tip: bar.actions.sharpenSaid; command: "create.sharpen" }
         ImageTool { path: Icons.face; tip: "Fix faces"; command: "create.faces" }
         ImageTool { id: enlarge; path: Icons.upscale; tip: bar.upscale.said; command: "create.upscale" }
         ImageTool {

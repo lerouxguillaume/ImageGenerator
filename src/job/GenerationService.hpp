@@ -52,6 +52,11 @@ public:
                          GenerationProgress progress,
                          std::stop_token stopToken) const;
 
+    // The step counter counts the upscaler's tiles, then the steps of the pass.
+    JobOutcome runSharpen(const SharpenJob& job,
+                          GenerationProgress progress,
+                          std::stop_token stopToken) const;
+
 private:
     sd::Pipeline& pipeline_;
 };

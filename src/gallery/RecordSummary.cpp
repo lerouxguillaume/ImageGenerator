@@ -194,6 +194,7 @@ std::vector<InfoRow> summarize(const GenerationRecord& r, bool modelInstalled) {
         std::string hires = size(r.hires.width, r.hires.height) + ", " + mode
                           + ", strength " + number(r.hires.strength);
         if (r.hires.steps > 0) hires += ", " + std::to_string(r.hires.steps) + " steps";
+        if (!r.hires.source.empty()) hires += ", from " + r.hires.source;
         rows.push_back({"HIRES", hires});
     }
     for (const auto& lora : r.loras)

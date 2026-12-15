@@ -35,8 +35,8 @@ QString stageWords(GenerationStage stage, int step, int steps) {
         case GenerationStage::EncodingText:    return "Encoding prompt...";
         case GenerationStage::EncodingImage:   return "Encoding image...";
         case GenerationStage::Denoising:       return counted("Step");
-        case GenerationStage::HiresUpscaling:  return "Hi-res upscale...";
-        case GenerationStage::HiresDenoising:  return counted("Hi-res refine, step");
+        case GenerationStage::HiresUpscaling:  return "Enlarging the image...";
+        case GenerationStage::HiresDenoising:  return counted("Sharpening, step");
         case GenerationStage::DecodingImage:   return "Decoding image...";
         case GenerationStage::Upscaling:       return steps > 0 ? counted("Tile") : QString("Loading upscaler...");
         case GenerationStage::ComposingSheet:  return "Reading the images...";
@@ -77,6 +77,8 @@ QString JobQueue::stage() const {
     // The step it is on: the worker counts those that are done.
     const int     step  = std::min(progress_.step() + 1, progress_.steps());
     QString       words = stageWords(stage, step, progress_.steps());
+    if (forms_ && stage == GenerationStage::Upscaling && progress_.steps() > 0)
+        return QStringLiteral("Enlarging, tile %1 of %2").arg(step).arg(progress_.steps());
     if (progress_.images() == 1 || !ofOneImage(stage)) return words;
     // What a job that is no generation counts is the faces it redraws.
     return (generates_ ? QStringLiteral("Image %1 of %2 · ") : QStringLiteral("Face %1 of %2 · ")).arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
@@ -89,6 +91,8 @@ double JobQueue::progress() const {
 
 QString JobQueue::timeLeft() const {
     if (!busy()) return {};
+    // The tiles of a sharpen are its first part only: their end is not its end.
+    if (forms_ && runner_.status().stage.load() == GenerationStage::Upscaling) return {};
     const std::optional<double> seconds = progress_.secondsLeft();
     return seconds ? QString::fromStdString(jobs::shortDuration(*seconds)) : QString();
 }
@@ -127,6 +131,7 @@ bool JobQueue::generate(std::string_view command) {
     screen.panel.height        = run.size.h;
     screen.panel.numImages     = run.images;
     screen.panel.contactSheet  = run.sheet;
+    if (run.sharpen) screen.panel.hires = sharpen::duringRun(run.size, model->type, create_.cardMb());
     screen.loras      = create_.loras();
     // The seed of the image whose composition is kept, before the harness's.
     const std::optional<std::int64_t> seed = run.seed ? run.seed : seed_;
@@ -158,7 +163,8 @@ bool JobQueue::ask(std::string_view command, const jobbuilder::Request& request,
     Logger::info("Generation from the window: model " + request.modelId + ", seed " + std::to_string(built.seed.value)
                  + ", " + std::to_string(params.width) + "x" + std::to_string(params.height) + ", "
                  + std::to_string(params.numImages) + (params.numImages > 1 ? " images, " : " image, ")
-                 + (params.contactSheet ? "their sheet, " : "") + std::to_string(params.numSteps)
+                 + (params.contactSheet ? "their sheet, " : "")
+                 + (params.hires.enabled ? "sharpened x" + slider::Value::textOf(static_cast<double>(params.hires.scale)) + ", " : "") + std::to_string(params.numSteps)
                  + " steps, guidance " + slider::Value::textOf(static_cast<double>(params.guidanceScale)));
     for (const LoraEntry& lora : params.loras)
         Logger::info("Generation: with " + std::filesystem::path(lora.path).filename().string() + " at "
@@ -197,6 +203,24 @@ bool JobQueue::fixFaces(std::string_view command, const std::string& image, cons
     return true;
 }
 
+bool JobQueue::sharpen(std::string_view command, const std::string& image, const sharpen::Installed& installed) {
+    const std::string output = newOutput("Not sharpened");
+    if (output.empty()) return false;
+    const auto          record = gallery::readRecord(std::filesystem::path(image));
+    sharpen::FromRecord made   = sharpen::requestFromRecord(record ? &*record : nullptr, installed, image, output);
+    if (!made.whyNot.empty()) {
+        Logger::info("Sharpen refused: " + image + ": " + made.whyNot);
+        raise_(notice::Kind::Error, "Not sharpened", made.whyNot);
+        return false;
+    }
+    const HiresConfig& hires = made.request.params.hires;
+    Logger::info("Sharpen from the window: " + image + " to " + std::to_string(made.size.w) + "x"
+                 + std::to_string(made.size.h) + " with " + made.request.modelDir
+                 + (hires.mode == UpscaleMode::Upscaler ? ", upscaler " + hires.upscaler.id : ", no upscaler"));
+    addOfImage(command, SharpenJob{std::move(made.request)});
+    return true;
+}
+
 void JobQueue::addOfImage(std::string_view command, jobs::AnyJob job) {
     std::string title = jobs::doingOf(job);
     std::string note  = std::filesystem::path(jobs::sourceOf(job)).filename().string();
@@ -224,6 +248,7 @@ void JobQueue::startNext(bool asked) {
     doing_       = jobs::doingOf(next->job);
     failedTitle_ = jobs::failedTitleOf(next->job);
     generates_   = std::holds_alternative<GenerationJob>(next->job);
+    forms_       = generates_ || std::holds_alternative<SharpenJob>(next->job);
     run_        = next->run;
     command_    = next->command;
     told_       = 0;
@@ -247,10 +272,16 @@ void JobQueue::startNext(bool asked) {
                       [job = std::move(*faces), service = &service_](std::stop_token stop, GenerationProgress progress) {
                           return service->runDetail(job, progress, std::move(stop));
                       }});
+    } else if (auto* sharpened = std::get_if<SharpenJob>(&next->job)) {
+        progress_.begin(1, 0);
+        runner_.post({GenerationStage::Idle, 1, 1,
+                      [job = std::move(*sharpened), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                          return service->runSharpen(job, progress, std::move(stop));
+                      }});
     } else {
         GenerationJob& generation = std::get<GenerationJob>(next->job);
         const int      images     = generation.params.numImages;
-        progress_.begin(images, generation.params.numSteps);
+        progress_.begin(images, generation.params.totalDenoiseSteps());
         runner_.post({GenerationStage::Idle, 1, images,
                       [job = std::move(generation), service = &service_](std::stop_token stop, GenerationProgress progress) {
                           return service->run(job, progress, std::move(stop));
@@ -303,7 +334,7 @@ void JobQueue::sync() {
     // An empty frame says that an image starts or that the run is over: the
     // one before stays until there is another. Those of a face being redrawn
     // are not of the image.
-    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty() && generates_) {
+    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty() && forms_) {
         frame_ = QImage(frame.rgba.data(), frame.w, frame.h, qsizetype{4} * frame.w, QImage::Format_RGBA8888).copy();
         frameIsOfRun_ = true;
     }

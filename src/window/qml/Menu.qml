@@ -168,60 +168,13 @@ T.Menu {
         }
     }
     // A check box, not a MenuItem, whose press would close the menu.
-    T.CheckBox {
-        id: box
-
+    TickBox {
         visible: menu.tick.length > 0
+        height: visible ? implicitHeight : 0
         enabled: menu.tickOffered
-        opacity: enabled ? 1 : Theme.offOpacity
         width: menu.availableWidth
-        implicitHeight: visible ? Theme.control : 0
-        padding: 0
-        hoverEnabled: true
         text: menu.tick
-        checked: menu.ticked
-        // The choice is the owner's: what is drawn follows it.
-        nextCheckState: () => menu.ticked ? Qt.Checked : Qt.Unchecked
+        ticked: menu.ticked
         onClicked: menu.tickPressed()
-        Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
-        Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
-
-        background: Rectangle {
-            radius: Theme.radiusSmall
-            color: box.enabled && (box.hovered || box.activeFocus) ? Theme.hover : "transparent"
-        }
-        contentItem: Item {
-            Rectangle {
-                id: mark
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.space10
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.tickSize
-                height: Theme.tickSize
-                radius: Theme.radiusTiny
-                color: menu.ticked ? Theme.accent : "transparent"
-                border.width: Theme.hairline
-                border.color: menu.ticked ? Theme.accent : Theme.textDim
-
-                Icon {
-                    anchors.centerIn: parent
-                    visible: menu.ticked
-                    path: Icons.check
-                    color: Theme.textBright
-                    size: Theme.iconTiny
-                    stroke: Theme.iconStrokeBold
-                }
-            }
-            Text {
-                anchors.left: mark.right
-                anchors.leftMargin: Theme.space8
-                anchors.verticalCenter: parent.verticalCenter
-                text: box.text
-                color: Theme.text
-                font.pixelSize: Theme.textBody
-            }
-        }
-
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
 }

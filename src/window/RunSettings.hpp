@@ -35,6 +35,8 @@ class RunSettings : public QObject {
     Q_PROPERTY(double guidanceMin READ guidanceMin NOTIFY changed)
     Q_PROPERTY(double guidanceMax READ guidanceMax NOTIFY changed)
     Q_PROPERTY(double guidanceStep READ guidanceStep NOTIFY changed)
+    // Each image of a run is sharpened as it is made.
+    Q_PROPERTY(bool sharpens READ sharpens NOTIFY changed)
     // How many images a run makes, the most it can, and the tick of their
     // sheet, which counts from two images on.
     Q_PROPERTY(int images READ images NOTIFY changed)
@@ -59,6 +61,8 @@ public:
     void    setSteps(double steps);
     void    setGuidance(double guidance);
     void    setTuneOpen(bool open);
+    // False: the model has one size.
+    bool    setSharpens(bool sharpens);
     // As typed ("3"). False: not a count it can make.
     bool    setImages(const QString& count);
     void    setSheet(bool sheet);
@@ -77,6 +81,7 @@ public:
     double      guidanceMin() const { return choices_.guidanceRange().min; }
     double      guidanceMax() const { return choices_.guidanceRange().max; }
     double      guidanceStep() const { return choices_.guidanceRange().step; }
+    bool        sharpens() const { return choices_.sharpens(); }
     int         images() const { return choices_.images(); }
     int         imagesMost() const { return create::kMaxImages; }
     bool        sheet() const { return choices_.sheetTicked(); }

@@ -115,7 +115,7 @@ with exit code 0 when it worked, 1
 on an error (the last `ERROR` lines of the log say why). `detail` alone has a
 third one, 2, when it found nothing to redraw and wrote no file.
 
-**A graphics card already in use.** `generate`, `sequence`, `upscale` and `detail` read
+**A graphics card already in use.** `generate`, `sequence`, `upscale`, `sharpen` and `detail` read
 the card before they load anything. When other programs hold 3 GB of it or more (the
 window with a model loaded, another command, a game), the command does not start: it
 prints `<command> not started: The graphics card is already in use. 9.8 of 12.0 GB are
@@ -126,7 +126,7 @@ of the card (`CANNOT START: The graphics card is in use: ...` without it). The C
 never looks at the card, nor does `detail --boxes-only`.
 
 **Ctrl+C** stops a command, which prints `<command>: stopped` and ends with exit code
-130. A generation, a sequence, an upscale, a training, an import and `enhance` stop as
+130. A generation, a sequence, an upscale, a sharpen, a training, an import and `enhance` stop as
 with Cancel or Stop in the window (no image is written; the training's record says
 stopped; an import leaves a folder a later import of the same file resumes) and print
 `stopping (Ctrl+C again ends it at once)` first; a second Ctrl+C, or ten seconds
@@ -170,6 +170,7 @@ Such a command line is refused with a message that says so. What changed with th
 | `generate` | one generation (or a batch), with everything the window can set. For testing, `--debug-gpu-error-exit` makes it leave as after a GPU error: `Exit after a GPU error: nothing more is released, the process ends now.` in the log, `Log: ...` last, nothing released, the process ended at once with the run's exit code. `--debug-ort-profile PREFIX` turns ONNX Runtime's profiler on for each session of the model: one file per session, `PREFIX_<session>_<time>.json` (Chrome trace format, the time of every node of every call), written when the session ends |
 | `upscale` | enlarges an image |
 | `detail` | redraws the small faces of an image made by the app |
+| `sharpen` | enlarges an image made by the app and redraws its detail at the larger size: the hires pass, given to a finished image, with the model, the prompt, the settings, the LoRAs and the seed recorded in it (`--in FILE --out FILE`). The size is the app's choice, at most ×1.5 and what the graphics card runs well; `--scale N` and `--strength N` (0.5) set it by hand. It enlarges with the upscaler chosen in the window, `--upscaler ID` for another, `--no-upscaler` for a plain resize. A plain image sharpened is the one `generate --hires` makes with the same seed, scale and mode. Refused, with the reason, for an image without the app's data, already sharpened, upscaled, or of which only a part was redrawn |
 | `recolour` | gives a masked area a new colour |
 | `sheet` | makes one image of several, side by side |
 | `info FILE` | prints the generation data of an image |

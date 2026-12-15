@@ -385,8 +385,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       says the image, the step and the time left of the whole run
       (`jobs::RunProgress`). A card in use by other programs is asked about over the
       image (Run anyway, Cancel; not from the prototype, which has no such question),
-      and the assistant cannot answer. The question about the hires upscaler's place
-      comes with Sharpen detail (piece 8).
+      and the assistant cannot answer.
    5. **The strip and the toolbar:** built. Under the image, those made since the app was
       opened, the newest first (`create::ImageStrip`); an image joins when it is written,
       and during a run an earlier one can be looked at, the run's own square coming back
@@ -396,8 +395,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       the panel's prompt, one image a run; lit, and a chip says "Composition kept"),
       Copy, Delete with Undo on its notice (the session's deletions, the last first). A
       tool that is not offered says why in its tip. Left out: the prototype's keys for
-      Vary and Keep (N, K: letters, which a text takes), "All in Library" (step 6),
-      Vary on an image sharpened with an upscaler (piece 8).
+      Vary and Keep (N, K: letters, which a text takes), "All in Library" (step 6).
    6. **The waiting line** (decided 2026-12-13): built. Generate and Vary are offered
       during a generation, and a press adds the request behind it, whole: with the prompt
       and the choices of that moment (`jobs::WaitingLine`); the button says how many wait,
@@ -416,14 +414,21 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       (`jobs::AnyJob`); the image they are made from is shown while they run. Left out: the
       hands and the strength of the redraw (the `detail` command has them), the prototype's
       key for Upscale (U).
-   8. **Sharpen detail:** new work in the runtime: a hires pass runs only inside a
-      generation today, and is off in an Edit; nothing sharpens a finished image. On a
-      kept image it uses the upscaler when one is installed and Pixel otherwise, never
-      Latent (the latents are gone; decided 2026-12-13). The Fine-tune fold has a
-      checkbox "Sharpen during the run (latent)", not ticked at first, kept with the
-      model's choices as steps and guidance are: ticked, each image of the run is
-      sharpened by Latent at Sharpen detail's factor, and Sharpen detail is not offered
-      on such an image ("Already sharpened"). "Always sharpen" in a model's profile is
+   8. **Sharpen detail:** built. A tool of the image's toolbar that makes a new, larger
+      file: the second pass of a hires run given to the finished image, with its own model,
+      prompt, settings, LoRAs and seed (`sharpen::requestFromRecord`, `sd::sharpenFile`; a
+      plain image sharpened has the pixels of that run with hires on). It enlarges with
+      the upscaler in use, plainly (Pixel) when none is installed, never by the latent
+      (decided 2026-12-13). The app chooses the size, which the tip says
+      (`imagesize::sharpenPass`): at most 1.5x, lowered to what runs well on the card
+      (SDXL on 12 GB: 1152 from 1024), at most 4 % of the image cut. Faint with its reason
+      (already sharpened, upscaled, a part redrawn...). Fine-tune has "Sharpen during the
+      run (latent)", not ticked at first, kept with the model's choices. An upscaler that
+      does not fit beside the model has the model released, then loaded again: the question
+      of the old window (on the processor, or Pixel) is not asked. Vary on an image
+      sharpened by the tool or with an upscaler makes a plain one; one sharpened during its
+      run is varied with its pass. The command: `sharpen`. Left out: a factor and a strength
+      in the window (the command has them). "Always sharpen" in a model's profile is
       decided with the profiles (step 7).
 5. **Create's tools:** Redraw from this (it shares the Edit's source with Paint), Paint
    with its options, Extend, Recolour, Regions, Guide, Text.

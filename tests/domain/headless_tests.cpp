@@ -88,6 +88,9 @@ static void testCommandLine() {
     CHECK(refusal({"image_generator", "detail", "--in", "a.png", "--out", "b.png", "--hands", "--seed", "1",
                    "--model", "m", "--max-regions", "2"}) == "");
     CHECK(refusal({"image_generator", "detail", "--in", "a.png", "--out", "b.png", "--width", "512"}) != "");
+    CHECK(refusal({"image_generator", "sharpen", "--in", "a.png", "--out", "b.png", "--scale", "1.25", "--no-upscaler",
+                   "--loras-dir", "l", "--no-config"}) == "");
+    CHECK(refusal({"image_generator", "sharpen", "--in", "a.png", "--out", "b.png", "--seed", "1"}) != "");
     CHECK(refusal({"image_generator", "gpu-info"}) == "");
     CHECK(refusal({"image_generator", "gpu-info", "--json", "x"}) != "");
     // The names of before 2026-12-10 are gone, not kept as second names.

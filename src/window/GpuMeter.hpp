@@ -33,6 +33,8 @@ public:
     double  used() const { return used_; }
     Level   level() const { return level_; }
     QString tip() const { return tip_; }
+    // The card's whole memory in MiB; 0: none is detected.
+    long long cardMb() const { return monitor_.latest().totalMb; }
 
 signals:
     void changed();

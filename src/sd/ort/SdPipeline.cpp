@@ -158,6 +158,7 @@ struct ImageJob {
     std::string                      outPath;
     const gallery::GenerationRecord* record = nullptr;   // null = no generation data
     cv::Mat*                         into = nullptr;     // set: the image goes here and no file is written
+    bool                             basePass = true;    // false: the refinement pass starts from a finished image
 };
 
 static bool generateOneImage(GenerationContext&         ctx,
@@ -180,13 +181,14 @@ static bool generateOneImage(GenerationContext&         ctx,
     seedRng(noise, initLatent.empty() ? job.seed : job.seed + kImg2ImgSeedOffset);
 
     // ── base pass ──
-    hooks.setStage(GenerationStage::Denoising);
-    Latent latent = denoiseLatent(baseSchedule, alphas_cumprod, cond, basePass, ctx,
-                                  hooks, noise, initLatent, keepMask);
-    if (latent.empty()) return false;             // cancelled/aborted inside denoising
-    if (hooks.cancelled()) return false;
+    Latent latent;
+    if (job.basePass) {
+        hooks.setStage(GenerationStage::Denoising);
+        latent = denoiseLatent(baseSchedule, alphas_cumprod, cond, basePass, ctx,
+                               hooks, noise, initLatent, keepMask);
+        if (latent.empty()) return false;             // cancelled/aborted inside denoising
+        if (hooks.cancelled()) return false;
 
-    {
         float lat_min = 1e9f, lat_max = -1e9f, lat_sum = 0.0f;
         for (float v : latent.data) {
             lat_min = std::min(lat_min, v);
@@ -316,11 +318,11 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
 
     // A prompt per region: each region is
     // run with its own text followed by the prompt. Checked here, before the
-    // model is loaded. Not for a run on an image in memory (the detailer
+    // model is loaded. Not for an Edit of an image in memory (the detailer
     // redraws one face with the image's prompt).
     // The numbers as the generation data keeps them: the image is then made
     // again from its data exactly.
-    if (!memory)
+    if (!memory || memory->sharpen)
         for (const region::Region& r : params.regions) regions.push_back(region::rounded(r));
     const float regionBase = regions.empty() ? 0.0f : region::rounded(params.regionBase);
     region::check(regions, regionBase).orThrow();
@@ -499,6 +501,8 @@ static std::optional<PreparedRun> prepareRun(PipelineState&          state,
 
     // Constant across the batch: whether the hires pass runs, its size and schedule.
     run.hires      = planHires(params, cfg, ctx, inpainting.on, alphas_cumprod);
+    if (memory && memory->sharpen && !run.hires.on)
+        throw failure::Error(failure::input("This model cannot sharpen an image: it runs one size. Re-import the model."));
     run.numSteps   = num_steps;
     run.numImages  = num_images;
     run.added      = added;
@@ -591,7 +595,14 @@ static bool runPipelineImpl(PipelineState&     state,
             // Per-image refinement list. The hires pass owns its noise stream and
             // its size (SdHires.hpp).
             std::vector<RefinementPass> refinements;
-            if (hires.on) {
+            if (memory && memory->sharpen) {
+                refinements.push_back(
+                    [&hires, &alphas_cumprod, &cond, &hooks, imgSeed, memory](const Latent&, GenerationContext& c,
+                                                                              NoiseRng& rng) -> Latent {
+                        return runHiresPassOnImage(memory->source, hires, imgSeed, alphas_cumprod, cond, c, hooks, rng);
+                    });
+                memory->hires = recordOfHires(params, hires, ctx.hasVaeEncoder());
+            } else if (hires.on) {
                 refinements.push_back(
                     [&hires, &alphas_cumprod, &cond, &hooks, imgSeed](const Latent& base, GenerationContext& c,
                                                                       NoiseRng& rng) -> Latent {
@@ -607,7 +618,8 @@ static bool runPipelineImpl(PipelineState&     state,
                 .seed    = imgSeed,
                 .outPath = memory ? std::string() : gallery::batchImagePath(outputPath, i + 1, num_images),
                 .record  = record ? &*record : nullptr,
-                .into    = memory ? &memory->result : nullptr};
+                .into    = memory ? &memory->result : nullptr,
+                .basePass = !memory || !memory->sharpen};
 
             Logger::info("--- Image " + std::to_string(i + 1) + "/" + std::to_string(num_images) + " ---");
             bool produced = false;
@@ -653,8 +665,10 @@ static bool runPipelineImpl(PipelineState&     state,
             // The cached model holds no state of the run or of a pass (see
             // Conditioning / PassGeometry), so the NEXT generation is clean.
             state.inferenceFailureSeen.store(true);
-            // A run on an image in memory is a detail's redraw.
-            denoiseException = describeOrtFailure(e, memory ? OrtDuring::Detail : OrtDuring::Generation);
+            // An Edit of an image in memory is a detail's redraw.
+            denoiseException = describeOrtFailure(e, !memory          ? OrtDuring::Generation
+                                                     : memory->sharpen ? OrtDuring::Sharpen
+                                                                       : OrtDuring::Detail);
             cardFull = sd::cardIsFull(sd::classifyOrtFailure(e.what()));
         }
     }
@@ -692,6 +706,16 @@ cv::Mat runPipelineOnImage(Pipeline& pipeline,
     MemoryImages memory{source, mask, {}};
     runPipelineImpl(pipeline.state(), request, hooks, &memory);
     return std::move(memory.result);
+}
+
+HiresOnImage runHiresOnImage(Pipeline& pipeline, const RunRequest& request, const cv::Mat& image,
+                             const RunHooks& hooks) {
+    if (!request.params.initImagePath.empty() || !request.params.hires.enabled)
+        throw std::logic_error("runHiresOnImage: a run from the prompt with its hires pass on");
+    MemoryImages memory{image, {}, {}};
+    memory.sharpen = true;
+    runPipelineImpl(pipeline.state(), request, hooks, &memory);
+    return {std::move(memory.result), std::move(memory.hires)};
 }
 
 } // namespace sd

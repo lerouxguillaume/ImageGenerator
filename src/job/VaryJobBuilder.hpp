@@ -23,9 +23,9 @@ struct FromRecord {
 
 // `record`: the image's generation data; null when it has none. `models`, the
 // installed ones; `loras`: the files of the LoRA folder. Not offered without
-// the image's own model and LoRAs, for an image made from another one or with
-// a ControlNet (their pictures are recorded by name only), and for one
-// sharpened with an upscaler (until Sharpen detail, roadmap_ui.md, step 4).
+// the image's own model and LoRAs, nor for an image made from another one or
+// with a ControlNet (their pictures are recorded by name only). One sharpened
+// with Sharpen detail, or with an upscaler, gives a plain image.
 FromRecord requestFromRecord(const gallery::GenerationRecord* record, const std::vector<models::Entry>& models,
                              const std::vector<std::string>& loras, std::int64_t seed, std::string outputPath);
 

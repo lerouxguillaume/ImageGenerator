@@ -216,6 +216,17 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
 20. A pose detector's folder and an upscaler's file moved away while the window is open,
    then put back. Expected: Fix faces and the upscaler's row follow within two seconds, the
    tip of Fix faces saying "No pose detector is installed."
+21. Sharpen detail on an SDXL image of 1024 x 1024 and on a Portrait, each right after its
+   run, then a generation. Expected: the tip says 1152 × 1152 and 896 × 1344; the card
+   counts the tiles ("Enlarging, tile 2 of 9"), then "Sharpening, step n of N"; the new
+   image is larger and finer, its composition the same, no head or feet cut; no
+   out-of-memory error and no step of several seconds. Note the time of each and of a step.
+22. The same on an image with a LoRA, on the result of Fix faces, and Cancel during the
+   tiles, then during the steps. Expected: the look of the LoRA, the fixed faces kept; a
+   Cancel leaves no file and the next run works.
+23. "Sharpen during the run (latent)" ticked on an SDXL model, two images. Expected: both
+   are 1152 × 1152, softer than by the tool; Sharpen detail is faint on them ("Already
+   sharpened."); another model chosen: not ticked there.
 
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 

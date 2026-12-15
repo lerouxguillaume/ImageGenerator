@@ -305,6 +305,12 @@ void testImageMetadata(const fs::path& tmp) {
         CHECK(back->loras.size() == 1 && std::fabs(back->loras[0].scale - 0.8f) < 1e-4f);
         CHECK(back->hires.enabled && back->hires.mode == "pixel");
         CHECK(back->hires.width == 768 && back->hires.height == 1152 && back->hires.steps == 0);
+        CHECK(back->hires.source.empty());
+        // Given to a finished image: which one.
+        auto sharpened = *back;
+        sharpened.hires.source = "fox.png";
+        const auto again = gallery::recordFromJson(gallery::recordToJson(sharpened));
+        CHECK(again && again->hires.source == "fox.png");
         CHECK(std::fabs(back->hires.strength - 0.45f) < 1e-4f);
         CHECK(!back->img2img.enabled);
     }

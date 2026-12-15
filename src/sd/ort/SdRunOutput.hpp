@@ -25,6 +25,10 @@ void writeNpy(const std::string& path, const std::vector<float>& values, const s
 
 // The generation data of one image, with the values this run uses. No source
 // from the caller: no data (see GenerationParams::source).
+// The hires pass as run, for the data of the image.
+gallery::GenerationRecord::Hires recordOfHires(const GenerationParams& params, const HiresPlan& hires,
+                                               bool vaeEncoderAvailable);
+
 std::optional<gallery::GenerationRecord> buildRecord(const GenerationParams& params,
                                                      const ModelConfig&      cfg,
                                                      const std::string&      prompt,

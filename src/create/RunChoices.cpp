@@ -88,6 +88,17 @@ void RunChoices::setGuidance(double guidance) {
     tuned_[model_].guidance = static_cast<float>(std::clamp(guidance, range.min, range.max));
 }
 
+bool RunChoices::sharpens() const {
+    const auto tuned = tuned_.find(model_);
+    return anySize_ && tuned != tuned_.end() && tuned->second.sharpens;
+}
+
+bool RunChoices::setSharpens(bool sharpens) {
+    if (!anySize_) return false;
+    tuned_[model_].sharpens = sharpens;
+    return true;
+}
+
 slider::Range RunChoices::stepsRange() const {
     slider::Range range = kSteps;
     range.max = std::max(range.max, static_cast<double>(ownSteps_));

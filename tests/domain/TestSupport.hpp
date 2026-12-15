@@ -105,6 +105,7 @@ void testRunProgress();
 void testImageStrip();
 void testWaitingLine();
 void testVaryRequest();
+void testSharpenRequest();
 void testOutputDirProblem(const fs::path& tmp);
 void testWeightLabel();
 void testTextReuse();

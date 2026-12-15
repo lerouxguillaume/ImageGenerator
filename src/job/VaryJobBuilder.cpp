@@ -19,8 +19,6 @@ FromRecord requestFromRecord(const gallery::GenerationRecord* record, const std:
                        + (record->modelName.empty() ? std::string(".") : ": " + record->modelName + "."));
     if (record->img2img.enabled) return refused("It was made from another image.");
     if (record->control.enabled) return refused("It was made with a guide image.");
-    if (record->hires.enabled && record->hires.mode == "upscaler")
-        return refused("It was sharpened with an upscaler.");
 
     FromRecord out;
     jobbuilder::Request& request = out.request;
@@ -44,6 +42,9 @@ FromRecord requestFromRecord(const gallery::GenerationRecord* record, const std:
     request.modelType     = model->type;
     request.capabilities  = model->capabilities;
     sd::applyRecord(*record, request.panel);
+    // Sharpened once it was made, or with an upscaler: the new one is not, and
+    // is sharpened if it is kept. The pass a run gives by itself is run again.
+    if (!record->hires.source.empty() || record->hires.mode == "upscaler") request.panel.hires = {};
     request.givenRegions    = std::move(request.panel.regions);
     request.givenRegionBase = request.panel.regionBase;
     request.freshSeed       = seed;

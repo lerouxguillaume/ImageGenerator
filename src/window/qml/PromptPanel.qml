@@ -149,6 +149,13 @@ Rectangle {
                         value: panel.run.guidance
                         onEdited: (value) => panel.run.guidance = value
                     }
+                    TickBox {
+                        // Its mark in line with the labels above it.
+                        x: -sidePadding
+                        text: "Sharpen during the run (latent)"
+                        ticked: panel.run.sharpens
+                        command: "create.sharpenrun"
+                    }
                 }
             }
         }

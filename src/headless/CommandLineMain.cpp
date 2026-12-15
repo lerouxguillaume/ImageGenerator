@@ -6,6 +6,7 @@
 #include "HeadlessArgs.hpp"
 #include "HeadlessDelete.hpp"
 #include "HeadlessDetail.hpp"
+#include "HeadlessSharpen.hpp"
 #include "HeadlessDetect.hpp"
 #include "HeadlessEnhance.hpp"
 #include "HeadlessGenerate.hpp"
@@ -115,6 +116,7 @@ struct Runner {
 constexpr std::string_view kSequence = "sequence";
 constexpr Runner kRunners[] = {
     {"generate", nullptr, true, runGenerate}, {"upscale", nullptr, false, runUpscale}, {"detail", nullptr, true, runDetail},
+    {"sharpen", nullptr, true, runSharpen},
     {"recolour", runRecolour},     {"sheet", runSheet},           {"info", runInfo},
     {"detect", runDetect},         {"canny", runCanny},           {"gpu-info", runGpuInfo},
     {"python-env", runPythonEnv},  {"import", nullptr, true, runImport}, {"train start", runTrainStart, true},
@@ -126,7 +128,7 @@ constexpr Runner kRunners[] = {
 
 // The commands that stop when asked (g_stop); the others are ended at once.
 bool canStop(std::string_view command) {
-    return command == "generate" || command == "sequence" || command == "upscale" || command == "train start"
+    return command == "generate" || command == "sequence" || command == "upscale" || command == "sharpen" || command == "train start"
         || command == "import" || command == "enhance";
 }
 

@@ -2,6 +2,8 @@
 // inpainting, the hires pass, on the toy model and its VAE encoder.
 #include "RunSupport.hpp"
 
+#include "sd/ort/Sharpen.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -149,6 +151,30 @@ void testHires(const Given& in) {
     CHECK(latent.cols == 384 && latent.rows == 384);
     CHECK(pixel.cols == 384 && pixel.rows == 384);
     CHECK(!samePixels(latent, pixel));
+    // Sharpen detail: the pass given to the plain image's file makes the image
+    // of the run that has it (kept as a PNG, nothing of the decode is lost).
+    {
+        GenerationParams p = hires;
+        p.hires.mode = UpscaleMode::Pixel;
+        const sd::SharpenRequest asked{(in.tmp / "base.png").string(), (in.tmp / "sharp.png").string(),
+                                       in.toy.string(), "a cat", "", p};
+        jobs::Reported<int> step{0}, steps{0};
+        sd::RunHooks        hooks;
+        hooks.progressStep = &step;
+        CHECK(sd::sharpenFile(pipeline, asked, hooks, &steps));
+        CHECK(samePixels(pixel, pixels(in.tmp / "sharp.png")));
+        CHECK(steps.load() == 3 && step.load() == 3);
+        // From a pipeline that has no model yet, the same.
+        sd::Pipeline fresh;
+        CHECK(sd::sharpenFile(fresh, asked));
+        CHECK(samePixels(pixel, pixels(in.tmp / "sharp.png")));
+        // A stop before it writes nothing.
+        fs::remove(in.tmp / "sharp.png");
+        std::stop_source stop;
+        stop.request_stop();
+        hooks.stopToken = stop.get_token();
+        CHECK(!sd::sharpenFile(pipeline, asked, hooks) && !fs::exists(in.tmp / "sharp.png"));
+    }
     // The same run again gives the same image: the hires pass has its own
     // noise, from the image's seed.
     CHECK(samePixels(latent, run(UpscaleMode::Latent, "latent2.png")));

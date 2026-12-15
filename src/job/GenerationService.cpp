@@ -3,6 +3,7 @@
 #include "RunJob.hpp"
 #include "../managers/Logger.hpp"
 #include "../sd/ort/SdPipeline.hpp"
+#include "../sd/ort/Sharpen.hpp"
 #include "../sd/ort/Upscaler.hpp"
 #include "../sheet/ContactSheet.hpp"
 
@@ -11,6 +12,7 @@ namespace {
 constexpr jobs::JobNames kGeneration{"Generation", "Unknown error during generation. See log for details."};
 constexpr jobs::JobNames kUpscale{"Upscale", "Unknown error during the upscale. See log for details."};
 constexpr jobs::JobNames kDetail{"Detail", "Unknown error during the detail. See log for details."};
+constexpr jobs::JobNames kSharpen{"Sharpen", "Unknown error while sharpening. See log for details."};
 constexpr jobs::JobNames kSheet{"Contact sheet", "Unknown error while making the contact sheet. See log for details."};
 constexpr jobs::JobNames kRecolour{"Recolour", "Unknown error during the recolour. See log for details."};
 
@@ -81,6 +83,27 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
         return JobOutcome::nothing("Nothing to fix",
             found == 0 ? "No face was found in this image."
                        : "The faces of this image are large enough already: redrawing them would add nothing.");
+    });
+}
+
+JobOutcome GenerationService::runSharpen(const SharpenJob& job,
+                                         GenerationProgress progress,
+                                         std::stop_token stopToken) const {
+    return jobs::runJob(kSharpen, progress, [&] {
+        if (progress.stepTotal) progress.stepTotal->store(0);
+        if (progress.step)      progress.step->store(0);
+
+        failure::Notes notes;
+        // The image in the making is the first and only one.
+        const sd::RunHooks hooks{.progressStep = progress.step,
+                                 .currentImage = nullptr,
+                                 .stage        = progress.stage,
+                                 .stopToken    = std::move(stopToken),
+                                 .preview      = progress.preview,
+                                 .notes        = &notes};
+        if (!sd::sharpenFile(pipeline_, job.request, hooks, progress.stepTotal))
+            return JobOutcome::stopped();   // nothing written
+        return JobOutcome::done(notes.take());
     });
 }
 

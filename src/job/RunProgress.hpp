@@ -22,8 +22,9 @@ public:
     // A run of `images` images of `steps` steps starts.
     void begin(int images, int steps);
     // What there is to count, when the run finds it on its way (the tiles of an
-    // upscale; the faces to redraw, as images, and the steps of each). 0: not
-    // known yet.
+    // upscale; the faces to redraw, as images, and the steps of each; the steps
+    // of a sharpen after the tiles of its upscaler, timed anew). 0: not known
+    // yet.
     void expect(int images, int steps);
     // What the worker says now. Its values are written one by one: an image
     // that has just changed can come with the last step of the one before,

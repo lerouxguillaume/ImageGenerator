@@ -91,6 +91,8 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.tune", .title = "Show or hide Fine-tune", .screen = Screen::Create, .icon = "settings"},
     {.id = "create.steps", .title = "Set the steps", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.guidance", .title = "Set the guidance", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.sharpenrun", .title = "Sharpen during the run, on or off", .screen = Screen::Create,
+     .control = false, .icon = "sharpen"},
     // How many images a press of Generate makes ("3"), and their sheet.
     {.id = "create.count", .title = "Choose how many images", .screen = Screen::Create, .takes = Takes::Value},
     {.id = "create.sheet", .title = "Sheet of several images, on or off", .screen = Screen::Create,
@@ -101,6 +103,8 @@ inline constexpr Spec kCommands[] = {
     // What is done with the image shown.
     {.id = "create.vary", .title = "Vary the image", .screen = Screen::Create, .kind = Kind::Job, .icon = "vary"},
     {.id = "create.keep", .title = "Keep its composition, or not", .screen = Screen::Create, .icon = "lock"},
+    {.id = "create.sharpen", .title = "Sharpen the detail of the image", .screen = Screen::Create, .kind = Kind::Job,
+     .icon = "sharpen"},
     {.id = "create.faces", .title = "Fix the faces of the image", .screen = Screen::Create, .kind = Kind::Job,
      .icon = "face"},
     {.id = "create.upscale", .title = "Upscale the image", .screen = Screen::Create, .kind = Kind::Job,

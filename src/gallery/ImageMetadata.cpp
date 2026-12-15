@@ -187,6 +187,7 @@ std::string recordToJson(const GenerationRecord& r) {
         j["hires"]["upscaler"]     = r.hires.upscaler;
         j["hires"]["upscalerName"] = r.hires.upscalerName;
     }
+    if (r.hires.enabled && !r.hires.source.empty()) j["hires"]["source"] = r.hires.source;
     if (r.img2img.enabled)
         j["img2img"] = {{"source", r.img2img.source}, {"strength", tidy(r.img2img.strength)}};
     if (r.img2img.enabled && r.img2img.inpaint) j["img2img"]["inpaint"] = true;
@@ -274,6 +275,7 @@ std::optional<GenerationRecord> recordFromJson(const std::string& json) {
         readField(*h, "height", r.hires.height);
         readField(*h, "upscaler", r.hires.upscaler);
         readField(*h, "upscalerName", r.hires.upscalerName);
+        readField(*h, "source", r.hires.source);
     }
     if (const auto i = j.find("img2img"); i != j.end() && i->is_object()) {
         r.img2img.enabled = true;

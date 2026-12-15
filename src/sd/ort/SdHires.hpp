@@ -7,6 +7,7 @@
 #include "SdTypes.hpp"
 #include "../core/SdNoise.hpp"
 #include <cstdint>
+#include <opencv2/core.hpp>
 #include <vector>
 
 namespace sd {
@@ -46,5 +47,18 @@ Latent runHiresPass(const Latent&             base,
                     GenerationContext&        ctx,
                     const RunHooks&           hooks,
                     NoiseRng&                 noise);
+
+// The same pass given to a finished image (Sharpen detail), in place of a base
+// latent: `image`, already enlarged or not, is brought to the size of the pass
+// and denoised again. The image a run without hires wrote comes out as that
+// run with it: the decode and the noise are the same.
+Latent runHiresPassOnImage(const cv::Mat&            image,
+                           const HiresPlan&          plan,
+                           int64_t                   imageSeed,
+                           const std::vector<float>& alphas_cumprod,
+                           const Conditioning&       cond,
+                           GenerationContext&        ctx,
+                           const RunHooks&           hooks,
+                           NoiseRng&                 noise);
 
 } // namespace sd

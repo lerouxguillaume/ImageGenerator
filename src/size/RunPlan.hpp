@@ -91,4 +91,18 @@ struct HiresRun {
 
 HiresRun hiresRun(const HiresInput& in);
 
+// The pass of Sharpen detail, whose size the app chooses: at most 1.5x, the
+// largest that was not measured slow on that card (hiresPassSlow) and that
+// keeps the image whole but for a thin edge. Its sides are multiples of 64, so
+// it does not always have the image's shape, and what is over is cut
+// (coverOf): of a portrait that can be the top of a head. Nothing when every
+// pass is too large for the card.
+struct SharpenPass {
+    float scale = 1.0f;   // gives `size` again through hiresPassSize
+    Size  size;
+};
+inline constexpr float kSharpenScale = 1.5f;
+inline constexpr float kSharpenCut   = 0.04f;   // the share of the image that may be cut
+std::optional<SharpenPass> sharpenPass(Size base, ModelType family, long long cardMb);
+
 } // namespace imagesize

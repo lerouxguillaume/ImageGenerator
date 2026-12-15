@@ -465,7 +465,9 @@ void testOrtFailure() {
         CHECK(generation.find("hires") != std::string::npos && generation.find("image count") != std::string::npos);
         CHECK(upscale.find("Out of GPU memory during the upscale") == 0 && upscale.find("hires") == std::string::npos);
         CHECK(detail.find("Out of GPU memory during the detail pass") == 0 && detail.find("hires") == std::string::npos);
-        for (const OrtDuring during : {OrtDuring::Upscale, OrtDuring::Detail}) {
+        const std::string sharpen = sd::ortFailureUserText(OrtFailure::OutOfMemory, OrtDuring::Sharpen);
+        CHECK(sharpen.find("Out of GPU memory while sharpening") == 0 && sharpen.find("hires") == std::string::npos);
+        for (const OrtDuring during : {OrtDuring::Upscale, OrtDuring::Detail, OrtDuring::Sharpen}) {
             CHECK(sd::ortFailureUserText(OrtFailure::CannotStart, during) == sd::ortFailureUserText(OrtFailure::CannotStart));
             CHECK(sd::ortFailureUserText(OrtFailure::Other, during).empty());
         }

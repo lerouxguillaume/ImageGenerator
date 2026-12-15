@@ -27,6 +27,12 @@ void RunSettings::setGuidance(double guidance) {
     emit changed();
 }
 
+bool RunSettings::setSharpens(bool sharpens) {
+    if (!choices_.setSharpens(sharpens)) return false;
+    emit changed();
+    return true;
+}
+
 bool RunSettings::setImages(const QString& count) {
     // What is not a number is 0, which is refused.
     if (!choices_.setImages(count.toInt())) return false;
@@ -64,9 +70,10 @@ QString RunSettings::sizeText() const {
 }
 
 QString RunSettings::tuneText() const {
-    return QStringLiteral("%1 steps, guidance %2")
+    return QStringLiteral("%1 steps, guidance %2%3")
         .arg(choices_.steps())
-        .arg(QString::fromStdString(slider::Value::textOf(guidance())));
+        .arg(QString::fromStdString(slider::Value::textOf(guidance())),
+             sharpens() ? QStringLiteral(", sharpened") : QString());
 }
 
 }  // namespace window

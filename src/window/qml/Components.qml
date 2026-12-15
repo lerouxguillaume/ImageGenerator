@@ -331,6 +331,12 @@ Window {
                         onSheetAsked: sheet = !sheet
                     }
                 }
+                Heading { text: "Tick: off, on, not offered" }
+                Row {
+                    TickBox { text: "Sharpen during the run"; onClicked: ticked = !ticked }
+                    TickBox { text: "On"; ticked: true }
+                    TickBox { text: "Not offered"; enabled: false }
+                }
                 Heading { text: "Tools of an image: with a word, on, an icon alone" }
                 Row {
                     ImageTool { text: "Vary"; path: Icons.vary; tip: "Another of this image" }

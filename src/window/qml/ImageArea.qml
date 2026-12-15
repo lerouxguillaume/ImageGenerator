@@ -13,6 +13,7 @@ Item {
     required property CardQuestion question
     required property RunSettings run
     required property UpscaleChoice upscale
+    required property ImageActions actions
 
     // The run is what is looked at, and not an image of the strip.
     readonly property bool atRun: shown.watching
@@ -91,6 +92,7 @@ Item {
         anchors.bottomMargin: Theme.space16
         keeps: area.run.keeps
         upscale: area.upscale
+        actions: area.actions
     }
     ImageStrip {
         anchors.left: parent.left

@@ -18,6 +18,7 @@ Window {
     required property LoraChoice loras
     required property CardQuestion question
     required property UpscaleChoice upscale
+    required property ImageActions actions
 
     width: Theme.windowWidth
     height: Theme.windowHeight
@@ -75,6 +76,7 @@ Window {
                 shown: root.shown
                 question: root.question
                 upscale: root.upscale
+                actions: root.actions
                 run: root.run
                 anchors.left: parent.left
                 anchors.right: promptPanel.left

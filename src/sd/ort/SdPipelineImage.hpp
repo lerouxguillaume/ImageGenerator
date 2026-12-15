@@ -3,6 +3,7 @@
 // redraws a part of an image (the detailer). OpenCV in this header: the rest
 // of the app uses SdPipeline.hpp.
 #include "SdPipeline.hpp"
+#include "../../gallery/ImageMetadata.hpp"
 
 #include <opencv2/core.hpp>
 #include <string>
@@ -14,6 +15,10 @@ struct MemoryImages {
     cv::Mat source;   // BGR, 8-bit
     cv::Mat mask;     // grey, white = regenerate; empty = the whole image
     cv::Mat result;   // filled by the run; empty when it was stopped
+    // The source is a finished image given the hires pass (runHiresOnImage):
+    // no base pass, and `hires` is what the pass was, for its data.
+    bool    sharpen = false;
+    gallery::GenerationRecord::Hires hires = {};
 };
 
 // One Edit or inpainting run of `source` through `mask`, on `pipeline`, with the
@@ -33,5 +38,20 @@ cv::Mat runPipelineOnImage(Pipeline& pipeline,
                            const cv::Mat& source,
                            const cv::Mat& mask,
                            const RunHooks& hooks = {});
+
+// The hires pass of `request.params` alone, given to `image` (Sharpen detail):
+// a finished image, or one an upscaler enlarged. `request` is that of a run
+// without a source image, params.width x height the size the image was made at,
+// from which the pass takes its own. The seed is the image's. Returns the
+// image and what the pass was; an empty image when stopped. Nothing is
+// written. Throws like Pipeline::run(), and when the model cannot run the pass.
+struct HiresOnImage {
+    cv::Mat                          image;
+    gallery::GenerationRecord::Hires hires;
+};
+HiresOnImage runHiresOnImage(Pipeline& pipeline,
+                             const RunRequest& request,
+                             const cv::Mat& image,
+                             const RunHooks& hooks = {});
 
 } // namespace sd

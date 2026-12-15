@@ -20,9 +20,11 @@ namespace window {
 
 ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices,
                            std::function<std::vector<std::string>()> loras,
-                           std::function<std::vector<detect::DetectorInfo>()> detectors, QObject* parent)
+                           std::function<std::vector<detect::DetectorInfo>()> detectors,
+                           std::function<const upscale::UpscalerInfo*()> upscaler, std::function<long long()> cardMb,
+                           QObject* parent)
     : QObject(parent), session_(session), shown_(shown), notices_(notices), loras_(std::move(loras)),
-      detectors_(std::move(detectors)) {
+      detectors_(std::move(detectors)), upscaler_(std::move(upscaler)), cardMb_(std::move(cardMb)) {
     connect(&shown_, &ShownImage::changed, this, &ImageActions::read);
 }
 
@@ -70,6 +72,27 @@ detail::Installed ImageActions::installed() const {
 QString ImageActions::whyNotFaces() const {
     if (const QString none = whyNotShown(); !none.isEmpty()) return none;
     return QString::fromStdString(detail::requestFromRecord(record_ ? &*record_ : nullptr, installed()).whyNot());
+}
+
+sharpen::Installed ImageActions::forSharpen() const {
+    const upscale::UpscalerInfo* upscaler = upscaler_();
+    return {.models = session_.models.list(), .loras = loras_(),
+            .upscaler = upscaler ? std::optional(*upscaler) : std::nullopt, .cardMb = cardMb_()};
+}
+
+sharpen::FromRecord ImageActions::sharpenRequest() const {
+    return sharpen::requestFromRecord(record_ ? &*record_ : nullptr, forSharpen());
+}
+
+QString ImageActions::whyNotSharpen() const {
+    if (const QString none = whyNotShown(); !none.isEmpty()) return none;
+    return QString::fromStdString(sharpenRequest().whyNot);
+}
+
+QString ImageActions::sharpenSaid() const {
+    const imagesize::Size size = sharpenRequest().size;
+    return size.w > 0 ? QStringLiteral("Sharpen detail · %1 × %2").arg(size.w).arg(size.h)
+                      : QStringLiteral("Sharpen detail");
 }
 
 QString ImageActions::whyNotDelete() const {

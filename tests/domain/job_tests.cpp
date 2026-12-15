@@ -7,6 +7,7 @@
 #include "command/CommandTable.hpp"
 #include "create/ImageStrip.hpp"
 #include "create/RunChoices.hpp"
+#include "job/SharpenJobBuilder.hpp"
 #include "job/VaryJobBuilder.hpp"
 #include "job/WaitingLine.hpp"
 #include "upscale/UpscaleFactor.hpp"
@@ -1337,8 +1338,8 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.vary create.faces create.upscale create.copy create.delete "
-                               "create.undodelete nav.library nav.assistant activity.clear");
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.vary create.sharpen create.faces create.upscale create.copy "
+                               "create.delete create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
@@ -1435,6 +1436,15 @@ void testRunChoices() {
     choices.keepSeed(std::nullopt);
     CHECK(!choices.run().seed && choices.run().images == 4 && choices.run().sheet && choices.imagesFixed().empty());
 
+    // Sharpened during the run: not at first, a model's own, none on one size.
+    CHECK(!choices.run().sharpen && choices.setSharpens(true) && choices.run().sharpen);
+    choices.setModel(&xl, settings);
+    CHECK(!choices.sharpens());
+    choices.setModel(&fixed, settings);
+    CHECK(!choices.setSharpens(true) && !choices.sharpens());
+    choices.setModel(&sd, settings);
+    CHECK(choices.sharpens() && choices.setSharpens(false) && !choices.run().sharpen);
+
     // What is shown once a run is over.
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "domain_tests_shown_after";
@@ -1520,6 +1530,17 @@ void testRunProgress() {
     tiles.expect(1, 4);
     tiles.report(1, 1, Stage::Upscaling, at(1));
     CHECK(std::abs(tiles.share() - 0.25) < 1e-9);
+    // A sharpen: the tiles of its upscaler, then its steps, at their own pace.
+    RunProgress sharpened;
+    sharpened.begin(1, 0);
+    sharpened.expect(1, 4);
+    for (int tile = 1; tile <= 4; ++tile) sharpened.report(1, tile, Stage::Upscaling, at(tile));
+    sharpened.expect(1, 10);
+    sharpened.report(1, 0, Stage::LoadingModel, at(5));
+    CHECK(sharpened.share() == -1.0 && !sharpened.secondsLeft() && sharpened.step() == 0);
+    sharpened.report(1, 1, Stage::HiresDenoising, at(20));
+    sharpened.report(1, 3, Stage::HiresDenoising, at(40));
+    CHECK(std::abs(sharpened.share() - 0.3) < 1e-9 && near(sharpened.secondsLeft(), 70.0));
     // The faces: none yet, then two of three steps each.
     RunProgress faces;
     faces.begin(1, 0);
@@ -1669,6 +1690,12 @@ void testWaitingLine() {
         faces.request.outputPath = "/out/c.png";
         const jobs::AnyJob fixed = faces;
         CHECK(jobs::outputOf(fixed) == "/out/c.png" && jobs::sourceOf(fixed) == "/out/a.png");
+        SharpenJob sharper;
+        sharper.request.sourcePath = "/out/a.png";
+        sharper.request.outputPath = "/out/d.png";
+        const jobs::AnyJob sharpened = sharper;
+        CHECK(jobs::outputOf(sharpened) == "/out/d.png" && jobs::sourceOf(sharpened) == "/out/a.png");
+        CHECK(jobs::doingOf(sharpened) == "Sharpen detail" && jobs::failedTitleOf(sharpened) == "Not sharpened");
         CHECK(jobs::doingOf(fixed) == "Fix faces" && jobs::failedTitleOf(fixed) == "Faces not fixed");
     }
 
@@ -1771,5 +1798,125 @@ void testVaryRequest() {
     r.hires.scale   = 1.25f;
     CHECK(asked(r).whyNot.empty() && asked(r).request.panel.hires.enabled);
     r.hires.mode = "upscaler";
-    CHECK(asked(r).whyNot == "It was sharpened with an upscaler.");
+    CHECK(asked(r).whyNot.empty() && !asked(r).request.panel.hires.enabled);
+    // One sharpened once it was made gives a plain image.
+    r.hires.mode   = "pixel";
+    r.hires.source = "fox.png";
+    CHECK(asked(r).whyNot.empty() && !asked(r).request.panel.hires.enabled);
+}
+
+// Sharpen detail: the size the app chooses, the request from an image's data,
+// why it is not offered, and the pass of "Sharpen during the run".
+void testSharpenRequest() {
+    using imagesize::sharpenPass;
+    using imagesize::Size;
+    constexpr long long card12 = 12282, card16 = 16376;
+    const ModelType     sd = ModelType::SD15, xl = ModelType::SDXL;
+    const auto          sizeOf = [](Size base, ModelType family, long long card) {
+        const auto pass = sharpenPass(base, family, card);
+        return pass ? pass->size : Size{};
+    };
+    CHECK((sizeOf({512, 512}, sd, card12) == Size{768, 768}) && (sizeOf({1024, 1024}, xl, card12) == Size{1152, 1152}));
+    CHECK((sizeOf({1024, 1024}, xl, card16) == Size{1536, 1536}) && (sizeOf({1024, 1024}, xl, 0) == Size{1536, 1536}));
+    CHECK((sizeOf({512, 768}, sd, card12) == Size{576, 896}) && (sizeOf({512, 768}, sd, card16) == Size{768, 1152}));
+    CHECK((sizeOf({832, 1216}, xl, card12) == Size{896, 1344}));
+    // Larger than the card runs already; no size at all.
+    CHECK(!sharpenPass({1536, 1024}, xl, card12) && !sharpenPass({}, xl, card12));
+    // Every size of the panel has one on every card: larger, within what runs
+    // well, all but whole, and the scale gives it again.
+    for (const ModelType family : {sd, xl})
+        for (const imagesize::NamedSize& named : imagesize::named(family))
+            for (const long long card : {card12, card16, 0LL}) {
+                const auto pass = sharpenPass(named.size, family, card);
+                CHECK(pass.has_value());
+                if (!pass) continue;
+                CHECK(pass->size.w > named.size.w && pass->size.h > named.size.h);
+                CHECK(!imagesize::hiresPassSlow(pass->size, family, card));
+                CHECK(imagesize::hiresPassSize(named.size, pass->scale, family) == pass->size);
+                const imagesize::Cover cover = imagesize::coverOf(named.size, pass->size);
+                CHECK(static_cast<double>(pass->size.pixels()) >= 0.96 * static_cast<double>(cover.scaled.pixels()));
+            }
+
+    models::Entry model;
+    model.id   = "xl";
+    model.path = "/models/xl";
+    model.type = xl;
+    model.capabilities.hiresCapable      = true;
+    model.capabilities.pixelHiresCapable = true;
+    sharpen::Installed installed;
+    installed.models = {model};
+    installed.loras  = {"/loras/other.safetensors", "/loras/style.safetensors"};
+    installed.cardMb = card12;
+
+    gallery::GenerationRecord record;
+    record.modelId          = "xl";
+    record.modelName        = "XL";
+    record.compiledPrompt   = "masterpiece, a fox";
+    record.compiledNegative = "text";
+    record.seed             = 5;
+    record.steps            = 12;
+    record.cfg              = 4.5f;
+    record.width            = 832;
+    record.height           = 1216;
+    record.loras            = {{"style.safetensors", 0.8f}};
+    const auto asked = [&](const gallery::GenerationRecord& r) {
+        return sharpen::requestFromRecord(&r, installed, "/out/a.png", "/out/b.png");
+    };
+    {
+        const sharpen::FromRecord made = asked(record);
+        const GenerationParams&   p    = made.request.params;
+        CHECK(made.whyNot.empty() && (made.size == Size{896, 1344}));
+        CHECK(made.request.sourcePath == "/out/a.png" && made.request.outputPath == "/out/b.png");
+        CHECK(made.request.modelDir == "/models/xl" && made.request.prompt == "masterpiece, a fox"
+              && made.request.negativePrompt == "text");
+        CHECK(p.seed == 5 && p.numSteps == 12 && p.guidanceScale == 4.5f && p.width == 832 && p.height == 1216);
+        CHECK(p.hires.enabled && p.hires.mode == UpscaleMode::Pixel && p.hires.strength == 0.5f && p.hires.steps == 0);
+        CHECK(p.hiresExtraSteps() == 6);
+        CHECK(p.loras.size() == 1 && p.loras.front().path == "/loras/style.safetensors");
+        // The upscaler when there is one.
+        upscale::UpscalerInfo four;
+        four.id = "x4";
+        installed.upscaler = four;
+        CHECK(asked(record).request.params.hires.mode == UpscaleMode::Upscaler
+              && asked(record).request.params.hires.upscaler.id == "x4");
+        installed.upscaler.reset();
+    }
+    // One made from another image, whole or extended, starts from itself.
+    auto r = record;
+    r.img2img.enabled = true;
+    r.control.enabled = true;
+    CHECK(asked(r).whyNot.empty() && asked(r).request.params.initImagePath.empty()
+          && !asked(r).request.params.control.enabled());
+    r.img2img.inpaint = true;
+    CHECK(asked(r).whyNot == "Only a part of it was redrawn.");
+    r.img2img.extend.left = 128;
+    CHECK(asked(r).whyNot.empty() && asked(r).request.params.width == 832 && !asked(r).request.params.extend.any());
+
+    // Why not, each in its words.
+    CHECK(sharpen::requestFromRecord(nullptr, installed).whyNot == "This image has no settings of the app.");
+    r = record;
+    r.hires.enabled = true;
+    CHECK(asked(r).whyNot == "Already sharpened.");
+    r = record;
+    r.upscale.enabled = true;
+    CHECK(asked(r).whyNot == "It was upscaled: sharpen the image it was made from.");
+    r = record;
+    r.modelId = "gone";
+    CHECK(asked(r).whyNot == "Its model is not installed: XL.");
+    r = record;
+    r.loras.push_back({"lost.safetensors", 1.0f});
+    CHECK(asked(r).whyNot == "Its LoRA is not in the folder: lost.safetensors.");
+    r = record;
+    r.width  = 1536;
+    r.height = 1024;
+    CHECK(asked(r).whyNot == "It is already as large as this graphics card can sharpen.");
+    installed.models.front().capabilities.pixelHiresCapable = false;
+    CHECK(asked(record).whyNot == "Its model has one size.");
+    installed.models.front().capabilities.vaeEncoderAvailable = false;
+    CHECK(asked(record).whyNot == "Its model has no VAE encoder: it cannot read an image.");
+
+    const HiresConfig during = sharpen::duringRun({1024, 1024}, xl, card12);
+    CHECK(during.enabled && during.mode == UpscaleMode::Latent
+          && (imagesize::hiresPassSize({1024, 1024}, during.scale, xl) == Size{1152, 1152}));
+    CHECK(!sharpen::duringRun({1536, 1024}, xl, card12).enabled);
 }

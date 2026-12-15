@@ -36,6 +36,7 @@ enum class OrtDuring {
     Generation,
     Upscale,   // the Upscale button and command; not the upscaler of a hires pass
     Detail,    // a redraw of a face or a hand
+    Sharpen,   // the second pass given to a finished image
 };
 
 // What the user is told, in place of the runtime's text (which names files and

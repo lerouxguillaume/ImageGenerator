@@ -31,6 +31,10 @@ std::string ortFailureUserText(OrtFailure failure, OrtDuring during) {
             if (during == OrtDuring::Detail)
                 return "Out of GPU memory during the detail pass. Close other programs that "
                        "use the card and try again.";
+            // The size was chosen for the card: there is none to lower.
+            if (during == OrtDuring::Sharpen)
+                return "Out of GPU memory while sharpening. Close other programs that "
+                       "use the card and try again.";
             return "Out of GPU memory. If hires fix is on, lower the hires scale or turn "
                    "it off; otherwise reduce the image size or image count.";
         case OrtFailure::StaticEncoder:

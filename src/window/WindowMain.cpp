@@ -157,6 +157,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                   [&actions, &question, answerFirst] {
                                       return question.open() ? answerFirst() : actions.whyNotVary();
                                   }});
+    commands.give("create.sharpen", {[&jobs, &actions, runOf](const QString&) {
+                                         return runOf([&jobs, &actions, file = actions.file()] {
+                                             return jobs.sharpen("create.sharpen", file, actions.forSharpen());
+                                         });
+                                     },
+                                     [&actions, &question, answerFirst] {
+                                         return question.open() ? answerFirst() : actions.whyNotSharpen();
+                                     }});
+    commands.give("create.sharpenrun",
+                  {[&run](const QString&) { return run.setSharpens(!run.sharpens()) ? Ran::Done : Ran::Failed; },
+                   [&run] { return run.sizeFixed(); }});
     commands.give("create.faces", {[&jobs, &actions, runOf](const QString&) {
                                        return runOf([&jobs, &actions, file = actions.file()] {
                                            return jobs.fixFaces("create.faces", file, actions.installed());
@@ -395,7 +406,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     ShownImage    shown(raise);
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
-                        [&loras] { return loras.forRun(); }},
+                        [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); }},
                        raise,
                        {[&shown](bool asked, const std::string& source) {
                             shown.change([asked, &source](create::ImageStrip& strip) {
@@ -410,10 +421,15 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                             shown.change([&left](create::ImageStrip& strip) { strip.runEnded(left); });
                         }},
                        options.seed);
-    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); },
-                          [&disk] { return disk.detectors(); });
-    QObject::connect(&disk, &DiskWatch::detectorsChanged, &actions, &ImageActions::changed);
     UpscaleChoice upscale(session);
+    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); },
+                          [&disk] { return disk.detectors(); }, [&upscale] { return upscale.upscaler(); },
+                          [&gpuMeter] { return gpuMeter.cardMb(); });
+    QObject::connect(&disk, &DiskWatch::detectorsChanged, &actions, &ImageActions::changed);
+    // What an image can be given goes by the models and the files too.
+    QObject::connect(&upscale, &UpscaleChoice::changed, &actions, &ImageActions::changed);
+    QObject::connect(&model, &ModelChoice::changed, &actions, &ImageActions::changed);
+    QObject::connect(&loras, &LoraChoice::listChanged, &actions, &ImageActions::changed);
     QObject::connect(&disk, &DiskWatch::upscalersChanged, &upscale,
                      [&disk, &upscale] { upscale.refill(disk.upscalers()); });
     // Whether there is a model at all is what Generate is offered on.
@@ -465,6 +481,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"run", QVariant::fromValue(&run)},
                                      {"loras", QVariant::fromValue(&loras)},
                                      {"upscale", QVariant::fromValue(&upscale)},
+                                     {"actions", QVariant::fromValue(&actions)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

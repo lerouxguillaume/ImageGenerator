@@ -10,7 +10,9 @@
 //  - The steps and the guidance are a model's: they start from what the
 //    settings say of it (AppConfig::stepsFor, guidanceFor), and what is
 //    changed here is kept for that model until the app closes. Nothing is
-//    written: a profile per model is step 7 of roadmap_ui.md.
+//    written: a profile per model is step 7 of roadmap_ui.md. So is the tick
+//    of "Sharpen during the run", not ticked at first, which a model exported
+//    at one size cannot have.
 //  - The count of images and their sheet are the same for every model, and
 //    are 1 and none at each start: a run of four is asked for, not found.
 //  - Keep: the seed of an image, which the next runs use until it is let go.
@@ -37,6 +39,7 @@ struct Run {
     int             images   = 1;
     bool            sheet    = false;   // the images side by side in one more file
     std::optional<std::int64_t> seed = std::nullopt;   // the one kept; none: a fresh one
+    bool            sharpen  = false;   // each image sharpened as it is made (sharpen::duringRun)
     bool operator==(const Run&) const = default;
 };
 
@@ -53,7 +56,7 @@ public:
     // The model now selected; null: none, and the choices stay as they are.
     void setModel(const models::Entry* model, const AppConfig& settings);
 
-    Run run() const { return {size(), steps(), guidance(), images(), sheet(), kept_}; }
+    Run run() const { return {size(), steps(), guidance(), images(), sheet(), kept_, sharpens()}; }
 
     imagesize::Size size() const;
     // Which of imagesize::named() it is.
@@ -67,6 +70,9 @@ public:
     float guidance() const;
     void  setSteps(double steps);
     void  setGuidance(double guidance);
+    // False, and nothing changed: the model has one size.
+    bool sharpens() const;
+    bool setSharpens(bool sharpens);
     int  images() const { return kept_ ? 1 : images_; }
     // Why no other count can be chosen; "" when one can.
     std::string imagesFixed() const;
@@ -88,6 +94,7 @@ private:
     struct Tuned {
         std::optional<int>   steps;
         std::optional<float> guidance;
+        bool                 sharpens = false;
     };
 
     ModelType                    family_ = ModelType::SD15;

@@ -13,6 +13,7 @@
 #include "../job/RunProgress.hpp"
 #include "../job/WaitingLine.hpp"
 #include "../job/DetailJobBuilder.hpp"
+#include "../job/SharpenJobBuilder.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QImage>
@@ -70,11 +71,13 @@ public:
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
 
     // What Create holds when Generate is called, each asked then: the prompt
-    // as typed; the size, the steps and the guidance; the LoRAs in use.
+    // as typed; the size, the steps and the guidance; the LoRAs in use; and the
+    // card's memory (MiB, 0 = not known), which the size of a sharpen goes by.
     struct Create {
         std::function<Prompt()>                 prompt;
         std::function<create::Run()>            run;
         std::function<std::vector<LoraEntry>()> loras;
+        std::function<long long()>              cardMb;
     };
 
     // Told of a run: it started (`asked`: at a press, and not from the line;
@@ -107,6 +110,8 @@ public:
     bool upscale(std::string_view command, const std::string& image, const upscale::UpscalerInfo& upscaler,
                  int factor);
     bool fixFaces(std::string_view command, const std::string& image, const detail::Installed& installed);
+    // One sharpened into a new, larger file (sharpen::requestFromRecord).
+    bool sharpen(std::string_view command, const std::string& image, const sharpen::Installed& installed);
     // The job that runs; the next of the line starts.
     void cancel();
     // A request that waits, by its number. False: it is not in the line.
@@ -163,6 +168,7 @@ private:
     std::string                 doing_;        // jobs::doingOf, failedTitleOf
     std::string                 failedTitle_;
     bool                        generates_ = true;   // it is a generation
+    bool                        forms_ = true;       // its frames are of the image it makes
     int                         told_ = 0;     // its images already told of
     jobs::WaitingLine           line_;
     jobs::RunProgress           progress_;

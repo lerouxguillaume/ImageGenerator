@@ -10,22 +10,26 @@ namespace jobs {
 const std::string& outputOf(const AnyJob& job) {
     if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return upscale->outputPath;
     if (const auto* detail = std::get_if<DetailJob>(&job)) return detail->request.outputPath;
+    if (const auto* sharpen = std::get_if<SharpenJob>(&job)) return sharpen->request.outputPath;
     return std::get<GenerationJob>(job).outputPath;
 }
 
 std::string sourceOf(const AnyJob& job) {
     if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return upscale->sourcePath;
     if (const auto* detail = std::get_if<DetailJob>(&job)) return detail->request.sourcePath;
+    if (const auto* sharpen = std::get_if<SharpenJob>(&job)) return sharpen->request.sourcePath;
     return {};
 }
 
 std::string doingOf(const AnyJob& job) {
     if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return "Upscale ×" + std::to_string(upscale->scale);
+    if (std::holds_alternative<SharpenJob>(job)) return "Sharpen detail";
     return std::holds_alternative<DetailJob>(job) ? "Fix faces" : "Generating";
 }
 
 std::string failedTitleOf(const AnyJob& job) {
     if (std::holds_alternative<UpscaleJob>(job)) return "Upscale failed";
+    if (std::holds_alternative<SharpenJob>(job)) return "Not sharpened";
     return std::holds_alternative<DetailJob>(job) ? "Faces not fixed" : "Generation failed";
 }
 

@@ -182,6 +182,7 @@ set(DOMAIN_SOURCES
     src/job/ScreenRequest.cpp
     src/job/DetailJobBuilder.cpp
     src/job/VaryJobBuilder.cpp
+    src/job/SharpenJobBuilder.cpp
     src/headless/GenerateFlags.cpp
     src/headless/ListOutput.cpp
     src/job/JobStatus.cpp
@@ -239,6 +240,7 @@ set(RUNTIME_SOURCES
     src/sd/ort/SdTextEncoder.cpp
     src/sd/ort/SdUNet.cpp
     src/sd/ort/SdVae.cpp
+    src/sd/ort/Sharpen.cpp
     src/sd/ort/SmallModel.cpp
     src/sd/ort/Upscaler.cpp
     src/gallery/ThumbFile.cpp
@@ -259,6 +261,7 @@ set(CLI_SOURCES
     src/headless/HeadlessSystem.cpp
     src/headless/HeadlessTrain.cpp
     src/headless/HeadlessImport.cpp
+    src/headless/HeadlessSharpen.cpp
     src/headless/HeadlessList.cpp
     src/headless/HeadlessDelete.cpp
 )
@@ -332,6 +335,7 @@ set(WINDOW_QML
     SegmentedControl.qml
     Slider.qml
     TextBox.qml
+    TickBox.qml
     Tooltip.qml
     TopBar.qml
 )

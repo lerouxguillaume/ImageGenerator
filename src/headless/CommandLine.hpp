@@ -180,6 +180,18 @@ inline constexpr Flag kDetailFlags[] = {
     kAllowBusyCard,
 };
 
+inline constexpr Flag kSharpenFlags[] = {
+    {"--in", FlagValues::One, "FILE", "the image, made by the app; its generation data gives everything else"},
+    {"--out", FlagValues::One, "FILE", "the image written"},
+    {"--scale", FlagValues::One, "N", "how much larger, above 1 (what the graphics card runs well, 1.5 at most)"},
+    {"--strength", FlagValues::One, "N", "how much is redrawn (0.5)"},
+    {"--upscaler", FlagValues::One, "ID", "the upscaler that enlarges it (the one chosen in the window)"},
+    {"--no-upscaler", FlagValues::None, "", "a plain resize in its place"},
+    {"--upscalers-dir", FlagValues::One, "DIR", "the upscaler folder (the one of the settings)"},
+    {"--loras-dir", FlagValues::One, "DIR", "the LoRA folder (the one of the settings)"},
+    kAllowBusyCard,
+};
+
 inline constexpr Flag kRecolourFlags[] = {
     {"--in", FlagValues::One, "FILE", "the image"},
     {"--out", FlagValues::One, "FILE", "the image written"},
@@ -302,6 +314,7 @@ inline constexpr Command kCommands[] = {
     {"upscale", "", "enlarges an image", {{kUpscaleFlags, kSettingsFlags}}},
     {"detail", "", "redraws the small faces of an image; the flags given win over the image's own settings",
      {{kDetailFlags, kSamplingFlags, kSettingsFlags}}},
+    {"sharpen", "", "enlarges an image of the app and redraws its detail at the larger size", {{kSharpenFlags, kSettingsFlags}}},
     {"recolour", "", "gives a masked area a new colour", {{kRecolourFlags}}},
     {"sheet", "", "makes one image of several, side by side", {{kSheetFlags}}},
     {"info", "FILE", "prints the generation data of an image", {{kInfoFlags}}},
