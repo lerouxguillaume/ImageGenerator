@@ -27,5 +27,12 @@ Rectangle {
             checked: column.tool === "select"
             command: "create.select"
         }
+        IconButton {
+            path: Icons.brush
+            tip: whyNot.length > 0 ? whyNot : "Paint the area to redraw"
+            tipSide: Tooltip.Side.Right
+            checked: column.tool === "paint"
+            command: "create.paint"
+        }
     }
 }

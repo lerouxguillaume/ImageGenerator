@@ -55,6 +55,9 @@ struct Spec {
     // Its icon in the search, a name of src/window/icons.json; "": the search
     // does not list it (it takes a value, or it only tidies the frame).
     std::string_view icon = "";
+    // Its keys act while a text is written too. False: they are the text's
+    // there (its own undo, a bracket).
+    bool inTexts = true;
 
     constexpr bool listed() const { return !icon.empty(); }
 };
@@ -102,6 +105,26 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.dontrun", .title = "Do not run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
     // The tools beside the image, one in hand (create::Tools).
     {.id = "create.select", .title = "Select", .screen = Screen::Create, .icon = "select"},
+    {.id = "create.paint", .title = "Paint the area to redraw", .screen = Screen::Create, .icon = "brush"},
+    // Paint's own: what the brush does, its size (by a typed value, or a
+    // little by its keys), and what was painted.
+    {.id = "create.brush", .title = "Paint with the brush", .screen = Screen::Create},
+    {.id = "create.erase", .title = "Erase with the brush", .screen = Screen::Create},
+    {.id = "create.brushsize", .title = "Set the size of the brush", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.smallerbrush", .title = "Make the brush smaller", .screen = Screen::Create, .control = false,
+     .shortcut = "[", .inTexts = false},
+    {.id = "create.largerbrush", .title = "Make the brush larger", .screen = Screen::Create, .control = false,
+     .shortcut = "]", .inTexts = false},
+    {.id = "create.undostroke", .title = "Undo the last stroke", .screen = Screen::Create, .shortcut = "Ctrl+Z",
+     .icon = "undo", .inTexts = false},
+    {.id = "create.clearpaint", .title = "Clear the painted area", .screen = Screen::Create, .icon = "x"},
+    // Their values: "original", "surroundings", "colour" or "noise"; six hex
+    // digits, typed; a count of pixels, or "auto".
+    {.id = "create.fill", .title = "Choose what the painted area starts from", .screen = Screen::Create,
+     .takes = Takes::Value},
+    {.id = "create.fillcolour", .title = "Set the colour it starts from", .screen = Screen::Create,
+     .takes = Takes::Typed},
+    {.id = "create.softedge", .title = "Set the soft edge", .screen = Screen::Create, .takes = Takes::Value},
     // The image to redraw (edit::Session), and how much of it may change.
     {.id = "create.redraw", .title = "Redraw from the image, or stop", .screen = Screen::Create, .icon = "redraw"},
     {.id = "create.change", .title = "Set how much may change", .screen = Screen::Create, .takes = Takes::Typed},

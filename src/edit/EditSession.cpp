@@ -8,8 +8,12 @@ namespace edit {
 
 void Session::reset() {
     mask_.reset(0, 0);
-    brushOn_ = false;
-    extend_  = {};
+    brushSize_  = kBrushStartSize;
+    erases_     = false;
+    fill_       = MaskFill::Original;
+    fillColour_ = inpaint::kDefaultFillColour;
+    softEdge_   = kAutoEdge;
+    extend_     = {};
 }
 
 void Session::begin(const std::string& path, imagesize::Size size) {
@@ -50,18 +54,27 @@ bool Session::modelCannotEdit() {
     return true;
 }
 
-void Session::toggleBrush() {
-    brushOn_ = !brushOn_;
-    if (brushOn_ && !painted()) strength_ = std::max(strength_, kBrushStartStrength);
-}
-
-bool Session::shown(const std::string& path, int imageW, int imageH) {
-    if (!active() || path != source_) return false;
+void Session::startPainting() {
+    if (!active()) return;
     if (!mask_.hasCanvas()) {
-        const auto [w, h] = inpaint::MaskCanvas::sizeFor(imageW, imageH);
+        const auto [w, h] = inpaint::MaskCanvas::sizeFor(sourceSize_.w, sourceSize_.h);
         mask_.reset(w, h);
     }
-    return true;
+    if (!painted()) strength_ = std::max(strength_, kBrushStartStrength);
+}
+
+void Session::setBrushSize(double size) {
+    if (std::isfinite(size)) brushSize_ = std::clamp(size, kBrushRange.min, kBrushRange.max);
+}
+
+float Session::brushRadius() const {
+    return std::max(1.0f, static_cast<float>(brushSize_ / 200.0 * std::min(mask_.width(), mask_.height())));
+}
+
+void Session::setSoftEdge(int pixels) { softEdge_ = pixels < 0 ? kAutoEdge : std::min(pixels, inpaint::kMaxFeather); }
+
+bool Session::noiseStays() const {
+    return fill_ == MaskFill::Noise && strength_ < inpaint::kNoiseFillMinStrength;
 }
 
 void Session::toggleExtend(int side, int amount) {

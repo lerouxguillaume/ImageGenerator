@@ -35,6 +35,7 @@
     "text": "M5 6V4h14v2 M12 4v16 M9 20h6",
     "train": "M12 4L2 9l10 5 10-5z M6 11v5c3 2.5 9 2.5 12 0v-5",
     "trash": "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+    "undo": "M9 14L4 9l5-5 M4 9h10a5.5 5.5 0 0 1 0 11h-3",
     "upload": "M12 16V4 M7 9l5-5 5 5 M4 20h16",
     "upscale": "M4 20h7v-7H4z M13 11l7-7 M14 4h6v6",
     "vary": "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",

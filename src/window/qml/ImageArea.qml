@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import ImageGenerator
 
 // The middle of Create: the image (the last one made, or one dropped here),
@@ -24,6 +25,9 @@ Item {
     // take; a card wider than the image stays in the middle of the frame.
     readonly property real imageOffset: picture.width > Theme.questionCardWidth
                                         ? (picture.anchors.leftMargin - picture.anchors.rightMargin) / 2 : 0
+
+    // The mouse paints on the image: the toolbar is not over it then.
+    readonly property bool painting: tools.paints && !question.open && !finishing && !(jobs.busy && atRun)
 
     // The last frame stays until the finished image is read.
     property bool finishing: false
@@ -87,14 +91,42 @@ Item {
         // Exactly on the image as it is drawn: what a tool draws goes here.
         Item {
             id: canvas
-
-            // Pixels of the window for one of the image; 0 without an image.
-            readonly property real perPixel: area.shown.pixelWidth > 0 ? width / area.shown.pixelWidth : 0
-
             visible: picture.visible && picture.status === Image.Ready
             anchors.centerIn: picture
             width: picture.paintedWidth
             height: picture.paintedHeight
+
+            PaintLayer {
+                id: layer
+                anchors.fill: parent
+                visible: area.tools.sourceShown
+                tools: area.tools
+                painting: area.painting
+                color: Theme.painted
+                T.Overlay.onPressed: passPress()
+
+                // The brush, as large as what it paints: light and dark, to be
+                // seen on any image.
+                Rectangle {
+                    visible: layer.brushThere
+                    x: layer.brush.x - width / 2
+                    y: layer.brush.y - height / 2
+                    width: 2 * layer.brushRadius
+                    height: width
+                    radius: width / 2
+                    color: "transparent"
+                    border.width: Theme.litBorder
+                    border.color: Theme.window
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: Theme.hairline
+                        border.color: Theme.textBright
+                    }
+                }
+            }
         }
         // Files only; of several, the first.
         DropArea {
@@ -118,7 +150,7 @@ Item {
     }
     ImageToolbar {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
-                 && !(area.jobs.busy && area.atRun)
+                 && !(area.jobs.busy && area.atRun) && !area.painting
         anchors.horizontalCenter: frame.horizontalCenter
         anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom

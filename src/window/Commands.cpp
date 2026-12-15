@@ -76,7 +76,8 @@ QVariantList Commands::shortcuts() const {
         // The key of the number pad too, which Qt names apart.
         if (keys.endsWith(QLatin1String("Return"))) all.push_back(keys.chopped(6) + QLatin1String("Enter"));
         out.push_back(QVariantMap{{"id", QString::fromUtf8(spec.id.data(), static_cast<qsizetype>(spec.id.size()))},
-                                  {"keys", all}});
+                                  {"keys", all},
+                                  {"inTexts", spec.inTexts}});
     }
     return out;
 }

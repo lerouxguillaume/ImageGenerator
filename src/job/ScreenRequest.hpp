@@ -54,7 +54,7 @@ struct Screen {
 };
 
 // The image to redraw, put in what the screen holds: the source, how much may
-// change, the sides to extend and the mask. No size is asked: the source
+// change, the sides to extend, the mask and what its area starts from. No size is asked: the source
 // decides. Nothing when there is no Edit. The session must outlive the Request.
 void startFrom(Screen& screen, const edit::Session& edit);
 

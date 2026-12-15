@@ -1,15 +1,19 @@
 #pragma once
 // An Edit in the window: the image it starts from (the source), with what
 // belongs to it: its size, how much may change (the strength), the mask
-// painted on it, the brush, the sides to extend. One owner, so that nothing of one source is left on the
+// painted on it with what that area starts from and its soft edge, the brush,
+// the sides to extend. One owner, so that nothing of one source is left on the
 // next: every change of the source goes through begin() or one of the ways
 // out, and resets the rest there. Headless; the window draws it and gives the
 // source and the extension to the run (jobbuilder::build).
 #include "EditStart.hpp"
+#include "../enum/enums.hpp"
+#include "../inpaint/InpaintMask.hpp"
 #include "../inpaint/MaskCanvas.hpp"
 #include "../outpaint/OutpaintPlan.hpp"
 #include "../size/ImageSize.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -18,6 +22,13 @@ namespace edit {
 // The strength the brush starts from when nothing is painted yet: a painted
 // area is usually to be replaced, not retouched.
 inline constexpr float kBrushStartStrength = 0.75f;
+
+// The brush's diameter in hundredths of the image's shorter side (that of the
+// window of before: a radius of 1 to 15 %, 4 % at first).
+inline constexpr slider::Range kBrushRange{2.0, 30.0, 1.0};
+inline constexpr double        kBrushStartSize = 8.0;
+
+inline constexpr int kAutoEdge = -1;
 
 class Session {
 public:
@@ -47,19 +58,32 @@ public:
 
     // ── The mask ──────────────────────────────────────────────────────────────
     const inpaint::MaskCanvas& mask() const { return mask_; }
-    inpaint::MaskCanvas&       mask() { return mask_; }   // the result panel paints into it
+    inpaint::MaskCanvas&       mask() { return mask_; }   // the window paints into it
     bool painted() const { return !mask_.empty(); }
     void clearMask() { mask_.clear(); }
-    bool brushOn() const { return brushOn_; }
-    // The brush button. Turned on with nothing painted, the strength goes up to
-    // kBrushStartStrength.
-    void toggleBrush();
+    // Painting starts on the source: the canvas is made at the first time, for
+    // an image of its size (MaskCanvas::sizeFor), and with nothing painted the
+    // strength goes up to kBrushStartStrength.
+    void startPainting();
 
-    // What the result panel shows: `path` the image on screen ("" when none is
-    // loaded, or while the picture is still the one before). True when it is
-    // the source: its mask is drawn and can be painted. The canvas is made at
-    // the first time, for an image of that size (MaskCanvas::sizeFor).
-    bool shown(const std::string& path, int imageW, int imageH);
+    // The brush: its diameter, in hundredths of the image's shorter side, and
+    // whether it erases; its radius on the canvas.
+    double brushSize() const { return brushSize_; }
+    void   setBrushSize(double size);
+    bool   erases() const { return erases_; }
+    void   setErases(bool erases) { erases_ = erases; }
+    float  brushRadius() const;
+
+    // What the painted area starts from, the colour of a plain one, and the
+    // soft edge in pixels (inpaint::featherRadiusFor; kAutoEdge: by the size).
+    MaskFill      fill() const { return fill_; }
+    void          setFill(MaskFill fill) { fill_ = fill; }
+    std::uint32_t fillColour() const { return fillColour_; }
+    void          setFillColour(std::uint32_t colour) { fillColour_ = colour; }
+    int           softEdge() const { return softEdge_; }
+    void          setSoftEdge(int pixels);
+    // Noise at a strength that leaves grain of it in the image.
+    bool          noiseStays() const;
 
     // ── The sides to extend ───────────────────────────────────────────────────
     const outpaint::Sides& extend() const { return extend_; }
@@ -77,7 +101,11 @@ private:
     imagesize::Size     sourceSize_;
     float               strength_ = kStartStrength;
     inpaint::MaskCanvas mask_;
-    bool                brushOn_ = false;
+    double              brushSize_  = kBrushStartSize;
+    bool                erases_     = false;
+    MaskFill            fill_       = MaskFill::Original;
+    std::uint32_t       fillColour_ = inpaint::kDefaultFillColour;
+    int                 softEdge_   = kAutoEdge;
     outpaint::Sides     extend_;
 };
 

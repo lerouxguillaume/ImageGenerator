@@ -1315,6 +1315,10 @@ void testCommands() {
         CHECK(spec.shortcut.empty()
               || std::count_if(all().begin(), all().end(),
                                [&](const Spec& other) { return other.shortcut == spec.shortcut; }) == 1);
+    // In a text a key that writes, and the text's own undo, are the text's.
+    for (const Spec& spec : all())
+        if (!spec.shortcut.empty())
+            CHECK(spec.inTexts == (spec.shortcut.starts_with("Ctrl+") && spec.shortcut != "Ctrl+Z"));
     CHECK(generate.shortcut == "Ctrl+Return" && shortcutLabel(generate.shortcut) == "Ctrl ↵");
     CHECK(shortcutLabel("Ctrl+K") == "Ctrl K" && shortcutLabel("") == "" && shortcutLabel("F2") == "F2");
 
@@ -1338,10 +1342,10 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.paint create.undostroke create.clearpaint create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
                                "create.delete create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune create.source nav.assistant frame.activity");
-    CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
+    CHECK(ids(match("a")).starts_with("create.paint create.clearpaint nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");

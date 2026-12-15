@@ -28,7 +28,6 @@ class ShownImage : public QObject {
     // Its file's name, and its size ("512 × 768"); "" when none is shown.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
-    Q_PROPERTY(int pixelWidth READ pixelWidth NOTIFY changed)
     // The strip, the newest first, as URLs; which of them is shown, -1 for
     // none of them.
     Q_PROPERTY(QStringList tiles READ tiles NOTIFY tilesChanged)
@@ -66,7 +65,6 @@ public:
     QUrl        image() const { return image_; }
     QString     name() const { return image_.fileName(); }
     QString     sizeText() const;
-    int         pixelWidth() const { return size_.w; }
     QUrl        source() const { return source_; }
     QStringList tiles() const { return tiles_; }
     int         tile() const { return strip_.shownIndex(); }

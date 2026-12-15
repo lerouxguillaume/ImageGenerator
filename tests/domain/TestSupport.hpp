@@ -111,6 +111,7 @@ void testWeightLabel();
 void testTextReuse();
 void testMaskCanvas();
 void testEditSession(const fs::path& tmp);
+void testToolbox(const fs::path& tmp);
 void testNoise();
 void testScheduler();
 void testSafetensors(const fs::path& tmp);

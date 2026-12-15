@@ -454,8 +454,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       use the panel's prompt and are not sharpened. It ends with Stop, the source deleted,
       or a model without a VAE encoder, which a notice says. Vary stays refused on a
       redrawn image.
-   3. **Paint:** paint or erase the area on the image, the brush's size, where the area
-      starts from, how much may change, the soft edge. (1.5 to 2)
+   3. **Paint:** built. It makes the image shown the source; the left button paints (or
+      erases), the right one erases; `[` and `]` change the brush's size and Ctrl+Z takes
+      back a stroke (the last 20), but while a text has the keyboard. The row has the
+      brush, Clear, what the area starts from, the soft edge and how much may change
+      (0.75 at first). The area belongs to its source, counts with Select in hand too,
+      and goes with Clear or Stop. With Paint in hand and nothing painted, Generate waits
+      for an area. Left out: the masked area alone at full size. Seen: at 700 x 550 the
+      row takes seven lines and the image is too small to paint on. For the QA pass: the
+      hand's feel, and `[` `]` on a French keyboard (AltGr).
    4. **Recolour:** a painted area given a new colour, its lighting kept. (0.5)
    5. **Extend:** the sides and how much, the size before and after. (1)
    6. **Guide:** a picture read as pose, edges or depth (the ControlNet), its preview.

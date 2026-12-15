@@ -150,6 +150,7 @@ const std::vector<Test>& tests() {
         {"inpaint", "testRecolour", [](const Given& in) { (void)in; testRecolour(); }},
         {"inpaint", "testMaskCanvas", [](const Given& in) { (void)in; testMaskCanvas(); }},
         {"inpaint", "testEditSession", [](const Given& in) { (void)in; testEditSession(in.tmp); }},
+        {"inpaint", "testToolbox", [](const Given& in) { (void)in; testToolbox(in.tmp); }},
         // region_tests.cpp
         {"region", "testRegionPlan", [](const Given& in) { (void)in; testRegionPlan(in.tmp); }},
         // headless_tests.cpp

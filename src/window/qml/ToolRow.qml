@@ -70,33 +70,48 @@ Item {
             }
         }
         Words {
-            visible: row.tools.redraws
+            visible: row.tools.redraws && !row.tools.paint
             width: Math.min(implicitWidth, flow.width, Theme.menuWidth)
             elide: Text.ElideMiddle
             text: row.tools.sourceShown ? "Starting from this image" : "Starting from " + row.tools.sourceName
             color: Theme.text
         }
-        Words {
-            visible: row.tools.redraws
-            text: "How much may change"
+        PaintOptions {
+            visible: row.tools.paint
+            // Beside the source; in a narrow window, under it.
+            width: Math.min(oneLine, flow.width > 2 * Theme.menuWidth
+                                     ? flow.width - Theme.control - flow.spacing : flow.width)
+            tools: row.tools
         }
-        Item {
+        // The words go with their slider, on whichever line.
+        Row {
             visible: row.tools.redraws
-            width: amount.implicitWidth
-            height: Theme.control
+            spacing: flow.spacing
 
-            Slider {
-                id: amount
-                anchors.verticalCenter: parent.verticalCenter
-                width: implicitWidth
-                name: "How much may change"
-                controlName: "create.change"
-                min: row.tools.changeMin
-                max: row.tools.changeMax
-                step: row.tools.changeStep
-                value: row.tools.change
-                onEdited: (value) => row.tools.change = value
+            Words { text: row.tools.paint ? "Change" : "How much may change" }
+            Item {
+                width: amount.width
+                height: Theme.control
+
+                Slider {
+                    id: amount
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: row.tools.paint ? Theme.sliderShortWidth : implicitWidth
+                    name: "How much may change"
+                    controlName: "create.change"
+                    min: row.tools.changeMin
+                    max: row.tools.changeMax
+                    step: row.tools.changeStep
+                    value: row.tools.change
+                    onEdited: (value) => row.tools.change = value
+                }
             }
+        }
+        // Noise it starts from is not all taken away under that (edit::Session).
+        Words {
+            visible: row.tools.paint && row.tools.noiseStays
+            text: "Grainy under 0.9"
+            color: Theme.warn
         }
         Item {
             visible: row.run.keeps

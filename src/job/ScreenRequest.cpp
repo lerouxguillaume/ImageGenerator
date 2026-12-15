@@ -10,6 +10,9 @@ void startFrom(Screen& screen, const edit::Session& edit) {
     screen.panel.initImagePath = edit.source();
     screen.panel.strength      = edit.strength();
     screen.panel.extend        = edit.extend();
+    screen.panel.maskFill       = edit.fill();
+    screen.panel.maskFillColour = edit.fillColour();
+    screen.panel.maskFeather    = edit.softEdge();
     screen.panel.width = screen.panel.height = 0;
     screen.mask = &edit.mask();
 }

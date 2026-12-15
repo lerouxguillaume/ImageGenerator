@@ -177,7 +177,7 @@ Rectangle {
                 id: generate
                 width: parent.width - counter.width
                 // A press during a run adds a request behind it.
-                text: (panel.tools.redraws ? "Redraw" : "Generate")
+                text: panel.tools.runName
                       + (panel.jobs.waiting > 0 ? " · " + panel.jobs.waiting + " waiting" : "")
                 command: "create.generate"
                 look: PushButton.Look.Primary
@@ -198,7 +198,8 @@ Rectangle {
         Figure {
             width: parent.width
             visible: text.length > 0
-            text: panel.jobs.whyNot
+            // Why, when it is the tool in hand that waits for something.
+            text: panel.jobs.whyNot.length > 0 ? panel.jobs.whyNot : panel.tools.whyNotRun
             wrapMode: Text.Wrap
         }
     }

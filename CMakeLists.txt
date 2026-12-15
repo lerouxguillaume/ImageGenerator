@@ -193,6 +193,7 @@ set(DOMAIN_SOURCES
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp
     src/create/RunChoices.cpp
+    src/create/Tools.cpp
     src/notice/NoticeList.cpp
     src/slider/SliderValue.cpp
     src/train/TrainDataset.cpp
@@ -281,6 +282,7 @@ set(WINDOW_SOURCES
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
+    src/window/PaintLayer.cpp
     src/window/Palette.cpp
     src/window/PromptDraft.cpp
     src/window/RunSettings.cpp
@@ -317,6 +319,7 @@ set(WINDOW_QML
     ImageToolbar.qml
     ToolColumn.qml
     ToolRow.qml
+    PaintOptions.qml
     StripTile.qml
     MemoryMeter.qml
     Menu.qml

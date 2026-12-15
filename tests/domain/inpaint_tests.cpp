@@ -1,5 +1,6 @@
 #include "TestSupport.hpp"
 
+#include "create/Tools.hpp"
 #include "edit/EditSession.hpp"
 
 #include "gallery/RecordSummary.hpp"
@@ -360,6 +361,40 @@ void testMaskCanvas() {
     c.clear();
     CHECK(c.empty() && at(0, 0) == 0 && c.hasCanvas());
 
+    // Undo: a stroke of the hand at once, though drawn in parts.
+    c.reset(64, 32);
+    CHECK(!c.canUndo() && !c.undo());
+    c.beginStroke();
+    c.stroke(10, 10, 12, 10, 2, true);
+    c.stroke(12, 10, 20, 10, 2, true);
+    c.beginStroke();
+    c.stroke(40, 10, 40, 10, 3, true);
+    c.beginStroke();
+    c.stroke(200, 200, 201, 200, 3, true);       // changes nothing: not kept
+    const auto drawn = c.grey();
+    rev = c.revision();
+    CHECK(c.undo() && at(40, 10) == 0 && at(18, 10) == 255 && c.revision() != rev);
+    CHECK(c.undo() && c.empty() && !c.canUndo() && !c.undo());
+    // Clear is taken back too; a new canvas has no past.
+    c.beginStroke();
+    c.stroke(10, 10, 20, 10, 2, true);
+    c.clear();
+    c.clear();                                   // nothing to clear: not kept
+    CHECK(c.undo() && !c.empty() && at(15, 10) == 255);
+    CHECK(c.undo() && c.empty());
+    c.beginStroke();
+    c.stroke(10, 10, 20, 10, 2, true);
+    c.reset(64, 32);
+    CHECK(!c.canUndo() && drawn.size() == c.grey().size());
+    // The last ones only.
+    for (int i = 0; i < 25; ++i) {
+        c.beginStroke();
+        c.stroke(static_cast<float>(2 * i), 5, static_cast<float>(2 * i), 5, 1, true);
+    }
+    std::size_t undone = 0;
+    while (c.undo()) ++undone;
+    CHECK(undone == MaskCanvas::kUndoMost && !c.empty());
+
     // A stroke that goes past the column limit paints nothing from it on, and
     // erases nothing there either.
     c.stroke(50, 10, 50, 10, 3, true);
@@ -450,6 +485,60 @@ void testRecolour() {
     CHECK(said && from);
 }
 
+// ── The tools beside the image (create::Toolbox) ─────────────────────────────
+void testToolbox(const fs::path& tmp) {
+    using create::Tool;
+    const fs::path dir = tmp / "toolbox";
+    fs::create_directories(dir);
+    const std::string a = (dir / "a.png").string(), b = (dir / "b.png").string();
+    for (const std::string& file : {a, b}) std::ofstream(file) << "x";
+    const imagesize::Size size{512, 512};
+    const auto dot = [](create::Toolbox& t) { t.edit().mask().stroke(50, 50, 60, 60, 8, true); };
+
+    create::Toolbox t;
+    CHECK(t.tool() == Tool::Select && t.runName() == "Generate" && t.whyNotRun().empty());
+    t.paint("", {});                             // no image: nothing to paint on
+    CHECK(t.tool() == Tool::Select && !t.edit().active());
+
+    // Paint takes the image shown as the source; a run waits for an area.
+    t.paint(a, size);
+    CHECK(t.tool() == Tool::Paint && t.edit().source() == a && t.edit().strength() == 0.75f);
+    CHECK(t.paintsOn(a) && !t.paintsOn(b) && !t.paintsOn(""));
+    CHECK(!t.whyNotRun().empty() && t.runName() == "Redraw painted area");
+    dot(t);
+    CHECK(t.whyNotRun().empty());
+    // In hand already, a result shown: nothing changes.
+    t.paint(b, size);
+    CHECK(t.edit().source() == a && t.edit().painted());
+    // Select: the area stays, and counts. Paint again beside a result: not lost.
+    t.select();
+    CHECK(!t.paintsOn(a) && t.edit().painted() && t.runName() == "Redraw painted area");
+    t.paint(b, size);
+    CHECK(t.edit().source() == a && t.edit().painted() && t.tool() == Tool::Paint);
+    // With nothing painted, the image shown is the source.
+    t.select();
+    t.edit().clearMask();
+    CHECK(t.runName() == "Redraw" && t.whyNotRun().empty());
+    t.paint(b, size);
+    CHECK(t.edit().source() == b);
+
+    // Redraw on another image: Paint stays in hand, on a new canvas.
+    dot(t);
+    t.redraw(a, size);
+    CHECK(t.paintsOn(a) && !t.edit().painted() && t.edit().mask().hasCanvas());
+
+    // The ways out: Select in hand, no source.
+    t.stop();
+    CHECK(t.tool() == Tool::Select && !t.edit().active() && t.runName() == "Generate");
+    t.paint(a, size);
+    CHECK(!t.imageDeleted(b) && t.tool() == Tool::Paint);
+    CHECK(t.imageDeleted(a) && t.tool() == Tool::Select && !t.edit().active());
+    t.paint(b, size);
+    CHECK(t.modelCannotEdit() && t.tool() == Tool::Select);
+    t.redraw(b, size);
+    CHECK(t.tool() == Tool::Select && t.runName() == "Redraw" && t.edit().strength() == 0.5f);
+}
+
 // ── An Edit (edit::Session) ───────────────────────────────────────────────────
 // The source of an Edit and what belongs to it: nothing of one source is left
 // on the next.
@@ -464,14 +553,18 @@ void testEditSession(const fs::path& tmp) {
     const auto worked = [&](Session& s) {
         s.begin(a, {512, 768});
         s.setStrength(0.6);
-        CHECK(s.shown(a, 512, 768));
+        s.startPainting();
         s.mask().stroke(10.f, 10.f, 60.f, 60.f, 8.f, true);
-        s.toggleBrush();
+        s.setStrength(0.6);
+        s.setErases(true);
+        s.setFill(MaskFill::Noise);
+        s.setSoftEdge(20);
         s.toggleExtend(2, 256);
-        CHECK(s.active() && s.painted() && s.brushOn() && s.extend().right == 256);
+        CHECK(s.active() && s.painted() && s.erases() && s.extend().right == 256);
     };
     const auto clean = [](const Session& s) {
-        return !s.painted() && !s.mask().hasCanvas() && !s.brushOn() && !s.extend().any();
+        return !s.painted() && !s.mask().hasCanvas() && !s.erases() && !s.extend().any()
+               && s.fill() == MaskFill::Original && s.softEdge() == edit::kAutoEdge;
     };
 
     // Nothing at the start; an empty path starts nothing.
@@ -480,7 +573,8 @@ void testEditSession(const fs::path& tmp) {
         CHECK(!s.active() && s.source().empty() && clean(s) && s.sourceSize() == imagesize::Size{});
         s.begin("", {512, 512});
         CHECK(!s.active() && s.strength() == 0.5f);
-        CHECK(!s.shown("", 512, 512) && !s.shown(a, 512, 512) && !s.mask().hasCanvas());
+        s.startPainting();
+        CHECK(!s.mask().hasCanvas() && s.strength() == 0.5f);
         CHECK(!s.imageDeleted(a) && !s.modelCannotEdit());
     }
     // A new Edit: the source, its size, the middle strength; from one source to
@@ -516,7 +610,7 @@ void testEditSession(const fs::path& tmp) {
         worked(s);
         s.setStrength(1.0);
         s.begin(a, {512, 768});
-        CHECK(s.strength() == 1.0f && s.painted() && s.brushOn() && s.extend().right == 256);
+        CHECK(s.strength() == 1.0f && s.painted() && s.erases() && s.extend().right == 256);
     }
     // The ways out leave nothing, and the same image is then a new Edit.
     {
@@ -542,36 +636,48 @@ void testEditSession(const fs::path& tmp) {
         CHECK(s.imageDeleted(b) && !s.active());   // the source is not on disk any more
         std::ofstream(a) << "x";
     }
-    // The mask is shown on the source only; its canvas is made at the first time.
+    // Painting starts: the canvas made once, for the source's size, and the
+    // strength up to 0.75 while nothing is painted.
     {
         Session s;
         s.begin(a, {2048, 1024});
-        CHECK(!s.shown("", 2048, 1024) && !s.shown(b, 2048, 1024) && !s.mask().hasCanvas());
-        CHECK(s.shown(a, 2048, 1024));
+        CHECK(!s.mask().hasCanvas());
+        s.startPainting();
         const auto [w, h] = inpaint::MaskCanvas::sizeFor(2048, 1024);
-        CHECK(s.mask().width() == w && s.mask().height() == h && !s.painted());
+        CHECK(s.mask().width() == w && s.mask().height() == h && !s.painted() && s.strength() == 0.75f);
+        s.setStrength(0.9);
+        s.startPainting();
+        CHECK(s.strength() == 0.9f);                                 // already higher
         s.mask().stroke(5.f, 5.f, 50.f, 5.f, 4.f, true);
         const unsigned revision = s.mask().revision();
-        CHECK(s.shown(a, 2048, 1024) && s.painted() && s.mask().revision() == revision);   // not made again
+        s.setStrength(0.4);
+        s.startPainting();
+        CHECK(s.painted() && s.mask().revision() == revision && s.strength() == 0.4f);   // not made again
         s.clearMask();
         CHECK(!s.painted() && s.mask().hasCanvas());
     }
-    // The brush: turned on with nothing painted, the strength goes up to 0.75.
+    // The brush, the soft edge, the noise that stays.
     {
         Session s;
-        const auto toggled = [&s](double strength) {
-            s.setStrength(strength);
-            s.toggleBrush();
-            return s.strength();
-        };
-        s.begin(a, {512, 512});
-        CHECK(toggled(0.5) == 0.75f && s.brushOn());
-        CHECK(toggled(0.5) == 0.5f && !s.brushOn());          // off: as it is
-        CHECK(toggled(0.9) == 0.9f && s.brushOn());           // already higher
-        s.toggleBrush();
-        CHECK(s.shown(a, 512, 512));
-        s.mask().stroke(10.f, 10.f, 20.f, 20.f, 4.f, true);
-        CHECK(toggled(0.4) == 0.4f && s.brushOn());           // something painted: as it is
+        s.begin(a, {1000, 500});
+        s.startPainting();
+        CHECK(s.brushSize() == 8.0 && s.brushRadius() == 20.0f);     // 4 % of 500
+        s.setBrushSize(900);
+        CHECK(s.brushSize() == 30.0);
+        s.setBrushSize(-1);
+        s.setBrushSize(std::nan(""));
+        CHECK(s.brushSize() == 2.0 && s.brushRadius() == 5.0f);
+        s.setSoftEdge(900);
+        CHECK(s.softEdge() == inpaint::kMaxFeather);
+        s.setSoftEdge(0);
+        CHECK(s.softEdge() == 0);
+        s.setSoftEdge(-7);
+        CHECK(s.softEdge() == edit::kAutoEdge);
+        CHECK(!s.noiseStays());
+        s.setFill(MaskFill::Noise);
+        CHECK(s.noiseStays());
+        s.setStrength(0.9);
+        CHECK(!s.noiseStays());
     }
     // The sides: the first one turned on takes the strength up to 0.9.
     {

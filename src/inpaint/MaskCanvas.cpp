@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace inpaint {
 
@@ -19,11 +20,28 @@ void MaskCanvas::reset(int w, int h) {
     h_ = std::max(0, h);
     grey_.assign(static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_), 0);
     painted_ = 0;
+    past_.clear();
+    begun_ = false;
     ++revision_;
+}
+
+void MaskCanvas::keep(Past past) {
+    if (past_.size() == kUndoMost) past_.pop_front();
+    past_.push_back(std::move(past));
+}
+
+bool MaskCanvas::undo() {
+    if (past_.empty()) return false;
+    grey_    = std::move(past_.back().grey);
+    painted_ = past_.back().painted;
+    past_.pop_back();
+    ++revision_;
+    return true;
 }
 
 void MaskCanvas::clear() {
     if (painted_ == 0) return;
+    keep({grey_, painted_});
     std::fill(grey_.begin(), grey_.end(), std::uint8_t{0});
     painted_ = 0;
     ++revision_;
@@ -41,6 +59,8 @@ void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bo
     const float r2 = radius * radius;
     const std::uint8_t value = paint ? 255 : 0;
     bool changed = false;
+    Past before;
+    if (begun_) before = {grey_, painted_};
     for (int y = top; y <= bottom; ++y)
         for (int x = left; x <= right; ++x) {
             // Distance from the centre of the pixel to the segment.
@@ -54,7 +74,10 @@ void MaskCanvas::stroke(float x0, float y0, float x1, float y1, float radius, bo
             if (paint) ++painted_; else --painted_;
             changed = true;
         }
-    if (changed) ++revision_;
+    if (!changed) return;
+    ++revision_;
+    if (begun_) keep(std::move(before));
+    begun_ = false;
 }
 
 } // namespace inpaint

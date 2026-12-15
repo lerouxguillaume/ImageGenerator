@@ -21,6 +21,9 @@ Window {
     required property ImageActions actions
     required property ImageTools tools
 
+    // The keyboard is in a text.
+    readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
+
     width: Theme.windowWidth
     height: Theme.windowHeight
     minimumWidth: Theme.windowMinWidth
@@ -190,6 +193,7 @@ Window {
 
             sequences: modelData.keys
             context: Qt.ApplicationShortcut
+            enabled: modelData.inTexts || !root.writing
             // Held down it is one press: each adds a request to the line.
             autoRepeat: false
             onActivated: Commands.key(modelData.id)

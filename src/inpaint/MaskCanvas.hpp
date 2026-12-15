@@ -1,5 +1,7 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -18,7 +20,7 @@ public:
 
     // A new, unpainted canvas of that size (0 x 0: no canvas).
     void reset(int w, int h);
-    // Everything back to "keep".
+    // Everything back to "keep"; one undo() takes it back.
     void clear();
 
     // A brush stroke from one point to another (the same point twice: a dot),
@@ -27,6 +29,16 @@ public:
     // `endX` on are left as they are (the part of the image the window hides).
     void stroke(float x0, float y0, float x1, float y1, float radius, bool paint,
                 int endX = std::numeric_limits<int>::max());
+
+    // What follows, to the next one, is one stroke of the hand: one undo()
+    // takes it back, though it was drawn in many parts. Nothing is kept of one
+    // that changes nothing, nor of a stroke() before the first of these.
+    void beginStroke() { begun_ = true; }
+    // The canvas as it was before the last stroke kept (or clear()), the
+    // kUndoMost last ones. False: none is left.
+    bool undo();
+    bool canUndo() const { return !past_.empty(); }
+    static constexpr std::size_t kUndoMost = 20;
 
     int  width() const { return w_; }
     int  height() const { return h_; }
@@ -42,6 +54,14 @@ private:
     std::vector<std::uint8_t> grey_;
     std::size_t painted_  = 0;   // number of pixels at 255
     unsigned    revision_ = 0;
+
+    struct Past {
+        std::vector<std::uint8_t> grey;
+        std::size_t               painted = 0;
+    };
+    void keep(Past past);
+    std::deque<Past> past_;            // the last one last; at most 1 MB each (sizeFor)
+    bool             begun_ = false;   // the next change is the first of a stroke
 };
 
 } // namespace inpaint

@@ -134,8 +134,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                            },
                            {}});
     };
-    const auto cannotRun = [&jobs, &draft] {
+    const auto cannotRun = [&jobs, &draft, &tools] {
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
+        if (const QString why = tools.whyNotRun(); !why.isEmpty()) return why;
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
     // Asked at the press and for a run that starts now: one that waits finds
@@ -223,7 +224,57 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                     [&actions] { return actions.whyNotDelete(); }});
     commands.give("create.undodelete", {[&actions](const QString&) { return actions.undo() ? Ran::Done : Ran::Failed; },
                                         [&actions] { return actions.whyNotUndo(); }});
-    instant("create.select", [&tools] { tools.take(create::Tool::Select); });
+    instant("create.select", [&tools] { tools.select(); });
+    commands.give("create.paint", {[&tools](const QString&) {
+                                       tools.takePaint();
+                                       return Ran::Done;
+                                   },
+                                   [&tools] { return tools.whyNotPaint(); }});
+    const auto paintFirst = [&tools] { return tools.paint() ? QString() : QStringLiteral("Take Paint first."); };
+    const auto ofPaint    = [&commands, paintFirst](std::string_view id, std::function<void()> act) {
+        commands.give(id, {[act = std::move(act)](const QString&) {
+                               act();
+                               return Ran::Done;
+                           },
+                           paintFirst});
+    };
+    ofPaint("create.brush", [&tools] { tools.setErases(false); });
+    ofPaint("create.erase", [&tools] { tools.setErases(true); });
+    ofPaint("create.smallerbrush", [&tools] { tools.stepBrush(-1); });
+    ofPaint("create.largerbrush", [&tools] { tools.stepBrush(1); });
+    commands.give("create.brushsize", {{}, paintFirst});
+    commands.give("create.undostroke", {[&tools](const QString&) {
+                                            tools.undoStroke();
+                                            return Ran::Done;
+                                        },
+                                        [&tools, paintFirst] {
+                                            if (const QString why = paintFirst(); !why.isEmpty()) return why;
+                                            return tools.edit().mask().canUndo()
+                                                       ? QString()
+                                                       : QStringLiteral("No stroke to undo.");
+                                        }});
+    commands.give("create.clearpaint", {[&tools](const QString&) {
+                                            tools.clearPaint();
+                                            return Ran::Done;
+                                        },
+                                        [&tools] {
+                                            return tools.edit().painted() ? QString()
+                                                                          : QStringLiteral("Nothing is painted.");
+                                        }});
+    commands.give("create.fill", {[&tools](const QString& name) {
+                                      return tools.setFill(name) ? Ran::Done : Ran::Failed;
+                                  },
+                                  paintFirst});
+    commands.give("create.fillcolour", {{}, [&tools, paintFirst] {
+                                            if (const QString why = paintFirst(); !why.isEmpty()) return why;
+                                            return tools.fillIsColour()
+                                                       ? QString()
+                                                       : QStringLiteral("The painted area does not start from a colour.");
+                                        }});
+    commands.give("create.softedge", {[&tools](const QString& asked) {
+                                          return tools.setSoftEdge(asked) ? Ran::Done : Ran::Failed;
+                                      },
+                                      paintFirst});
     // Pressed on the image it starts from already, it stops, as Keep does.
     commands.give("create.redraw", {[&tools](const QString&) {
                                         if (tools.sourceShown()) tools.stop();

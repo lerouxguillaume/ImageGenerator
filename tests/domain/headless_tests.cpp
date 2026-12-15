@@ -1134,6 +1134,22 @@ void testSameJobBothWays(const fs::path& tmp) {
         jobbuilder::startFrom(screen, edit);
         CHECK(cli == jobbuilder::build(jobbuilder::requestOf(screen, AppConfig{}, noUpscaler)).job);
         CHECK(cli.params.initImagePath == source && cli.params.width == 0);
+
+        // A painted area: its mask, what it starts from, its soft edge.
+        edit.startPainting();
+        edit.mask().stroke(100, 100, 200, 100, 20, true);
+        edit.setFill(MaskFill::Colour);
+        edit.setFillColour(0x112233);
+        edit.setSoftEdge(12);
+        jobbuilder::startFrom(screen, edit);
+        const GenerationParams painted =
+            jobbuilder::build(jobbuilder::requestOf(screen, AppConfig{}, noUpscaler)).job.params;
+        const GenerationParams asked =
+            commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive, "--init", source, "--mask",
+                              source, "--mask-fill", "colour:112233", "--mask-feather", "12"}).params;
+        CHECK(painted.maskGrey == edit.mask().grey() && painted.maskW == 640 && painted.maskH == 512);
+        CHECK(painted.maskFill == asked.maskFill && painted.maskFillColour == asked.maskFillColour
+              && painted.maskFeather == asked.maskFeather);
     }
 
     // What requestOf decides between the screen and the builder.
