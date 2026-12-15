@@ -50,6 +50,11 @@ void RunSettings::keepSeed(std::optional<std::int64_t> seed) {
     emit changed();
 }
 
+void RunSettings::setSource(std::optional<imagesize::Size> source) {
+    choices_.setSource(source);
+    emit changed();
+}
+
 void RunSettings::setTuneOpen(bool open) {
     if (open == tuneOpen_) return;
     tuneOpen_ = open;

@@ -1,0 +1,31 @@
+import QtQuick
+import ImageGenerator
+
+// The tools beside the image, one of them in hand. Each is a command.
+Rectangle {
+    id: column
+
+    // The one in hand, by its name.
+    property string tool
+
+    width: tools.implicitWidth + 2 * Theme.space6
+    height: tools.implicitHeight + 2 * Theme.space6
+    radius: Theme.radiusCard
+    color: Theme.card
+    border.width: Theme.hairline
+    border.color: Theme.line
+
+    Column {
+        id: tools
+        anchors.centerIn: parent
+        spacing: Theme.space4
+
+        IconButton {
+            path: Icons.select
+            tip: "Select"
+            tipSide: Tooltip.Side.Right
+            checked: column.tool === "select"
+            command: "create.select"
+        }
+    }
+}

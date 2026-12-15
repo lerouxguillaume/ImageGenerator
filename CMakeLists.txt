@@ -276,6 +276,7 @@ set(WINDOW_SOURCES
     src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
     src/window/ImageActions.cpp
+    src/window/ImageTools.cpp
     src/window/JobQueue.cpp
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
@@ -314,6 +315,8 @@ set(WINDOW_QML
     ImageStrip.qml
     ImageTool.qml
     ImageToolbar.qml
+    ToolColumn.qml
+    ToolRow.qml
     StripTile.qml
     MemoryMeter.qml
     Menu.qml

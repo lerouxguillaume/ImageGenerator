@@ -5,6 +5,15 @@
 
 namespace jobbuilder {
 
+void startFrom(Screen& screen, const edit::Session& edit) {
+    if (!edit.active()) return;
+    screen.panel.initImagePath = edit.source();
+    screen.panel.strength      = edit.strength();
+    screen.panel.extend        = edit.extend();
+    screen.panel.width = screen.panel.height = 0;
+    screen.mask = &edit.mask();
+}
+
 const upscale::UpscalerInfo* hiresUpscalerOf(const Screen& screen, const AppConfig& settings,
                                              const std::vector<upscale::UpscalerInfo>& upscalers) {
     const auto& hires = screen.panel.hires;

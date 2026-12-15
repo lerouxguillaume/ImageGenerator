@@ -1338,9 +1338,9 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.vary create.sharpen create.faces create.upscale create.copy "
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
                                "create.delete create.undodelete nav.library nav.assistant activity.clear");
-    CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
+    CHECK(ids(match("show")) == "create.keepout create.tune create.source nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
@@ -1357,6 +1357,7 @@ void testRunChoices() {
         m.id   = id;
         m.type = type;
         m.capabilities.hiresCapable = anySize;
+        m.capabilities.pixelHiresCapable = anySize;
         return m;
     };
     const models::Entry sd = model("sd", ModelType::SD15), xl = model("xl", ModelType::SDXL),
@@ -1444,6 +1445,20 @@ void testRunChoices() {
     CHECK(!choices.setSharpens(true) && !choices.sharpens());
     choices.setModel(&sd, settings);
     CHECK(choices.sharpens() && choices.setSharpens(false) && !choices.run().sharpen);
+
+    // An image to redraw: its size as the model runs it, no choice of one, no
+    // pass that sharpens; what was chosen comes back after.
+    CHECK(choices.setSize("Portrait") && choices.setSharpens(true));
+    choices.setSource(Size{640, 512});
+    CHECK((choices.run().size == Size{640, 512}) && choices.sizeIndex() == -1 && !choices.sizeFixed().empty());
+    CHECK(!choices.setSize("Square") && !choices.run().sharpen && !choices.setSharpens(false));
+    choices.setSource(Size{3000, 2000});
+    CHECK(choices.size() == imagesize::forSource(3000, 2000, ModelType::SD15));
+    choices.setModel(&fixed, settings);
+    CHECK((choices.size() == Size{1024, 1024}));
+    choices.setModel(&sd, settings);
+    choices.setSource(std::nullopt);
+    CHECK((choices.size() == Size{512, 768}) && choices.sizeFixed().empty() && choices.run().sharpen);
 
     // What is shown once a run is over.
     namespace fs = std::filesystem;
@@ -1678,6 +1693,10 @@ void testWaitingLine() {
         const jobs::AnyJob made = generation;
         CHECK(jobs::outputOf(made) == "/out/g.png" && jobs::sourceOf(made).empty());
         CHECK(jobs::doingOf(made) == "Generating" && jobs::failedTitleOf(made) == "Generation failed");
+        generation.params.initImagePath = "/out/a.png";
+        const jobs::AnyJob redrawn = generation;
+        CHECK(jobs::sourceOf(redrawn) == "/out/a.png" && jobs::doingOf(redrawn) == "Redrawing");
+        CHECK(jobs::failedTitleOf(redrawn) == "Redraw failed");
         UpscaleJob bigger;
         bigger.sourcePath = "/out/a.png";
         bigger.outputPath = "/out/b.png";
@@ -1728,6 +1747,9 @@ void testWaitingLine() {
     params.height    = 1216;
     params.numImages = 3;
     CHECK(jobs::waitingNote("XL", params) == "XL · 832 x 1216 · 3 images");
+    params.width = params.height = 0;
+    params.initImagePath         = "/out/a.png";
+    CHECK(jobs::waitingNote("XL", params) == "XL · from a.png · 3 images");
 }
 
 // Vary: the request from an image's data (vary::requestFromRecord).

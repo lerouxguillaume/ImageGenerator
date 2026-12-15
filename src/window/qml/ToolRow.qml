@@ -1,0 +1,128 @@
+import QtQuick
+import ImageGenerator
+
+// The row above the image: what is shown, or the image the runs start from
+// with how much of it may change. In a narrow window it goes on a second line.
+Item {
+    id: row
+
+    required property ImageTools tools
+    required property ShownImage shown
+    required property RunSettings run
+    // The file shown is what is looked at, and not a run.
+    property bool atFile: true
+
+    implicitHeight: Math.max(Theme.contextBarHeight, flow.implicitHeight + 2 * Theme.space8)
+
+    // As high as the controls beside it.
+    component Words: Text {
+        height: Theme.control
+        verticalAlignment: Text.AlignVCenter
+        color: Theme.textDim
+        font.pixelSize: Theme.textLabel
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Theme.hairline
+        color: Theme.lineSoft
+    }
+    Flow {
+        id: flow
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.space16
+        anchors.right: stop.visible ? stop.left : parent.right
+        anchors.rightMargin: Theme.space16
+        anchors.top: parent.top
+        anchors.topMargin: Theme.space8
+        spacing: Theme.space12
+
+        Words {
+            visible: !row.tools.redraws && row.atFile && text.length > 0
+            width: Math.min(implicitWidth, flow.width)
+            elide: Text.ElideMiddle
+            text: row.shown.name
+            color: Theme.text
+        }
+        Words {
+            visible: !row.tools.redraws && row.atFile && text.length > 0
+            text: row.shown.sizeText
+        }
+        StripTile {
+            visible: row.tools.redraws
+            width: Theme.control
+            height: Theme.control
+            current: row.tools.sourceShown
+            controlName: "create.source"
+            Accessible.name: "The image it starts from"
+            onClicked: Commands.run("create.source")
+
+            Image {
+                anchors.fill: parent
+                source: row.tools.source
+                sourceSize.width: 2 * Theme.stripTile
+                fillMode: Image.PreserveAspectCrop
+                autoTransform: true
+                asynchronous: true
+                mipmap: true
+            }
+        }
+        Words {
+            visible: row.tools.redraws
+            width: Math.min(implicitWidth, flow.width, Theme.menuWidth)
+            elide: Text.ElideMiddle
+            text: row.tools.sourceShown ? "Starting from this image" : "Starting from " + row.tools.sourceName
+            color: Theme.text
+        }
+        Words {
+            visible: row.tools.redraws
+            text: "How much may change"
+        }
+        Item {
+            visible: row.tools.redraws
+            width: amount.implicitWidth
+            height: Theme.control
+
+            Slider {
+                id: amount
+                anchors.verticalCenter: parent.verticalCenter
+                width: implicitWidth
+                name: "How much may change"
+                controlName: "create.change"
+                min: row.tools.changeMin
+                max: row.tools.changeMax
+                step: row.tools.changeStep
+                value: row.tools.change
+                onEdited: (value) => row.tools.change = value
+            }
+        }
+        Item {
+            visible: row.run.keeps
+            width: kept.implicitWidth
+            height: Theme.control
+
+            Chip {
+                id: kept
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Composition kept"
+                checked: true
+                cross: true
+                command: "create.keep"
+                // The Keep of the toolbar has the name.
+                controlName: ""
+            }
+        }
+    }
+    PushButton {
+        id: stop
+        visible: row.tools.redraws
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space16
+        anchors.top: flow.top
+        text: "Stop"
+        look: PushButton.Look.Ghost
+        command: "create.stopredraw"
+    }
+}

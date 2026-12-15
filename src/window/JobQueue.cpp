@@ -138,6 +138,7 @@ bool JobQueue::generate(std::string_view command) {
     screen.seedLocked = seed.has_value();
     screen.seedText   = seed ? std::to_string(*seed) : std::string();
     screen.freshSeed  = sd::randomSeed();
+    jobbuilder::startFrom(screen, create_.edit());
     return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
 }
 
@@ -160,12 +161,17 @@ bool JobQueue::ask(std::string_view command, const jobbuilder::Request& request,
     jobbuilder::Built built = jobbuilder::build(request);
     const GenerationParams& params = built.job.params;
     for (const std::string& change : built.changed) Logger::info("Generation: " + change);
+    const std::string size = params.width > 0 ? std::to_string(params.width) + "x" + std::to_string(params.height)
+                                              : std::string("the size of its source or model");
     Logger::info("Generation from the window: model " + request.modelId + ", seed " + std::to_string(built.seed.value)
-                 + ", " + std::to_string(params.width) + "x" + std::to_string(params.height) + ", "
+                 + ", " + size + ", "
                  + std::to_string(params.numImages) + (params.numImages > 1 ? " images, " : " image, ")
                  + (params.contactSheet ? "their sheet, " : "")
                  + (params.hires.enabled ? "sharpened x" + slider::Value::textOf(static_cast<double>(params.hires.scale)) + ", " : "") + std::to_string(params.numSteps)
                  + " steps, guidance " + slider::Value::textOf(static_cast<double>(params.guidanceScale)));
+    if (!params.initImagePath.empty())
+        Logger::info("Generation: from " + params.initImagePath + ", strength "
+                     + slider::Value::textOf(static_cast<double>(params.strength)));
     for (const LoraEntry& lora : params.loras)
         Logger::info("Generation: with " + std::filesystem::path(lora.path).filename().string() + " at "
                      + lora_catalog::Picks::textOf(lora.scale));

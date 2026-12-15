@@ -442,10 +442,18 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    and the ControlNet are runtime code that the engine's research may change; the
    window reaches them through jobs, but their pixels are to be checked again after a
    change of runtime. The size in step 4's pieces is given after each:
-   1. **The tools beside the image:** their bar, the row of a tool's options above the
-      image, Select. (1)
-   2. **Redraw from this:** the shown image as the source (it shares the Edit's source
-      with Paint), how much may change. (1)
+   1. **The tools beside the image:** built, with piece 2. Their bar at the left of the
+      image (Select; a tool joins it when it is built), the row above the image (its name
+      and size, or the redraw's, and the "Composition kept" chip), which wraps in a
+      narrow window. The item `canvas` of `ImageArea.qml` lies exactly on the image as it
+      is drawn: the next tools draw there. Seen: in the smallest window (700 x 550) the
+      image's toolbar, on three lines, covers part of the bar.
+   2. **Redraw from this:** built. A button of the image's toolbar (pressed again on the
+      source, it stops); the row has the source, which a click shows, how much may change
+      (0.5 at first) and Stop. The source stays from run to run; the runs have its size,
+      use the panel's prompt and are not sharpened. It ends with Stop, the source deleted,
+      or a model without a VAE encoder, which a notice says. Vary stays refused on a
+      redrawn image.
    3. **Paint:** paint or erase the area on the image, the brush's size, where the area
       starts from, how much may change, the soft edge. (1.5 to 2)
    4. **Recolour:** a painted area given a new colour, its lighting kept. (0.5)

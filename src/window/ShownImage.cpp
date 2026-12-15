@@ -3,6 +3,7 @@
 #include "../managers/Logger.hpp"
 
 #include <QDir>
+#include <QImageIOHandler>
 #include <QImageReader>
 #include <QSize>
 #include <QString>
@@ -14,6 +15,20 @@
 
 namespace window {
 
+namespace {
+
+// From the header alone. {0, 0}: no image the window reads.
+imagesize::Size sizeOf(const QString& path) {
+    QImageReader reader(path);
+    QSize        size = reader.size();
+    if (!reader.canRead() || !size.isValid()) return {};
+    // A photo taken on its side is read upright, by the page and by a run.
+    if (reader.transformation() & QImageIOHandler::TransformationRotate90) size.transpose();
+    return {size.width(), size.height()};
+}
+
+}  // namespace
+
 ShownImage::ShownImage(Raise raise, QObject* parent) : QObject(parent), raise_(std::move(raise)) {}
 
 void ShownImage::change(const std::function<void(create::ImageStrip&)>& change) {
@@ -21,7 +36,9 @@ void ShownImage::change(const std::function<void(create::ImageStrip&)>& change) 
     const auto urlOf = [](const std::string& file) {
         return file.empty() ? QUrl() : QUrl::fromLocalFile(QString::fromStdString(file));
     };
-    image_  = urlOf(strip_.shown());
+    const QUrl image = urlOf(strip_.shown());
+    if (image != image_) size_ = sizeOf(image.toLocalFile());
+    image_  = image;
     source_ = urlOf(strip_.source());
     QStringList tiles;
     for (const std::string& file : strip_.files()) tiles.push_back(urlOf(file).toString(QUrl::FullyEncoded));
@@ -29,6 +46,10 @@ void ShownImage::change(const std::function<void(create::ImageStrip&)>& change) 
     tiles_            = tiles;
     if (others) emit tilesChanged();
     emit changed();
+}
+
+QString ShownImage::sizeText() const {
+    return size_.w > 0 ? QStringLiteral("%1 × %2").arg(size_.w).arg(size_.h) : QString();
 }
 
 QString ShownImage::fileOfTile(int tile) const {
@@ -50,16 +71,14 @@ bool ShownImage::drop(const QUrl& file) {
         raise_(notice::Kind::Error, "Not shown", "What was dropped is not a file.");
         return false;
     }
-    // The header alone is read: enough to know it is an image, and its size.
-    QImageReader reader(path);
-    const QSize  size = reader.size();
-    if (!reader.canRead() || !size.isValid()) {
+    const imagesize::Size size = sizeOf(path);
+    if (size.w <= 0) {
         Logger::warn("Dropped file is not an image the window reads: " + path.toStdString());
         raise_(notice::Kind::Error, "Not shown", "This file is not an image the app reads (PNG, JPEG...).");
         return false;
     }
-    Logger::info("Dropped image: " + path.toStdString() + " (" + std::to_string(size.width()) + "x"
-                 + std::to_string(size.height()) + ")");
+    Logger::info("Dropped image: " + path.toStdString() + " (" + std::to_string(size.w) + "x"
+                 + std::to_string(size.h) + ")");
     // One of the strip dropped on it is that one, however its path is written.
     std::string shown = path.toStdString();
     for (const std::string& known : strip_.files()) {

@@ -8,6 +8,7 @@
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
 #include "ImageActions.hpp"
+#include "ImageTools.hpp"
 #include "JobQueue.hpp"
 #include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
@@ -123,7 +124,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
-                  ImageActions& actions, UpscaleChoice& upscale,
+                  ImageActions& actions, ImageTools& tools, UpscaleChoice& upscale,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -167,7 +168,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                      }});
     commands.give("create.sharpenrun",
                   {[&run](const QString&) { return run.setSharpens(!run.sharpens()) ? Ran::Done : Ran::Failed; },
-                   [&run] { return run.sizeFixed(); }});
+                   [&run] { return run.sharpenFixed(); }});
     commands.give("create.faces", {[&jobs, &actions, runOf](const QString&) {
                                        return runOf([&jobs, &actions, file = actions.file()] {
                                            return jobs.fixFaces("create.faces", file, actions.installed());
@@ -213,10 +214,38 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                   [&run, &actions] { return run.keeps() ? QString() : actions.whyNotKeep(); }});
     commands.give("create.copy", {[&actions](const QString&) { return actions.copy() ? Ran::Done : Ran::Failed; },
                                   [&actions] { return actions.whyNotShown(); }});
-    commands.give("create.delete", {[&actions](const QString&) { return actions.remove() ? Ran::Done : Ran::Failed; },
+    commands.give("create.delete", {[&actions, &tools](const QString&) {
+                                        const std::string file = actions.file();
+                                        if (!actions.remove()) return Ran::Failed;
+                                        tools.deleted(file);
+                                        return Ran::Done;
+                                    },
                                     [&actions] { return actions.whyNotDelete(); }});
     commands.give("create.undodelete", {[&actions](const QString&) { return actions.undo() ? Ran::Done : Ran::Failed; },
                                         [&actions] { return actions.whyNotUndo(); }});
+    instant("create.select", [&tools] { tools.take(create::Tool::Select); });
+    // Pressed on the image it starts from already, it stops, as Keep does.
+    commands.give("create.redraw", {[&tools](const QString&) {
+                                        if (tools.sourceShown()) tools.stop();
+                                        else tools.redraw();
+                                        return Ran::Done;
+                                    },
+                                    [&tools] { return tools.sourceShown() ? QString() : tools.whyNotRedraw(); }});
+    const auto redrawsNot = [&tools] {
+        return tools.redraws() ? QString() : QStringLiteral("No image is being redrawn.");
+    };
+    commands.give("create.change", {{}, redrawsNot});
+    commands.give("create.stopredraw", {[&tools](const QString&) {
+                                            tools.stop();
+                                            return Ran::Done;
+                                        },
+                                        redrawsNot});
+    commands.give("create.source", {[&tools, &shown](const QString&) {
+                                        const std::string file = tools.edit().source();
+                                        shown.change([&file](create::ImageStrip& strip) { strip.showOther(file); });
+                                        return Ran::Done;
+                                    },
+                                    redrawsNot});
     commands.give("create.show", {[&shown](const QString& file) {
                                       bool there = false;
                                       shown.change([&](create::ImageStrip& strip) {
@@ -333,6 +362,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
     QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
     QObject::connect(&upscale, &UpscaleChoice::changed, &commands, &Commands::refresh);
+    QObject::connect(&tools, &ImageTools::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
@@ -404,9 +434,16 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
             run.setTuneOpen(true);
     });
     ShownImage    shown(raise);
+    ImageTools    tools(session, shown, raise);
+    QObject::connect(&model, &ModelChoice::changed, &tools, &ImageTools::readModel);
+    // A redraw has the size of its source, and no pass that sharpens.
+    QObject::connect(&tools, &ImageTools::changed, &run, [&tools, &run] {
+        run.setSource(tools.redraws() ? std::optional(tools.edit().sourceSize()) : std::nullopt);
+    });
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
-                        [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); }},
+                        [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); },
+                        [&tools]() -> const edit::Session& { return tools.edit(); }},
                        raise,
                        {[&shown](bool asked, const std::string& source) {
                             shown.change([asked, &source](create::ImageStrip& strip) {
@@ -456,7 +493,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, upscale, activity,
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, upscale, activity,
                      palette);
     if (!options.components) disk.start();
 
@@ -482,6 +519,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"loras", QVariant::fromValue(&loras)},
                                      {"upscale", QVariant::fromValue(&upscale)},
                                      {"actions", QVariant::fromValue(&actions)},
+                                     {"tools", QVariant::fromValue(&tools)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

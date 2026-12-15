@@ -2,10 +2,11 @@
 // The strip of the images made since the app was opened and the image Create
 // shows, for the pages: a thin adapter over create::ImageStrip, which has the
 // rules, and the way in of a file dropped on the window. What a dropped file
-// is for (a source to redraw, a guide) comes with the tools that use one;
-// today it is shown, and the log says its path.
+// is for (a source to redraw, a guide) is the tools' to say: it is shown, and
+// the log says its path.
 #include "../create/ImageStrip.hpp"
 #include "../notice/NoticeList.hpp"
+#include "../size/ImageSize.hpp"
 
 #include <QObject>
 #include <QStringList>
@@ -24,6 +25,10 @@ class ShownImage : public QObject {
 
     // Empty when none is shown.
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
+    // Its file's name, and its size ("512 × 768"); "" when none is shown.
+    Q_PROPERTY(QString name READ name NOTIFY changed)
+    Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
+    Q_PROPERTY(int pixelWidth READ pixelWidth NOTIFY changed)
     // The strip, the newest first, as URLs; which of them is shown, -1 for
     // none of them.
     Q_PROPERTY(QStringList tiles READ tiles NOTIFY tilesChanged)
@@ -55,7 +60,13 @@ public:
     // The file of a tile, which create.show is asked with.
     Q_INVOKABLE QString fileOfTile(int tile) const;
 
+    // As it is seen: a photo's orientation applied. 0 x 0: none, or not read.
+    imagesize::Size size() const { return size_; }
+
     QUrl        image() const { return image_; }
+    QString     name() const { return image_.fileName(); }
+    QString     sizeText() const;
+    int         pixelWidth() const { return size_.w; }
     QUrl        source() const { return source_; }
     QStringList tiles() const { return tiles_; }
     int         tile() const { return strip_.shownIndex(); }
@@ -70,6 +81,7 @@ private:
     Raise              raise_;
     create::ImageStrip strip_;
     QUrl               image_;
+    imagesize::Size    size_;
     QUrl               source_;
     QStringList        tiles_;
 };

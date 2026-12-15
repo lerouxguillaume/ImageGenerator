@@ -36,6 +36,7 @@ Rectangle {
             anchors.fill: parent
             source: strip.shown.source
             sourceSize.width: 2 * Theme.stripTile
+            autoTransform: true
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             mipmap: true
@@ -84,6 +85,7 @@ Rectangle {
                 anchors.fill: parent
                 source: tile.modelData
                 sourceSize.width: 2 * Theme.stripTile
+                autoTransform: true
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 mipmap: true

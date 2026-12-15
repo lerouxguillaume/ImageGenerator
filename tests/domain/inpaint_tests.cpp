@@ -462,11 +462,12 @@ void testEditSession(const fs::path& tmp) {
 
     // A session with a mask painted, the brush on and a side to extend.
     const auto worked = [&](Session& s) {
-        s.begin(a, {512, 768}, 0.6f);
+        s.begin(a, {512, 768});
+        s.setStrength(0.6);
         CHECK(s.shown(a, 512, 768));
         s.mask().stroke(10.f, 10.f, 60.f, 60.f, 8.f, true);
-        s.toggleBrush(0.6f);
-        s.toggleExtend(2, 256, 0.6f);
+        s.toggleBrush();
+        s.toggleExtend(2, 256);
         CHECK(s.active() && s.painted() && s.brushOn() && s.extend().right == 256);
     };
     const auto clean = [](const Session& s) {
@@ -477,30 +478,45 @@ void testEditSession(const fs::path& tmp) {
     {
         Session s;
         CHECK(!s.active() && s.source().empty() && clean(s) && s.sourceSize() == imagesize::Size{});
-        CHECK(s.begin("", {512, 512}, 0.3f) == 0.3f && !s.active());
+        s.begin("", {512, 512});
+        CHECK(!s.active() && s.strength() == 0.5f);
         CHECK(!s.shown("", 512, 512) && !s.shown(a, 512, 512) && !s.mask().hasCanvas());
         CHECK(!s.imageDeleted(a) && !s.modelCannotEdit());
     }
-    // A new Edit: the source, its size, the strength of the panel or the middle.
+    // A new Edit: the source, its size, the middle strength; from one source to
+    // another the strength stays, but for 1, at which nothing of it is kept.
     {
         Session s;
-        CHECK(s.begin(a, {512, 768}, 0.35f) == 0.35f);
+        s.begin(a, {512, 768});
         CHECK(s.active() && s.source() == a && (s.sourceSize() == imagesize::Size{512, 768}) && clean(s));
-        CHECK(s.begin(b, {768, 512}, 1.0f) == 0.5f && s.begin(b, {768, 512}, 0.0f) == 0.5f);
+        CHECK(s.strength() == 0.5f);
+        s.setStrength(0.35);
+        s.begin(b, {768, 512});
+        CHECK(s.strength() == 0.35f);
+        s.setStrength(7.0);
+        CHECK(s.strength() == 1.0f);
+        s.begin(a, {512, 768});
+        CHECK(s.strength() == 0.5f);
+        s.setStrength(0.0);
+        s.setStrength(std::nan(""));
+        CHECK(s.strength() == 0.05f);
+        s.leave();
+        CHECK(s.strength() == 0.5f);
     }
     // Another source: no mask, the brush off, no side to extend.
     {
         Session s;
         worked(s);
-        s.begin(b, {768, 512}, 0.6f);
+        s.begin(b, {768, 512});
         CHECK(s.source() == b && (s.sourceSize() == imagesize::Size{768, 512}) && clean(s));
     }
     // The same source again: nothing is lost.
     {
         Session s;
         worked(s);
-        CHECK(s.begin(a, {512, 768}, 0.6f) == 0.6f);
-        CHECK(s.painted() && s.brushOn() && s.extend().right == 256);
+        s.setStrength(1.0);
+        s.begin(a, {512, 768});
+        CHECK(s.strength() == 1.0f && s.painted() && s.brushOn() && s.extend().right == 256);
     }
     // The ways out leave nothing, and the same image is then a new Edit.
     {
@@ -508,7 +524,7 @@ void testEditSession(const fs::path& tmp) {
         worked(s);
         s.leave();
         CHECK(!s.active() && clean(s) && s.sourceSize() == imagesize::Size{});
-        s.begin(a, {512, 768}, 0.6f);
+        s.begin(a, {512, 768});
         CHECK(clean(s));
 
         worked(s);
@@ -529,7 +545,7 @@ void testEditSession(const fs::path& tmp) {
     // The mask is shown on the source only; its canvas is made at the first time.
     {
         Session s;
-        s.begin(a, {2048, 1024}, 0.6f);
+        s.begin(a, {2048, 1024});
         CHECK(!s.shown("", 2048, 1024) && !s.shown(b, 2048, 1024) && !s.mask().hasCanvas());
         CHECK(s.shown(a, 2048, 1024));
         const auto [w, h] = inpaint::MaskCanvas::sizeFor(2048, 1024);
@@ -543,27 +559,37 @@ void testEditSession(const fs::path& tmp) {
     // The brush: turned on with nothing painted, the strength goes up to 0.75.
     {
         Session s;
-        s.begin(a, {512, 512}, 0.5f);
-        CHECK(s.toggleBrush(0.5f) == 0.75f && s.brushOn());
-        CHECK(s.toggleBrush(0.5f) == 0.5f && !s.brushOn());          // off: as it is
-        CHECK(s.toggleBrush(0.9f) == 0.9f && s.brushOn());           // already higher
-        s.toggleBrush(0.9f);
+        const auto toggled = [&s](double strength) {
+            s.setStrength(strength);
+            s.toggleBrush();
+            return s.strength();
+        };
+        s.begin(a, {512, 512});
+        CHECK(toggled(0.5) == 0.75f && s.brushOn());
+        CHECK(toggled(0.5) == 0.5f && !s.brushOn());          // off: as it is
+        CHECK(toggled(0.9) == 0.9f && s.brushOn());           // already higher
+        s.toggleBrush();
         CHECK(s.shown(a, 512, 512));
         s.mask().stroke(10.f, 10.f, 20.f, 20.f, 4.f, true);
-        CHECK(s.toggleBrush(0.4f) == 0.4f && s.brushOn());           // something painted: as it is
+        CHECK(toggled(0.4) == 0.4f && s.brushOn());           // something painted: as it is
     }
     // The sides: the first one turned on takes the strength up to 0.9.
     {
         Session s;
-        s.begin(a, {512, 512}, 0.5f);
-        CHECK(s.toggleExtend(0, 256, 0.5f) == outpaint::kStartStrength && s.extend().left == 256);
-        CHECK(s.toggleExtend(3, 256, 0.5f) == 0.5f && s.extend().bottom == 256);   // a second side: as it is
+        const auto toggled = [&s](int side, int amount, double strength) {
+            s.setStrength(strength);
+            s.toggleExtend(side, amount);
+            return s.strength();
+        };
+        s.begin(a, {512, 512});
+        CHECK(toggled(0, 256, 0.5) == outpaint::kStartStrength && s.extend().left == 256);
+        CHECK(toggled(3, 256, 0.5) == 0.5f && s.extend().bottom == 256);   // a second side: as it is
         s.setExtendAmount(128);
         CHECK(s.extend() == (outpaint::Sides{128, 0, 0, 128}));
-        CHECK(s.toggleExtend(0, 128, 0.5f) == 0.5f && s.extend().left == 0);
-        CHECK(s.toggleExtend(3, 128, 0.5f) == 0.5f && !s.extend().any());
-        CHECK(s.toggleExtend(7, 128, 0.5f) == 0.5f && s.toggleExtend(-1, 128, 0.5f) == 0.5f && !s.extend().any());
-        CHECK(s.toggleExtend(1, 64, 0.95f) == 0.95f && s.extend().top == 64);      // already higher
+        CHECK(toggled(0, 128, 0.5) == 0.5f && s.extend().left == 0);
+        CHECK(toggled(3, 128, 0.5) == 0.5f && !s.extend().any());
+        CHECK(toggled(7, 128, 0.5) == 0.5f && toggled(-1, 128, 0.5) == 0.5f && !s.extend().any());
+        CHECK(toggled(1, 64, 0.95) == 0.95f && s.extend().top == 64);      // already higher
         s.setExtendAmount(512);
         CHECK(s.extend() == (outpaint::Sides{0, 512, 0, 0}));
     }

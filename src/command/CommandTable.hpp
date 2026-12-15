@@ -100,6 +100,13 @@ inline constexpr Spec kCommands[] = {
     // The two answers when other programs hold the card: the user's to give.
     {.id = "create.runanyway", .title = "Run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
     {.id = "create.dontrun", .title = "Do not run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
+    // The tools beside the image, one in hand (create::Tools).
+    {.id = "create.select", .title = "Select", .screen = Screen::Create, .icon = "select"},
+    // The image to redraw (edit::Session), and how much of it may change.
+    {.id = "create.redraw", .title = "Redraw from the image, or stop", .screen = Screen::Create, .icon = "redraw"},
+    {.id = "create.change", .title = "Set how much may change", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.source", .title = "Show the image it starts from", .screen = Screen::Create, .icon = "redraw"},
+    {.id = "create.stopredraw", .title = "Stop redrawing", .screen = Screen::Create, .icon = "x"},
     // What is done with the image shown.
     {.id = "create.vary", .title = "Vary the image", .screen = Screen::Create, .kind = Kind::Job, .icon = "vary"},
     {.id = "create.keep", .title = "Keep its composition, or not", .screen = Screen::Create, .icon = "lock"},

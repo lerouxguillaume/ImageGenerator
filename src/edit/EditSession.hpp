@@ -1,7 +1,7 @@
 #pragma once
 // An Edit in the window: the image it starts from (the source), with what
-// belongs to that image: its size, the mask painted on it, the brush, the
-// sides to extend. One owner, so that nothing of one source is left on the
+// belongs to it: its size, how much may change (the strength), the mask
+// painted on it, the brush, the sides to extend. One owner, so that nothing of one source is left on the
 // next: every change of the source goes through begin() or one of the ways
 // out, and resets the rest there. Headless; the window draws it and gives the
 // source and the extension to the run (jobbuilder::build).
@@ -27,9 +27,15 @@ public:
 
     // "Edit" on an image. Another source than the current one: no mask, the
     // brush off, no side to extend. The same one again: nothing is lost.
-    // Returns the strength the Edit has (edit::startStrength of the panel's).
-    // An empty path changes nothing.
-    float begin(const std::string& path, imagesize::Size size, float strength);
+    // From one source to another the strength stays (edit::startStrength of
+    // it): who goes on from a result keeps what they set. An empty path
+    // changes nothing.
+    void begin(const std::string& path, imagesize::Size size);
+
+    // How much may change, within kStrengthRange. Every Edit that follows
+    // none starts at kStartStrength.
+    float strength() const { return strength_; }
+    void  setStrength(double strength);
 
     // The ways out, each leaving nothing of the source behind.
     void leave();   // the card's close button
@@ -46,8 +52,8 @@ public:
     void clearMask() { mask_.clear(); }
     bool brushOn() const { return brushOn_; }
     // The brush button. Turned on with nothing painted, the strength goes up to
-    // kBrushStartStrength. Returns the strength to use.
-    float toggleBrush(float strength);
+    // kBrushStartStrength.
+    void toggleBrush();
 
     // What the result panel shows: `path` the image on screen ("" when none is
     // loaded, or while the picture is still the one before). True when it is
@@ -59,8 +65,8 @@ public:
     const outpaint::Sides& extend() const { return extend_; }
     // A side's button (0 left, 1 top, 2 right, 3 bottom): on at `amount`
     // pixels, or off. The first side turned on takes the strength up to
-    // outpaint::kStartStrength. Returns the strength to use.
-    float toggleExtend(int side, int amount, float strength);
+    // outpaint::kStartStrength.
+    void toggleExtend(int side, int amount);
     // The amount's slider: every side that is on takes it.
     void setExtendAmount(int amount);
 
@@ -69,6 +75,7 @@ private:
 
     std::string         source_;
     imagesize::Size     sourceSize_;
+    float               strength_ = kStartStrength;
     inpaint::MaskCanvas mask_;
     bool                brushOn_ = false;
     outpaint::Sides     extend_;

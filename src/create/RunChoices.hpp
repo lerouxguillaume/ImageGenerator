@@ -18,9 +18,13 @@
 //  - Keep: the seed of an image, which the next runs use until it is let go.
 //    A run is then of one image: another one would need another seed, and
 //    so be another composition.
+//  - An image to redraw (edit::Session's source): the run has its size, as
+//    the model can run it, and no pass that sharpens. What was chosen comes
+//    back when it is let go.
 #include "../config/AppConfig.hpp"
 #include "../models/ModelSelection.hpp"
 #include "../size/ImageSize.hpp"
+#include "../size/RunPlan.hpp"
 #include "../slider/SliderValue.hpp"
 
 #include <cstdint>
@@ -59,7 +63,7 @@ public:
     Run run() const { return {size(), steps(), guidance(), images(), sheet(), kept_, sharpens()}; }
 
     imagesize::Size size() const;
-    // Which of imagesize::named() it is.
+    // Which of imagesize::named() it is; -1: none of them (a source's).
     int  sizeIndex() const;
     // Why no other size can be chosen; "" when one can.
     std::string sizeFixed() const;
@@ -70,7 +74,9 @@ public:
     float guidance() const;
     void  setSteps(double steps);
     void  setGuidance(double guidance);
-    // False, and nothing changed: the model has one size.
+    // Why no run can be sharpened; "" when one can.
+    std::string sharpenFixed() const { return sizeFixed(); }
+    // False, and nothing changed: the model has one size, or an image is redrawn.
     bool sharpens() const;
     bool setSharpens(bool sharpens);
     int  images() const { return kept_ ? 1 : images_; }
@@ -85,6 +91,8 @@ public:
     // Keep: the seed of an image, or none to let it go.
     void keepSeed(std::optional<std::int64_t> seed) { kept_ = seed; }
     bool keeps() const { return kept_.has_value(); }
+    // The size of the image the runs start from; none: they start from nothing.
+    void setSource(std::optional<imagesize::Size> source) { source_ = source; }
     // The sliders: their usual ends, further when the model's own value in
     // the settings is, which must not be cut by being shown.
     slider::Range stepsRange() const;
@@ -99,6 +107,8 @@ private:
 
     ModelType                    family_ = ModelType::SD15;
     bool                         anySize_ = true;   // the model takes other sizes than its own
+    imagesize::Capable           capable_;
+    std::optional<imagesize::Size> source_;
     imagesize::Size              chosen_  = imagesize::native(ModelType::SD15);
     std::string                  model_;            // its id, "" before the first one
     int                          ownSteps_    = 25;

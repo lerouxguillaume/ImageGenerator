@@ -1115,6 +1115,27 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(cli.params.hires.enabled && cli.params.hires.mode == UpscaleMode::Latent);
     }
 
+    // An image redrawn: the source, how much may change, no size asked.
+    {
+        Screen sc;
+        sc.positive = "a red fox";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        sc.panel.width = 512;   sc.panel.height = 768;
+        const std::string source = (root / "source.png").string();
+        const GenerationJob cli = commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                    "--seed", "42", "--steps", "12", "--guidance", "7",
+                                                    "--init", source, "--strength", "0.35"});
+        jobbuilder::Screen screen = screenOf(sc);
+        edit::Session edit;
+        jobbuilder::startFrom(screen, edit);
+        CHECK(screen.panel == sc.panel && !screen.mask);   // no Edit
+        edit.begin(source, {640, 512});
+        edit.setStrength(0.35);
+        jobbuilder::startFrom(screen, edit);
+        CHECK(cli == jobbuilder::build(jobbuilder::requestOf(screen, AppConfig{}, noUpscaler)).job);
+        CHECK(cli.params.initImagePath == source && cli.params.width == 0);
+    }
+
     // What requestOf decides between the screen and the builder.
     const AppConfig settings;   // upscalerId: the built-in one
     // The seed: the switch left on over an empty field locks nothing, and the

@@ -3,8 +3,9 @@ import ImageGenerator
 
 // The middle of Create: the image (the last one made, or one dropped here),
 // the image a run is making in its place, and over it the card of the running
-// job, or the question before one; else the toolbar of the image. Under it the
-// strip of the images made since the app was opened.
+// job, or the question before one; else the toolbar of the image. Beside it
+// the tools, above it the row of the one in hand; under it the strip of the
+// images made since the app was opened.
 Item {
     id: area
 
@@ -14,9 +15,15 @@ Item {
     required property RunSettings run
     required property UpscaleChoice upscale
     required property ImageActions actions
+    required property ImageTools tools
 
     // The run is what is looked at, and not an image of the strip.
     readonly property bool atRun: shown.watching
+
+    // The image's middle is right of the frame's, by half of what the tools
+    // take; a card wider than the image stays in the middle of the frame.
+    readonly property real imageOffset: picture.width > Theme.questionCardWidth
+                                        ? (picture.anchors.leftMargin - picture.anchors.rightMargin) / 2 : 0
 
     // The last frame stays until the finished image is read.
     property bool finishing: false
@@ -27,9 +34,22 @@ Item {
         function onEnded() { area.finishing = area.jobs.formed && picture.status === Image.Loading }
     }
 
+    ToolRow {
+        id: row
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        tools: area.tools
+        shown: area.shown
+        run: area.run
+        atFile: !(area.jobs.busy && area.atRun)
+    }
     Rectangle {
         id: frame
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: row.bottom
+        anchors.bottom: parent.bottom
         anchors.margins: Theme.space16
         anchors.bottomMargin: Theme.stripHeight + Theme.space16
         radius: Theme.radiusCard
@@ -42,8 +62,14 @@ Item {
             visible: !forming.visible
             anchors.fill: parent
             anchors.margins: Theme.space8
+            // Given by itself: imageOffset reads it.
+            anchors.rightMargin: Theme.space8
+            // The tools stand beside the image, never on it.
+            anchors.leftMargin: 2 * Theme.space8 + column.width
             source: area.shown.image
             fillMode: Image.PreserveAspectFit
+            // Upright, as a run reads it.
+            autoTransform: true
             // The file of a run is read once and is not kept for the next one.
             cache: false
             asynchronous: true
@@ -58,6 +84,18 @@ Item {
             anchors.fill: picture
             frame: area.jobs.frame
         }
+        // Exactly on the image as it is drawn: what a tool draws goes here.
+        Item {
+            id: canvas
+
+            // Pixels of the window for one of the image; 0 without an image.
+            readonly property real perPixel: area.shown.pixelWidth > 0 ? width / area.shown.pixelWidth : 0
+
+            visible: picture.visible && picture.status === Image.Ready
+            anchors.centerIn: picture
+            width: picture.paintedWidth
+            height: picture.paintedHeight
+        }
         // Files only; of several, the first.
         DropArea {
             id: target
@@ -71,26 +109,23 @@ Item {
         }
     }
 
-    Chip {
-        visible: area.run.keeps
+    ToolColumn {
+        id: column
         anchors.left: frame.left
-        anchors.leftMargin: Theme.space16
-        anchors.top: frame.top
-        anchors.topMargin: Theme.space16
-        text: "Composition kept"
-        checked: true
-        cross: true
-        command: "create.keep"
-        // The Keep of the toolbar has the name.
-        controlName: ""
+        anchors.leftMargin: Theme.space8
+        anchors.verticalCenter: frame.verticalCenter
+        tool: area.tools.tool
     }
     ImageToolbar {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
                  && !(area.jobs.busy && area.atRun)
         anchors.horizontalCenter: frame.horizontalCenter
+        anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
         keeps: area.run.keeps
+        redraws: area.tools.sourceShown
+        room: frame.width
         upscale: area.upscale
         actions: area.actions
     }
@@ -104,6 +139,7 @@ Item {
     ProgressCard {
         visible: area.jobs.busy && area.atRun
         anchors.horizontalCenter: frame.horizontalCenter
+        anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
         stage: area.jobs.stage
@@ -115,6 +151,7 @@ Item {
     QuestionCard {
         visible: area.question.open
         anchors.horizontalCenter: frame.horizontalCenter
+        anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
         title: area.question.title

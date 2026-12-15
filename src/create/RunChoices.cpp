@@ -43,21 +43,32 @@ void RunChoices::setModel(const models::Entry* model, const AppConfig& settings)
     chosen_      = imagesize::fitFamily(chosen_, model->type, family_);
     family_      = model->type;
     anySize_     = model->capabilities.hiresCapable;
+    capable_     = jobbuilder::capableOf(model->capabilities);
     model_       = model->id;
     ownSteps_    = std::clamp(settings.stepsFor(model->id), 1, jobbuilder::kMaxSteps);
     ownGuidance_ = std::clamp(settings.guidanceFor(model->id), 0.0f, jobbuilder::kMaxCfg);
 }
 
-imagesize::Size RunChoices::size() const { return anySize_ ? chosen_ : imagesize::native(family_); }
+imagesize::Size RunChoices::size() const {
+    if (!source_) return anySize_ ? chosen_ : imagesize::native(family_);
+    imagesize::SizeInput in;
+    in.family  = family_;
+    in.own     = imagesize::native(family_);
+    in.capable = capable_;
+    in.edit    = true;
+    in.source  = *source_;
+    return imagesize::runSize(in).size;
+}
 
 int RunChoices::sizeIndex() const { return imagesize::namedIndex(size(), family_); }
 
 std::string RunChoices::sizeFixed() const {
-    return anySize_ ? std::string() : std::string("This model has one size.");
+    if (!anySize_) return "This model has one size.";
+    return source_ ? std::string("The size of the image it starts from.") : std::string();
 }
 
 bool RunChoices::setSize(std::string_view name) {
-    if (!anySize_) return false;
+    if (!sizeFixed().empty()) return false;
     for (const imagesize::NamedSize& named : imagesize::named(family_)) {
         if (name != named.name) continue;
         chosen_ = named.size;
@@ -90,11 +101,11 @@ void RunChoices::setGuidance(double guidance) {
 
 bool RunChoices::sharpens() const {
     const auto tuned = tuned_.find(model_);
-    return anySize_ && tuned != tuned_.end() && tuned->second.sharpens;
+    return sharpenFixed().empty() && tuned != tuned_.end() && tuned->second.sharpens;
 }
 
 bool RunChoices::setSharpens(bool sharpens) {
-    if (!anySize_) return false;
+    if (!sharpenFixed().empty()) return false;
     tuned_[model_].sharpens = sharpens;
     return true;
 }

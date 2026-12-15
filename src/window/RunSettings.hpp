@@ -57,6 +57,7 @@ public:
 
     // By its name. False: not one of the sizes, or the model has only one.
     bool    setSize(const QString& name);
+    QString sharpenFixed() const { return QString::fromStdString(choices_.sharpenFixed()); }
     QString sizeFixed() const { return QString::fromStdString(choices_.sizeFixed()); }
     void    setSteps(double steps);
     void    setGuidance(double guidance);
@@ -67,6 +68,8 @@ public:
     bool    setImages(const QString& count);
     void    setSheet(bool sheet);
     QString imagesFixed() const { return QString::fromStdString(choices_.imagesFixed()); }
+    // The size of the image to redraw; none: the runs start from nothing.
+    void    setSource(std::optional<imagesize::Size> source);
     // Keep: the seed of an image; none lets it go.
     void    keepSeed(std::optional<std::int64_t> seed);
 

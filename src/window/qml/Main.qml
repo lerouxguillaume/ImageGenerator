@@ -19,6 +19,7 @@ Window {
     required property CardQuestion question
     required property UpscaleChoice upscale
     required property ImageActions actions
+    required property ImageTools tools
 
     width: Theme.windowWidth
     height: Theme.windowHeight
@@ -66,6 +67,7 @@ Window {
                 jobs: root.jobs
                 model: root.model
                 run: root.run
+                tools: root.tools
                 loras: root.loras
                 anchors.right: parent.right
                 anchors.top: parent.top
@@ -77,6 +79,7 @@ Window {
                 question: root.question
                 upscale: root.upscale
                 actions: root.actions
+                tools: root.tools
                 run: root.run
                 anchors.left: parent.left
                 anchors.right: promptPanel.left

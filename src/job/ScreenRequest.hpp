@@ -7,6 +7,7 @@
 // domain_tests runs against the command line's job. No window.
 #include "GenerationJobBuilder.hpp"
 #include "../config/AppConfig.hpp"
+#include "../edit/EditSession.hpp"
 #include "../inpaint/MaskCanvas.hpp"
 #include "../models/ModelSelection.hpp"
 #include "../upscale/HiresUpscalerFit.hpp"
@@ -51,6 +52,11 @@ struct Screen {
     // (upscale::hiresFitQuestion): Ask when it was not asked.
     upscale::HiresRoute route = upscale::HiresRoute::Ask;
 };
+
+// The image to redraw, put in what the screen holds: the source, how much may
+// change, the sides to extend and the mask. No size is asked: the source
+// decides. Nothing when there is no Edit. The session must outlive the Request.
+void startFrom(Screen& screen, const edit::Session& edit);
 
 // The upscaler the hires pass of this run would use: the one of the settings,
 // when hires is on, on a model that can run it, in the mode Upscaler as the

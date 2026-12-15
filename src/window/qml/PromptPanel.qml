@@ -12,6 +12,7 @@ Rectangle {
     required property ModelChoice model
     required property RunSettings run
     required property LoraChoice loras
+    required property ImageTools tools
 
     width: Theme.panelWidth
     color: Theme.side
@@ -176,7 +177,8 @@ Rectangle {
                 id: generate
                 width: parent.width - counter.width
                 // A press during a run adds a request behind it.
-                text: panel.jobs.waiting > 0 ? "Generate · " + panel.jobs.waiting + " waiting" : "Generate"
+                text: (panel.tools.redraws ? "Redraw" : "Generate")
+                      + (panel.jobs.waiting > 0 ? " · " + panel.jobs.waiting + " waiting" : "")
                 command: "create.generate"
                 look: PushButton.Look.Primary
                 size: PushButton.Size.Large

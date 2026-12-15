@@ -1,5 +1,7 @@
 #pragma once
-// What an Edit starts with (the "Edit" button on an image). Headless.
+// What an Edit starts with (the "Edit" button on an image), and the range of
+// its strength. Headless.
+#include "../slider/SliderValue.hpp"
 
 namespace edit {
 
@@ -10,5 +12,8 @@ inline constexpr float kStartStrength = 0.5f;
 constexpr float startStrength(float current) {
     return current <= 0.0f || current >= 1.0f ? kStartStrength : current;
 }
+
+// How much may change: under 0.05 no step is left to run.
+inline constexpr slider::Range kStrengthRange{0.05, 1.0, 0.05};
 
 } // namespace edit

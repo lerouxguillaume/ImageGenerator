@@ -8,19 +8,31 @@ Rectangle {
 
     // The composition of an image is kept for the next runs.
     property bool keeps: false
+    // The runs start from the image shown.
+    property bool redraws: false
+    // How wide it may be: past that the tools go on a second line.
+    property real room: Infinity
     required property UpscaleChoice upscale
     required property ImageActions actions
 
-    width: tools.implicitWidth + 2 * Theme.space4
+    width: tools.width + 2 * Theme.space4
     height: tools.implicitHeight + 2 * Theme.space4
     radius: Theme.radiusCard
     color: Theme.glass
     border.width: Theme.hairline
     border.color: Theme.line
 
-    Row {
+    Flow {
         id: tools
+
+        readonly property real oneLine: {
+            let sum = -spacing
+            for (const tool of children) sum += tool.width + spacing
+            return sum
+        }
+
         anchors.centerIn: parent
+        width: Math.min(oneLine, bar.room - 2 * Theme.space4)
         spacing: Theme.space2
 
         ImageTool {
@@ -35,6 +47,12 @@ Rectangle {
             tip: "Keep the composition: change the prompt, then Generate"
             command: "create.keep"
             checked: bar.keeps
+        }
+        ImageTool {
+            path: Icons.redraw
+            tip: "Redraw from this image"
+            command: "create.redraw"
+            checked: bar.redraws
         }
         ImageTool { path: Icons.sharpen; tip: bar.actions.sharpenSaid; command: "create.sharpen" }
         ImageTool { path: Icons.face; tip: "Fix faces"; command: "create.faces" }
