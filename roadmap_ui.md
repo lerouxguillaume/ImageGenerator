@@ -432,8 +432,28 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       run is varied with its pass. The command: `sharpen`. Left out: a factor in the window
       (the command has it). "Always sharpen" in a model's profile is decided with the
       profiles (step 7). Its strength: `roadmap.md`, "Sharpen detail: its strength".
-5. **Create's tools:** Redraw from this (it shares the Edit's source with Paint), Paint
-   with its options, Extend, Recolour, Regions, Guide, Text.
+5. **Create's tools**, in seven pieces (cut on 2026-12-15, decided with Guillaume); one
+   Windows QA pass, after the last. The rules are already headless (`edit::Session`,
+   `src/inpaint`, `src/outpaint`, `src/recolour`, `src/region`,
+   `controlnet::CardState`, about 2,600 lines) and the commands have them; what is new
+   is the window drawn on: a brush, boxes and sides moved on the image, which step 4
+   never had. About one and a half times step 4, mostly pieces 3 and 6. The QA tool
+   cannot drag: painting, boxes and sides need Guillaume's hand in the pass. Inpainting
+   and the ControlNet are runtime code that the engine's research may change; the
+   window reaches them through jobs, but their pixels are to be checked again after a
+   change of runtime. The size in step 4's pieces is given after each:
+   1. **The tools beside the image:** their bar, the row of a tool's options above the
+      image, Select. (1)
+   2. **Redraw from this:** the shown image as the source (it shares the Edit's source
+      with Paint), how much may change. (1)
+   3. **Paint:** paint or erase the area on the image, the brush's size, where the area
+      starts from, how much may change, the soft edge. (1.5 to 2)
+   4. **Recolour:** a painted area given a new colour, its lighting kept. (0.5)
+   5. **Extend:** the sides and how much, the size before and after. (1)
+   6. **Guide:** a picture read as pose, edges or depth (the ControlNet), its preview.
+      (1)
+   7. **Regions:** boxes drawn, moved and sized on the image, a text in each. (1.5)
+   Text is not in this step: step 10.
 6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
    Library of Create's toolbar, the large view with its data, the selection bar, Compare, the trash with
    Undo and the record of deletions **(A**, for the preferences**)**. To check on
@@ -455,6 +475,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
    window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
    are written again for the new window by then.
+10. **Text** (meme, caption bar, bubble, with three ideas; saving writes a new file,
+   keeps the original, and keeps the text editable): taken out of step 5 on 2026-12-15
+   at Guillaume's word, as nothing is designed (`roadmap.md`, "Caption: text on an
+   image or GIF"). A design round first, then the feature, about two or three of step
+   4's pieces. After the merge: the SFML window has no Text, so the merge does not wait
+   for it.
 
 Then the assistant, in the order of `roadmap.md`: the test set, the chat panel, the
 visible clicks (need step 3), the online brain (Qt Network), the local brain, its eyes.
