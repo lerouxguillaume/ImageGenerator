@@ -166,6 +166,12 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
    read in N ms` at the start: note N.
 4. An SDXL model with a LoRA of its family at 0.8, Generate.
    Expected: the log's `Generation: with <file> at 0.8`, and the look of the LoRA.
+5. Blocks, three blocks filled, Simple, Blocks again; then the window closed and opened.
+   Expected: the blocks come back as they were written; the window opens in Blocks, its
+   fields empty.
+6. A long prompt pasted in Simple (more than 225 tokens).
+   Expected: the field follows the cursor and the wheel; the count is red and says that
+   the end is not read.
 
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 // A prompt written in blocks: one text per part of the picture instead of one
 // long line. The blocks are a cut of the prompt's flat token list
@@ -78,6 +79,13 @@ public:
     // A positive text put in without changing the form (the model's default
     // prompt): in Blocks it goes to the first block, the others emptied.
     Fields withPositive(Fields current, const std::string& positive) const;
+
+    // A word of a LoRA in the prompt (any field of the current form): as a
+    // word of its own, "man" is not in "woman"; capitals do not count.
+    bool   holds(const Fields& f, std::string_view word) const;
+    // The word put at the end of the text (in Blocks, of the first block);
+    // the fields as they are when the prompt holds it, or when it is blank.
+    Fields withWord(Fields current, std::string_view word) const;
 
 private:
     bool        blocks_ = false;

@@ -334,6 +334,25 @@ void testPromptForm() {
         f = form.withPositive({"old", texts, "neg"}, "a portrait");
         CHECK(f.classic == "old" && f.blocks[0] == "a portrait" && f.blocks[1].empty() && f.negative == "neg");
     }
+    // A LoRA's word: there as a word of its own, else put at the end.
+    {
+        Form form;
+        const auto with = [&form](const char* text, const char* word) { return form.withWord({text, {}, ""}, word).classic; };
+        CHECK(with("", "kael_tw") == "kael_tw" && with("  ", " kael_tw ") == "kael_tw");
+        CHECK(with("a knight", "kael_tw") == "a knight, kael_tw");
+        CHECK(with("a knight,", "kael_tw") == "a knight, kael_tw" && with("a knight, ", "kael_tw") == "a knight, kael_tw");
+        CHECK(with("a knight, (Kael_TW:1.2)", "kael_tw") == "a knight, (Kael_TW:1.2)");
+        CHECK(with("a woman", "man") == "a woman, man" && with("man", "man") == "man" && with("a cat", " ") == "a cat");
+        CHECK(!form.holds({"a cat", {}, "dog"}, "dog") && !form.holds({"a cat", {}, ""}, ""));
+        // In Blocks: looked for in every block, put in the first.
+        form.restore(true);
+        CHECK(form.holds({"", texts, ""}, "oil painting") && !form.holds({"kael_tw", texts, ""}, "kael_tw"));
+        const Fields f = form.withWord({"old", texts, "neg"}, "kael_tw");
+        CHECK(f.blocks[0] == "a knight, kael_tw" && f.blocks[1] == texts[1] && f.classic == "old" && f.negative == "neg");
+        CHECK(form.withWord(f, "kael_tw") == f);
+    }
+    CHECK(prompt::countText({12, 1, 0}) == "12 / 225 tokens");
+    CHECK(prompt::countText({230, 3, 9}) == "230 tokens: the end is not read");
     // The prompt and the positive text of the fields, in each form.
     {
         Form form;

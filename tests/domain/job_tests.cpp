@@ -1313,8 +1313,8 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel nav.library nav.assistant");
-    CHECK(ids(match("show")) == "create.tune nav.assistant frame.activity");
+    CHECK(ids(match("the")) == "create.cancel create.keepout nav.library nav.assistant");
+    CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");

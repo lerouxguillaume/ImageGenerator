@@ -35,6 +35,12 @@ CardCounts cardCounts(const Prompt& dsl, const std::vector<std::string>& quality
                       const ClipTokenizer* tokenizer, ModelType type,
                       const std::optional<region::Card>& regionCard);
 
+// The count in the window's words: against what the chunks hold together
+// ("12 / 225 tokens"), or that the end of the prompt is not read. How many
+// tokens are lost is not said: chunks end at commas, so it is not the count
+// minus 225, and the figure read as a mistake (QA pass 14).
+std::string countText(const prompt_tokens::Stats& stats);
+
 // A REGIONS card with its texts as the text encoder gets them.
 region::Card compiledCard(region::Card card, ModelType type);
 

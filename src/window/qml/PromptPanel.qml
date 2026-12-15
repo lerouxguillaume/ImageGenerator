@@ -3,7 +3,7 @@ import ImageGenerator
 
 // The right panel of Create: the prompt, the model, the size, Fine-tune, and
 // Generate at its foot, always in sight: what is above it scrolls in a low
-// window. The negative field is a plain one until the prompt has its Blocks.
+// window.
 Rectangle {
     id: panel
 
@@ -47,27 +47,9 @@ Rectangle {
             width: scroll.width - 2 * Theme.space16
             spacing: Theme.space16
 
-            Column {
+            PromptFields {
                 width: parent.width
-                spacing: Theme.space8
-
-                Label { text: "Prompt" }
-                TextBox {
-                    id: positive
-                    width: parent.width
-                    height: Theme.promptHeight
-                    name: "Describe the image"
-                    controlName: "create.prompt"
-                    onTextChanged: panel.draft.edit(positive.text, negative.text)
-                }
-                TextBox {
-                    id: negative
-                    width: parent.width
-                    height: Theme.negativeHeight
-                    name: "What to keep out"
-                    controlName: "create.negative"
-                    onTextChanged: panel.draft.edit(positive.text, negative.text)
-                }
+                draft: panel.draft
             }
             Column {
                 width: parent.width
@@ -88,6 +70,7 @@ Rectangle {
                     width: parent.width
                     visible: panel.model.current >= 0
                     loras: panel.loras
+                    draft: panel.draft
                 }
             }
             Column {

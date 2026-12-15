@@ -370,12 +370,14 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    2. **LoRAs:** built. A chip for each in use with its strength, "+ LoRA" for the
       others of the model's family; a chip opens its card (the strength, the trigger
       words or the training tags, Remove). The folders and the model list's file are
-      watched (`window::DiskWatch`), on the window's thread until step 7. Left: a click
-      on a word copies it, as in the old window; with piece 3 it could go into the
-      prompt by itself. The counts beside the training tags are not shown.
-   3. **Prompt:** Simple | Blocks, the negative behind a fold, the token count. The
-      saved words under a block are left out (nothing stores them yet), and Enhance has
-      no place yet.
+      watched (`window::DiskWatch`), on the window's thread until step 7. A click on a
+      word puts it in the prompt (piece 3). The counts beside the training tags are not
+      shown.
+   3. **Prompt:** built. Simple | Blocks (the form is kept in the settings), the
+      negative behind a fold, the token count against the 225 that are read; a LoRA's
+      word goes at the end of the text, in Blocks of Character, and is lit while the
+      prompt has it. Left out: the saved words under a block (nothing stores them yet),
+      and Enhance, which has no place yet.
    4. **The run:** the count (1 to 4) and their sheet, the question of a busy card, the
       image forming, the time left.
    5. **The strip and the toolbar:** Vary (the shown image's own recorded settings with

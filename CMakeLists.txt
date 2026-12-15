@@ -310,6 +310,7 @@ set(WINDOW_QML
     Panel.qml
     Popover.qml
     ProgressCard.qml
+    PromptFields.qml
     PromptPanel.qml
     PushButton.qml
     Screen.qml

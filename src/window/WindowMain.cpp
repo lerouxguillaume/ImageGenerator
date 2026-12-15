@@ -19,7 +19,6 @@
 #include "../managers/Logger.hpp"
 #include "../platform/CrashTrace.hpp"
 
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -134,7 +133,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                    [&jobs, &draft] {
                        if (jobs.busy()) return QStringLiteral("A generation is running.");
                        if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
-                       return draft.prompt().saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
+                       return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
                    }});
     commands.give("create.cancel", {[&jobs](const QString&) {
                                         jobs.cancel();
@@ -154,12 +153,21 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                               return loras.setStrengthAsked(asked) ? Ran::Done : Ran::Failed;
                                           },
                                           {}});
-    commands.give("create.copyword", {[&notices](const QString& word) {
-                                          QGuiApplication::clipboard()->setText(word);
-                                          notices.post(notice::Kind::Done, "Copied", word.toStdString());
-                                          return Ran::Done;
-                                      },
-                                      {}});
+    commands.give("create.addword",
+                  {[&draft](const QString& word) { return draft.addWord(word) ? Ran::Done : Ran::Failed; }, {}});
+    instant("create.simple", [&draft] { draft.setBlocks(false); });
+    instant("create.blocks", [&draft] { draft.setBlocks(true); });
+    instant("create.keepout", [&draft] { draft.setNegativeOpen(!draft.negativeOpen()); });
+    // A field of the other form is not on screen: who wants to type there
+    // changes the form first.
+    commands.give("create.prompt", {{}, [&draft] {
+                                        return draft.blocks() ? QStringLiteral("The prompt is in blocks.") : QString();
+                                    }});
+    for (const char* name : prompt_blocks::kNames)
+        commands.give(std::string("create.") + name,
+                      {{}, [&draft] {
+                           return draft.blocks() ? QString() : QStringLiteral("The prompt is in one text.");
+                       }});
     commands.give("create.size", {[&run](const QString& name) { return run.setSize(name) ? Ran::Done : Ran::Failed; },
                                   [&run] { return run.sizeFixed(); }});
     instant("create.tune", [&run] { run.setTuneOpen(!run.tuneOpen()); });
@@ -192,6 +200,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     // model that takes other sizes than its own, a LoRA left to add.
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
     QObject::connect(&draft, &PromptDraft::saysNothingChanged, &commands, &Commands::refresh);
+    QObject::connect(&draft, &PromptDraft::formChanged, &commands, &Commands::refresh);
     QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
     QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
@@ -242,7 +251,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     Notices       notices;
     Shell         shell;
     GpuMeter      gpuMeter;
-    PromptDraft   draft;
+    PromptDraft   draft(session);
     const auto    raise = [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
         notices.post(kind, title, text);
     };
@@ -251,11 +260,13 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     LoraChoice    loras(session);
     QObject::connect(&model, &ModelChoice::changed, &run, &RunSettings::readModel);
     QObject::connect(&model, &ModelChoice::changed, &loras, &LoraChoice::readModel);
+    QObject::connect(&model, &ModelChoice::changed, &draft, &PromptDraft::readModel);
     DiskWatch     disk(session);
     QObject::connect(&disk, &DiskWatch::modelsChanged, &model, &ModelChoice::readAgain);
     QObject::connect(&disk, &DiskWatch::lorasChanged, &loras, [&disk, &loras] { loras.refill(disk.loras()); });
-    // The fields of Fine-tune are in sight before the assistant types there.
-    QObject::connect(&hand, &AssistantHand::controlChanged, &run, [&hand, &run] {
+    // A field behind a fold is in sight before the assistant types there.
+    QObject::connect(&hand, &AssistantHand::controlChanged, &run, [&hand, &run, &draft] {
+        if (hand.control() == QLatin1String("create.negative")) draft.setNegativeOpen(true);
         if (hand.control() == QLatin1String("create.steps") || hand.control() == QLatin1String("create.guidance"))
             run.setTuneOpen(true);
     });

@@ -184,6 +184,11 @@ Window {
                     name: "Not offered"
                     enabled: false
                 }
+                TextBox {
+                    width: Theme.panelWidth
+                    grows: true
+                    name: "One line, and more as it is typed"
+                }
                 Heading { text: "Notice: done, an error" }
                 NoticeCard {
                     title: "Saved without its data"

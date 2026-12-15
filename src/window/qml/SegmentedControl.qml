@@ -12,6 +12,9 @@ Rectangle {
     // Its name for the assistant: its choices are NAME.0, NAME.1..., and NAME
     // is the whole control, shown pressed when a command chooses; empty: none.
     property string controlName
+    // The command each choice runs, of the window's table, which is its name
+    // for the assistant too; empty: `picked` says what was asked for.
+    property list<string> commands
     signal picked(int index)
 
     implicitWidth: textsWidth + around
@@ -77,7 +80,10 @@ Rectangle {
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 text: modelData
-                onClicked: control.picked(index)
+                onClicked: {
+                    if (control.commands.length > 0) Commands.run(control.commands[index])
+                    else control.picked(index)
+                }
                 // Enter presses as Space does, on every system (Qt asks the system which
                 // keys press a button, and Windows says Space alone).
                 Keys.onReturnPressed: click()
@@ -105,7 +111,8 @@ Rectangle {
                 }
                 AssistantPress {
                     id: assist
-                    name: control.controlName.length > 0 ? control.controlName + "." + choice.index : ""
+                    name: control.commands[choice.index] ?? (control.controlName.length > 0 ? control.controlName + "." + choice.index : "")
+                    own: control.commands.length === 0
                     corner: Theme.radiusSmall
                     onFired: choice.clicked()
                 }

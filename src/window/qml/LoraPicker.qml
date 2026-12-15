@@ -9,6 +9,7 @@ Item {
     id: picker
 
     required property LoraChoice loras
+    required property PromptDraft draft
 
     implicitHeight: flow.height
 
@@ -111,7 +112,9 @@ Item {
 
                     width: Math.min(implicitWidth, words.width)
                     text: modelData
-                    onClicked: Commands.run("create.copyword", modelData)
+                    // In the prompt already; a click puts it there.
+                    checked: picker.draft.holds(modelData, picker.draft.edits)
+                    onClicked: if (!checked) Commands.run("create.addword", modelData)
                 }
             }
         }

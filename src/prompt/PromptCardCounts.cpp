@@ -11,6 +11,12 @@ region::Card compiledCard(region::Card card, ModelType type) {
     return card;
 }
 
+std::string countText(const prompt_tokens::Stats& stats) {
+    const std::string n = std::to_string(stats.tokens);
+    if (stats.dropped > 0) return n + " tokens: the end is not read";
+    return n + " / " + std::to_string(prompt_chunks::kMaxChunks * prompt_chunks::kChunkTokens) + " tokens";
+}
+
 CardCounts cardCounts(const Prompt& dsl, const std::vector<std::string>& qualityBoosters,
                       const ClipTokenizer* tokenizer, ModelType type,
                       const std::optional<region::Card>& regionCard) {
