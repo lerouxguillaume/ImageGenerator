@@ -19,11 +19,20 @@ enum class Kind {
     Error,   // something failed or could not be done: stays until closed
 };
 
+// What a notice offers beside its text: a command of the window's table, and
+// the word on its button ("Undo"). None: an empty command.
+struct Action {
+    std::string command;
+    std::string text;
+    bool operator==(const Action&) const = default;
+};
+
 struct Notice {
     int         id = 0;   // its own for the list's life, never given twice
     Kind        kind = Kind::Done;
     std::string title;
     std::string text;
+    Action      action;
 };
 
 // A notice as the record keeps it.
@@ -46,13 +55,14 @@ public:
     // closes.
     static constexpr std::size_t kKeptMax = 50;
 
-    // Adds a notice and returns its id. One with the same kind, title and
-    // text that is still shown is kept in its place (a Done one with its time
+    // Adds a notice and returns its id. One with the same kind, title, text
+    // and action that is still shown is kept in its place (a Done one with its time
     // counted again from `now`) and its id returned: a failure repeated by a
     // second click is one card, not two. `at` is the time the record shows;
     // a notice said again is one entry of the record too, at its new time,
     // the latest of them and not seen.
-    int post(Kind kind, std::string title, std::string text, Clock::time_point now, Wall::time_point at);
+    int post(Kind kind, std::string title, std::string text, Clock::time_point now, Wall::time_point at,
+             Action action = {});
 
     // The close button of a notice. False when it is no longer there.
     bool close(int id);

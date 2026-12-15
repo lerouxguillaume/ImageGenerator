@@ -73,6 +73,7 @@ Window {
                 jobs: root.jobs
                 shown: root.shown
                 question: root.question
+                run: root.run
                 anchors.left: parent.left
                 anchors.right: promptPanel.left
                 anchors.top: parent.top
@@ -124,7 +125,10 @@ Window {
         anchors.right: page.right
         anchors.rightMargin: Theme.space24 + (Shell.screen === Shell.Create ? promptPanel.width : 0)
         anchors.bottom: page.bottom
-        anchors.bottomMargin: Theme.noticeBottom
+        // On Create above the toolbar of the image, which it would cover in a
+        // narrow window.
+        anchors.bottomMargin: Shell.screen === Shell.Create
+                              ? Theme.stripHeight + Theme.controlField + 4 * Theme.space16 : Theme.noticeBottom
     }
     // The search, over everything: the page dimmed under it, and a click
     // there closes it, as Escape does.

@@ -26,6 +26,7 @@
 
 struct LoraEntry;
 struct Prompt;
+namespace jobbuilder { struct Request; }
 
 namespace window {
 
@@ -68,15 +69,27 @@ public:
         std::function<std::vector<LoraEntry>()> loras;
     };
 
-    // `show`: is given the file a run leaves to see (create::shownAfter), for
-    // Create to show. `seed`: the seed of
-    // every run (the command's --debug-seed); none: a fresh one each.
-    JobQueue(Session& session, Create create, Raise raise, std::function<void(const std::string&)> show,
+    // Told of a run: it started; an image of it (or its sheet) is written;
+    // it is over, with the file it leaves to see (create::shownAfter), "" for
+    // none.
+    struct Made {
+        std::function<void()>                   started;
+        std::function<void(const std::string&)> wrote;
+        std::function<void(const std::string&)> over;
+    };
+
+    // `seed`: the seed of every Generate that keeps none (the command's
+    // --debug-seed); none: a fresh one each.
+    JobQueue(Session& session, Create create, Raise raise, Made made,
              std::optional<std::int64_t> seed, QObject* parent = nullptr);
 
     // False: no job was started (one runs, no model, an output folder that
     // cannot be used, which a notice says).
     bool generate();
+    // One more image with the settings of that one and another seed
+    // (vary::requestFromRecord). `loras`: the files of the LoRA folder. False
+    // as generate(), or when that image cannot be varied, which a notice says.
+    bool vary(const std::string& image, const std::vector<std::string>& loras);
     void cancel();
 
     QString whyNot() const;
@@ -99,15 +112,22 @@ private:
     // On the window's thread, after the worker told of a change: the job's
     // end is collected here.
     void sync();
+    // Where a run made now writes; "" when the output folder cannot be used,
+    // which a notice says.
+    std::string newOutput();
+    bool        start(const jobbuilder::Request& request, const create::Run& run);
+    // Tells of the images written since the last time, up to that one.
+    void tellWritten(int upTo);
 
     Session&                    session_;
     Create                      create_;
     Raise                       raise_;
-    std::function<void(const std::string&)> show_;
+    Made                        made_;
     std::optional<std::int64_t> seed_;
     GenerationService           service_;
     std::string                 outputPath_;   // of the job posted last
     create::Run                 run_;          // and what was asked of it
+    int                         told_ = 0;     // its images already told of
     jobs::RunProgress           progress_;
     QImage                      frame_;
     unsigned                    frameSeen_ = 0;   // the slot's serial of frame_

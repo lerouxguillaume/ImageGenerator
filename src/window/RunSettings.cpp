@@ -39,6 +39,11 @@ void RunSettings::setSheet(bool sheet) {
     emit changed();
 }
 
+void RunSettings::keepSeed(std::optional<std::int64_t> seed) {
+    choices_.keepSeed(seed);
+    emit changed();
+}
+
 void RunSettings::setTuneOpen(bool open) {
     if (open == tuneOpen_) return;
     tuneOpen_ = open;

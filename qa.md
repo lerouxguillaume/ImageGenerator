@@ -186,6 +186,18 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
    Cancel starts nothing; Run anyway starts the run. A second run with the model loaded
    asks nothing. (`window --debug-busy-card` shows the same card without the other
    program; only that was seen on Linux.)
+10. A run of 4, an earlier image of the strip clicked during it, then the run's own
+   square (the first). Expected: the image is shown with its toolbar, then the run with
+   its progress card; left on the image, the end of the run does not change the view.
+11. Copy, then a paste into Paint and into a chat program. Expected: the image.
+12. Delete twice, then Undo twice on the notice. Expected: both images back in their
+   places, in the folder too, with their dates; no "file in use" error.
+13. Keep on an SDXL image, one word of the prompt changed, Generate; then Vary on an
+   image made with a LoRA, with another model selected in the panel.
+   Expected: the same composition; then another image in the look of the first, made
+   with its model and LoRA (the log's `Generation from the window`), the panel as it was.
+14. Thirty images or more in the strip, the wheel over it. Expected: it scrolls, with
+   no hitch when a new image joins.
 
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 

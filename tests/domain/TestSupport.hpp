@@ -102,6 +102,8 @@ void testSliderValue();
 void testCommands();
 void testRunChoices();
 void testRunProgress();
+void testImageStrip();
+void testVaryRequest();
 void testOutputDirProblem(const fs::path& tmp);
 void testWeightLabel();
 void testTextReuse();

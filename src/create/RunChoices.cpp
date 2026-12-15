@@ -28,8 +28,12 @@ std::string shownAfter(const std::string& outputPath, const Run& run) {
     return gallery::lastWrittenBatchImage(outputPath, run.images);
 }
 
+std::string RunChoices::imagesFixed() const {
+    return kept_ ? std::string("The composition is kept: one image.") : std::string();
+}
+
 bool RunChoices::setImages(int images) {
-    if (images < 1 || images > kMaxImages) return false;
+    if (kept_ || images < 1 || images > kMaxImages) return false;
     images_ = images;
     return true;
 }

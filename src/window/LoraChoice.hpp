@@ -45,6 +45,8 @@ public:
     void refill(const lora_catalog::Catalog& catalog);
 
     std::vector<LoraEntry> forRun() const { return picks_.forRun(); }
+    // Every file of the folder, of any family.
+    std::vector<std::string> files() const { return picks_.files(); }
 
     // The file name of a row of `used` or of `offered`, which the commands take.
     Q_INVOKABLE QString usedFile(int row) const;

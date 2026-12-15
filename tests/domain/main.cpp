@@ -174,6 +174,8 @@ const std::vector<Test>& tests() {
         {"job", "testCommands", [](const Given& in) { (void)in; testCommands(); }},
         {"job", "testRunChoices", [](const Given& in) { (void)in; testRunChoices(); }},
         {"job", "testRunProgress", [](const Given& in) { (void)in; testRunProgress(); }},
+        {"job", "testImageStrip", [](const Given& in) { (void)in; testImageStrip(); }},
+        {"job", "testVaryRequest", [](const Given& in) { (void)in; testVaryRequest(); }},
     };
     return all;
 }

@@ -13,11 +13,12 @@ Notices::Notices(QObject* parent) : QObject(parent) {
     connect(&timer_, &QTimer::timeout, this, &Notices::leaveWhenDue);
 }
 
-void Notices::post(notice::Kind kind, const std::string& title, const std::string& text) {
-    list_.post(kind, title, text, notice::List::Clock::now(), notice::List::Wall::now());
+int Notices::post(notice::Kind kind, const std::string& title, const std::string& text, const notice::Action& action) {
+    const int id = list_.post(kind, title, text, notice::List::Clock::now(), notice::List::Wall::now(), action);
     armTimer();
     emit changed();
     emit keptChanged();
+    return id;
 }
 
 QVariantList Notices::kept() const {
@@ -43,7 +44,9 @@ QVariantList Notices::shown() const {
         out.push_back(QVariantMap{{"id", n.id},
                                   {"error", n.kind == notice::Kind::Error},
                                   {"title", QString::fromStdString(n.title)},
-                                  {"text", QString::fromStdString(n.text)}});
+                                  {"text", QString::fromStdString(n.text)},
+                                  {"command", QString::fromStdString(n.action.command)},
+                                  {"action", QString::fromStdString(n.action.text)}});
     return out;
 }
 

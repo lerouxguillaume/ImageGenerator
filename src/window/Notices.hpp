@@ -18,7 +18,8 @@ namespace window {
 
 class Notices : public QObject {
     Q_OBJECT
-    // Oldest first; each a map: id, error (bool), title, text.
+    // Oldest first; each a map: id, error (bool), title, text, and what it
+    // offers: command, action (the word on its button), both "" for nothing.
     Q_PROPERTY(QVariantList shown READ shown NOTIFY changed)
     // The record, for the Activity panel, latest first; each a map: id, error
     // (bool), title, note (its text, then the time of day it was said).
@@ -29,7 +30,8 @@ public:
 
     // From the window's thread. Who raises a notice has logged what happened:
     // nothing is logged here.
-    void post(notice::Kind kind, const std::string& title, const std::string& text);
+    // Returns the notice's id.
+    int post(notice::Kind kind, const std::string& title, const std::string& text, const notice::Action& action = {});
 
     QVariantList shown() const;
     QVariantList kept() const;

@@ -1,10 +1,14 @@
 #pragma once
-// The image Create shows: the last one a job wrote, or one dropped on the
-// window. What a dropped file is for (a source to redraw, a guide) comes with
-// the tools that use one; today it is shown, and the log says its path.
+// The strip of the images made since the app was opened and the image Create
+// shows, for the pages: a thin adapter over create::ImageStrip, which has the
+// rules, and the way in of a file dropped on the window. What a dropped file
+// is for (a source to redraw, a guide) comes with the tools that use one;
+// today it is shown, and the log says its path.
+#include "../create/ImageStrip.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QObject>
+#include <QStringList>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
@@ -18,16 +22,24 @@ class ShownImage : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by the window")
 
-    // Empty before the first image.
+    // Empty when none is shown.
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
+    // The strip, the newest first, as URLs; which of them is shown, -1 for
+    // none of them.
+    Q_PROPERTY(QStringList tiles READ tiles NOTIFY tilesChanged)
+    Q_PROPERTY(int tile READ tile NOTIFY changed)
+    // A run goes on; and it is what is looked at, in place of the image.
+    Q_PROPERTY(bool running READ running NOTIFY changed)
+    Q_PROPERTY(bool watching READ watching NOTIFY changed)
 
 public:
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
 
     explicit ShownImage(Raise raise, QObject* parent = nullptr);
 
-    // A file the app wrote.
-    void show(const std::string& path);
+    // The strip, changed by `change` and then told to the pages.
+    void change(const std::function<void(create::ImageStrip&)>& change);
+    const create::ImageStrip& strip() const { return strip_; }
 
     // What was dropped on the image area (the command create.image): it is
     // shown when it is an image; anything else is said in a notice and
@@ -38,15 +50,24 @@ public:
     // the system writes it, so the log's line reads as one typed does
     // (--debug-drop); what is not a file stays as it came, and is refused.
     Q_INVOKABLE QString fileOf(const QUrl& dropped) const;
+    // The file of a tile, which create.show is asked with.
+    Q_INVOKABLE QString fileOfTile(int tile) const;
 
-    QUrl image() const { return image_; }
+    QUrl        image() const { return image_; }
+    QStringList tiles() const { return tiles_; }
+    int         tile() const { return strip_.shownIndex(); }
+    bool        running() const { return strip_.running(); }
+    bool        watching() const { return strip_.watching(); }
 
 signals:
     void changed();
+    void tilesChanged();
 
 private:
-    Raise raise_;
-    QUrl  image_;
+    Raise              raise_;
+    create::ImageStrip strip_;
+    QUrl               image_;
+    QStringList        tiles_;
 };
 
 }  // namespace window

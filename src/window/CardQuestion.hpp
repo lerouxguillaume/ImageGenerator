@@ -7,6 +7,8 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
+
 namespace sd { class Pipeline; }
 
 namespace window {
@@ -28,8 +30,11 @@ public:
     // Before a run. True: the question is now shown, and the run waits for
     // its answer. Not asked once the app holds its model: the reading cannot
     // tell its own share from the others'.
-    bool ask();
-    void close();
+    // `then`: that run, for the answer "Run anyway".
+    bool ask(std::function<bool()> then);
+    // Closes the question and gives its run, which is none when nothing was
+    // asked.
+    std::function<bool()> close();
 
     bool    open() const { return !title_.isEmpty(); }
     QString title() const { return title_; }
@@ -43,6 +48,7 @@ private:
     bool          pretend_;
     QString       title_;
     QString       text_;
+    std::function<bool()> then_;
 };
 
 }  // namespace window

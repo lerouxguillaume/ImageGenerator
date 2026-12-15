@@ -200,6 +200,7 @@ Window {
                     text: "The output folder cannot be written to: /a/folder/that/is/long/enough/to/wrap"
                 }
                 NoticeCard { title: "A title alone" }
+                NoticeCard { title: "One that offers something"; action: "Undo" }
                 Heading { text: "Progress card: steps counted, none to count, stopping" }
                 ProgressCard {
                     stage: "Image 2 of 4 · step 10 of 25"
@@ -327,6 +328,19 @@ Window {
                         onPicked: (asked) => count = asked
                         onSheetAsked: sheet = !sheet
                     }
+                }
+                Heading { text: "Tools of an image: with a word, on, an icon alone" }
+                Row {
+                    ImageTool { text: "Vary"; path: Icons.vary; tip: "Another of this image" }
+                    ImageTool { text: "Keep"; path: Icons.lock; tip: "Keep the composition"; checked: true }
+                    ImageTool { path: Icons.copy; tip: "Copy" }
+                }
+                Heading { text: "Square of the strip: at rest, the one shown" }
+                Row {
+                    spacing: Theme.space8
+
+                    StripTile {}
+                    StripTile { current: true }
                 }
                 Heading { text: "Question before a run" }
                 QuestionCard {

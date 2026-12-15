@@ -7,6 +7,7 @@
 #include "DiskWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
+#include "ImageActions.hpp"
 #include "JobQueue.hpp"
 #include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
@@ -39,6 +40,8 @@
 
 #include <exception>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -120,6 +123,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
+                  ImageActions& actions,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -134,25 +138,67 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
-    commands.give("create.generate", {[&jobs, &question](const QString&) {
-                                          // The question says why nothing started.
-                                          if (question.ask()) return Ran::Failed;
-                                          return jobs.generate() ? Ran::Started : Ran::Failed;
-                                      },
-                                      [&question, cannotRun] {
-                                          return question.open() ? QStringLiteral("Answer the question first.")
-                                                                 : cannotRun();
-                                      }});
-    // The run is the one Create holds at the answer. Its end is told as
-    // Generate's.
-    commands.give("create.runanyway", {[&jobs, &question](const QString&) {
-                                           question.close();
-                                           return jobs.generate() ? Ran::Done : Ran::Failed;
+    // The command whose run goes on, which its end is told to.
+    const auto startedBy = std::make_shared<std::string_view>();
+    const auto runOf = [&question, startedBy](std::string_view id, const std::function<bool()>& start) {
+        const std::function<bool()> go = [start, startedBy, id] {
+            if (!start()) return false;
+            *startedBy = id;
+            return true;
+        };
+        // The question says why nothing started.
+        if (question.ask(go)) return Ran::Failed;
+        return go() ? Ran::Started : Ran::Failed;
+    };
+    const auto answerFirst = [] { return QStringLiteral("Answer the question first."); };
+    commands.give("create.generate",
+                  {[&jobs, runOf](const QString&) { return runOf("create.generate", [&jobs] { return jobs.generate(); }); },
+                   [&question, cannotRun, answerFirst] { return question.open() ? answerFirst() : cannotRun(); }});
+    commands.give("create.vary", {[&jobs, &actions, &loras, runOf](const QString&) {
+                                      return runOf("create.vary", [&jobs, &loras, file = actions.file()] {
+                                          return jobs.vary(file, loras.files());
+                                      });
+                                  },
+                                  [&jobs, &actions, &question, answerFirst] {
+                                      if (question.open()) return answerFirst();
+                                      return jobs.busy() ? QStringLiteral("A generation is running.")
+                                                         : actions.whyNotVary();
+                                  }});
+    // Generate's run is what Create holds at the answer; its end is told to
+    // the command that asked.
+    commands.give("create.runanyway", {[&question](const QString&) {
+                                           const std::function<bool()> go = question.close();
+                                           return go && go() ? Ran::Done : Ran::Failed;
                                        },
-                                       [&question, cannotRun] {
-                                           return question.open() ? cannotRun()
-                                                                  : QStringLiteral("Nothing was asked.");
+                                       [&question] {
+                                           return question.open() ? QString() : QStringLiteral("Nothing was asked.");
                                        }});
+    commands.give("create.keep", {[&run, &actions](const QString&) {
+                                      run.keepSeed(run.keeps() ? std::nullopt : actions.seed());
+                                      return Ran::Done;
+                                  },
+                                  [&run, &actions] { return run.keeps() ? QString() : actions.whyNotKeep(); }});
+    commands.give("create.copy", {[&actions](const QString&) { return actions.copy() ? Ran::Done : Ran::Failed; },
+                                  [&actions] { return actions.whyNotShown(); }});
+    commands.give("create.delete", {[&actions](const QString&) { return actions.remove() ? Ran::Done : Ran::Failed; },
+                                    [&actions] { return actions.whyNotDelete(); }});
+    commands.give("create.undodelete", {[&actions](const QString&) { return actions.undo() ? Ran::Done : Ran::Failed; },
+                                        [&actions] { return actions.whyNotUndo(); }});
+    commands.give("create.show", {[&shown](const QString& file) {
+                                      bool there = false;
+                                      shown.change([&](create::ImageStrip& strip) {
+                                          there = strip.pick(file.toStdString());
+                                      });
+                                      return there ? Ran::Done : Ran::Failed;
+                                  },
+                                  {}});
+    commands.give("create.watch", {[&shown](const QString&) {
+                                       shown.change([](create::ImageStrip& strip) { strip.watch(); });
+                                       return Ran::Done;
+                                   },
+                                   [&shown] {
+                                       return shown.running() ? QString() : QStringLiteral("Nothing is running.");
+                                   }});
     commands.give("create.dontrun", {[&question](const QString&) {
                                          question.close();
                                          return Ran::Done;
@@ -161,12 +207,14 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                          return question.open() ? QString() : QStringLiteral("Nothing was asked.");
                                      }});
     commands.give("create.count",
-                  {[&run](const QString& count) { return run.setImages(count) ? Ran::Done : Ran::Failed; }, {}});
+                  {[&run](const QString& count) { return run.setImages(count) ? Ran::Done : Ran::Failed; },
+                   [&run] { return run.imagesFixed(); }});
     commands.give("create.sheet", {[&run](const QString&) {
                                        run.setSheet(!run.sheet());
                                        return Ran::Done;
                                    },
                                    [&run] {
+                                       if (run.keeps()) return run.imagesFixed();
                                        return run.images() > 1 ? QString()
                                                                : QStringLiteral("One image has no sheet.");
                                    }});
@@ -241,8 +289,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
     QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
+    QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
-                     [&commands](bool done) { commands.jobEnded("create.generate", done); });
+                     [&commands, startedBy](bool done) { commands.jobEnded(*startedBy, done); });
     commands.complete();
 }
 
@@ -311,7 +360,16 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }},
-                       raise, [&shown](const std::string& path) { shown.show(path); }, options.seed);
+                       raise,
+                       {[&shown] { shown.change([](create::ImageStrip& strip) { strip.runStarted(); }); },
+                        [&shown](const std::string& file) {
+                            shown.change([&file](create::ImageStrip& strip) { strip.wrote(file); });
+                        },
+                        [&shown](const std::string& left) {
+                            shown.change([&left](create::ImageStrip& strip) { strip.runEnded(left); });
+                        }},
+                       options.seed);
+    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); });
     // Whether there is a model at all is what Generate is offered on.
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
     CardQuestion  question(pipeline, options.busyCard);
@@ -336,7 +394,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, activity, palette);
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, activity, palette);
     if (!options.components) disk.start();
 
     QQmlApplicationEngine engine;

@@ -10,6 +10,8 @@ T.Button {
 
     // A small arrow after the text: the chip opens a menu.
     property bool arrow: false
+    // A cross after the text: a click takes the chip away.
+    property bool cross: false
     // A value after the text, in the accent's colour ("0.8"); empty: none.
     property string value
     // Its border is dashed: it adds one to the chips beside it ("+ LoRA").
@@ -103,8 +105,8 @@ T.Button {
             Icon {
                 id: pointer
                 anchors.verticalCenter: parent.verticalCenter
-                visible: chip.arrow
-                path: Icons.down
+                visible: chip.arrow || chip.cross
+                path: chip.cross ? Icons.x : Icons.down
                 color: Theme.textSoft
                 size: Theme.iconTiny
             }

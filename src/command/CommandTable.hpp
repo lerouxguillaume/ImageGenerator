@@ -94,10 +94,22 @@ inline constexpr Spec kCommands[] = {
     // How many images a press of Generate makes ("3"), and their sheet.
     {.id = "create.count", .title = "Choose how many images", .screen = Screen::Create, .takes = Takes::Value},
     {.id = "create.sheet", .title = "Sheet of several images, on or off", .screen = Screen::Create,
-     .control = false, .icon = "vary"},
+     .control = false, .icon = "library"},
     // The two answers when other programs hold the card: the user's to give.
     {.id = "create.runanyway", .title = "Run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
     {.id = "create.dontrun", .title = "Do not run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
+    // What is done with the image shown.
+    {.id = "create.vary", .title = "Vary the image", .screen = Screen::Create, .kind = Kind::Job, .icon = "vary"},
+    {.id = "create.keep", .title = "Keep its composition, or not", .screen = Screen::Create, .icon = "lock"},
+    {.id = "create.copy", .title = "Copy the image", .screen = Screen::Create, .icon = "copy"},
+    {.id = "create.delete", .title = "Delete the image", .screen = Screen::Create, .kind = Kind::Asks,
+     .icon = "trash"},
+    {.id = "create.undodelete", .title = "Undo the last delete", .screen = Screen::Create, .control = false,
+     .icon = "redraw"},
+    // An image of the strip, by its file; the run that goes on.
+    {.id = "create.show", .title = "Show an image of the strip", .screen = Screen::Create, .takes = Takes::Value,
+     .control = false},
+    {.id = "create.watch", .title = "Show the image being made", .screen = Screen::Create},
     {.id = "create.image", .title = "Show an image file", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},

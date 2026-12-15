@@ -6,16 +6,17 @@
 
 namespace notice {
 
-int List::post(Kind kind, std::string title, std::string text, Clock::time_point now, Wall::time_point at) {
+int List::post(Kind kind, std::string title, std::string text, Clock::time_point now, Wall::time_point at,
+               Action action) {
     for (std::size_t i = 0; i < notices_.size(); ++i) {
         const Notice& n = notices_[i];
-        if (n.kind == kind && n.title == title && n.text == text) {
+        if (n.kind == kind && n.title == title && n.text == text && n.action == action) {
             leavesAt_[i] = now + kDoneStays;
             keep(n, at);
             return n.id;
         }
     }
-    notices_.push_back({++lastId_, kind, std::move(title), std::move(text)});
+    notices_.push_back({++lastId_, kind, std::move(title), std::move(text), std::move(action)});
     leavesAt_.push_back(now + kDoneStays);
     keep(notices_.back(), at);
     return lastId_;

@@ -180,6 +180,7 @@ set(DOMAIN_SOURCES
     src/job/GenerationJobBuilder.cpp
     src/job/ScreenRequest.cpp
     src/job/DetailJobBuilder.cpp
+    src/job/VaryJobBuilder.cpp
     src/headless/GenerateFlags.cpp
     src/headless/ListOutput.cpp
     src/job/JobStatus.cpp
@@ -187,6 +188,7 @@ set(DOMAIN_SOURCES
     src/job/RunProgress.cpp
     src/job/Task.cpp
     src/command/CommandTable.cpp
+    src/create/ImageStrip.cpp
     src/create/RunChoices.cpp
     src/notice/NoticeList.cpp
     src/slider/SliderValue.cpp
@@ -268,6 +270,7 @@ set(WINDOW_SOURCES
     src/window/DiskWatch.cpp
     src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
+    src/window/ImageActions.cpp
     src/window/JobQueue.cpp
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
@@ -302,6 +305,10 @@ set(WINDOW_QML
     IconBar.qml
     IconButton.qml
     ImageArea.qml
+    ImageStrip.qml
+    ImageTool.qml
+    ImageToolbar.qml
+    StripTile.qml
     MemoryMeter.qml
     Menu.qml
     LoraPicker.qml

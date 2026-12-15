@@ -4,6 +4,7 @@
 #include "../create/RunChoices.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../job/ScreenRequest.hpp"
+#include "../job/VaryJobBuilder.hpp"
 #include "../lora/LoraPicks.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace window {
@@ -52,9 +54,9 @@ bool ofOneImage(GenerationStage stage) {
 
 }  // namespace
 
-JobQueue::JobQueue(Session& session, Create create, Raise raise, std::function<void(const std::string&)> show,
+JobQueue::JobQueue(Session& session, Create create, Raise raise, Made made,
                    std::optional<std::int64_t> seed, QObject* parent)
-    : QObject(parent), session_(session), create_(std::move(create)), raise_(std::move(raise)), show_(std::move(show)), seed_(seed), service_(session.pipeline) {
+    : QObject(parent), session_(session), create_(std::move(create)), raise_(std::move(raise)), made_(std::move(made)), seed_(seed), service_(session.pipeline) {
     // Called on the worker's thread at each step and at the job's end: one
     // queued call at a time brings the window's thread to read.
     runner_.status().onChange([this] {
@@ -89,30 +91,31 @@ QString JobQueue::timeLeft() const {
     return seconds ? QString::fromStdString(jobs::shortDuration(*seconds)) : QString();
 }
 
+std::string JobQueue::newOutput() {
+    // The output folder is made when missing; one that cannot be used stops
+    // the run here, with its reason for the user.
+    const std::string& folder = session_.settings.get().outputDir;
+    if (const std::string problem = gallery::outputDirProblem(folder, platform::executableDir()); !problem.empty()) {
+        Logger::error("Generation aborted: output directory not usable: " + folder);
+        raise_(notice::Kind::Error, JobOutcome::kFailedTitle, problem);
+        return {};
+    }
+    const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
+    return (std::filesystem::path(gallery::absoluteOutputDir(folder, platform::executableDir()))
+            / gallery::outputFileName(static_cast<std::int64_t>(ticks))).string();
+}
+
 bool JobQueue::generate() {
     const models::Entry* model = session_.models.current();
     if (busy() || !model) return false;
-    const AppConfig& config = session_.settings.get();
-
-    // The output folder is made when missing; one that cannot be used stops
-    // the run here, with its reason for the user.
-    if (const std::string problem = gallery::outputDirProblem(config.outputDir, platform::executableDir());
-        !problem.empty()) {
-        Logger::error("Generation aborted: output directory not usable: " + config.outputDir);
-        raise_(notice::Kind::Error, JobOutcome::kFailedTitle, problem);
-        return false;
-    }
-    const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
-    const std::filesystem::path out =
-        std::filesystem::path(gallery::absoluteOutputDir(config.outputDir, platform::executableDir()))
-        / gallery::outputFileName(static_cast<std::int64_t>(ticks));
 
     // What the screen holds: the model, the prompt as typed, the size, the
-    // steps and the guidance, the LoRAs in use. The rules from there to the job are requestOf's
-    // and build()'s.
+    // steps and the guidance, the LoRAs in use. The rules from there to the
+    // job are requestOf's and build()'s.
     jobbuilder::Screen screen;
     screen.model       = *model;
-    screen.outputPath  = out.string();
+    screen.outputPath  = newOutput();
+    if (screen.outputPath.empty()) return false;
     screen.typedPrompt = create_.prompt();
     screen.tokenizer   = session_.tokenizer();
     const create::Run run = create_.run();
@@ -123,32 +126,64 @@ bool JobQueue::generate() {
     screen.panel.numImages     = run.images;
     screen.panel.contactSheet  = run.sheet;
     screen.loras      = create_.loras();
-    screen.seedLocked = seed_.has_value();
-    screen.seedText   = seed_ ? std::to_string(*seed_) : std::string();
+    // The seed of the image whose composition is kept, before the harness's.
+    const std::optional<std::int64_t> seed = run.seed ? run.seed : seed_;
+    screen.seedLocked = seed.has_value();
+    screen.seedText   = seed ? std::to_string(*seed) : std::string();
     screen.freshSeed  = sd::randomSeed();
+    return start(jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
+}
 
-    jobbuilder::Built built = jobbuilder::build(jobbuilder::requestOf(screen, config, {}));
+bool JobQueue::vary(const std::string& image, const std::vector<std::string>& loras) {
+    if (busy()) return false;
+    const std::string output = newOutput();
+    if (output.empty()) return false;
+    const auto record = gallery::readRecord(std::filesystem::path(image));
+    const vary::FromRecord made = vary::requestFromRecord(record ? &*record : nullptr, session_.models.list(), loras,
+                                                          sd::randomSeed(), output);
+    if (!made.whyNot.empty()) {
+        Logger::info("Vary refused: " + image + ": " + made.whyNot);
+        raise_(notice::Kind::Error, "Not varied", made.whyNot);
+        return false;
+    }
+    Logger::info("Vary: the settings of " + image);
+    return start(made.request, create::Run{});
+}
+
+bool JobQueue::start(const jobbuilder::Request& request, const create::Run& run) {
+    jobbuilder::Built built = jobbuilder::build(request);
+    const GenerationParams& params = built.job.params;
     for (const std::string& change : built.changed) Logger::info("Generation: " + change);
-    Logger::info("Generation from the window: model " + model->id + ", seed " + std::to_string(built.seed.value)
-                 + ", " + std::to_string(run.size.w) + "x" + std::to_string(run.size.h) + ", "
-                 + std::to_string(run.images) + (run.images > 1 ? " images, " : " image, ")
-                 + (run.sheet ? "their sheet, " : "")
-                 + std::to_string(built.job.params.numSteps) + " steps, guidance "
-                 + slider::Value::textOf(static_cast<double>(built.job.params.guidanceScale)));
-    for (const LoraEntry& lora : built.job.params.loras)
+    Logger::info("Generation from the window: model " + request.modelId + ", seed " + std::to_string(built.seed.value)
+                 + ", " + std::to_string(params.width) + "x" + std::to_string(params.height) + ", "
+                 + std::to_string(params.numImages) + (params.numImages > 1 ? " images, " : " image, ")
+                 + (params.contactSheet ? "their sheet, " : "") + std::to_string(params.numSteps)
+                 + " steps, guidance " + slider::Value::textOf(static_cast<double>(params.guidanceScale)));
+    for (const LoraEntry& lora : params.loras)
         Logger::info("Generation: with " + std::filesystem::path(lora.path).filename().string() + " at "
                      + lora_catalog::Picks::textOf(lora.scale));
 
     outputPath_ = built.job.outputPath;
     run_        = run;
-    progress_.begin(built.job.params.numImages, built.job.params.numSteps);
+    told_       = 0;
+    progress_.begin(params.numImages, params.numSteps);
     frame_      = QImage();
-    runner_.post({GenerationStage::Idle, 1, built.job.params.numImages,
+    runner_.post({GenerationStage::Idle, 1, params.numImages,
                   [job = std::move(built.job), service = &service_](std::stop_token stop, GenerationProgress progress) {
                       return service->run(job, progress, std::move(stop));
                   }});
+    made_.started();
     emit changed();
     return true;
+}
+
+void JobQueue::tellWritten(int upTo) {
+    for (; told_ < std::min(upTo, run_.images); ++told_) {
+        const std::string file = gallery::batchImagePath(outputPath_, told_ + 1, run_.images);
+        // One that was skipped has no file.
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(std::filesystem::path(file), ec)) made_.wrote(file);
+    }
 }
 
 void JobQueue::cancel() {
@@ -167,10 +202,16 @@ void JobQueue::sync() {
     if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty())
         frame_ = QImage(frame.rgba.data(), frame.w, frame.h, qsizetype{4} * frame.w, QImage::Format_RGBA8888).copy();
 
+    if (busy()) tellWritten(progress_.image() - 1);
+
     const std::optional<JobOutcome> outcome = runner_.collect();
     if (outcome) {
         // A run cancelled or failed part-way leaves the images it wrote.
-        if (const std::string file = create::shownAfter(outputPath_, run_); !file.empty()) show_(file);
+        tellWritten(run_.images);
+        const std::string file = create::shownAfter(outputPath_, run_);
+        // The sheet joins too; an image is there already.
+        if (!file.empty()) made_.wrote(file);
+        made_.over(file);
         if (outcome->shown())
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
                    outcome->title, outcome->message);

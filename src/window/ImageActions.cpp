@@ -1,0 +1,118 @@
+#include "ImageActions.hpp"
+
+#include "Notices.hpp"
+#include "Session.hpp"
+#include "ShownImage.hpp"
+#include "../gallery/OutputGallery.hpp"
+#include "../gallery/Trash.hpp"
+#include "../job/VaryJobBuilder.hpp"
+#include "../managers/Logger.hpp"
+#include "../platform/ExecutablePath.hpp"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QImage>
+
+#include <filesystem>
+#include <utility>
+
+namespace window {
+
+ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices,
+                           std::function<std::vector<std::string>()> loras, QObject* parent)
+    : QObject(parent), session_(session), shown_(shown), notices_(notices), loras_(std::move(loras)) {
+    connect(&shown_, &ShownImage::changed, this, &ImageActions::read);
+}
+
+std::string ImageActions::outputDir() const {
+    return gallery::absoluteOutputDir(session_.settings.get().outputDir, platform::executableDir());
+}
+
+void ImageActions::read() {
+    // The data of a file that stays shown is not read again.
+    if (const std::string& file = shown_.strip().shown(); file != file_) {
+        file_   = file;
+        record_ = file.empty() ? std::nullopt : gallery::readRecord(std::filesystem::path(file));
+        inOutput_ = !file.empty()
+                    && gallery::isDirectChild(std::filesystem::path(file), std::filesystem::path(outputDir()));
+    }
+    emit changed();
+}
+
+std::optional<std::int64_t> ImageActions::seed() const {
+    return record_ ? std::optional<std::int64_t>(record_->seed) : std::nullopt;
+}
+
+QString ImageActions::whyNotShown() const { return file_.empty() ? QStringLiteral("No image is shown.") : QString(); }
+
+QString ImageActions::whyNotVary() const {
+    if (const QString none = whyNotShown(); !none.isEmpty()) return none;
+    return QString::fromStdString(
+        vary::requestFromRecord(record_ ? &*record_ : nullptr, session_.models.list(), loras_(), 0, {}).whyNot);
+}
+
+QString ImageActions::whyNotKeep() const {
+    if (const QString none = whyNotShown(); !none.isEmpty()) return none;
+    return record_ ? QString() : QStringLiteral("This image has no settings of the app.");
+}
+
+QString ImageActions::whyNotDelete() const {
+    if (const QString none = whyNotShown(); !none.isEmpty()) return none;
+    return inOutput_ ? QString() : QStringLiteral("It is not in the output folder.");
+}
+
+QString ImageActions::whyNotUndo() const {
+    return shown_.strip().gone().empty() ? QStringLiteral("Nothing was deleted.") : QString();
+}
+
+bool ImageActions::copy() {
+    const QImage picture(QString::fromStdString(file_));
+    if (picture.isNull()) {
+        Logger::warn("Copy: the image could not be read: " + file_);
+        notices_.post(notice::Kind::Error, "Not copied", "The image could not be read.");
+        return false;
+    }
+    QGuiApplication::clipboard()->setImage(picture);
+    notices_.post(notice::Kind::Done, "Image copied", "");
+    return true;
+}
+
+bool ImageActions::remove() {
+    const std::string      file    = file_;
+    const gallery::Deleted deleted = gallery::deleteImage(std::filesystem::path(file), outputDir());
+    if (!deleted.ok) {
+        const std::string why = deleted.refused ? "It is not an image of the output folder." : deleted.error;
+        Logger::error("Image not deleted: " + file + ": " + why);
+        notices_.post(notice::Kind::Error, "Image not deleted", why);
+        return false;
+    }
+    Logger::info("Image deleted: " + file + " (now " + deleted.trashed + ")");
+    shown_.change([&file](create::ImageStrip& strip) { strip.removed(file); });
+    // One card for several in a row: its Undo takes back the last of them,
+    // then the one before.
+    undoNotice_ = notices_.post(notice::Kind::Done, "Image deleted", "", {"create.undodelete", "Undo"});
+    return true;
+}
+
+bool ImageActions::undo() {
+    const std::vector<std::string> gone = shown_.strip().gone();
+    if (gone.empty()) return false;
+    const std::string& file = gone.back();
+    const auto         fail = [this, &file](const std::string& why) {
+        Logger::error("Image not restored: " + file + ": " + why);
+        notices_.post(notice::Kind::Error, "Image not restored", why);
+        return false;
+    };
+    // The record's last deletion can be another program's (the delete command).
+    const auto last = gallery::lastDeleted(outputDir());
+    if (!last || last->name != std::filesystem::path(file).filename().string())
+        return fail("It is no longer the last image deleted: it is in the trash folder of the output folder.");
+    const gallery::Restored restored = gallery::restoreLastDeleted(outputDir());
+    if (!restored.ok) return fail(restored.error);
+    Logger::info("Image restored: " + restored.path);
+    shown_.change([&file](create::ImageStrip& strip) { strip.restored(file); });
+    if (shown_.strip().gone().empty()) notices_.close(undoNotice_);
+    return true;
+}
+
+}  // namespace window

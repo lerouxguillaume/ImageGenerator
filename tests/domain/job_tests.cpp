@@ -5,8 +5,11 @@
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
 #include "command/CommandTable.hpp"
+#include "create/ImageStrip.hpp"
 #include "create/RunChoices.hpp"
+#include "job/VaryJobBuilder.hpp"
 #include "job/RunProgress.hpp"
+#include "sampling/SdSampler.hpp"
 #include "sheet/SheetLayout.hpp"
 #include "notice/NoticeList.hpp"
 #include "slider/SliderValue.hpp"
@@ -1097,6 +1100,15 @@ void testNotices() {
     CHECK(other != error && list.shown().size() == 2);
 
     // The same done notice again: its time is counted from the second post.
+    // One that offers something is not the same as one that does not.
+    {
+        notice::List offers;
+        const notice::Action undo{"create.undodelete", "Undo"};
+        const int one = offers.post(Kind::Done, "Image deleted", "", t0, w0, undo);
+        CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0, undo) == one);
+        CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0) != one);
+        CHECK(offers.shown().front().action == undo && offers.shown().back().action.command.empty());
+    }
     const int note = list.post(Kind::Done, "Note", "x", t0 + 30s, w0);
     CHECK(list.post(Kind::Done, "Note", "x", t0 + 33s, w0) == note);
     CHECK(list.nextExpiry() == t0 + 33s + stays);
@@ -1323,7 +1335,8 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout nav.library nav.assistant");
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.vary create.copy create.delete "
+                               "create.undodelete nav.library nav.assistant");
     CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
@@ -1413,6 +1426,13 @@ void testRunChoices() {
     choices.setModel(&sd, settings);
     CHECK(choices.run().images == 4 && choices.run().sheet);
 
+    // Keep: the image's seed, for one image; the count comes back after.
+    choices.keepSeed(77);
+    CHECK(choices.keeps() && choices.run().seed == 77 && choices.run().images == 1 && !choices.run().sheet);
+    CHECK(!choices.imagesFixed().empty() && !choices.setImages(2));
+    choices.keepSeed(std::nullopt);
+    CHECK(!choices.run().seed && choices.run().images == 4 && choices.run().sheet && choices.imagesFixed().empty());
+
     // What is shown once a run is over.
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "domain_tests_shown_after";
@@ -1488,4 +1508,126 @@ void testRunProgress() {
     CHECK(jobs::shortDuration(0.2) == "1 s" && jobs::shortDuration(7.1) == "8 s" && jobs::shortDuration(59) == "59 s");
     CHECK(jobs::shortDuration(59.5) == "1 min" && jobs::shortDuration(61) == "2 min");
     CHECK(jobs::shortDuration(3600) == "1 h" && jobs::shortDuration(3900) == "1 h 5 min");
+}
+
+// The strip of Create and the image it shows (create::ImageStrip).
+void testImageStrip() {
+    using Files = std::vector<std::string>;
+    create::ImageStrip strip;
+    CHECK(strip.files().empty() && strip.shown().empty() && strip.shownIndex() == -1 && !strip.watch());
+
+    // A run followed to its end: what it leaves is shown.
+    strip.runStarted();
+    CHECK(strip.running() && strip.watching());
+    CHECK(strip.wrote("a") && strip.wrote("b") && !strip.wrote("a") && !strip.wrote(""));
+    CHECK(strip.shown().empty());
+    strip.runEnded("b");
+    CHECK((strip.files() == Files{"b", "a"}) && strip.shown() == "b" && !strip.running() && !strip.watching());
+
+    // Another image looked at meanwhile keeps the view; coming back too.
+    strip.runStarted();
+    CHECK(strip.pick("a") && !strip.pick("zebra") && strip.running() && !strip.watching());
+    strip.wrote("c");
+    strip.runEnded("c");
+    CHECK(strip.shown() == "a" && strip.shownIndex() == 2);
+    strip.runStarted();
+    strip.pick("b");
+    CHECK(strip.watch() && strip.watching());
+    strip.runEnded("");   // cancelled before its first image
+    CHECK(strip.shown() == "b" && strip.files().size() == 3);
+
+    // Deleted: the one after it, at the end the one before; then back.
+    strip.removed("b");
+    CHECK((strip.files() == Files{"c", "a"}) && strip.shown() == "a");
+    strip.removed("a");
+    CHECK(strip.shown() == "c" && (strip.gone() == Files{"b", "a"}));
+    strip.removed("c");
+    CHECK(strip.shown().empty() && strip.files().empty());
+    strip.restored("c");
+    strip.restored("a");
+    strip.restored("b");
+    CHECK((strip.files() == Files{"c", "b", "a"}) && strip.shown() == "b" && strip.gone().empty());
+
+    // One that is not shown leaves the view alone.
+    strip.removed("a");
+    CHECK(strip.shown() == "b");
+
+    // A dropped image is shown and does not join; deleted, the newest is.
+    strip.showOther("drop");
+    CHECK(strip.shown() == "drop" && strip.shownIndex() == -1 && strip.files().size() == 2);
+    strip.removed("drop");
+    CHECK(strip.shown() == "c");
+    strip.restored("drop");
+    CHECK(strip.shown() == "drop" && strip.files().size() == 2 && (strip.gone() == Files{"a"}));
+}
+
+// Vary: the request from an image's data (vary::requestFromRecord).
+void testVaryRequest() {
+    models::Entry model;
+    model.id          = "xl";
+    model.displayName = "XL";
+    model.path        = "/models/xl";
+    model.type        = ModelType::SDXL;
+    model.capabilities.hiresCapable   = true;
+    model.capabilities.loraCompatible = true;
+    const std::vector<models::Entry> installed{model};
+    const std::vector<std::string>   loras{"/loras/other.safetensors", "/loras/style.safetensors"};
+
+    gallery::GenerationRecord record;
+    record.modelId          = "xl";
+    record.modelName        = "XL";
+    record.modelType        = "sdxl";
+    record.prompt           = PromptParser::parse("a fox", "text");
+    record.compiledPrompt   = "masterpiece, a fox";
+    record.compiledNegative = "text";
+    record.seed             = 5;
+    record.steps            = 12;
+    record.cfg              = 4.5f;
+    record.sampler          = "euler_a";
+    record.width            = 832;
+    record.height           = 1216;
+    record.loras            = {{"style.safetensors", 0.8f}};
+
+    const auto asked = [&](const gallery::GenerationRecord& r) {
+        return vary::requestFromRecord(&r, installed, loras, 99, "/out/new.png");
+    };
+    const vary::FromRecord made = asked(record);
+    CHECK(made.whyNot.empty());
+    const jobbuilder::Built built = jobbuilder::build(made.request);
+    CHECK(built.changed.empty() && built.seed.value == 99 && built.job.params.seed == 99);
+    CHECK(built.job.prompt == "masterpiece, a fox" && built.job.negativePrompt == "text");
+    CHECK(built.job.modelDir == "/models/xl" && built.job.outputPath == "/out/new.png");
+    CHECK(built.job.params.numSteps == 12 && built.job.params.guidanceScale == 4.5f);
+    CHECK(built.job.params.width == 832 && built.job.params.height == 1216 && built.job.params.numImages == 1);
+    CHECK(built.job.params.sampler == sd::samplerFromId("euler_a"));
+    CHECK(built.job.params.loras.size() == 1 && built.job.params.loras.front().path == "/loras/style.safetensors"
+          && built.job.params.loras.front().scale == 0.8f);
+    CHECK(built.job.params.source && built.job.params.source->modelId == "xl"
+          && built.job.params.source->prompt == record.prompt);
+
+    // Why not, each in its words.
+    CHECK(!vary::requestFromRecord(nullptr, installed, loras, 1, "").whyNot.empty());
+    auto r = record;
+    r.otherTool.enabled = true;
+    CHECK(asked(r).whyNot == "This image has no settings of the app.");
+    r = record;
+    r.modelId = "gone";
+    CHECK(asked(r).whyNot == "Its model is not installed: XL.");
+    r = record;
+    r.loras.push_back({"lost.safetensors", 1.0f});
+    CHECK(asked(r).whyNot == "Its LoRA is not in the folder: lost.safetensors.");
+    r = record;
+    r.img2img.enabled = true;
+    CHECK(asked(r).whyNot == "It was made from another image.");
+    r = record;
+    r.control.enabled = true;
+    CHECK(asked(r).whyNot == "It was made with a guide image.");
+    // A second pass is run again as it was, but for an upscaler's.
+    r = record;
+    r.hires.enabled = true;
+    r.hires.mode    = "latent";
+    r.hires.scale   = 1.25f;
+    CHECK(asked(r).whyNot.empty() && asked(r).request.panel.hires.enabled);
+    r.hires.mode = "upscaler";
+    CHECK(asked(r).whyNot == "It was sharpened with an upscaler.");
 }

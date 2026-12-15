@@ -1,0 +1,64 @@
+#pragma once
+// The images made since the app was opened, as Create's strip shows them, and
+// which image Create shows. Headless: the window only draws it
+// (window::ShownImage); no file is read or removed here.
+//
+//  - The newest is first. An image joins when it is written, during its run.
+//  - The view follows a run from its start: its image forming, then the file
+//    it leaves. Who picks another image meanwhile is left on it, until they
+//    come back to the run (watch()).
+//  - An image dropped on the window is shown without joining.
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace create {
+
+class ImageStrip {
+public:
+    const std::vector<std::string>& files() const { return files_; }
+    // The image shown, "" for none; it can be one that is not in the strip.
+    const std::string& shown() const { return shown_; }
+    // Where it is in the strip, -1 when it is not.
+    int  shownIndex() const;
+    // A run goes on; and the view is on it.
+    bool running() const { return running_; }
+    bool watching() const { return running_ && watching_; }
+
+    void runStarted();
+    // False: it is there already.
+    bool wrote(const std::string& file);
+    // `left`: the file the run leaves to see, "" for none. Shown when the
+    // view is still on the run.
+    void runEnded(const std::string& left);
+    // False: no run goes on.
+    bool watch();
+
+    // One of the strip. False: it is not.
+    bool pick(const std::string& file);
+    // Any image.
+    void showOther(const std::string& file);
+
+    // The file is gone (deleted): when it was shown, the one after it in the
+    // strip is, else the one before.
+    void removed(const std::string& file);
+    // It is back: at its place, and shown.
+    void restored(const std::string& file);
+    // The files removed and not restored, the last one last: what Undo can
+    // bring back.
+    std::vector<std::string> gone() const;
+
+private:
+    struct Gone {
+        std::string file;
+        int         index = -1;   // -1: it was not in the strip
+    };
+
+    std::vector<std::string> files_;
+    std::vector<Gone>        gone_;
+    std::string              shown_;
+    bool                     running_  = false;
+    bool                     watching_ = false;
+};
+
+}  // namespace create

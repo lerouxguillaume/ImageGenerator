@@ -24,6 +24,10 @@ T.Button {
     readonly property bool lit: enabled && hovered
 
     text: "×" + count
+    // Why no count can be chosen now; empty when one can.
+    readonly property string whyNot: controlName.length > 0 ? (Commands.why[controlName] ?? "") : ""
+
+    enabled: whyNot.length === 0
     implicitWidth: Theme.countWidth
     implicitHeight: Theme.controlHero
     padding: 0
@@ -59,6 +63,7 @@ T.Button {
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
                 color: Theme.textBright
+                opacity: button.enabled ? 1 : Theme.offOpacity
                 font.pixelSize: Theme.textTitle
                 font.weight: Theme.weightStrong
             }
@@ -66,6 +71,7 @@ T.Button {
                 anchors.verticalCenter: parent.verticalCenter
                 path: Icons.down
                 color: Theme.textBright
+                opacity: button.enabled ? 1 : Theme.offOpacity
                 size: Theme.iconTiny
             }
         }

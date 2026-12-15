@@ -7,15 +7,34 @@
 #include <QSize>
 #include <QString>
 
+#include <cstddef>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace window {
 
 ShownImage::ShownImage(Raise raise, QObject* parent) : QObject(parent), raise_(std::move(raise)) {}
 
-void ShownImage::show(const std::string& path) {
-    image_ = QUrl::fromLocalFile(QString::fromStdString(path));
+void ShownImage::change(const std::function<void(create::ImageStrip&)>& change) {
+    change(strip_);
+    const auto urlOf = [](const std::string& file) {
+        return file.empty() ? QUrl() : QUrl::fromLocalFile(QString::fromStdString(file));
+    };
+    image_ = urlOf(strip_.shown());
+    QStringList tiles;
+    for (const std::string& file : strip_.files()) tiles.push_back(urlOf(file).toString(QUrl::FullyEncoded));
+    const bool others = tiles != tiles_;
+    tiles_            = tiles;
+    if (others) emit tilesChanged();
     emit changed();
+}
+
+QString ShownImage::fileOfTile(int tile) const {
+    const auto& files = strip_.files();
+    return tile >= 0 && static_cast<std::size_t>(tile) < files.size()
+               ? QString::fromStdString(files[static_cast<std::size_t>(tile)])
+               : QString();
 }
 
 QString ShownImage::fileOf(const QUrl& dropped) const {
@@ -40,8 +59,13 @@ bool ShownImage::drop(const QUrl& file) {
     }
     Logger::info("Dropped image: " + path.toStdString() + " (" + std::to_string(size.width()) + "x"
                  + std::to_string(size.height()) + ")");
-    image_ = file;
-    emit changed();
+    // One of the strip dropped on it is that one, however its path is written.
+    std::string shown = path.toStdString();
+    for (const std::string& known : strip_.files()) {
+        std::error_code ec;
+        if (std::filesystem::equivalent(std::filesystem::path(known), std::filesystem::path(shown), ec)) shown = known;
+    }
+    change([&shown](create::ImageStrip& strip) { strip.showOther(shown); });
     return true;
 }
 

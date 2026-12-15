@@ -10,6 +10,10 @@ Rectangle {
     property bool error: false
     property string title
     property string text
+    // What it offers beside its text ("Undo"), and the command of it; none:
+    // empty.
+    property string action
+    property string actionCommand
     signal closed()
 
     width: Theme.noticeWidth
@@ -52,7 +56,7 @@ Rectangle {
         id: words
         anchors.left: mark.right
         anchors.leftMargin: Theme.space10
-        anchors.right: closer.left
+        anchors.right: offer.visible ? offer.left : closer.left
         anchors.rightMargin: Theme.space6
         anchors.top: parent.top
         anchors.topMargin: Theme.space10
@@ -74,6 +78,18 @@ Rectangle {
             font.pixelSize: Theme.textBody
             wrapMode: Text.Wrap
         }
+    }
+    PushButton {
+        id: offer
+        visible: card.action.length > 0
+        anchors.right: closer.left
+        anchors.rightMargin: Theme.space6
+        anchors.verticalCenter: closer.verticalCenter
+        text: card.action
+        command: card.actionCommand
+        // Its command has no control: the card comes and goes.
+        controlName: ""
+        size: PushButton.Size.Small
     }
     IconButton {
         id: closer

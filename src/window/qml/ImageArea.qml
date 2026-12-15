@@ -3,13 +3,18 @@ import ImageGenerator
 
 // The middle of Create: the image (the last one made, or one dropped here),
 // the image a run is making in its place, and over it the card of the running
-// job, or the question before one.
+// job, or the question before one; else the toolbar of the image. Under it the
+// strip of the images made since the app was opened.
 Item {
     id: area
 
     required property JobQueue jobs
     required property ShownImage shown
     required property CardQuestion question
+    required property RunSettings run
+
+    // The run is what is looked at, and not an image of the strip.
+    readonly property bool atRun: shown.watching
 
     // The last frame stays until the finished image is read.
     property bool finishing: false
@@ -24,6 +29,7 @@ Item {
         id: frame
         anchors.fill: parent
         anchors.margins: Theme.space16
+        anchors.bottomMargin: Theme.stripHeight + Theme.space16
         radius: Theme.radiusCard
         color: "transparent"
         border.color: target.containsDrag ? Theme.accentLit : Theme.line
@@ -46,7 +52,7 @@ Item {
         }
         FormingImage {
             id: forming
-            visible: area.jobs.forming || area.finishing
+            visible: (area.jobs.forming && area.atRun) || area.finishing
             anchors.fill: picture
             frame: area.jobs.frame
         }
@@ -63,11 +69,39 @@ Item {
         }
     }
 
-    ProgressCard {
-        visible: area.jobs.busy
-        anchors.horizontalCenter: parent.horizontalCenter
+    Chip {
+        visible: area.run.keeps
+        anchors.left: frame.left
+        anchors.leftMargin: Theme.space16
+        anchors.top: frame.top
+        anchors.topMargin: Theme.space16
+        text: "Composition kept"
+        checked: true
+        cross: true
+        command: "create.keep"
+        // The Keep of the toolbar has the name.
+        controlName: ""
+    }
+    ImageToolbar {
+        visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
+                 && !(area.jobs.busy && area.atRun)
+        anchors.horizontalCenter: frame.horizontalCenter
+        anchors.bottom: frame.bottom
+        anchors.bottomMargin: Theme.space16
+        keeps: area.run.keeps
+    }
+    ImageStrip {
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2 * Theme.space16
+        shown: area.shown
+        jobs: area.jobs
+    }
+    ProgressCard {
+        visible: area.jobs.busy && area.atRun
+        anchors.horizontalCenter: frame.horizontalCenter
+        anchors.bottom: frame.bottom
+        anchors.bottomMargin: Theme.space16
         stage: area.jobs.stage
         timeLeft: area.jobs.timeLeft
         progress: area.jobs.progress
@@ -76,9 +110,9 @@ Item {
     }
     QuestionCard {
         visible: area.question.open
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2 * Theme.space16
+        anchors.horizontalCenter: frame.horizontalCenter
+        anchors.bottom: frame.bottom
+        anchors.bottomMargin: Theme.space16
         title: area.question.title
         text: area.question.text
         yesText: "Run anyway"

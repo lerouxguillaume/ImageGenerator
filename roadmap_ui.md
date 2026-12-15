@@ -388,10 +388,17 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       image (Run anyway, Cancel; not from the prototype, which has no such question),
       and the assistant cannot answer. The question about the hires upscaler's place
       comes with Sharpen detail (piece 8).
-   5. **The strip and the toolbar:** Vary (the shown image's own recorded settings with
-      a new seed, the panel not touched: an older image of the strip gives another of
-      itself), Keep (the shown image's seed for the next runs, with the panel's prompt;
-      lit, and a chip says "Composition kept"), Copy, Delete with Undo.
+   5. **The strip and the toolbar:** built. Under the image, those made since the app was
+      opened, the newest first (`create::ImageStrip`); an image joins when it is written,
+      and during a run an earlier one can be looked at, the run's own square coming back
+      to it. The toolbar, over the image's foot: Vary (the shown image's own recorded
+      settings with a new seed, one image, the panel not touched:
+      `vary::requestFromRecord`), Keep (the shown image's seed for the next runs, with
+      the panel's prompt, one image a run; lit, and a chip says "Composition kept"),
+      Copy, Delete with Undo on its notice (the session's deletions, the last first). A
+      tool that is not offered says why in its tip. Left out: the prototype's keys for
+      Vary and Keep (N, K: letters, which a text takes), "All in Library" (step 6),
+      Vary on an image sharpened with an upscaler (piece 8).
    6. **The waiting line** (decided 2026-12-13): Generate is offered during a
       generation, and a press adds the request behind it with the prompt and the choices
       of that moment; the button says how many wait, Activity lists them and each can be

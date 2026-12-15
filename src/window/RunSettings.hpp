@@ -10,6 +10,9 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstdint>
+#include <optional>
+
 namespace window {
 
 class Session;
@@ -37,6 +40,8 @@ class RunSettings : public QObject {
     Q_PROPERTY(int images READ images NOTIFY changed)
     Q_PROPERTY(int imagesMost READ imagesMost CONSTANT)
     Q_PROPERTY(bool sheet READ sheet NOTIFY changed)
+    // The composition of an image is kept (its seed).
+    Q_PROPERTY(bool keeps READ keeps NOTIFY changed)
     // Fine-tune is open; and its values in a few words, for when it is not.
     Q_PROPERTY(bool tuneOpen READ tuneOpen NOTIFY changed)
     Q_PROPERTY(QString tuneText READ tuneText NOTIFY changed)
@@ -57,6 +62,9 @@ public:
     // As typed ("3"). False: not a count it can make.
     bool    setImages(const QString& count);
     void    setSheet(bool sheet);
+    QString imagesFixed() const { return QString::fromStdString(choices_.imagesFixed()); }
+    // Keep: the seed of an image; none lets it go.
+    void    keepSeed(std::optional<std::int64_t> seed);
 
     QStringList sizes() const;
     int         size() const { return choices_.sizeIndex(); }
@@ -72,6 +80,7 @@ public:
     int         images() const { return choices_.images(); }
     int         imagesMost() const { return create::kMaxImages; }
     bool        sheet() const { return choices_.sheetTicked(); }
+    bool        keeps() const { return choices_.keeps(); }
     bool        tuneOpen() const { return tuneOpen_; }
     QString     tuneText() const;
 

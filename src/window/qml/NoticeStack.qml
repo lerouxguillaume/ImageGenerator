@@ -16,6 +16,8 @@ Column {
             error: modelData.error
             title: modelData.title
             text: modelData.text
+            action: modelData.action
+            actionCommand: modelData.command
             onClosed: Commands.run("notice.close", String(modelData.id))
         }
     }
