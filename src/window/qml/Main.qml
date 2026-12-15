@@ -13,6 +13,8 @@ Window {
     required property PromptDraft draft
     required property JobQueue jobs
     required property ShownImage shown
+    required property ModelChoice model
+    required property RunSettings run
 
     width: Theme.windowWidth
     height: Theme.windowHeight
@@ -58,6 +60,8 @@ Window {
                 id: promptPanel
                 draft: root.draft
                 jobs: root.jobs
+                model: root.model
+                run: root.run
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom

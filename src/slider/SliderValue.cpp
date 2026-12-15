@@ -54,7 +54,7 @@ bool Value::type(std::string_view typed) {
 
 bool Value::set(double value) {
     if (!std::isfinite(value)) return false;
-    const double taken = tidy(std::clamp(value, range_.min, range_.max));
+    const double taken = tidy(std::clamp(range_.whole ? std::round(value) : value, range_.min, range_.max));
     if (taken == value_) return false;
     value_ = taken;
     return true;

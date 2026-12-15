@@ -1,0 +1,81 @@
+#include "RunChoices.hpp"
+
+#include "../job/GenerationJobBuilder.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace create {
+namespace {
+
+// The prototype's sliders, but for their low ends (4 steps, guidance 1 there):
+// a few-step model runs at 1.
+constexpr slider::Range kSteps{1.0, 60.0, 1.0, true};
+constexpr slider::Range kGuidance{1.0, 15.0, 0.5};
+
+}  // namespace
+
+void RunChoices::setModel(const models::Entry* model, const AppConfig& settings) {
+    if (!model) return;
+    chosen_      = imagesize::fitFamily(chosen_, model->type, family_);
+    family_      = model->type;
+    anySize_     = model->capabilities.hiresCapable;
+    model_       = model->id;
+    ownSteps_    = std::clamp(settings.stepsFor(model->id), 1, jobbuilder::kMaxSteps);
+    ownGuidance_ = std::clamp(settings.guidanceFor(model->id), 0.0f, jobbuilder::kMaxCfg);
+}
+
+imagesize::Size RunChoices::size() const { return anySize_ ? chosen_ : imagesize::native(family_); }
+
+int RunChoices::sizeIndex() const { return imagesize::namedIndex(size(), family_); }
+
+std::string RunChoices::sizeFixed() const {
+    return anySize_ ? std::string() : std::string("This model has one size.");
+}
+
+bool RunChoices::setSize(std::string_view name) {
+    if (!anySize_) return false;
+    for (const imagesize::NamedSize& named : imagesize::named(family_)) {
+        if (name != named.name) continue;
+        chosen_ = named.size;
+        return true;
+    }
+    return false;
+}
+
+int RunChoices::steps() const {
+    const auto tuned = tuned_.find(model_);
+    return tuned != tuned_.end() ? tuned->second.steps.value_or(ownSteps_) : ownSteps_;
+}
+
+float RunChoices::guidance() const {
+    const auto tuned = tuned_.find(model_);
+    return tuned != tuned_.end() ? tuned->second.guidance.value_or(ownGuidance_) : ownGuidance_;
+}
+
+void RunChoices::setSteps(double steps) {
+    if (!std::isfinite(steps)) return;
+    const slider::Range range = stepsRange();
+    tuned_[model_].steps = static_cast<int>(std::lround(std::clamp(steps, range.min, range.max)));
+}
+
+void RunChoices::setGuidance(double guidance) {
+    if (!std::isfinite(guidance)) return;
+    const slider::Range range = guidanceRange();
+    tuned_[model_].guidance = static_cast<float>(std::clamp(guidance, range.min, range.max));
+}
+
+slider::Range RunChoices::stepsRange() const {
+    slider::Range range = kSteps;
+    range.max = std::max(range.max, static_cast<double>(ownSteps_));
+    return range;
+}
+
+slider::Range RunChoices::guidanceRange() const {
+    slider::Range range = kGuidance;
+    range.min = std::min(range.min, static_cast<double>(ownGuidance_));
+    range.max = std::max(range.max, static_cast<double>(ownGuidance_));
+    return range;
+}
+
+}  // namespace create

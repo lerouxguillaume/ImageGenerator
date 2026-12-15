@@ -21,6 +21,7 @@
 #include <string>
 
 struct Prompt;
+namespace create { struct Run; }
 
 namespace window {
 
@@ -31,8 +32,6 @@ class JobQueue : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by the window")
 
-    // The selected model's name, "" without one.
-    Q_PROPERTY(QString modelName READ modelName CONSTANT)
     // Why no generation can be asked for, said under Generate; "" when one can.
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed)
     // A job is running; Cancel was asked and it is winding down.
@@ -49,10 +48,11 @@ public:
     // remark of a job done (an image saved without its data) as done.
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
 
-    // `prompt`: gives the prompt as typed when Generate is called. `show`: is
+    // `prompt`: gives the prompt as typed when Generate is called, `choices`
+    // the size, the steps and the guidance of that moment. `show`: is
     // given the file of a job done, for Create to show. `seed`: the seed of
     // every run (the command's --debug-seed); none: a fresh one each.
-    JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise,
+    JobQueue(Session& session, std::function<Prompt()> prompt, std::function<create::Run()> choices, Raise raise,
              std::function<void(const std::string&)> show, std::optional<std::int64_t> seed,
              QObject* parent = nullptr);
 
@@ -61,7 +61,6 @@ public:
     bool generate();
     void cancel();
 
-    QString modelName() const;
     QString whyNot() const;
     bool    busy() const { return runner_.busy(); }
     bool    stopping() const { return runner_.stopAsked(); }
@@ -82,6 +81,7 @@ private:
 
     Session&                    session_;
     std::function<Prompt()>     prompt_;
+    std::function<create::Run()> choices_;
     Raise                       raise_;
     std::function<void(const std::string&)> show_;
     std::optional<std::int64_t> seed_;

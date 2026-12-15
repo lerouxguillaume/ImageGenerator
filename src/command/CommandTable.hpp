@@ -66,6 +66,12 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.prompt", .title = "Write the prompt", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.negative", .title = "Write what is not in the picture", .screen = Screen::Create,
      .takes = Takes::Typed},
+    // Their values: a model's id; the name of a size ("Portrait").
+    {.id = "create.model", .title = "Choose the model", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.size", .title = "Choose the size", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.tune", .title = "Show or hide Fine-tune", .screen = Screen::Create, .icon = "settings"},
+    {.id = "create.steps", .title = "Set the steps", .screen = Screen::Create, .takes = Takes::Typed},
+    {.id = "create.guidance", .title = "Set the guidance", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.image", .title = "Show an image file", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},

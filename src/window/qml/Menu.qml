@@ -25,6 +25,8 @@ T.Menu {
     y: !parent ? 0 : above ? -height - Theme.space4 : parent.height + Theme.space4
     implicitWidth: Theme.menuWidth
     implicitHeight: rows.contentHeight + 2 * Theme.space6
+    // A long list scrolls.
+    height: Math.min(implicitHeight, Theme.menuMaxHeight)
     padding: Theme.space6
     // The keyboard goes to the open menu: the arrows, Enter, Escape.
     focus: true
@@ -50,7 +52,9 @@ T.Menu {
         id: rows
         model: menu.contentModel
         currentIndex: menu.currentIndex
-        interactive: false
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
     }
 
     Repeater {

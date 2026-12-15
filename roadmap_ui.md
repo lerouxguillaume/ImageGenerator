@@ -357,24 +357,49 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    for an outside agent (on the table, after), the counting of the limits (the kind
    "asks first" is in the table and refuses the assistant; "n generations per
    request" comes with the chat).
-4. **Create:** the prompt panel, model and LoRAs, size, Fine-tune, Generate
-   with its count and Cancel, the image's toolbar, the strip. A waiting line (decided
-   2026-12-13): Generate is offered during a generation, and a press adds the request
-   behind it with the prompt and the choices of that moment; the button says how many
-   wait, Activity lists them and each can be removed there, with one "Clear" for all;
-   Cancel stops the one that runs and the next starts; a failed one does not stop
-   those behind it. Generations only: Generate stays refused during a training, an
-   import or the LLM. One worker as today, nothing in parallel on the card. Its rule
-   is headless, with a domain test; a piece of its own, after the model and the size.
-   Latent hires (decided 2026-12-13): Sharpen detail on a kept image uses the upscaler
-   when one is installed and Pixel otherwise, never Latent (the latents are gone). The
-   Fine-tune fold has a checkbox "Sharpen during the run (latent)", not ticked at
-   first, kept with the model's choices as steps and guidance are: ticked, each image
-   of the run is sharpened by Latent at Sharpen detail's factor, and Sharpen detail
-   is not offered on such an image ("Already sharpened"). "Always sharpen" in a
-   model's profile is decided with the profiles (step 7).
-5. **Create's tools:** Paint with its options, Extend, Recolour, Regions, Guide, Text.
-6. **Library:** the large view with its data, the selection bar, Compare, the trash with
+4. **Create**, in eight pieces (cut on 2026-12-15, decided with Guillaume); a Windows
+   QA pass after the fourth and after the last. It does not wait for the engine
+   (`roadmap_engine.md`, branch `engine`): only Sharpen detail touches the runtime, so
+   it comes last.
+   1. **Model, size, Fine-tune:** built. The model's list under its button, the family's
+      five sizes by name, steps and guidance in a fold that says its values when closed
+      (the rules: `create::RunChoices`). What is changed in the fold is kept for that
+      model until the app closes; a profile saves it (step 7). Left out: a typed size;
+      a way back to the model's own steps and guidance; the models the list cannot run
+      (missing folder, unknown family: the Models page, step 7); the list read again
+      when an import ends while the window is open (with piece 2's watch).
+   2. **LoRAs:** chips with their strength, "+ LoRA", the watch of the folders
+      (`catalogs::Watcher`), the model list's file included.
+   3. **Prompt:** Simple | Blocks, the negative behind a fold, the token count. The
+      saved words under a block are left out (nothing stores them yet), and Enhance has
+      no place yet.
+   4. **The run:** the count (1 to 4) and their sheet, the question of a busy card, the
+      image forming, the time left.
+   5. **The strip and the toolbar:** Vary (the shown image's own recorded settings with
+      a new seed, the panel not touched: an older image of the strip gives another of
+      itself), Keep (the shown image's seed for the next runs, with the panel's prompt;
+      lit, and a chip says "Composition kept"), Copy, Delete with Undo.
+   6. **The waiting line** (decided 2026-12-13): Generate is offered during a
+      generation, and a press adds the request behind it with the prompt and the choices
+      of that moment; the button says how many wait, Activity lists them and each can be
+      removed there, with one "Clear" for all; Cancel stops the one that runs and the
+      next starts; a failed one does not stop those behind it. Generations only:
+      Generate stays refused during a training, an import or the LLM. One worker as
+      today, nothing in parallel on the card. Its rule is headless, with a domain test.
+   7. **Upscale and Fix faces:** their jobs are there (`UpscaleJob`, `DetailJob`).
+   8. **Sharpen detail:** new work in the runtime: a hires pass runs only inside a
+      generation today, and is off in an Edit; nothing sharpens a finished image. On a
+      kept image it uses the upscaler when one is installed and Pixel otherwise, never
+      Latent (the latents are gone; decided 2026-12-13). The Fine-tune fold has a
+      checkbox "Sharpen during the run (latent)", not ticked at first, kept with the
+      model's choices as steps and guidance are: ticked, each image of the run is
+      sharpened by Latent at Sharpen detail's factor, and Sharpen detail is not offered
+      on such an image ("Already sharpened"). "Always sharpen" in a model's profile is
+      decided with the profiles (step 7).
+5. **Create's tools:** Redraw from this (it shares the Edit's source with Paint), Paint
+   with its options, Extend, Recolour, Regions, Guide, Text.
+6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
+   Library of Create's toolbar, the large view with its data, the selection bar, Compare, the trash with
    Undo and the record of deletions **(A**, for the preferences**)**.
 7. **Models and profiles, Import, Settings.**
 8. **Train:** a port; its rules are already headless (`src/train/`).

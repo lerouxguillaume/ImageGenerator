@@ -5,6 +5,7 @@
 #include "job/JobRunner.hpp"
 #include "job/JobStatus.hpp"
 #include "command/CommandTable.hpp"
+#include "create/RunChoices.hpp"
 #include "notice/NoticeList.hpp"
 #include "slider/SliderValue.hpp"
 #include "job/RunJob.hpp"
@@ -1193,6 +1194,11 @@ void testSliderValue() {
     CHECK(brush.type("64.5") && brush.text() == "64.5");
     CHECK(brush.drag(0.5) && brush.value() == 62.0);
 
+    // Only whole numbers: a typed one between two is the nearest.
+    Value steps(Range{1.0, 60.0, 1.0, true}, 25.0);
+    CHECK(steps.type("12.5") && steps.value() == 13.0 && steps.text() == "13");
+    CHECK(steps.type("0.2") && steps.value() == 1.0);
+
     // A range given wrong is made sound, and the value taken into it.
     Value wrong(Range{2.0, 2.0, 0.0}, 9.0);
     CHECK(wrong.range().max > wrong.range().min && wrong.range().step > 0.0);
@@ -1302,10 +1308,83 @@ void testCommands() {
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
     CHECK(ids(match("the")) == "create.cancel nav.library nav.assistant");
-    CHECK(ids(match("show")) == "nav.assistant frame.activity");
+    CHECK(ids(match("show")) == "create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");
     CHECK(match("zebra").empty() && match("open zebra").empty());
+}
+
+// What Create holds for a run (create::RunChoices): the size kept by its name
+// across the families, the steps and the guidance kept for each model.
+void testRunChoices() {
+    using imagesize::Size;
+    const auto model = [](const char* id, ModelType type, bool anySize = true) {
+        models::Entry m;
+        m.id   = id;
+        m.type = type;
+        m.capabilities.hiresCapable = anySize;
+        return m;
+    };
+    const models::Entry sd = model("sd", ModelType::SD15), xl = model("xl", ModelType::SDXL),
+                        fixed = model("fixed", ModelType::SDXL, false);
+    AppConfig settings;
+    settings.modelConfigs["xl"].numSteps      = 6;
+    settings.modelConfigs["xl"].guidanceScale = 2.0f;
+
+    create::RunChoices choices;
+    choices.setModel(nullptr, settings);
+    CHECK((choices.size() == Size{512, 512}));
+
+    // A model starts at its family's own size and at its settings.
+    choices.setModel(&xl, settings);
+    CHECK((choices.run() == create::Run{{1024, 1024}, 6, 2.0f}));
+    CHECK(choices.sizeIndex() == 0 && choices.sizeFixed().empty());
+
+    // A size by its name, kept by it in the other family.
+    CHECK(choices.setSize("Portrait") && choices.size() == (Size{832, 1216}) && choices.sizeIndex() == 1);
+    CHECK(!choices.setSize("portrait") && !choices.setSize("") && choices.sizeIndex() == 1);
+    choices.setModel(&sd, settings);
+    CHECK((choices.run() == create::Run{{512, 768}, settings.defaultNumSteps, settings.defaultGuidanceScale}));
+
+    // What is changed is that model's, and comes back with it.
+    choices.setSteps(40);
+    choices.setGuidance(5.5);
+    choices.setModel(&xl, settings);
+    CHECK(choices.steps() == 6 && choices.guidance() == 2.0f);
+    choices.setModel(&sd, settings);
+    CHECK(choices.steps() == 40 && choices.guidance() == 5.5f);
+
+    // One changed, the other goes on following the settings.
+    choices.setModel(&xl, settings);
+    choices.setSteps(8);
+    settings.modelConfigs["xl"].guidanceScale = 3.0f;
+    choices.setModel(&xl, settings);
+    CHECK(choices.steps() == 8 && choices.guidance() == 3.0f);
+
+    // Within the sliders; what is not a number changes nothing.
+    choices.setSteps(0);
+    CHECK(choices.steps() == 1);
+    choices.setSteps(900);
+    choices.setSteps(std::nan(""));
+    CHECK(choices.steps() == 60);
+    choices.setGuidance(99);
+    CHECK(choices.guidance() == 15.0f);
+
+    // A model set further than the sliders' ends keeps its value.
+    settings.modelConfigs["far"].numSteps      = 100;
+    settings.modelConfigs["far"].guidanceScale = 0.5f;
+    const models::Entry far = model("far", ModelType::SD15);
+    choices.setModel(&far, settings);
+    CHECK(choices.steps() == 100 && choices.stepsRange().max == 100.0);
+    CHECK(choices.guidance() == 0.5f && choices.guidanceRange().min == 0.5);
+
+    // A model with one size: its own, and the one chosen before comes back.
+    choices.setModel(&xl, settings);
+    CHECK(choices.setSize("Wide"));
+    choices.setModel(&fixed, settings);
+    CHECK((choices.size() == Size{1024, 1024}) && !choices.sizeFixed().empty() && !choices.setSize("Tall"));
+    choices.setModel(&xl, settings);
+    CHECK((choices.size() == Size{1344, 768}));
 }

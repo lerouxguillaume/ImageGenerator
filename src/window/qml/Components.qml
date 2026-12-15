@@ -130,6 +130,11 @@ Window {
                     onPicked: (index) => current = index
                 }
                 SegmentedControl {
+                    width: Theme.panelWidth - 2 * Theme.space16
+                    choices: ["Square", "Portrait", "Landscape", "Tall", "Wide"]
+                    onPicked: (index) => current = index
+                }
+                SegmentedControl {
                     choices: ["x2", "x4"]
                     enabled: false
                 }
@@ -300,6 +305,16 @@ Window {
                         onPicked: (index) => opener.chosen = index
                     }
                 }
+                Heading { text: "Model button: its list scrolls when it is long; without a model" }
+                ModelButton {
+                    width: Theme.menuWidth
+                    names: ["Animagine XL 4.0", "A model whose name is longer than its button", "DreamShaper 8"]
+                    families: ["SDXL", "SDXL", "SD 1.5"]
+                    current: 0
+                    controlName: "components.model"
+                    onPicked: (row) => current = row
+                }
+                ModelButton { none: "No model yet"; enabled: false }
                 Heading { text: "Memory meter: normal, tight, full, no card detected; the figures are its tip" }
                 Row {
                     spacing: Theme.space24

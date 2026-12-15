@@ -1,12 +1,12 @@
 #include "JobQueue.hpp"
 
 #include "Session.hpp"
+#include "../create/RunChoices.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../job/ScreenRequest.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../sd/core/SdNoise.hpp"
-#include "../size/ImageSize.hpp"
 
 #include <QMetaObject>
 
@@ -48,20 +48,15 @@ bool countsSteps(GenerationStage stage) {
 
 }  // namespace
 
-JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, Raise raise,
+JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, std::function<create::Run()> choices, Raise raise,
                    std::function<void(const std::string&)> show, std::optional<std::int64_t> seed, QObject* parent)
-    : QObject(parent), session_(session), prompt_(std::move(prompt)), raise_(std::move(raise)),
-      show_(std::move(show)), seed_(seed), service_(session.pipeline) {
+    : QObject(parent), session_(session), prompt_(std::move(prompt)), choices_(std::move(choices)),
+      raise_(std::move(raise)), show_(std::move(show)), seed_(seed), service_(session.pipeline) {
     // Called on the worker's thread at each step and at the job's end: one
     // queued call at a time brings the window's thread to read.
     runner_.status().onChange([this] {
         if (!syncAsked_.exchange(true)) QMetaObject::invokeMethod(this, &JobQueue::sync, Qt::QueuedConnection);
     });
-}
-
-QString JobQueue::modelName() const {
-    const models::Entry* model = session_.models.current();
-    return model ? QString::fromStdString(model->displayName) : QString();
 }
 
 QString JobQueue::whyNot() const {
@@ -100,20 +95,19 @@ bool JobQueue::generate() {
         std::filesystem::path(gallery::absoluteOutputDir(config.outputDir, platform::executableDir()))
         / gallery::outputFileName(static_cast<std::int64_t>(ticks));
 
-    // What the screen holds: the model, the prompt as typed, the model's own
-    // steps and guidance (as a command without --steps or --guidance), the
-    // family's size. The rules from there to the job are requestOf's and
-    // build()'s.
+    // What the screen holds: the model, the prompt as typed, the size, the
+    // steps and the guidance. The rules from there to the job are requestOf's
+    // and build()'s.
     jobbuilder::Screen screen;
     screen.model       = *model;
     screen.outputPath  = out.string();
     screen.typedPrompt = prompt_();
     screen.tokenizer   = session_.tokenizer();
-    screen.panel.numSteps      = config.stepsFor(model->id);
-    screen.panel.guidanceScale = config.guidanceFor(model->id);
-    const imagesize::Size size = imagesize::native(model->type);
-    screen.panel.width  = size.w;
-    screen.panel.height = size.h;
+    const create::Run run = choices_();
+    screen.panel.numSteps      = run.steps;
+    screen.panel.guidanceScale = run.guidance;
+    screen.panel.width         = run.size.w;
+    screen.panel.height        = run.size.h;
     screen.seedLocked = seed_.has_value();
     screen.seedText   = seed_ ? std::to_string(*seed_) : std::string();
     screen.freshSeed  = sd::randomSeed();
@@ -121,7 +115,9 @@ bool JobQueue::generate() {
     jobbuilder::Built built = jobbuilder::build(jobbuilder::requestOf(screen, config, {}));
     for (const std::string& change : built.changed) Logger::info("Generation: " + change);
     Logger::info("Generation from the window: model " + model->id + ", seed " + std::to_string(built.seed.value)
-                 + ", " + std::to_string(built.job.params.numSteps) + " steps");
+                 + ", " + std::to_string(run.size.w) + "x" + std::to_string(run.size.h) + ", "
+                 + std::to_string(built.job.params.numSteps) + " steps, guidance "
+                 + slider::Value::textOf(static_cast<double>(built.job.params.guidanceScale)));
 
     outputPath_ = built.job.outputPath;
     steps_      = built.job.params.numSteps;

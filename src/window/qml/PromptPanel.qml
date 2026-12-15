@@ -1,52 +1,178 @@
 import QtQuick
 import ImageGenerator
 
-// The right panel of Create: the prompt, the model, Generate. The negative
-// field is a plain one until the prompt has its Blocks.
+// The right panel of Create: the prompt, the model, the size, Fine-tune, and
+// Generate at its foot, always in sight: what is above it scrolls in a low
+// window. The negative field is a plain one until the prompt has its Blocks.
 Rectangle {
     id: panel
 
     required property PromptDraft draft
     required property JobQueue jobs
+    required property ModelChoice model
+    required property RunSettings run
 
     width: Theme.panelWidth
     color: Theme.side
 
-    Column {
-        anchors.fill: parent
-        anchors.margins: Theme.space16
-        spacing: Theme.space12
+    component Label: Text {
+        color: Theme.textMuted
+        font.pixelSize: Theme.textLabel
+    }
+    component Figure: Text {
+        color: Theme.textDim
+        font.pixelSize: Theme.textLabel
+    }
 
-        Text {
-            text: "Prompt"
-            color: Theme.text
-            font.pixelSize: Theme.textTitle
-            font.weight: Theme.weightStrong
+    // The margins are inside what scrolls: an outline a little off a control
+    // is not cut.
+    Flickable {
+        id: scroll
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: foot.top
+        contentHeight: column.implicitHeight + 2 * Theme.space16
+        interactive: contentHeight > height
+        // By the wheel: a drag is a selection in a text, or a slider's.
+        acceptedButtons: Qt.NoButton
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        Column {
+            id: column
+            x: Theme.space16
+            y: Theme.space16
+            width: scroll.width - 2 * Theme.space16
+            spacing: Theme.space16
+
+            Column {
+                width: parent.width
+                spacing: Theme.space8
+
+                Label { text: "Prompt" }
+                TextBox {
+                    id: positive
+                    width: parent.width
+                    height: Theme.promptHeight
+                    name: "Describe the image"
+                    controlName: "create.prompt"
+                    onTextChanged: panel.draft.edit(positive.text, negative.text)
+                }
+                TextBox {
+                    id: negative
+                    width: parent.width
+                    height: Theme.negativeHeight
+                    name: "What to keep out"
+                    controlName: "create.negative"
+                    onTextChanged: panel.draft.edit(positive.text, negative.text)
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.space8
+
+                Label { text: "Model" }
+                ModelButton {
+                    width: parent.width
+                    names: panel.model.names
+                    families: panel.model.families
+                    current: panel.model.current
+                    none: "No model yet"
+                    enabled: panel.model.current >= 0
+                    controlName: "create.model"
+                    onPicked: (row) => Commands.run("create.model", panel.model.idAt(row))
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.space8
+
+                Item {
+                    width: parent.width
+                    height: sizeLabel.height
+
+                    Label { id: sizeLabel; text: "Size" }
+                    Figure { anchors.right: parent.right; text: panel.run.sizeText }
+                }
+                SegmentedControl {
+                    width: parent.width
+                    choices: panel.run.sizes
+                    current: panel.run.size
+                    enabled: (Commands.why["create.size"] ?? "").length === 0
+                    controlName: "create.size"
+                    onPicked: (index) => Commands.run("create.size", panel.run.sizes[index])
+                }
+                Figure {
+                    visible: text.length > 0
+                    text: Commands.why["create.size"] ?? ""
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.space8
+
+                Item {
+                    width: parent.width
+                    height: fold.height
+
+                    PushButton {
+                        id: fold
+                        // Its text in line with the labels above it.
+                        x: -sidePadding
+                        text: panel.run.tuneOpen ? "− Fine-tune" : "+ Fine-tune"
+                        command: "create.tune"
+                        look: PushButton.Look.Ghost
+                        size: PushButton.Size.Small
+                    }
+                    Figure {
+                        visible: !panel.run.tuneOpen
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: panel.run.tuneText
+                    }
+                }
+                Column {
+                    visible: panel.run.tuneOpen
+                    width: parent.width
+                    spacing: Theme.space8
+
+                    Label { text: "Steps" }
+                    Slider {
+                        width: parent.width
+                        name: "Steps"
+                        controlName: "create.steps"
+                        whole: true
+                        min: panel.run.stepsMin
+                        max: panel.run.stepsMax
+                        step: panel.run.stepsStep
+                        value: panel.run.steps
+                        onEdited: (value) => panel.run.steps = value
+                    }
+                    Label { text: "Guidance" }
+                    Slider {
+                        width: parent.width
+                        name: "Guidance"
+                        controlName: "create.guidance"
+                        min: panel.run.guidanceMin
+                        max: panel.run.guidanceMax
+                        step: panel.run.guidanceStep
+                        value: panel.run.guidance
+                        onEdited: (value) => panel.run.guidance = value
+                    }
+                }
+            }
         }
-        TextBox {
-            id: positive
-            width: parent.width
-            height: Theme.promptHeight
-            name: "Prompt"
-            controlName: "create.prompt"
-            onTextChanged: panel.draft.edit(positive.text, negative.text)
-        }
-        TextBox {
-            id: negative
-            width: parent.width
-            height: Theme.negativeHeight
-            name: "Not in the picture"
-            controlName: "create.negative"
-            onTextChanged: panel.draft.edit(positive.text, negative.text)
-        }
-        Text {
-            width: parent.width
-            visible: text.length > 0
-            text: panel.jobs.modelName
-            color: Theme.textDim
-            font.pixelSize: Theme.textLabel
-            elide: Text.ElideRight
-        }
+    }
+    Column {
+        id: foot
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.space16
+        topPadding: Theme.space12
+        spacing: Theme.space8
+
         PushButton {
             width: parent.width
             text: "Generate"
@@ -54,12 +180,10 @@ Rectangle {
             look: PushButton.Look.Primary
             size: PushButton.Size.Large
         }
-        Text {
+        Figure {
             width: parent.width
             visible: text.length > 0
             text: panel.jobs.whyNot
-            color: Theme.textDim
-            font.pixelSize: Theme.textLabel
             wrapMode: Text.Wrap
         }
     }

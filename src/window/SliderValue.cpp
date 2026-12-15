@@ -29,6 +29,12 @@ void SliderValue::setStep(double step) {
     setRange(range);
 }
 
+void SliderValue::setWhole(bool whole) {
+    slider::Range range = asked_;
+    range.whole = whole;
+    setRange(range);
+}
+
 void SliderValue::setValue(double value) {
     askedValue_ = value;
     if (value_.set(value)) emit changed();

@@ -13,6 +13,8 @@ Item {
     property alias min: rule.min
     property alias max: rule.max
     property alias step: rule.step
+    // Only whole numbers (a count of steps).
+    property alias whole: rule.whole
     property alias value: rule.value
     // What the value is, for a screen reader and the field.
     property string name

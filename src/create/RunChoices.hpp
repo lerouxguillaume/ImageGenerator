@@ -1,0 +1,73 @@
+#pragma once
+// What the panel of Create holds for a run beside the prompt and the model:
+// the size, and the steps and guidance of Fine-tune. Headless: the window
+// only shows it (window::RunSettings).
+//
+//  - The size is one of the family's named ones. It is kept by its name when
+//    the model changes (Portrait on SD 1.5 is Portrait on SDXL:
+//    imagesize::fitFamily). A model exported at one size has that one, and
+//    the size chosen before comes back with a model that takes it.
+//  - The steps and the guidance are a model's: they start from what the
+//    settings say of it (AppConfig::stepsFor, guidanceFor), and what is
+//    changed here is kept for that model until the app closes. Nothing is
+//    written: a profile per model is step 7 of roadmap_ui.md.
+#include "../config/AppConfig.hpp"
+#include "../models/ModelSelection.hpp"
+#include "../size/ImageSize.hpp"
+#include "../slider/SliderValue.hpp"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace create {
+
+// What a run takes from it.
+struct Run {
+    imagesize::Size size;
+    int             steps    = 0;
+    float           guidance = 0.0f;
+    bool operator==(const Run&) const = default;
+};
+
+class RunChoices {
+public:
+    // The model now selected; null: none, and the choices stay as they are.
+    void setModel(const models::Entry* model, const AppConfig& settings);
+
+    Run run() const { return {size(), steps(), guidance()}; }
+
+    imagesize::Size size() const;
+    // Which of imagesize::named() it is.
+    int  sizeIndex() const;
+    // Why no other size can be chosen; "" when one can.
+    std::string sizeFixed() const;
+    // By its name ("Portrait"). False: no such name, or the size is fixed.
+    bool setSize(std::string_view name);
+
+    int   steps() const;
+    float guidance() const;
+    void  setSteps(double steps);
+    void  setGuidance(double guidance);
+    // The sliders: their usual ends, further when the model's own value in
+    // the settings is, which must not be cut by being shown.
+    slider::Range stepsRange() const;
+    slider::Range guidanceRange() const;
+
+private:
+    struct Tuned {
+        std::optional<int>   steps;
+        std::optional<float> guidance;
+    };
+
+    ModelType                    family_ = ModelType::SD15;
+    bool                         anySize_ = true;   // the model takes other sizes than its own
+    imagesize::Size              chosen_  = imagesize::native(ModelType::SD15);
+    std::string                  model_;            // its id, "" before the first one
+    int                          ownSteps_    = 25;
+    float                        ownGuidance_ = 7.0f;
+    std::map<std::string, Tuned> tuned_;            // what was changed here, by model id
+};
+
+}  // namespace create

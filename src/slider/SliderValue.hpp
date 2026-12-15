@@ -18,6 +18,7 @@ struct Range {
     double min  = 0.0;
     double max  = 1.0;
     double step = 0.05;   // of a drag; over 0
+    bool   whole = false; // only whole numbers: a typed 12.5 is 13 (a count of steps)
 };
 
 class Value {

@@ -186,6 +186,7 @@ set(DOMAIN_SOURCES
     src/job/JobRunner.cpp
     src/job/Task.cpp
     src/command/CommandTable.cpp
+    src/create/RunChoices.cpp
     src/notice/NoticeList.cpp
     src/slider/SliderValue.cpp
     src/train/TrainDataset.cpp
@@ -264,9 +265,11 @@ set(WINDOW_SOURCES
     src/window/Commands.cpp
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
+    src/window/ModelChoice.cpp
     src/window/Notices.cpp
     src/window/Palette.cpp
     src/window/PromptDraft.cpp
+    src/window/RunSettings.cpp
     src/window/Session.cpp
     src/window/Shell.cpp
     src/window/ShownImage.cpp
@@ -295,6 +298,7 @@ set(WINDOW_QML
     ImageArea.qml
     MemoryMeter.qml
     Menu.qml
+    ModelButton.qml
     NoticeCard.qml
     NoticeStack.qml
     SearchButton.qml

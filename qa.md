@@ -148,6 +148,18 @@ What the pass found, changed on Linux.
    console's last line `Log: <its path>`; exit code 0; no Application Error in the
    event log (Id 1000) and no `[CRASH]` line.
 
+## Create: model, size, Fine-tune (branch `qt`, written 2026-12-15)
+
+For the pass after the fourth piece of step 4 (`roadmap_ui.md`). Seen on Linux under
+Xephyr: the list, a change of family, the steps and guidance coming back with their
+model, a model of one size, an SD 1.5 image with the pixels of the command's.
+
+1. The window made as low as it goes (550), Fine-tune open, the wheel over the panel.
+   Expected: what is above Generate scrolls, Generate stays in sight.
+2. An SDXL model chosen, Portrait, its steps changed, Generate; the window closed and
+   opened. Expected: an image of 832 x 1216; the same model is selected at the start,
+   with the steps of the settings.
+
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 
 The export kept every weight as a graph input, and ONNX Runtime printed one

@@ -6,9 +6,11 @@
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
 #include "JobQueue.hpp"
+#include "ModelChoice.hpp"
 #include "Notices.hpp"
 #include "Palette.hpp"
 #include "PromptDraft.hpp"
+#include "RunSettings.hpp"
 #include "ShownImage.hpp"
 #include "Session.hpp"
 #include "Shell.hpp"
@@ -114,7 +116,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // the door here, where the window's objects are all known: none of them
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
-                  PromptDraft& draft, Activity& activity, Palette& palette) {
+                  PromptDraft& draft, ModelChoice& model, RunSettings& run, Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -138,6 +140,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         if (!jobs.busy()) return QStringLiteral("Nothing is running.");
                                         return jobs.stopping() ? QStringLiteral("It is stopping.") : QString();
                                     }});
+    commands.give("create.model",
+                  {[&model](const QString& id) { return model.select(id) ? Ran::Done : Ran::Failed; }, {}});
+    commands.give("create.size", {[&run](const QString& name) { return run.setSize(name) ? Ran::Done : Ran::Failed; },
+                                  [&run] { return run.sizeFixed(); }});
+    instant("create.tune", [&run] { run.setTuneOpen(!run.tuneOpen()); });
     // A file's path (a drop's too: ShownImage::fileOf), or a URL when what
     // was dropped is not a file.
     commands.give("create.image", {[&shown](const QString& file) {
@@ -163,9 +170,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        return Ran::Done;
                                    },
                                    {}});
-    // What a command is offered on: the job, and a prompt that says something.
+    // What a command is offered on: the job, a prompt that says something, a
+    // model that takes other sizes than its own.
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
     QObject::connect(&draft, &PromptDraft::saysNothingChanged, &commands, &Commands::refresh);
+    QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
                      [&commands](bool done) { commands.jobEnded("create.generate", done); });
@@ -218,8 +227,16 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     const auto    raise = [&notices](notice::Kind kind, const std::string& title, const std::string& text) {
         notices.post(kind, title, text);
     };
+    ModelChoice   model(session, raise);
+    RunSettings   run(session);
+    QObject::connect(&model, &ModelChoice::changed, &run, &RunSettings::readModel);
+    // The fields of Fine-tune are in sight before the assistant types there.
+    QObject::connect(&hand, &AssistantHand::controlChanged, &run, [&hand, &run] {
+        if (hand.control() == QLatin1String("create.steps") || hand.control() == QLatin1String("create.guidance"))
+            run.setTuneOpen(true);
+    });
     ShownImage    shown(raise);
-    JobQueue      jobs(session, [&draft] { return draft.prompt(); }, raise,
+    JobQueue      jobs(session, [&draft] { return draft.prompt(); }, [&run] { return run.run(); }, raise,
                        [&shown](const std::string& path) { shown.show(path); }, options.seed);
     Activity      activity(notices, jobs);
     // The search and the door name each other through functions: the search
@@ -241,7 +258,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     door = &commands;
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
-    if (!options.components) giveCommands(commands, shell, notices, shown, jobs, draft, activity, palette);
+    if (!options.components)
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, run, activity, palette);
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being
@@ -259,7 +277,9 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     } else {
         engine.setInitialProperties({{"draft", QVariant::fromValue(&draft)},
                                      {"jobs", QVariant::fromValue(&jobs)},
-                                     {"shown", QVariant::fromValue(&shown)}});
+                                     {"shown", QVariant::fromValue(&shown)},
+                                     {"model", QVariant::fromValue(&model)},
+                                     {"run", QVariant::fromValue(&run)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }
     auto* page = engine.rootObjects().isEmpty() ? nullptr
