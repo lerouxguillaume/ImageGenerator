@@ -1342,10 +1342,10 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.paint create.undostroke create.clearpaint create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.paint create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
                                "create.delete create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune create.source nav.assistant frame.activity");
-    CHECK(ids(match("a")).starts_with("create.paint create.clearpaint nav.assistant frame.activity"));
+    CHECK(ids(match("a")).starts_with("create.paint create.clearpaint create.recolour nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");
@@ -1719,6 +1719,12 @@ void testWaitingLine() {
         const jobs::AnyJob sharpened = sharper;
         CHECK(jobs::outputOf(sharpened) == "/out/d.png" && jobs::sourceOf(sharpened) == "/out/a.png");
         CHECK(jobs::doingOf(sharpened) == "Sharpen detail" && jobs::failedTitleOf(sharpened) == "Not sharpened");
+        recolour::Request area;
+        area.sourcePath = "/out/a.png";
+        area.outputPath = "/out/e.png";
+        const jobs::AnyJob recoloured = area;
+        CHECK(jobs::outputOf(recoloured) == "/out/e.png" && jobs::sourceOf(recoloured) == "/out/a.png");
+        CHECK(jobs::doingOf(recoloured) == "Recolour" && jobs::failedTitleOf(recoloured) == "Not recoloured");
         CHECK(jobs::doingOf(fixed) == "Fix faces" && jobs::failedTitleOf(fixed) == "Faces not fixed");
     }
 

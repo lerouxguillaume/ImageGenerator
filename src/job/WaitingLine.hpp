@@ -1,6 +1,6 @@
 #pragma once
 // What was asked for while a job runs (generations, upscales, faces to fix,
-// images to sharpen), in the order it was asked.
+// images to sharpen, areas to recolour), in the order it was asked.
 // Each is whole: its job was built at the press, so what the screen holds
 // afterwards does not change it. Headless: what starts them, one at a time,
 // is window::JobQueue.
@@ -11,6 +11,7 @@
 #include "GenerationJob.hpp"
 #include "ImageJobs.hpp"
 #include "../create/RunChoices.hpp"
+#include "../recolour/RecolourFile.hpp"
 
 #include <optional>
 #include <string>
@@ -22,7 +23,7 @@ namespace jobbuilder { struct Request; }
 namespace jobs {
 
 // The kinds of job that wait in one line for the one worker.
-using AnyJob = std::variant<GenerationJob, UpscaleJob, DetailJob, SharpenJob>;
+using AnyJob = std::variant<GenerationJob, UpscaleJob, DetailJob, SharpenJob, recolour::Request>;
 
 // The file it writes; the image it is made from, "" for a generation.
 const std::string& outputOf(const AnyJob& job);

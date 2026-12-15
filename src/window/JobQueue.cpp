@@ -227,6 +227,15 @@ bool JobQueue::sharpen(std::string_view command, const std::string& image, const
     return true;
 }
 
+bool JobQueue::recolour(std::string_view command) {
+    const std::string output = newOutput("Not recoloured");
+    if (output.empty()) return false;
+    recolour::Request job = jobbuilder::recolourOf(create_.edit(), output);
+    Logger::info("Recolour from the window: " + job.sourcePath + " in #" + inpaint::hexOfColour(job.colour));
+    addOfImage(command, std::move(job));
+    return true;
+}
+
 void JobQueue::addOfImage(std::string_view command, jobs::AnyJob job) {
     std::string title = jobs::doingOf(job);
     std::string note  = std::filesystem::path(jobs::sourceOf(job)).filename().string();
@@ -283,6 +292,13 @@ void JobQueue::startNext(bool asked) {
         runner_.post({GenerationStage::Idle, 1, 1,
                       [job = std::move(*sharpened), service = &service_](std::stop_token stop, GenerationProgress progress) {
                           return service->runSharpen(job, progress, std::move(stop));
+                      }});
+    } else if (auto* recolour = std::get_if<recolour::Request>(&next->job)) {
+        progress_.begin(1, 0);
+        // Over in a moment: nothing in it looks at a stop.
+        runner_.post({GenerationStage::Recolouring, 1, 1,
+                      [job = std::move(*recolour), service = &service_](std::stop_token, GenerationProgress progress) {
+                          return service->runRecolour(job, progress);
                       }});
     } else {
         GenerationJob& generation = std::get<GenerationJob>(next->job);

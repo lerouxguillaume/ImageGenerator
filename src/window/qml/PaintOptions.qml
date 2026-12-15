@@ -32,6 +32,41 @@ Flow {
         }
     }
 
+    // A colour, shown and typed.
+    component HexColour: Row {
+        id: pair
+
+        property color shown
+        property string hex
+        property string controlName
+        signal typed(string text)
+
+        spacing: Theme.space6
+
+        Rectangle {
+            width: Theme.controlSmall
+            height: Theme.controlSmall
+            radius: Theme.radiusSmall
+            color: pair.shown
+            border.width: Theme.hairline
+            border.color: Theme.lineStrong
+        }
+        Field {
+            id: digits
+            width: Theme.hexFieldWidth
+            small: true
+            name: "Six hex digits"
+            controlName: pair.controlName
+            text: pair.hex
+            onCommitted: (written) => {
+                pair.typed(written)
+                // The one way it is written, whatever was typed.
+                digits.text = pair.hex
+                digits.before = pair.hex
+            }
+        }
+    }
+
     // A result is shown, and not the image the area is painted on.
     PushButton {
         visible: !options.tools.sourceShown
@@ -110,32 +145,12 @@ Flow {
         visible: options.tools.fillIsColour
         of: colour
 
-        Row {
+        HexColour {
             id: colour
-            spacing: Theme.space6
-
-            Rectangle {
-                width: Theme.controlSmall
-                height: Theme.controlSmall
-                radius: Theme.radiusSmall
-                color: options.tools.fillShown
-                border.width: Theme.hairline
-                border.color: Theme.lineStrong
-            }
-            Field {
-                id: hex
-                width: Theme.hexFieldWidth
-                small: true
-                name: "Six hex digits"
-                controlName: "create.fillcolour"
-                text: options.tools.fillColour
-                onCommitted: (typed) => {
-                    options.tools.setFillColour(typed)
-                    // The one way it is written, whatever was typed.
-                    text = options.tools.fillColour
-                    before = text
-                }
-            }
+            shown: options.tools.fillShown
+            hex: options.tools.fillColour
+            controlName: "create.fillcolour"
+            onTyped: (text) => options.tools.setFillColour(text)
         }
     }
     IconButton {
@@ -170,6 +185,46 @@ Flow {
                 text: "Auto, by the image's size"
                 ticked: options.tools.softAuto
                 onClicked: Commands.run("create.softedge", ticked ? String(options.tools.softEdge) : "auto")
+            }
+        }
+    }
+    IconButton {
+        side: Theme.control
+        path: Icons.palette
+        tip: recolour.visible ? "" : "Recolour the painted area"
+        tipSide: Tooltip.Side.Below
+        checked: recolour.visible
+        onClicked: recolour.toggle()
+
+        Popover {
+            id: recolour
+
+            Text {
+                width: parent.width
+                text: "Recolour: a new image, the folds and the light kept"
+                wrapMode: Text.Wrap
+                color: Theme.textMuted
+                font.pixelSize: Theme.textLabel
+            }
+            HexColour {
+                shown: options.tools.recolourShown
+                hex: options.tools.recolour
+                controlName: "create.recolourcolour"
+                onTyped: (text) => options.tools.setRecolour(text)
+            }
+            PushButton {
+                id: go
+                text: "Recolour"
+                look: PushButton.Look.Primary
+                command: "create.recolour"
+            }
+            Text {
+                visible: go.whyNot.length > 0
+                width: parent.width
+                text: go.whyNot
+                wrapMode: Text.Wrap
+                color: Theme.textDim
+                font.pixelSize: Theme.textLabel
             }
         }
     }

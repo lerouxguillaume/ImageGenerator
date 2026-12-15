@@ -125,6 +125,12 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.fillcolour", .title = "Set the colour it starts from", .screen = Screen::Create,
      .takes = Takes::Typed},
     {.id = "create.softedge", .title = "Set the soft edge", .screen = Screen::Create, .takes = Takes::Value},
+    // The painted area given a colour (six hex digits, typed), its lighting
+    // kept: a new image, and no model runs.
+    {.id = "create.recolour", .title = "Recolour the painted area", .screen = Screen::Create, .kind = Kind::Job,
+     .icon = "palette"},
+    {.id = "create.recolourcolour", .title = "Set the colour of Recolour", .screen = Screen::Create,
+     .takes = Takes::Typed},
     // The image to redraw (edit::Session), and how much of it may change.
     {.id = "create.redraw", .title = "Redraw from the image, or stop", .screen = Screen::Create, .icon = "redraw"},
     {.id = "create.change", .title = "Set how much may change", .screen = Screen::Create, .takes = Takes::Typed},

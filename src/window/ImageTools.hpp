@@ -61,6 +61,9 @@ class ImageTools : public QObject {
     Q_PROPERTY(bool fillIsColour READ fillIsColour NOTIFY changed)
     Q_PROPERTY(QString fillColour READ fillColour NOTIFY changed)
     Q_PROPERTY(QColor fillShown READ fillShown NOTIFY changed)
+    // The colour Recolour gives the area, written and shown.
+    Q_PROPERTY(QString recolour READ recolour NOTIFY changed)
+    Q_PROPERTY(QColor recolourShown READ recolourShown NOTIFY changed)
     Q_PROPERTY(bool noiseStays READ noiseStays NOTIFY changed)
     // The soft edge in pixels, as a run has it; the app chooses it.
     Q_PROPERTY(int softEdge READ softEdge NOTIFY changed)
@@ -99,6 +102,7 @@ public:
     // not one, and nothing changed.
     bool setFill(const QString& name);
     Q_INVOKABLE bool setFillColour(const QString& hex);
+    Q_INVOKABLE bool setRecolour(const QString& hex);
     bool setSoftEdge(const QString& asked);
     Q_INVOKABLE QString fillNameAt(int index) const;
 
@@ -121,6 +125,8 @@ public:
     bool    fillIsColour() const { return edit().fill() == MaskFill::Colour; }
     QString fillColour() const;
     QColor  fillShown() const { return QColor::fromRgb(edit().fillColour()); }
+    QString recolour() const;
+    QColor  recolourShown() const { return QColor::fromRgb(edit().recolour()); }
     bool    noiseStays() const { return edit().noiseStays(); }
     int     softEdge() const;
     bool    softAuto() const { return edit().softEdge() < 0; }

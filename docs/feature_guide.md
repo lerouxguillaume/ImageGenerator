@@ -484,8 +484,8 @@ model exported at a fixed size cannot extend.
 
 # Recolour
 
-A painted area gets a new colour and keeps its lighting and folds. No model runs: it is
-immediate.
+A painted area gets a new colour and keeps its lighting and folds, fainter when the new
+colour is darker than the area. No model runs: it is immediate.
 
 **Window.** Edit an image, Paint mask over the area, type a colour in the Recolour row,
 **Recolour**. A new image is made from the source.

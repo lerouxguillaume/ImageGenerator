@@ -275,6 +275,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                           return tools.setSoftEdge(asked) ? Ran::Done : Ran::Failed;
                                       },
                                       paintFirst});
+    commands.give("create.recolourcolour", {{}, paintFirst});
+    // Not through runOf: it takes nothing of the card, so there is no question.
+    commands.give("create.recolour", {[&jobs](const QString&) {
+                                          return jobs.recolour("create.recolour") ? Ran::Started : Ran::Failed;
+                                      },
+                                      [&tools, &question, answerFirst] {
+                                          if (question.open()) return answerFirst();
+                                          return tools.edit().painted()
+                                                     ? QString()
+                                                     : QStringLiteral("Paint the area to recolour first.");
+                                      }});
     // Pressed on the image it starts from already, it stops, as Keep does.
     commands.give("create.redraw", {[&tools](const QString&) {
                                         if (tools.sourceShown()) tools.stop();

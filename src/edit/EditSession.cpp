@@ -13,6 +13,7 @@ void Session::reset() {
     fill_       = MaskFill::Original;
     fillColour_ = inpaint::kDefaultFillColour;
     softEdge_   = kAutoEdge;
+    recolour_   = kRecolourStart;
     extend_     = {};
 }
 

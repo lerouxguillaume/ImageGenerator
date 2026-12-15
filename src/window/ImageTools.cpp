@@ -114,6 +114,13 @@ bool ImageTools::setFillColour(const QString& hex) {
     return colour.has_value();
 }
 
+bool ImageTools::setRecolour(const QString& hex) {
+    const auto colour = inpaint::colourFromHex(hex.trimmed().toStdString());
+    if (colour) tools_.edit().setRecolour(*colour);
+    emit changed();
+    return colour.has_value();
+}
+
 bool ImageTools::setSoftEdge(const QString& asked) {
     bool      number = false;
     const int pixels = asked.toInt(&number);
@@ -168,6 +175,8 @@ QString ImageTools::fillNameAt(int index) const {
 }
 
 QString ImageTools::fillColour() const { return QString::fromStdString(inpaint::hexOfColour(edit().fillColour())); }
+
+QString ImageTools::recolour() const { return QString::fromStdString(inpaint::hexOfColour(edit().recolour())); }
 
 int ImageTools::softEdge() const {
     const models::Entry* model = session_.models.current();

@@ -99,13 +99,21 @@ void apply(std::uint8_t* image, const std::vector<float>& mask, int w, int h, in
                              static_cast<std::uint8_t>((colour >> 8) & 0xFF),
                              static_cast<std::uint8_t>(colour & 0xFF));
 
+    // How much of each pixel's difference from the mean is kept: all of it on a
+    // lighter colour; on a darker one less, as a dark cloth has fainter lights
+    // and shadows than a pale one under the same lamp. Kept whole, the lights
+    // of a pale area made navy came out periwinkle (QA pass 16). The ratio is
+    // of L + 16: a light multiplied by k multiplies that by the cube root of
+    // k, whatever the colour.
+    const float tone = std::min(1.0f, (target.l + 16.0f) / (mean.l + 16.0f));
+
     for (std::size_t i = 0; i < pixels; ++i) {
         const float m = std::clamp(mask[i], 0.0f, 1.0f);
         if (m <= 0.0f) continue;
         std::uint8_t* px = image + i * ch;
         const Lab p = labOf(px[2], px[1], px[0]);
-        const Lab moved{std::clamp(target.l + (p.l - mean.l), 0.0f, 100.0f),
-                        target.a + (p.a - mean.a), target.b + (p.b - mean.b)};
+        const Lab moved{std::clamp(target.l + tone * (p.l - mean.l), 0.0f, 100.0f),
+                        target.a + tone * (p.a - mean.a), target.b + tone * (p.b - mean.b)};
         const std::uint32_t rgb = rgbOf(withinGamut(moved));
         const float bgr[3] = {static_cast<float>(rgb & 0xFF), static_cast<float>((rgb >> 8) & 0xFF),
                               static_cast<float>((rgb >> 16) & 0xFF)};

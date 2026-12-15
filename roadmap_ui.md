@@ -463,7 +463,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       for an area. Left out: the masked area alone at full size. Seen: at 700 x 550 the
       row takes seven lines and the image is too small to paint on. For the QA pass: the
       hand's feel, and `[` `]` on a French keyboard (AltGr).
-   4. **Recolour:** a painted area given a new colour, its lighting kept. (0.5)
+   4. **Recolour:** built. A small card of Paint's row: a colour of its own and the
+      button. No model runs; the result is a new image at the source's full size, with
+      the row's soft edge, and waits in the line as the others. The area stays on the
+      source, for another colour. The recolouring itself changed: on a colour darker than
+      the area its lights and shadows are made fainter, so navy comes out navy (the
+      `recolour` command too).
    5. **Extend:** the sides and how much, the size before and after. (1)
    6. **Guide:** a picture read as pose, edges or depth (the ControlNet), its preview.
       (1)

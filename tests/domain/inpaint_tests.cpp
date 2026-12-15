@@ -459,6 +459,25 @@ void testRecolour() {
     recolour::apply(flat.data(), {1.0f, 1.0f, 0.5f}, 3, 1, 3, 0xFF8000);
     CHECK(flat[0] == 0x00 && std::abs(flat[1] - 0x80) <= 1 && flat[2] == 0xFF);
     CHECK(flat[6] == 50 && std::abs(flat[7] - 114) <= 1 && std::abs(flat[8] - 178) <= 1);
+    // A pale area made dark: its lights are fainter, in the order they were, and
+    // its mean is the colour asked. Made lighter: the whole difference is kept.
+    {
+        const std::vector<std::uint8_t> pale = {170, 170, 170, 230, 230, 230};
+        const auto l = [](const std::vector<std::uint8_t>& i, std::size_t at) {
+            return recolour::labOf(i[at + 2], i[at + 1], i[at]).l;
+        };
+        std::vector<std::uint8_t> navy = pale;
+        recolour::apply(navy.data(), {1.0f, 1.0f}, 2, 1, 3, 0x1A2F6B);
+        const Lab   asked = recolour::labOf(0x1A, 0x2F, 0x6B);
+        const float was = l(pale, 3) - l(pale, 0), is = l(navy, 3) - l(navy, 0);
+        CHECK(is > 4.0f && is < was * 0.6f);
+        CHECK(std::abs((l(navy, 0) + l(navy, 3)) / 2.0f - asked.l) < 1.0f);
+
+        const std::vector<std::uint8_t> dim = {60, 60, 60, 100, 100, 100};
+        std::vector<std::uint8_t>       pastel = dim;
+        recolour::apply(pastel.data(), {1.0f, 1.0f}, 2, 1, 3, 0xA0A0A0);
+        CHECK(std::abs((l(pastel, 3) - l(pastel, 0)) - (l(dim, 3) - l(dim, 0))) < 1.0f);
+    }
     // Nothing painted, or an image that is not in colour: nothing changes.
     std::vector<std::uint8_t> same(3 * 2, 77);
     recolour::apply(same.data(), {0.0f, 0.0f}, 2, 1, 3, 0xFF0000);
@@ -559,12 +578,13 @@ void testEditSession(const fs::path& tmp) {
         s.setErases(true);
         s.setFill(MaskFill::Noise);
         s.setSoftEdge(20);
+        s.setRecolour(0x112233);
         s.toggleExtend(2, 256);
         CHECK(s.active() && s.painted() && s.erases() && s.extend().right == 256);
     };
     const auto clean = [](const Session& s) {
         return !s.painted() && !s.mask().hasCanvas() && !s.erases() && !s.extend().any()
-               && s.fill() == MaskFill::Original && s.softEdge() == edit::kAutoEdge;
+               && s.fill() == MaskFill::Original && s.softEdge() == edit::kAutoEdge && s.recolour() == edit::kRecolourStart;
     };
 
     // Nothing at the start; an empty path starts nothing.

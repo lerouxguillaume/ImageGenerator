@@ -115,6 +115,9 @@ public:
     bool fixFaces(std::string_view command, const std::string& image, const detail::Installed& installed);
     // One sharpened into a new, larger file (sharpen::requestFromRecord).
     bool sharpen(std::string_view command, const std::string& image, const sharpen::Installed& installed);
+    // The painted area of the image to redraw given its new colour, into a new
+    // file (jobbuilder::recolourOf).
+    bool recolour(std::string_view command);
     // The job that runs; the next of the line starts.
     void cancel();
     // A request that waits, by its number. False: it is not in the line.

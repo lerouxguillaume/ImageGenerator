@@ -30,6 +30,8 @@ inline constexpr double        kBrushStartSize = 8.0;
 
 inline constexpr int kAutoEdge = -1;
 
+inline constexpr std::uint32_t kRecolourStart = 0x2040C0;
+
 class Session {
 public:
     bool               active() const { return !source_.empty(); }
@@ -82,6 +84,10 @@ public:
     void          setFillColour(std::uint32_t colour) { fillColour_ = colour; }
     int           softEdge() const { return softEdge_; }
     void          setSoftEdge(int pixels);
+    // The colour Recolour gives the painted area (no model runs: neither the
+    // strength nor the fill has a part in it).
+    std::uint32_t recolour() const { return recolour_; }
+    void          setRecolour(std::uint32_t colour) { recolour_ = colour; }
     // Noise at a strength that leaves grain of it in the image.
     bool          noiseStays() const;
 
@@ -106,6 +112,7 @@ private:
     MaskFill            fill_       = MaskFill::Original;
     std::uint32_t       fillColour_ = inpaint::kDefaultFillColour;
     int                 softEdge_   = kAutoEdge;
+    std::uint32_t       recolour_   = kRecolourStart;
     outpaint::Sides     extend_;
 };
 

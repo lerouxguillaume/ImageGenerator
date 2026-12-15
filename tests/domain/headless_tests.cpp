@@ -1150,6 +1150,13 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(painted.maskGrey == edit.mask().grey() && painted.maskW == 640 && painted.maskH == 512);
         CHECK(painted.maskFill == asked.maskFill && painted.maskFillColour == asked.maskFillColour
               && painted.maskFeather == asked.maskFeather);
+
+        // The same area recoloured, by its own colour; a copy of the mask.
+        edit.setRecolour(0x445566);
+        const recolour::Request recolour = jobbuilder::recolourOf(edit, "/out/r.png");
+        CHECK(recolour.sourcePath == source && recolour.outputPath == "/out/r.png" && recolour.maskPath.empty());
+        CHECK(recolour.colour == 0x445566 && recolour.feather == 12);
+        CHECK(recolour.maskGrey == edit.mask().grey() && recolour.maskW == 640 && recolour.maskH == 512);
     }
 
     // What requestOf decides between the screen and the builder.

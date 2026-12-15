@@ -17,6 +17,18 @@ void startFrom(Screen& screen, const edit::Session& edit) {
     screen.mask = &edit.mask();
 }
 
+recolour::Request recolourOf(const edit::Session& edit, const std::string& outputPath) {
+    recolour::Request out;
+    out.sourcePath = edit.source();
+    out.outputPath = outputPath;
+    out.maskGrey   = edit.mask().grey();
+    out.maskW      = edit.mask().width();
+    out.maskH      = edit.mask().height();
+    out.colour     = edit.recolour();
+    out.feather    = edit.softEdge();
+    return out;
+}
+
 const upscale::UpscalerInfo* hiresUpscalerOf(const Screen& screen, const AppConfig& settings,
                                              const std::vector<upscale::UpscalerInfo>& upscalers) {
     const auto& hires = screen.panel.hires;

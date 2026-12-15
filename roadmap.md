@@ -159,13 +159,10 @@ image extended on its sides.
 
 Built: a painted area given a new colour with its lighting kept.
 
-- Following the lightness of the typed colour too. Today the lightness of the area is
-  kept, so a dark colour comes out lighter than typed (`#1a2f6b` gives a periwinkle,
-  QA pass 16, F1). To find: a switch, or a part of the typed lightness, without losing
-  the folds and the light.
 - To judge by eye, a question of taste: whether Recolour replaces the three inpainting
   tries of the comic-strip wishlist (no. 18), from `qa-report-16/img/F_app_sheet.png`
-  (pass 16 found the folds and the light kept, the colour lighter than typed).
+  (pass 16 found the folds and the light kept, the colour lighter than typed, which was
+  changed on 2026-12-15).
 
 ## Upscaler: what is left
 

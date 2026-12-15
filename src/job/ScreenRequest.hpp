@@ -10,6 +10,7 @@
 #include "../edit/EditSession.hpp"
 #include "../inpaint/MaskCanvas.hpp"
 #include "../models/ModelSelection.hpp"
+#include "../recolour/RecolourFile.hpp"
 #include "../upscale/HiresUpscalerFit.hpp"
 
 #include <cstdint>
@@ -57,6 +58,10 @@ struct Screen {
 // change, the sides to extend, the mask and what its area starts from. No size is asked: the source
 // decides. Nothing when there is no Edit. The session must outlive the Request.
 void startFrom(Screen& screen, const edit::Session& edit);
+
+// The painted area of that source given the session's colour, into
+// `outputPath`. It holds its own copy of the mask, so it can wait.
+recolour::Request recolourOf(const edit::Session& edit, const std::string& outputPath);
 
 // The upscaler the hires pass of this run would use: the one of the settings,
 // when hires is on, on a model that can run it, in the mode Upscaler as the
