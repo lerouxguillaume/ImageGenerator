@@ -121,6 +121,10 @@ inline constexpr Spec kCommands[] = {
     {.id = "assistant.hide", .title = "Hide the assistant"},
     {.id = "frame.activity", .title = "Show or hide Activity", .icon = "activity"},
     {.id = "activity.close", .title = "Close Activity", .control = false},
+    // The requests that wait behind the generation that runs; one is given by
+    // its number in the line (jobs::Waiting::id).
+    {.id = "activity.remove", .title = "Remove a waiting request", .takes = Takes::Value, .control = false},
+    {.id = "activity.clear", .title = "Clear the waiting line", .control = false, .icon = "x"},
     {.id = "notice.close", .title = "Close a notice", .takes = Takes::Value, .control = false},
     {.id = "frame.search", .title = "Search or run a command", .shortcut = "Ctrl+K"},
     {.id = "search.close", .title = "Close the search", .control = false},

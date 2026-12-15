@@ -34,8 +34,8 @@ Rectangle {
         focusPolicy: Qt.StrongFocus
         text: bar.labels[index]
         onClicked: Commands.run(bar.commands[index])
-        Keys.onReturnPressed: click()
-        Keys.onEnterPressed: click()
+        Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+        Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
 
         background: Rectangle {
             radius: Theme.radiusField

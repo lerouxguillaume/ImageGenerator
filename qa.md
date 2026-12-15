@@ -198,6 +198,15 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
    with its model and LoRA (the log's `Generation from the window`), the panel as it was.
 14. Thirty images or more in the strip, the wheel over it. Expected: it scrolls, with
    no hitch when a new image joins.
+15. An SDXL run; during it, two more presses of Generate with another prompt and another
+   model, then Cancel on the one that runs. Expected: "Generate · 2 waiting", both in
+   Activity; the next starts at once with its own prompt and model (the log's
+   `Generation: request N starts`), the memory of the first model given back.
+16. Ctrl+Enter held down for two seconds during a run. Expected: one request added, not
+   several. (On Linux under Xephyr four came of it.)
+17. Four SDXL requests in the line and the app left alone to the end, then a close of the
+   window with two waiting. Expected: four images; the window closes at once, no process
+   left, no image of the two.
 
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 

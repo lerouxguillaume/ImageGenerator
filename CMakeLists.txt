@@ -186,6 +186,7 @@ set(DOMAIN_SOURCES
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
     src/job/RunProgress.cpp
+    src/job/WaitingLine.cpp
     src/job/Task.cpp
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp

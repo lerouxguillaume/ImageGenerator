@@ -105,9 +105,9 @@ std::string JobQueue::newOutput() {
             / gallery::outputFileName(static_cast<std::int64_t>(ticks))).string();
 }
 
-bool JobQueue::generate() {
+bool JobQueue::generate(std::string_view command) {
     const models::Entry* model = session_.models.current();
-    if (busy() || !model) return false;
+    if (!model) return false;
 
     // What the screen holds: the model, the prompt as typed, the size, the
     // steps and the guidance, the LoRAs in use. The rules from there to the
@@ -131,11 +131,10 @@ bool JobQueue::generate() {
     screen.seedLocked = seed.has_value();
     screen.seedText   = seed ? std::to_string(*seed) : std::string();
     screen.freshSeed  = sd::randomSeed();
-    return start(jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
+    return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
 }
 
-bool JobQueue::vary(const std::string& image, const std::vector<std::string>& loras) {
-    if (busy()) return false;
+bool JobQueue::vary(std::string_view command, const std::string& image, const std::vector<std::string>& loras) {
     const std::string output = newOutput();
     if (output.empty()) return false;
     const auto record = gallery::readRecord(std::filesystem::path(image));
@@ -147,10 +146,10 @@ bool JobQueue::vary(const std::string& image, const std::vector<std::string>& lo
         return false;
     }
     Logger::info("Vary: the settings of " + image);
-    return start(made.request, create::Run{});
+    return ask(command, made.request, create::Run{});
 }
 
-bool JobQueue::start(const jobbuilder::Request& request, const create::Run& run) {
+bool JobQueue::ask(std::string_view command, const jobbuilder::Request& request, const create::Run& run) {
     jobbuilder::Built built = jobbuilder::build(request);
     const GenerationParams& params = built.job.params;
     for (const std::string& change : built.changed) Logger::info("Generation: " + change);
@@ -163,18 +162,59 @@ bool JobQueue::start(const jobbuilder::Request& request, const create::Run& run)
         Logger::info("Generation: with " + std::filesystem::path(lora.path).filename().string() + " at "
                      + lora_catalog::Picks::textOf(lora.scale));
 
-    outputPath_ = built.job.outputPath;
-    run_        = run;
+    std::string note = jobs::waitingNote(request.modelName, params);
+    const int   id   = line_.add({.command = std::string(command), .title = jobs::waitingTitle(request),
+                                  .note = std::move(note), .job = std::move(built.job), .run = run});
+    if (busy()) {
+        Logger::info("Generation: request " + std::to_string(id) + " waits, " + std::to_string(waiting())
+                     + " in the line");
+        emit changed();
+    } else {
+        startNext(true);
+    }
+    return true;
+}
+
+void JobQueue::startNext(bool asked) {
+    std::optional<jobs::Waiting> next = line_.next();
+    if (!next) return;
+    if (!asked)
+        Logger::info("Generation: request " + std::to_string(next->id) + " starts, " + std::to_string(waiting())
+                     + " still in the line");
+    outputPath_ = next->job.outputPath;
+    run_        = next->run;
+    command_    = next->command;
     told_       = 0;
+    const GenerationParams& params = next->job.params;
     progress_.begin(params.numImages, params.numSteps);
-    frame_      = QImage();
+    // The frame itself stays: the page may still be reading the file of the
+    // run before.
+    frameIsOfRun_ = false;
     runner_.post({GenerationStage::Idle, 1, params.numImages,
-                  [job = std::move(built.job), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                  [job = std::move(next->job), service = &service_](std::stop_token stop, GenerationProgress progress) {
                       return service->run(job, progress, std::move(stop));
                   }});
-    made_.started();
+    made_.started(asked);
     emit changed();
+}
+
+void JobQueue::drop(const jobs::Waiting& request) {
+    Logger::info("Generation: request " + std::to_string(request.id) + " removed from the line");
+    emit dropped(QString::fromStdString(request.command));
+}
+
+bool JobQueue::removeWaiting(int id) {
+    const std::optional<jobs::Waiting> removed = line_.remove(id);
+    if (!removed) return false;
+    emit changed();
+    drop(*removed);
     return true;
+}
+
+void JobQueue::clearWaiting() {
+    const std::vector<jobs::Waiting> removed = line_.clear();
+    emit changed();
+    for (const jobs::Waiting& request : removed) drop(request);
 }
 
 void JobQueue::tellWritten(int upTo) {
@@ -199,8 +239,10 @@ void JobQueue::sync() {
     progress_.report(status.image.load(), status.step.load(), status.stage.load(), jobs::RunProgress::Clock::now());
     // An empty frame says that an image starts or that the run is over: the
     // one before stays until there is another.
-    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty())
+    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty()) {
         frame_ = QImage(frame.rgba.data(), frame.w, frame.h, qsizetype{4} * frame.w, QImage::Format_RGBA8888).copy();
+        frameIsOfRun_ = true;
+    }
 
     if (busy()) tellWritten(progress_.image() - 1);
 
@@ -216,8 +258,16 @@ void JobQueue::sync() {
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
                    outcome->title, outcome->message);
     }
-    emit changed();
-    if (outcome) emit ended(outcome->kind == JobOutcome::Kind::Done);
+    if (!outcome) {
+        emit changed();
+        return;
+    }
+    // Its command is told after the next has started: the window is not seen
+    // idle between the two.
+    const QString command = QString::fromStdString(command_);
+    if (line_.empty()) emit changed();
+    else startNext(false);
+    emit ended(command, outcome->kind == JobOutcome::Kind::Done);
 }
 
 }  // namespace window

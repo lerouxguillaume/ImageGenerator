@@ -29,13 +29,19 @@ void Activity::refresh() {
 
     QVariantList running;
     if (jobs_.busy()) running.push_back(QVariantMap{{"title", jobs_.title()}, {"note", jobs_.stage()}});
-    if (running != running_) {
+    QVariantList waiting;
+    for (const jobs::Waiting& request : jobs_.line().entries())
+        waiting.push_back(QVariantMap{{"id", request.id},
+                                      {"title", QString::fromStdString(request.title)},
+                                      {"note", QString::fromStdString(request.note)}});
+    if (running != running_ || waiting != waiting_) {
         running_ = running;
+        waiting_ = waiting;
         emit runningChanged();
     }
 
     const int  unseen = notices_.unseenErrors();
-    const int  count  = static_cast<int>(running_.size()) + unseen;
+    const int  count  = static_cast<int>(running_.size() + waiting_.size()) + unseen;
     const bool alert  = unseen > 0;
     if (count != count_ || alert != alert_) {
         count_ = count;

@@ -409,11 +409,16 @@ Window {
                     IconButton { path: Icons.activity; tip: "Activity"; count: 2 }
                     IconButton { path: Icons.activity; tip: "Activity"; count: 12; alert: true }
                 }
-                Heading { text: "Activity card: a job that runs, something done, an error" }
+                Heading { text: "Activity card: a job that runs, a request that waits, something done, an error" }
                 ActivityCard {
                     look: ActivityCard.Look.Running
                     title: "Generating"
                     note: "Step 10 / 25"
+                }
+                ActivityCard {
+                    look: ActivityCard.Look.Waiting
+                    title: "A knight at a castle gate, sunset, seen from far below the walls"
+                    note: "Animagine XL 4.0 · 832 x 1216 · 3 images"
                 }
                 ActivityCard {
                     title: "Saved without its data"
@@ -428,6 +433,7 @@ Window {
                 ActivityPanel {
                     height: Theme.menuWidth
                     running: [{ title: "Generating", note: "Loading model..." }]
+                    waiting: [{ id: 1, title: "A fox in a forest", note: "Animagine XL 4.0 · 1024 x 1024" }]
                     kept: [{ error: true, title: "Generation failed", note: "Out of GPU memory. · 14:30" },
                            { error: false, title: "A title alone", note: "14:02" }]
                 }

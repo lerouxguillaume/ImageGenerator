@@ -6,7 +6,8 @@
 //  - The newest is first. An image joins when it is written, during its run.
 //  - The view follows a run from its start: its image forming, then the file
 //    it leaves. Who picks another image meanwhile is left on it, until they
-//    come back to the run (watch()).
+//    come back to the run (watch()). A run that starts by itself after
+//    another (the waiting line) takes the view only from the one before.
 //  - An image dropped on the window is shown without joining.
 #include <cstddef>
 #include <string>
@@ -26,6 +27,9 @@ public:
     bool watching() const { return running_ && watching_; }
 
     void runStarted();
+    // The same, for one that nobody pressed for just now: the view goes on to
+    // it when it was on the run that ended last.
+    void nextStarted();
     // False: it is there already.
     bool wrote(const std::string& file);
     // `left`: the file the run leaves to see, "" for none. Shown when the
@@ -59,6 +63,7 @@ private:
     std::string              shown_;
     bool                     running_  = false;
     bool                     watching_ = false;
+    bool                     followed_ = false;   // the run that ended last, to its end
 };
 
 }  // namespace create

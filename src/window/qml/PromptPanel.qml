@@ -168,7 +168,8 @@ Rectangle {
             PushButton {
                 id: generate
                 width: parent.width - counter.width
-                text: "Generate"
+                // A press during a run adds a request behind it.
+                text: panel.jobs.waiting > 0 ? "Generate · " + panel.jobs.waiting + " waiting" : "Generate"
                 command: "create.generate"
                 look: PushButton.Look.Primary
                 size: PushButton.Size.Large

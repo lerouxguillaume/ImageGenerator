@@ -37,8 +37,8 @@ T.Button {
     onClicked: list.toggle()
     // Enter presses as Space does, on every system (Qt asks the system which
     // keys press a button, and Windows says Space alone).
-    Keys.onReturnPressed: click()
-    Keys.onEnterPressed: click()
+    Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+    Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
 
     background: Rectangle {
         opacity: button.faint ? Theme.offOpacity : 1

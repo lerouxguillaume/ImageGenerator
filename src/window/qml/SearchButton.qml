@@ -26,8 +26,8 @@ T.Button {
     text: "Search or run a command"
     enabled: whyNot.length === 0
     onClicked: if (command.length > 0) Commands.run(command)
-    Keys.onReturnPressed: click()
-    Keys.onEnterPressed: click()
+    Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+    Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
 
     background: Rectangle {
         radius: Theme.radiusControl

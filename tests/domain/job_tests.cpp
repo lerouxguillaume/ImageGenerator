@@ -8,6 +8,7 @@
 #include "create/ImageStrip.hpp"
 #include "create/RunChoices.hpp"
 #include "job/VaryJobBuilder.hpp"
+#include "job/WaitingLine.hpp"
 #include "job/RunProgress.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sheet/SheetLayout.hpp"
@@ -1336,7 +1337,7 @@ void testCommands() {
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
     CHECK(ids(match("the")) == "create.cancel create.keepout create.vary create.copy create.delete "
-                               "create.undodelete nav.library nav.assistant");
+                               "create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
@@ -1536,6 +1537,24 @@ void testImageStrip() {
     strip.runEnded("");   // cancelled before its first image
     CHECK(strip.shown() == "b" && strip.files().size() == 3);
 
+    // The next of the line takes the view from the run before it only.
+    {
+        create::ImageStrip line;
+        line.runStarted();
+        line.wrote("1");
+        line.runEnded("1");
+        line.nextStarted();
+        CHECK(line.watching() && line.shown() == "1");
+        line.pick("1");
+        line.runEnded("2");
+        line.nextStarted();
+        CHECK(line.running() && !line.watching() && line.shown() == "1");
+        CHECK(line.watch());
+        line.runEnded("");
+        line.nextStarted();
+        CHECK(line.watching());
+    }
+
     // Deleted: the one after it, at the end the one before; then back.
     strip.removed("b");
     CHECK((strip.files() == Files{"c", "a"}) && strip.shown() == "a");
@@ -1559,6 +1578,50 @@ void testImageStrip() {
     CHECK(strip.shown() == "c");
     strip.restored("drop");
     CHECK(strip.shown() == "drop" && strip.files().size() == 2 && (strip.gone() == Files{"a"}));
+}
+
+// The requests behind the run that goes on (jobs::WaitingLine).
+void testWaitingLine() {
+    jobs::WaitingLine line;
+    CHECK(line.empty() && !line.next() && !line.remove(1) && line.clear().empty());
+    const auto ask = [&line](const char* title) {
+        jobs::Waiting request;
+        request.command = "create.generate";
+        request.title   = title;
+        return line.add(std::move(request));
+    };
+    const int  a = ask("a");
+    const int  b = ask("b");
+    const int  c = ask("c");
+    CHECK(a != b && b != c && line.entries().size() == 3 && line.entries().front().title == "a");
+
+    // One of the middle goes; the order stays.
+    const auto gone = line.remove(b);
+    CHECK(gone && gone->title == "b" && gone->command == "create.generate" && !line.remove(b));
+    const auto first = line.next();
+    CHECK(first && first->id == a && !line.remove(a));
+    // One asked later is behind, and has a number of its own.
+    const int d = ask("d");
+    CHECK(d > c && line.next()->id == c && line.next()->id == d && line.empty());
+    ask("e");
+    ask("f");
+    CHECK(line.clear().size() == 2 && line.empty() && ask("g") > d);
+
+    // What Activity says of one.
+    jobbuilder::Request request;
+    CHECK(jobs::waitingTitle(request) == "No prompt");
+    request.givenPrompt = "masterpiece, a fox";
+    CHECK(jobs::waitingTitle(request) == "masterpiece, a fox");
+    request.typedPrompt = PromptParser::parse("a fox, in a forest", "text");
+    CHECK(jobs::waitingTitle(request) == "a fox, in a forest");
+    GenerationParams params;
+    params.width = params.height = 0;
+    params.numImages             = 1;
+    CHECK(jobs::waitingNote("XL", params) == "XL");
+    params.width     = 832;
+    params.height    = 1216;
+    params.numImages = 3;
+    CHECK(jobs::waitingNote("XL", params) == "XL · 832 x 1216 · 3 images");
 }
 
 // Vary: the request from an image's data (vary::requestFromRecord).

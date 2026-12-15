@@ -40,7 +40,6 @@
 
 #include <exception>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -134,35 +133,28 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                            {}});
     };
     const auto cannotRun = [&jobs, &draft] {
-        if (jobs.busy()) return QStringLiteral("A generation is running.");
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
-    // The command whose run goes on, which its end is told to.
-    const auto startedBy = std::make_shared<std::string_view>();
-    const auto runOf = [&question, startedBy](std::string_view id, const std::function<bool()>& start) {
-        const std::function<bool()> go = [start, startedBy, id] {
-            if (!start()) return false;
-            *startedBy = id;
-            return true;
-        };
+    // Asked at the press and for a run that starts now: one that waits finds
+    // the card as the run before leaves it, and a line left alone does not
+    // stop at a question.
+    const auto runOf = [&question, &jobs](const std::function<bool()>& go) {
         // The question says why nothing started.
-        if (question.ask(go)) return Ran::Failed;
+        if (!jobs.busy() && question.ask(go)) return Ran::Failed;
         return go() ? Ran::Started : Ran::Failed;
     };
     const auto answerFirst = [] { return QStringLiteral("Answer the question first."); };
     commands.give("create.generate",
-                  {[&jobs, runOf](const QString&) { return runOf("create.generate", [&jobs] { return jobs.generate(); }); },
+                  {[&jobs, runOf](const QString&) { return runOf([&jobs] { return jobs.generate("create.generate"); }); },
                    [&question, cannotRun, answerFirst] { return question.open() ? answerFirst() : cannotRun(); }});
     commands.give("create.vary", {[&jobs, &actions, &loras, runOf](const QString&) {
-                                      return runOf("create.vary", [&jobs, &loras, file = actions.file()] {
-                                          return jobs.vary(file, loras.files());
+                                      return runOf([&jobs, &loras, file = actions.file()] {
+                                          return jobs.vary("create.vary", file, loras.files());
                                       });
                                   },
-                                  [&jobs, &actions, &question, answerFirst] {
-                                      if (question.open()) return answerFirst();
-                                      return jobs.busy() ? QStringLiteral("A generation is running.")
-                                                         : actions.whyNotVary();
+                                  [&actions, &question, answerFirst] {
+                                      return question.open() ? answerFirst() : actions.whyNotVary();
                                   }});
     // Generate's run is what Create holds at the answer; its end is told to
     // the command that asked.
@@ -272,6 +264,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     instant("assistant.hide", [&shell] { shell.setAssistantOpen(false); });
     instant("frame.activity", [&activity] { activity.setOpen(!activity.open()); });
     instant("activity.close", [&activity] { activity.setOpen(false); });
+    commands.give("activity.remove", {[&jobs](const QString& id) {
+                                          return jobs.removeWaiting(id.toInt()) ? Ran::Done : Ran::Failed;
+                                      },
+                                      {}});
+    commands.give("activity.clear", {[&jobs](const QString&) {
+                                         jobs.clearWaiting();
+                                         return Ran::Done;
+                                     },
+                                     [&jobs] {
+                                         return jobs.waiting() > 0 ? QString() : QStringLiteral("Nothing is waiting.");
+                                     }});
     instant("frame.search", [&palette] { palette.setOpen(true); });
     instant("search.close", [&palette] { palette.setOpen(false); });
     commands.give("notice.close", {[&notices](const QString& id) {
@@ -291,7 +294,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
-                     [&commands, startedBy](bool done) { commands.jobEnded(*startedBy, done); });
+                     [&commands](const QString& id, bool done) { commands.jobEnded(id.toStdString(), done); });
+    QObject::connect(&jobs, &JobQueue::dropped, &commands,
+                     [&commands](const QString& id) { commands.jobEnded(id.toStdString(), false); });
     commands.complete();
 }
 
@@ -361,7 +366,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }},
                        raise,
-                       {[&shown] { shown.change([](create::ImageStrip& strip) { strip.runStarted(); }); },
+                       {[&shown](bool asked) {
+                            shown.change([asked](create::ImageStrip& strip) {
+                                if (asked) strip.runStarted();
+                                else strip.nextStarted();
+                            });
+                        },
                         [&shown](const std::string& file) {
                             shown.change([&file](create::ImageStrip& strip) { strip.wrote(file); });
                         },

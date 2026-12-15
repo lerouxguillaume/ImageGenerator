@@ -162,8 +162,8 @@ T.Menu {
         // The choice is the owner's: what is drawn follows it.
         nextCheckState: () => menu.ticked ? Qt.Checked : Qt.Unchecked
         onClicked: menu.tickPressed()
-        Keys.onReturnPressed: click()
-        Keys.onEnterPressed: click()
+        Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+        Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
 
         background: Rectangle {
             radius: Theme.radiusSmall

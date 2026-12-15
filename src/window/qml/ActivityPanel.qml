@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import ImageGenerator
 import QtQuick.Effects
 
-// The Activity panel: the jobs that run now, then what was said (the errors
+// The Activity panel: the jobs that run now, the requests that wait behind
+// them, each with a cross that removes it, then what was said (the errors
 // and the things done), the latest first. It is put at the right of the
 // window, over the page. It decides nothing: the two lists are given, and
 // its cross says `closed`.
@@ -11,6 +13,8 @@ Rectangle {
 
     // Each a map: title, note.
     property var running: []
+    // Each a map: id, title, note.
+    property var waiting: []
     // Each a map: error (bool), title, note.
     property var kept: []
     signal closed()
@@ -98,6 +102,43 @@ Rectangle {
                     note: modelData.note
                 }
             }
+            Item {
+                visible: panel.waiting.length > 0
+                width: list.width
+                height: clearer.height
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.space8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Waiting"
+                    color: Theme.textDim
+                    font.pixelSize: Theme.textLabel
+                }
+                PushButton {
+                    id: clearer
+                    anchors.right: parent.right
+                    text: "Clear"
+                    look: PushButton.Look.Ghost
+                    size: PushButton.Size.Small
+                    command: "activity.clear"
+                    // Its command has no control: the panel comes and goes.
+                    controlName: ""
+                }
+            }
+            Repeater {
+                model: panel.waiting
+
+                ActivityCard {
+                    required property var modelData
+
+                    width: list.width
+                    look: ActivityCard.Look.Waiting
+                    title: modelData.title
+                    note: modelData.note
+                    onRemoved: Commands.run("activity.remove", String(modelData.id))
+                }
+            }
             Repeater {
                 model: panel.kept
 
@@ -111,7 +152,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: panel.running.length === 0 && panel.kept.length === 0
+                visible: panel.running.length === 0 && panel.waiting.length === 0 && panel.kept.length === 0
                 leftPadding: Theme.space8
                 text: "Nothing yet"
                 color: Theme.textDim

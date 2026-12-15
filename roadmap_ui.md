@@ -336,8 +336,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    is its control's name. A run is one line of the log with who asked; a refusal says
    why; a job's end is told (`ended`). `ctest` refuses a command named in a page that
    the table does not have (`qml_commands`). The user's own typing does not pass
-   through the door (the field gives its text as before). Generate while a job runs
-   stays refused until the waiting line of step 4. Generate
+   through the door (the field gives its text as before). Generate
    with no word in the prompt field is not offered either ("Type a prompt first.",
    decided 2026-12-13 after QA pass 39; `generate` on the command line is as it
    was). The search
@@ -399,13 +398,16 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       tool that is not offered says why in its tip. Left out: the prototype's keys for
       Vary and Keep (N, K: letters, which a text takes), "All in Library" (step 6),
       Vary on an image sharpened with an upscaler (piece 8).
-   6. **The waiting line** (decided 2026-12-13): Generate is offered during a
-      generation, and a press adds the request behind it with the prompt and the choices
-      of that moment; the button says how many wait, Activity lists them and each can be
-      removed there, with one "Clear" for all; Cancel stops the one that runs and the
-      next starts; a failed one does not stop those behind it. Generations only:
-      Generate stays refused during a training, an import or the LLM. One worker as
-      today, nothing in parallel on the card. Its rule is headless, with a domain test.
+   6. **The waiting line** (decided 2026-12-13): built. Generate and Vary are offered
+      during a generation, and a press adds the request behind it, whole: with the prompt
+      and the choices of that moment (`jobs::WaitingLine`); the button says how many wait,
+      Activity lists them, each with a cross, and one "Clear" for all; Cancel stops the one
+      that runs and the next starts; a failed one does not stop those behind it. A run that
+      starts from the line takes Create's view only when it was on the run before. The
+      question of a card in use is asked at a press with nothing running, never between two
+      runs. Left out: changing the order, a limit, keeping the line when the app closes.
+      Generations only: Generate is to be refused during a training, an import or the LLM,
+      which comes with their screens.
    7. **Upscale and Fix faces:** their jobs are there (`UpscaleJob`, `DetailJob`).
    8. **Sharpen detail:** new work in the runtime: a hires pass runs only inside a
       generation today, and is off in an Edit; nothing sharpens a finished image. On a

@@ -16,8 +16,8 @@ T.Button {
     padding: 0
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    Keys.onReturnPressed: click()
-    Keys.onEnterPressed: click()
+    Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+    Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
 
     background: Rectangle {
         radius: Theme.radiusSmall

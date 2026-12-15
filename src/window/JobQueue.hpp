@@ -1,6 +1,7 @@
 #pragma once
 // The one job the window runs at a time, for the pages: what the job is
-// doing, the image it made, how it ended. Generate and Cancel are asked
+// doing, the image it made, how it ended, and the requests that wait behind it
+// (jobs::WaitingLine), each started when the one before is over. Generate and Cancel are asked
 // through the window's commands (create.generate, create.cancel), not by a
 // page. A thin adapter over
 // jobs::Runner and GenerationService; the job itself is jobbuilder::build()'s.
@@ -10,6 +11,7 @@
 #include "../create/RunChoices.hpp"
 #include "../job/JobRunner.hpp"
 #include "../job/RunProgress.hpp"
+#include "../job/WaitingLine.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QImage>
@@ -22,6 +24,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct LoraEntry;
@@ -54,6 +57,8 @@ class JobQueue : public QObject {
     // run, for a page that still reads the finished file.
     Q_PROPERTY(QImage frame READ frame NOTIFY changed)
     Q_PROPERTY(bool forming READ forming NOTIFY changed)
+    // How many requests wait behind the job.
+    Q_PROPERTY(int waiting READ waiting NOTIFY changed)
 
 public:
     // What a job has to say once it is over goes to the frame's notices
@@ -69,11 +74,12 @@ public:
         std::function<std::vector<LoraEntry>()> loras;
     };
 
-    // Told of a run: it started; an image of it (or its sheet) is written;
+    // Told of a run: it started (`asked`: at a press, and not from the line);
+    // an image of it (or its sheet) is written;
     // it is over, with the file it leaves to see (create::shownAfter), "" for
     // none.
     struct Made {
-        std::function<void()>                   started;
+        std::function<void(bool asked)>         started;
         std::function<void(const std::string&)> wrote;
         std::function<void(const std::string&)> over;
     };
@@ -83,14 +89,20 @@ public:
     JobQueue(Session& session, Create create, Raise raise, Made made,
              std::optional<std::int64_t> seed, QObject* parent = nullptr);
 
-    // False: no job was started (one runs, no model, an output folder that
-    // cannot be used, which a notice says).
-    bool generate();
+    // What Create holds now, run at once or put behind what runs. `command`:
+    // who is told of its end (ended). False: nothing was asked (no model, an
+    // output folder that cannot be used, which a notice says).
+    bool generate(std::string_view command);
     // One more image with the settings of that one and another seed
     // (vary::requestFromRecord). `loras`: the files of the LoRA folder. False
     // as generate(), or when that image cannot be varied, which a notice says.
-    bool vary(const std::string& image, const std::vector<std::string>& loras);
+    bool vary(std::string_view command, const std::string& image, const std::vector<std::string>& loras);
+    // The job that runs; the next of the line starts.
     void cancel();
+    // A request that waits, by its number. False: it is not in the line.
+    bool removeWaiting(int id);
+    void clearWaiting();
+    const jobs::WaitingLine& line() const { return line_; }
 
     QString whyNot() const;
     bool    busy() const { return runner_.busy(); }
@@ -101,12 +113,15 @@ public:
     double  progress() const;
     QString timeLeft() const;
     QImage  frame() const { return frame_; }
-    bool    forming() const { return busy() && !frame_.isNull(); }
+    bool    forming() const { return busy() && frameIsOfRun_; }
+    int     waiting() const { return static_cast<int>(line_.entries().size()); }
 
 signals:
     void changed();
-    // The job is over. `done`: its image was made.
-    void ended(bool done);
+    // The job that command asked for is over. `done`: its image was made.
+    void ended(const QString& command, bool done);
+    // A request was removed from the line: its command has no job any more.
+    void dropped(const QString& command);
 
 private:
     // On the window's thread, after the worker told of a change: the job's
@@ -115,7 +130,10 @@ private:
     // Where a run made now writes; "" when the output folder cannot be used,
     // which a notice says.
     std::string newOutput();
-    bool        start(const jobbuilder::Request& request, const create::Run& run);
+    bool        ask(std::string_view command, const jobbuilder::Request& request, const create::Run& run);
+    // The first of the line, when nothing runs. `asked`: at its press.
+    void        startNext(bool asked);
+    void        drop(const jobs::Waiting& request);
     // Tells of the images written since the last time, up to that one.
     void tellWritten(int upTo);
 
@@ -127,9 +145,12 @@ private:
     GenerationService           service_;
     std::string                 outputPath_;   // of the job posted last
     create::Run                 run_;          // and what was asked of it
+    std::string                 command_;      // by which command
     int                         told_ = 0;     // its images already told of
+    jobs::WaitingLine           line_;
     jobs::RunProgress           progress_;
     QImage                      frame_;
+    bool                        frameIsOfRun_ = false;
     unsigned                    frameSeen_ = 0;   // the slot's serial of frame_
     // A queued sync() is on its way: the worker asks for one at a time.
     std::atomic<bool>           syncAsked_{false};

@@ -47,8 +47,8 @@ T.Button {
     onClicked: if (command.length > 0) Commands.run(command)
     // Enter presses as Space does, on every system (Qt asks the system which
     // keys press a button, and Windows says Space alone).
-    Keys.onReturnPressed: click()
-    Keys.onEnterPressed: click()
+    Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+    Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
     Accessible.name: tip
     Accessible.description: count > 0 ? String(count) : ""
 

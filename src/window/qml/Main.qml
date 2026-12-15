@@ -110,6 +110,7 @@ Window {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         running: Activity.running
+        waiting: Activity.waiting
         kept: Notices.kept
         onClosed: Commands.run("activity.close")
         onVisibleChanged: if (visible) takeKeyboard()
@@ -182,6 +183,8 @@ Window {
 
             sequences: modelData.keys
             context: Qt.ApplicationShortcut
+            // Held down it is one press: each adds a request to the line.
+            autoRepeat: false
             onActivated: Commands.key(modelData.id)
         }
     }

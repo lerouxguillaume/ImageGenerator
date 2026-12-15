@@ -1,0 +1,53 @@
+#include "WaitingLine.hpp"
+
+#include "GenerationJobBuilder.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace jobs {
+
+int WaitingLine::add(Waiting request) {
+    request.id = ++lastId_;
+    entries_.push_back(std::move(request));
+    return lastId_;
+}
+
+std::optional<Waiting> WaitingLine::next() {
+    return entries_.empty() ? std::nullopt : remove(entries_.front().id);
+}
+
+std::optional<Waiting> WaitingLine::remove(int id) {
+    const auto at = std::find_if(entries_.begin(), entries_.end(), [id](const Waiting& w) { return w.id == id; });
+    if (at == entries_.end()) return std::nullopt;
+    std::optional<Waiting> out(std::move(*at));
+    entries_.erase(at);
+    return out;
+}
+
+std::vector<Waiting> WaitingLine::clear() { return std::exchange(entries_, {}); }
+
+std::string waitingTitle(const jobbuilder::Request& request) {
+    std::string out;
+    const auto  add = [&out](const std::string& words) {
+        if (words.empty()) return;
+        if (!out.empty()) out += ", ";
+        out += words;
+    };
+    if (request.typedPrompt.subject) add(request.typedPrompt.subject->value);
+    for (const Token& token : request.typedPrompt.positive) add(token.value);
+    // An image whose data has only the string its text encoder got.
+    if (out.empty() && request.givenPrompt) out = *request.givenPrompt;
+    std::replace(out.begin(), out.end(), '\n', ' ');
+    return out.empty() ? "No prompt" : out;
+}
+
+std::string waitingNote(const std::string& modelName, const GenerationParams& params) {
+    std::string out = modelName;
+    if (params.width > 0 && params.height > 0)
+        out += " · " + std::to_string(params.width) + " x " + std::to_string(params.height);
+    if (params.numImages > 1) out += " · " + std::to_string(params.numImages) + " images";
+    return out;
+}
+
+}  // namespace jobs

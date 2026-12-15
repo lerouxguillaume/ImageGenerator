@@ -1,16 +1,19 @@
 import QtQuick
 
-// One entry of the Activity panel: a job that runs, something that was done,
+// One entry of the Activity panel: a job that runs, a request that waits (its
+// title on one line, and a cross, which says `removed`), something that was done,
 // or an error; a square mark that says which, a title, and a second line
 // (what the job is doing, or what was said and when).
 Rectangle {
     id: card
 
-    enum Look { Running, Done, Error }
+    enum Look { Running, Done, Error, Waiting }
 
     property int look: ActivityCard.Look.Done
     property string title
     property string note
+    readonly property bool waits: look === ActivityCard.Look.Waiting
+    signal removed()
 
     implicitWidth: Theme.noticeWidth
     implicitHeight: Math.max(words.implicitHeight, mark.height) + 2 * Theme.space12
@@ -31,10 +34,11 @@ Rectangle {
         height: Theme.activityIcon
         radius: Theme.radiusControl
         color: card.look === ActivityCard.Look.Error ? Theme.activityErrorBack
-             : card.look === ActivityCard.Look.Running ? Theme.navOn : Theme.okBack
+             : card.look === ActivityCard.Look.Running ? Theme.navOn
+             : card.waits ? Theme.raised : Theme.okBack
 
         Icon {
-            visible: card.look !== ActivityCard.Look.Running
+            visible: card.look !== ActivityCard.Look.Running && !card.waits
             anchors.centerIn: parent
             path: card.look === ActivityCard.Look.Error ? Icons.alert : Icons.check
             color: card.look === ActivityCard.Look.Error ? Theme.activityErrorText : Theme.okText
@@ -43,20 +47,31 @@ Rectangle {
         // A job that runs: a round dot (the icon of that name is a point,
         // too small to be seen here).
         Rectangle {
-            visible: card.look === ActivityCard.Look.Running
+            visible: card.look === ActivityCard.Look.Running || card.waits
             anchors.centerIn: parent
             width: Theme.space8
             height: Theme.space8
             radius: height / 2
-            color: Theme.accentLit
+            color: card.waits ? Theme.textDim : Theme.accentLit
         }
+    }
+    IconButton {
+        id: cross
+        visible: card.waits
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space8
+        anchors.verticalCenter: parent.verticalCenter
+        path: Icons.x
+        tip: "Remove"
+        side: Theme.controlSmall
+        onClicked: card.removed()
     }
     Column {
         id: words
         anchors.left: mark.right
         anchors.leftMargin: Theme.space10
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.space12
+        anchors.right: card.waits ? cross.left : parent.right
+        anchors.rightMargin: card.waits ? Theme.space6 : Theme.space12
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space2
 
@@ -66,7 +81,9 @@ Rectangle {
             color: Theme.text
             font.pixelSize: Theme.textBody
             font.weight: Theme.weightMedium
-            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            wrapMode: card.waits ? Text.NoWrap : Text.Wrap
+            elide: card.waits ? Text.ElideRight : Text.ElideNone
         }
         Text {
             width: parent.width

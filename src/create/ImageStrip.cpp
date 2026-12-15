@@ -17,6 +17,11 @@ int ImageStrip::shownIndex() const { return indexOf(files_, shown_); }
 
 void ImageStrip::runStarted() { running_ = watching_ = true; }
 
+void ImageStrip::nextStarted() {
+    running_  = true;
+    watching_ = followed_;
+}
+
 bool ImageStrip::wrote(const std::string& file) {
     if (file.empty() || indexOf(files_, file) >= 0) return false;
     files_.insert(files_.begin(), file);
@@ -24,7 +29,8 @@ bool ImageStrip::wrote(const std::string& file) {
 }
 
 void ImageStrip::runEnded(const std::string& left) {
-    if (watching() && !left.empty()) shown_ = left;
+    followed_ = watching();
+    if (followed_ && !left.empty()) shown_ = left;
     running_ = watching_ = false;
 }
 

@@ -22,6 +22,8 @@ class Activity : public QObject {
     Q_OBJECT
     // The jobs running now; each a map: title, note (what it is doing).
     Q_PROPERTY(QVariantList running READ running NOTIFY runningChanged)
+    // The requests behind them, the next first; each a map: id, title, note.
+    Q_PROPERTY(QVariantList waiting READ waiting NOTIFY runningChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool alert READ alert NOTIFY countChanged)
     Q_PROPERTY(bool open READ open NOTIFY openChanged)
@@ -30,6 +32,7 @@ public:
     Activity(Notices& notices, JobQueue& jobs, QObject* parent = nullptr);
 
     QVariantList running() const { return running_; }
+    QVariantList waiting() const { return waiting_; }
     int  count() const { return count_; }
     bool alert() const { return alert_; }
     bool open() const { return open_; }
@@ -48,6 +51,7 @@ private:
     Notices&     notices_;
     JobQueue&    jobs_;
     QVariantList running_;
+    QVariantList waiting_;
     int          count_ = 0;
     bool         alert_ = false;
     bool         open_  = false;
