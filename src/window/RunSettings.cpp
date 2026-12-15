@@ -27,6 +27,18 @@ void RunSettings::setGuidance(double guidance) {
     emit changed();
 }
 
+bool RunSettings::setImages(const QString& count) {
+    // What is not a number is 0, which is refused.
+    if (!choices_.setImages(count.toInt())) return false;
+    emit changed();
+    return true;
+}
+
+void RunSettings::setSheet(bool sheet) {
+    choices_.setSheet(sheet);
+    emit changed();
+}
+
 void RunSettings::setTuneOpen(bool open) {
     if (open == tuneOpen_) return;
     tuneOpen_ = open;

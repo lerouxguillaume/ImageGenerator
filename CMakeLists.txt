@@ -184,6 +184,7 @@ set(DOMAIN_SOURCES
     src/headless/ListOutput.cpp
     src/job/JobStatus.cpp
     src/job/JobRunner.cpp
+    src/job/RunProgress.cpp
     src/job/Task.cpp
     src/command/CommandTable.cpp
     src/create/RunChoices.cpp
@@ -262,8 +263,10 @@ set(CLI_SOURCES
 set(WINDOW_SOURCES
     src/window/Activity.cpp
     src/window/AssistantHand.cpp
+    src/window/CardQuestion.cpp
     src/window/Commands.cpp
     src/window/DiskWatch.cpp
+    src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
     src/window/LoraChoice.cpp
@@ -292,6 +295,7 @@ set(WINDOW_QML
     Backdrop.qml
     Chip.qml
     Components.qml
+    CountButton.qml
     Field.qml
     FocusRing.qml
     Icon.qml
@@ -313,6 +317,7 @@ set(WINDOW_QML
     PromptFields.qml
     PromptPanel.qml
     PushButton.qml
+    QuestionCard.qml
     Screen.qml
     SegmentedControl.qml
     Slider.qml

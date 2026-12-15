@@ -33,6 +33,7 @@ struct WindowRun {
     std::vector<Typed>    typed;
     std::string           dropped;           // a file taken as if dropped on the image (--debug-drop)
     bool                  components = false; // the page of the design system (--debug-components)
+    bool                  busyCard = false;   // the card is taken as in use (--debug-busy-card)
     int                   crashAfterMs = 0;   // a crash on purpose (--debug-crash-after); 0: none
 };
 

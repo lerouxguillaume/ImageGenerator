@@ -22,6 +22,8 @@ T.Button {
     // Its name for the assistant's hand: its command's id, or a name of its
     // own for a control without a command; empty: it has none.
     property string controlName: command
+    // Another button is joined to its right: no corner there.
+    property bool joined: false
     readonly property string whyNot: command.length > 0 ? (Commands.why[command] ?? "") : ""
     // Its shortcut, written after its text: its command's, from the table.
     property string keys: command.length > 0 ? Commands.keysOf(command) : ""
@@ -58,6 +60,8 @@ T.Button {
 
     background: Rectangle {
         radius: button.corner
+        topRightRadius: button.joined ? 0 : button.corner
+        bottomRightRadius: button.joined ? 0 : button.corner
         color: button.down || assist.active ? button.heldDown : button.lit ? button.underMouse : button.atRest
         border.width: Theme.hairline
         border.color: button.look !== PushButton.Look.Plain ? "transparent"

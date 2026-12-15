@@ -32,6 +32,11 @@ class RunSettings : public QObject {
     Q_PROPERTY(double guidanceMin READ guidanceMin NOTIFY changed)
     Q_PROPERTY(double guidanceMax READ guidanceMax NOTIFY changed)
     Q_PROPERTY(double guidanceStep READ guidanceStep NOTIFY changed)
+    // How many images a run makes, the most it can, and the tick of their
+    // sheet, which counts from two images on.
+    Q_PROPERTY(int images READ images NOTIFY changed)
+    Q_PROPERTY(int imagesMost READ imagesMost CONSTANT)
+    Q_PROPERTY(bool sheet READ sheet NOTIFY changed)
     // Fine-tune is open; and its values in a few words, for when it is not.
     Q_PROPERTY(bool tuneOpen READ tuneOpen NOTIFY changed)
     Q_PROPERTY(QString tuneText READ tuneText NOTIFY changed)
@@ -49,6 +54,9 @@ public:
     void    setSteps(double steps);
     void    setGuidance(double guidance);
     void    setTuneOpen(bool open);
+    // As typed ("3"). False: not a count it can make.
+    bool    setImages(const QString& count);
+    void    setSheet(bool sheet);
 
     QStringList sizes() const;
     int         size() const { return choices_.sizeIndex(); }
@@ -61,6 +69,9 @@ public:
     double      guidanceMin() const { return choices_.guidanceRange().min; }
     double      guidanceMax() const { return choices_.guidanceRange().max; }
     double      guidanceStep() const { return choices_.guidanceRange().step; }
+    int         images() const { return choices_.images(); }
+    int         imagesMost() const { return create::kMaxImages; }
+    bool        sheet() const { return choices_.sheetTicked(); }
     bool        tuneOpen() const { return tuneOpen_; }
     QString     tuneText() const;
 

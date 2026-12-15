@@ -249,12 +249,13 @@ holds: with it a run of the window needs no simulated keys, so it can be started
 through WMI on Windows. One thing at a time: a press asked while a field fills is
 refused with a `WARN` line, so leave the typing its time. `--debug-drop FILE` shows a
 file at the first frame as if it had been dropped on the image (the command
-`create.image`). `--debug-components`
+`create.image`). `--debug-busy-card` takes the graphics card as in use by other
+programs, in any build, to see the question before a run. `--debug-components`
 shows the page of the design system in place of the app's: every component in each of
 its looks, live (its samples are controls without a command: the hand's press of one
 fires its own click; a state under the mouse is seen with the mouse; the hand presses
 `components.plain`, `.primary`, `.danger`, `.ghost`, `.large`, `.cancel`, `.icon`,
-`.chip`, `.segment.0` and `.segment.1`, `.opener` (which opens a menu, whose rows are
+`.chip`, `.segment.0` and `.segment.1`, `.count`, `.opener` (which opens a menu, whose rows are
 `components.menu.0` to `.2` while it is open), and types into `components.field`,
 `components.line` and `components.slider` (the slider's field: the value is taken when
 the typing ends); `components.off` is not offered and answers nothing). The log's `Window:` lines say the Qt version, what

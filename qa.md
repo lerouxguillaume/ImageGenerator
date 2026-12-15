@@ -150,7 +150,7 @@ What the pass found, changed on Linux.
 
 ## Create: model, size, Fine-tune (branch `qt`, written 2026-12-15)
 
-For the pass after the fourth piece of step 4 (`roadmap_ui.md`). Seen on Linux under
+For the pass at the end of step 4 (`roadmap_ui.md`). Seen on Linux under
 Xephyr: the list, a change of family, the steps and guidance coming back with their
 model, a model of one size, an SD 1.5 image with the pixels of the command's.
 
@@ -172,6 +172,20 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
 6. A long prompt pasted in Simple (more than 225 tokens).
    Expected: the field follows the cursor and the wheel; the count is red and says that
    the end is not read.
+7. An SDXL model, ×4 and "One sheet of them", Generate. (Seen on Linux on SD 1.5 with 3
+   images, which have the pixels of `generate --images 3`.)
+   Expected: the image forms in its place, with no empty or black flash between two
+   images nor at the end; the time left goes down and is about right (note what it says
+   at the half and what was left in fact); the sheet is shown at the end, and the folder
+   has the four images and the sheet.
+8. The same, Cancel during the third image.
+   Expected: the second image is shown, no sheet is made.
+9. With no model loaded yet, another program holding 3 GB or more of the card (a game, or
+   a `generate` running beside): Generate; then Cancel; Generate again, Run anyway.
+   Expected: a card over the image says how much is taken, and Generate is faint;
+   Cancel starts nothing; Run anyway starts the run. A second run with the model loaded
+   asks nothing. (`window --debug-busy-card` shows the same card without the other
+   program; only that was seen on Linux.)
 
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 

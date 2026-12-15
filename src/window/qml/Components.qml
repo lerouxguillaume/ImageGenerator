@@ -202,7 +202,8 @@ Window {
                 NoticeCard { title: "A title alone" }
                 Heading { text: "Progress card: steps counted, none to count, stopping" }
                 ProgressCard {
-                    stage: "Step 10 of 25"
+                    stage: "Image 2 of 4 · step 10 of 25"
+                    timeLeft: "18 s"
                     progress: 0.4
                     cancelName: "components.cancel"
                 }
@@ -311,6 +312,28 @@ Window {
                         controlName: "components.menu"
                         onPicked: (index) => opener.chosen = index
                     }
+                }
+                Heading { text: "Count joined to a button: the counts, and a tick that leaves the menu open" }
+                Row {
+                    PushButton {
+                        text: "Generate"
+                        look: PushButton.Look.Primary
+                        size: PushButton.Size.Large
+                        joined: true
+                    }
+                    CountButton {
+                        most: 4
+                        controlName: "components.count"
+                        onPicked: (asked) => count = asked
+                        onSheetAsked: sheet = !sheet
+                    }
+                }
+                Heading { text: "Question before a run" }
+                QuestionCard {
+                    title: "The graphics card is already in use"
+                    text: "6.3 of 12.0 GB are taken by other programs. This run may be slow or fail."
+                    yesText: "Run anyway"
+                    noText: "Cancel"
                 }
                 Heading { text: "Model button: its list scrolls when it is long; without a model" }
                 ModelButton {

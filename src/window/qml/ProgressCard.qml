@@ -7,6 +7,8 @@ Rectangle {
     id: card
 
     property string stage
+    // How long it has left ("8 s"); empty: not known.
+    property string timeLeft
     property real progress: 0
     // Cancel was asked: the job is winding down, and Cancel is not offered.
     property bool stopping: false
@@ -41,7 +43,7 @@ Rectangle {
 
             Text {
                 anchors.left: parent.left
-                anchors.right: cancel.left
+                anchors.right: left.left
                 anchors.rightMargin: Theme.space8
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.stage
@@ -49,6 +51,15 @@ Rectangle {
                 font.pixelSize: Theme.textLabel
                 font.weight: Theme.weightStrong
                 elide: Text.ElideRight
+            }
+            Text {
+                id: left
+                anchors.right: cancel.left
+                anchors.rightMargin: Theme.space10
+                anchors.verticalCenter: parent.verticalCenter
+                text: card.stopping ? "" : card.timeLeft
+                color: Theme.textMuted
+                font.pixelSize: Theme.textLabel
             }
             PushButton {
                 id: cancel

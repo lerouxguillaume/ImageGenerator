@@ -16,6 +16,7 @@ Window {
     required property ModelChoice model
     required property RunSettings run
     required property LoraChoice loras
+    required property CardQuestion question
 
     width: Theme.windowWidth
     height: Theme.windowHeight
@@ -71,6 +72,7 @@ Window {
             ImageArea {
                 jobs: root.jobs
                 shown: root.shown
+                question: root.question
                 anchors.left: parent.left
                 anchors.right: promptPanel.left
                 anchors.top: parent.top

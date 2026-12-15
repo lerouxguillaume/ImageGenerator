@@ -7,9 +7,12 @@
 // The worker tells it of a change through JobStatus's listener, handed over to
 // the window's thread as a queued call: no timer reads the worker's values.
 #include "../job/GenerationService.hpp"
+#include "../create/RunChoices.hpp"
 #include "../job/JobRunner.hpp"
+#include "../job/RunProgress.hpp"
 #include "../notice/NoticeList.hpp"
 
+#include <QImage>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
@@ -23,7 +26,6 @@
 
 struct LoraEntry;
 struct Prompt;
-namespace create { struct Run; }
 
 namespace window {
 
@@ -43,6 +45,14 @@ class JobQueue : public QObject {
     // stage has no steps to count.
     Q_PROPERTY(QString stage READ stage NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
+    // How long the run has left, all its images counted ("8 s"); "" when
+    // there is not enough to go by.
+    Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY changed)
+    // The image the run is heading for, small, a frame per step; `forming`:
+    // there is one of the run that goes on. The last frame is kept after the
+    // run, for a page that still reads the finished file.
+    Q_PROPERTY(QImage frame READ frame NOTIFY changed)
+    Q_PROPERTY(bool forming READ forming NOTIFY changed)
 
 public:
     // What a job has to say once it is over goes to the frame's notices
@@ -58,8 +68,8 @@ public:
         std::function<std::vector<LoraEntry>()> loras;
     };
 
-    // `show`: is
-    // given the file of a job done, for Create to show. `seed`: the seed of
+    // `show`: is given the file a run leaves to see (create::shownAfter), for
+    // Create to show. `seed`: the seed of
     // every run (the command's --debug-seed); none: a fresh one each.
     JobQueue(Session& session, Create create, Raise raise, std::function<void(const std::string&)> show,
              std::optional<std::int64_t> seed, QObject* parent = nullptr);
@@ -76,6 +86,9 @@ public:
     QString title() const { return QStringLiteral("Generating"); }
     QString stage() const;
     double  progress() const;
+    QString timeLeft() const;
+    QImage  frame() const { return frame_; }
+    bool    forming() const { return busy() && !frame_.isNull(); }
 
 signals:
     void changed();
@@ -94,7 +107,10 @@ private:
     std::optional<std::int64_t> seed_;
     GenerationService           service_;
     std::string                 outputPath_;   // of the job posted last
-    int                         steps_ = 0;    // its denoising steps
+    create::Run                 run_;          // and what was asked of it
+    jobs::RunProgress           progress_;
+    QImage                      frame_;
+    unsigned                    frameSeen_ = 0;   // the slot's serial of frame_
     // A queued sync() is on its way: the worker asks for one at a time.
     std::atomic<bool>           syncAsked_{false};
     // Last: its worker is stopped and joined before anything above goes.

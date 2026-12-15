@@ -11,6 +11,8 @@
 //    settings say of it (AppConfig::stepsFor, guidanceFor), and what is
 //    changed here is kept for that model until the app closes. Nothing is
 //    written: a profile per model is step 7 of roadmap_ui.md.
+//  - The count of images and their sheet are the same for every model, and
+//    are 1 and none at each start: a run of four is asked for, not found.
 #include "../config/AppConfig.hpp"
 #include "../models/ModelSelection.hpp"
 #include "../size/ImageSize.hpp"
@@ -28,15 +30,25 @@ struct Run {
     imagesize::Size size;
     int             steps    = 0;
     float           guidance = 0.0f;
+    int             images   = 1;
+    bool            sheet    = false;   // the images side by side in one more file
     bool operator==(const Run&) const = default;
 };
+
+// The most images of one press of Generate.
+inline constexpr int kMaxImages = 4;
+
+// The file Create shows once a run that was asked to write at `outputPath` is
+// over, however it ended: its sheet when there is one, else the last image it
+// wrote. "" when it wrote none.
+std::string shownAfter(const std::string& outputPath, const Run& run);
 
 class RunChoices {
 public:
     // The model now selected; null: none, and the choices stay as they are.
     void setModel(const models::Entry* model, const AppConfig& settings);
 
-    Run run() const { return {size(), steps(), guidance()}; }
+    Run run() const { return {size(), steps(), guidance(), images_, sheet()}; }
 
     imagesize::Size size() const;
     // Which of imagesize::named() it is.
@@ -50,6 +62,13 @@ public:
     float guidance() const;
     void  setSteps(double steps);
     void  setGuidance(double guidance);
+    int  images() const { return images_; }
+    // False, and nothing changed: not 1 to kMaxImages.
+    bool setImages(int images);
+    // The tick is kept while one image is asked for, and means nothing then.
+    bool sheet() const { return sheet_ && images_ > 1; }
+    bool sheetTicked() const { return sheet_; }
+    void setSheet(bool sheet) { sheet_ = sheet; }
     // The sliders: their usual ends, further when the model's own value in
     // the settings is, which must not be cut by being shown.
     slider::Range stepsRange() const;
@@ -67,6 +86,8 @@ private:
     std::string                  model_;            // its id, "" before the first one
     int                          ownSteps_    = 25;
     float                        ownGuidance_ = 7.0f;
+    int                          images_ = 1;
+    bool                         sheet_  = false;
     std::map<std::string, Tuned> tuned_;            // what was changed here, by model id
 };
 

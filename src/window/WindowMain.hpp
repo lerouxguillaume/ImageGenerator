@@ -28,6 +28,7 @@ struct RunOptions {
     std::vector<Typed>    typed;
     std::string           dropped;           // a file taken as if dropped on the image; empty: none
     bool                  components = false; // the page of the design system in place of the app's
+    bool                  busyCard = false;  // the question of a card in use is asked whatever the card holds
     int                   crashAfterMs = 0;  // a crash on purpose that long after the first frame; 0: none
 };
 

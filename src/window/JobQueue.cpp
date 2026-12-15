@@ -11,6 +11,7 @@
 
 #include <QMetaObject>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <utility>
@@ -21,7 +22,7 @@ namespace {
 // The words of a stage, as the window of before said them.
 QString stageWords(GenerationStage stage, int step, int steps) {
     const auto counted = [&](const char* what) {
-        return QString("%1 %2 / %3").arg(what).arg(step).arg(steps);
+        return QString("%1 %2 of %3").arg(what).arg(step).arg(steps);
     };
     switch (stage) {
         case GenerationStage::DetectingPose:   return "Detecting pose...";
@@ -43,8 +44,10 @@ QString stageWords(GenerationStage stage, int step, int steps) {
     return "Starting...";
 }
 
-bool countsSteps(GenerationStage stage) {
-    return stage == GenerationStage::Denoising || stage == GenerationStage::HiresDenoising;
+// What is done for one image of the run, and not once for all of them.
+bool ofOneImage(GenerationStage stage) {
+    return stage == GenerationStage::Denoising || stage == GenerationStage::HiresUpscaling
+           || stage == GenerationStage::HiresDenoising || stage == GenerationStage::DecodingImage;
 }
 
 }  // namespace
@@ -67,14 +70,23 @@ QString JobQueue::whyNot() const {
 QString JobQueue::stage() const {
     if (!busy()) return {};
     if (stopping()) return "Stopping...";
-    const JobStatus& status = runner_.status();
-    return stageWords(status.stage.load(), status.step.load(), steps_);
+    const GenerationStage stage = runner_.status().stage.load();
+    // The step it is on: the worker counts those that are done.
+    const int     step  = std::min(progress_.step() + 1, progress_.steps());
+    QString       words = stageWords(stage, step, progress_.steps());
+    if (progress_.images() == 1 || !ofOneImage(stage)) return words;
+    return QStringLiteral("Image %1 of %2 · ").arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
+           + words.mid(1);
 }
 
 double JobQueue::progress() const {
-    const JobStatus& status = runner_.status();
-    if (!busy() || steps_ <= 0 || !countsSteps(status.stage.load())) return -1.0;
-    return static_cast<double>(status.step.load()) / steps_;
+    return busy() ? progress_.share() : -1.0;
+}
+
+QString JobQueue::timeLeft() const {
+    if (!busy()) return {};
+    const std::optional<double> seconds = progress_.secondsLeft();
+    return seconds ? QString::fromStdString(jobs::shortDuration(*seconds)) : QString();
 }
 
 bool JobQueue::generate() {
@@ -108,6 +120,8 @@ bool JobQueue::generate() {
     screen.panel.guidanceScale = run.guidance;
     screen.panel.width         = run.size.w;
     screen.panel.height        = run.size.h;
+    screen.panel.numImages     = run.images;
+    screen.panel.contactSheet  = run.sheet;
     screen.loras      = create_.loras();
     screen.seedLocked = seed_.has_value();
     screen.seedText   = seed_ ? std::to_string(*seed_) : std::string();
@@ -117,6 +131,8 @@ bool JobQueue::generate() {
     for (const std::string& change : built.changed) Logger::info("Generation: " + change);
     Logger::info("Generation from the window: model " + model->id + ", seed " + std::to_string(built.seed.value)
                  + ", " + std::to_string(run.size.w) + "x" + std::to_string(run.size.h) + ", "
+                 + std::to_string(run.images) + (run.images > 1 ? " images, " : " image, ")
+                 + (run.sheet ? "their sheet, " : "")
                  + std::to_string(built.job.params.numSteps) + " steps, guidance "
                  + slider::Value::textOf(static_cast<double>(built.job.params.guidanceScale)));
     for (const LoraEntry& lora : built.job.params.loras)
@@ -124,7 +140,9 @@ bool JobQueue::generate() {
                      + lora_catalog::Picks::textOf(lora.scale));
 
     outputPath_ = built.job.outputPath;
-    steps_      = built.job.params.numSteps;
+    run_        = run;
+    progress_.begin(built.job.params.numImages, built.job.params.numSteps);
+    frame_      = QImage();
     runner_.post({GenerationStage::Idle, 1, built.job.params.numImages,
                   [job = std::move(built.job), service = &service_](std::stop_token stop, GenerationProgress progress) {
                       return service->run(job, progress, std::move(stop));
@@ -142,9 +160,17 @@ void JobQueue::cancel() {
 
 void JobQueue::sync() {
     syncAsked_.store(false);
+    JobStatus& status = runner_.status();
+    progress_.report(status.image.load(), status.step.load(), status.stage.load(), jobs::RunProgress::Clock::now());
+    // An empty frame says that an image starts or that the run is over: the
+    // one before stays until there is another.
+    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty())
+        frame_ = QImage(frame.rgba.data(), frame.w, frame.h, qsizetype{4} * frame.w, QImage::Format_RGBA8888).copy();
+
     const std::optional<JobOutcome> outcome = runner_.collect();
     if (outcome) {
-        if (outcome->kind == JobOutcome::Kind::Done) show_(outputPath_);
+        // A run cancelled or failed part-way leaves the images it wrote.
+        if (const std::string file = create::shownAfter(outputPath_, run_); !file.empty()) show_(file);
         if (outcome->shown())
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
                    outcome->title, outcome->message);

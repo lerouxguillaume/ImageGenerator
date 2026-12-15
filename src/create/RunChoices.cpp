@@ -1,9 +1,13 @@
 #include "RunChoices.hpp"
 
+#include "../gallery/OutputGallery.hpp"
 #include "../job/GenerationJobBuilder.hpp"
+#include "../sheet/SheetLayout.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <system_error>
 
 namespace create {
 namespace {
@@ -14,6 +18,21 @@ constexpr slider::Range kSteps{1.0, 60.0, 1.0, true};
 constexpr slider::Range kGuidance{1.0, 15.0, 0.5};
 
 }  // namespace
+
+std::string shownAfter(const std::string& outputPath, const Run& run) {
+    if (run.sheet) {
+        const std::string sheet = sheet::batchSheetPath(outputPath);
+        std::error_code   ec;
+        if (std::filesystem::is_regular_file(std::filesystem::path(sheet), ec)) return sheet;
+    }
+    return gallery::lastWrittenBatchImage(outputPath, run.images);
+}
+
+bool RunChoices::setImages(int images) {
+    if (images < 1 || images > kMaxImages) return false;
+    images_ = images;
+    return true;
+}
 
 void RunChoices::setModel(const models::Entry* model, const AppConfig& settings) {
     if (!model) return;

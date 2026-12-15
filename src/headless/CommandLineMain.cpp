@@ -205,6 +205,7 @@ std::optional<int> maybeRunHeadless(int argc, char** argv, const std::filesystem
             }
             if (const char* dropped = argValue(n, args.data(), "--debug-drop")) window.dropped = dropped;
             window.components = hasFlag(n, args.data(), "--debug-components");
+            window.busyCard = hasFlag(n, args.data(), "--debug-busy-card");
             if (const char* ms = argValue(n, args.data(), "--debug-crash-after"))
                 window.crashAfterMs = intOf("--debug-crash-after", ms, 1);
             // Given once per field: every one is read.

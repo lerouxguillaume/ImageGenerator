@@ -357,8 +357,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    for an outside agent (on the table, after), the counting of the limits (the kind
    "asks first" is in the table and refuses the assistant; "n generations per
    request" comes with the chat).
-4. **Create**, in eight pieces (cut on 2026-12-15, decided with Guillaume); a Windows
-   QA pass after the fourth and after the last. It does not wait for the engine
+4. **Create**, in eight pieces (cut on 2026-12-15, decided with Guillaume); one
+   Windows QA pass, after the last. It does not wait for the engine
    (`roadmap_engine.md`, branch `engine`): only Sharpen detail touches the runtime, so
    it comes last.
    1. **Model, size, Fine-tune:** built. The model's list under its button, the family's
@@ -378,8 +378,16 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       word goes at the end of the text, in Blocks of Character, and is lit while the
       prompt has it. Left out: the saved words under a block (nothing stores them yet),
       and Enhance, which has no place yet.
-   4. **The run:** the count (1 to 4) and their sheet, the question of a busy card, the
-      image forming, the time left.
+   4. **The run:** built. The count (1 to 4) joined to Generate, with the tick of their
+      sheet, both back to one image at each start (`create::RunChoices`); at the end
+      Create shows the sheet, or the last image, also the last one written before a
+      Cancel or a failure; the others are in the output folder until the strip (piece
+      5). The image forms in the image's place, a frame per step. The progress card
+      says the image, the step and the time left of the whole run
+      (`jobs::RunProgress`). A card in use by other programs is asked about over the
+      image (Run anyway, Cancel; not from the prototype, which has no such question),
+      and the assistant cannot answer. The question about the hires upscaler's place
+      comes with Sharpen detail (piece 8).
    5. **The strip and the toolbar:** Vary (the shown image's own recorded settings with
       a new seed, the panel not touched: an older image of the strip gives another of
       itself), Keep (the shown image's seed for the next runs, with the panel's prompt;

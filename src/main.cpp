@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
     // back after the window, as after a command.
     window::RunOptions options{.shot = asked.shot, .exitAfterMs = asked.exitAfterMs, .seed = asked.seed,
                                .pressControl = asked.pressControl, .pressAfterMs = asked.pressAfterMs, .typed = {}, .dropped = asked.dropped,
-                               .components = asked.components, .crashAfterMs = asked.crashAfterMs};
+                               .components = asked.components, .busyCard = asked.busyCard, .crashAfterMs = asked.crashAfterMs};
     for (const auto& typed : asked.typed) options.typed.push_back({typed.control, typed.text, typed.afterMs});
     const int code = window::run(argv[0], options, pipeline);
     releaseModelBeforeExit(pipeline, code, false);

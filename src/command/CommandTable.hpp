@@ -91,6 +91,13 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.tune", .title = "Show or hide Fine-tune", .screen = Screen::Create, .icon = "settings"},
     {.id = "create.steps", .title = "Set the steps", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.guidance", .title = "Set the guidance", .screen = Screen::Create, .takes = Takes::Typed},
+    // How many images a press of Generate makes ("3"), and their sheet.
+    {.id = "create.count", .title = "Choose how many images", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.sheet", .title = "Sheet of several images, on or off", .screen = Screen::Create,
+     .control = false, .icon = "vary"},
+    // The two answers when other programs hold the card: the user's to give.
+    {.id = "create.runanyway", .title = "Run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
+    {.id = "create.dontrun", .title = "Do not run on a card in use", .screen = Screen::Create, .kind = Kind::Asks},
     {.id = "create.image", .title = "Show an image file", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},

@@ -6,11 +6,14 @@
 #include "job/JobStatus.hpp"
 #include "command/CommandTable.hpp"
 #include "create/RunChoices.hpp"
+#include "job/RunProgress.hpp"
+#include "sheet/SheetLayout.hpp"
 #include "notice/NoticeList.hpp"
 #include "slider/SliderValue.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
 #include "failure/Notes.hpp"
+#include "gallery/OutputGallery.hpp"
 #include "gallery/RecordNote.hpp"
 #include "prompt/PromptCompiler.hpp"
 #include "prompt/PromptParser.hpp"
@@ -24,6 +27,8 @@
 #include <limits>
 #include <optional>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -1277,6 +1282,11 @@ void testCommands() {
     CHECK(!planOf(asks, Origin::Assistant, "", true, false).runs());
     CHECK(planOf(asks, Origin::User, "", true, false).runs());
     CHECK(planOf(asks, Origin::Palette, "", false, false).runs());
+    // The answer about a card in use is one, either way.
+    for (const char* answer : {"create.runanyway", "create.dontrun"}) {
+        CHECK(!planOf(*find(answer), Origin::Assistant, "", true, false).runs());
+        CHECK(planOf(*find(answer), Origin::User, "", true, false).runs() && !find(answer)->listed());
+    }
 
     CHECK(nameOf(Origin::User) == "user" && nameOf(Origin::Assistant) == "assistant");
 
@@ -1393,4 +1403,89 @@ void testRunChoices() {
     CHECK((choices.size() == Size{1024, 1024}) && !choices.sizeFixed().empty() && !choices.setSize("Tall"));
     choices.setModel(&xl, settings);
     CHECK((choices.size() == Size{1344, 768}));
+
+    // The count and the sheet, the same for every model; one image has none.
+    CHECK(choices.images() == 1 && !choices.run().sheet);
+    choices.setSheet(true);
+    CHECK(choices.sheetTicked() && !choices.run().sheet);
+    CHECK(choices.setImages(4) && !choices.setImages(0) && !choices.setImages(5));
+    CHECK(choices.run().images == 4 && choices.run().sheet);
+    choices.setModel(&sd, settings);
+    CHECK(choices.run().images == 4 && choices.run().sheet);
+
+    // What is shown once a run is over.
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "domain_tests_shown_after";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const std::string base = (dir / "img_7.png").string();
+    create::Run one, three;
+    three.images = 3;
+    three.sheet  = true;
+    CHECK(create::shownAfter(base, one).empty() && create::shownAfter(base, three).empty());
+    const auto touch = [](const std::string& path) { std::ofstream(path) << "x"; };
+    touch(base);
+    CHECK(create::shownAfter(base, one) == base);
+    touch(gallery::batchImagePath(base, 1, 3));
+    touch(gallery::batchImagePath(base, 2, 3));
+    CHECK(create::shownAfter(base, three) == gallery::batchImagePath(base, 2, 3));   // stopped in the third
+    touch(sheet::batchSheetPath(base));
+    CHECK(create::shownAfter(base, three) == sheet::batchSheetPath(base));
+    three.sheet = false;
+    CHECK(create::shownAfter(base, three) == gallery::batchImagePath(base, 2, 3));
+    fs::remove_all(dir);
+}
+
+// How far a run is and its time left (jobs::RunProgress), on a made-up clock.
+void testRunProgress() {
+    using jobs::RunProgress;
+    using Stage = GenerationStage;
+    const auto at = [](double seconds) {
+        return RunProgress::Clock::time_point(
+            std::chrono::duration_cast<RunProgress::Clock::duration>(std::chrono::duration<double>(seconds)));
+    };
+    const auto near = [](std::optional<double> value, double expected) {
+        return value && std::abs(*value - expected) < 0.01;
+    };
+
+    RunProgress run;
+    run.begin(2, 10);
+    run.report(1, 0, Stage::LoadingModel, at(0));
+    CHECK(run.share() == -1.0 && !run.secondsLeft());
+    // The first step is slow, and is not gone by.
+    run.report(1, 0, Stage::Denoising, at(5));
+    run.report(1, 1, Stage::Denoising, at(9));
+    run.report(1, 2, Stage::Denoising, at(10));
+    CHECK(!run.secondsLeft() && std::abs(run.share() - 0.1) < 1e-9);
+    run.report(1, 3, Stage::Denoising, at(11));
+    CHECK(near(run.secondsLeft(), 17.0));   // 7 of this one, 10 of the next
+    // Steps missed between two reports.
+    run.report(1, 10, Stage::Denoising, at(18));
+    CHECK(near(run.secondsLeft(), 10.0));
+    // The decode of one that is not the last keeps its share; time goes on.
+    run.report(1, 10, Stage::DecodingImage, at(20));
+    CHECK(std::abs(run.share() - 0.5) < 1e-9 && near(run.secondsLeft(), 8.0));
+    // The next image, said before its step is back at 0: not the twentieth.
+    run.report(2, 10, Stage::DecodingImage, at(21));
+    CHECK(run.image() == 2 && run.step() == 0 && std::abs(run.share() - 0.5) < 1e-9);
+    run.report(2, 0, Stage::Denoising, at(21));
+    CHECK(std::abs(run.share() - 0.5) < 1e-9 && near(run.secondsLeft(), 13.0));   // 10 steps, an end of 3 s
+    run.report(2, 1, Stage::Denoising, at(22));
+    run.report(2, 10, Stage::Denoising, at(31));
+    CHECK(near(run.secondsLeft(), 3.0));
+    // The last decode counts no step, and one longer than expected says nothing.
+    run.report(2, 10, Stage::DecodingImage, at(32));
+    CHECK(run.share() == -1.0 && near(run.secondsLeft(), 2.0));
+    run.report(2, 10, Stage::DecodingImage, at(40));
+    CHECK(!run.secondsLeft());
+
+    // A new run knows nothing of the one before; one step is never timed.
+    run.begin(1, 1);
+    CHECK(run.image() == 1 && run.step() == 0 && !run.secondsLeft());
+    run.report(1, 1, Stage::Denoising, at(50));
+    CHECK(run.share() == 1.0 && !run.secondsLeft());
+
+    CHECK(jobs::shortDuration(0.2) == "1 s" && jobs::shortDuration(7.1) == "8 s" && jobs::shortDuration(59) == "59 s");
+    CHECK(jobs::shortDuration(59.5) == "1 min" && jobs::shortDuration(61) == "2 min");
+    CHECK(jobs::shortDuration(3600) == "1 h" && jobs::shortDuration(3900) == "1 h 5 min");
 }

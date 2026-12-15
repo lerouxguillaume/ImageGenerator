@@ -162,12 +162,28 @@ Rectangle {
         topPadding: Theme.space12
         spacing: Theme.space8
 
-        PushButton {
+        Row {
             width: parent.width
-            text: "Generate"
-            command: "create.generate"
-            look: PushButton.Look.Primary
-            size: PushButton.Size.Large
+
+            PushButton {
+                id: generate
+                width: parent.width - counter.width
+                text: "Generate"
+                command: "create.generate"
+                look: PushButton.Look.Primary
+                size: PushButton.Size.Large
+                joined: true
+            }
+            CountButton {
+                id: counter
+                count: panel.run.images
+                most: panel.run.imagesMost
+                sheet: panel.run.sheet
+                faint: !generate.enabled
+                controlName: "create.count"
+                onPicked: (count) => Commands.run("create.count", String(count))
+                onSheetAsked: Commands.run("create.sheet")
+            }
         }
         Figure {
             width: parent.width

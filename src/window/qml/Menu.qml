@@ -21,6 +21,12 @@ T.Menu {
     // they have none.
     property string controlName
     signal picked(int index)
+    // A last row that is a tick, apart from the choices; empty: none. Its
+    // press leaves the menu open.
+    property string tick
+    property bool ticked: false
+    property bool tickOffered: true
+    signal tickPressed()
 
     // A press on the control it is put in is that control's, which closes it
     // (toggle()): closed by the press, it would be opened again by the click.
@@ -124,5 +130,77 @@ T.Menu {
                 onFired: row.triggered()
             }
         }
+    }
+
+    T.MenuSeparator {
+        visible: menu.tick.length > 0
+        width: menu.availableWidth
+        height: visible ? implicitHeight : 0
+        implicitHeight: Theme.hairline + 2 * Theme.space6
+        contentItem: Item {
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: Theme.hairline
+                color: Theme.line
+            }
+        }
+    }
+    // A check box, not a MenuItem, whose press would close the menu.
+    T.CheckBox {
+        id: box
+
+        visible: menu.tick.length > 0
+        enabled: menu.tickOffered
+        opacity: enabled ? 1 : Theme.offOpacity
+        width: menu.availableWidth
+        implicitHeight: visible ? Theme.control : 0
+        padding: 0
+        hoverEnabled: true
+        text: menu.tick
+        checked: menu.ticked
+        // The choice is the owner's: what is drawn follows it.
+        nextCheckState: () => menu.ticked ? Qt.Checked : Qt.Unchecked
+        onClicked: menu.tickPressed()
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
+
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: box.enabled && (box.hovered || box.activeFocus) ? Theme.hover : "transparent"
+        }
+        contentItem: Item {
+            Rectangle {
+                id: mark
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.space10
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.tickSize
+                height: Theme.tickSize
+                radius: Theme.radiusTiny
+                color: menu.ticked ? Theme.accent : "transparent"
+                border.width: Theme.hairline
+                border.color: menu.ticked ? Theme.accent : Theme.textDim
+
+                Icon {
+                    anchors.centerIn: parent
+                    visible: menu.ticked
+                    path: Icons.check
+                    color: Theme.textBright
+                    size: Theme.iconTiny
+                    stroke: Theme.iconStrokeBold
+                }
+            }
+            Text {
+                anchors.left: mark.right
+                anchors.leftMargin: Theme.space8
+                anchors.verticalCenter: parent.verticalCenter
+                text: box.text
+                color: Theme.text
+                font.pixelSize: Theme.textBody
+            }
+        }
+
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
 }
