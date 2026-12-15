@@ -436,9 +436,22 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    with its options, Extend, Recolour, Regions, Guide, Text.
 6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
    Library of Create's toolbar, the large view with its data, the selection bar, Compare, the trash with
-   Undo and the record of deletions **(A**, for the preferences**)**.
-7. **Models and profiles, Import, Settings.**
-8. **Train:** a port; its rules are already headless (`src/train/`).
+   Undo and the record of deletions **(A**, for the preferences**)**. To check on
+   Windows then: a PNG of another tool in the A1111 form (`qa.md`, check 6 of the next
+   pass, for `info`): its Info starts with `MADE BY another tool`, with the model "(as
+   the other tool names it)"; Reuse fills the prompts, steps, guidance and seed, keeps
+   the model selected and says what it did not take; Fix faces, Vary and Sharpen are
+   faint with their reason.
+7. **Models and profiles, Import, Settings.** To check on Windows then: an output
+   folder typed as `C:/<folder>/out` in Settings, saved, the app started again: the
+   log's `Config loaded:` line with backslashes, `config.json` as typed.
+8. **Train:** a port; its rules are already headless (`src/train/`). To check on
+   Windows then (left from QA passes 34 and 36): with a model loaded by a generation,
+   the Train screen opened: the log's `Image model unloaded for the Train page (loaded
+   again by the next generation)`, not `for a LoRA training`; a dataset with more
+   trainings than fit: the rows scroll with the wheel; the list of a dataset with a
+   training made before the record and an `_epochs` folder without a log, as `train
+   list` shows it (`qa.md`).
 9. **The merge into `main`**, when the Qt window does all the SFML one does: the SFML
    window leaves `main` with it. `docs/ui.md`, `README.md` and `docs/feature_guide.md`
    are written again for the new window by then.
