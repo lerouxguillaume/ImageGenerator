@@ -15,6 +15,7 @@ double tidy(double value) { return std::round(value * 1e6) / 1e6; }
 Range sound(Range range) {
     if (!(range.max > range.min)) range.max = range.min + 1.0;
     if (!(range.step > 0.0)) range.step = (range.max - range.min) / 100.0;
+    if (!(range.below > 0.0)) range.below = 0.0;
     return range;
 }
 
@@ -22,7 +23,7 @@ Range sound(Range range) {
 
 Value::Value(Range range, double value) : range_(sound(range)) { set(value); }
 
-double Value::position() const { return (value_ - range_.min) / (range_.max - range_.min); }
+double Value::position() const { return std::max(0.0, (value_ - range_.min) / (range_.max - range_.min)); }
 
 bool Value::drag(double position) {
     position = std::clamp(position, 0.0, 1.0);
@@ -54,7 +55,7 @@ bool Value::type(std::string_view typed) {
 
 bool Value::set(double value) {
     if (!std::isfinite(value)) return false;
-    const double taken = tidy(std::clamp(range_.whole ? std::round(value) : value, range_.min, range_.max));
+    const double taken = tidy(std::clamp(range_.whole ? std::round(value) : value, range_.min - range_.below, range_.max));
     if (taken == value_) return false;
     value_ = taken;
     return true;

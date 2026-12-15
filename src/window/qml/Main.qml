@@ -15,6 +15,7 @@ Window {
     required property ShownImage shown
     required property ModelChoice model
     required property RunSettings run
+    required property LoraChoice loras
 
     width: Theme.windowWidth
     height: Theme.windowHeight
@@ -62,6 +63,7 @@ Window {
                 jobs: root.jobs
                 model: root.model
                 run: root.run
+                loras: root.loras
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom

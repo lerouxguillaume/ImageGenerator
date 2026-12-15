@@ -2,6 +2,8 @@
 
 #include "Session.hpp"
 #include "../family/ModelFamily.hpp"
+#include "../import/ImportedModelRegistry.hpp"
+#include "../import/ModelStore.hpp"
 #include "../managers/Logger.hpp"
 
 #include <cstddef>
@@ -35,6 +37,14 @@ bool ModelChoice::select(const QString& id) {
         raise_(notice::Kind::Error, "The settings were not saved", problem);
     emit changed();
     return true;
+}
+
+void ModelChoice::readAgain() {
+    session_.models.refill(ImportedModelRegistry(model_store::registryPath()), session_.settings.get().lastModelId);
+    const models::Entry* model = session_.models.current();
+    Logger::info("Window: the model list read again, " + std::to_string(session_.models.list().size())
+                 + " models, selected: " + (model ? model->id : std::string("none")));
+    emit changed();
 }
 
 QStringList ModelChoice::names() const {

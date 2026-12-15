@@ -160,6 +160,13 @@ model, a model of one size, an SD 1.5 image with the pixels of the command's.
    opened. Expected: an image of 832 x 1216; the same model is selected at the start,
    with the steps of the settings.
 
+3. The LoRA folder on its usual disk, the window left open and used for a few minutes
+   (a text typed, a slider dragged). Expected: no hitch each second (the folders are
+   looked at once a second on the window's thread), and the log's `the folders' lists
+   read in N ms` at the start: note N.
+4. An SDXL model with a LoRA of its family at 0.8, Generate.
+   Expected: the log's `Generation: with <file> at 0.8`, and the look of the LoRA.
+
 ## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
 
 The export kept every weight as a graph input, and ONNX Runtime printed one

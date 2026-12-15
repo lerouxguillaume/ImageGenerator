@@ -3,9 +3,11 @@
 #include "Activity.hpp"
 #include "AssistantHand.hpp"
 #include "Commands.hpp"
+#include "DiskWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
 #include "JobQueue.hpp"
+#include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
 #include "Notices.hpp"
 #include "Palette.hpp"
@@ -17,6 +19,7 @@
 #include "../managers/Logger.hpp"
 #include "../platform/CrashTrace.hpp"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -116,7 +119,8 @@ Shell::Screen screenOf(command::Screen screen) {
 // the door here, where the window's objects are all known: none of them
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
-                  PromptDraft& draft, ModelChoice& model, RunSettings& run, Activity& activity, Palette& palette) {
+                  PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, Activity& activity,
+                  Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -142,6 +146,20 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                     }});
     commands.give("create.model",
                   {[&model](const QString& id) { return model.select(id) ? Ran::Done : Ran::Failed; }, {}});
+    commands.give("create.addlora", {[&loras](const QString& file) { return loras.add(file) ? Ran::Done : Ran::Failed; },
+                                     [&loras] { return loras.whyNot(); }});
+    commands.give("create.droplora",
+                  {[&loras](const QString& file) { return loras.drop(file) ? Ran::Done : Ran::Failed; }, {}});
+    commands.give("create.lorastrength", {[&loras](const QString& asked) {
+                                              return loras.setStrengthAsked(asked) ? Ran::Done : Ran::Failed;
+                                          },
+                                          {}});
+    commands.give("create.copyword", {[&notices](const QString& word) {
+                                          QGuiApplication::clipboard()->setText(word);
+                                          notices.post(notice::Kind::Done, "Copied", word.toStdString());
+                                          return Ran::Done;
+                                      },
+                                      {}});
     commands.give("create.size", {[&run](const QString& name) { return run.setSize(name) ? Ran::Done : Ran::Failed; },
                                   [&run] { return run.sizeFixed(); }});
     instant("create.tune", [&run] { run.setTuneOpen(!run.tuneOpen()); });
@@ -171,10 +189,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    },
                                    {}});
     // What a command is offered on: the job, a prompt that says something, a
-    // model that takes other sizes than its own.
+    // model that takes other sizes than its own, a LoRA left to add.
     QObject::connect(&jobs, &JobQueue::changed, &commands, &Commands::refresh);
     QObject::connect(&draft, &PromptDraft::saysNothingChanged, &commands, &Commands::refresh);
     QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
+    QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
                      [&commands](bool done) { commands.jobEnded("create.generate", done); });
@@ -229,15 +248,24 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     };
     ModelChoice   model(session, raise);
     RunSettings   run(session);
+    LoraChoice    loras(session);
     QObject::connect(&model, &ModelChoice::changed, &run, &RunSettings::readModel);
+    QObject::connect(&model, &ModelChoice::changed, &loras, &LoraChoice::readModel);
+    DiskWatch     disk(session);
+    QObject::connect(&disk, &DiskWatch::modelsChanged, &model, &ModelChoice::readAgain);
+    QObject::connect(&disk, &DiskWatch::lorasChanged, &loras, [&disk, &loras] { loras.refill(disk.loras()); });
     // The fields of Fine-tune are in sight before the assistant types there.
     QObject::connect(&hand, &AssistantHand::controlChanged, &run, [&hand, &run] {
         if (hand.control() == QLatin1String("create.steps") || hand.control() == QLatin1String("create.guidance"))
             run.setTuneOpen(true);
     });
     ShownImage    shown(raise);
-    JobQueue      jobs(session, [&draft] { return draft.prompt(); }, [&run] { return run.run(); }, raise,
-                       [&shown](const std::string& path) { shown.show(path); }, options.seed);
+    JobQueue      jobs(session,
+                       {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
+                        [&loras] { return loras.forRun(); }},
+                       raise,                       [&shown](const std::string& path) { shown.show(path); }, options.seed);
+    // Whether there is a model at all is what Generate is offered on.
+    QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
     Activity      activity(notices, jobs);
     // The search and the door name each other through functions: the search
     // is made first, and asks a door that is there by the time it is opened.
@@ -259,7 +287,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, run, activity, palette);
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, activity, palette);
+    if (!options.components) disk.start();
 
     QQmlApplicationEngine engine;
     // The objects of the whole frame, which any page names without being
@@ -279,7 +308,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"jobs", QVariant::fromValue(&jobs)},
                                      {"shown", QVariant::fromValue(&shown)},
                                      {"model", QVariant::fromValue(&model)},
-                                     {"run", QVariant::fromValue(&run)}});
+                                     {"run", QVariant::fromValue(&run)},
+                                     {"loras", QVariant::fromValue(&loras)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }
     auto* page = engine.rootObjects().isEmpty() ? nullptr

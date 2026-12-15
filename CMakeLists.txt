@@ -263,8 +263,10 @@ set(WINDOW_SOURCES
     src/window/Activity.cpp
     src/window/AssistantHand.cpp
     src/window/Commands.cpp
+    src/window/DiskWatch.cpp
     src/window/GpuMeter.cpp
     src/window/JobQueue.cpp
+    src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
     src/window/Palette.cpp
@@ -298,6 +300,7 @@ set(WINDOW_QML
     ImageArea.qml
     MemoryMeter.qml
     Menu.qml
+    LoraPicker.qml
     ModelButton.qml
     NoticeCard.qml
     NoticeStack.qml
@@ -305,6 +308,7 @@ set(WINDOW_QML
     SearchPanel.qml
     KeyMark.qml
     Panel.qml
+    Popover.qml
     ProgressCard.qml
     PromptPanel.qml
     PushButton.qml

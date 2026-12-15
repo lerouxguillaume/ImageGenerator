@@ -11,6 +11,7 @@ Rectangle {
     required property JobQueue jobs
     required property ModelChoice model
     required property RunSettings run
+    required property LoraChoice loras
 
     width: Theme.panelWidth
     color: Theme.side
@@ -82,6 +83,11 @@ Rectangle {
                     enabled: panel.model.current >= 0
                     controlName: "create.model"
                     onPicked: (row) => Commands.run("create.model", panel.model.idAt(row))
+                }
+                LoraPicker {
+                    width: parent.width
+                    visible: panel.model.current >= 0
+                    loras: panel.loras
                 }
             }
             Column {

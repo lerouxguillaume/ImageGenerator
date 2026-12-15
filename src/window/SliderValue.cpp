@@ -35,6 +35,12 @@ void SliderValue::setWhole(bool whole) {
     setRange(range);
 }
 
+void SliderValue::setBelow(double below) {
+    slider::Range range = asked_;
+    range.below = below;
+    setRange(range);
+}
+
 void SliderValue::setValue(double value) {
     askedValue_ = value;
     if (value_.set(value)) emit changed();

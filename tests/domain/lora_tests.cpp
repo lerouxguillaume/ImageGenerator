@@ -225,6 +225,15 @@ void testLoraPicks() {
     CHECK(!picks.tickByName("missing.safetensors") && picks.revision() == revision);
     CHECK((picks.forRun() == std::vector<LoraEntry>{{a.path, 0.8f}, {d.path, 1.0f}}));
 
+    // What a command names: the file, its family; a strength as FILE=0.8.
+    CHECK(picks.file(3) == "d_sd15.safetensors" && picks.file(99).empty());
+    CHECK(picks.family(1) == Family::Sdxl && picks.family(99) == Family::Unknown);
+    CHECK(familyOf(ModelType::SD15) == Family::Sd15 && familyOf(ModelType::SDXL) == Family::Sdxl);
+    const auto asked = strengthAsked("a=b.safetensors=0.8");
+    CHECK(asked && asked->file == "a=b.safetensors" && asked->strength == 0.8);
+    CHECK(strengthAsked("a=-0.5")->strength == -0.5 && strengthAsked("a=9")->strength == 2.0);
+    CHECK(!strengthAsked("a") && !strengthAsked("=1") && !strengthAsked("a=") && !strengthAsked("a=x"));
+
     // An empty folder.
     picks.refill({});
     CHECK(picks.empty() && picks.forRun().empty());

@@ -17,6 +17,8 @@ class SliderValue : public QObject {
     Q_PROPERTY(double min READ min WRITE setMin NOTIFY changed)
     Q_PROPERTY(double max READ max WRITE setMax NOTIFY changed)
     Q_PROPERTY(double step READ step WRITE setStep NOTIFY changed)
+    // How far under min a typed value may go.
+    Q_PROPERTY(double below READ below WRITE setBelow NOTIFY changed)
     // Only whole numbers.
     Q_PROPERTY(bool whole READ whole WRITE setWhole NOTIFY changed)
     Q_PROPERTY(double value READ value WRITE setValue NOTIFY changed)
@@ -30,6 +32,7 @@ public:
     double  min() const { return value_.range().min; }
     double  max() const { return value_.range().max; }
     double  step() const { return value_.range().step; }
+    double  below() const { return value_.range().below; }
     bool    whole() const { return value_.range().whole; }
     double  value() const { return value_.value(); }
     QString text() const { return QString::fromStdString(value_.text()); }
@@ -39,6 +42,7 @@ public:
     void setMax(double max);
     void setStep(double step);
     void setWhole(bool whole);
+    void setBelow(double below);
     void setValue(double value);
 
     // The handle dragged to a place of the track, 0 to 1.

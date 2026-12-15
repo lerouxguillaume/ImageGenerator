@@ -4,7 +4,7 @@ import QtQuick.Effects
 import QtQuick.Templates as T
 
 // A short list that opens over the page, under the control it is put in or
-// above it (open()): one row is chosen with the mouse, or with the arrows and Enter;
+// above it (toggle()): one row is chosen with the mouse, or with the arrows and Enter;
 // a click elsewhere or Escape closes it. It holds no choice: `current` is
 // given, and `picked` says which row was asked for.
 T.Menu {
@@ -21,6 +21,15 @@ T.Menu {
     // they have none.
     property string controlName
     signal picked(int index)
+
+    // A press on the control it is put in is that control's, which closes it
+    // (toggle()): closed by the press, it would be opened again by the click.
+    closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+
+    function toggle() {
+        if (visible) close()
+        else open()
+    }
 
     y: !parent ? 0 : above ? -height - Theme.space4 : parent.height + Theme.space4
     implicitWidth: Theme.menuWidth

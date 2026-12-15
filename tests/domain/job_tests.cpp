@@ -1199,6 +1199,12 @@ void testSliderValue() {
     CHECK(steps.type("12.5") && steps.value() == 13.0 && steps.text() == "13");
     CHECK(steps.type("0.2") && steps.value() == 1.0);
 
+    // Under the low end, typed only: the handle stays at that end.
+    Value lora(Range{0.0, 2.0, 0.05, false, 2.0}, 1.0);
+    CHECK(lora.type("-0.5") && lora.value() == -0.5 && lora.position() == 0.0);
+    CHECK(lora.type("-7") && lora.value() == -2.0);
+    CHECK(lora.drag(-1.0) && lora.value() == 0.0);
+
     // A range given wrong is made sound, and the value taken into it.
     Value wrong(Range{2.0, 2.0, 0.0}, 9.0);
     CHECK(wrong.range().max > wrong.range().min && wrong.range().step > 0.0);

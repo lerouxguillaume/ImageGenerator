@@ -101,7 +101,7 @@ Window {
                     }
                     IconButton { path: Icons.trash; tip: "Delete"; enabled: false }
                 }
-                Heading { text: "Chip: off, on, one that opens a menu, not offered" }
+                Heading { text: "Chip: off, on, one that opens a menu, not offered; with a value, one that adds" }
                 Row {
                     spacing: Theme.space8
 
@@ -114,6 +114,8 @@ Window {
                     Chip { text: "Landscape"; checked: true }
                     Chip { text: "kael"; arrow: true }
                     Chip { text: "Square"; enabled: false }
+                    Chip { text: "kael_tw"; value: "0.8"; checked: true }
+                    Chip { text: "+ LoRA"; dashed: true }
                 }
                 Heading { text: "Segmented control: at its own width, at a given width, not offered" }
                 SegmentedControl {
@@ -293,7 +295,7 @@ Window {
                     text: upscalers.choices[chosen]
                     arrow: true
                     controlName: "components.opener"
-                    onClicked: upscalers.open()
+                    onClicked: upscalers.toggle()
 
                     Menu {
                         id: upscalers
@@ -315,6 +317,19 @@ Window {
                     onPicked: (row) => current = row
                 }
                 ModelButton { none: "No model yet"; enabled: false }
+                Heading { text: "Card opened by a control" }
+                PushButton {
+                    text: "Open"
+                    controlName: "components.popover"
+                    onClicked: opened.toggle()
+
+                    Popover {
+                        id: opened
+
+                        Heading { text: "kael_tw" }
+                        Slider { width: parent.width; name: "Strength"; max: 2; below: 2; value: 0.8 }
+                    }
+                }
                 Heading { text: "Memory meter: normal, tight, full, no card detected; the figures are its tip" }
                 Row {
                     spacing: Theme.space24

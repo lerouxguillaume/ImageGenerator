@@ -19,7 +19,9 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
+struct LoraEntry;
 struct Prompt;
 namespace create { struct Run; }
 
@@ -48,13 +50,19 @@ public:
     // remark of a job done (an image saved without its data) as done.
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
 
-    // `prompt`: gives the prompt as typed when Generate is called, `choices`
-    // the size, the steps and the guidance of that moment. `show`: is
+    // What Create holds when Generate is called, each asked then: the prompt
+    // as typed; the size, the steps and the guidance; the LoRAs in use.
+    struct Create {
+        std::function<Prompt()>                 prompt;
+        std::function<create::Run()>            run;
+        std::function<std::vector<LoraEntry>()> loras;
+    };
+
+    // `show`: is
     // given the file of a job done, for Create to show. `seed`: the seed of
     // every run (the command's --debug-seed); none: a fresh one each.
-    JobQueue(Session& session, std::function<Prompt()> prompt, std::function<create::Run()> choices, Raise raise,
-             std::function<void(const std::string&)> show, std::optional<std::int64_t> seed,
-             QObject* parent = nullptr);
+    JobQueue(Session& session, Create create, Raise raise, std::function<void(const std::string&)> show,
+             std::optional<std::int64_t> seed, QObject* parent = nullptr);
 
     // False: no job was started (one runs, no model, an output folder that
     // cannot be used, which a notice says).
@@ -80,8 +88,7 @@ private:
     void sync();
 
     Session&                    session_;
-    std::function<Prompt()>     prompt_;
-    std::function<create::Run()> choices_;
+    Create                      create_;
     Raise                       raise_;
     std::function<void(const std::string&)> show_;
     std::optional<std::int64_t> seed_;

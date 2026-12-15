@@ -18,13 +18,32 @@
 // than by setStrengthText: a view that keeps a text field per row writes its
 // fields again then, and not under the user's typing.
 #include "LoraCatalog.hpp"
+#include "../family/ModelFamily.hpp"
 #include "../sd/core/LoraEntry.hpp"
+#include "../slider/SliderValue.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lora_catalog {
+
+// The slider of a strength: 0 to 2 by steps of 0.05; a typed one down to -2 (a
+// LoRA made to go both ways).
+inline constexpr slider::Range kStrengths{0.0, 2.0, 0.05, false, 2.0};
+
+constexpr Family familyOf(ModelType type) { return type == ModelType::SDXL ? Family::Sdxl : Family::Sd15; }
+
+// "FILE=0.8", as the window's command takes a strength; nothing when it is not
+// that. The last "=" counts: a file's name may have one. The strength is taken
+// into kStrengths.
+struct Asked {
+    std::string file;
+    double      strength = 1.0;
+};
+std::optional<Asked> strengthAsked(std::string_view text);
 
 class Picks {
 public:
@@ -50,6 +69,8 @@ public:
     const std::string& strengthText(std::size_t i) const;
     const std::string& path(std::size_t i) const;
     std::string        name(std::size_t i) const;   // the file name without its extension
+    std::string        file(std::size_t i) const;   // the file name: what a LoRA is named by
+    Family             family(std::size_t i) const;
     const Words&       words(std::size_t i) const;
     // The ticks that count: on a shown row.
     int tickedCount() const;

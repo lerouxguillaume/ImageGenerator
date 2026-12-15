@@ -4,6 +4,7 @@
 #include "../create/RunChoices.hpp"
 #include "../gallery/OutputGallery.hpp"
 #include "../job/ScreenRequest.hpp"
+#include "../lora/LoraPicks.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../sd/core/SdNoise.hpp"
@@ -48,10 +49,9 @@ bool countsSteps(GenerationStage stage) {
 
 }  // namespace
 
-JobQueue::JobQueue(Session& session, std::function<Prompt()> prompt, std::function<create::Run()> choices, Raise raise,
-                   std::function<void(const std::string&)> show, std::optional<std::int64_t> seed, QObject* parent)
-    : QObject(parent), session_(session), prompt_(std::move(prompt)), choices_(std::move(choices)),
-      raise_(std::move(raise)), show_(std::move(show)), seed_(seed), service_(session.pipeline) {
+JobQueue::JobQueue(Session& session, Create create, Raise raise, std::function<void(const std::string&)> show,
+                   std::optional<std::int64_t> seed, QObject* parent)
+    : QObject(parent), session_(session), create_(std::move(create)), raise_(std::move(raise)), show_(std::move(show)), seed_(seed), service_(session.pipeline) {
     // Called on the worker's thread at each step and at the job's end: one
     // queued call at a time brings the window's thread to read.
     runner_.status().onChange([this] {
@@ -96,18 +96,19 @@ bool JobQueue::generate() {
         / gallery::outputFileName(static_cast<std::int64_t>(ticks));
 
     // What the screen holds: the model, the prompt as typed, the size, the
-    // steps and the guidance. The rules from there to the job are requestOf's
+    // steps and the guidance, the LoRAs in use. The rules from there to the job are requestOf's
     // and build()'s.
     jobbuilder::Screen screen;
     screen.model       = *model;
     screen.outputPath  = out.string();
-    screen.typedPrompt = prompt_();
+    screen.typedPrompt = create_.prompt();
     screen.tokenizer   = session_.tokenizer();
-    const create::Run run = choices_();
+    const create::Run run = create_.run();
     screen.panel.numSteps      = run.steps;
     screen.panel.guidanceScale = run.guidance;
     screen.panel.width         = run.size.w;
     screen.panel.height        = run.size.h;
+    screen.loras      = create_.loras();
     screen.seedLocked = seed_.has_value();
     screen.seedText   = seed_ ? std::to_string(*seed_) : std::string();
     screen.freshSeed  = sd::randomSeed();
@@ -118,6 +119,9 @@ bool JobQueue::generate() {
                  + ", " + std::to_string(run.size.w) + "x" + std::to_string(run.size.h) + ", "
                  + std::to_string(built.job.params.numSteps) + " steps, guidance "
                  + slider::Value::textOf(static_cast<double>(built.job.params.guidanceScale)));
+    for (const LoraEntry& lora : built.job.params.loras)
+        Logger::info("Generation: with " + std::filesystem::path(lora.path).filename().string() + " at "
+                     + lora_catalog::Picks::textOf(lora.scale));
 
     outputPath_ = built.job.outputPath;
     steps_      = built.job.params.numSteps;

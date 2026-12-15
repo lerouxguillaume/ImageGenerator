@@ -42,6 +42,10 @@ public:
     // true, and changes nothing.
     bool select(const QString& id);
 
+    // The list's file changed (an import, a model removed): read again, the
+    // selected model kept while it is there.
+    void readAgain();
+
     QStringList names() const;
     QStringList families() const;
     int         current() const;

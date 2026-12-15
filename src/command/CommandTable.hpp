@@ -68,6 +68,14 @@ inline constexpr Spec kCommands[] = {
      .takes = Takes::Typed},
     // Their values: a model's id; the name of a size ("Portrait").
     {.id = "create.model", .title = "Choose the model", .screen = Screen::Create, .takes = Takes::Value},
+    // A LoRA is given by its file name; a strength as "FILE=0.8".
+    {.id = "create.addlora", .title = "Add a LoRA", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.droplora", .title = "Remove a LoRA", .screen = Screen::Create, .takes = Takes::Value,
+     .control = false},
+    {.id = "create.lorastrength", .title = "Set a LoRA's strength", .screen = Screen::Create,
+     .takes = Takes::Value, .control = false},
+    {.id = "create.copyword", .title = "Copy a LoRA's word", .screen = Screen::Create, .takes = Takes::Value,
+     .control = false},
     {.id = "create.size", .title = "Choose the size", .screen = Screen::Create, .takes = Takes::Value},
     {.id = "create.tune", .title = "Show or hide Fine-tune", .screen = Screen::Create, .icon = "settings"},
     {.id = "create.steps", .title = "Set the steps", .screen = Screen::Create, .takes = Takes::Typed},

@@ -27,7 +27,7 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.offOpacity
-    onClicked: list.open()
+    onClicked: list.toggle()
     // Enter presses as Space does, on every system (Qt asks the system which
     // keys press a button, and Windows says Space alone).
     Keys.onReturnPressed: click()

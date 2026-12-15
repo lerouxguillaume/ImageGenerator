@@ -13,6 +13,14 @@ const std::string kNone;
 const Words       kNoWords;
 } // namespace
 
+std::optional<Asked> strengthAsked(std::string_view text) {
+    const std::size_t equals = text.rfind('=');
+    if (equals == std::string_view::npos || equals == 0) return std::nullopt;
+    slider::Value value(kStrengths, 1.0);
+    if (!value.type(text.substr(equals + 1))) return std::nullopt;
+    return Asked{std::string(text.substr(0, equals)), value.value()};
+}
+
 std::string Picks::textOf(float strength) {
     char text[32];
     std::snprintf(text, sizeof text, "%.4g", static_cast<double>(strength));
@@ -68,6 +76,12 @@ const Words&       Picks::words(std::size_t i) const { return i < rows_.size() ?
 std::string Picks::name(std::size_t i) const {
     return i < rows_.size() ? std::filesystem::path(rows_[i].entry.path).stem().string() : std::string();
 }
+
+std::string Picks::file(std::size_t i) const {
+    return i < rows_.size() ? std::filesystem::path(rows_[i].entry.path).filename().string() : std::string();
+}
+
+Family Picks::family(std::size_t i) const { return i < rows_.size() ? rows_[i].entry.family : Family::Unknown; }
 
 int Picks::tickedCount() const {
     int n = 0;

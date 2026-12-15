@@ -366,10 +366,13 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       (the rules: `create::RunChoices`). What is changed in the fold is kept for that
       model until the app closes; a profile saves it (step 7). Left out: a typed size;
       a way back to the model's own steps and guidance; the models the list cannot run
-      (missing folder, unknown family: the Models page, step 7); the list read again
-      when an import ends while the window is open (with piece 2's watch).
-   2. **LoRAs:** chips with their strength, "+ LoRA", the watch of the folders
-      (`catalogs::Watcher`), the model list's file included.
+      (missing folder, unknown family: the Models page, step 7).
+   2. **LoRAs:** built. A chip for each in use with its strength, "+ LoRA" for the
+      others of the model's family; a chip opens its card (the strength, the trigger
+      words or the training tags, Remove). The folders and the model list's file are
+      watched (`window::DiskWatch`), on the window's thread until step 7. Left: a click
+      on a word copies it, as in the old window; with piece 3 it could go into the
+      prompt by itself. The counts beside the training tags are not shown.
    3. **Prompt:** Simple | Blocks, the negative behind a fold, the token count. The
       saved words under a block are left out (nothing stores them yet), and Enhance has
       no place yet.
