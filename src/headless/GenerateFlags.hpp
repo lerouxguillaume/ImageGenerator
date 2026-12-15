@@ -24,7 +24,10 @@ std::optional<std::filesystem::path> inFolder(const std::filesystem::path& folde
 gallery::GenerationRecord readRecord(const char* file);
 
 // The folder of the model an image was made with (the registry, else a folder
-// of that name next to the imported models); throws when it is not installed.
+// of that name next to the imported models); nothing when it is not installed.
+std::optional<std::string> installedModelFolderOf(const gallery::GenerationRecord& record);
+// The same, for a command that can be given another model: throws when it is
+// not installed, saying which flags give one.
 std::string modelFolderOf(const gallery::GenerationRecord& record);
 
 // The model a command line names (--model ID or --model-dir DIR): its folder,

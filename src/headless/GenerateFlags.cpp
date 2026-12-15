@@ -57,7 +57,7 @@ gallery::GenerationRecord readRecord(const char* file) {
 // An imported model is found in the registry; an image of a run with
 // --model-dir has the name of that folder as id, looked for next to the
 // imported ones.
-std::string modelFolderOf(const gallery::GenerationRecord& record) {
+std::optional<std::string> installedModelFolderOf(const gallery::GenerationRecord& record) {
     namespace fs = std::filesystem;
     const fs::path imported = model_store::modelsDir();
     try {
@@ -69,6 +69,11 @@ std::string modelFolderOf(const gallery::GenerationRecord& record) {
     std::error_code ec;
     if (const auto dir = inFolder(imported, record.modelId); dir && fs::is_directory(*dir, ec))
         return dir->string();
+    return std::nullopt;
+}
+
+std::string modelFolderOf(const gallery::GenerationRecord& record) {
+    if (auto dir = installedModelFolderOf(record)) return *dir;
     throw BadCommandLine("the model of the image (" + record.modelId
                                 + ") is not installed: give --model or --model-dir");
 }

@@ -11,7 +11,7 @@ file at `e3b5a5d`; the checks pass 34 ran are this file at `11bb38f`,
 those of pass 35 (both runs) this file at `e0b9390`, those of pass 36 this file at
 `01bed87`, those of pass 37 this file at `41e4869`, those of pass 38 this file at
 `74f8e9d`, those of pass 39 this file at `c0de95b`, those of pass 40 this file at
-`057b429`.
+`057b429`, those of pass 41 this file at `3c2397f`.
 
 "Window" means the app's own window, on Linux (`./build-cuda/image_generator`) or on
 Windows. "Windows" means it has to be seen there.
@@ -119,136 +119,33 @@ Parts B to D of the log's design, seen by pass 40 but for this one.
    first file; on Windows, when the tail is emptied it goes on writing (the emptying
    of a file the app holds open is not seen on Windows yet).
 
-## After QA pass 40 (branch `qt`, written 2026-12-13)
+## After QA pass 41 (branch `qt`, written 2026-12-15)
 
-What the pass found, changed on Linux.
+1. On an SDXL model, `generate --hires --hires-scale 1.125 --hires-mode upscaler
+   --hires-upscaler realesrgan_x4plus` at 1024 × 1024, nothing else on the card.
+   Expected: `Upscale done: 25 tiles ... in` a few seconds (pass 41: 120.7 s, the
+   base pass's memory not given back before the upscaler; on Linux after the change
+   5.7 s, the file the same byte for byte); no `Hires: the upscaler ... does not fit`
+   line; `sharpen` of the plain image still has its pixels.
+2. `sharpen` of an image already sharpened.
+   Expected: on the error output `sharpen: <file>: Already sharpened.`, no
+   `bad command line:` and no help line (pass 41 had both); exit code 1; no file.
+   The same for a plain image whose model is not installed (its id changed in a copy
+   of `registry.json`, or the model moved away): `sharpen: <file>: Its model is not
+   installed: <name>.`, not "give --model or --model-dir" (`sharpen` takes none).
 
-1. `window --debug-crash-after 3000`, the window started by hand or through WMI.
-   Expected: no dialog; exit code -1073741819; the run's log ends with
-   `[CRASH] exception 0xC0000005 (access violation, writing 0x0) in
-   image_generator.exe+0x..., thread N; minidump <run>.dmp`, and that `.dmp` is
-   beside it (a few MB). Pass 40 saw `[CRASH] SIGSEGV`, exit code 1 and no dump:
-   the signal handlers of before ran first; they are no longer set on Windows for
-   SIGSEGV and SIGFPE.
-2. After any crash with no `[CRASH]` line: the event log's entry, with
+## After a crash with no `[CRASH]` line (branch `qt`, written 2026-12-13)
+
+1. The event log's entry, with
    `Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 5 | Format-List`.
    Its code and module say what Windows ended (a heap corruption 0xC0000374 has no
    line of ours). A full dump of such a crash needs Windows Error Reporting's
    LocalDumps key on the machine (administrator): not set, to decide by Guillaume.
-3. A `generate`.
-   Expected: its last console line is `Log: <its path>`, after `ModelManager:
-   releasing 1 cached model(s) on request.` (pass 40 saw the release's line last).
-4. The search opened, Down twice, Escape; opened again.
-   Expected: the current row is the first (pass 40 saw the third, the row run or left
-   last).
-5. `generate` of one step with `--debug-gpu-error-exit` (no command runs the LLM and a
-   generation in one process: the case of an LLM on the card is not reachable here).
-   Expected: the log's `generate: the process leaves as after a GPU error` and, last,
-   `Exit after a GPU error: nothing more is released, the process ends now.`; the
-   console's last line `Log: <its path>`; exit code 0; no Application Error in the
-   event log (Id 1000) and no `[CRASH]` line.
 
-## Create: model, size, Fine-tune (branch `qt`, written 2026-12-15)
+## Create: what pass 41 did not reach (branch `qt`, written 2026-12-15)
 
-For the pass at the end of step 4 (`roadmap_ui.md`). Seen on Linux under
-Xephyr: the list, a change of family, the steps and guidance coming back with their
-model, a model of one size, an SD 1.5 image with the pixels of the command's.
-
-1. The window made as low as it goes (550), Fine-tune open, the wheel over the panel.
-   Expected: what is above Generate scrolls, Generate stays in sight.
-2. An SDXL model chosen, Portrait, its steps changed, Generate; the window closed and
-   opened. Expected: an image of 832 x 1216; the same model is selected at the start,
-   with the steps of the settings.
-
-3. The LoRA folder on its usual disk, the window left open and used for a few minutes
-   (a text typed, a slider dragged). Expected: no hitch each second (the folders are
-   looked at once a second on the window's thread), and the log's `the folders' lists
-   read in N ms` at the start: note N.
-4. An SDXL model with a LoRA of its family at 0.8, Generate.
-   Expected: the log's `Generation: with <file> at 0.8`, and the look of the LoRA.
-5. Blocks, three blocks filled, Simple, Blocks again; then the window closed and opened.
-   Expected: the blocks come back as they were written; the window opens in Blocks, its
-   fields empty.
-6. A long prompt pasted in Simple (more than 225 tokens).
-   Expected: the field follows the cursor and the wheel; the count is red and says that
-   the end is not read.
-7. An SDXL model, ×4 and "One sheet of them", Generate. (Seen on Linux on SD 1.5 with 3
-   images, which have the pixels of `generate --images 3`.)
-   Expected: the image forms in its place, with no empty or black flash between two
-   images nor at the end; the time left goes down and is about right (note what it says
-   at the half and what was left in fact); the sheet is shown at the end, and the folder
-   has the four images and the sheet.
-8. The same, Cancel during the third image.
-   Expected: the second image is shown, no sheet is made.
-9. With no model loaded yet, another program holding 3 GB or more of the card (a game, or
-   a `generate` running beside): Generate; then Cancel; Generate again, Run anyway.
-   Expected: a card over the image says how much is taken, and Generate is faint;
-   Cancel starts nothing; Run anyway starts the run. A second run with the model loaded
-   asks nothing. (`window --debug-busy-card` shows the same card without the other
-   program; only that was seen on Linux.)
-10. A run of 4, an earlier image of the strip clicked during it, then the run's own
-   square (the first). Expected: the image is shown with its toolbar, then the run with
-   its progress card; left on the image, the end of the run does not change the view.
-11. Copy, then a paste into Paint and into a chat program. Expected: the image.
-12. Delete twice, then Undo twice on the notice. Expected: both images back in their
-   places, in the folder too, with their dates; no "file in use" error.
-13. Keep on an SDXL image, one word of the prompt changed, Generate; then Vary on an
-   image made with a LoRA, with another model selected in the panel.
-   Expected: the same composition; then another image in the look of the first, made
-   with its model and LoRA (the log's `Generation from the window`), the panel as it was.
-14. Thirty images or more in the strip, the wheel over it. Expected: it scrolls, with
-   no hitch when a new image joins.
-15. An SDXL run; during it, two more presses of Generate with another prompt and another
-   model, then Cancel on the one that runs. Expected: "Generate · 2 waiting", both in
-   Activity; the next starts at once with its own prompt and model (the log's
-   `Waiting line: request N starts`), the memory of the first model given back.
-16. Ctrl+Enter held down for two seconds during a run. Expected: one request added, not
-   several. (On Linux under Xephyr four came of it.)
-17. Four SDXL requests in the line and the app left alone to the end, then a close of the
-   window with two waiting. Expected: four images; the window closes at once, no process
-   left, no image of the two.
-18. Fix faces on an SDXL image with small faces, then on the result of an Upscale.
-   Expected: the card counts the faces ("Face 1 of 2 · step 3 of 12") over the image, the
-   rest of the picture is unchanged, the result joins the strip.
-19. Upscale ×2 then ×4 with each of the upscalers, right after an SDXL run, and a
-   generation asked behind it. Expected: the seconds it took before in the old window
-   (about 9 s for an SDXL image), not minutes; the generation behind loads its model again.
-20. A pose detector's folder and an upscaler's file moved away while the window is open,
-   then put back. Expected: Fix faces and the upscaler's row follow within two seconds, the
-   tip of Fix faces saying "No pose detector is installed."
-21. Sharpen detail on an SDXL image of 1024 x 1024 and on a Portrait, each right after its
-   run, then a generation. Expected: the tip says 1152 × 1152 and 896 × 1344; the card
-   counts the tiles ("Enlarging, tile 2 of 9"), then "Sharpening, step n of N"; the new
-   image is larger and finer, its composition the same, no head or feet cut; no
-   out-of-memory error and no step of several seconds. Note the time of each and of a step.
-22. The same on an image with a LoRA, on the result of Fix faces, and Cancel during the
-   tiles, then during the steps. Expected: the look of the LoRA, the fixed faces kept; a
-   Cancel leaves no file and the next run works.
-23. "Sharpen during the run (latent)" ticked on an SDXL model, two images. Expected: both
-   are 1152 × 1152, softer than by the tool; Sharpen detail is faint on them ("Already
-   sharpened."); another model chosen: not ticked there.
-
-## The weights are no longer graph inputs (branch `qt`, written 2026-12-14)
-
-The export kept every weight as a graph input, and ONNX Runtime printed one
-`Initializer ... appears in graph inputs` warning per weight at each session it made
-(`export_trace.py`). Seen on Linux on SD 1.5 (`perfectdeliberate_v5SD15`): a `generate`
-with a LoRA printed 1,138 `[W:onnxruntime` lines before, 24 after (13 for the
-ControlNet inputs, which stay inputs; 11 Memcpy and node-placement lines); the LoRA
-changes the image as before; a plain image moves by a mean of 0.6 of 255, along edges.
-SDXL was not imported on Linux (not enough memory).
-
-1. Import `juggernautXL_ragnarokBy` again from its safetensors, under another id (the
-   one of before kept beside it).
-   Expected: the import ends; its log says the LoRA base weights of the UNet are all
-   usable (as many as the import of before says).
-2. `generate` on each of the two, same prompt and seed, with the JesscaTG LoRA, the
-   console kept.
-   Expected: the new one's console has no `appears in graph inputs` line but those of
-   the ControlNet inputs (`down_block_residual_*`, `mid_block_residual`); the old one's
-   has about a thousand more. The two images look the same.
-3. The same two without the LoRA.
-   Expected: each LoRA image differs from its plain one about as much on both models.
+1. Copy on Create's toolbar, then a paste into a chat program (pass 41 pasted into
+   Paint only). Expected: the image.
 
 ## The list command (written 2026-12-11)
 

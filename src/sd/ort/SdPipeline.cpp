@@ -213,7 +213,7 @@ static bool generateOneImage(GenerationContext&         ctx,
 
     // ── decode ──
     hooks.setStage(GenerationStage::DecodingImage);
-    cv::Mat img = decodeLatent(latent, ctx, /*endOfImage=*/true);
+    cv::Mat img = decodeLatent(latent, ctx, /*giveBack=*/true);
 
     // ── image post-processors ──
     for (const auto& pp : postProcessors) img = pp(std::move(img));

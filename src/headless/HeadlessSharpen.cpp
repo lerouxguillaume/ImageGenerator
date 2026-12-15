@@ -32,12 +32,15 @@ int runSharpen(int argc, char** argv, sd::Pipeline& pipeline) {
 
     const std::optional<gallery::GenerationRecord> record = gallery::readRecord(std::filesystem::path(in));
     sharpen::Installed installed;
+    // The image's own model, never another (no --model): when it is not
+    // installed, the refusal below says so in the window's words.
     if (record && !record->otherTool.enabled) {
-        const std::string     dir    = modelFolderOf(*record);
-        const sd::ModelConfig config = sd::readModelConfig(dir).orThrow();
-        installed.models = {{record->modelId, record->modelName, dir, config.type,
-                             {config.vaeEncoderAvailable, config.loraCompatible, config.hiresCapable,
-                              config.pixelHiresCapable}}};
+        if (const auto dir = installedModelFolderOf(*record)) {
+            const sd::ModelConfig config = sd::readModelConfig(*dir).orThrow();
+            installed.models = {{record->modelId, record->modelName, *dir, config.type,
+                                 {config.vaeEncoderAvailable, config.loraCompatible, config.hiresCapable,
+                                  config.pixelHiresCapable}}};
+        }
     }
     for (const lora_catalog::Entry& lora :
          lora_catalog::scan(folderOf(argc, argv, "--loras-dir", settings.config.loraBaseDir)).loras)
@@ -55,7 +58,14 @@ int runSharpen(int argc, char** argv, sd::Pipeline& pipeline) {
     }
 
     sharpen::FromRecord made = sharpen::requestFromRecord(record ? &*record : nullptr, installed, in, out);
-    if (!made.whyNot.empty()) throw BadCommandLine(std::string("sharpen: ") + in + ": " + made.whyNot);
+    if (!made.whyNot.empty()) {
+        // The command was typed right: the image is what is refused, in its
+        // own words, without the help a mistyped flag points to.
+        const std::string refused = std::string("sharpen: ") + in + ": " + made.whyNot;
+        Logger::info(refused);
+        std::cerr << refused << "\n";
+        return 1;
+    }
     HiresConfig& hires = made.request.params.hires;
     if (auto v = argValue(argc, argv, "--scale"))    hires.scale    = floatOf("--scale", v);
     if (auto v = argValue(argc, argv, "--strength")) hires.strength = floatOf("--strength", v);

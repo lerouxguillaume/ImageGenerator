@@ -8,6 +8,7 @@
 #include "SdUtils.hpp"
 #include "SdVae.hpp"
 #include "Upscaler.hpp"
+#include "../../gpu/GpuMemoryMonitor.hpp"
 #include "../../managers/Logger.hpp"
 #include "../../size/ImageSize.hpp"
 #include "../../size/RunPlan.hpp"
@@ -216,9 +217,18 @@ Latent runHiresPass(const Latent&             base,
         // model in place of the plain resize. The model gives its own
         // scale (x4); the result is shrunk to the hires size. The SD
         // model stays loaded: whether the upscaler fits next to it on
-        // the GPU is the caller's decision (hires.upscalerOnCpu).
+        // the GPU is the caller's decision (hires.upscalerOnCpu). What
+        // the base pass cut the pool into is given back first: the
+        // upscaler then meets the model as it is between two runs.
         hooks.setStage(GenerationStage::HiresUpscaling);
-        cv::Mat baseImg = decodeLatent(base, c);   // native-res BGR
+        cv::Mat baseImg = decodeLatent(base, c, /*giveBack=*/true);   // native-res BGR
+        // Nothing fails when it still does not fit, the tiles crawl: the
+        // log says why and what avoids it. A window run had its question.
+        if (!hires.upscalerOnCpu && hires.upscaler.vramMb > 0
+            && gpu::fits(gpu::readGpuMemory(), hires.upscaler.vramMb) == gpu::Fit::No)
+            Logger::warn("Hires: the upscaler (about " + std::to_string(hires.upscaler.vramMb)
+                         + " MB) does not fit beside the model on the card; the upscale may be very slow"
+                           " (on the CPU: --hires-upscaler-cpu)");
         cv::Mat bigImg  = upscaleImage(baseImg, hires.upscaler, {}, hooks.stopToken,
                                        hires.upscalerOnCpu);
         if (bigImg.empty()) return Latent{};       // cancelled between tiles

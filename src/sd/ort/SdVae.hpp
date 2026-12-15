@@ -12,13 +12,15 @@ namespace sd {
 // configured VAE scaling factor.
 // Never uses ctx.stoppable, so it is unaffected by SetTerminate() from the
 // cancellation watcher: Ort::RunOptions{nullptr}, or the give-back below.
-// endOfImage: the decode that ends an image (not the one before a hires pass).
-// With the shared CUDA pool, the run options of that decode carry only
-// "memory.enable_memory_arena_shrinkage": once it is done the pool gives its
-// free memory back to the driver, so what a large run cut it into does not
-// stay for the next run (backlog.md, the second Medium item). Still never
-// ctx.stoppable: a cancel does not reach the decode.
-cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = false);
+// giveBack: the decode that ends an image, or the one before a hires pass's
+// upscaler. With the shared CUDA pool, the run options of that decode carry
+// only "memory.enable_memory_arena_shrinkage": once it is done the pool gives
+// its free memory back to the driver, so what a large run cut it into does not
+// stay for the next run (backlog.md, the second Medium item), nor under the
+// upscaler (on SDXL at 12 GB the base pass left 10.9 GB taken, the upscaler
+// spilled and its 25 tiles took 120 s instead of 6; QA pass 41, B1). Still
+// never ctx.stoppable: a cancel does not reach the decode.
+cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool giveBack = false);
 
 // Encode a BGR image to a latent vector using the model's VAE encoder.
 // img is resized to (cfg_w × cfg_h), converted BGR→RGB, normalised to [-1,1],
@@ -32,7 +34,7 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage = 
 // `encoder` is the model's own (ctx.requireVaeEncoder()): a model without a VAE
 // encoder has none to give, so the call cannot be made for it.
 // beforeHiresPass: the encode that starts a hires second pass. With the shared
-// CUDA pool, its run options carry the give-back as decodeLatent's endOfImage,
+// CUDA pool, its run options carry the give-back as decodeLatent's giveBack,
 // so what the decode and the encode at the large size cut the pool into does
 // not stay under the second pass (backlog.md, Medium items; measured 2026-12-07).
 Latent encodeImage(VaeEncoder& encoder,

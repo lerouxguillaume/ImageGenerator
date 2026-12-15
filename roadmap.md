@@ -177,6 +177,24 @@ button beside it) and of its folder in Settings (2026-12-10), the hires mode "Up
   there for it).
 - The hires mode has not been run on other styles than one portrait and the QA images.
 
+## Sharpen detail: its strength
+
+Built: the tool of Create's toolbar (`sharpen::requestFromRecord`), at the hires strength
+0.5, with no choice in the window (the `sharpen` command has `--strength`).
+
+- At 0.5 the tool redraws content, not only detail (QA pass 41, J3): on Juggernaut a
+  woman's top was gone after a Fix faces then a Sharpen, and on a knight the coat of arms,
+  a breastplate pattern and the sword were redrawn; the gain was "not obvious" by eye.
+- Guillaume's inclination: a strength slider in the window, its tooltip saying what a
+  change does, and the tool's own press using a lower value; the options weighed first.
+  To weigh: one lower value for the tool (0.3 to 0.35; the usual advice for refining a
+  finished image is 0.2 to 0.4), Light / Strong in its menu, or the slider.
+- What it changes: `sharpen` then has the pixels of `generate --hires --hires-strength
+  <that value>`, not of plain `--hires`. "Sharpen during the run (latent)" keeps 0.5: a
+  latent enlargement stays blurry below it.
+- Not tried yet: the J3 image (`img_1797351177189788500.png` in the QA app's
+  `assets\generated\`) at 0.3, 0.35 and 0.5 side by side.
+
 ## Few-step LoRAs: what is left
 
 Built: the LCM sampler, the SGM uniform schedule, one UNet run per step at CFG 1.

@@ -10,7 +10,7 @@
 
 namespace sd {
 
-cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
+cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool giveBack) {
     // Decode-strategy dispatch point. Today this is always the single-shot route:
     // the dynamic-H/W VAE decodes the whole latent in one Run(). A future tiled
     // strategy slots in HERE — when large hires targets (≈2×+) OOM a single
@@ -31,9 +31,9 @@ cv::Mat decodeLatent(const Latent& x, GenerationContext& ctx, bool endOfImage) {
     OrtFeed feed(ctx.memory_info, ctx.vaeDecoder.inputs);
     feed.add(ctx.vaeDecoder.input, x.data, input_shape);
 
-    // No terminate handle, as before; at the end of an image, the give-back.
+    // No terminate handle, as before; the give-back when asked (SdVae.hpp).
     Ort::RunOptions decodeOptions{nullptr};
-    if (endOfImage && ctx.sharedCudaPool) {
+    if (giveBack && ctx.sharedCudaPool) {
         decodeOptions = Ort::RunOptions{};
         decodeOptions.AddConfigEntry("memory.enable_memory_arena_shrinkage", "gpu:0");
     }

@@ -359,7 +359,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
 4. **Create**, in eight pieces (cut on 2026-12-15, decided with Guillaume); one
    Windows QA pass, after the last. It does not wait for the engine
    (`roadmap_engine.md`, branch `engine`): only Sharpen detail touches the runtime, so
-   it comes last.
+   it comes last. Seen on Windows by QA pass 41 (build `3c2397f`), which closed the
+   step: Sharpen detail's strength went to `roadmap.md`; its two command-line changes
+   wait in `qa.md` ("After QA pass 41").
    1. **Model, size, Fine-tune:** built. The model's list under its button, the family's
       five sizes by name, steps and guidance in a fold that says its values when closed
       (the rules: `create::RunChoices`). What is changed in the fold is kept for that
@@ -427,9 +429,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       does not fit beside the model has the model released, then loaded again: the question
       of the old window (on the processor, or Pixel) is not asked. Vary on an image
       sharpened by the tool or with an upscaler makes a plain one; one sharpened during its
-      run is varied with its pass. The command: `sharpen`. Left out: a factor and a strength
-      in the window (the command has them). "Always sharpen" in a model's profile is
-      decided with the profiles (step 7).
+      run is varied with its pass. The command: `sharpen`. Left out: a factor in the window
+      (the command has it). "Always sharpen" in a model's profile is decided with the
+      profiles (step 7). Its strength: `roadmap.md`, "Sharpen detail: its strength".
 5. **Create's tools:** Redraw from this (it shares the Edit's source with Paint), Paint
    with its options, Extend, Recolour, Regions, Guide, Text.
 6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
