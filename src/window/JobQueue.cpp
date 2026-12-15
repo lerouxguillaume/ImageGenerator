@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <system_error>
 #include <utility>
+#include <variant>
 
 namespace window {
 namespace {
@@ -77,7 +78,8 @@ QString JobQueue::stage() const {
     const int     step  = std::min(progress_.step() + 1, progress_.steps());
     QString       words = stageWords(stage, step, progress_.steps());
     if (progress_.images() == 1 || !ofOneImage(stage)) return words;
-    return QStringLiteral("Image %1 of %2 · ").arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
+    // What a job that is no generation counts is the faces it redraws.
+    return (generates_ ? QStringLiteral("Image %1 of %2 · ") : QStringLiteral("Face %1 of %2 · ")).arg(progress_.image()).arg(progress_.images()) + words.left(1).toLower()
            + words.mid(1);
 }
 
@@ -91,13 +93,13 @@ QString JobQueue::timeLeft() const {
     return seconds ? QString::fromStdString(jobs::shortDuration(*seconds)) : QString();
 }
 
-std::string JobQueue::newOutput() {
+std::string JobQueue::newOutput(const std::string& failedTitle) {
     // The output folder is made when missing; one that cannot be used stops
     // the run here, with its reason for the user.
     const std::string& folder = session_.settings.get().outputDir;
     if (const std::string problem = gallery::outputDirProblem(folder, platform::executableDir()); !problem.empty()) {
-        Logger::error("Generation aborted: output directory not usable: " + folder);
-        raise_(notice::Kind::Error, JobOutcome::kFailedTitle, problem);
+        Logger::error(failedTitle + ": output directory not usable: " + folder);
+        raise_(notice::Kind::Error, failedTitle, problem);
         return {};
     }
     const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
@@ -114,7 +116,7 @@ bool JobQueue::generate(std::string_view command) {
     // job are requestOf's and build()'s.
     jobbuilder::Screen screen;
     screen.model       = *model;
-    screen.outputPath  = newOutput();
+    screen.outputPath  = newOutput(JobOutcome::kFailedTitle);
     if (screen.outputPath.empty()) return false;
     screen.typedPrompt = create_.prompt();
     screen.tokenizer   = session_.tokenizer();
@@ -135,7 +137,7 @@ bool JobQueue::generate(std::string_view command) {
 }
 
 bool JobQueue::vary(std::string_view command, const std::string& image, const std::vector<std::string>& loras) {
-    const std::string output = newOutput();
+    const std::string output = newOutput("Not varied");
     if (output.empty()) return false;
     const auto record = gallery::readRecord(std::filesystem::path(image));
     const vary::FromRecord made = vary::requestFromRecord(record ? &*record : nullptr, session_.models.list(), loras,
@@ -163,43 +165,103 @@ bool JobQueue::ask(std::string_view command, const jobbuilder::Request& request,
                      + lora_catalog::Picks::textOf(lora.scale));
 
     std::string note = jobs::waitingNote(request.modelName, params);
-    const int   id   = line_.add({.command = std::string(command), .title = jobs::waitingTitle(request),
-                                  .note = std::move(note), .job = std::move(built.job), .run = run});
-    if (busy()) {
-        Logger::info("Generation: request " + std::to_string(id) + " waits, " + std::to_string(waiting())
-                     + " in the line");
-        emit changed();
-    } else {
-        startNext(true);
-    }
+    add({.command = std::string(command), .title = jobs::waitingTitle(request), .note = std::move(note),
+         .job = std::move(built.job), .run = run});
     return true;
+}
+
+bool JobQueue::upscale(std::string_view command, const std::string& image, const upscale::UpscalerInfo& upscaler,
+                       int factor) {
+    UpscaleJob job{.sourcePath = image, .outputPath = {}, .upscaler = upscaler, .scale = factor};
+    job.outputPath = newOutput("Upscale failed");
+    if (job.outputPath.empty()) return false;
+    Logger::info("Upscale from the window: " + image + " x" + std::to_string(factor) + " with " + upscaler.id);
+    addOfImage(command, std::move(job));
+    return true;
+}
+
+bool JobQueue::fixFaces(std::string_view command, const std::string& image, const detail::Installed& installed) {
+    const std::string output = newOutput("Faces not fixed");
+    if (output.empty()) return false;
+    const auto         record = gallery::readRecord(std::filesystem::path(image));
+    detail::FromRecord made   = detail::requestFromRecord(record ? &*record : nullptr, installed, image, output);
+    if (const std::string whyNot = made.whyNot(); !whyNot.empty()) {
+        Logger::info("Fix faces refused: " + image + ": " + whyNot);
+        raise_(notice::Kind::Error, "Faces not fixed", whyNot);
+        return false;
+    }
+    if (made.lorasLeftOut) Logger::info("Fix faces: the image's LoRAs are left out, its model takes none");
+    Logger::info("Fix faces from the window: " + image + " with " + made.request.modelDir + ", detector "
+                 + made.request.detector.id);
+    addOfImage(command, DetailJob{std::move(made.request)});
+    return true;
+}
+
+void JobQueue::addOfImage(std::string_view command, jobs::AnyJob job) {
+    std::string title = jobs::doingOf(job);
+    std::string note  = std::filesystem::path(jobs::sourceOf(job)).filename().string();
+    add({.command = std::string(command), .title = std::move(title), .note = std::move(note), .job = std::move(job),
+         .run = {}});
+}
+
+void JobQueue::add(jobs::Waiting request) {
+    const int id = line_.add(std::move(request));
+    if (!busy()) {
+        startNext(true);
+        return;
+    }
+    Logger::info("Waiting line: request " + std::to_string(id) + " waits, " + std::to_string(waiting()) + " in it");
+    emit changed();
 }
 
 void JobQueue::startNext(bool asked) {
     std::optional<jobs::Waiting> next = line_.next();
     if (!next) return;
     if (!asked)
-        Logger::info("Generation: request " + std::to_string(next->id) + " starts, " + std::to_string(waiting())
-                     + " still in the line");
-    outputPath_ = next->job.outputPath;
+        Logger::info("Waiting line: request " + std::to_string(next->id) + " starts, " + std::to_string(waiting())
+                     + " still in it");
+    outputPath_  = jobs::outputOf(next->job);
+    doing_       = jobs::doingOf(next->job);
+    failedTitle_ = jobs::failedTitleOf(next->job);
+    generates_   = std::holds_alternative<GenerationJob>(next->job);
     run_        = next->run;
     command_    = next->command;
     told_       = 0;
-    const GenerationParams& params = next->job.params;
-    progress_.begin(params.numImages, params.numSteps);
+    // One that was deleted while its request waited is said by the run.
+    std::string     source = jobs::sourceOf(next->job);
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(std::filesystem::path(source), ec)) source.clear();
     // The frame itself stays: the page may still be reading the file of the
     // run before.
     frameIsOfRun_ = false;
-    runner_.post({GenerationStage::Idle, 1, params.numImages,
-                  [job = std::move(next->job), service = &service_](std::stop_token stop, GenerationProgress progress) {
-                      return service->run(job, progress, std::move(stop));
-                  }});
-    made_.started(asked);
+    if (auto* upscale = std::get_if<UpscaleJob>(&next->job)) {
+        progress_.begin(1, 0);
+        runner_.post({GenerationStage::Upscaling, 1, 1,
+                      [job = std::move(*upscale), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                          return service->runUpscale(job, progress, std::move(stop));
+                      }});
+    } else if (auto* faces = std::get_if<DetailJob>(&next->job)) {
+        progress_.begin(1, 0);
+        // No face yet: 0 of 0 until they are found.
+        runner_.post({GenerationStage::DetectingFaces, 0, 0,
+                      [job = std::move(*faces), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                          return service->runDetail(job, progress, std::move(stop));
+                      }});
+    } else {
+        GenerationJob& generation = std::get<GenerationJob>(next->job);
+        const int      images     = generation.params.numImages;
+        progress_.begin(images, generation.params.numSteps);
+        runner_.post({GenerationStage::Idle, 1, images,
+                      [job = std::move(generation), service = &service_](std::stop_token stop, GenerationProgress progress) {
+                          return service->run(job, progress, std::move(stop));
+                      }});
+    }
+    made_.started(asked, source);
     emit changed();
 }
 
 void JobQueue::drop(const jobs::Waiting& request) {
-    Logger::info("Generation: request " + std::to_string(request.id) + " removed from the line");
+    Logger::info("Waiting line: request " + std::to_string(request.id) + " removed");
     emit dropped(QString::fromStdString(request.command));
 }
 
@@ -228,7 +290,7 @@ void JobQueue::tellWritten(int upTo) {
 
 void JobQueue::cancel() {
     if (!busy()) return;
-    Logger::info("Generation: Cancel asked from the window");
+    Logger::info("Cancel asked from the window: " + doing_);
     runner_.stop();
     emit changed();
 }
@@ -236,10 +298,12 @@ void JobQueue::cancel() {
 void JobQueue::sync() {
     syncAsked_.store(false);
     JobStatus& status = runner_.status();
+    if (!generates_) progress_.expect(status.imageTotal.load(), status.stepTotal.load());
     progress_.report(status.image.load(), status.step.load(), status.stage.load(), jobs::RunProgress::Clock::now());
     // An empty frame says that an image starts or that the run is over: the
-    // one before stays until there is another.
-    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty()) {
+    // one before stays until there is another. Those of a face being redrawn
+    // are not of the image.
+    if (preview::Frame frame; status.preview.take(frame, frameSeen_) && !frame.empty() && generates_) {
         frame_ = QImage(frame.rgba.data(), frame.w, frame.h, qsizetype{4} * frame.w, QImage::Format_RGBA8888).copy();
         frameIsOfRun_ = true;
     }
@@ -248,6 +312,7 @@ void JobQueue::sync() {
 
     const std::optional<JobOutcome> outcome = runner_.collect();
     if (outcome) {
+        formed_ = frameIsOfRun_;
         // A run cancelled or failed part-way leaves the images it wrote.
         tellWritten(run_.images);
         const std::string file = create::shownAfter(outputPath_, run_);
@@ -256,7 +321,7 @@ void JobQueue::sync() {
         made_.over(file);
         if (outcome->shown())
             raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
-                   outcome->title, outcome->message);
+                   outcome->kind == JobOutcome::Kind::Failed ? failedTitle_ : outcome->title, outcome->message);
     }
     if (!outcome) {
         emit changed();

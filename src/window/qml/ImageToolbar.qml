@@ -8,6 +8,7 @@ Rectangle {
 
     // The composition of an image is kept for the next runs.
     property bool keeps: false
+    required property UpscaleChoice upscale
 
     width: tools.implicitWidth + 2 * Theme.space4
     height: tools.implicitHeight + 2 * Theme.space4
@@ -33,6 +34,30 @@ Rectangle {
             tip: "Keep the composition: change the prompt, then Generate"
             command: "create.keep"
             checked: bar.keeps
+        }
+        ImageTool { path: Icons.face; tip: "Fix faces"; command: "create.faces" }
+        ImageTool { id: enlarge; path: Icons.upscale; tip: bar.upscale.said; command: "create.upscale" }
+        ImageTool {
+            path: Icons.down
+            slim: true
+            tip: upscalers.visible ? "" : "Upscaler and size"
+            offeredAs: "create.upscaler"
+            controlName: "create.upscaler"
+            onClicked: upscalers.toggle()
+
+            Menu {
+                id: upscalers
+                x: parent.width - width
+                width: Theme.menuWideWidth
+                above: true
+                segments: bar.upscale.factors
+                segment: bar.upscale.factorAt
+                choices: bar.upscale.names
+                notes: bar.upscale.notes
+                current: bar.upscale.current
+                onPicked: (index) => Commands.run("create.upscaler", bar.upscale.idAt(index))
+                onSegmentPicked: (index) => Commands.run("create.upscalefactor", bar.upscale.factorValueAt(index))
+            }
         }
         Item {
             width: Theme.space8

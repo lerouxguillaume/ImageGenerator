@@ -31,6 +31,8 @@ class ShownImage : public QObject {
     // A run goes on; and it is what is looked at, in place of the image.
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(bool watching READ watching NOTIFY changed)
+    // The image the run is made from; empty for a generation.
+    Q_PROPERTY(QUrl source READ source NOTIFY changed)
 
 public:
     using Raise = std::function<void(notice::Kind, const std::string& title, const std::string& text)>;
@@ -54,6 +56,7 @@ public:
     Q_INVOKABLE QString fileOfTile(int tile) const;
 
     QUrl        image() const { return image_; }
+    QUrl        source() const { return source_; }
     QStringList tiles() const { return tiles_; }
     int         tile() const { return strip_.shownIndex(); }
     bool        running() const { return strip_.running(); }
@@ -67,6 +70,7 @@ private:
     Raise              raise_;
     create::ImageStrip strip_;
     QUrl               image_;
+    QUrl               source_;
     QStringList        tiles_;
 };
 

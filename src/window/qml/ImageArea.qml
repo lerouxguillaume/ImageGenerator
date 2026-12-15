@@ -12,6 +12,7 @@ Item {
     required property ShownImage shown
     required property CardQuestion question
     required property RunSettings run
+    required property UpscaleChoice upscale
 
     // The run is what is looked at, and not an image of the strip.
     readonly property bool atRun: shown.watching
@@ -22,7 +23,7 @@ Item {
     Connections {
         target: area.jobs
 
-        function onEnded() { area.finishing = picture.status === Image.Loading }
+        function onEnded() { area.finishing = area.jobs.formed && picture.status === Image.Loading }
     }
 
     Rectangle {
@@ -89,6 +90,7 @@ Item {
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
         keeps: area.run.keeps
+        upscale: area.upscale
     }
     ImageStrip {
         anchors.left: parent.left

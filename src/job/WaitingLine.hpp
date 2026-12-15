@@ -1,5 +1,6 @@
 #pragma once
-// The generations asked for while another runs, in the order they were asked.
+// What was asked for while a job runs (generations, upscales, faces to fix),
+// in the order it was asked.
 // Each is whole: its job was built at the press, so what the screen holds
 // afterwards does not change it. Headless: what starts them, one at a time,
 // is window::JobQueue.
@@ -8,23 +9,36 @@
 //    failed, cancelled) does not matter.
 //  - One can be removed, or all; the one that runs is not in the line.
 #include "GenerationJob.hpp"
+#include "ImageJobs.hpp"
 #include "../create/RunChoices.hpp"
 
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace jobbuilder { struct Request; }
 
 namespace jobs {
 
+// The kinds of job that wait in one line for the one worker.
+using AnyJob = std::variant<GenerationJob, UpscaleJob, DetailJob>;
+
+// The file it writes; the image it is made from, "" for a generation.
+const std::string& outputOf(const AnyJob& job);
+std::string        sourceOf(const AnyJob& job);
+// What it is called while it runs ("Generating", "Upscale ×2", "Fix faces"),
+// and when it fails.
+std::string doingOf(const AnyJob& job);
+std::string failedTitleOf(const AnyJob& job);
+
 struct Waiting {
     int           id = 0;    // given by add()
     std::string   command;   // which asked for it, told of its end
     std::string   title;     // for Activity: waitingTitle, waitingNote
     std::string   note;
-    GenerationJob job;
-    create::Run   run;
+    AnyJob        job;
+    create::Run   run;       // of a generation
 };
 
 class WaitingLine {

@@ -9,6 +9,7 @@
 #include "create/RunChoices.hpp"
 #include "job/VaryJobBuilder.hpp"
 #include "job/WaitingLine.hpp"
+#include "upscale/UpscaleFactor.hpp"
 #include "job/RunProgress.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sheet/SheetLayout.hpp"
@@ -992,6 +993,7 @@ void testDetailRequest() {
 
     gallery::GenerationRecord record;
     record.modelId          = "m1";
+    record.modelName        = "M one";
     record.compiledPrompt   = "a knight, masterpiece";
     record.compiledNegative = "blurry";
     record.steps            = 31;
@@ -1002,7 +1004,7 @@ void testDetailRequest() {
     // The image's own request.
     {
         const auto built = requestFromRecord(&record, installed, "/out/a.png", "/out/b.png");
-        CHECK(built.ok() && built.unavailable().empty() && built.missingLora().empty());
+        CHECK(built.ok() && built.whyNot().empty());
         CHECK(built.ours && built.detector && built.model && built.model->id == "m1");
         const sd::DetailRequest& r = built.request;
         CHECK(r.sourcePath == "/out/a.png" && r.outputPath == "/out/b.png" && r.modelDir == "/models/m1");
@@ -1019,40 +1021,39 @@ void testDetailRequest() {
 
     // Not offered, in the order the window says it.
     {
-        CHECK(requestFromRecord(nullptr, installed).unavailable() == "Detail needs an image made in the app");
+        CHECK(requestFromRecord(nullptr, installed).whyNot() == "This image has no settings of the app.");
         gallery::GenerationRecord other = record;
         other.otherTool.enabled = true;
         const auto notOurs = requestFromRecord(&other, installed);
-        CHECK(!notOurs.ours && notOurs.unavailable() == "Detail needs an image made in the app");
+        CHECK(!notOurs.ours && notOurs.whyNot() == "This image has no settings of the app.");
         CHECK(notOurs.request.prompt.empty() && notOurs.request.params.loras.empty());
 
         gallery::GenerationRecord gone = record;
         gone.modelId = "removed";
         const auto noModel = requestFromRecord(&gone, installed);
-        CHECK(!noModel.model && noModel.unavailable() == "Detail: the image's model is not installed");
+        CHECK(!noModel.model && noModel.whyNot() == "Its model is not installed: M one.");
         CHECK(noModel.request.modelDir.empty());
 
         gallery::GenerationRecord enc = record;
         enc.modelId = "noenc";
-        CHECK(requestFromRecord(&enc, installed).unavailable() == "Detail: the image's model has no VAE encoder");
+        CHECK(requestFromRecord(&enc, installed).whyNot() == "Its model has no VAE encoder: it cannot redraw a face.");
 
         Installed noPose = installed;
         noPose.detectors = {depth};
         const auto noDetector = requestFromRecord(&record, noPose);
-        CHECK(!noDetector.detector && noDetector.unavailable() == "Detail: no pose detector installed");
+        CHECK(!noDetector.detector && noDetector.whyNot() == "No pose detector is installed.");
         // The model comes before the detector.
-        CHECK(requestFromRecord(&gone, noPose).unavailable() == "Detail: the image's model is not installed");
+        CHECK(requestFromRecord(&gone, noPose).whyNot() == "Its model is not installed: M one.");
     }
 
-    // A LoRA of the image that is not in the folder: offered, but it cannot start.
+    // A LoRA of the image that is not in the folder.
     {
         gallery::GenerationRecord r = record;
         r.loras.push_back({"lost.safetensors", 0.5f});
         const auto built = requestFromRecord(&r, installed);
-        CHECK(built.unavailable().empty() && !built.ok());
+        CHECK(!built.ok());
         CHECK(built.missingLoras == std::vector<std::string>{"lost.safetensors"});
-        CHECK(built.missingLora() == "This image was made with the LoRA lost.safetensors, which is not in the "
-                                     "LoRA folder: its faces cannot be redrawn in the same style.");
+        CHECK(built.whyNot() == "Its LoRA is not in the folder: lost.safetensors.");
         CHECK(built.request.params.loras.size() == 2);       // the two that are there
     }
 
@@ -1331,12 +1332,12 @@ void testCommands() {
     CHECK(ids(listed).find("frame.search") == std::string::npos);
     CHECK(ids(match("   ")) == ids(listed));
     // A title that starts with the text, whatever the letters' case.
-    CHECK(ids(match("gen")) == "create.generate create.cancel");
+    CHECK(ids(match("gen")) == "create.generate");
     CHECK(ids(match("GEN")) == ids(match("gen")));
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.vary create.copy create.delete "
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.vary create.faces create.upscale create.copy create.delete "
                                "create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("nav.assistant frame.activity"));
@@ -1509,6 +1510,26 @@ void testRunProgress() {
     CHECK(jobs::shortDuration(0.2) == "1 s" && jobs::shortDuration(7.1) == "8 s" && jobs::shortDuration(59) == "59 s");
     CHECK(jobs::shortDuration(59.5) == "1 min" && jobs::shortDuration(61) == "2 min");
     CHECK(jobs::shortDuration(3600) == "1 h" && jobs::shortDuration(3900) == "1 h 5 min");
+
+    // What there is to count, found on the way: the tiles of an upscale.
+    RunProgress tiles;
+    tiles.begin(1, 0);
+    tiles.expect(1, 0);
+    tiles.report(1, 0, Stage::Upscaling, at(0));
+    CHECK(tiles.share() == -1.0);
+    tiles.expect(1, 4);
+    tiles.report(1, 1, Stage::Upscaling, at(1));
+    CHECK(std::abs(tiles.share() - 0.25) < 1e-9);
+    // The faces: none yet, then two of three steps each.
+    RunProgress faces;
+    faces.begin(1, 0);
+    faces.expect(0, 0);
+    faces.report(0, 0, Stage::DetectingFaces, at(0));
+    CHECK(faces.share() == -1.0 && faces.images() == 1);
+    faces.expect(2, 3);
+    faces.report(1, 3, Stage::Denoising, at(4));
+    faces.report(2, 0, Stage::Denoising, at(5));
+    CHECK(faces.images() == 2 && std::abs(faces.share() - 0.5) < 1e-9);
 }
 
 // The strip of Create and the image it shows (create::ImageStrip).
@@ -1553,6 +1574,28 @@ void testImageStrip() {
         line.runEnded("");
         line.nextStarted();
         CHECK(line.watching());
+    }
+
+    // A run made from an image shows it, at its start and on the way back.
+    {
+        create::ImageStrip of;
+        of.wrote("1");
+        of.wrote("2");
+        of.runStarted("1");
+        CHECK(of.watching() && of.shown() == "1" && of.source() == "1");
+        of.pick("2");
+        CHECK(of.shown() == "2" && of.watch() && of.shown() == "1");
+        of.runEnded("");   // nothing was made of it
+        CHECK(of.shown() == "1" && of.source().empty());
+        of.nextStarted("2");
+        CHECK(of.shown() == "2");
+        of.pick("1");
+        of.runEnded("3");
+        of.nextStarted("2");
+        CHECK(of.shown() == "1" && of.source() == "2");
+        // Its source deleted meanwhile is not shown any more.
+        of.removed("2");
+        CHECK(of.source().empty() && of.watch() && of.shown() == "1");
     }
 
     // Deleted: the one after it, at the end the one before; then back.
@@ -1606,6 +1649,42 @@ void testWaitingLine() {
     ask("e");
     ask("f");
     CHECK(line.clear().size() == 2 && line.empty() && ask("g") > d);
+
+    // Each kind: what it writes, what it is made from, what it is called.
+    {
+        GenerationJob generation;
+        generation.outputPath = "/out/g.png";
+        const jobs::AnyJob made = generation;
+        CHECK(jobs::outputOf(made) == "/out/g.png" && jobs::sourceOf(made).empty());
+        CHECK(jobs::doingOf(made) == "Generating" && jobs::failedTitleOf(made) == "Generation failed");
+        UpscaleJob bigger;
+        bigger.sourcePath = "/out/a.png";
+        bigger.outputPath = "/out/b.png";
+        bigger.scale      = 2;
+        const jobs::AnyJob upscaled = bigger;
+        CHECK(jobs::outputOf(upscaled) == "/out/b.png" && jobs::sourceOf(upscaled) == "/out/a.png");
+        CHECK(jobs::doingOf(upscaled) == "Upscale ×2" && jobs::failedTitleOf(upscaled) == "Upscale failed");
+        DetailJob faces;
+        faces.request.sourcePath = "/out/a.png";
+        faces.request.outputPath = "/out/c.png";
+        const jobs::AnyJob fixed = faces;
+        CHECK(jobs::outputOf(fixed) == "/out/c.png" && jobs::sourceOf(fixed) == "/out/a.png");
+        CHECK(jobs::doingOf(fixed) == "Fix faces" && jobs::failedTitleOf(fixed) == "Faces not fixed");
+    }
+
+    // How many times an upscale enlarges.
+    {
+        upscale::UpscalerInfo four;
+        upscale::UpscalerInfo two;
+        upscale::UpscalerInfo same;
+        two.scale  = 2;
+        same.scale = 1;
+        upscale::Factor factor;
+        CHECK(factor.of(four) == 2 && (upscale::Factor::offered(four) == std::vector<int>{2, 4}));
+        CHECK(factor.set(4, four) && factor.of(four) == 4 && !factor.set(3, four));
+        CHECK(factor.of(two) == 2 && !factor.set(4, two) && factor.of(four) == 4);
+        CHECK((upscale::Factor::offered(same) == std::vector<int>{1}) && factor.of(same) == 1);
+    }
 
     // What Activity says of one.
     jobbuilder::Request request;

@@ -8,6 +8,8 @@
 //    it leaves. Who picks another image meanwhile is left on it, until they
 //    come back to the run (watch()). A run that starts by itself after
 //    another (the waiting line) takes the view only from the one before.
+//  - A run made from an image (an upscale, faces fixed) shows that image while
+//    it goes on.
 //  - An image dropped on the window is shown without joining.
 #include <cstddef>
 #include <string>
@@ -25,11 +27,13 @@ public:
     // A run goes on; and the view is on it.
     bool running() const { return running_; }
     bool watching() const { return running_ && watching_; }
+    const std::string& source() const { return source_; }
 
-    void runStarted();
+    // `source`: the image the run is made from, "" for none.
+    void runStarted(const std::string& source = {});
     // The same, for one that nobody pressed for just now: the view goes on to
     // it when it was on the run that ended last.
-    void nextStarted();
+    void nextStarted(const std::string& source = {});
     // False: it is there already.
     bool wrote(const std::string& file);
     // `left`: the file the run leaves to see, "" for none. Shown when the
@@ -53,6 +57,8 @@ public:
     std::vector<std::string> gone() const;
 
 private:
+    void start(const std::string& source, bool watched);
+
     struct Gone {
         std::string file;
         int         index = -1;   // -1: it was not in the strip
@@ -61,6 +67,7 @@ private:
     std::vector<std::string> files_;
     std::vector<Gone>        gone_;
     std::string              shown_;
+    std::string              source_;   // of the run that goes on
     bool                     running_  = false;
     bool                     watching_ = false;
     bool                     followed_ = false;   // the run that ended last, to its end

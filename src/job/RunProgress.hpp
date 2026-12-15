@@ -21,6 +21,10 @@ public:
 
     // A run of `images` images of `steps` steps starts.
     void begin(int images, int steps);
+    // What there is to count, when the run finds it on its way (the tiles of an
+    // upscale; the faces to redraw, as images, and the steps of each). 0: not
+    // known yet.
+    void expect(int images, int steps);
     // What the worker says now. Its values are written one by one: an image
     // that has just changed can come with the last step of the one before,
     // which is then not taken.
@@ -30,7 +34,8 @@ public:
     int images() const { return images_; }
     int step() const { return step_; }
     int steps() const { return steps_; }
-    // 0 to 1 over all the images, or -1 when the stage has no steps to count
+    // 0 to 1 over all the images, or -1 when the stage has no steps to count,
+    // or they are not known yet
     // (the decode between two images keeps the share of the steps done).
     double share() const;
     // As of the last report; nothing when there is not enough to go by.

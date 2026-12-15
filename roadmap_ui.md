@@ -408,7 +408,14 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       runs. Left out: changing the order, a limit, keeping the line when the app closes.
       Generations only: Generate is to be refused during a training, an import or the LLM,
       which comes with their screens.
-   7. **Upscale and Fix faces:** their jobs are there (`UpscaleJob`, `DetailJob`).
+   7. **Upscale and Fix faces:** built. Two tools of the image's toolbar, each making a new
+      file. Fix faces is the Detail of before (`detail::requestFromRecord`: the image's own
+      model, prompt, settings and LoRAs), faint with its reason, a missing LoRA included.
+      Upscale has a small arrow for ×2 | ×4 (`upscale::Factor`, ×2 at each start) and the
+      upscaler (kept in the settings). Both wait in the line as a generation does
+      (`jobs::AnyJob`); the image they are made from is shown while they run. Left out: the
+      hands and the strength of the redraw (the `detail` command has them), the prototype's
+      key for Upscale (U).
    8. **Sharpen detail:** new work in the runtime: a hires pass runs only inside a
       generation today, and is off in an Edit; nothing sharpens a finished image. On a
       kept image it uses the upscaler when one is installed and Pixel otherwise, never

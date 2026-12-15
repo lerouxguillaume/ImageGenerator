@@ -21,7 +21,8 @@ void ShownImage::change(const std::function<void(create::ImageStrip&)>& change) 
     const auto urlOf = [](const std::string& file) {
         return file.empty() ? QUrl() : QUrl::fromLocalFile(QString::fromStdString(file));
     };
-    image_ = urlOf(strip_.shown());
+    image_  = urlOf(strip_.shown());
+    source_ = urlOf(strip_.source());
     QStringList tiles;
     for (const std::string& file : strip_.files()) tiles.push_back(urlOf(file).toString(QUrl::FullyEncoded));
     const bool others = tiles != tiles_;

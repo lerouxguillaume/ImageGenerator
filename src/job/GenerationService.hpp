@@ -2,10 +2,10 @@
 
 #include "GenerationJob.hpp"
 #include "GenerationProgress.hpp"
+#include "ImageJobs.hpp"
 #include "JobStatus.hpp"   // JobOutcome
 #include "../enum/enums.hpp"
 #include "../sd/core/GenerationParams.hpp"
-#include "../upscale/UpscalePlan.hpp"
 #include "../sd/ort/Detailer.hpp"
 #include "../preview/LatentPreview.hpp"
 #include "../recolour/RecolourFile.hpp"
@@ -17,24 +17,10 @@
 
 namespace sd { class Pipeline; }
 
-// The Upscale action: one file of the gallery enlarged into a new file.
-struct UpscaleJob {
-    std::string           sourcePath;
-    std::string           outputPath;
-    upscale::UpscalerInfo upscaler;
-    int                   scale = 4;   // 1 to the upscaler's own
-};
-
 // A contact sheet: files of the gallery side by side in a new file.
 struct SheetJob {
     std::vector<std::string> sourcePaths;
     std::string              outputPath;
-};
-
-// The Detail action: the faces of one file of the gallery redrawn into a new
-// file. The request is detail::requestFromRecord's (DetailJobBuilder.hpp).
-struct DetailJob {
-    sd::DetailRequest request;
 };
 
 // Each run never throws: it returns how the job ended (JobOutcome). Done: the

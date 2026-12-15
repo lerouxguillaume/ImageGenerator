@@ -20,6 +20,11 @@ void RunProgress::begin(int images, int steps) {
     steps_  = std::max(steps, 0);
 }
 
+void RunProgress::expect(int images, int steps) {
+    images_ = std::max(images, 1);
+    steps_  = std::max(steps, 0);
+}
+
 void RunProgress::report(int image, int step, GenerationStage stage, Clock::time_point now) {
     stage_ = stage;
     now_   = now;
@@ -52,7 +57,8 @@ void RunProgress::report(int image, int step, GenerationStage stage, Clock::time
 double RunProgress::share() const {
     // The stage, like the step, can be the image's before.
     const bool between = stage_ == GenerationStage::DecodingImage && (image_ < images_ || (image_ > 1 && step_ == 0));
-    if (steps_ <= 0 || (stage_ != GenerationStage::Denoising && !between)) return -1.0;
+    const bool counted = stage_ == GenerationStage::Denoising || stage_ == GenerationStage::Upscaling;
+    if (steps_ <= 0 || (!counted && !between)) return -1.0;
     return (static_cast<double>(image_ - 1) * steps_ + step_) / (static_cast<double>(images_) * steps_);
 }
 

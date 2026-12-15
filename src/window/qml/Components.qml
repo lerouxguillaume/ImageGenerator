@@ -293,7 +293,7 @@ Window {
                     }
                 }
                 Heading { id: edits; text: "Edited: nothing yet" }
-                Heading { text: "Menu: opened by a chip, above it; rows with a second line" }
+                Heading { text: "Menu: opened by a chip, above it; a choice over its rows, which have a second line" }
                 Chip {
                     id: opener
 
@@ -311,6 +311,8 @@ Window {
                         current: opener.chosen
                         above: true
                         controlName: "components.menu"
+                        segments: ["×2", "×4"]
+                        segment: 0
                         onPicked: (index) => opener.chosen = index
                     }
                 }
@@ -333,6 +335,7 @@ Window {
                 Row {
                     ImageTool { text: "Vary"; path: Icons.vary; tip: "Another of this image" }
                     ImageTool { text: "Keep"; path: Icons.lock; tip: "Keep the composition"; checked: true }
+                    ImageTool { path: Icons.down; slim: true; tip: "Its list" }
                     ImageTool { path: Icons.copy; tip: "Copy" }
                 }
                 Heading { text: "Square of the strip: at rest, the one shown" }

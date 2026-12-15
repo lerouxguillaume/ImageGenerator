@@ -5,6 +5,7 @@
 // command, with why it is not offered. The rules are gallery::Trash's,
 // vary::requestFromRecord's and create::ImageStrip's.
 #include "../gallery/ImageMetadata.hpp"
+#include "../job/DetailJobBuilder.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QObject>
@@ -26,18 +27,23 @@ class ImageActions : public QObject {
     Q_OBJECT
 
 public:
-    // `loras`: the files of the LoRA folder.
+    // `loras`: the files of the LoRA folder. `detectors`: those installed.
     ImageActions(Session& session, ShownImage& shown, Notices& notices,
-                 std::function<std::vector<std::string>()> loras, QObject* parent = nullptr);
+                 std::function<std::vector<std::string>()> loras,
+                 std::function<std::vector<detect::DetectorInfo>()> detectors, QObject* parent = nullptr);
 
     // The file shown, "" for none; its seed, when it was made by the app.
     const std::string&          file() const { return file_; }
     std::optional<std::int64_t> seed() const;
 
+    // What Fix faces looks the names of an image up in.
+    detail::Installed installed() const;
+
     // Why each is not offered; "" when it is.
     QString whyNotShown() const;
     QString whyNotVary() const;
     QString whyNotKeep() const;
+    QString whyNotFaces() const;
     QString whyNotDelete() const;
     QString whyNotUndo() const;
 
@@ -59,6 +65,7 @@ private:
     ShownImage&                               shown_;
     Notices&                                  notices_;
     std::function<std::vector<std::string>()> loras_;
+    std::function<std::vector<detect::DetectorInfo>()> detectors_;
     std::string                               file_;
     std::optional<gallery::GenerationRecord>  record_;
     bool                                      inOutput_ = false;   // directly in the output folder

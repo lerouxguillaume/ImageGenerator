@@ -14,9 +14,15 @@ Item {
     // The command it runs, of the window's table; a sample has none.
     property string command
     property string controlName: command
-    readonly property string whyNot: command.length > 0 ? (Commands.why[command] ?? "") : ""
+    // One whose click its page answers (a list opened), offered as a command is.
+    property string offeredAs: command
+    // Joined to the tool before it.
+    property bool slim: false
+    signal clicked()
+    readonly property string whyNot: offeredAs.length > 0 ? (Commands.why[offeredAs] ?? "") : ""
 
-    implicitWidth: text.length > 0 ? words.implicitWidth + 2 * Theme.space10 : Theme.controlField
+    implicitWidth: text.length > 0 ? words.implicitWidth + 2 * Theme.space10
+                 : slim ? Theme.toolSlimWidth : Theme.controlField
     implicitHeight: Theme.controlField
 
     // Of the item, not of the button: one that is not offered says why.
@@ -43,7 +49,10 @@ Item {
         enabled: tool.whyNot.length === 0
         opacity: enabled ? 1 : Theme.offOpacity
         onPressed: pressedSince = true
-        onClicked: if (tool.command.length > 0) Commands.run(tool.command)
+        onClicked: {
+            if (tool.command.length > 0) Commands.run(tool.command)
+            else tool.clicked()
+        }
         // Enter presses as Space does, on every system (Qt asks the system
         // which keys press a button, and Windows says Space alone).
         Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
@@ -68,6 +77,7 @@ Item {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     path: tool.path
+                    size: tool.slim ? Theme.iconTiny : Theme.icon
                     color: tool.checked ? Theme.accentText : Theme.text
                 }
                 Text {
@@ -84,7 +94,7 @@ Item {
         AssistantPress {
             id: assist
             name: tool.controlName
-            own: tool.command.length === 0
+            own: tool.offeredAs.length === 0
             onFired: button.clicked()
         }
     }

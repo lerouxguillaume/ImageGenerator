@@ -15,7 +15,7 @@ DiskWatch::DiskWatch(Session& session, QObject* parent) : QObject(parent), sessi
     connect(&timer_, &QTimer::timeout, this, [this] {
         const catalogs::Changed changed = look();
         if (changed.models) emit modelsChanged();
-        if (changed.loras) emit lorasChanged();
+        tell(changed);
     });
 }
 
@@ -25,8 +25,14 @@ void DiskWatch::start() {
     const auto              took    = std::chrono::steady_clock::now() - begin;
     Logger::info("Window: the folders' lists read in "
                  + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()) + " ms");
-    if (changed.loras) emit lorasChanged();
+    tell(changed);
     timer_.start();
+}
+
+void DiskWatch::tell(const catalogs::Changed& changed) {
+    if (changed.loras) emit lorasChanged();
+    if (changed.upscalers) emit upscalersChanged();
+    if (changed.detectors) emit detectorsChanged();
 }
 
 catalogs::Changed DiskWatch::look() {
@@ -40,6 +46,10 @@ catalogs::Changed DiskWatch::look() {
         for (const lora_catalog::Skipped& skipped : loras().skipped)
             Logger::info("Window: not in the LoRA list: " + skipped.file + ", " + skipped.reason);
     }
+    if (changed.upscalers)
+        Logger::info("Window: " + std::to_string(upscalers().size()) + " upscalers in " + config.upscalerDir);
+    if (changed.detectors)
+        Logger::info("Window: " + std::to_string(detectors().size()) + " detectors in " + config.detectorDir);
     return changed;
 }
 

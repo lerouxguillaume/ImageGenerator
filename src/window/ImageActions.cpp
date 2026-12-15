@@ -19,8 +19,10 @@
 namespace window {
 
 ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices,
-                           std::function<std::vector<std::string>()> loras, QObject* parent)
-    : QObject(parent), session_(session), shown_(shown), notices_(notices), loras_(std::move(loras)) {
+                           std::function<std::vector<std::string>()> loras,
+                           std::function<std::vector<detect::DetectorInfo>()> detectors, QObject* parent)
+    : QObject(parent), session_(session), shown_(shown), notices_(notices), loras_(std::move(loras)),
+      detectors_(std::move(detectors)) {
     connect(&shown_, &ShownImage::changed, this, &ImageActions::read);
 }
 
@@ -54,6 +56,20 @@ QString ImageActions::whyNotVary() const {
 QString ImageActions::whyNotKeep() const {
     if (const QString none = whyNotShown(); !none.isEmpty()) return none;
     return record_ ? QString() : QStringLiteral("This image has no settings of the app.");
+}
+
+detail::Installed ImageActions::installed() const {
+    detail::Installed out;
+    for (const models::Entry& m : session_.models.list())
+        out.models.push_back({m.id, m.path, m.capabilities.vaeEncoderAvailable, m.capabilities.loraCompatible});
+    out.loras     = loras_();
+    out.detectors = detectors_();
+    return out;
+}
+
+QString ImageActions::whyNotFaces() const {
+    if (const QString none = whyNotShown(); !none.isEmpty()) return none;
+    return QString::fromStdString(detail::requestFromRecord(record_ ? &*record_ : nullptr, installed()).whyNot());
 }
 
 QString ImageActions::whyNotDelete() const {

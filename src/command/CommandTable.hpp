@@ -62,7 +62,7 @@ struct Spec {
 inline constexpr Spec kCommands[] = {
     {.id = "create.generate", .title = "Generate", .screen = Screen::Create, .kind = Kind::Job,
      .shortcut = "Ctrl+Return", .icon = "create"},
-    {.id = "create.cancel", .title = "Cancel the generation", .screen = Screen::Create, .icon = "stop"},
+    {.id = "create.cancel", .title = "Cancel the run", .screen = Screen::Create, .icon = "stop"},
     {.id = "create.prompt", .title = "Write the prompt", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.character", .title = "Write who or what is in the picture", .screen = Screen::Create,
      .takes = Takes::Typed},
@@ -101,6 +101,14 @@ inline constexpr Spec kCommands[] = {
     // What is done with the image shown.
     {.id = "create.vary", .title = "Vary the image", .screen = Screen::Create, .kind = Kind::Job, .icon = "vary"},
     {.id = "create.keep", .title = "Keep its composition, or not", .screen = Screen::Create, .icon = "lock"},
+    {.id = "create.faces", .title = "Fix the faces of the image", .screen = Screen::Create, .kind = Kind::Job,
+     .icon = "face"},
+    {.id = "create.upscale", .title = "Upscale the image", .screen = Screen::Create, .kind = Kind::Job,
+     .icon = "upscale"},
+    // Their values: an upscaler's id (its file without .onnx); "2" or "4".
+    {.id = "create.upscaler", .title = "Choose the upscaler", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.upscalefactor", .title = "Choose how many times an upscale enlarges", .screen = Screen::Create,
+     .takes = Takes::Value, .control = false},
     {.id = "create.copy", .title = "Copy the image", .screen = Screen::Create, .icon = "copy"},
     {.id = "create.delete", .title = "Delete the image", .screen = Screen::Create, .kind = Kind::Asks,
      .icon = "trash"},

@@ -155,6 +155,7 @@ set(DOMAIN_SOURCES
     src/gallery/RecordSummary.cpp
     src/gallery/RecordHistory.cpp
     src/upscale/UpscalePlan.cpp
+    src/upscale/UpscaleFactor.cpp
     src/edit/EditSession.cpp
     src/upscale/HiresUpscalerFit.cpp
     src/detect/DetectorCatalog.cpp
@@ -283,6 +284,7 @@ set(WINDOW_SOURCES
     src/window/Shell.cpp
     src/window/ShownImage.cpp
     src/window/SliderValue.cpp
+    src/window/UpscaleChoice.cpp
     src/window/WindowMain.cpp
 )
 # Its pages, in src/window/qml/. Theme and Icons, the singletons of the tokens

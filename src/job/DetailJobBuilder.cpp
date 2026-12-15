@@ -7,18 +7,13 @@
 
 namespace detail {
 
-std::string FromRecord::unavailable() const {
-    if (!ours)             return "Detail needs an image made in the app";
-    if (!model)            return "Detail: the image's model is not installed";
-    if (!model->vaeEncoder) return "Detail: the image's model has no VAE encoder";
-    if (!detector)         return "Detail: no pose detector installed";
+std::string FromRecord::whyNot() const {
+    if (!ours)  return "This image has no settings of the app.";
+    if (!model) return "Its model is not installed" + (modelName.empty() ? std::string(".") : ": " + modelName + ".");
+    if (!model->vaeEncoder) return "Its model has no VAE encoder: it cannot redraw a face.";
+    if (!detector)          return "No pose detector is installed.";
+    if (!missingLoras.empty()) return "Its LoRA is not in the folder: " + missingLoras.front() + ".";
     return {};
-}
-
-std::string FromRecord::missingLora() const {
-    if (missingLoras.empty()) return {};
-    return "This image was made with the LoRA " + missingLoras.front()
-        + ", which is not in the LoRA folder: its faces cannot be redrawn in the same style.";
 }
 
 FromRecord requestFromRecord(const gallery::GenerationRecord* record, const Installed& installed,
@@ -33,7 +28,8 @@ FromRecord requestFromRecord(const gallery::GenerationRecord* record, const Inst
         out.detector     = true;
     }
     if (!record || record->otherTool.enabled) return out;
-    out.ours = true;
+    out.ours      = true;
+    out.modelName = record->modelName;
 
     // The strings the text encoders were given for the image.
     request.prompt         = record->compiledPrompt;

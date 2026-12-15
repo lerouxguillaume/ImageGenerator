@@ -7,6 +7,28 @@
 
 namespace jobs {
 
+const std::string& outputOf(const AnyJob& job) {
+    if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return upscale->outputPath;
+    if (const auto* detail = std::get_if<DetailJob>(&job)) return detail->request.outputPath;
+    return std::get<GenerationJob>(job).outputPath;
+}
+
+std::string sourceOf(const AnyJob& job) {
+    if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return upscale->sourcePath;
+    if (const auto* detail = std::get_if<DetailJob>(&job)) return detail->request.sourcePath;
+    return {};
+}
+
+std::string doingOf(const AnyJob& job) {
+    if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return "Upscale ×" + std::to_string(upscale->scale);
+    return std::holds_alternative<DetailJob>(job) ? "Fix faces" : "Generating";
+}
+
+std::string failedTitleOf(const AnyJob& job) {
+    if (std::holds_alternative<UpscaleJob>(job)) return "Upscale failed";
+    return std::holds_alternative<DetailJob>(job) ? "Faces not fixed" : "Generation failed";
+}
+
 int WaitingLine::add(Waiting request) {
     request.id = ++lastId_;
     entries_.push_back(std::move(request));

@@ -1,0 +1,22 @@
+#pragma once
+// The jobs that take a finished image and write another file. Headless: what
+// is asked; GenerationService runs them.
+#include "../sd/core/DetailRequest.hpp"
+#include "../upscale/UpscalePlan.hpp"
+
+#include <string>
+
+// The Upscale action: one file of the gallery enlarged into a new file.
+struct UpscaleJob {
+    std::string           sourcePath;
+    std::string           outputPath;
+    upscale::UpscalerInfo upscaler;
+    int                   scale = 4;   // 1 to the upscaler's own
+};
+
+// The Detail action (Fix faces in the window): the faces of one file of the
+// gallery redrawn into a new file. The request is detail::requestFromRecord's
+// (DetailJobBuilder.hpp).
+struct DetailJob {
+    sd::DetailRequest request;
+};

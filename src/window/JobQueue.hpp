@@ -12,6 +12,7 @@
 #include "../job/JobRunner.hpp"
 #include "../job/RunProgress.hpp"
 #include "../job/WaitingLine.hpp"
+#include "../job/DetailJobBuilder.hpp"
 #include "../notice/NoticeList.hpp"
 
 #include <QImage>
@@ -57,6 +58,8 @@ class JobQueue : public QObject {
     // run, for a page that still reads the finished file.
     Q_PROPERTY(QImage frame READ frame NOTIFY changed)
     Q_PROPERTY(bool forming READ forming NOTIFY changed)
+    // The run that ended last had frames: the one kept is of its image.
+    Q_PROPERTY(bool formed READ formed NOTIFY changed)
     // How many requests wait behind the job.
     Q_PROPERTY(int waiting READ waiting NOTIFY changed)
 
@@ -74,12 +77,13 @@ public:
         std::function<std::vector<LoraEntry>()> loras;
     };
 
-    // Told of a run: it started (`asked`: at a press, and not from the line);
+    // Told of a run: it started (`asked`: at a press, and not from the line;
+    // `source`: the image it is made from, "" for none or one that is gone);
     // an image of it (or its sheet) is written;
     // it is over, with the file it leaves to see (create::shownAfter), "" for
     // none.
     struct Made {
-        std::function<void(bool asked)>         started;
+        std::function<void(bool asked, const std::string& source)> started;
         std::function<void(const std::string&)> wrote;
         std::function<void(const std::string&)> over;
     };
@@ -97,6 +101,12 @@ public:
     // (vary::requestFromRecord). `loras`: the files of the LoRA folder. False
     // as generate(), or when that image cannot be varied, which a notice says.
     bool vary(std::string_view command, const std::string& image, const std::vector<std::string>& loras);
+    // An image enlarged into a new file; the faces of one redrawn into a new
+    // file (detail::requestFromRecord), with what is installed. False as
+    // vary().
+    bool upscale(std::string_view command, const std::string& image, const upscale::UpscalerInfo& upscaler,
+                 int factor);
+    bool fixFaces(std::string_view command, const std::string& image, const detail::Installed& installed);
     // The job that runs; the next of the line starts.
     void cancel();
     // A request that waits, by its number. False: it is not in the line.
@@ -108,12 +118,13 @@ public:
     bool    busy() const { return runner_.busy(); }
     bool    stopping() const { return runner_.stopAsked(); }
     // What the running job is, in a word, for the Activity panel.
-    QString title() const { return QStringLiteral("Generating"); }
+    QString title() const { return QString::fromStdString(doing_); }
     QString stage() const;
     double  progress() const;
     QString timeLeft() const;
     QImage  frame() const { return frame_; }
     bool    forming() const { return busy() && frameIsOfRun_; }
+    bool    formed() const { return formed_; }
     int     waiting() const { return static_cast<int>(line_.entries().size()); }
 
 signals:
@@ -128,9 +139,12 @@ private:
     // end is collected here.
     void sync();
     // Where a run made now writes; "" when the output folder cannot be used,
-    // which a notice says.
-    std::string newOutput();
+    // which a notice says under that title.
+    std::string newOutput(const std::string& failedTitle);
     bool        ask(std::string_view command, const jobbuilder::Request& request, const create::Run& run);
+    void        addOfImage(std::string_view command, jobs::AnyJob job);
+    // Behind what runs, or at once.
+    void        add(jobs::Waiting request);
     // The first of the line, when nothing runs. `asked`: at its press.
     void        startNext(bool asked);
     void        drop(const jobs::Waiting& request);
@@ -146,11 +160,15 @@ private:
     std::string                 outputPath_;   // of the job posted last
     create::Run                 run_;          // and what was asked of it
     std::string                 command_;      // by which command
+    std::string                 doing_;        // jobs::doingOf, failedTitleOf
+    std::string                 failedTitle_;
+    bool                        generates_ = true;   // it is a generation
     int                         told_ = 0;     // its images already told of
     jobs::WaitingLine           line_;
     jobs::RunProgress           progress_;
     QImage                      frame_;
     bool                        frameIsOfRun_ = false;
+    bool                        formed_ = false;
     unsigned                    frameSeen_ = 0;   // the slot's serial of frame_
     // A queued sync() is on its way: the worker asks for one at a time.
     std::atomic<bool>           syncAsked_{false};

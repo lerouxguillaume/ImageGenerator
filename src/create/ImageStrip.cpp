@@ -15,12 +15,16 @@ int indexOf(const std::vector<std::string>& files, const std::string& file) {
 
 int ImageStrip::shownIndex() const { return indexOf(files_, shown_); }
 
-void ImageStrip::runStarted() { running_ = watching_ = true; }
-
-void ImageStrip::nextStarted() {
+void ImageStrip::start(const std::string& source, bool watched) {
     running_  = true;
-    watching_ = followed_;
+    watching_ = watched;
+    source_   = source;
+    if (watched && !source.empty()) shown_ = source;
 }
+
+void ImageStrip::runStarted(const std::string& source) { start(source, true); }
+
+void ImageStrip::nextStarted(const std::string& source) { start(source, followed_); }
 
 bool ImageStrip::wrote(const std::string& file) {
     if (file.empty() || indexOf(files_, file) >= 0) return false;
@@ -32,10 +36,12 @@ void ImageStrip::runEnded(const std::string& left) {
     followed_ = watching();
     if (followed_ && !left.empty()) shown_ = left;
     running_ = watching_ = false;
+    source_.clear();
 }
 
 bool ImageStrip::watch() {
     watching_ = running_;
+    if (watching_ && !source_.empty()) shown_ = source_;
     return running_;
 }
 
@@ -53,6 +59,7 @@ void ImageStrip::showOther(const std::string& file) {
 void ImageStrip::removed(const std::string& file) {
     const int index = indexOf(files_, file);
     gone_.push_back({file, index});
+    if (file == source_) source_.clear();
     if (index >= 0) files_.erase(files_.begin() + index);
     if (shown_ != file) return;
     if (files_.empty()) {

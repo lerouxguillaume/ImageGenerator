@@ -21,6 +21,11 @@ T.Menu {
     // they have none.
     property string controlName
     signal picked(int index)
+    // A choice of its own over the rows, side by side; empty: none. A press
+    // of it leaves the menu open.
+    property list<string> segments
+    property int segment: -1
+    signal segmentPicked(int index)
     // A last row that is a tick, apart from the choices; empty: none. Its
     // press leaves the menu open.
     property string tick
@@ -46,7 +51,10 @@ T.Menu {
     // The keyboard goes to the open menu: the arrows, Enter, Escape.
     focus: true
     // The arrows start from the row that is chosen.
-    onAboutToShow: currentIndex = current
+    onAboutToShow: {
+        currentIndex = current
+        if (segments.length > 0) rows.positionViewAtBeginning()
+    }
 
     background: Rectangle {
         radius: Theme.radiusCard
@@ -70,6 +78,19 @@ T.Menu {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        header: Item {
+            visible: menu.segments.length > 0
+            width: rows.width
+            height: visible ? over.height + Theme.space6 : 0
+
+            SegmentedControl {
+                id: over
+                width: parent.width
+                choices: menu.segments
+                current: menu.segment
+                onPicked: (index) => menu.segmentPicked(index)
+            }
+        }
     }
 
     Repeater {
@@ -117,7 +138,7 @@ T.Menu {
                         text: row.note
                         color: Theme.textDim
                         font.pixelSize: Theme.textCaption
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                     }
                 }
             }

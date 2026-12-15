@@ -78,7 +78,7 @@ JobOutcome GenerationService::runDetail(const DetailJob& job,
         if (outcome.stopped) return JobOutcome::stopped();   // nothing written
         if (outcome.written()) return JobOutcome::done(notes.take());
         const int found = outcome.faces + outcome.hands;
-        return JobOutcome::nothing("Nothing to detail",
+        return JobOutcome::nothing("Nothing to fix",
             found == 0 ? "No face was found in this image."
                        : "The faces of this image are large enough already: redrawing them would add nothing.");
     });

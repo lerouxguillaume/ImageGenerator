@@ -4,7 +4,7 @@ import ImageGenerator
 
 // The images made since the app was opened, the newest first, under the image
 // shown: a click shows one. While a run goes on its own square is before
-// them, with the image forming; a click there comes back to it.
+// them, with the image forming or the one it is made from; a click there comes back to it.
 Rectangle {
     id: strip
 
@@ -31,6 +31,15 @@ Rectangle {
         Accessible.name: "The image being made"
         onClicked: Commands.run("create.watch")
 
+        Image {
+            visible: !strip.jobs.forming
+            anchors.fill: parent
+            source: strip.shown.source
+            sourceSize.width: 2 * Theme.stripTile
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            mipmap: true
+        }
         FormingImage {
             visible: strip.jobs.forming
             anchors.fill: parent

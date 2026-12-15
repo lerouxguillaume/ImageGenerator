@@ -16,6 +16,7 @@
 #include "PromptDraft.hpp"
 #include "RunSettings.hpp"
 #include "ShownImage.hpp"
+#include "UpscaleChoice.hpp"
 #include "Session.hpp"
 #include "Shell.hpp"
 #include "../managers/Logger.hpp"
@@ -122,7 +123,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
-                  ImageActions& actions,
+                  ImageActions& actions, UpscaleChoice& upscale,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -156,6 +157,35 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                   [&actions, &question, answerFirst] {
                                       return question.open() ? answerFirst() : actions.whyNotVary();
                                   }});
+    commands.give("create.faces", {[&jobs, &actions, runOf](const QString&) {
+                                       return runOf([&jobs, &actions, file = actions.file()] {
+                                           return jobs.fixFaces("create.faces", file, actions.installed());
+                                       });
+                                   },
+                                   [&actions, &question, answerFirst] {
+                                       return question.open() ? answerFirst() : actions.whyNotFaces();
+                                   }});
+    commands.give("create.upscale", {[&jobs, &actions, &upscale, runOf](const QString&) {
+                                         // As chosen at the press.
+                                         const upscale::UpscalerInfo upscaler = *upscale.upscaler();
+                                         return runOf([&jobs, upscaler, factor = upscale.factor(),
+                                                       file = actions.file()] {
+                                             return jobs.upscale("create.upscale", file, upscaler, factor);
+                                         });
+                                     },
+                                     [&actions, &upscale, &question, answerFirst] {
+                                         if (question.open()) return answerFirst();
+                                         const QString none = actions.whyNotShown();
+                                         return none.isEmpty() ? upscale.whyNot() : none;
+                                     }});
+    commands.give("create.upscaler", {[&upscale](const QString& id) {
+                                          return upscale.choose(id.toStdString()) ? Ran::Done : Ran::Failed;
+                                      },
+                                      [&upscale] { return upscale.whyNot(); }});
+    commands.give("create.upscalefactor", {[&upscale](const QString& factor) {
+                                               return upscale.setFactor(factor.toInt()) ? Ran::Done : Ran::Failed;
+                                           },
+                                           [&upscale] { return upscale.whyNot(); }});
     // Generate's run is what Create holds at the answer; its end is told to
     // the command that asked.
     commands.give("create.runanyway", {[&question](const QString&) {
@@ -291,6 +321,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&draft, &PromptDraft::formChanged, &commands, &Commands::refresh);
     QObject::connect(&run, &RunSettings::changed, &commands, &Commands::refresh);
     QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
+    QObject::connect(&upscale, &UpscaleChoice::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
@@ -366,10 +397,10 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }},
                        raise,
-                       {[&shown](bool asked) {
-                            shown.change([asked](create::ImageStrip& strip) {
-                                if (asked) strip.runStarted();
-                                else strip.nextStarted();
+                       {[&shown](bool asked, const std::string& source) {
+                            shown.change([asked, &source](create::ImageStrip& strip) {
+                                if (asked) strip.runStarted(source);
+                                else strip.nextStarted(source);
                             });
                         },
                         [&shown](const std::string& file) {
@@ -379,7 +410,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                             shown.change([&left](create::ImageStrip& strip) { strip.runEnded(left); });
                         }},
                        options.seed);
-    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); });
+    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); },
+                          [&disk] { return disk.detectors(); });
+    QObject::connect(&disk, &DiskWatch::detectorsChanged, &actions, &ImageActions::changed);
+    UpscaleChoice upscale(session);
+    QObject::connect(&disk, &DiskWatch::upscalersChanged, &upscale,
+                     [&disk, &upscale] { upscale.refill(disk.upscalers()); });
     // Whether there is a model at all is what Generate is offered on.
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
     CardQuestion  question(pipeline, options.busyCard);
@@ -404,7 +440,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, activity, palette);
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, upscale, activity,
+                     palette);
     if (!options.components) disk.start();
 
     QQmlApplicationEngine engine;
@@ -427,6 +464,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"model", QVariant::fromValue(&model)},
                                      {"run", QVariant::fromValue(&run)},
                                      {"loras", QVariant::fromValue(&loras)},
+                                     {"upscale", QVariant::fromValue(&upscale)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

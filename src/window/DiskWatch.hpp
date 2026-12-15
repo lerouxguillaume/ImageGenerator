@@ -9,6 +9,8 @@
 #include <QObject>
 #include <QTimer>
 
+#include <vector>
+
 namespace window {
 
 class Session;
@@ -23,14 +25,19 @@ public:
     // the Session's, read before: it is not said to have changed.
     void start();
 
-    const lora_catalog::Catalog& loras() const { return watcher_.loras(); }
+    const lora_catalog::Catalog&              loras() const { return watcher_.loras(); }
+    const std::vector<upscale::UpscalerInfo>& upscalers() const { return watcher_.upscalers(); }
+    const std::vector<detect::DetectorInfo>&  detectors() const { return watcher_.detectors().detectors; }
 
 signals:
     void modelsChanged();   // the list's file: to be read again by its owner
     void lorasChanged();
+    void upscalersChanged();
+    void detectorsChanged();
 
 private:
     catalogs::Changed look();
+    void              tell(const catalogs::Changed& changed);
 
     Session&          session_;
     catalogs::Watcher watcher_;
