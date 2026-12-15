@@ -462,7 +462,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    the other tool names it)"; Reuse fills the prompts, steps, guidance and seed, keeps
    the model selected and says what it did not take; Fix faces, Vary and Sharpen are
    faint with their reason.
-7. **Models and profiles, Import, Settings.** To check on Windows then: an output
+7. **Models and profiles, Import, Settings.** The Import screen is designed for the
+   PyTorch import (a .safetensors file in, a diffusers folder out, no ONNX export):
+   decided 2026-12-15, `research_runtime_report.md`. To check on Windows then: an output
    folder typed as `C:/<folder>/out` in Settings, saved, the app started again: the
    log's `Config loaded:` line with backslashes, `config.json` as typed.
 8. **Train:** a port; its rules are already headless (`src/train/`). To check on
