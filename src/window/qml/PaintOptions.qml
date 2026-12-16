@@ -67,15 +67,7 @@ Flow {
         }
     }
 
-    // A result is shown, and not the image the area is painted on.
-    PushButton {
-        visible: !options.tools.sourceShown
-        text: "Show the source to paint"
-        command: "create.source"
-        controlName: ""
-    }
     Middle {
-        visible: options.tools.sourceShown
         of: mode
 
         SegmentedControl {
@@ -87,7 +79,6 @@ Flow {
         }
     }
     Middle {
-        visible: options.tools.sourceShown
         of: size
 
         Slider {
@@ -110,7 +101,17 @@ Flow {
             }
         }
     }
+    // A result is shown, and not the image the area is painted on: a stroke
+    // goes on from it, and the way back to the area is in the place of what
+    // undoes it.
+    PushButton {
+        visible: !options.tools.sourceShown
+        text: "Show the source"
+        command: "create.source"
+        controlName: ""
+    }
     IconButton {
+        visible: options.tools.sourceShown
         side: Theme.control
         path: Icons.undo
         tip: "Undo the last stroke  " + Commands.keysOf("create.undostroke")
@@ -118,6 +119,7 @@ Flow {
         command: "create.undostroke"
     }
     PushButton {
+        visible: options.tools.sourceShown
         text: "Clear"
         look: PushButton.Look.Ghost
         command: "create.clearpaint"

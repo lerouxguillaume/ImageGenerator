@@ -63,6 +63,11 @@ Windows. "Windows" means it has to be seen there.
      it is on its first row.
    - An image deleted, its notice gone, then Activity. Expected: Undo on the latest
      `Image deleted`, which brings the image back; no Undo once nothing is left.
+   - By Guillaume's hand: an area painted and redrawn, then a stroke on the result.
+     Expected: the stroke follows the mouse from its first point, the image does not
+     move, the area before is gone, and the next run starts from that result (its row's
+     tile shows it). A right-button stroke on a result does nothing; `Show the source`,
+     before any stroke, shows the area again.
 
 ## To report if ever seen
 

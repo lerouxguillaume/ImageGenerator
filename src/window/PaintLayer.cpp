@@ -9,6 +9,7 @@
 #include <QSGImageNode>
 #include <QSGTexture>
 
+#include <algorithm>
 #include <cstddef>
 
 namespace window {
@@ -21,8 +22,11 @@ void PaintLayer::setTools(ImageTools* tools) {
     tools_ = tools;
     if (tools_) {
         connect(tools_, &ImageTools::maskChanged, this, &PaintLayer::readMask);
-        // The brush's size.
-        connect(tools_, &ImageTools::changed, this, &PaintLayer::brushChanged);
+        // The brush's size; and the image shown, the source or another one.
+        connect(tools_, &ImageTools::changed, this, [this] {
+            if (tools_->sourceShown() != onSource_) readMask();
+            emit brushChanged();
+        });
     }
     emit toolsChanged();
     readMask();
@@ -48,15 +52,15 @@ void PaintLayer::setColor(const QColor& color) {
 }
 
 qreal PaintLayer::brushRadius() const {
-    if (!tools_ || !tools_->edit().mask().hasCanvas()) return 0;
-    const auto& mask = tools_->edit().mask();
-    return static_cast<qreal>(tools_->edit().brushRadius()) * width() / mask.width();
+    // Of the image it is on, which may have another shape than the source.
+    return tools_ ? tools_->edit().brushSize() / 200 * std::min(width(), height()) : 0;
 }
 
 void PaintLayer::readMask() {
-    picture_ = QImage();
-    fresh_   = true;
-    if (tools_ && !tools_->edit().mask().empty()) {
+    picture_  = QImage();
+    fresh_    = true;
+    onSource_ = tools_ && tools_->sourceShown();
+    if (onSource_ && !tools_->edit().mask().empty()) {
         const inpaint::MaskCanvas& mask = tools_->edit().mask();
         picture_ = QImage(mask.width(), mask.height(), QImage::Format_ARGB32_Premultiplied);
         const QRgb  painted = qPremultiply(color_.rgba());
@@ -117,6 +121,7 @@ void PaintLayer::end() {
     if (held_ == Qt::NoButton) return;
     held_ = Qt::NoButton;
     setKeepMouseGrab(false);
+    emit strokingChanged();
 }
 
 void PaintLayer::passPress() {
@@ -132,10 +137,15 @@ void PaintLayer::mousePressEvent(QMouseEvent* event) {
     if (!tools_ || held_ != Qt::NoButton) return;
     // A text that had the keyboard leaves it: Ctrl+Z is the stroke's now.
     forceActiveFocus(Qt::MouseFocusReason);
-    setKeepMouseGrab(true);
+    // Said before the source changes: the page holds its layout meanwhile.
     held_ = event->button();
+    emit strokingChanged();
+    if (!tools_->beginStroke(held_ == Qt::RightButton)) {
+        end();
+        return;
+    }
+    setKeepMouseGrab(true);
     last_ = event->position();
-    tools_->beginStroke();
     strokeTo(last_);
     moveBrush(event->position(), true);
 }

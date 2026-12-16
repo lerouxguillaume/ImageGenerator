@@ -331,12 +331,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     ofPaint("create.smallerbrush", [&tools] { tools.stepBrush(-1); });
     ofPaint("create.largerbrush", [&tools] { tools.stepBrush(1); });
     commands.give("create.brushsize", {{}, paintFirst});
+    // Not behind the back of who looks at a result.
+    const auto sourceFirst = [&tools] {
+        return tools.redraws() && !tools.sourceShown() ? QStringLiteral("Show the source first.") : QString();
+    };
     commands.give("create.undostroke", {[&tools](const QString&) {
                                             tools.undoStroke();
                                             return Ran::Done;
                                         },
-                                        [&tools, paintFirst] {
+                                        [&tools, paintFirst, sourceFirst] {
                                             if (const QString why = paintFirst(); !why.isEmpty()) return why;
+                                            if (const QString why = sourceFirst(); !why.isEmpty()) return why;
                                             return tools.edit().mask().canUndo()
                                                        ? QString()
                                                        : QStringLiteral("No stroke to undo.");
@@ -345,7 +350,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                             tools.clearPaint();
                                             return Ran::Done;
                                         },
-                                        [&tools] {
+                                        [&tools, sourceFirst] {
+                                            if (const QString why = sourceFirst(); !why.isEmpty()) return why;
                                             return tools.edit().painted() ? QString()
                                                                           : QStringLiteral("Nothing is painted.");
                                         }});

@@ -82,7 +82,15 @@ void ImageTools::readModel() {
     tell();
 }
 
-void ImageTools::beginStroke() { tools_.edit().mask().beginStroke(); }
+bool ImageTools::beginStroke(bool erase) {
+    const std::string before = edit().source();
+    if (!tools_.beginStroke(shown_.strip().shown(), shown_.size(), erase || edit().erases())) return false;
+    if (edit().source() == before) return true;
+    Logger::info("Paint goes on from " + edit().source() + " (" + std::to_string(edit().sourceSize().w) + "x"
+                 + std::to_string(edit().sourceSize().h) + ")");
+    tell();
+    return true;
+}
 
 void ImageTools::stroke(QPointF from, QPointF to, bool erase) {
     inpaint::MaskCanvas& mask     = tools_.edit().mask();
@@ -178,7 +186,7 @@ QString ImageTools::whyNotRun() const {
     return QString::fromStdString(tools_.whyNotRun(model ? model->type : ModelType::SD15));
 }
 
-bool ImageTools::paints() const { return tools_.paintsOn(shown_.strip().shown()); }
+bool ImageTools::paints() const { return tools_.paintsOn(shown_.strip().shown()) && shown_.size().w > 0; }
 
 namespace {
 struct Fill {

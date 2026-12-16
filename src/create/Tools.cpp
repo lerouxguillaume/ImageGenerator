@@ -52,6 +52,16 @@ bool Toolbox::lookAtImage() {
     return true;
 }
 
+bool Toolbox::beginStroke(const std::string& shown, imagesize::Size size, bool erases) {
+    if (!paintsOn(shown)) return false;
+    if (shown != edit_.source()) {
+        if (erases) return false;
+        edit_.goOn(shown, size);
+    }
+    edit_.mask().beginStroke();
+    return true;
+}
+
 std::string Toolbox::runName() const {
     if (!edit_.active()) return "Generate";
     if (tool_ == Tool::Extend || edit_.extend().any()) return "Extend";

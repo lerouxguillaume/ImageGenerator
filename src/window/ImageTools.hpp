@@ -117,8 +117,9 @@ public:
     void readModel();
 
     // A stroke of the brush, from one point to another of the mask; begun by
-    // beginStroke(). `erase`: whatever the brush does.
-    void beginStroke();
+    // beginStroke(), which can make the image shown the source; false: there
+    // is no stroke. `erase`: whatever the brush does.
+    bool beginStroke(bool erase);
     void stroke(QPointF from, QPointF to, bool erase);
     void undoStroke();
     void clearPaint();

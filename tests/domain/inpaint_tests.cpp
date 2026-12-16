@@ -522,7 +522,7 @@ void testToolbox(const fs::path& tmp) {
     // Paint takes the image shown as the source; a run waits for an area.
     t.paint(a, size);
     CHECK(t.tool() == Tool::Paint && t.edit().source() == a && t.edit().strength() == 0.75f);
-    CHECK(t.paintsOn(a) && !t.paintsOn(b) && !t.paintsOn(""));
+    CHECK(t.paintsOn(a) && t.paintsOn(b) && !t.paintsOn(""));
     CHECK(!t.whyNotRun(ModelType::SD15).empty() && t.runName() == "Redraw painted area");
     dot(t);
     CHECK(t.whyNotRun(ModelType::SD15).empty());
@@ -540,6 +540,30 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.runName() == "Redraw" && t.whyNotRun(ModelType::SD15).empty());
     t.paint(b, size);
     CHECK(t.edit().source() == b);
+
+    // A stroke on a result: it is the source, on a canvas of its own, with the
+    // brush and the area's choices as they were; one that erases changes
+    // nothing, nor does one on the source but start a stroke.
+    dot(t);
+    t.edit().setBrushSize(20);
+    t.edit().setFill(MaskFill::Noise);
+    t.edit().setSoftEdge(12);
+    t.edit().setStrength(0.6);
+    t.edit().toggleExtend(2);
+    t.edit().setStrength(0.6);
+    CHECK(!t.beginStroke(a, size, true) && t.edit().source() == b && t.edit().painted());
+    CHECK(t.beginStroke(b, size, true) && t.beginStroke(b, size, false) && t.edit().painted());
+    CHECK(!t.beginStroke("", size, false));
+    const imagesize::Size wide{768, 512};
+    CHECK(t.beginStroke(a, wide, false) && t.edit().source() == a && t.edit().sourceSize() == wide);
+    CHECK(!t.edit().painted() && t.edit().mask().hasCanvas() && !t.edit().mask().canUndo());
+    CHECK(t.edit().mask().width() > t.edit().mask().height() && !t.edit().extend().any());
+    CHECK(t.edit().brushSize() == 20 && t.edit().fill() == MaskFill::Noise && t.edit().softEdge() == 12);
+    CHECK(t.edit().strength() == 0.6f);
+    t.select();
+    CHECK(!t.beginStroke(b, size, false) && t.edit().source() == a);
+    t.paint(b, size);
+    CHECK(t.edit().source() == b && t.edit().brushSize() == edit::kBrushStartSize);
 
     // Redraw on another image: Paint stays in hand, on a new canvas.
     dot(t);

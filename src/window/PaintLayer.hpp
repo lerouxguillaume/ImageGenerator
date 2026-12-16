@@ -30,6 +30,9 @@ class PaintLayer : public QQuickItem {
     Q_PROPERTY(QPointF brush READ brush NOTIFY brushChanged)
     Q_PROPERTY(qreal brushRadius READ brushRadius NOTIFY brushChanged)
     Q_PROPERTY(bool brushThere READ brushThere NOTIFY brushChanged)
+    // A button is held down on it. The first stroke on a result changes what
+    // the row above the image offers: the image must not move under the mouse.
+    Q_PROPERTY(bool stroking READ stroking NOTIFY strokingChanged)
 
 public:
     explicit PaintLayer(QQuickItem* parent = nullptr);
@@ -43,6 +46,7 @@ public:
     QPointF     brush() const { return brush_; }
     qreal       brushRadius() const;
     bool        brushThere() const { return painting_ && there_; }
+    bool        stroking() const { return held_ != Qt::NoButton; }
 
     // The press being given out closes a menu or a card that was open: it
     // paints nothing, wherever it falls.
@@ -53,6 +57,7 @@ signals:
     void paintingChanged();
     void colorChanged();
     void brushChanged();
+    void strokingChanged();
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -76,6 +81,7 @@ private:
     bool                 painting_ = false;
     QColor               color_;
     QImage               picture_;          // null when nothing is painted
+    bool                 onSource_ = false; // the image it lies on is the source
     bool                 fresh_    = false; // the texture is not of this picture yet
     QPointF              brush_;
     bool                 there_    = false;

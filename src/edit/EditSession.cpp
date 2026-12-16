@@ -28,6 +28,16 @@ void Session::begin(const std::string& path, imagesize::Size size) {
     sourceSize_ = size;
 }
 
+void Session::goOn(const std::string& path, imagesize::Size size) {
+    if (path.empty() || path == source_) return;
+    source_     = path;
+    sourceSize_ = size;
+    strength_   = startStrength(strength_);
+    extend_     = {};
+    const auto [w, h] = inpaint::MaskCanvas::sizeFor(size.w, size.h);
+    mask_.reset(w, h);
+}
+
 void Session::setStrength(double strength) {
     if (!std::isfinite(strength)) return;
     strength_ = static_cast<float>(std::clamp(strength, kStrengthRange.min, kStrengthRange.max));

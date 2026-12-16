@@ -459,7 +459,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       brush, Clear, what the area starts from, the soft edge and how much may change
       (0.75 at first). The area belongs to its source, counts with Select in hand too,
       and goes with Clear or Stop. With Paint in hand and nothing painted, Generate waits
-      for an area. Left out: the masked area alone at full size.
+      for an area. A stroke on a result (or any other image shown) makes it the source,
+      with an area of its own (decided 2026-12-16, after QA pass 42); "Show the source"
+      goes back to the area before that. Left out: the masked area alone at full size.
    4. **Recolour:** built. A small card of Paint's row: a colour of its own and the
       button. No model runs; the result is a new image at the source's full size, with
       the row's soft edge, and waits in the line as the others. The area stays on the

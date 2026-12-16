@@ -76,11 +76,17 @@ public:
     // hand; the source stays. True when there was one of the two.
     bool modelCannotExtend();
 
-    // The mouse paints on the image shown: Paint is in hand, and it is the
-    // source.
+    // The mouse paints on the image shown: Paint is in hand. It is the source,
+    // or a result, which becomes the source at the first stroke on it (QA pass
+    // 42: painting did nothing on the result of a run).
     bool paintsOn(const std::string& shown) const {
-        return tool_ == Tool::Paint && edit_.active() && shown == edit_.source();
+        return tool_ == Tool::Paint && edit_.active() && !shown.empty();
     }
+    // A stroke starts on the image shown. On another one than the source the
+    // painting goes on from it (edit::Session::goOn); a stroke that erases has
+    // nothing to erase there, and leaves the source and its area as they are.
+    // False: there is no stroke.
+    bool beginStroke(const std::string& shown, imagesize::Size size, bool erases);
 
     // What Generate is called now; and why it cannot be pressed for the tool
     // in hand, "" when it can: with Paint and nothing painted the whole image

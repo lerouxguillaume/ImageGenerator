@@ -66,6 +66,14 @@ Item {
         regions: area.regions
         atFile: !(area.jobs.busy && area.atRun)
     }
+    // Its height waits for the end of a stroke: the image would move under it.
+    Binding {
+        target: row
+        property: "height"
+        value: row.implicitHeight
+        when: !layer.stroking
+        restoreMode: Binding.RestoreNone
+    }
     Rectangle {
         id: frame
         anchors.left: parent.left
@@ -164,7 +172,7 @@ Item {
             PaintLayer {
                 id: layer
                 anchors.fill: parent
-                visible: area.tools.sourceShown
+                visible: area.tools.sourceShown || area.painting
                 tools: area.tools
                 painting: area.painting
                 color: Theme.painted

@@ -49,6 +49,10 @@ public:
     // it): who goes on from a result keeps what they set. An empty path
     // changes nothing.
     void begin(const std::string& path, imagesize::Size size);
+    // The painting goes on from another image (a result): it is the source,
+    // with a canvas of its own and no side to extend; the brush, what the area
+    // starts from, the soft edge and the strength stay as they were set.
+    void goOn(const std::string& path, imagesize::Size size);
 
     // How much may change, within kStrengthRange. Every Edit that follows
     // none starts at kStartStrength.
