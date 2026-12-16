@@ -202,6 +202,8 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.copy", .title = "Copy the image", .screen = Screen::Create, .icon = "copy"},
     {.id = "create.delete", .title = "Delete the image", .screen = Screen::Create, .kind = Kind::Asks,
      .icon = "trash"},
+    {.id = "create.favourite", .title = "Favourite the image, or not", .screen = Screen::Create, .shortcut = "F",
+     .icon = "heart", .everywhere = false},
     // The image shown, in the Library: open with its data, or its place there.
     {.id = "create.info", .title = "Info and history of the image", .screen = Screen::Create, .icon = "info"},
     {.id = "create.inlibrary", .title = "Show the image in the Library", .screen = Screen::Create,
@@ -220,6 +222,12 @@ inline constexpr Spec kCommands[] = {
     {.id = "library.previous", .title = "Newer image", .screen = Screen::Library, .icon = "left"},
     {.id = "library.next", .title = "Older image", .screen = Screen::Library, .icon = "right"},
     {.id = "library.tocreate", .title = "Open in Create", .screen = Screen::Library, .icon = "create"},
+    // The one that is open, or marked in the grid; then one by its name, whose
+    // heart was clicked.
+    {.id = "library.favourite", .title = "Favourite the image of the Library, or not", .screen = Screen::Library,
+     .shortcut = "F", .icon = "heart", .everywhere = false},
+    {.id = "library.heart", .title = "Favourite an image of the Library, or not", .screen = Screen::Library,
+     .takes = Takes::Value, .control = false},
     {.id = "library.copy", .title = "Copy the open image", .screen = Screen::Library, .icon = "copy"},
     {.id = "library.delete", .title = "Delete the open image", .screen = Screen::Library, .kind = Kind::Asks,
      .shortcut = "Delete", .icon = "trash", .everywhere = false},

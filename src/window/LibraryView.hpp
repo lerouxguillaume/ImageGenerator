@@ -15,6 +15,7 @@
 
 namespace window {
 
+class FavouriteImages;
 class LibraryImages;
 class Session;
 
@@ -31,6 +32,7 @@ class LibraryView : public QObject {
     Q_PROPERTY(QString position READ position NOTIFY changed)
     Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
     Q_PROPERTY(QUrl image READ image NOTIFY changed)
+    Q_PROPERTY(bool favourite READ favourite NOTIFY changed)
     // Its data, each a map: label, value, block (a long text, under its
     // label); empty for a file without any.
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
@@ -40,7 +42,7 @@ class LibraryView : public QObject {
     Q_PROPERTY(QVariantList steps READ steps NOTIFY changed)
 
 public:
-    LibraryView(Session& session, LibraryImages& images, QObject* parent = nullptr);
+    LibraryView(Session& session, LibraryImages& images, FavouriteImages& favourites, QObject* parent = nullptr);
 
     // By the file's name. False: the list does not have it.
     bool open(const QString& name);
@@ -62,6 +64,7 @@ public:
     // The open image's path; "" when none is open.
     std::string file() const;
     QString     whyNotOpen() const;       // no image is open
+    QString     whyNotMarked() const;     // nor is one marked in the grid
     QString     whyNotStep(int way) const;
     QString     whyNotCreate() const;     // none is open, or it has no data
 
@@ -69,6 +72,7 @@ public:
     bool         large() const { return view_.large(); }
     QString      name() const { return QString::fromStdString(view_.name()); }
     QString      position() const;
+    bool         favourite() const;
     QString      sizeText() const { return sizeText_; }
     QUrl         image() const { return image_; }
     QVariantList rows() const { return rows_; }
@@ -88,6 +92,7 @@ private:
 
     Session&       session_;
     LibraryImages& images_;
+    FavouriteImages& favourites_;
     library::View  view_;
     bool           wasLarge_ = false;
     QString        sizeText_;

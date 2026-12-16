@@ -526,9 +526,10 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       over the regions (`create::Given`). The source of an Edit is not put back, nor
       what was done to the finished image (faces, upscale, sharpen): the notice says
       it. An image being redrawn in Create is let go, with what was painted on it.
-   4. **Favourite:** a heart in Create, in the large view and on the tiles. Kept in a
-      small file of the output folder, not in the images (never written again; a JPEG
-      too): one renamed or moved outside the app loses it.
+   4. **Favourite:** built. A heart in Create's toolbar, in the large view and on the
+      tiles, and the key F. Kept in `favourites.json` of the output folder, not in the
+      images (never written again; a JPEG too): one renamed or moved outside the app
+      loses it, one deleted and restored has it again.
    5. **Search and filters:** the words of the prompt, model, LoRA, favourites, other
       tools. The images' data is read in the background.
    6. **Selection and trash:** several images to a sheet or to the trash, one Undo for

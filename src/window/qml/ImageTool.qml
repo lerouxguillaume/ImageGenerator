@@ -11,6 +11,8 @@ Item {
     property string text
     property string tip
     property bool checked: false
+    // Its icon is whole and in the colour of a favourite: a heart that is on.
+    property bool favourite: false
     // The command it runs, of the window's table; a sample has none.
     property string command
     property string controlName: command
@@ -78,7 +80,8 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     path: tool.path
                     size: tool.slim ? Theme.iconTiny : Theme.icon
-                    color: tool.checked ? Theme.accentText : Theme.text
+                    filled: tool.favourite
+                    color: tool.favourite ? Theme.favourite : tool.checked ? Theme.accentText : Theme.text
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

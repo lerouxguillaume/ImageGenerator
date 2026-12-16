@@ -108,6 +108,10 @@ Windows. "Windows" means it has to be seen there.
      (the search, "Undo the last delete"): Create keeps the image it shows.
    - In Create, a box of Regions drawn, then the Library opened and Delete pressed with
      no image open. Expected: the box is still there.
+   - The heart: on a tile under the mouse, in the open view, under Create's image, and
+     the key F in each. Expected: the three agree at once; kept after a restart (in
+     `favourites.json` of the output folder); an image deleted then restored has it
+     still. F in a text types an f.
    - "Open in Create" on images of the app before, then Generate at once: one with
      another sampler, one with the hires pass (pixel, latent, upscaler), one with a
      LoRA, one with regions, one with a ControlNet. Expected: the same image again

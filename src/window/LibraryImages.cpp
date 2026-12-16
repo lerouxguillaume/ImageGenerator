@@ -1,5 +1,6 @@
 #include "LibraryImages.hpp"
 
+#include "FavouriteImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "Session.hpp"
 #include "../gallery/ThumbCache.hpp"
@@ -42,7 +43,11 @@ void readyThumbs(const std::filesystem::path& folder, const std::vector<gallery:
 
 }  // namespace
 
-LibraryImages::LibraryImages(Session& session, QObject* parent) : QAbstractListModel(parent), session_(session) {
+LibraryImages::LibraryImages(Session& session, FavouriteImages& favourites, QObject* parent)
+    : QAbstractListModel(parent), session_(session), favourites_(favourites) {
+    connect(&favourites_, &FavouriteImages::changed, this, [this] {
+        if (count() > 0) emit dataChanged(index(0), index(count() - 1), {Favourite});
+    });
     reader_.setMaxThreadCount(1);
     timer_.setInterval(kLookEvery);
     connect(&timer_, &QTimer::timeout, this, &LibraryImages::look);
@@ -131,6 +136,8 @@ void LibraryImages::look() {
 
 void LibraryImages::take(const library::Seen& seen, const std::vector<gallery::ImageEntry>& fresh) {
     seen_ = seen;
+    // Their file is in the folder: one written elsewhere changes its date.
+    favourites_.readAgain();
     for (const library::Step& step : library::stepsBetween(images_, fresh)) {
         const int  last = step.at + step.count - 1;
         const auto at   = images_.begin() + step.at;
@@ -155,10 +162,11 @@ QVariant LibraryImages::data(const QModelIndex& index, int role) const {
     switch (role) {
         case Name:  return QString::fromStdString(image.filename);
         case Thumb: return LibraryThumbs::urlOf(image);
+        case Favourite: return favourites_.has(image.filename);
         default:    return {};
     }
 }
 
-QHash<int, QByteArray> LibraryImages::roleNames() const { return {{Name, "name"}, {Thumb, "thumb"}}; }
+QHash<int, QByteArray> LibraryImages::roleNames() const { return {{Name, "name"}, {Thumb, "thumb"}, {Favourite, "favourite"}}; }
 
 }  // namespace window

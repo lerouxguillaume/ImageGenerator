@@ -18,6 +18,8 @@ T.Button {
     // none at 0. `alert` makes it red.
     property int count: 0
     property bool alert: false
+    // Its icon is whole and in the colour of a favourite: a heart that is on.
+    property bool favourite: false
     // The command it runs when clicked ("create.generate"), of the window's
     // table; empty: it has none, and its page says what a click does. With
     // one it is offered when the command is.
@@ -63,7 +65,8 @@ T.Button {
         Icon {
             anchors.centerIn: parent
             path: button.path
-            color: button.lit || button.checked ? Theme.textBright : Theme.textMuted
+            filled: button.favourite
+            color: button.favourite ? Theme.favourite : button.lit || button.checked ? Theme.textBright : Theme.textMuted
             size: button.side < Theme.controlField ? Theme.iconSmall : Theme.icon
         }
     }

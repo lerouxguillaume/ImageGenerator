@@ -1,5 +1,6 @@
 #include "ImageActions.hpp"
 
+#include "FavouriteImages.hpp"
 #include "Notices.hpp"
 #include "Session.hpp"
 #include "ShownImage.hpp"
@@ -19,14 +20,15 @@
 
 namespace window {
 
-ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices,
+ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices, FavouriteImages& favourites,
                            std::function<std::vector<std::string>()> loras,
                            std::function<std::vector<detect::DetectorInfo>()> detectors,
                            std::function<const upscale::UpscalerInfo*()> upscaler, std::function<long long()> cardMb,
                            QObject* parent)
-    : QObject(parent), session_(session), shown_(shown), notices_(notices), loras_(std::move(loras)),
+    : QObject(parent), session_(session), shown_(shown), notices_(notices), favourites_(favourites), loras_(std::move(loras)),
       detectors_(std::move(detectors)), upscaler_(std::move(upscaler)), cardMb_(std::move(cardMb)) {
     connect(&shown_, &ShownImage::changed, this, &ImageActions::read);
+    connect(&favourites_, &FavouriteImages::changed, this, &ImageActions::changed);
 }
 
 std::string ImageActions::outputDir() const {
@@ -94,6 +96,10 @@ QString ImageActions::sharpenSaid() const {
     const imagesize::Size size = sharpenRequest().size;
     return size.w > 0 ? QStringLiteral("Sharpen detail · %1 × %2").arg(size.w).arg(size.h)
                       : QStringLiteral("Sharpen detail");
+}
+
+bool ImageActions::favourite() const {
+    return inOutput_ && favourites_.has(std::filesystem::path(file_).filename().string());
 }
 
 QString ImageActions::whyNotDelete() const {

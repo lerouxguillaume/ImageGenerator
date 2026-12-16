@@ -1,5 +1,6 @@
 #include "LibraryView.hpp"
 
+#include "FavouriteImages.hpp"
 #include "LibraryImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "Session.hpp"
@@ -26,8 +27,10 @@ QString labelOf(const std::string& label) {
 
 }  // namespace
 
-LibraryView::LibraryView(Session& session, LibraryImages& images, QObject* parent)
-    : QObject(parent), session_(session), images_(images) {
+LibraryView::LibraryView(Session& session, LibraryImages& images, FavouriteImages& favourites, QObject* parent)
+    : QObject(parent), session_(session), images_(images), favourites_(favourites) {
+    // Its data is not read again for it.
+    connect(&favourites_, &FavouriteImages::changed, this, &LibraryView::changed);
     connect(&images_, &LibraryImages::changed, this, &LibraryView::follow);
 }
 
@@ -92,6 +95,12 @@ std::string LibraryView::file() const {
 QString LibraryView::whyNotOpen() const {
     return view_.large() ? QString() : QStringLiteral("Open an image of the Library first.");
 }
+
+QString LibraryView::whyNotMarked() const {
+    return view_.row() >= 0 ? QString() : QStringLiteral("Choose an image of the Library first.");
+}
+
+bool LibraryView::favourite() const { return favourites_.has(view_.name()); }
 
 QString LibraryView::whyNotStep(int way) const {
     if (const QString none = whyNotOpen(); !none.isEmpty()) return none;

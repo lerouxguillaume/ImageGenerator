@@ -34,7 +34,8 @@ Rectangle {
         spacing: Theme.space2
 
         ImageTool {
-            text: "Vary"
+            // Without its word in a small window: all the tools on one line.
+            text: bar.room < Theme.toolbarWidth ? "" : "Vary"
             path: Icons.vary
             tip: "Another of this image: its settings, a new seed"
             command: "create.vary"
@@ -80,6 +81,12 @@ Rectangle {
                 height: Theme.iconNav
                 color: Theme.line
             }
+        }
+        ImageTool {
+            path: Icons.heart
+            tip: bar.actions.favourite ? "Remove from favourites" : "Favourite"
+            command: "create.favourite"
+            favourite: bar.actions.favourite
         }
         ImageTool { path: Icons.info; tip: "Info and history"; command: "create.info" }
         ImageTool { path: Icons.library; tip: "Show in the Library"; command: "create.inlibrary" }

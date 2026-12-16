@@ -21,6 +21,7 @@
 
 namespace window {
 
+class FavouriteImages;
 class Session;
 
 class LibraryImages : public QAbstractListModel {
@@ -34,10 +35,10 @@ class LibraryImages : public QAbstractListModel {
     Q_PROPERTY(QString countText READ countText NOTIFY changed)
 
 public:
-    // What a tile reads: the file's name, its thumbnail's URL.
-    enum Role { Name = Qt::UserRole + 1, Thumb };
+    // What a tile reads: the file's name, its thumbnail's URL, its heart.
+    enum Role { Name = Qt::UserRole + 1, Thumb, Favourite };
 
-    explicit LibraryImages(Session& session, QObject* parent = nullptr);
+    LibraryImages(Session& session, FavouriteImages& favourites, QObject* parent = nullptr);
 
     // The Library is the screen shown, or no longer.
     void setShown(bool shown);
@@ -69,6 +70,7 @@ private:
     void take(const library::Seen& seen, const std::vector<gallery::ImageEntry>& fresh);
 
     Session&                         session_;
+    FavouriteImages&                 favourites_;
     QTimer                           timer_;
     library::Seen                    seen_;
     std::vector<gallery::ImageEntry> images_;

@@ -143,6 +143,7 @@ set(DOMAIN_SOURCES
     src/sd/core/SdLoraMatch.cpp
     src/managers/Logger.cpp
     src/gallery/OutputGallery.cpp
+    src/gallery/Favourites.cpp
     src/gallery/Trash.cpp
     src/gallery/ThumbCache.cpp
     src/gallery/ImageMetadata.cpp
@@ -287,6 +288,7 @@ set(WINDOW_SOURCES
     src/window/ImageActions.cpp
     src/window/ImageTools.cpp
     src/window/JobQueue.cpp
+    src/window/FavouriteImages.cpp
     src/window/LibraryImages.cpp
     src/window/LibraryThumbs.cpp
     src/window/LibraryView.cpp
@@ -341,6 +343,7 @@ set(WINDOW_QML
     StripTile.qml
     MemoryMeter.qml
     Menu.qml
+    HeartButton.qml
     HistoryStep.qml
     InfoText.qml
     LibraryLarge.qml

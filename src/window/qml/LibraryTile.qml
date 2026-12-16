@@ -2,14 +2,17 @@ import QtQuick
 
 // An image of the Library, cut to a square: its thumbnail, once it is made.
 // Under the mouse its border is lighter and its tip is the file's name; a
-// click asks for it. `current`: the one the keys are on.
+// click asks for it. `current`: the one the keys are on. A favourite has its
+// heart in the corner, and any image under the mouse one to click.
 Item {
     id: tile
 
     property url thumb
     property string name
     property bool current: false
+    property bool favourite: false
     signal clicked()
+    signal heartClicked()
 
     Accessible.role: Accessible.Button
     Accessible.name: name
@@ -47,6 +50,14 @@ Item {
     }
     HoverHandler { id: mouse; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: tile.clicked() }
+    HeartButton {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.space6
+        visible: tile.favourite || mouse.hovered
+        favourite: tile.favourite
+        onClicked: tile.heartClicked()
+    }
     Tooltip {
         text: tile.name
         visible: mouse.hovered && text.length > 0

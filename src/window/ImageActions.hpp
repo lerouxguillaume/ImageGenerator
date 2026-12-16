@@ -23,6 +23,7 @@
 
 namespace window {
 
+class FavouriteImages;
 class Notices;
 class Session;
 class ShownImage;
@@ -32,13 +33,15 @@ class ImageActions : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by the window")
 
+    // It is a favourite.
+    Q_PROPERTY(bool favourite READ favourite NOTIFY changed)
     // "Sharpen detail · 1152 × 1152": the size it would make of this image.
     Q_PROPERTY(QString sharpenSaid READ sharpenSaid NOTIFY changed)
 
 public:
     // `loras`: the files of the LoRA folder. `detectors`: those installed.
     // `upscaler`: the one in use, null for none; `cardMb`: the card's memory.
-    ImageActions(Session& session, ShownImage& shown, Notices& notices,
+    ImageActions(Session& session, ShownImage& shown, Notices& notices, FavouriteImages& favourites,
                  std::function<std::vector<std::string>()> loras,
                  std::function<std::vector<detect::DetectorInfo>()> detectors,
                  std::function<const upscale::UpscalerInfo*()> upscaler, std::function<long long()> cardMb,
@@ -53,6 +56,7 @@ public:
     // The same for Sharpen detail, with what enlarges it.
     sharpen::Installed forSharpen() const;
     QString            sharpenSaid() const;
+    bool               favourite() const;
 
     // Why each is not offered; "" when it is.
     QString whyNotShown() const;
@@ -83,6 +87,7 @@ private:
     Session&                                  session_;
     ShownImage&                               shown_;
     Notices&                                  notices_;
+    FavouriteImages&                          favourites_;
     std::function<std::vector<std::string>()> loras_;
     std::function<std::vector<detect::DetectorInfo>()> detectors_;
     std::function<const upscale::UpscalerInfo*()>      upscaler_;

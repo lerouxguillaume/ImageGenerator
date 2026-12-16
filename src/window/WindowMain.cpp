@@ -7,6 +7,7 @@
 #include "DiskWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
+#include "FavouriteImages.hpp"
 #include "Guide.hpp"
 #include "ImageActions.hpp"
 #include "ImageTools.hpp"
@@ -139,6 +140,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
+                  FavouriteImages& favourites,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -271,6 +273,19 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                            return Ran::Done;
                                        },
                                        [&actions] { return actions.whyNotDelete(); }});
+    const auto heart = [&favourites](const std::string& name) {
+        return favourites.toggle(name) ? Ran::Done : Ran::Failed;
+    };
+    commands.give("create.favourite", {[heart, nameShown](const QString&) { return heart(nameShown()); },
+                                       [&actions] { return actions.whyNotDelete(); }});
+    commands.give("library.favourite",
+                  {[heart, &libraryView](const QString&) { return heart(libraryView.name().toStdString()); },
+                   [&libraryView] { return libraryView.whyNotMarked(); }});
+    commands.give("library.heart", {[heart, &library](const QString& name) {
+                                        return library::rowOf(name.toStdString(), library.images()) >= 0
+                                                   ? heart(name.toStdString()) : Ran::Failed;
+                                    },
+                                    {}});
     commands.give("library.open", {[&libraryView](const QString& name) {
                                        return libraryView.open(name) ? Ran::Done : Ran::Failed;
                                    },
@@ -736,7 +751,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                        options.seed);
     QObject::connect(&jobs, &JobQueue::changed, &guide, [&jobs, &guide] { guide.setBusy(jobs.busy()); });
     UpscaleChoice upscale(session);
-    ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); },
+    FavouriteImages favourites(session, notices);
+    ImageActions  actions(session, shown, notices, favourites, [&loras] { return loras.files(); },
                           [&disk] { return disk.detectors(); }, [&upscale] { return upscale.upscaler(); },
                           [&gpuMeter] { return gpuMeter.cardMb(); });
     QObject::connect(&disk, &DiskWatch::detectorsChanged, &actions, &ImageActions::changed);
@@ -748,8 +764,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      [&disk, &upscale] { upscale.refill(disk.upscalers()); });
     // Whether there is a model at all is what Generate is offered on.
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
-    LibraryImages library(session);
-    LibraryView   libraryView(session, library);
+    LibraryImages library(session, favourites);
+    LibraryView   libraryView(session, library, favourites);
     QObject::connect(&shell, &Shell::screenChanged, &library,
                      [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
     CardQuestion  question(pipeline, options.busyCard);
@@ -775,7 +791,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView,
+                     upscale, library, libraryView, favourites,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});

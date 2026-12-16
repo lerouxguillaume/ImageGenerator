@@ -42,7 +42,7 @@ FocusScope {
         anchors.left: back.right
         anchors.leftMargin: Theme.space12
         anchors.verticalCenter: back.verticalCenter
-        width: Math.min(implicitWidth, parent.width - x - more.width - 2 * Theme.space24)
+        width: Math.min(implicitWidth, heart.x - x - more.width - 2 * Theme.space12)
         text: page.view.name
         color: Theme.text
         font.pixelSize: Theme.textBody
@@ -59,6 +59,17 @@ FocusScope {
         font.pixelSize: Theme.textBody
     }
 
+    IconButton {
+        id: heart
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space24
+        anchors.verticalCenter: back.verticalCenter
+        path: Icons.heart
+        tip: page.view.favourite ? "Remove from favourites" : "Favourite"
+        tipSide: Tooltip.Side.Below
+        favourite: page.view.favourite
+        command: "library.favourite"
+    }
     Item {
         id: middle
         anchors.left: parent.left

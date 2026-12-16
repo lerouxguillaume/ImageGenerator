@@ -12,6 +12,8 @@ Shape {
     property color color: Theme.text
     property int size: Theme.icon
     property real stroke: Theme.iconStroke
+    // Its inside in the same colour: a heart that is on.
+    property bool filled: false
 
     width: size
     height: size
@@ -20,7 +22,7 @@ Shape {
     ShapePath {
         strokeColor: icon.color
         strokeWidth: icon.stroke * icon.size / Theme.iconGrid
-        fillColor: "transparent"
+        fillColor: icon.filled ? icon.color : "transparent"
         capStyle: ShapePath.RoundCap
         joinStyle: ShapePath.RoundJoin
         scale: Qt.size(icon.size / Theme.iconGrid, icon.size / Theme.iconGrid)

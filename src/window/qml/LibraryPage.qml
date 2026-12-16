@@ -107,6 +107,7 @@ Item {
 
             required property int index
             required property string name
+            required property bool favourite
             required property string thumb
 
             width: grid.cellWidth
@@ -118,6 +119,8 @@ Item {
                 name: cell.name
                 thumb: cell.thumb
                 current: cell.index === page.view.row
+                favourite: cell.favourite
+                onHeartClicked: Commands.run("library.heart", cell.name)
                 onClicked: Commands.run("library.open", cell.name)
             }
         }

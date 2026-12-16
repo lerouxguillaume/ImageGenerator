@@ -7,6 +7,7 @@
 #include "gallery/ThumbCache.hpp"
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "gallery/Favourites.hpp"
 #include "library/ImageList.hpp"
 #include "library/View.hpp"
 #include "platform/ExecutablePath.hpp"
@@ -1344,6 +1345,39 @@ void testTrash(const fs::path& tmp) {
 // the image's, which ones go.
 // The Library's list: when the folder is read again, and the steps from one
 // read to the next, which must give the fresh list whatever changed.
+// The hearts of an output folder (gallery::Favourites).
+void testFavourites(const fs::path& tmp) {
+    using gallery::readFavourites;
+    using gallery::setFavourite;
+    using Names = std::set<std::string>;
+    const fs::path dir  = tmp / "favourites";
+    const fs::path file = dir / gallery::kFavouritesFile;
+    fs::create_directories(dir);
+    CHECK(readFavourites(dir).names.empty() && readFavourites(dir).error.empty());
+    // Taking one that is not there writes nothing.
+    CHECK(setFavourite(dir, "a.png", false).error.empty() && !fs::exists(file));
+    CHECK((setFavourite(dir, "a.png", true).names == Names{"a.png"}));
+    CHECK((setFavourite(dir, "\xc3\xa9 #1.jpg", true).names == Names{"a.png", "\xc3\xa9 #1.jpg"}));
+    CHECK((readFavourites(dir).names == Names{"a.png", "\xc3\xa9 #1.jpg"}));
+    // What another instance wrote meanwhile stays.
+    std::ofstream(file) << R"({"version":1,"favourites":["b.png",3]})";
+    CHECK((setFavourite(dir, "c.png", true).names == Names{"b.png", "c.png"}));
+    CHECK((setFavourite(dir, "b.png", false).names == Names{"c.png"}));
+    // Not an image of the gallery, nor is its backup.
+    CHECK(gallery::scan(dir).empty());
+    // A broken file is said, and never written over.
+    for (const char* broken : {"{\"favourites\": [\"a.png\"", "[]", "{}", ""}) {
+        std::ofstream(file) << broken;
+        CHECK(!readFavourites(dir).error.empty() && !setFavourite(dir, "a.png", true).error.empty());
+        std::ifstream in(file);
+        CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == broken);
+    }
+    // A folder that cannot be written: said, and no heart.
+    std::ofstream(tmp / "notafolder") << "x";
+    const auto none = setFavourite(tmp / "notafolder", "a.png", true);
+    CHECK(!none.error.empty() && none.names.empty());
+}
+
 void testLibraryList(const fs::path& tmp) {
     using namespace library;
     const auto now = fs::file_time_type::clock::now();

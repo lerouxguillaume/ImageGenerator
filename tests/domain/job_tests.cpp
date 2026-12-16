@@ -1394,8 +1394,8 @@ void testCommands() {
     CHECK(ids(match("GEN")) == ids(match("gen")));
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "library.tocreate nav.create nav.train nav.library nav.models nav.settings library.copy library.delete");
-    CHECK(ids(match("lib")) == "create.inlibrary nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.info create.inlibrary library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete");
+    CHECK(ids(match("lib")) == "create.inlibrary library.favourite nav.library");
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.favourite library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete");
     CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary nav.assistant frame.activity create.guideshown");
     CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.close nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
