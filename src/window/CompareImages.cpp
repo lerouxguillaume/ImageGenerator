@@ -38,22 +38,35 @@ CompareImages::CompareImages(Session& session, LibraryImages& images, FavouriteI
         if (!isOpen()) return;
         std::vector<std::string> now = images_.selectedFiles();
         std::reverse(now.begin(), now.end());
-        if (now != files_) close();
+        const bool fewer = now.size() < files_.size()
+                           && std::all_of(now.begin(), now.end(), [this](const std::string& file) {
+                                  return std::find(files_.begin(), files_.end(), file) != files_.end();
+                              });
+        if (fewer && library::whyNoCompare(now.size()).empty()) read(std::move(now));
+        else if (now != files_) close();
     });
 }
 
 bool CompareImages::openSelected() {
     std::vector<std::string> files = images_.selectedFiles();
-    if (files.size() != 2) return false;
+    if (!library::whyNoCompare(files.size()).empty()) return false;
     // The list has the newest first; before and after are read the other way.
     std::reverse(files.begin(), files.end());
+    zoom_.reset();
+    if (turned_) turn();
+    read(std::move(files));
+    emit zoomed();
+    emit openChanged();
+    return true;
+}
+
+void CompareImages::read(std::vector<std::string> files) {
     files_ = std::move(files);
     sizes_.clear();
     sides_.clear();
     rows_.clear();
-    zoom_.reset();
 
-    std::vector<std::optional<std::vector<gallery::InfoRow>>> data;
+    std::vector<std::optional<library::InfoRows>> data;
     for (const std::string& file : files_) {
         const QString         path = QString::fromStdString(file);
         const imagesize::Size size = ShownImage::sizeOf(path);
@@ -65,18 +78,19 @@ bool CompareImages::openSelected() {
             {"image", QUrl::fromLocalFile(path)},
             {"data", data.back().has_value()}});
     }
-    const library::Comparison compared = library::compare(data[0], data[1]);
-    for (const library::Difference& row : compared.rows)
-        rows_.push_back(QVariantMap{{"label", labelOf(row.label)},
-                                    {"block", row.block},
-                                    {"left", partsOf(row.left)},
-                                    {"right", partsOf(row.right)}});
-    same_ = QString::fromStdString(compared.same);
+    for (const library::ComparedRow& row : library::compare(data)) {
+        // Each a list in the list: push_back would join them.
+        QVariantList sides;
+        for (const std::vector<library::Part>& parts : row.sides) sides.append(QVariant(partsOf(parts)));
+        rows_.push_back(QVariantMap{{"label", labelOf(row.label)}, {"block", row.block}, {"sides", sides}});
+    }
     emit changed();
     emit heartsChanged();
-    emit zoomed();
-    emit openChanged();
-    return true;
+}
+
+void CompareImages::turn() {
+    turned_ = !turned_;
+    emit turnedChanged();
 }
 
 void CompareImages::close() {
@@ -85,16 +99,16 @@ void CompareImages::close() {
     sizes_.clear();
     sides_.clear();
     rows_.clear();
-    same_.clear();
     emit changed();
     emit heartsChanged();
     emit openChanged();
 }
 
-std::string CompareImages::otherThan(const std::string& name) const {
-    if (!isOpen()) return {};
-    if (nameOf(files_[0]) == name) return nameOf(files_[1]);
-    return nameOf(files_[1]) == name ? nameOf(files_[0]) : std::string();
+std::vector<std::string> CompareImages::without(const std::string& name) const {
+    std::vector<std::string> others;
+    for (const std::string& file : files_)
+        if (nameOf(file) != name) others.push_back(nameOf(file));
+    return others.size() < files_.size() ? others : std::vector<std::string>();
 }
 
 QString CompareImages::whyNotOpen() const {
@@ -130,9 +144,9 @@ void CompareImages::drag(qreal dx, qreal dy, int side, qreal w, qreal h) {
 }
 
 void CompareImages::toggle(int side, qreal x, qreal y, qreal w, qreal h, qreal density) {
-    zoom_.toggle(x, y, pictureOf(side), {w, h},
-                 std::max(zoom::fullFactor(pictureOf(0), {w, h}, density),
-                          zoom::fullFactor(pictureOf(1), {w, h}, density)));
+    double full = 0.0;
+    for (const zoom::Size& picture : sizes_) full = std::max(full, zoom::fullFactor(picture, {w, h}, density));
+    zoom_.toggle(x, y, pictureOf(side), {w, h}, full);
     emit zoomed();
 }
 

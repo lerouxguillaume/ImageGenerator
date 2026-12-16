@@ -1594,50 +1594,68 @@ void testLibraryFilter() {
 // The images ticked in the Library (library::Selection).
 void testLibraryCompare() {
     using namespace library;
-    using Rows = std::vector<gallery::InfoRow>;
-    const auto textOf = [](const std::vector<Part>& parts) {
+    using Images = std::vector<std::optional<InfoRows>>;
+    // Every row as "LABEL:first|second;", what is lit between brackets, with a
+    // star before one that differs.
+    const auto said = [](const std::vector<ComparedRow>& rows) {
         std::string out;
-        for (const Part& part : parts) out += part.lit ? "[" + part.text + "]" : part.text;
+        for (const ComparedRow& row : rows) {
+            out += (row.differs ? "*" : "") + row.label + ":";
+            for (std::size_t i = 0; i < row.sides.size(); ++i) {
+                if (i > 0) out += "|";
+                for (const Part& part : row.sides[i]) out += part.lit ? "[" + part.text + "]" : part.text;
+            }
+            out += ";";
+        }
         return out;
     };
-    const auto said = [&textOf](const Comparison& compared) {
-        std::string out;
-        for (const Difference& row : compared.rows)
-            out += row.label + ":" + textOf(row.left) + "|" + textOf(row.right) + ";";
-        return out;
-    };
-    const Rows one = {{"PROMPT", "a lighthouse at dusk", true}, {"MODEL", "Perfect"}, {"SEED", "1"},
-                      {"CFG", "7"}, {"SIZE", "512 x 512"}, {"LORA", "ink  0.8"}, {"LORA", "kael  1"}};
-    // Nothing differs; an enlarged image was generated at the same size.
-    CHECK(compare(one, one).rows.empty() && compare(one, one).same == "The same settings");
-    Rows enlarged = one;
-    enlarged[4].value += ", as generated";
+    const InfoRows one = {{"PROMPT", "a lighthouse at dusk", true}, {"MODEL", "Perfect"}, {"SEED", "1"},
+                          {"SIZE", "512 x 512"}, {"LORA", "ink  0.8"}, {"LORA", "kael  1"}};
+    // The same ones: every row, nothing lit.
+    const auto twins = compare(Images{one, one});
+    CHECK(twins.size() == one.size() && said(twins).find_first_of("*[") == std::string::npos);
+    CHECK(twins[0].block && !twins[1].block);
+    // An enlarged image was generated at the same size.
+    InfoRows enlarged = one;
+    enlarged[3].value += ", as generated";
     enlarged.push_back({"UPSCALE", "x2 to 1024 x 1024"});
-    const Comparison larger = compare(one, enlarged);
-    CHECK(said(larger) == "UPSCALE:|x2 to 1024 x 1024;");
-    CHECK(larger.same == "Same prompt, model, seed, guidance, size and LoRAs");
+    CHECK(said(compare(Images{one, enlarged}))
+          == "PROMPT:a lighthouse at dusk|a lighthouse at dusk;MODEL:Perfect|Perfect;SEED:1|1;"
+             "SIZE:512 x 512|512 x 512, as generated;LORA:ink  0.8|ink  0.8;LORA:kael  1|kael  1;"
+             "*UPSCALE:|[x2 to 1024 x 1024];");
 
-    // Only what differs, in the order of the data; a LoRA is known by its name,
-    // whatever its place, and a comma is not a part of a word.
-    const Rows two = {{"PROMPT", "a small lighthouse at dusk, sharp", true}, {"NEGATIVE", "blurry", true},
-                      {"MODEL", "Perfect"}, {"SEED", "2"}, {"CFG", "7"}, {"SIZE", "512 x 512"},
-                      {"LORA", "gold  1"}, {"LORA", "ink  0.6"}};
-    const Comparison both = compare(one, two);
-    CHECK(said(both) == "PROMPT:a lighthouse at dusk|a[ small] lighthouse at dusk[, sharp];NEGATIVE:|blurry;"
-                        "SEED:1|2;LORA:ink  0.8|ink  0.6;LORA:kael  1|;LORA:|gold  1;");
-    CHECK(both.rows[0].block && !both.rows[2].block);
-    CHECK(both.same == "Same model, guidance and size");
+    // In the order of the data; a LoRA is known by its name, whatever its
+    // place, and a comma is not a part of a word.
+    const InfoRows two = {{"PROMPT", "a small lighthouse at dusk, sharp", true}, {"NEGATIVE", "blurry", true},
+                          {"MODEL", "Perfect"}, {"SEED", "2"}, {"SIZE", "512 x 512"},
+                          {"LORA", "gold  1"}, {"LORA", "ink  0.6"}};
+    CHECK(said(compare(Images{one, two}))
+          == "*PROMPT:a lighthouse at dusk|a[ small] lighthouse at dusk[, sharp];*NEGATIVE:|[blurry];"
+             "MODEL:Perfect|Perfect;*SEED:[1]|[2];SIZE:512 x 512|512 x 512;"
+             "*LORA:[ink  0.8]|[ink  0.6];*LORA:[kael  1]|;*LORA:|[gold  1];");
     // A word moved is lit on both sides.
-    const Comparison moved = compare(Rows{{"PROMPT", "red fox", true}}, Rows{{"PROMPT", "fox red", true}});
-    CHECK(said(moved) == "PROMPT:[red] fox|fox[ red];" || said(moved) == "PROMPT:red[ fox]|[fox] red;");
-    CHECK(moved.same.empty());
+    const std::string moved =
+        said(compare(Images{InfoRows{{"PROMPT", "red fox", true}}, InfoRows{{"PROMPT", "fox red", true}}}));
+    CHECK(moved == "*PROMPT:[red] fox|fox[ red];" || moved == "*PROMPT:red[ fox]|[fox] red;");
 
-    // A file without data: the other's, and nothing is the same.
-    const Comparison alone = compare(std::nullopt, Rows{{"SEED", "2"}});
-    CHECK(said(alone) == "SEED:|2;" && alone.same.empty());
-    CHECK(compare(std::nullopt, std::nullopt).rows.empty() && compare(std::nullopt, std::nullopt).same.empty());
+    // Three: a word is lit when one of the others does not have it; a value is,
+    // in all of them, when one is another.
+    const auto with = [](const char* prompt, const char* seed) {
+        return InfoRows{{"PROMPT", prompt, true}, {"SEED", seed}};
+    };
+    CHECK(said(compare(Images{with("a red fox", "1"), with("a red cat", "1"), with("a red fox", "2")}))
+          == "*PROMPT:a red[ fox]|a red[ cat]|a red[ fox];*SEED:[1]|[1]|[2];");
+    // The same region is on one line, whatever its place; the others by their order.
+    const InfoRows elf{{"REGION", "elf", true}, {"REGION", "wolf", true}}, wolf{{"REGION", "wolf", true}, {"REGION", "owl", true}};
+    CHECK(said(compare(Images{elf, wolf})) == "*REGION:[elf]|[owl];REGION:wolf|wolf;");
 
-    CHECK(whyNoCompare(2).empty() && !whyNoCompare(0).empty() && !whyNoCompare(1).empty() && !whyNoCompare(3).empty());
+    // A file without data: the others are compared without it.
+    CHECK(said(compare(Images{std::nullopt, InfoRows{{"SEED", "2"}}})) == "SEED:|2;");
+    CHECK(said(compare(Images{with("a", "1"), std::nullopt, with("a", "2")})) == "PROMPT:a||a;*SEED:[1]||[2];");
+    CHECK(compare(Images{std::nullopt, std::nullopt}).empty());
+
+    CHECK(whyNoCompare(2).empty() && whyNoCompare(3).empty() && whyNoCompare(4).empty());
+    CHECK(!whyNoCompare(0).empty() && !whyNoCompare(1).empty() && !whyNoCompare(5).empty());
 }
 
 void testImageZoom() {

@@ -52,6 +52,16 @@ Windows. "Windows" means it has to be seen there.
      does not; the wheel and Tab reach nothing behind. The same from Create's `Info and
      history`, also with Compare left open in the Library: the grid is behind, not the two
      images. After a Delete, the notice covers no button of the card.
+   - Compare with two, three and four images selected (one and five: faint, `Select two to
+     four images.`). Expected: the oldest at the left; the wheel, a drag and a double click
+     move them all, at the same place. `Show the settings` turns them all over: every
+     setting, at the same height on each, what is not the same in all of them lit, in a
+     prompt its words only; they scroll together. `Show the images`: back, the zoom as it
+     was. With a sheet among them: `No generation data in this file` on its back, and the
+     others are compared without it.
+   - In Compare, `Delete` under one of four. Expected: the three others stay side by side,
+     on the face that was shown; under one of two: the grid, the other one marked and
+     nothing selected.
 4. Compare, an image of 512 and its upscale, by Guillaume's hand: a double click on the
    smaller one. Expected: both zoom. (Pass 43: nothing happened on that side, twice; on
    Linux the same two images zoom from both sides.)
@@ -68,8 +78,8 @@ Windows. "Windows" means it has to be seen there.
      open. Expected: the box is still there.
    - A right-button stroke on a result does nothing; `Show the source`, before any stroke,
      shows the area again.
-   - Compare at 980 x 640 with two images whose settings differ a lot (regions, a guide, a
-     long prompt). Expected: the settings scroll.
+   - Compare at 980 x 640 with four images, turned over, one with regions, a guide and a
+     long prompt. Expected: the settings scroll, each name under its label.
 
 ## To report if ever seen
 

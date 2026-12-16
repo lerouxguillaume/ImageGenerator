@@ -245,11 +245,13 @@ inline constexpr Spec kCommands[] = {
      .kind = Kind::Job, .icon = "library"},
     {.id = "library.showsheet", .title = "Show the last sheet", .screen = Screen::Library, .control = false,
      .icon = "library"},
-    // The two that are selected, side by side; one of them, by its file's
-    // name, to the trash.
-    {.id = "library.compare", .title = "Compare the two selected images", .screen = Screen::Library,
+    // Those that are selected, side by side; their settings in the place of the
+    // images, or no longer; one of them, by its file's name, to the trash.
+    {.id = "library.compare", .title = "Compare the selected images", .screen = Screen::Library,
      .icon = "compare"},
-    {.id = "library.deleteone", .title = "Delete one of the two compared images", .screen = Screen::Library,
+    {.id = "library.turn", .title = "Turn the compared images over, or back", .screen = Screen::Library,
+     .icon = "info"},
+    {.id = "library.deleteone", .title = "Delete one of the compared images", .screen = Screen::Library,
      .takes = Takes::Value, .kind = Kind::Asks, .control = false},
     // The trash shown in the place of the images, or no longer; those ticked
     // there (by the commands above) back in the folder.

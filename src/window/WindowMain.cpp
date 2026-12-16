@@ -296,7 +296,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("library.favourite",
                   {[heart, &libraryView](const QString&) { return heart(libraryView.name().toStdString()); },
                    [&libraryView, &trash, &pair] {
-                       if (pair.isOpen()) return QStringLiteral("Press the heart of one of the two.");
+                       if (pair.isOpen()) return QStringLiteral("Press the heart of one of them.");
                        return trash.isOpen() ? QStringLiteral("It is in the trash.") : libraryView.whyNotMarked();
                    }});
     commands.give("library.heart", {[heart, &library](const QString& name) {
@@ -368,9 +368,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   {[&library, &libraryView, remove](const QString&) {
                        return remove(libraryView.large() ? std::vector{libraryView.file()} : library.selectedFiles());
                    },
-                   // Of the two compared one is meant, and which is not known.
+                   // Of those compared one is meant, and which is not known.
                    [&libraryView, &pair] {
-                       return pair.isOpen() ? QStringLiteral("Press Delete under one of the two.")
+                       return pair.isOpen() ? QStringLiteral("Press Delete under one of them.")
                                             : libraryView.whyNotDelete();
                    }});
     commands.give("library.compare", {[&libraryView, &pair](const QString&) {
@@ -380,16 +380,23 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                       },
                                       [&pair] { return pair.whyNotOpen(); }});
     commands.give("library.deleteone", {[&library, &libraryView, &pair, remove](const QString& name) {
-                                            const std::string kept = pair.otherThan(name.toStdString());
+                                            const std::vector<std::string> kept = pair.without(name.toStdString());
                                             if (kept.empty()) return Ran::Failed;
                                             const Ran ran = remove({(library.folder() / name.toStdString()).string()});
                                             if (ran != Ran::Done) return ran;
-                                            // The one kept is not left ticked: the next Delete would take it.
+                                            // Two or more go on being compared. One alone is not left
+                                            // ticked: the next Delete would take it.
+                                            if (kept.size() > 1) return ran;
                                             library.selectNone();
-                                            libraryView.selectNew(kept);
+                                            libraryView.selectNew(kept.front());
                                             return ran;
                                         },
                                         {}});
+    commands.give("library.turn", {[&pair](const QString&) {
+                                       pair.turn();
+                                       return Ran::Done;
+                                   },
+                                   [&pair] { return pair.isOpen() ? QString() : QStringLiteral("No images are compared."); }});
     QObject::connect(&pair, &CompareImages::openChanged, &commands, &Commands::refresh);
     commands.give("library.select", {[&library, &trash](const QString& name) {
                                          const std::string file = name.toStdString();

@@ -3,16 +3,32 @@ import QtQuick
 import QtQuick.Templates as T
 import ImageGenerator
 
-// Two images of the Library side by side, in the place of its grid, the older
-// one at the left. The wheel, a drag and a double click zoom and move both at
-// once. Under them what differs in their data, each side under its image, then
-// in one line what does not. Escape goes back to all.
+// Two to four images of the Library side by side, in the place of its grid, the
+// oldest at the left. The wheel, a drag and a double click zoom and move them
+// all at once. One button turns them all over: on the back of each are all its
+// settings, the same one at the same height on each, what differs lit. They
+// scroll together. Escape goes back to all the images.
 FocusScope {
     id: page
 
     required property CompareImages pair
 
-    readonly property real sideWidth: (width - 3 * Theme.space24) / 2
+    readonly property int count: Math.max(1, pair.sides.length)
+    readonly property int gap: count > 2 ? Theme.space16 : Theme.space24
+    readonly property real sideWidth: (width - 2 * Theme.space24 - (count - 1) * gap) / count
+    // Not wide enough for a label beside its value, or a size beside a name.
+    readonly property bool narrow: sideWidth < Theme.infoWidth
+    // Where the images are, and their backs.
+    readonly property real paneTop: back.y + back.height + Theme.space8 + Theme.controlField + Theme.space8
+    readonly property real paneBottom: Theme.space16 + Theme.control + Theme.space8
+
+    // How far they are turned over, 0 to 1: a side is narrowed to its edge, and
+    // its back widened from there.
+    property real turned: pair.turned ? 1 : 0
+    Behavior on turned {
+        enabled: page.visible
+        NumberAnimation { duration: Theme.turnMs; easing.type: Easing.InOutQuad }
+    }
 
     function takeKeyboard() { keys.forceActiveFocus() }
 
@@ -20,14 +36,14 @@ FocusScope {
 
     Item { id: keys; focus: true }
 
-    // One side of a row: its label and its value, the words of this side only
-    // lit.
+    // One side of a row: its label and its value, what differs lit.
     component Cell: Item {
         id: cell
 
         property string label
         property bool block: false
         property var parts: []
+        readonly property bool under: block || page.narrow
 
         function textOf(parts) {
             return parts.map(part => {
@@ -42,7 +58,7 @@ FocusScope {
 
         Text {
             id: name
-            y: cell.block ? 0 : Theme.textBody - Theme.textCaption
+            y: cell.under ? 0 : Theme.textBody - Theme.textCaption
             text: cell.label
             color: Theme.textDim
             font.pixelSize: Theme.textCaption
@@ -50,8 +66,8 @@ FocusScope {
         }
         InfoText {
             id: value
-            x: cell.block ? 0 : Theme.infoLabelWidth
-            y: cell.block ? name.height + Theme.space2 : 0
+            x: cell.under ? 0 : Theme.infoLabelWidth
+            y: cell.under ? name.height + Theme.space2 : 0
             width: cell.width - x
             textFormat: TextEdit.RichText
             text: cell.parts.length > 0 ? cell.textOf(cell.parts) : "none"
@@ -83,6 +99,15 @@ FocusScope {
         Accessible.name: text
     }
 
+    PushButton {
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space24
+        anchors.verticalCenter: back.verticalCenter
+        path: page.pair.turned ? Icons.library : Icons.info
+        text: page.pair.turned ? "Show the images" : "Show the settings"
+        command: "library.turn"
+    }
+
     Repeater {
         model: page.pair.sides
 
@@ -92,18 +117,18 @@ FocusScope {
             required property int index
             required property var modelData
 
-            x: Theme.space24 + index * (page.sideWidth + Theme.space24)
+            x: Theme.space24 + index * (page.sideWidth + page.gap)
             width: page.sideWidth
             anchors.top: back.bottom
             anchors.topMargin: Theme.space8
-            anchors.bottom: data.top
+            anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.space16
 
             Text {
                 id: title
                 anchors.left: parent.left
                 anchors.verticalCenter: heart.verticalCenter
-                width: Math.min(implicitWidth, heart.x - size.width - 2 * Theme.space12)
+                width: Math.min(implicitWidth, heart.x - (size.visible ? size.width + Theme.space12 : 0) - Theme.space12)
                 text: side.modelData.name
                 color: Theme.text
                 font.pixelSize: Theme.textBody
@@ -111,6 +136,7 @@ FocusScope {
             }
             Text {
                 id: size
+                visible: !page.narrow
                 anchors.left: title.right
                 anchors.leftMargin: Theme.space12
                 anchors.verticalCenter: heart.verticalCenter
@@ -140,6 +166,8 @@ FocusScope {
                 anchors.bottom: remove.top
                 anchors.bottomMargin: Theme.space8
                 clip: true
+                visible: page.turned < 0.5
+                transform: Scale { origin.x: pane.width / 2; xScale: Math.max(0, 1 - 2 * page.turned) }
 
                 Image {
                     id: picture
@@ -185,6 +213,27 @@ FocusScope {
                                                         width, height)
                 }
             }
+            Rectangle {
+                id: reverse
+                anchors.fill: pane
+                visible: page.turned > 0.5
+                transform: Scale { origin.x: reverse.width / 2; xScale: Math.max(0, 2 * page.turned - 1) }
+                radius: Theme.radiusCard
+                color: Theme.card
+                border.width: Theme.hairline
+                border.color: Theme.lineCard
+
+                Text {
+                    visible: !side.modelData.data && page.turned === 1
+                    x: Theme.space16
+                    y: Theme.space16
+                    width: parent.width - 2 * Theme.space16
+                    text: "No generation data in this file"
+                    color: Theme.textDim
+                    font.pixelSize: Theme.textBody
+                    wrapMode: Text.Wrap
+                }
+            }
             PushButton {
                 id: remove
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -196,17 +245,18 @@ FocusScope {
         }
     }
 
+    // On the backs, once they are there.
     Flickable {
         id: data
+        visible: page.turned === 1
         anchors.left: parent.left
         anchors.leftMargin: Theme.space24
         anchors.right: parent.right
         anchors.rightMargin: Theme.space24
+        anchors.top: parent.top
+        anchors.topMargin: page.paneTop + Theme.hairline
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.space16
-        // The images keep most of the page: a long list scrolls.
-        readonly property real most: Math.round(page.height / 3)
-        height: Math.min(contentHeight, most)
+        anchors.bottomMargin: page.paneBottom + Theme.hairline
         contentHeight: list.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         // The mouse selects the text: the wheel and the mark scroll.
@@ -221,25 +271,10 @@ FocusScope {
         Column {
             id: list
             width: data.width
-            spacing: Theme.space8
+            topPadding: Theme.space16
+            bottomPadding: Theme.space16
+            spacing: Theme.space10
 
-            Row {
-                visible: page.pair.sides.some(side => !side.data)
-                spacing: Theme.space24
-
-                Repeater {
-                    model: page.pair.sides
-
-                    Text {
-                        required property var modelData
-
-                        width: page.sideWidth
-                        text: modelData.data ? "" : "No generation data in this file"
-                        color: Theme.textDim
-                        font.pixelSize: Theme.textBody
-                    }
-                }
-            }
             Repeater {
                 model: page.pair.rows
 
@@ -248,38 +283,31 @@ FocusScope {
 
                     required property var modelData
 
-                    spacing: Theme.space24
+                    leftPadding: Theme.space16
+                    spacing: page.gap + 2 * Theme.space16
 
-                    // A file without data says nothing of a row, and keeps its place.
-                    Cell {
-                        width: page.sideWidth
-                        label: row.modelData.label
-                        block: row.modelData.block
-                        parts: row.modelData.left
-                        opacity: page.pair.sides[0]?.data ? 1 : 0
-                    }
-                    Cell {
-                        width: page.sideWidth - Theme.space12
-                        label: row.modelData.label
-                        block: row.modelData.block
-                        parts: row.modelData.right
-                        opacity: page.pair.sides[1]?.data ? 1 : 0
+                    Repeater {
+                        model: row.modelData.sides
+
+                        // A file without data says nothing of a row, and keeps its place.
+                        Cell {
+                            required property int index
+                            required property var modelData
+
+                            width: page.sideWidth - 2 * Theme.space16
+                            label: row.modelData.label
+                            block: row.modelData.block
+                            parts: modelData
+                            opacity: page.pair.sides[index]?.data ? 1 : 0
+                        }
                     }
                 }
-            }
-            Text {
-                visible: text.length > 0
-                width: parent.width
-                text: page.pair.same
-                color: Theme.textDim
-                font.pixelSize: Theme.textBody
-                wrapMode: Text.Wrap
             }
         }
     }
     ScrollMark {
         id: mark
-        visible: size < 1
+        visible: data.visible && size < 1
         anchors.right: parent.right
         anchors.top: data.top
         anchors.bottom: data.bottom
