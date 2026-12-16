@@ -99,6 +99,7 @@ void testRunJob();
 void testJobRunner();
 void testTask();
 void testNotices();
+void testColourPick();
 void testSliderValue();
 void testCommands();
 void testRunChoices();

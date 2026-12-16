@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import ImageGenerator
 
 // What Paint offers in the row above the image: the brush, what was painted,
@@ -32,38 +33,36 @@ Flow {
         }
     }
 
-    // A colour, shown and typed.
-    component HexColour: Row {
-        id: pair
+    // A colour, shown.
+    component Swatch: Rectangle {
+        width: Theme.controlSmall
+        height: Theme.controlSmall
+        radius: Theme.radiusSmall
+        border.width: Theme.hairline
+        border.color: Theme.lineStrong
+    }
+    // And typed.
+    component HexField: Field {
+        id: digits
 
-        property color shown
         property string hex
-        property string controlName
         signal typed(string text)
 
-        spacing: Theme.space6
-
-        Rectangle {
-            width: Theme.controlSmall
-            height: Theme.controlSmall
-            radius: Theme.radiusSmall
-            color: pair.shown
-            border.width: Theme.hairline
-            border.color: Theme.lineStrong
+        // The one way it is written, whatever was typed, also when the picker
+        // gave another one.
+        function show() {
+            text = hex
+            before = hex
         }
-        Field {
-            id: digits
-            width: Theme.hexFieldWidth
-            small: true
-            name: "Six hex digits"
-            controlName: pair.controlName
-            text: pair.hex
-            onCommitted: (written) => {
-                pair.typed(written)
-                // The one way it is written, whatever was typed.
-                digits.text = pair.hex
-                digits.before = pair.hex
-            }
+
+        width: Theme.hexFieldWidth
+        small: true
+        name: "Six hex digits"
+        onHexChanged: show()
+        Component.onCompleted: show()
+        onCommitted: (written) => {
+            digits.typed(written)
+            show()
         }
     }
 
@@ -147,12 +146,50 @@ Flow {
         visible: options.tools.fillIsColour
         of: colour
 
-        HexColour {
+        Row {
             id: colour
-            shown: options.tools.fillShown
-            hex: options.tools.fillColour
-            controlName: "create.fillcolour"
-            onTyped: (text) => options.tools.setFillColour(text)
+            spacing: Theme.space6
+
+            T.AbstractButton {
+                id: plain
+                implicitWidth: Theme.controlSmall
+                implicitHeight: Theme.controlSmall
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: "Choose the colour"
+                onClicked: plainPicker.toggle()
+                Keys.onReturnPressed: (event) => { if (!event.isAutoRepeat) click() }
+                Keys.onEnterPressed: (event) => { if (!event.isAutoRepeat) click() }
+
+                background: Swatch {
+                    color: options.tools.fillShown
+                    border.color: plain.hovered || plainPicker.visible ? Theme.textBright : Theme.lineStrong
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                Tooltip {
+                    text: "Choose the colour"
+                    side: Tooltip.Side.Below
+                    visible: plain.hovered && !plainPicker.visible
+                }
+                FocusRing {
+                    visible: plain.visualFocus
+                    corner: Theme.radiusSmall
+                }
+                Popover {
+                    id: plainPicker
+
+                    ColourPicker {
+                        width: parent.width
+                        hex: options.tools.fillColour
+                        onPicked: (hex) => options.tools.setFillColour(hex)
+                    }
+                }
+            }
+            HexField {
+                hex: options.tools.fillColour
+                controlName: "create.fillcolour"
+                onTyped: (text) => options.tools.setFillColour(text)
+            }
         }
     }
     IconButton {
@@ -208,11 +245,20 @@ Flow {
                 color: Theme.textMuted
                 font.pixelSize: Theme.textLabel
             }
-            HexColour {
-                shown: options.tools.recolourShown
+            ColourPicker {
+                width: parent.width
                 hex: options.tools.recolour
-                controlName: "create.recolourcolour"
-                onTyped: (text) => options.tools.setRecolour(text)
+                onPicked: (hex) => options.tools.setRecolour(hex)
+            }
+            Row {
+                spacing: Theme.space6
+
+                Swatch { color: options.tools.recolourShown }
+                HexField {
+                    hex: options.tools.recolour
+                    controlName: "create.recolourcolour"
+                    onTyped: (text) => options.tools.setRecolour(text)
+                }
             }
             PushButton {
                 id: go

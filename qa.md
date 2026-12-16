@@ -74,6 +74,10 @@ Windows. "Windows" means it has to be seen there.
      Paint or Extend put down with nothing painted and no side: the button reads
      `Generate` again and the row says no source; after `Redraw from this image` the
      source stays.
+   - The colour picker, in Paint's `Recolour` and, with `From a colour`, under the colour's
+     square. Expected: a drag in the square or on the hue bar, and a click on a ready
+     colour, change the square of colour and the six digits at once; digits typed move the
+     handles; through grey or black the hue stays. Recolour gives the area that colour.
    - Fine-tune's Seed line. Expected: `Random` at each start; a number typed there, or
      `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
      the image, Fine-tune closed says `seed locked` and the count of images is faint at

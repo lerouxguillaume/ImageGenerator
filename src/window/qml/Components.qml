@@ -162,6 +162,12 @@ Window {
                     Field { name: "Not offered"; small: true; enabled: false }
                 }
                 Heading { id: given; text: "Given: nothing yet (Enter or leaving gives, Escape puts back)" }
+                Heading { text: "Colour picker" }
+                ColourPicker {
+                    width: Theme.menuWidth - 2 * Theme.space12
+                    hex: "2040c0"
+                    onPicked: (chosen) => hex = chosen
+                }
                 Heading { text: "Screen not built yet: its title" }
                 Screen {
                     width: Theme.panelWidth

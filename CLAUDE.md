@@ -100,6 +100,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - how far a generation is, its share and its time left: `jobs::RunProgress` (`src/job/RunProgress`), told by `window::JobQueue` at each change of the worker's values; a page computes none of it
 - the prompt being written (one text or blocks, what a switch does to the fields, a LoRA's word in it): `prompt_blocks::Form` (`src/prompt/PromptBlocks`); the pages read it through `window::PromptDraft`, which holds the texts as typed
 - a value set with a slider and the field beside it (a drag goes to a step, a typed value may not, what is not a number changes nothing): `slider::Value` (`src/slider/SliderValue`); a page's `Slider` reads it through `window::SliderValue`
+- a colour chosen with the picker (where its handles are, the hue kept through a grey, the ready colours): `colour::Pick` (`src/colour/ColourPick`); the colour itself is its owner's (`edit::Session`); a page's `ColourPicker` reads it through `window::ColourPick`
 - what a command takes from the app's settings (a flag wins over the settings, the settings over the built-in value; `--no-config` for the harness) and how it names a thing of a list (by name, or by a path with another flag): `src/headless/CommandSettings.hpp`
 - a new command-line flag goes in the table of its command (`src/headless/CommandLine.hpp`) with its number of values and its help line; one that is only for the harness or an investigation is named `--debug-...`
 

@@ -197,6 +197,7 @@ set(DOMAIN_SOURCES
     src/create/Tools.cpp
     src/notice/NoticeList.cpp
     src/slider/SliderValue.cpp
+    src/colour/ColourPick.cpp
     src/train/TrainDataset.cpp
     src/train/TrainScreen.cpp
     src/train/TrainImageFacts.cpp
@@ -273,6 +274,7 @@ set(WINDOW_SOURCES
     src/window/Activity.cpp
     src/window/AssistantHand.cpp
     src/window/CardQuestion.cpp
+    src/window/ColourPick.cpp
     src/window/Commands.cpp
     src/window/DiskWatch.cpp
     src/window/FormingImage.cpp
@@ -310,6 +312,7 @@ set(WINDOW_QML
     AssistantTyping.qml
     Backdrop.qml
     Chip.qml
+    ColourPicker.qml
     Components.qml
     CountButton.qml
     Field.qml

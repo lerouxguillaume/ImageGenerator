@@ -15,6 +15,7 @@
 #include "sampling/SdSampler.hpp"
 #include "sheet/SheetLayout.hpp"
 #include "notice/NoticeList.hpp"
+#include "colour/ColourPick.hpp"
 #include "slider/SliderValue.hpp"
 #include "job/RunJob.hpp"
 #include "job/Task.hpp"
@@ -1164,6 +1165,41 @@ void testNotices() {
     CHECK(undo.kept()[0].action == back && undo.kept()[1].action == notice::Action{});
     undo.post(Kind::Done, "Image deleted", "", t0 + 20s, w0 + 20s, back);
     CHECK(undo.kept().size() == 3 && undo.kept()[0].action == notice::Action{} && undo.kept()[2].action == back);
+}
+
+// The handles of the colour picker: every colour comes back as it was given,
+// and a grey or black keeps the hue of before.
+void testColourPick() {
+    const auto near = [](double value, double expected) { return std::abs(value - expected) < 1e-9; };
+    colour::Pick pick;
+    CHECK(pick.rgb() == 0x000000 && !pick.set(0x000000));
+    for (const colour::Ready& ready : colour::kReady) {
+        CHECK(pick.set(ready.rgb) && pick.rgb() == ready.rgb);
+        CHECK(!pick.set(ready.rgb));
+    }
+    bool same = true;
+    for (std::uint32_t rgb = 0; rgb <= 0xFFFFFF; rgb += 1237) {
+        pick.set(rgb);
+        same = same && pick.rgb() == rgb;
+    }
+    CHECK(same);
+
+    pick.set(0x0000FF);
+    CHECK(near(pick.hue(), 4.0 / 6.0) && near(pick.strength(), 1.0) && near(pick.light(), 1.0));
+    pick.set(0x808080);
+    CHECK(near(pick.hue(), 4.0 / 6.0) && near(pick.strength(), 0.0) && pick.pure() == 0x0000FF);
+    pick.set(0x000040);
+    pick.set(0x000000);
+    CHECK(near(pick.strength(), 1.0) && near(pick.light(), 0.0) && pick.pure() == 0x0000FF);
+
+    // Dragged: past an end is the end; the hue moved on a grey changes no
+    // colour, and is held for the next drag of the square.
+    CHECK(pick.dragSquare(2.0, 1.5) && pick.rgb() == 0x0000FF && !pick.dragSquare(1.0, 1.0));
+    CHECK(pick.dragSquare(-1.0, 1.0) && pick.rgb() == 0xFFFFFF);
+    CHECK(pick.dragHue(2.0 / 6.0) && pick.rgb() == 0xFFFFFF && !pick.set(0xFFFFFF));
+    CHECK(pick.dragSquare(1.0, 1.0) && pick.rgb() == 0x00FF00);
+    // The bar's far end is red again, and the handle stays there.
+    CHECK(pick.dragHue(3.0) && pick.rgb() == 0xFF0000 && pick.hue() == 1.0 && !pick.set(0xFF0000));
 }
 
 // A value set with a slider and the field beside it (slider::Value): a drag
