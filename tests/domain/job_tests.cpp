@@ -1342,7 +1342,7 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
     CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.paint create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.paint create.extend create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
                                "create.delete create.undodelete nav.library nav.assistant activity.clear");
     CHECK(ids(match("show")) == "create.keepout create.tune create.source nav.assistant frame.activity");
     CHECK(ids(match("a")).starts_with("create.paint create.clearpaint create.recolour nav.assistant frame.activity"));
@@ -1458,6 +1458,11 @@ void testRunChoices() {
     CHECK(!choices.setSize("Square") && !choices.run().sharpen && !choices.setSharpens(false));
     choices.setSource(Size{3000, 2000});
     CHECK(choices.size() == imagesize::forSource(3000, 2000, ModelType::SD15));
+    // With sides to extend: the canvas, as the model takes it.
+    choices.setSource(Size{512, 512}, {.left = 256, .top = 64});
+    CHECK((choices.run().size == Size{768, 576}) && !choices.setSize("Square"));
+    choices.setSource(Size{512, 512}, {.left = 512, .right = 512});
+    CHECK((choices.size() == Size{1024, 512}));
     choices.setModel(&fixed, settings);
     CHECK((choices.size() == Size{1024, 1024}));
     choices.setModel(&sd, settings);
@@ -1701,6 +1706,9 @@ void testWaitingLine() {
         const jobs::AnyJob redrawn = generation;
         CHECK(jobs::sourceOf(redrawn) == "/out/a.png" && jobs::doingOf(redrawn) == "Redrawing");
         CHECK(jobs::failedTitleOf(redrawn) == "Redraw failed");
+        generation.params.extend.left = 64;
+        const jobs::AnyJob extended = generation;
+        CHECK(jobs::doingOf(extended) == "Extending" && jobs::failedTitleOf(extended) == "Not extended");
         UpscaleJob bigger;
         bigger.sourcePath = "/out/a.png";
         bigger.outputPath = "/out/b.png";

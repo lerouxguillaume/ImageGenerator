@@ -2,7 +2,9 @@
 
 #include "Session.hpp"
 #include "ShownImage.hpp"
+#include "../job/GenerationJobBuilder.hpp"
 #include "../managers/Logger.hpp"
+#include "../size/RunPlan.hpp"
 
 #include <filesystem>
 #include <iterator>
@@ -32,6 +34,11 @@ void ImageTools::takePaint() {
     tell();
 }
 
+void ImageTools::takeExtend() {
+    tools_.extend(shown_.strip().shown(), shown_.size());
+    tell();
+}
+
 void ImageTools::redraw() {
     tools_.redraw(shown_.strip().shown(), shown_.size());
     Logger::info("Redraw from " + edit().source() + " (" + std::to_string(edit().sourceSize().w) + "x"
@@ -53,6 +60,10 @@ void ImageTools::readModel() {
     if (model && !model->capabilities.vaeEncoderAvailable && tools_.modelCannotEdit()) {
         Logger::info("Redraw ended: " + model->displayName + " cannot start from an image");
         raise_(notice::Kind::Done, "Redraw stopped", model->displayName + " cannot start from an image.");
+    } else if (model && !imagesize::canExtend(jobbuilder::capableOf(model->capabilities))
+               && tools_.modelCannotExtend()) {
+        Logger::info("Extend ended: " + model->displayName + " has one size");
+        raise_(notice::Kind::Done, "Extend stopped", model->displayName + " has one size: it cannot extend an image.");
     }
     tell();
 }
@@ -141,6 +152,18 @@ QString ImageTools::whyNotRedraw() const {
 // An image being redrawn is enough, whatever is shown.
 QString ImageTools::whyNotPaint() const { return redraws() ? QString() : whyNotRedraw(); }
 
+QString ImageTools::whyNotExtend() const {
+    if (const QString why = whyNotPaint(); !why.isEmpty()) return why;
+    const models::Entry* model = session_.models.current();
+    return model && imagesize::canExtend(jobbuilder::capableOf(model->capabilities))
+               ? QString() : QStringLiteral("This model has one size.");
+}
+
+QString ImageTools::whyNotRun() const {
+    const models::Entry* model = session_.models.current();
+    return QString::fromStdString(tools_.whyNotRun(model ? model->type : ModelType::SD15));
+}
+
 bool ImageTools::paints() const { return tools_.paintsOn(shown_.strip().shown()); }
 
 namespace {
@@ -156,6 +179,81 @@ constexpr Fill kFills[] = {
     {MaskFill::Noise, "noise", "From noise"},
 };
 }  // namespace
+
+namespace {
+struct Side {
+    int         side;    // as edit::Session counts them
+    const char* name;    // as create.extendside is asked
+    const char* words;
+};
+constexpr Side kSides[] = {{0, "left", "Left"}, {2, "right", "Right"}, {1, "top", "Top"}, {3, "bottom", "Bottom"}};
+
+QString textOf(imagesize::Size size) { return QStringLiteral("%1 × %2").arg(size.w).arg(size.h); }
+}  // namespace
+
+QStringList ImageTools::sides() const {
+    QStringList out;
+    for (const Side& side : kSides) out.push_back(QString::fromLatin1(side.words));
+    return out;
+}
+
+QList<bool> ImageTools::sidesOn() const {
+    const outpaint::Sides& on     = edit().extend();
+    const int              all[4] = {on.left, on.top, on.right, on.bottom};
+    QList<bool> out;
+    for (const Side& side : kSides) out.push_back(all[side.side] > 0);
+    return out;
+}
+
+bool ImageTools::toggleSide(const QString& name) {
+    for (const Side& side : kSides) {
+        if (name != QLatin1String(side.name)) continue;
+        tools_.edit().toggleExtend(side.side);
+        emit changed();
+        return true;
+    }
+    return false;
+}
+
+QString ImageTools::sideNameAt(int index) const {
+    return index >= 0 && index < static_cast<int>(std::size(kSides)) ? QString::fromLatin1(kSides[index].name)
+                                                                     : QString();
+}
+
+void ImageTools::setExtendAmount(double amount) {
+    tools_.edit().setExtendAmount(amount);
+    emit changed();
+}
+
+outpaint::Plan ImageTools::plan() const {
+    const models::Entry*  model  = session_.models.current();
+    const imagesize::Size source = edit().sourceSize();
+    if (!model || source.w <= 0 || source.h <= 0) return {};
+    return outpaint::plan(source.w, source.h, edit().extend(), model->type);
+}
+
+QString ImageTools::extendText() const {
+    const outpaint::Plan plan = this->plan();
+    if (plan.base.w <= 0) return {};
+    return plan.added.any() ? textOf(plan.base) + QStringLiteral(" → ") + textOf(plan.canvas) : textOf(plan.base);
+}
+
+QString ImageTools::extendLimit() const {
+    // The amount is in whole steps: what differs is what did not fit.
+    return plan().differsFrom(edit().extend()) ? QStringLiteral("The most this model takes") : QString();
+}
+
+QRectF ImageTools::extended() const {
+    const outpaint::Plan plan = this->plan();
+    if (!plan.added.any()) return {0, 0, 1, 1};
+    const double w = plan.base.w, h = plan.base.h;
+    return {-plan.x / w, -plan.y / h, plan.canvas.w / w, plan.canvas.h / h};
+}
+
+double ImageTools::sourceShape() const {
+    const imagesize::Size source = edit().sourceSize();
+    return source.w > 0 && source.h > 0 ? static_cast<double>(source.w) / source.h : 1.0;
+}
 
 QStringList ImageTools::fills() const {
     QStringList out;
@@ -182,6 +280,9 @@ int ImageTools::softEdge() const {
     const models::Entry* model = session_.models.current();
     const imagesize::Size source = edit().sourceSize();
     if (!model || source.w <= 0) return 0;
+    // An extension's own is wider (outpaint::featherRadius).
+    if (const outpaint::Plan plan = this->plan(); plan.added.any() && edit().softEdge() < 0)
+        return outpaint::featherRadius(plan.canvas.w, plan.canvas.h);
     const imagesize::Size run = imagesize::forSource(source.w, source.h, model->type);
     return inpaint::featherRadiusFor(run.w, run.h, edit().softEdge());
 }

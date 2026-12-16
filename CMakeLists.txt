@@ -320,6 +320,7 @@ set(WINDOW_QML
     ToolColumn.qml
     ToolRow.qml
     PaintOptions.qml
+    ExtendOptions.qml
     StripTile.qml
     MemoryMeter.qml
     Menu.qml

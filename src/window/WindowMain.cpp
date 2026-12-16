@@ -230,6 +230,17 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        return Ran::Done;
                                    },
                                    [&tools] { return tools.whyNotPaint(); }});
+    commands.give("create.extend", {[&tools](const QString&) {
+                                        tools.takeExtend();
+                                        return Ran::Done;
+                                    },
+                                    [&tools] { return tools.whyNotExtend(); }});
+    const auto extendFirst = [&tools] { return tools.extend() ? QString() : QStringLiteral("Take Extend first."); };
+    commands.give("create.extendside", {[&tools](const QString& side) {
+                                            return tools.toggleSide(side) ? Ran::Done : Ran::Failed;
+                                        },
+                                        extendFirst});
+    commands.give("create.extendamount", {{}, extendFirst});
     const auto paintFirst = [&tools] { return tools.paint() ? QString() : QStringLiteral("Take Paint first."); };
     const auto ofPaint    = [&commands, paintFirst](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -500,7 +511,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&model, &ModelChoice::changed, &tools, &ImageTools::readModel);
     // A redraw has the size of its source, and no pass that sharpens.
     QObject::connect(&tools, &ImageTools::changed, &run, [&tools, &run] {
-        run.setSource(tools.redraws() ? std::optional(tools.edit().sourceSize()) : std::nullopt);
+        run.setSource(tools.redraws() ? std::optional(tools.edit().sourceSize()) : std::nullopt,
+                      tools.edit().extend());
     });
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },

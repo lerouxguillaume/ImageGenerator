@@ -57,6 +57,7 @@ imagesize::Size RunChoices::size() const {
     in.capable = capable_;
     in.edit    = true;
     in.source  = *source_;
+    in.extend  = extend_;
     return imagesize::runSize(in).size;
 }
 
@@ -64,7 +65,9 @@ int RunChoices::sizeIndex() const { return imagesize::namedIndex(size(), family_
 
 std::string RunChoices::sizeFixed() const {
     if (!anySize_) return "This model has one size.";
-    return source_ ? std::string("The size of the image it starts from.") : std::string();
+    if (!source_) return {};
+    return extend_.any() ? "The size of the image it starts from, with what is added."
+                         : "The size of the image it starts from.";
 }
 
 bool RunChoices::setSize(std::string_view name) {

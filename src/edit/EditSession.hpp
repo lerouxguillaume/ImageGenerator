@@ -28,6 +28,11 @@ inline constexpr float kBrushStartStrength = 0.75f;
 inline constexpr slider::Range kBrushRange{2.0, 30.0, 1.0};
 inline constexpr double        kBrushStartSize = 8.0;
 
+// What a side to extend adds, in pixels at the size of the run (that of the
+// window of before).
+inline constexpr slider::Range kExtendRange{64.0, 512.0, imagesize::kStep};
+inline constexpr int           kExtendStart = 256;
+
 inline constexpr int kAutoEdge = -1;
 
 inline constexpr std::uint32_t kRecolourStart = 0x2040C0;
@@ -93,12 +98,16 @@ public:
 
     // ── The sides to extend ───────────────────────────────────────────────────
     const outpaint::Sides& extend() const { return extend_; }
-    // A side's button (0 left, 1 top, 2 right, 3 bottom): on at `amount`
-    // pixels, or off. The first side turned on takes the strength up to
+    // A side's button (0 left, 1 top, 2 right, 3 bottom): on at the amount, or
+    // off. The first side turned on takes the strength up to
     // outpaint::kStartStrength.
-    void toggleExtend(int side, int amount);
-    // The amount's slider: every side that is on takes it.
-    void setExtendAmount(int amount);
+    void toggleExtend(int side);
+    // What each side that is on adds, and the next one will: a whole step of
+    // kExtendRange, as a run would round it (outpaint::plan).
+    int  extendAmount() const { return extendAmount_; }
+    void setExtendAmount(double amount);
+    // No side is on; the amount stays.
+    void clearExtend() { extend_ = {}; }
 
 private:
     void reset();
@@ -114,6 +123,7 @@ private:
     int                 softEdge_   = kAutoEdge;
     std::uint32_t       recolour_   = kRecolourStart;
     outpaint::Sides     extend_;
+    int                 extendAmount_ = kExtendStart;
 };
 
 } // namespace edit

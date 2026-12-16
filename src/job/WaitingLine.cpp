@@ -24,11 +24,18 @@ std::string sourceOf(const AnyJob& job) {
     return std::get<GenerationJob>(job).params.initImagePath;
 }
 
+// A generation that gives its source more room.
+static bool extends(const AnyJob& job) {
+    const auto* generation = std::get_if<GenerationJob>(&job);
+    return generation && generation->params.extend.any();
+}
+
 std::string doingOf(const AnyJob& job) {
     if (const auto* upscale = std::get_if<UpscaleJob>(&job)) return "Upscale ×" + std::to_string(upscale->scale);
     if (std::holds_alternative<SharpenJob>(job)) return "Sharpen detail";
     if (std::holds_alternative<DetailJob>(job)) return "Fix faces";
     if (std::holds_alternative<recolour::Request>(job)) return "Recolour";
+    if (extends(job)) return "Extending";
     return sourceOf(job).empty() ? "Generating" : "Redrawing";
 }
 
@@ -37,6 +44,7 @@ std::string failedTitleOf(const AnyJob& job) {
     if (std::holds_alternative<SharpenJob>(job)) return "Not sharpened";
     if (std::holds_alternative<DetailJob>(job)) return "Faces not fixed";
     if (std::holds_alternative<recolour::Request>(job)) return "Not recoloured";
+    if (extends(job)) return "Not extended";
     return sourceOf(job).empty() ? "Generation failed" : "Redraw failed";
 }
 

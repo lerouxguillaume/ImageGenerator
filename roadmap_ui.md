@@ -469,7 +469,14 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       source, for another colour. The recolouring itself changed: on a colour darker than
       the area its lights and shadows are made fainter, so navy comes out navy (the
       `recolour` command too).
-   5. **Extend:** the sides and how much, the size before and after. (1)
+   5. **Extend:** built. It makes the image shown the source, as Paint does. The row has
+      the four sides (several can be on), one amount for all of them (64 to 512 px, 256
+      at first), the size before and after and how much may change (0.9 at first); the
+      room added is drawn around the image, to scale. The sides stay with another tool in
+      hand, and a painted area is redrawn in the same run. What the added part starts
+      from is Paint's choice. Left out: a side dragged on the image, an amount per side.
+      Seen: with the sides all off again, or taken away by a model of one size, how much
+      may change stays at 0.9 for the redraw that is left. For the QA pass: SDXL.
    6. **Guide:** a picture read as pose, edges or depth (the ControlNet), its preview.
       (1)
    7. **Regions:** boxes drawn, moved and sized on the image, a text in each. (1.5)

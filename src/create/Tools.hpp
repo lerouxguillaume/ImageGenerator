@@ -1,6 +1,6 @@
 #pragma once
 // The tools beside the image of Create, one of them in hand, and the image
-// the runs start from (edit::Session), which Paint needs: what the mouse does
+// the runs start from (edit::Session), which Paint and Extend need: what the mouse does
 // on the image, what the row above it offers, and what Generate is then.
 // Headless: the window only shows it (window::ImageTools). A tool joins the
 // table when it is built.
@@ -14,7 +14,8 @@ namespace create {
 
 // Select: the image is looked at, and the mouse changes nothing on it.
 // Paint: the mouse paints the area to redraw on the image the runs start from.
-enum class Tool { Select, Paint };
+// Extend: that image gets more room on the sides chosen, which a run draws.
+enum class Tool { Select, Paint, Extend };
 
 struct ToolSpec {
     Tool             tool;
@@ -23,6 +24,7 @@ struct ToolSpec {
 inline constexpr ToolSpec kTools[] = {
     {Tool::Select, "select"},
     {Tool::Paint, "paint"},
+    {Tool::Extend, "extend"},
 };
 
 constexpr std::string_view idOf(Tool tool) {
@@ -40,12 +42,15 @@ public:
     // one is not in hand without it.
     edit::Session& edit() { return edit_; }
 
-    // Select is put in hand; what is painted stays, and counts in the runs.
+    // Select is put in hand; what is painted and the sides to extend stay, and
+    // count in the runs.
     void select() { tool_ = Tool::Select; }
     // Paint is put in hand, on the image shown, which becomes the source; an
-    // area painted on another one is not lost by it: that source stays. With
-    // it in hand already nothing changes.
+    // area painted on another one, or its sides to extend, are not lost by it:
+    // that source stays. With it in hand already nothing changes.
     void paint(const std::string& shown, imagesize::Size size);
+    // Extend is put in hand, on the image Paint would take.
+    void extend(const std::string& shown, imagesize::Size size);
     // The image shown becomes the source, with the tool in hand.
     void redraw(const std::string& shown, imagesize::Size size);
 
@@ -53,6 +58,9 @@ public:
     void stop();
     bool imageDeleted(const std::filesystem::path& deleted);
     bool modelCannotEdit();
+    // The selected model has one size: no side to extend, and Extend is not in
+    // hand; the source stays. True when there was one of the two.
+    bool modelCannotExtend();
 
     // The mouse paints on the image shown: Paint is in hand, and it is the
     // source.
@@ -62,12 +70,14 @@ public:
 
     // What Generate is called now; and why it cannot be pressed for the tool
     // in hand, "" when it can: with Paint and nothing painted the whole image
-    // would be redrawn, which is not what was begun.
+    // would be redrawn, which is not what was begun; nor with Extend and no
+    // side. Nor does a side fit on an image as large as the family takes.
     std::string runName() const;
-    std::string whyNotRun() const;
+    std::string whyNotRun(ModelType family) const;
 
 private:
     void start(const std::string& image, imagesize::Size size);
+    void take(Tool tool, const std::string& shown, imagesize::Size size);
 
     Tool          tool_ = Tool::Select;
     edit::Session edit_;

@@ -34,5 +34,12 @@ Rectangle {
             checked: column.tool === "paint"
             command: "create.paint"
         }
+        IconButton {
+            path: Icons.extend
+            tip: whyNot.length > 0 ? whyNot : "Extend the image"
+            tipSide: Tooltip.Side.Right
+            checked: column.tool === "extend"
+            command: "create.extend"
+        }
     }
 }

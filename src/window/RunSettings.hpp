@@ -68,8 +68,9 @@ public:
     bool    setImages(const QString& count);
     void    setSheet(bool sheet);
     QString imagesFixed() const { return QString::fromStdString(choices_.imagesFixed()); }
-    // The size of the image to redraw; none: the runs start from nothing.
-    void    setSource(std::optional<imagesize::Size> source);
+    // The size of the image to redraw and the sides it is extended by; none:
+    // the runs start from nothing.
+    void    setSource(std::optional<imagesize::Size> source, const outpaint::Sides& extend);
     // Keep: the seed of an image; none lets it go.
     void    keepSeed(std::optional<std::int64_t> seed);
 

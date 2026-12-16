@@ -8,8 +8,10 @@
 #include "../notice/NoticeList.hpp"
 
 #include <QColor>
+#include <QList>
 #include <QObject>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -54,6 +56,23 @@ class ImageTools : public QObject {
     Q_PROPERTY(double brushMin READ brushMin CONSTANT)
     Q_PROPERTY(double brushMax READ brushMax CONSTANT)
     Q_PROPERTY(double brushStep READ brushStep CONSTANT)
+    // Extend is in hand; which sides are on, in the order of `sides`, and what
+    // each adds.
+    Q_PROPERTY(bool extend READ extend NOTIFY changed)
+    Q_PROPERTY(QStringList sides READ sides CONSTANT)
+    Q_PROPERTY(QList<bool> sidesOn READ sidesOn NOTIFY changed)
+    Q_PROPERTY(double extendAmount READ extendAmount WRITE setExtendAmount NOTIFY changed)
+    Q_PROPERTY(double extendMin READ extendMin CONSTANT)
+    Q_PROPERTY(double extendMax READ extendMax CONSTANT)
+    Q_PROPERTY(double extendStep READ extendStep CONSTANT)
+    // The size before and after ("1024 × 1024 → 1280 × 1024"), and that the
+    // model takes no more; "" when it does.
+    Q_PROPERTY(QString extendText READ extendText NOTIFY changed)
+    Q_PROPERTY(QString extendLimit READ extendLimit NOTIFY changed)
+    // The extended image, the source being 0, 0, 1 x 1 (that itself when
+    // nothing is added), and the source's width over its height.
+    Q_PROPERTY(QRectF extended READ extended NOTIFY changed)
+    Q_PROPERTY(double sourceShape READ sourceShape NOTIFY changed)
     // What the painted area starts from: the choices, the one chosen, the
     // colour of a plain one (six hex digits), and that noise would show.
     Q_PROPERTY(QStringList fills READ fills CONSTANT)
@@ -79,13 +98,14 @@ public:
 
     void select();
     void takePaint();
+    void takeExtend();
     // The image shown becomes the one to redraw.
     void redraw();
     void stop();
     // A file was deleted: no redraw from it.
     void deleted(const std::string& file);
     // Another model is selected: one that cannot start from an image ends the
-    // redraw, which a notice says.
+    // redraw, one of a single size the extension, which a notice says.
     void readModel();
 
     // A stroke of the brush, from one point to another of the mask; begun by
@@ -104,13 +124,18 @@ public:
     Q_INVOKABLE bool setFillColour(const QString& hex);
     Q_INVOKABLE bool setRecolour(const QString& hex);
     bool setSoftEdge(const QString& asked);
+    // A side on or off, as create.extendside is asked ("left"). False: not one.
+    bool toggleSide(const QString& name);
+    Q_INVOKABLE QString sideNameAt(int index) const;
+    void setExtendAmount(double amount);
     Q_INVOKABLE QString fillNameAt(int index) const;
 
-    // Why the image shown cannot be redrawn, why Paint cannot be taken, why a
-    // run cannot be asked for with the tool in hand; "" when it can.
+    // Why the image shown cannot be redrawn, why Paint or Extend cannot be
+    // taken, why a run cannot be asked for with the tool in hand; "" when it can.
     QString whyNotRedraw() const;
     QString whyNotPaint() const;
-    QString whyNotRun() const { return QString::fromStdString(tools_.whyNotRun()); }
+    QString whyNotExtend() const;
+    QString whyNotRun() const;
 
     QString runName() const { return QString::fromStdString(tools_.runName()); }
     bool    paint() const { return tools_.tool() == create::Tool::Paint; }
@@ -120,6 +145,17 @@ public:
     double  brushMin() const { return edit::kBrushRange.min; }
     double  brushMax() const { return edit::kBrushRange.max; }
     double  brushStep() const { return edit::kBrushRange.step; }
+    bool    extend() const { return tools_.tool() == create::Tool::Extend; }
+    QStringList sides() const;
+    QList<bool> sidesOn() const;
+    double  extendAmount() const { return edit().extendAmount(); }
+    double  extendMin() const { return edit::kExtendRange.min; }
+    double  extendMax() const { return edit::kExtendRange.max; }
+    double  extendStep() const { return edit::kExtendRange.step; }
+    QString extendText() const;
+    QString extendLimit() const;
+    QRectF  extended() const;
+    double  sourceShape() const;
     QStringList fills() const;
     int     fill() const;
     bool    fillIsColour() const { return edit().fill() == MaskFill::Colour; }
@@ -150,6 +186,8 @@ signals:
 private:
     // All of it changed, the mask too.
     void tell();
+    // The canvas of the source with its sides, for the model selected.
+    outpaint::Plan plan() const;
 
     Session&        session_;
     ShownImage&     shown_;

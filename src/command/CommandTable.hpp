@@ -106,6 +106,12 @@ inline constexpr Spec kCommands[] = {
     // The tools beside the image, one in hand (create::Tools).
     {.id = "create.select", .title = "Select", .screen = Screen::Create, .icon = "select"},
     {.id = "create.paint", .title = "Paint the area to redraw", .screen = Screen::Create, .icon = "brush"},
+    {.id = "create.extend", .title = "Extend the image", .screen = Screen::Create, .icon = "extend"},
+    // Extend's own: a side on or off ("left", "right", "top" or "bottom"), and
+    // how many pixels each adds, typed.
+    {.id = "create.extendside", .title = "Extend on a side, or not", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.extendamount", .title = "Set how much a side adds", .screen = Screen::Create,
+     .takes = Takes::Typed},
     // Paint's own: what the brush does, its size (by a typed value, or a
     // little by its keys), and what was painted.
     {.id = "create.brush", .title = "Paint with the brush", .screen = Screen::Create},

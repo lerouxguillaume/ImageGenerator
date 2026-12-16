@@ -23,11 +23,15 @@ Item {
 
     // The image's middle is right of the frame's, by half of what the tools
     // take; a card wider than the image stays in the middle of the frame.
-    readonly property real imageOffset: picture.width > Theme.questionCardWidth
-                                        ? (picture.anchors.leftMargin - picture.anchors.rightMargin) / 2 : 0
+    readonly property real imageOffset: place.width > Theme.questionCardWidth
+                                        ? (place.anchors.leftMargin - place.anchors.rightMargin) / 2 : 0
 
     // The mouse paints on the image: the toolbar is not over it then.
     readonly property bool painting: tools.paints && !question.open && !finishing && !(jobs.busy && atRun)
+
+    // The image shown is drawn smaller, with the room it is given around it;
+    // so too at the start of a run, until its first frame.
+    readonly property bool extending: tools.sourceShown
 
     // The last frame stays until the finished image is read.
     property bool finishing: false
@@ -61,15 +65,41 @@ Item {
         border.color: target.containsDrag ? Theme.accentLit : Theme.line
         border.width: target.containsDrag ? Theme.litBorder : Theme.hairline
 
-        Image {
-            id: picture
-            visible: !forming.visible
+        // Where an image goes, whatever is added to it.
+        Item {
+            id: place
             anchors.fill: parent
             anchors.margins: Theme.space8
             // Given by itself: imageOffset reads it.
             anchors.rightMargin: Theme.space8
             // The tools stand beside the image, never on it.
             anchors.leftMargin: 2 * Theme.space8 + column.width
+
+            // The extended image as a run makes it, in the units of the source.
+            readonly property rect whole: area.extending ? area.tools.extended : Qt.rect(0, 0, 1, 1)
+            readonly property bool wider: whole.width > 1 || whole.height > 1
+            // The source's width in it.
+            readonly property real side: Math.min(width / whole.width,
+                                                  height * area.tools.sourceShape / whole.height)
+        }
+        // What a run will add: under the image, which hides the rest of it.
+        Rectangle {
+            visible: place.wider && canvas.visible
+            x: picture.x + place.whole.x * picture.width
+            y: picture.y + place.whole.y * picture.height
+            width: place.whole.width * picture.width
+            height: place.whole.height * picture.height
+            color: Theme.navOn
+            border.width: Theme.hairline
+            border.color: Theme.accentLine
+        }
+        Image {
+            id: picture
+            visible: !forming.visible
+            width: place.wider ? place.side : place.width
+            height: place.wider ? place.side / area.tools.sourceShape : place.height
+            x: place.x + (place.wider ? (place.width - place.whole.width * width) / 2 - place.whole.x * width : 0)
+            y: place.y + (place.wider ? (place.height - place.whole.height * height) / 2 - place.whole.y * height : 0)
             source: area.shown.image
             fillMode: Image.PreserveAspectFit
             // Upright, as a run reads it.
@@ -85,7 +115,7 @@ Item {
         FormingImage {
             id: forming
             visible: (area.jobs.forming && area.atRun) || area.finishing
-            anchors.fill: picture
+            anchors.fill: place
             frame: area.jobs.frame
         }
         // Exactly on the image as it is drawn: what a tool draws goes here.
@@ -151,6 +181,7 @@ Item {
     ImageToolbar {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
                  && !(area.jobs.busy && area.atRun) && !area.painting
+                 && !(area.tools.extend && area.extending)
         anchors.horizontalCenter: frame.horizontalCenter
         anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom

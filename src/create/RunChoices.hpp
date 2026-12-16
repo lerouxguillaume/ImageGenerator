@@ -19,7 +19,7 @@
 //    A run is then of one image: another one would need another seed, and
 //    so be another composition.
 //  - An image to redraw (edit::Session's source): the run has its size, as
-//    the model can run it, and no pass that sharpens. What was chosen comes
+//    the model can run it, with what is added on its sides, and no pass that sharpens. What was chosen comes
 //    back when it is let go.
 #include "../config/AppConfig.hpp"
 #include "../models/ModelSelection.hpp"
@@ -91,8 +91,12 @@ public:
     // Keep: the seed of an image, or none to let it go.
     void keepSeed(std::optional<std::int64_t> seed) { kept_ = seed; }
     bool keeps() const { return kept_.has_value(); }
-    // The size of the image the runs start from; none: they start from nothing.
-    void setSource(std::optional<imagesize::Size> source) { source_ = source; }
+    // The size of the image the runs start from, and the sides they extend it
+    // by; none: they start from nothing.
+    void setSource(std::optional<imagesize::Size> source, outpaint::Sides extend = {}) {
+        source_ = source;
+        extend_ = extend;
+    }
     // The sliders: their usual ends, further when the model's own value in
     // the settings is, which must not be cut by being shown.
     slider::Range stepsRange() const;
@@ -109,6 +113,7 @@ private:
     bool                         anySize_ = true;   // the model takes other sizes than its own
     imagesize::Capable           capable_;
     std::optional<imagesize::Size> source_;
+    outpaint::Sides              extend_;
     imagesize::Size              chosen_  = imagesize::native(ModelType::SD15);
     std::string                  model_;            // its id, "" before the first one
     int                          ownSteps_    = 25;

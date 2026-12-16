@@ -50,8 +50,8 @@ void RunSettings::keepSeed(std::optional<std::int64_t> seed) {
     emit changed();
 }
 
-void RunSettings::setSource(std::optional<imagesize::Size> source) {
-    choices_.setSource(source);
+void RunSettings::setSource(std::optional<imagesize::Size> source, const outpaint::Sides& extend) {
+    choices_.setSource(source, extend);
     emit changed();
 }
 

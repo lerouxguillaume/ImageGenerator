@@ -515,7 +515,7 @@ void testToolbox(const fs::path& tmp) {
     const auto dot = [](create::Toolbox& t) { t.edit().mask().stroke(50, 50, 60, 60, 8, true); };
 
     create::Toolbox t;
-    CHECK(t.tool() == Tool::Select && t.runName() == "Generate" && t.whyNotRun().empty());
+    CHECK(t.tool() == Tool::Select && t.runName() == "Generate" && t.whyNotRun(ModelType::SD15).empty());
     t.paint("", {});                             // no image: nothing to paint on
     CHECK(t.tool() == Tool::Select && !t.edit().active());
 
@@ -523,9 +523,9 @@ void testToolbox(const fs::path& tmp) {
     t.paint(a, size);
     CHECK(t.tool() == Tool::Paint && t.edit().source() == a && t.edit().strength() == 0.75f);
     CHECK(t.paintsOn(a) && !t.paintsOn(b) && !t.paintsOn(""));
-    CHECK(!t.whyNotRun().empty() && t.runName() == "Redraw painted area");
+    CHECK(!t.whyNotRun(ModelType::SD15).empty() && t.runName() == "Redraw painted area");
     dot(t);
-    CHECK(t.whyNotRun().empty());
+    CHECK(t.whyNotRun(ModelType::SD15).empty());
     // In hand already, a result shown: nothing changes.
     t.paint(b, size);
     CHECK(t.edit().source() == a && t.edit().painted());
@@ -537,7 +537,7 @@ void testToolbox(const fs::path& tmp) {
     // With nothing painted, the image shown is the source.
     t.select();
     t.edit().clearMask();
-    CHECK(t.runName() == "Redraw" && t.whyNotRun().empty());
+    CHECK(t.runName() == "Redraw" && t.whyNotRun(ModelType::SD15).empty());
     t.paint(b, size);
     CHECK(t.edit().source() == b);
 
@@ -556,6 +556,36 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.modelCannotEdit() && t.tool() == Tool::Select);
     t.redraw(b, size);
     CHECK(t.tool() == Tool::Select && t.runName() == "Redraw" && t.edit().strength() == 0.5f);
+
+    // Extend takes the image shown; a run waits for a side.
+    const ModelType sd = ModelType::SD15;
+    t.stop();
+    t.extend("", {});
+    CHECK(t.tool() == Tool::Select);
+    t.extend(a, size);
+    CHECK(t.tool() == Tool::Extend && t.edit().source() == a && !t.paintsOn(a) && t.edit().strength() == 0.5f);
+    CHECK(t.runName() == "Extend" && !t.whyNotRun(sd).empty());
+    t.edit().toggleExtend(2);
+    CHECK(t.whyNotRun(sd).empty() && t.edit().strength() == outpaint::kStartStrength);
+    // The sides stay and count with another tool, and keep their source; Paint
+    // with nothing painted does not stop the run then.
+    t.select();
+    CHECK(t.runName() == "Extend" && t.whyNotRun(sd).empty());
+    t.paint(b, size);
+    CHECK(t.edit().source() == a && t.edit().extend().right == 256 && t.paintsOn(a) && t.whyNotRun(sd).empty());
+    dot(t);
+    t.extend(b, size);
+    CHECK(t.edit().source() == a && t.edit().painted() && t.tool() == Tool::Extend);
+    // A model of one size: no side, Select in hand, and the rest stays.
+    CHECK(t.modelCannotExtend() && t.tool() == Tool::Select && !t.edit().extend().any());
+    CHECK(t.edit().source() == a && t.edit().painted() && !t.modelCannotExtend());
+    // An image as large as the family takes, with any tool.
+    t.stop();
+    t.extend(b, {1024, 1024});
+    t.edit().toggleExtend(0);
+    CHECK(!t.whyNotRun(sd).empty() && t.whyNotRun(ModelType::SDXL).empty());
+    t.select();
+    CHECK(!t.whyNotRun(sd).empty());
 }
 
 // ── An Edit (edit::Session) ───────────────────────────────────────────────────
@@ -579,7 +609,7 @@ void testEditSession(const fs::path& tmp) {
         s.setFill(MaskFill::Noise);
         s.setSoftEdge(20);
         s.setRecolour(0x112233);
-        s.toggleExtend(2, 256);
+        s.toggleExtend(2);
         CHECK(s.active() && s.painted() && s.erases() && s.extend().right == 256);
     };
     const auto clean = [](const Session& s) {
@@ -702,9 +732,10 @@ void testEditSession(const fs::path& tmp) {
     // The sides: the first one turned on takes the strength up to 0.9.
     {
         Session s;
-        const auto toggled = [&s](int side, int amount, double strength) {
+        const auto toggled = [&s](int side, double amount, double strength) {
             s.setStrength(strength);
-            s.toggleExtend(side, amount);
+            s.setExtendAmount(amount);
+            s.toggleExtend(side);
             return s.strength();
         };
         s.begin(a, {512, 512});
@@ -718,6 +749,18 @@ void testEditSession(const fs::path& tmp) {
         CHECK(toggled(1, 64, 0.95) == 0.95f && s.extend().top == 64);      // already higher
         s.setExtendAmount(512);
         CHECK(s.extend() == (outpaint::Sides{0, 512, 0, 0}));
+        // Whole steps, within the slider's ends; what is no number changes nothing.
+        s.setExtendAmount(100);
+        CHECK(s.extendAmount() == 128 && s.extend().top == 128);
+        s.setExtendAmount(9000);
+        CHECK(s.extendAmount() == 512);
+        s.setExtendAmount(1);
+        s.setExtendAmount(std::nan(""));
+        CHECK(s.extendAmount() == 64 && s.extend().top == 64);
+        s.clearExtend();
+        CHECK(!s.extend().any() && s.extendAmount() == 64);
+        s.begin(b, {512, 512});
+        CHECK(s.extendAmount() == edit::kExtendStart);
     }
 }
 

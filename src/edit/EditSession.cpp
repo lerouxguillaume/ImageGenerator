@@ -8,13 +8,14 @@ namespace edit {
 
 void Session::reset() {
     mask_.reset(0, 0);
-    brushSize_  = kBrushStartSize;
-    erases_     = false;
-    fill_       = MaskFill::Original;
-    fillColour_ = inpaint::kDefaultFillColour;
-    softEdge_   = kAutoEdge;
-    recolour_   = kRecolourStart;
-    extend_     = {};
+    brushSize_    = kBrushStartSize;
+    erases_       = false;
+    fill_         = MaskFill::Original;
+    fillColour_   = inpaint::kDefaultFillColour;
+    softEdge_     = kAutoEdge;
+    recolour_     = kRecolourStart;
+    extend_       = {};
+    extendAmount_ = kExtendStart;
 }
 
 void Session::begin(const std::string& path, imagesize::Size size) {
@@ -78,17 +79,20 @@ bool Session::noiseStays() const {
     return fill_ == MaskFill::Noise && strength_ < inpaint::kNoiseFillMinStrength;
 }
 
-void Session::toggleExtend(int side, int amount) {
+void Session::toggleExtend(int side) {
     int* const sides[4] = {&extend_.left, &extend_.top, &extend_.right, &extend_.bottom};
     if (side < 0 || side > 3) return;
     const bool first = !extend_.any();
-    *sides[side] = *sides[side] > 0 ? 0 : amount;
+    *sides[side] = *sides[side] > 0 ? 0 : extendAmount_;
     if (first && extend_.any()) strength_ = std::max(strength_, outpaint::kStartStrength);
 }
 
-void Session::setExtendAmount(int amount) {
+void Session::setExtendAmount(double amount) {
+    if (!std::isfinite(amount)) return;
+    const double steps = std::round(std::clamp(amount, kExtendRange.min, kExtendRange.max) / kExtendRange.step);
+    extendAmount_ = static_cast<int>(steps * kExtendRange.step);
     for (int* side : {&extend_.left, &extend_.top, &extend_.right, &extend_.bottom})
-        if (*side > 0) *side = amount;
+        if (*side > 0) *side = extendAmount_;
 }
 
 } // namespace edit

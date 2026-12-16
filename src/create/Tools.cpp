@@ -7,13 +7,18 @@ void Toolbox::start(const std::string& image, imagesize::Size size) {
     if (tool_ == Tool::Paint) edit_.startPainting();
 }
 
-void Toolbox::paint(const std::string& shown, imagesize::Size size) {
-    if (tool_ == Tool::Paint) return;
+void Toolbox::take(Tool tool, const std::string& shown, imagesize::Size size) {
+    if (tool_ == tool) return;
     if (!edit_.active() && shown.empty()) return;
-    tool_ = Tool::Paint;
-    if (edit_.painted() || shown.empty()) edit_.startPainting();
-    else start(shown, size);
+    tool_ = tool;
+    const bool worked = edit_.painted() || edit_.extend().any();
+    if (!worked && !shown.empty()) start(shown, size);
+    else if (tool == Tool::Paint) edit_.startPainting();
 }
+
+void Toolbox::paint(const std::string& shown, imagesize::Size size) { take(Tool::Paint, shown, size); }
+
+void Toolbox::extend(const std::string& shown, imagesize::Size size) { take(Tool::Extend, shown, size); }
 
 void Toolbox::redraw(const std::string& shown, imagesize::Size size) { start(shown, size); }
 
@@ -34,12 +39,27 @@ bool Toolbox::modelCannotEdit() {
     return true;
 }
 
+bool Toolbox::modelCannotExtend() {
+    const bool had = tool_ == Tool::Extend || edit_.extend().any();
+    edit_.clearExtend();
+    if (tool_ == Tool::Extend) tool_ = Tool::Select;
+    return had;
+}
+
 std::string Toolbox::runName() const {
     if (!edit_.active()) return "Generate";
+    if (tool_ == Tool::Extend || edit_.extend().any()) return "Extend";
     return tool_ == Tool::Paint || edit_.painted() ? "Redraw painted area" : "Redraw";
 }
 
-std::string Toolbox::whyNotRun() const {
+std::string Toolbox::whyNotRun(ModelType family) const {
+    const outpaint::Sides& sides = edit_.extend();
+    if (sides.any()) {
+        const imagesize::Size source = edit_.sourceSize();
+        return outpaint::plan(source.w, source.h, sides, family).added.any()
+                   ? "" : "The image is already as large as this model takes.";
+    }
+    if (tool_ == Tool::Extend) return "Choose a side to extend first.";
     return tool_ == Tool::Paint && !edit_.painted() ? "Paint the area to redraw first." : "";
 }
 

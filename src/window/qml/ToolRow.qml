@@ -9,6 +9,8 @@ Item {
     required property ImageTools tools
     required property ShownImage shown
     required property RunSettings run
+    // The tool in hand has options of its own here.
+    readonly property bool options: tools.paint || tools.extend
     // The file shown is what is looked at, and not a run.
     property bool atFile: true
 
@@ -70,7 +72,7 @@ Item {
             }
         }
         Words {
-            visible: row.tools.redraws && !row.tools.paint
+            visible: row.tools.redraws && !row.options
             width: Math.min(implicitWidth, flow.width, Theme.menuWidth)
             elide: Text.ElideMiddle
             text: row.tools.sourceShown ? "Starting from this image" : "Starting from " + row.tools.sourceName
@@ -83,12 +85,18 @@ Item {
                                      ? flow.width - Theme.control - flow.spacing : flow.width)
             tools: row.tools
         }
+        ExtendOptions {
+            visible: row.tools.extend
+            width: Math.min(oneLine, flow.width > 2 * Theme.menuWidth
+                                     ? flow.width - Theme.control - flow.spacing : flow.width)
+            tools: row.tools
+        }
         // The words go with their slider, on whichever line.
         Row {
             visible: row.tools.redraws
             spacing: flow.spacing
 
-            Words { text: row.tools.paint ? "Change" : "How much may change" }
+            Words { text: row.options ? "Change" : "How much may change" }
             Item {
                 width: amount.width
                 height: Theme.control
@@ -96,7 +104,7 @@ Item {
                 Slider {
                     id: amount
                     anchors.verticalCenter: parent.verticalCenter
-                    width: row.tools.paint ? Theme.sliderShortWidth : implicitWidth
+                    width: row.options ? Theme.sliderShortWidth : implicitWidth
                     name: "How much may change"
                     controlName: "create.change"
                     min: row.tools.changeMin

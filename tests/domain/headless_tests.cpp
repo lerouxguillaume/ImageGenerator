@@ -1151,6 +1151,27 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(painted.maskFill == asked.maskFill && painted.maskFillColour == asked.maskFillColour
               && painted.maskFeather == asked.maskFeather);
 
+        // Sides to extend, with the area painted or not: no size asked.
+        edit.toggleExtend(0);
+        edit.toggleExtend(2);
+        edit.setExtendAmount(128);
+        edit.setStrength(0.9);
+        jobbuilder::startFrom(screen, edit);
+        CHECK(jobbuilder::build(jobbuilder::requestOf(screen, AppConfig{}, noUpscaler)).job.params.maskW == 640);
+        edit::Session wider;
+        wider.begin(source, {640, 512});
+        wider.setExtendAmount(128);
+        wider.toggleExtend(0);
+        wider.toggleExtend(2);
+        jobbuilder::Screen extended = screenOf(sc);
+        jobbuilder::startFrom(extended, wider);
+        const GenerationJob byCommand = commandJob(none, {"--model-dir", m1, "--out", out, "--prompt", sc.positive,
+                                                          "--seed", "42", "--steps", "12", "--guidance", "7", "--init",
+                                                          source, "--extend", "left=128,right=128", "--strength",
+                                                          "0.9"});
+        CHECK(byCommand == jobbuilder::build(jobbuilder::requestOf(extended, AppConfig{}, noUpscaler)).job);
+        CHECK((byCommand.params.extend == outpaint::Sides{128, 0, 128, 0}));
+
         // The same area recoloured, by its own colour; a copy of the mask.
         edit.setRecolour(0x445566);
         const recolour::Request recolour = jobbuilder::recolourOf(edit, "/out/r.png");
