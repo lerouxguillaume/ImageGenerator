@@ -15,7 +15,8 @@ Rectangle {
     property var running: []
     // Each a map: id, title, note.
     property var waiting: []
-    // Each a map: error (bool), title, note.
+    // Each a map: error (bool), title, note, and what it offers: command,
+    // action (the word on its button), both "" for nothing.
     property var kept: []
     signal closed()
 
@@ -149,6 +150,8 @@ Rectangle {
                     look: modelData.error ? ActivityCard.Look.Error : ActivityCard.Look.Done
                     title: modelData.title
                     note: modelData.note
+                    action: modelData.action ?? ""
+                    actionCommand: modelData.command ?? ""
                 }
             }
             Text {

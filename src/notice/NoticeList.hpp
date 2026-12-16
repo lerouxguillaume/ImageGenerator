@@ -43,6 +43,7 @@ struct Kept {
     std::string text;
     std::chrono::system_clock::time_point at;   // when it was said, or said again
     bool        seen = false;                   // markSeen() came after it
+    Action      action = {};                    // on the latest that offers it only
 };
 
 class List {
@@ -77,7 +78,8 @@ public:
     const std::vector<Notice>& shown() const { return notices_; }
 
     // The record, oldest first: closing a card or its time being over removes
-    // nothing here.
+    // nothing here. An action is offered by the latest entry that has it: Undo
+    // takes back the last delete, which an older entry is not.
     const std::vector<Kept>& kept() const { return kept_; }
     // The errors of the record that came after the last markSeen().
     int unseenErrors() const;

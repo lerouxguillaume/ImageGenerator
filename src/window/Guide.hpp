@@ -62,6 +62,8 @@ class Guide : public QObject {
     Q_PROPERTY(double detailMax READ detailMax CONSTANT)
     Q_PROPERTY(double detailStep READ detailStep CONSTANT)
     // A strong guide with few steps gives a flat image: what to try; "" else.
+    // Why no run can be asked for; "" when one can.
+    Q_PROPERTY(QString whyNotRun READ whyNotRun NOTIFY changed)
     Q_PROPERTY(QString advice READ advice NOTIFY changed)
     // The picture as the model will read it, null when there is none; and in
     // words, what is being done or why there is none.

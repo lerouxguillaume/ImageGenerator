@@ -28,6 +28,8 @@ class RegionBoxes : public QObject {
     Q_PROPERTY(bool full READ full NOTIFY changed)
     Q_PROPERTY(QStringList layouts READ layouts CONSTANT)
     // "Regions: 2"; and what they make of the time, "" for nothing.
+    // Why no run can be asked for; "" when one can.
+    Q_PROPERTY(QString whyNotRun READ whyNotRun NOTIFY changed)
     Q_PROPERTY(QString chipText READ chipText NOTIFY changed)
     Q_PROPERTY(QString costText READ costText NOTIFY changed)
 
@@ -52,6 +54,7 @@ public:
     void setGuided(bool guided);
 
     const region::Boxes& boxes() const { return boxes_; }
+    QString whyNotRun() const { return QString::fromStdString(boxes_.whyNotRun()); }
 
     int           count() const { return static_cast<int>(boxes_.all().size()); }
     QList<QRectF> rects() const;

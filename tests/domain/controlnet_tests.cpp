@@ -466,16 +466,40 @@ void testControlCardState(const fs::path& tmp) {
     CHECK(card.setKind(Reads::Depth));
     CHECK(card.selected()->id == "sd15_depth" && card.netIndex() == 1);
 
-    // One choice per family: going to the other family and back keeps each.
+    // The other family reads the same thing, when it has a ControlNet for it.
     card.setFamily(ModelType::SDXL);
-    CHECK(card.nets().size() == 2 && card.selected()->id == "xl_canny");
-    CHECK(card.method() == ImageMethod::Canny);
+    CHECK(card.nets().size() == 2 && card.selected()->id == "xl_depth");
+    CHECK(card.method() == ImageMethod::Depth);
+    // It has none for a pose: its own choice stays, and the pose is back with
+    // the family that reads it.
+    card.setFamily(ModelType::SD15);
+    CHECK(card.setKind(Reads::Pose) && card.setDetector("p2"));
+    card.setFamily(ModelType::SDXL);
+    CHECK(card.selected()->id == "xl_depth" && card.method() == ImageMethod::Depth);
+    card.setFamily(ModelType::SD15);
+    CHECK(card.selected()->id == "sd15_pose" && card.method() == ImageMethod::Pose);
+    CHECK(card.setKind(Reads::Edges));
+    card.setFamily(ModelType::SDXL);
+    CHECK(card.selected()->id == "xl_canny" && card.method() == ImageMethod::Canny);
     CHECK(!card.has(Reads::Pose) && !card.setKind(Reads::Pose) && card.setKind(Reads::Depth));
     CHECK(card.selected()->id == "xl_depth" && card.method() == ImageMethod::Depth);
     card.setFamily(ModelType::SD15);
     CHECK(card.selected()->id == "sd15_depth");
     card.setFamily(ModelType::SDXL);
     CHECK(card.selected()->id == "xl_depth");
+    // Of several of the kind, the family's own choice and not the first.
+    {
+        CardState two;
+        std::vector<Entry> nets = all;
+        nets.push_back({"xl_canny_mid", "/c/xl_canny_mid", "mid", ModelType::SDXL, Reads::Edges});
+        two.setInstalled(nets);
+        two.setFamily(ModelType::SDXL);
+        CHECK(two.setNet("xl_canny_mid"));
+        two.setFamily(ModelType::SD15);
+        CHECK(two.selected()->id == "sd15_canny");
+        two.setFamily(ModelType::SDXL);
+        CHECK(two.selected()->id == "xl_canny_mid");
+    }
     CHECK(card.saved().idSd15 == "sd15_depth" && card.saved().idSdxl == "xl_depth");
     CHECK(card.saved().settings.id == "xl_depth" && card.saved().on);
 

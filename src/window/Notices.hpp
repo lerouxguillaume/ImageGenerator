@@ -22,7 +22,8 @@ class Notices : public QObject {
     // offers: command, action (the word on its button), both "" for nothing.
     Q_PROPERTY(QVariantList shown READ shown NOTIFY changed)
     // The record, for the Activity panel, latest first; each a map: id, error
-    // (bool), title, note (its text, then the time of day it was said).
+    // (bool), title, note (its text, then the time of day it was said), and
+    // what it offers: command, action, as in `shown`.
     Q_PROPERTY(QVariantList kept READ kept NOTIFY keptChanged)
 
 public:

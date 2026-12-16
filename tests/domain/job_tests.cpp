@@ -1154,6 +1154,16 @@ void testNotices() {
         log.post(Kind::Done, "Note", std::to_string(i), t0 + 20s, w0 + 20s);
     CHECK(log.kept().size() == notice::List::kKeptMax && log.kept().front().text == "0");
     CHECK(log.unseenErrors() == 0);
+
+    // What a notice offers stays in the record, on the latest that offers it.
+    notice::List undo;
+    const notice::Action back{"create.undodelete", "Undo"};
+    undo.post(Kind::Done, "Image deleted", "", t0, w0, back);
+    CHECK(undo.expire(t0 + stays) && undo.kept().size() == 1 && undo.kept()[0].action == back);
+    undo.post(Kind::Done, "Image copied", "", t0 + 10s, w0 + 10s);
+    CHECK(undo.kept()[0].action == back && undo.kept()[1].action == notice::Action{});
+    undo.post(Kind::Done, "Image deleted", "", t0 + 20s, w0 + 20s, back);
+    CHECK(undo.kept().size() == 3 && undo.kept()[0].action == notice::Action{} && undo.kept()[2].action == back);
 }
 
 // A value set with a slider and the field beside it (slider::Value): a drag

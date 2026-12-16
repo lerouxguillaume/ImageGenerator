@@ -13,6 +13,8 @@ Rectangle {
     required property RunSettings run
     required property LoraChoice loras
     required property ImageTools tools
+    required property Guide guide
+    required property RegionBoxes regions
 
     width: Theme.panelWidth
     color: Theme.side
@@ -198,8 +200,8 @@ Rectangle {
         Figure {
             width: parent.width
             visible: text.length > 0
-            // Why, when it is the tool in hand that waits for something.
-            text: panel.jobs.whyNot.length > 0 ? panel.jobs.whyNot : panel.tools.whyNotRun
+            // Why Generate waits, but for an empty prompt, which is seen.
+            text: panel.jobs.whyNot || panel.tools.whyNotRun || panel.guide.whyNotRun || panel.regions.whyNotRun
             wrapMode: Text.Wrap
         }
     }

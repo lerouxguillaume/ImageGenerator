@@ -29,7 +29,9 @@ QVariantList Notices::kept() const {
         out.push_back(QVariantMap{{"id", k->id},
                                   {"error", k->kind == notice::Kind::Error},
                                   {"title", QString::fromStdString(k->title)},
-                                  {"note", k->text.empty() ? time : QString::fromStdString(k->text) + " · " + time}});
+                                  {"note", k->text.empty() ? time : QString::fromStdString(k->text) + " · " + time},
+                                  {"command", QString::fromStdString(k->action.command)},
+                                  {"action", QString::fromStdString(k->action.text)}});
     }
     return out;
 }

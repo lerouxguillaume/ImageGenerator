@@ -12,6 +12,10 @@ Rectangle {
     property int look: ActivityCard.Look.Done
     property string title
     property string note
+    // What it offers: the word on its button and its command. The button is
+    // there as long as the command is offered (an Undo with nothing left goes).
+    property string action
+    property string actionCommand
     readonly property bool waits: look === ActivityCard.Look.Waiting
     signal removed()
 
@@ -66,12 +70,24 @@ Rectangle {
         side: Theme.controlSmall
         onClicked: card.removed()
     }
+    PushButton {
+        id: offer
+        visible: card.action.length > 0 && whyNot.length === 0
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space8
+        anchors.verticalCenter: parent.verticalCenter
+        text: card.action
+        command: card.actionCommand
+        // Its command has no control: the panel comes and goes.
+        controlName: ""
+        size: PushButton.Size.Small
+    }
     Column {
         id: words
         anchors.left: mark.right
         anchors.leftMargin: Theme.space10
-        anchors.right: card.waits ? cross.left : parent.right
-        anchors.rightMargin: card.waits ? Theme.space6 : Theme.space12
+        anchors.right: card.waits ? cross.left : offer.visible ? offer.left : parent.right
+        anchors.rightMargin: card.waits || offer.visible ? Theme.space6 : Theme.space12
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.space2
 

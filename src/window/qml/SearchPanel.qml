@@ -28,13 +28,19 @@ Rectangle {
     onVisibleChanged: {
         rest = null
         current = 0
+        list.positionViewAtBeginning()
     }
 
     function takeKeyboard() { field.forceActiveFocus() }
     function pickCurrent() {
         if (current >= 0 && current < rows.length) picked(rows[current].id)
     }
-    onRowsChanged: current = 0
+    onRowsChanged: {
+        current = 0
+        list.positionViewAtBeginning()
+    }
+    // The current row in sight: the arrows go past what is shown.
+    onCurrentChanged: list.positionViewAtIndex(current, ListView.Contain)
 
     width: Theme.paletteWidth
     height: column.implicitHeight + 2 * Theme.space6
@@ -113,10 +119,20 @@ Rectangle {
                 color: Theme.lineSoft
             }
         }
-        Repeater {
+        // About eight rows, the last one cut to say that more follow: the wheel
+        // and the arrows go to them.
+        ListView {
+            id: list
+            visible: panel.rows.length > 0
+            width: parent.width
+            height: Math.min(contentHeight, Theme.paletteListHeight)
             model: panel.rows
+            spacing: Theme.space6
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
 
-            Rectangle {
+            delegate: Rectangle {
                 id: row
 
                 required property int index

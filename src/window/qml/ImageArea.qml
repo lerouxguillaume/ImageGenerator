@@ -234,13 +234,15 @@ Item {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
                  && !(area.jobs.busy && area.atRun) && !area.painting
                  && !(area.tools.extend && area.extending) && !area.guiding && !area.tools.regions
+        // In the image's place at every width: never over the tools beside it
+        // (QA pass 42: a click meant for one of them deleted the image).
         anchors.horizontalCenter: frame.horizontalCenter
-        anchors.horizontalCenterOffset: area.imageOffset
+        anchors.horizontalCenterOffset: (place.anchors.leftMargin - place.anchors.rightMargin) / 2
         anchors.bottom: frame.bottom
         anchors.bottomMargin: Theme.space16
         keeps: area.run.keeps
         redraws: area.tools.sourceShown
-        room: frame.width
+        room: place.width
         upscale: area.upscale
         actions: area.actions
     }

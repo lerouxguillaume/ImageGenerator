@@ -24,7 +24,9 @@ int List::post(Kind kind, std::string title, std::string text, Clock::time_point
 
 void List::keep(const Notice& notice, Wall::time_point at) {
     std::erase_if(kept_, [&](const Kept& k) { return k.id == notice.id; });
-    kept_.push_back({notice.id, notice.kind, notice.title, notice.text, at, false});
+    for (Kept& k : kept_)
+        if (k.action == notice.action) k.action = {};
+    kept_.push_back({notice.id, notice.kind, notice.title, notice.text, at, false, notice.action});
     if (kept_.size() > kKeptMax) kept_.erase(kept_.begin());
 }
 

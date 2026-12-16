@@ -23,18 +23,24 @@ void CardState::setDetectors(std::vector<DetectorChoice> pose, std::vector<Detec
 void CardState::setFamily(ModelType family) {
     if (family == family_) return;
     family_ = family;
-    refill();
+    refill(true);
 }
 
 // The family's list, with its ControlNet selected by id: the first one when
-// the id is not in it. A family without any keeps the id it had.
-void CardState::refill() {
+// the id is not in it. A family without any keeps the id it had. `keepKind`:
+// one of another kind than the one chosen gives its place to the family's
+// first of that kind, when it has one.
+void CardState::refill(bool keepKind) {
     nets_  = forModel(all_, family_);
     index_ = 0;
     std::string& wanted = wanted_[slot(family_)];
     for (std::size_t i = 0; i < nets_.size(); ++i)
         if (nets_[i].id == wanted) index_ = i;
+    if (keepKind && kind_ != Reads::Unknown && reads() != kind_)
+        for (std::size_t i = nets_.size(); i-- > 0;)
+            if (nets_[i].reads == kind_) index_ = i;
     if (!nets_.empty()) wanted = nets_[index_].id;
+    if (kind_ == Reads::Unknown) kind_ = reads();
     matchMethodToNet();
 }
 
@@ -67,6 +73,7 @@ void CardState::restore(const SavedCard& saved, ModelType family) {
     // Each family comes back on its own ControlNet, whichever model the app
     // starts on.
     wanted_ = {saved.idSd15, saved.idSdxl};
+    kind_   = Reads::Unknown;
     refill();
 }
 
@@ -77,6 +84,7 @@ void CardState::put(const CardSettings& card, ModelType family) {
     // its choice and fall back on its first ControlNet.
     for (const Entry& e : all_)
         if (e.id == card.id) wanted_[slot(e.type)] = card.id;
+    kind_ = Reads::Unknown;
     refill();
 }
 
@@ -114,6 +122,7 @@ bool CardState::setNet(const std::string& id) {
         if (nets_[i].id != id) continue;
         index_                 = i;
         wanted_[slot(family_)] = id;
+        kind_                  = reads();
         matchMethodToNet();
         return true;
     }

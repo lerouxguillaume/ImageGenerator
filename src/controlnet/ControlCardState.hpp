@@ -58,7 +58,9 @@ public:
     // The detectors of the folder (a new scan). The preview is asked for again.
     void setDetectors(std::vector<DetectorChoice> pose, std::vector<DetectorChoice> depth);
     // The selected model's family: the list follows it, each family on its own
-    // ControlNet. Nothing happens when the family is the same.
+    // ControlNet. What is read stays (a pose stays a pose: QA pass 42, F1) when
+    // the family has a ControlNet for it, also back from one that has none.
+    // Nothing happens when the family is the same.
     void setFamily(ModelType family);
 
     // ── The card set from outside ─────────────────────────────────────────────
@@ -161,7 +163,7 @@ public:
 private:
     static std::size_t slot(ModelType family) { return family == ModelType::SDXL ? 1 : 0; }
     void setValues(const CardSettings& card);
-    void refill();
+    void refill(bool keepKind = false);
     void matchMethodToNet();
 
     std::vector<Entry>          all_;
@@ -171,6 +173,8 @@ private:
     // The ControlNet of each family ([0] SD 1.5, [1] SDXL), by id: the one
     // selected, or the one to select when the family's list has it.
     std::array<std::string, 2>  wanted_;
+    // What is to be read, as last chosen; Unknown: what the selected one reads.
+    Reads                       kind_ = Reads::Unknown;
 
     bool        on_ = false;
     std::string image_;

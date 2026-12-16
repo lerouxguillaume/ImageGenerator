@@ -73,6 +73,8 @@ Window {
                 model: root.model
                 run: root.run
                 tools: root.tools
+                guide: root.guide
+                regions: root.regions
                 loras: root.loras
                 anchors.right: parent.right
                 anchors.top: parent.top

@@ -141,7 +141,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
         if (const QString why = tools.whyNotRun(); !why.isEmpty()) return why;
         if (const QString why = guide.whyNotRun(); !why.isEmpty()) return why;
-        if (const std::string why = regions.boxes().whyNotRun(); !why.empty()) return QString::fromStdString(why);
+        if (const QString why = regions.whyNotRun(); !why.isEmpty()) return why;
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
     // Asked at the press and for a run that starts now: one that waits finds
