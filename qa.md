@@ -52,6 +52,8 @@ Windows. "Windows" means it has to be seen there.
      does not; the wheel and Tab reach nothing behind. The same from Create's `Info and
      history`, also with Compare left open in the Library: the grid is behind, not the two
      images. After a Delete, the notice covers no button of the card.
+     A double click on an image of the grid opens it and nothing more, also on one that is
+     where the dark, `Open in Create` or `Delete` comes.
    - Compare with two, three and four images selected (one and five: faint, `Select two to
      four images.`). Expected: the oldest at the left; the wheel, a drag and a double click
      move them all, at the same place. `Show the settings` turns them all over: every

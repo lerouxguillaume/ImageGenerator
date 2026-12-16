@@ -290,4 +290,17 @@ FocusScope {
             }
         }
     }
+
+    // The second click of a double click on a tile is not one on what came
+    // under the mouse meanwhile: the dark, which would close the image, or Delete.
+    onVisibleChanged: if (visible) second.restart()
+    Timer {
+        id: second
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+    MouseArea {
+        anchors.fill: parent
+        visible: second.running
+        acceptedButtons: Qt.AllButtons
+    }
 }
