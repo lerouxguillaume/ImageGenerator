@@ -4,7 +4,8 @@ import QtQuick.Templates as T
 import ImageGenerator
 
 // The Library: the images of the output folder, the newest first, as many in
-// a row as the window has room for; or the one that is open (LibraryLarge).
+// a row as the window has room for; and over them the one that is open
+// (LibraryLarge), under which nothing takes the mouse or a key.
 // Over the grid the search, which acts as it is typed, and the filters: which
 // images they leave is library::Filter's. Space ticks the marked image, Escape
 // lets go of the ticks; while there are some, what is done with them is in a
@@ -19,7 +20,12 @@ Item {
     required property LibraryView view
     required property TrashImages trash
     required property CompareImages pair
-    readonly property bool atGrid: !view.large && !trash.open && !pair.open
+    readonly property bool atGrid: !trash.open && !pair.open
+    // An image is open over it.
+    readonly property bool under: view.large
+    // What is above the grid keeps its place but is not seen then: the name of
+    // the image is written there.
+    readonly property real headOpacity: under ? 0 : 1
 
     function takeKeyboard() {
         if (view.large) open.takeKeyboard()
@@ -67,6 +73,7 @@ Item {
 
     Text {
         id: heading
+        opacity: page.headOpacity
         visible: page.atGrid
         x: Theme.space24
         y: Theme.space24
@@ -83,6 +90,7 @@ Item {
         anchors.right: toTrash.left
         anchors.rightMargin: Theme.space12
         anchors.baseline: heading.baseline
+        opacity: page.headOpacity
         visible: page.atGrid && page.images.ready && page.images.total > 0
         text: [page.images.countText, page.images.readingText].filter(part => part.length > 0).join("  ·  ")
         color: Theme.textDim
@@ -92,6 +100,7 @@ Item {
     // While it holds something; beside the search, which does not move for it.
     IconButton {
         id: toTrash
+        opacity: page.headOpacity
         visible: page.atGrid && page.trash.count > 0
         anchors.right: search.left
         anchors.rightMargin: Theme.space8
@@ -100,9 +109,12 @@ Item {
         tip: "Trash"
         tipSide: Tooltip.Side.Below
         command: "library.trash"
+        enabled: !page.under && whyNot.length === 0
     }
     Field {
         id: search
+        opacity: page.headOpacity
+        enabled: !page.under
         visible: page.atGrid
         anchors.right: parent.right
         anchors.rightMargin: Theme.space24
@@ -118,6 +130,8 @@ Item {
     }
     Flow {
         id: filters
+        opacity: page.headOpacity
+        enabled: !page.under
         visible: page.atGrid
         anchors.left: parent.left
         anchors.leftMargin: Theme.space24
@@ -179,6 +193,7 @@ Item {
     }
     Column {
         anchors.centerIn: grid
+        enabled: !page.under
         visible: page.atGrid && page.images.ready && page.images.count === 0
         spacing: Theme.space16
 
@@ -200,6 +215,7 @@ Item {
     GridView {
         id: grid
 
+        enabled: !page.under
         visible: page.atGrid
         activeFocusOnTab: true
         // The mark is the view's, known by its image and not by its row.
@@ -285,6 +301,7 @@ Item {
     }
     ScrollMark {
         id: mark
+        enabled: !page.under
         // Its own rule too: there is more than what is seen.
         visible: grid.visible && size < 1
         anchors.right: parent.right
@@ -293,6 +310,7 @@ Item {
     }
     SelectionBar {
         id: bar
+        enabled: !page.under
         visible: grid.visible && page.images.selected > 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -310,13 +328,15 @@ Item {
     LibraryCompare {
         id: beside
         anchors.fill: parent
-        visible: page.pair.open && !page.view.large
+        enabled: !page.under
+        visible: page.pair.open
         pair: page.pair
     }
     LibraryTrash {
         id: bin
         anchors.fill: parent
-        visible: page.trash.open && !page.view.large
+        enabled: !page.under
+        visible: page.trash.open
         trash: page.trash
     }
     LibraryLarge {

@@ -509,7 +509,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       squares, with their count; a change of the folder is shown within a second while
       the Library is open (`library::ImageList`), and the thumbnails are made as their
       rows come in sight. "All in Library" at the end of Create's strip.
-   2. **The large view:** built. An image opened with its data and what it was made
+   2. **The large view:** built. An image opened over the grid, seen through the dark (a
+      click there closes it: Guillaume, QA pass 43), with its data and what it was made
       from, each of which opens (`library::View`); the newer and the older one, Copy,
       Delete, which goes on to the next older. "Info and history" and "Show in the
       Library" in Create's toolbar. One Undo for both screens; an image deleted in the

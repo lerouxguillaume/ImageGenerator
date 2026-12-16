@@ -272,8 +272,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        [&actions] { return actions.whyNotUndo(); }});
     // An image of another folder (one dropped) is not in the Library.
     const auto nameShown = [&actions] { return std::filesystem::path(actions.file()).filename().string(); };
-    commands.give("create.info", {[&shell, &libraryView, &trash, nameShown](const QString&) {
+    commands.give("create.info", {[&shell, &libraryView, &trash, &pair, nameShown](const QString&) {
                                       trash.setOpen(false);
+                                      pair.close();
                                       libraryView.openNew(nameShown());
                                       shell.show(Shell::Library);
                                       return Ran::Done;

@@ -3,9 +3,11 @@ import QtQuick
 import QtQuick.Templates as T
 import ImageGenerator
 
-// An image of the Library, open: as large as it fits, the newer and the older
-// one at its sides, and at its right its data and what it was made from, each
-// of which opens. The arrows go through the images, Escape goes back to all.
+// An image of the Library, open over the grid, which is seen through the dark:
+// as large as it fits, the newer and the older one at its sides, and at its
+// right a card with its data and what it was made from, each of which opens.
+// The arrows go through the images. A click on the dark closes it, as its
+// cross and Escape do.
 FocusScope {
     id: page
 
@@ -20,28 +22,47 @@ FocusScope {
     Keys.onEscapePressed: Commands.run("library.close")
 
     Item { id: keys; focus: true }
+
+    // Everything the page under it would take of the mouse stops here.
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.scrimDark
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onClicked: (event) => { if (event.button === Qt.LeftButton) Commands.run("library.close") }
+            onWheel: {}
+        }
+    }
+    // A click there is not one on the dark: the image, the card, and an arrow
+    // or a button that is faint.
+    component Solid: MouseArea {
+        onPressed: page.takeKeyboard()
+    }
     component Label: Text {
         color: Theme.textDim
         font.pixelSize: Theme.textCaption
         font.weight: Theme.weightMedium
     }
 
-    PushButton {
-        id: back
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.space12
+    IconButton {
+        id: closer
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space16
         anchors.top: parent.top
         anchors.topMargin: Theme.space16
-        look: PushButton.Look.Ghost
-        path: Icons.left
-        text: "All images"
+        path: Icons.x
+        tip: "Close"
+        tipSide: Tooltip.Side.Below
         command: "library.close"
     }
     Text {
         id: title
-        anchors.left: back.right
-        anchors.leftMargin: Theme.space12
-        anchors.verticalCenter: back.verticalCenter
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.space24
+        anchors.verticalCenter: closer.verticalCenter
         width: Math.min(implicitWidth, heart.x - x - more.width - 2 * Theme.space12)
         text: page.view.name
         color: Theme.text
@@ -53,7 +74,7 @@ FocusScope {
         id: more
         anchors.left: title.right
         anchors.leftMargin: Theme.space12
-        anchors.verticalCenter: back.verticalCenter
+        anchors.verticalCenter: closer.verticalCenter
         text: [page.view.sizeText, page.view.position].filter(part => part.length > 0).join("  ·  ")
         color: Theme.textDim
         font.pixelSize: Theme.textBody
@@ -61,9 +82,9 @@ FocusScope {
 
     IconButton {
         id: heart
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.space24
-        anchors.verticalCenter: back.verticalCenter
+        anchors.right: closer.left
+        anchors.rightMargin: Theme.space4
+        anchors.verticalCenter: closer.verticalCenter
         path: Icons.heart
         tip: page.view.favourite ? "Remove from favourites" : "Favourite"
         tipSide: Tooltip.Side.Below
@@ -74,13 +95,15 @@ FocusScope {
         id: middle
         anchors.left: parent.left
         anchors.leftMargin: Theme.space24
-        anchors.right: side.left
-        anchors.rightMargin: Theme.space24
-        anchors.top: back.bottom
+        anchors.right: card.left
+        anchors.rightMargin: Theme.space8
+        anchors.top: closer.bottom
         anchors.topMargin: Theme.space12
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.space24
 
+        Solid { anchors.fill: newer }
+        Solid { anchors.fill: older }
         IconButton {
             id: newer
             anchors.left: parent.left
@@ -114,6 +137,13 @@ FocusScope {
             mipmap: true
             Accessible.role: Accessible.Graphic
             Accessible.name: page.view.name
+
+            // The image as it is drawn, without the room around it.
+            Solid {
+                anchors.centerIn: parent
+                width: picture.paintedWidth
+                height: picture.paintedHeight
+            }
         }
         Text {
             anchors.centerIn: picture
@@ -124,13 +154,24 @@ FocusScope {
         }
     }
 
-    Item {
-        id: side
+    Rectangle {
+        id: card
         anchors.right: parent.right
-        anchors.rightMargin: Theme.space24
+        anchors.rightMargin: Theme.space16
         anchors.top: middle.top
         anchors.bottom: middle.bottom
-        width: Theme.infoWidth
+        width: Theme.infoWidth + 2 * Theme.space16
+        radius: Theme.radiusCard
+        color: Theme.card
+        border.width: Theme.hairline
+        border.color: Theme.lineCard
+
+        Solid { anchors.fill: parent }
+    }
+    Item {
+        id: side
+        anchors.fill: card
+        anchors.margins: Theme.space16
 
         Flickable {
             id: scroll

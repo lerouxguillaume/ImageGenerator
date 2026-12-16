@@ -46,6 +46,12 @@ Windows. "Windows" means it has to be seen there.
    - The icon bar: Library directly under Create, then Train and Models. The trash is an
      icon at the left of the Library's search. Expected: no count, the tip `Trash`; not
      there while the trash is empty, and the search does not move when it comes.
+   - An image opened in the Library: it is over the grid, seen through the dark, with its
+     data in a card at the right. Expected: a click on the dark, the cross and Escape close
+     it, on that image in the grid; a click on the image, on the card or on a faint arrow
+     does not; the wheel and Tab reach nothing behind. The same from Create's `Info and
+     history`, also with Compare left open in the Library: the grid is behind, not the two
+     images. After a Delete, the notice covers no button of the card.
 4. Compare, an image of 512 and its upscale, by Guillaume's hand: a double click on the
    smaller one. Expected: both zoom. (Pass 43: nothing happened on that side, twice; on
    Linux the same two images zoom from both sides.)
