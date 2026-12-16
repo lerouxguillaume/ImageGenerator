@@ -7,6 +7,7 @@
 // jobs::Runner and GenerationService; the job itself is jobbuilder::build()'s.
 // The worker tells it of a change through JobStatus's listener, handed over to
 // the window's thread as a queued call: no timer reads the worker's values.
+#include "../gallery/OutputGallery.hpp"
 #include "../region/RegionPlan.hpp"
 #include "../job/GenerationService.hpp"
 #include "../create/RunChoices.hpp"
@@ -122,6 +123,9 @@ public:
     // The painted area of the image to redraw given its new colour, into a new
     // file (jobbuilder::recolourOf).
     bool recolour(std::string_view command);
+    // Images side by side in a new file, which sheetMade tells of. It leaves
+    // Create as it is: it is neither watched nor in the strip there.
+    bool sheet(std::string_view command, const std::vector<std::string>& images);
     // The job that runs; the next of the line starts.
     void cancel();
     // A request that waits, by its number. False: it is not in the line.
@@ -146,6 +150,7 @@ signals:
     void changed();
     // The job that command asked for is over. `done`: its image was made.
     void ended(const QString& command, bool done);
+    void sheetMade(const QString& file);
     // A request was removed from the line: its command has no job any more.
     void dropped(const QString& command);
 
@@ -155,7 +160,8 @@ private:
     void sync();
     // Where a run made now writes; "" when the output folder cannot be used,
     // which a notice says under that title.
-    std::string newOutput(const std::string& failedTitle);
+    std::string newOutput(const std::string& failedTitle,
+                          std::string (*nameAt)(std::int64_t) = gallery::outputFileName);
     bool        ask(std::string_view command, const jobbuilder::Request& request, const create::Run& run);
     void        addOfImage(std::string_view command, jobs::AnyJob job);
     // Behind what runs, or at once.
@@ -178,6 +184,7 @@ private:
     std::string                 doing_;        // jobs::doingOf, failedTitleOf
     std::string                 failedTitle_;
     bool                        generates_ = true;   // it is a generation
+    bool                        aside_ = false;      // Create is not told of it (a sheet)
     bool                        forms_ = true;       // its frames are of the image it makes
     int                         told_ = 0;     // its images already told of
     jobs::WaitingLine           line_;

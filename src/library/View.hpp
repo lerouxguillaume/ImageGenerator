@@ -34,8 +34,9 @@ public:
     // it goes nowhere (an end).
     bool step(gallery::Step step, int cols, const Images& images);
 
-    // The list was read again, or an image went from it.
-    void follow(const Images& images);
+    // The list is another. `read`: the folder was read; before that, one the
+    // list does not have yet is still waited for.
+    void follow(const Images& images, bool read = true);
 
 private:
     std::string name_;

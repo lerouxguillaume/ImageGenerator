@@ -10,6 +10,7 @@
 #include "gallery/Favourites.hpp"
 #include "library/Filter.hpp"
 #include "library/ImageList.hpp"
+#include "library/Selection.hpp"
 #include "library/View.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sampling/SdSampler.hpp"
@@ -1466,6 +1467,9 @@ void testLibraryList(const fs::path& tmp) {
     view.follow(later);
     CHECK(view.large() && view.name() == "e" && view.row() == 0);
     view.open("nowhere", three);
+    // Waited for until the folder is read.
+    view.follow(later, false);
+    CHECK(view.large() && view.name() == "nowhere" && view.row() == -1);
     view.follow(later);
     CHECK(!view.large() && view.name().empty());
 
@@ -1573,6 +1577,69 @@ void testLibraryFilter() {
 
     CHECK(countText(38, 305, true) == "38 of 305 images" && countText(305, 305, false) == "305 images");
     CHECK(countText(0, 1, true) == "0 of 1 image" && countText(0, 0, true) == "No images");
+}
+
+// The images ticked in the Library (library::Selection).
+void testLibrarySelection() {
+    using namespace library;
+    const auto now = fs::file_time_type::clock::now();
+    Selection::Images images;
+    for (const char* name : {"a", "b", "c", "d", "e"}) images.push_back({std::string("out/") + name, name, now});
+    const auto text = [&images](const Selection& selection) {
+        std::string out;
+        for (const std::string& name : selection.inOrder(images)) out += name;
+        return out;
+    };
+    Selection selection;
+    CHECK(!selection.toggle("z", images) && selection.count() == 0);
+    // In the order of the list, not of the ticks.
+    CHECK(selection.toggle("d", images) && selection.toggle("b", images) && text(selection) == "bd");
+    CHECK(selection.toggle("d", images) && text(selection) == "b" && selection.has("b") && !selection.has("d"));
+    // A range starts at the one ticked (or unticked) last, both ways.
+    CHECK(selection.extendTo("e", "a", images) && text(selection) == "bde");
+    CHECK(selection.extendTo("c", "a", images) && text(selection) == "bcde");
+    CHECK(!selection.extendTo("z", "a", images));
+    selection.clear();
+    CHECK(selection.count() == 0);
+    // With none ticked, at the marked one; without it, the one alone.
+    CHECK(selection.extendTo("c", "b", images) && text(selection) == "bc");
+    selection.clear();
+    CHECK(selection.extendTo("c", "", images) && text(selection) == "c");
+    selection.all(images);
+    CHECK(text(selection) == "abcde");
+    // Hidden or gone: let go of, and not ticked again when it is back.
+    const Selection::Images fewer{images[0], images[3]};
+    CHECK(selection.follow(fewer) && selection.count() == 2 && text(selection) == "ad");
+    CHECK(!selection.follow(images) && text(selection) == "ad");
+    CHECK(selection.follow({}) && selection.count() == 0 && !selection.follow({}));
+
+    CHECK(selectedText(3) == "3 selected");
+    CHECK(!whyNoSheet(0).empty() && !whyNoSheet(1).empty() && whyNoSheet(2).empty());
+    CHECK(whyNoSheet(64).empty() && whyNoSheet(65) == "A sheet takes 64 images at most.");
+}
+
+// One given image out of the trash (gallery::restore).
+void testTrashRestore(const fs::path& tmp) {
+    using namespace gallery;
+    const fs::path out = tmp / "trash_one";
+    fs::create_directories(out);
+    const auto make = [&out](const char* name) { std::ofstream(out / name) << name; };
+    for (const char* name : {"a.png", "b.png", "c.png"}) {
+        make(name);
+        CHECK(deleteImage(out / name, out).ok);
+    }
+    CHECK(!lastDeleted(out, "z.png"));
+    // Not the last one deleted; the others stay there.
+    const auto a = lastDeleted(out, "a.png");
+    CHECK(a && a->name == "a.png" && restore(*a, out).ok && fs::exists(out / "a.png"));
+    CHECK(!lastDeleted(out, "a.png") && lastDeleted(out)->name == "c.png" && !fs::exists(out / "b.png"));
+    CHECK(!restore(*a, out).ok);   // it is no longer there
+    // Its name taken meanwhile: the other is not replaced.
+    make("b.png");
+    const auto b = lastDeleted(out, "b.png");
+    CHECK(b && !restore(*b, out).ok && fs::exists(b->trashed));
+    // Deleted under the same name: the last one is the one found.
+    CHECK(deleteImage(out / "b.png", out).ok && lastDeleted(out, "b.png")->trashed != b->trashed);
 }
 
 void testThumbCache(const fs::path& tmp) {

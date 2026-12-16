@@ -31,7 +31,8 @@ LibraryView::LibraryView(Session& session, LibraryImages& images, FavouriteImage
     : QObject(parent), session_(session), images_(images), favourites_(favourites) {
     // Its data is not read again for it.
     connect(&favourites_, &FavouriteImages::changed, this, &LibraryView::changed);
-    connect(&images_, &LibraryImages::changed, this, &LibraryView::follow);
+    connect(&images_, &LibraryImages::changed, this, [this] { follow(false); });
+    connect(&images_, &LibraryImages::folderRead, this, [this] { follow(true); });
     // The marked image is hidden by what is asked now: no other is marked in
     // its place, as one is when it is deleted.
     connect(&images_, &LibraryImages::filterChanged, this, [this] {
@@ -71,8 +72,10 @@ bool LibraryView::step(int way) {
     return true;
 }
 
-void LibraryView::restored(const std::string& name) {
-    view_.select(name, images_.images());
+void LibraryView::restored(const std::vector<std::string>& names) {
+    // Several came from the grid: an image that is open stays.
+    if (names.empty() || (names.size() > 1 && view_.large())) return;
+    view_.select(names.back(), images_.images());
     tell(true);
 }
 
@@ -108,6 +111,16 @@ QString LibraryView::whyNotMarked() const {
     return view_.row() >= 0 ? QString() : QStringLiteral("Choose an image of the Library first.");
 }
 
+QString LibraryView::whyNotDelete() const {
+    return view_.large() || images_.selected() > 0 ? QString()
+                                                   : QStringLiteral("Open an image of the Library, or select some, first.");
+}
+
+QString LibraryView::whyNotSheet() const {
+    return view_.large() ? QStringLiteral("Go back to all images first.")
+                         : QString::fromStdString(library::whyNoSheet(static_cast<std::size_t>(images_.selected())));
+}
+
 bool LibraryView::favourite() const { return favourites_.has(view_.name()); }
 
 QString LibraryView::whyNotStep(int way) const {
@@ -126,10 +139,10 @@ QString LibraryView::position() const {
     return view_.row() >= 0 ? QStringLiteral("%1 of %2").arg(view_.row() + 1).arg(images_.count()) : QString();
 }
 
-void LibraryView::follow() {
+void LibraryView::follow(bool read) {
     // One asked for before the list had it is brought in sight once it has.
     const bool found = view_.row() < 0 && !view_.name().empty();
-    view_.follow(images_.images());
+    view_.follow(images_.images(), read);
     tell(found && view_.row() >= 0);
 }
 

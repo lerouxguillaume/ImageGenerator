@@ -127,6 +127,13 @@ Windows. "Windows" means it has to be seen there.
      filters hide opens too, with its neighbours.
    - A search that hides the image Create shows, then "Show in the Library" in Create.
      Expected: the search is emptied and the image is marked.
+   - Several images selected: by the round tick, Ctrl and a click, Shift and a click,
+     Space, Ctrl+A. Expected: the bar says how many; a search that hides some lets go of
+     them; Escape selects none. Delete, then Undo: they all go and all come back, at
+     their places.
+   - `Sheet` on two images or more, also while a generation runs. Expected: it waits in
+     Activity, then "Sheet saved" with `Show`; Create's image and strip do not change.
+     Faint for one image, and for more than 64.
    - Under Create's image, "Info and history" and "Show in the Library", also just after
      a run. Expected: that image, open or marked in the grid. Faint for an image dropped
      from another folder.

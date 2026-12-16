@@ -9,6 +9,7 @@
 // The thumbnails are LibraryThumbs'.
 #include "../library/Filter.hpp"
 #include "../library/ImageList.hpp"
+#include "../library/Selection.hpp"
 
 #include <QAbstractListModel>
 #include <QByteArray>
@@ -60,10 +61,14 @@ class LibraryImages : public QAbstractListModel {
     Q_PROPERTY(QStringList loras READ loras NOTIFY choicesChanged)
     Q_PROPERTY(QStringList loraNotes READ loraNotes NOTIFY choicesChanged)
     Q_PROPERTY(int loraRow READ loraRow NOTIFY choicesChanged)
+    // The images that are ticked: how many, "3 selected".
+    Q_PROPERTY(int selected READ selected NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectedText READ selectedText NOTIFY selectionChanged)
 
 public:
-    // What a tile reads: the file's name, its thumbnail's URL, its heart.
-    enum Role { Name = Qt::UserRole + 1, Thumb, Favourite };
+    // What a tile reads: the file's name, its thumbnail's URL, its heart,
+    // whether it is ticked.
+    enum Role { Name = Qt::UserRole + 1, Thumb, Favourite, Selected };
 
     LibraryImages(Session& session, FavouriteImages& favourites, QObject* parent = nullptr);
 
@@ -96,15 +101,26 @@ public:
     // "" for none.
     void hold(const std::string& name);
 
-    // An image was deleted, or is back: seen at once, without the folder's
-    // next read. By its file's name; by its path.
-    void removed(const std::string& name);
-    void restored(const std::string& file);
+    // The ticks (library::Selection); false: no image of that name is shown.
+    // `marked`: the image the keys are on, where a first range starts.
+    bool select(const std::string& name);
+    bool selectTo(const std::string& name, const std::string& marked);
+    void selectAll();
+    void selectNone();
+    // Their paths, in the order of the list.
+    std::vector<std::string> selectedFiles() const;
+
+    // Images were deleted, or are back: seen at once, without the folder's
+    // next read. By their files' names; by their paths.
+    void removed(const std::vector<std::string>& names);
+    void restored(const std::vector<std::string>& files);
 
     bool    ready() const { return seen_.read; }
     int     count() const { return static_cast<int>(images_.size()); }
     int     total() const { return static_cast<int>(all_.size()); }
     QString countText() const;
+    int     selected() const { return static_cast<int>(selection_.count()); }
+    QString selectedText() const { return QString::fromStdString(library::selectedText(selection_.count())); }
     QString readingText() const;
 
     bool    filtered() const { return filter_.on(); }
@@ -127,6 +143,9 @@ public:
 
 signals:
     void changed();
+    // The folder was read; `changed` comes after.
+    void folderRead();
+    void selectionChanged();
     // What is asked is another; the list is already the new one, and
     // `changed` comes after.
     void filterChanged();
@@ -140,6 +159,7 @@ private:
     // The list made again from all_; the menus; after a change of the filter.
     void sift();
     void listChoices();
+    void ticked();
     void asked();
     // The next files whose data is not known are read.
     void readMore();
@@ -153,6 +173,7 @@ private:
     std::string                      held_;
     library::Index                   index_;
     library::Filter                  filter_;
+    library::Selection               selection_;
     std::vector<library::Choice>     models_;
     std::vector<library::Choice>     loras_;
     bool                             reading_ = false;

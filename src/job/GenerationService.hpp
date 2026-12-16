@@ -17,12 +17,6 @@
 
 namespace sd { class Pipeline; }
 
-// A contact sheet: files of the gallery side by side in a new file.
-struct SheetJob {
-    std::vector<std::string> sourcePaths;
-    std::string              outputPath;
-};
-
 // Each run never throws: it returns how the job ended (JobOutcome). Done: the
 // file is written. Stopped: the stop token was triggered; what was written
 // before the stop stays. Failed: the text of the error, already logged.

@@ -196,6 +196,7 @@ set(DOMAIN_SOURCES
     src/create/ImageStrip.cpp
     src/library/Filter.cpp
     src/library/ImageList.cpp
+    src/library/Selection.cpp
     src/library/View.cpp
     src/create/FromImage.cpp
     src/create/RunChoices.cpp
@@ -366,10 +367,12 @@ set(WINDOW_QML
     QuestionCard.qml
     Screen.qml
     ScrollMark.qml
+    SelectionBar.qml
     SegmentedControl.qml
     Slider.qml
     TextBox.qml
     TickBox.qml
+    TickMark.qml
     Tooltip.qml
     TopBar.qml
 )

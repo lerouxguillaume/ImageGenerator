@@ -14,11 +14,29 @@
 #include <QGuiApplication>
 #include <QImage>
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 #include <utility>
 
 namespace window {
+namespace {
+
+// "Image deleted", "12 images deleted".
+std::string titleOf(std::size_t count, const std::string& what) {
+    return count == 1 ? "Image " + what : std::to_string(count) + " images " + what;
+}
+
+// A notice has room for a few lines; the log has them all.
+std::string shortList(const std::vector<std::string>& lines) {
+    constexpr std::size_t kSaid = 3;
+    std::string           out;
+    for (std::size_t i = 0; i < std::min(lines.size(), kSaid); ++i) out += (i > 0 ? "\n" : "") + lines[i];
+    if (lines.size() > kSaid) out += "\nand " + std::to_string(lines.size() - kSaid) + " more";
+    return out;
+}
+
+}  // namespace
 
 ImageActions::ImageActions(Session& session, ShownImage& shown, Notices& notices, FavouriteImages& favourites,
                            std::function<std::vector<std::string>()> loras,
@@ -123,45 +141,66 @@ bool ImageActions::copy(const std::string& file) {
     return true;
 }
 
-bool ImageActions::remove(const std::string& asked) {
-    // The one shown by that name, however its path is written (one dropped):
-    // the strip knows it so.
-    std::error_code   ec;
-    const std::string file = std::filesystem::equivalent(asked, file_, ec) ? file_ : asked;
-    const gallery::Deleted deleted = gallery::deleteImage(std::filesystem::path(file), outputDir());
-    if (!deleted.ok) {
+std::vector<std::string> ImageActions::remove(const std::vector<std::string>& asked) {
+    std::vector<std::string> gone;
+    std::vector<std::string> kept;
+    for (const std::string& one : asked) {
+        // The one shown by that name, however its path is written (one
+        // dropped): the strip knows it so.
+        std::error_code        ec;
+        const std::string      file    = std::filesystem::equivalent(one, file_, ec) ? file_ : one;
+        const gallery::Deleted deleted = gallery::deleteImage(std::filesystem::path(file), outputDir());
+        if (deleted.ok) {
+            Logger::info("Image deleted: " + file + " (now " + deleted.trashed + ")");
+            gone.push_back(file);
+            continue;
+        }
         const std::string why = deleted.refused ? "It is not an image of the output folder." : deleted.error;
         Logger::error("Image not deleted: " + file + ": " + why);
-        notices_.post(notice::Kind::Error, "Image not deleted", why);
-        return false;
+        kept.push_back(asked.size() == 1 ? why : std::filesystem::path(file).filename().string() + ": " + why);
     }
-    Logger::info("Image deleted: " + file + " (now " + deleted.trashed + ")");
-    shown_.change([&file](create::ImageStrip& strip) { strip.removed(file); });
-    // One card for several in a row: its Undo takes back the last of them,
-    // then the one before.
-    undoNotice_ = notices_.post(notice::Kind::Done, "Image deleted", "", {"frame.undodelete", "Undo"});
-    return true;
+    if (!kept.empty()) notices_.post(notice::Kind::Error, titleOf(kept.size(), "not deleted"), shortList(kept));
+    if (gone.empty()) return gone;
+    shown_.change([&gone](create::ImageStrip& strip) { strip.removed(gone); });
+    // One card at a time: its Undo takes back the last deletion, then the one
+    // before. Another of as many images is the same card.
+    const int before = undoNotice_;
+    undoOf_          = gone.size();
+    undoNotice_ = notices_.post(notice::Kind::Done, titleOf(undoOf_, "deleted"), "", {"frame.undodelete", "Undo"});
+    if (before != undoNotice_) notices_.close(before);
+    return gone;
 }
 
-std::string ImageActions::undo() {
-    const std::vector<std::string> gone = shown_.strip().gone();
-    if (gone.empty()) return {};
-    const std::string& file = gone.back();
-    const auto         fail = [this, &file](const std::string& why) {
-        Logger::error("Image not restored: " + file + ": " + why);
-        notices_.post(notice::Kind::Error, "Image not restored", why);
-        return std::string();
-    };
-    // The record's last deletion can be another program's (the delete command).
-    const auto last = gallery::lastDeleted(outputDir());
-    if (!last || last->name != std::filesystem::path(file).filename().string())
-        return fail("It is no longer the last image deleted: it is in the trash folder of the output folder.");
-    const gallery::Restored restored = gallery::restoreLastDeleted(outputDir());
-    if (!restored.ok) return fail(restored.error);
-    Logger::info("Image restored: " + restored.path);
-    shown_.change([&file](create::ImageStrip& strip) { strip.restored(file); });
-    if (shown_.strip().gone().empty()) notices_.close(undoNotice_);
-    return restored.path;
+std::vector<std::string> ImageActions::undo() {
+    std::vector<std::string> files = shown_.strip().goneLast();
+    std::reverse(files.begin(), files.end());
+    std::vector<std::string> back;
+    std::vector<std::string> lost;
+    for (const std::string& file : files) {
+        // By its name: another program (the delete command) can have deleted
+        // others since.
+        const std::string       name = std::filesystem::path(file).filename().string();
+        const auto              last = gallery::lastDeleted(outputDir(), name);
+        const gallery::Restored restored =
+            last ? gallery::restore(*last, outputDir()) : gallery::Restored{false, "", "It is no longer in the trash."};
+        if (restored.ok) {
+            Logger::info("Image restored: " + restored.path);
+            back.push_back(file);
+            continue;
+        }
+        Logger::error("Image not restored: " + file + ": " + restored.error);
+        lost.push_back(files.size() == 1 ? restored.error : name + ": " + restored.error);
+    }
+    if (!lost.empty()) notices_.post(notice::Kind::Error, titleOf(lost.size(), "not restored"), shortList(lost));
+    shown_.change([&files, &back](create::ImageStrip& strip) {
+        for (const std::string& file : files) {
+            if (std::find(back.begin(), back.end(), file) != back.end()) strip.restored(file);
+            else strip.forget(file);
+        }
+    });
+    // The card stays for the deletion before when it says the same.
+    if (shown_.strip().goneLast().size() != undoOf_) notices_.close(undoNotice_);
+    return back;
 }
 
 }  // namespace window

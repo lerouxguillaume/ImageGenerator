@@ -9,6 +9,7 @@
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 #include "../sd/core/SdNoise.hpp"
+#include "../sheet/SheetLayout.hpp"
 
 #include <QMetaObject>
 
@@ -97,7 +98,7 @@ QString JobQueue::timeLeft() const {
     return seconds ? QString::fromStdString(jobs::shortDuration(*seconds)) : QString();
 }
 
-std::string JobQueue::newOutput(const std::string& failedTitle) {
+std::string JobQueue::newOutput(const std::string& failedTitle, std::string (*nameAt)(std::int64_t)) {
     // The output folder is made when missing; one that cannot be used stops
     // the run here, with its reason for the user.
     const std::string& folder = session_.settings.get().outputDir;
@@ -108,7 +109,7 @@ std::string JobQueue::newOutput(const std::string& failedTitle) {
     }
     const auto ticks = std::chrono::system_clock::now().time_since_epoch().count();
     return (std::filesystem::path(gallery::absoluteOutputDir(folder, platform::executableDir()))
-            / gallery::outputFileName(static_cast<std::int64_t>(ticks))).string();
+            / nameAt(static_cast<std::int64_t>(ticks))).string();
 }
 
 bool JobQueue::generate(std::string_view command) {
@@ -255,6 +256,17 @@ bool JobQueue::recolour(std::string_view command) {
     return true;
 }
 
+bool JobQueue::sheet(std::string_view command, const std::vector<std::string>& images) {
+    const std::string output = newOutput("Sheet not made", sheet::sheetFileName);
+    if (output.empty()) return false;
+    Logger::info("Sheet from the window: " + std::to_string(images.size()) + " images");
+    jobs::AnyJob job   = SheetJob{images, output};
+    std::string  title = jobs::doingOf(job);
+    add({.command = std::string(command), .title = std::move(title),
+         .note = std::to_string(images.size()) + " images", .job = std::move(job), .run = {}});
+    return true;
+}
+
 void JobQueue::addOfImage(std::string_view command, jobs::AnyJob job) {
     std::string title = jobs::doingOf(job);
     std::string note  = std::filesystem::path(jobs::sourceOf(job)).filename().string();
@@ -282,6 +294,7 @@ void JobQueue::startNext(bool asked) {
     doing_       = jobs::doingOf(next->job);
     failedTitle_ = jobs::failedTitleOf(next->job);
     generates_   = std::holds_alternative<GenerationJob>(next->job);
+    aside_       = std::holds_alternative<SheetJob>(next->job);
     forms_       = generates_ || std::holds_alternative<SharpenJob>(next->job);
     run_        = next->run;
     command_    = next->command;
@@ -319,6 +332,13 @@ void JobQueue::startNext(bool asked) {
                       [job = std::move(*recolour), service = &service_](std::stop_token, GenerationProgress progress) {
                           return service->runRecolour(job, progress);
                       }});
+    } else if (auto* sheet = std::get_if<SheetJob>(&next->job)) {
+        progress_.begin(1, 0);
+        // As a recolour: nothing in it looks at a stop.
+        runner_.post({GenerationStage::ComposingSheet, 1, 1,
+                      [job = std::move(*sheet), service = &service_](std::stop_token, GenerationProgress progress) {
+                          return service->runSheet(job, progress);
+                      }});
     } else {
         GenerationJob& generation = std::get<GenerationJob>(next->job);
         const int      images     = generation.params.numImages;
@@ -328,7 +348,7 @@ void JobQueue::startNext(bool asked) {
                           return service->run(job, progress, std::move(stop));
                       }});
     }
-    made_.started(asked, source);
+    if (!aside_) made_.started(asked, source);
     emit changed();
 }
 
@@ -380,10 +400,13 @@ void JobQueue::sync() {
         frameIsOfRun_ = true;
     }
 
-    if (busy()) tellWritten(progress_.image() - 1);
+    if (busy() && !aside_) tellWritten(progress_.image() - 1);
 
     const std::optional<JobOutcome> outcome = runner_.collect();
-    if (outcome) {
+    std::string sheet;
+    if (outcome && aside_) {
+        if (outcome->kind == JobOutcome::Kind::Done) sheet = outputPath_;
+    } else if (outcome) {
         formed_ = frameIsOfRun_;
         // A run cancelled or failed part-way leaves the images it wrote.
         tellWritten(run_.images);
@@ -391,10 +414,10 @@ void JobQueue::sync() {
         // The sheet joins too; an image is there already.
         if (!file.empty()) made_.wrote(file);
         made_.over(file);
-        if (outcome->shown())
-            raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
-                   outcome->kind == JobOutcome::Kind::Failed ? failedTitle_ : outcome->title, outcome->message);
     }
+    if (outcome && outcome->shown())
+        raise_(outcome->kind == JobOutcome::Kind::Done ? notice::Kind::Done : notice::Kind::Error,
+               outcome->kind == JobOutcome::Kind::Failed ? failedTitle_ : outcome->title, outcome->message);
     if (!outcome) {
         emit changed();
         return;
@@ -405,6 +428,7 @@ void JobQueue::sync() {
     if (line_.empty()) emit changed();
     else startNext(false);
     emit ended(command, outcome->kind == JobOutcome::Kind::Done);
+    if (!sheet.empty()) emit sheetMade(QString::fromStdString(sheet));
 }
 
 }  // namespace window

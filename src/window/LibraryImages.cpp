@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -119,25 +120,28 @@ std::filesystem::path LibraryImages::folderOfSettings() const {
 
 std::filesystem::path LibraryImages::folder() const { return seen_.read ? seen_.folder : folderOfSettings(); }
 
-void LibraryImages::removed(const std::string& name) {
-    stale_        = true;
-    const int row = library::rowOf(name, all_);
-    if (row < 0) return;
-    all_.erase(all_.begin() + row);
+void LibraryImages::removed(const std::vector<std::string>& names) {
+    stale_ = true;
+    const std::set<std::string> gone(names.begin(), names.end());
+    if (std::erase_if(all_, [&gone](const gallery::ImageEntry& image) { return gone.contains(image.filename); }) == 0)
+        return;
     sift();
     listChoices();
     emit changed();
 }
 
-void LibraryImages::restored(const std::string& file) {
+void LibraryImages::restored(const std::vector<std::string>& files) {
     stale_ = true;
-    const std::filesystem::path path(file);
-    std::error_code             ec;
-    const auto                  date = std::filesystem::last_write_time(path, ec);
-    const std::string           name = path.filename().string();
-    if (ec || !seen_.read || library::rowOf(name, all_) >= 0) return;
-    const gallery::ImageEntry image{(seen_.folder / name).string(), name, date};
-    all_.insert(std::lower_bound(all_.begin(), all_.end(), image, gallery::listedBefore), image);
+    if (!seen_.read) return;
+    for (const std::string& file : files) {
+        const std::filesystem::path path(file);
+        std::error_code             ec;
+        const auto                  date = std::filesystem::last_write_time(path, ec);
+        const std::string           name = path.filename().string();
+        if (ec || library::rowOf(name, all_) >= 0) continue;
+        const gallery::ImageEntry image{(seen_.folder / name).string(), name, date};
+        all_.insert(std::lower_bound(all_.begin(), all_.end(), image, gallery::listedBefore), image);
+    }
     sift();
     listChoices();
     emit changed();
@@ -191,8 +195,42 @@ void LibraryImages::take(const library::Seen& seen, const std::vector<gallery::I
     index_.keepOnly(all_);
     sift();
     listChoices();
+    emit folderRead();
     emit changed();
     readMore();
+}
+
+void LibraryImages::ticked() {
+    if (count() > 0) emit dataChanged(index(0), index(count() - 1), {Selected});
+    emit selectionChanged();
+}
+
+bool LibraryImages::select(const std::string& name) {
+    if (!selection_.toggle(name, images_)) return false;
+    ticked();
+    return true;
+}
+
+bool LibraryImages::selectTo(const std::string& name, const std::string& marked) {
+    if (!selection_.extendTo(name, marked, images_)) return false;
+    ticked();
+    return true;
+}
+
+void LibraryImages::selectAll() {
+    selection_.all(images_);
+    ticked();
+}
+
+void LibraryImages::selectNone() {
+    selection_.clear();
+    ticked();
+}
+
+std::vector<std::string> LibraryImages::selectedFiles() const {
+    std::vector<std::string> out = selection_.inOrder(images_);
+    for (std::string& name : out) name = (seen_.folder / name).string();
+    return out;
 }
 
 void LibraryImages::sift() {
@@ -211,6 +249,8 @@ void LibraryImages::sift() {
             endRemoveRows();
         }
     }
+    // What is no longer shown is no longer ticked.
+    if (selection_.follow(images_)) emit selectionChanged();
 }
 
 void LibraryImages::listChoices() {
@@ -344,10 +384,11 @@ QVariant LibraryImages::data(const QModelIndex& index, int role) const {
         case Name:  return QString::fromStdString(image.filename);
         case Thumb: return LibraryThumbs::urlOf(image);
         case Favourite: return favourites_.has(image.filename);
+        case Selected: return selection_.has(image.filename);
         default:    return {};
     }
 }
 
-QHash<int, QByteArray> LibraryImages::roleNames() const { return {{Name, "name"}, {Thumb, "thumb"}, {Favourite, "favourite"}}; }
+QHash<int, QByteArray> LibraryImages::roleNames() const { return {{Name, "name"}, {Thumb, "thumb"}, {Favourite, "favourite"}, {Selected, "selected"}}; }
 
 }  // namespace window

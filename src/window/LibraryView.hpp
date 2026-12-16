@@ -12,6 +12,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <string>
+#include <vector>
 
 namespace window {
 
@@ -54,8 +55,8 @@ public:
     void close();
     // To the newer one (-1) or the older one (1). False: there is none.
     bool step(int way);
-    // A deleted image is back: it is looked at.
-    void restored(const std::string& name);
+    // Deleted images are back: the last of them is looked at.
+    void restored(const std::vector<std::string>& names);
 
     // The grid's keys move the mark, as a menu's do its row: "left", "right",
     // "up", "down", "home", "end".
@@ -68,6 +69,8 @@ public:
     QString     whyNotOpen() const;       // no image is open
     QString     whyNotMarked() const;     // nor is one marked in the grid
     QString     whyNotStep(int way) const;
+    QString     whyNotDelete() const;     // none is open, and none is ticked
+    QString     whyNotSheet() const;
     QString     whyNotCreate() const;     // none is open, or it has no data
 
     int          row() const { return view_.row(); }
@@ -88,7 +91,7 @@ signals:
     void chosen();
 
 private:
-    void follow();
+    void follow(bool read);
     void read();
     void tell(bool chosen);
 

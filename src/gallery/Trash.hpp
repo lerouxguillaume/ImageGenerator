@@ -49,6 +49,8 @@ struct Trashed {
     std::string trashed;   // path in the trash
 };
 std::optional<Trashed> lastDeleted(const std::filesystem::path& outputDir);
+// The same of the images of that name only.
+std::optional<Trashed> lastDeleted(const std::filesystem::path& outputDir, const std::string& name);
 
 struct Restored {
     bool        ok = false;
@@ -60,6 +62,10 @@ struct Restored {
 // name made meanwhile is never replaced. Never throws.
 Restored restoreLastDeleted(const std::filesystem::path& outputDir,
                             std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
+
+// That one back, whatever was deleted since; the same rules.
+Restored restore(const Trashed& image, const std::filesystem::path& outputDir,
+                 std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
 
 // Removes for good the images deleted more than `kept` ago, by the record's
 // time. A file the record does not name (put there by hand) and the record

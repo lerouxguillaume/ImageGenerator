@@ -127,6 +127,8 @@ void testThumbCache(const fs::path& tmp);
 void testFavourites(const fs::path& tmp);
 void testLibraryList(const fs::path& tmp);
 void testLibraryFilter();
+void testLibrarySelection();
+void testTrashRestore(const fs::path& tmp);
 void testTrainDataset(const fs::path& tmp);
 void testTrainScreen(const fs::path& tmp);
 void testTrainIncoming(const fs::path& tmp);

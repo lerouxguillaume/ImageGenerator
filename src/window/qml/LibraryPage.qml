@@ -6,7 +6,9 @@ import ImageGenerator
 // The Library: the images of the output folder, the newest first, as many in
 // a row as the window has room for; or the one that is open (LibraryLarge).
 // Over the grid the search, which acts as it is typed, and the filters: which
-// images they leave is library::Filter's.
+// images they leave is library::Filter's. Space ticks the marked image, Escape
+// lets go of the ticks; while there are some, what is done with them is in a
+// bar over the bottom (SelectionBar).
 // The arrows, Home and End move the mark in the grid, Enter opens its image.
 Item {
     id: page
@@ -19,6 +21,15 @@ Item {
         else grid.forceActiveFocus()
     }
     onVisibleChanged: if (visible) takeKeyboard()
+
+    // What had the keys went with them (the Undo of a notice, a button of the
+    // bar): they are the page's again, and not nobody's. Looked at a little
+    // later: the keys may be on their way to another.
+    readonly property Item focused: Window.activeFocusItem
+    onFocusedChanged: Qt.callLater(keepKeyboard)
+    function keepKeyboard() {
+        if (visible && Window.active && (focused === null || focused === Window.contentItem)) takeKeyboard()
+    }
 
     // A click beside everything takes the keys from a text or a button: they
     // are the page's again.
@@ -184,6 +195,13 @@ Item {
             else return
             event.accepted = true
         }
+        Keys.onSpacePressed: {
+            if (page.view.row >= 0) Commands.run("library.select", page.view.nameAt(page.view.row))
+        }
+        Keys.onEscapePressed: (event) => {
+            if (page.images.selected > 0) Commands.run("library.unselect")
+            else event.accepted = false
+        }
         Keys.onReturnPressed: openMarked()
         Keys.onEnterPressed: openMarked()
 
@@ -204,7 +222,8 @@ Item {
         anchors.bottom: parent.bottom
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth
-        bottomMargin: Theme.space16
+        // The last row can be brought above the bar.
+        bottomMargin: bar.visible ? bar.height + 2 * Theme.space16 : Theme.space16
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         reuseItems: true
@@ -216,6 +235,7 @@ Item {
             required property int index
             required property string name
             required property bool favourite
+            required property bool selected
             required property string thumb
 
             width: grid.cellWidth
@@ -228,6 +248,16 @@ Item {
                 thumb: cell.thumb
                 current: cell.index === page.view.row
                 favourite: cell.favourite
+                selected: cell.selected
+                selecting: page.images.selected > 0
+                onTickClicked: {
+                    grid.forceActiveFocus()
+                    Commands.run("library.select", cell.name)
+                }
+                onRangeAsked: {
+                    grid.forceActiveFocus()
+                    Commands.run("library.selectto", cell.name)
+                }
                 onHeartClicked: Commands.run("library.heart", cell.name)
                 onClicked: Commands.run("library.open", cell.name)
             }
@@ -241,6 +271,14 @@ Item {
         anchors.right: parent.right
         anchors.top: grid.top
         anchors.bottom: parent.bottom
+    }
+    SelectionBar {
+        id: bar
+        visible: grid.visible && page.images.selected > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.space16
+        text: page.images.selectedText
     }
     LibraryLarge {
         id: open

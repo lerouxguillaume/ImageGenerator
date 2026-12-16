@@ -1372,7 +1372,7 @@ void testCommands() {
     for (const Spec& spec : all())
         if (!spec.shortcut.empty())
             CHECK(spec.everywhere == (spec.shortcut.starts_with("Ctrl+") && spec.shortcut != "Ctrl+Z"
-                                  && spec.shortcut != "Ctrl+F"));
+                                  && spec.shortcut != "Ctrl+F" && spec.shortcut != "Ctrl+A"));
     CHECK(generate.shortcut == "Ctrl+Return" && shortcutLabel(generate.shortcut) == "Ctrl ↵");
     CHECK(shortcutLabel("Ctrl+K") == "Ctrl K" && shortcutLabel("") == "" && shortcutLabel("F2") == "F2");
 
@@ -1396,9 +1396,9 @@ void testCommands() {
     // First the title that starts with it, then a word that does, then inside.
     CHECK(ids(match("open")) == "library.tocreate nav.create nav.train nav.library nav.models nav.settings library.copy library.delete");
     CHECK(ids(match("lib")) == "create.inlibrary library.favourite nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.favourite library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete library.othertools");
-    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall nav.assistant frame.activity create.guideshown");
-    CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.close nav.assistant frame.activity"));
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.favourite create.info create.inlibrary library.find library.sheet library.showsheet library.favourite library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete library.othertools");
+    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary library.favourites library.othertools library.showall library.showsheet nav.assistant frame.activity create.guideshown");
+    CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.showall library.selectall library.sheet library.close nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");
@@ -1796,6 +1796,27 @@ void testImageStrip() {
     strip.restored("b");
     CHECK((strip.files() == Files{"c", "b", "a"}) && strip.shown() == "b" && strip.gone().empty());
 
+    // Several at once are one deletion, brought back the last one first.
+    {
+        create::ImageStrip some;
+        for (const char* file : {"1", "2", "3", "4"}) some.wrote(file);
+        some.pick("3");
+        some.removed("1");
+        some.removed(Files{"3", "2", "elsewhere"});
+        CHECK((some.files() == Files{"4"}) && some.shown() == "4");
+        CHECK((some.goneLast() == Files{"3", "2", "elsewhere"}) && some.gone().size() == 4);
+        some.restored("elsewhere");
+        some.restored("2");
+        some.restored("3");
+        CHECK((some.files() == Files{"4", "3", "2"}) && some.shown() == "3" && (some.goneLast() == Files{"1"}));
+        // One that cannot come back leaves Undo to the one before.
+        some.removed("2");
+        some.forget("2");
+        CHECK((some.goneLast() == Files{"1"}) && (some.files() == Files{"4", "3"}));
+        some.forget("1");
+        CHECK(some.goneLast().empty());
+    }
+
     // One that is not shown leaves the view alone.
     strip.removed("a");
     CHECK(strip.shown() == "b");
@@ -1881,6 +1902,9 @@ void testWaitingLine() {
         area.outputPath = "/out/e.png";
         const jobs::AnyJob recoloured = area;
         CHECK(jobs::outputOf(recoloured) == "/out/e.png" && jobs::sourceOf(recoloured) == "/out/a.png");
+        const jobs::AnyJob sheet = SheetJob{{"/out/a.png", "/out/b.png"}, "/out/sheet_1.png"};
+        CHECK(jobs::outputOf(sheet) == "/out/sheet_1.png" && jobs::sourceOf(sheet).empty());
+        CHECK(jobs::doingOf(sheet) == "Sheet" && jobs::failedTitleOf(sheet) == "Sheet not made");
         CHECK(jobs::doingOf(recoloured) == "Recolour" && jobs::failedTitleOf(recoloured) == "Not recoloured");
         CHECK(jobs::doingOf(fixed) == "Fix faces" && jobs::failedTitleOf(fixed) == "Faces not fixed");
     }

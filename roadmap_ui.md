@@ -539,8 +539,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       Guillaume, not every file without our data). They add up and last until the app
       closes. The open image stays in the list whatever is asked, until it is left.
       The data is read in the background and kept in memory (`library::Index`).
-   6. **Selection and trash:** several images to a sheet or to the trash, one Undo for
-      all; the trash seen, and any image of it restored. The Qt window does not empty
+   6. **Selection and trash**, in two parts. The selection: built. A tick on the tiles,
+      Ctrl and Shift with a click, Space, Ctrl+A, Escape; a bar with Sheet and Delete.
+      What a search hides is no longer selected. Several deleted are one deletion, with
+      one Undo. A sheet waits in the line as any job (Guillaume's choice), and leaves
+      Create as it is: not in its strip. The trash: to do, seen from a chip "Trash 12",
+      and any image of it restored. The Qt window does not empty
       the trash yet: images deleted more than 30 days ago go, as in the old one.
    7. **Compare:** two images side by side, with what differs.
    Moved out: "Add to a dataset" to step 8, whose screen shows the dataset; the filter

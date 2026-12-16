@@ -49,25 +49,35 @@ public:
 
     // The file is gone (deleted): when it was shown, the one after it in the
     // strip is, else the one before.
-    void removed(const std::string& file);
+    void removed(const std::string& file) { removed(std::vector<std::string>{file}); }
+    // Several deleted at once: one Undo brings them all back.
+    void removed(const std::vector<std::string>& files);
     // It is back: at its place, and shown when it was as it went (one deleted
     // in the Library leaves the view of Create alone).
     void restored(const std::string& file);
     // The files removed and not restored, the last one last: what Undo can
     // bring back.
     std::vector<std::string> gone() const;
+    // Those of the last deletion. They are brought back the last one first,
+    // each at the place it had.
+    std::vector<std::string> goneLast() const;
+    // One of them cannot come back: Undo goes on to the others.
+    void forget(const std::string& file);
 
 private:
     void start(const std::string& source, bool watched);
+    void remove(const std::string& file);
 
     struct Gone {
         std::string file;
         int         index = -1;   // -1: it was not in the strip
         bool        shown = false;
+        int         group = 0;    // which deletion it went in
     };
 
     std::vector<std::string> files_;
     std::vector<Gone>        gone_;
+    int                      group_ = 0;
     std::string              shown_;
     std::string              source_;   // of the run that goes on
     bool                     running_  = false;

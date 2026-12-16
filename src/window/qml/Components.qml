@@ -369,6 +369,11 @@ Window {
                 Heading { text: "The heart of a tile: a favourite, another image" }
                 HeartButton { favourite: true }
                 HeartButton { }
+                Heading { text: "The tick of a tile: selected, another image" }
+                TickMark { ticked: true }
+                TickMark { }
+                Heading { text: "What is done with the selected images" }
+                SelectionBar { text: "3 selected" }
                 Heading { text: "What an image was made from: one that opens, one that is gone, the image itself" }
                 HistoryStep { what: "From the prompt, seed 42"; file: "img_1.png"; thumb: "image://thumbs/0/00" }
                 HistoryStep { what: "Not in this folder"; file: "img_0.png" }

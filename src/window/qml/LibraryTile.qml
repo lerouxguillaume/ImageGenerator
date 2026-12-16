@@ -3,7 +3,10 @@ import QtQuick
 // An image of the Library, cut to a square: its thumbnail, once it is made.
 // Under the mouse its border is lighter and its tip is the file's name; a
 // click asks for it. `current`: the one the keys are on. A favourite has its
-// heart in the corner, and any image under the mouse one to click.
+// heart in the corner, and any image under the mouse one to click; so has one
+// that is selected its tick, in the other corner, and all of them one while
+// some are (`selecting`). Ctrl and a click ask for the tick, Shift and a click
+// for a range up to it.
 Item {
     id: tile
 
@@ -11,8 +14,12 @@ Item {
     property string name
     property bool current: false
     property bool favourite: false
+    property bool selected: false
+    property bool selecting: false
     signal clicked()
     signal heartClicked()
+    signal tickClicked()
+    signal rangeAsked()
 
     Accessible.role: Accessible.Button
     Accessible.name: name
@@ -45,11 +52,21 @@ Item {
         anchors.fill: parent
         radius: Theme.radiusSmall
         color: "transparent"
-        border.width: tile.current ? Theme.litBorder : Theme.hairline
-        border.color: tile.current ? Theme.accentLit : mouse.hovered ? Theme.textDim : Theme.line
+        border.width: tile.current || tile.selected ? Theme.litBorder : Theme.hairline
+        border.color: tile.current ? Theme.accentLit : tile.selected ? Theme.accent : mouse.hovered ? Theme.textDim : Theme.line
     }
     HoverHandler { id: mouse; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: tile.clicked() }
+    TapHandler { acceptedModifiers: Qt.NoModifier; onTapped: tile.clicked() }
+    TapHandler { acceptedModifiers: Qt.ControlModifier; onTapped: tile.tickClicked() }
+    TapHandler { acceptedModifiers: Qt.ShiftModifier; onTapped: tile.rangeAsked() }
+    TickMark {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.margins: Theme.space6
+        visible: tile.selected || tile.selecting || mouse.hovered
+        ticked: tile.selected
+        onClicked: tile.tickClicked()
+    }
     HeartButton {
         anchors.right: parent.right
         anchors.top: parent.top

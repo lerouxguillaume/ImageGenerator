@@ -30,12 +30,13 @@ bool View::step(gallery::Step step, int cols, const Images& images) {
     return true;
 }
 
-void View::follow(const Images& images) {
+void View::follow(const Images& images, bool read) {
     if (name_.empty()) return;
     if (const int now = rowOf(name_, images); now >= 0) {
         row_ = now;
         return;
     }
+    if (row_ < 0 && !read) return;
     if (row_ < 0 || images.empty()) {
         *this = View();
         return;

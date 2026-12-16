@@ -15,6 +15,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -70,10 +71,12 @@ public:
     // False: not done, which a notice says.
     // `file`: any image, the one shown or one of the Library.
     bool copy(const std::string& file);
-    bool remove(const std::string& file);
-    // The last image deleted since the app was opened, on either screen.
-    // Returns its path; "": not done.
-    std::string undo();
+    // To the trash, together: one Undo brings them all back. Returns those
+    // that went; a notice says which did not.
+    std::vector<std::string> remove(const std::vector<std::string>& files);
+    // The last deletion since the app was opened, on either screen. Returns
+    // the images that are back; a notice says which are not.
+    std::vector<std::string> undo();
 
 signals:
     // Another image is shown, or its place changed.
@@ -96,6 +99,7 @@ private:
     std::optional<gallery::GenerationRecord>  record_;
     bool                                      inOutput_ = false;   // directly in the output folder
     int                                       undoNotice_ = 0;     // the card that offers Undo
+    std::size_t                               undoOf_     = 0;     // how many images it speaks of
 };
 
 }  // namespace window

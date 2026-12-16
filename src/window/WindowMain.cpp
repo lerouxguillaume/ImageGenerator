@@ -50,10 +50,12 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace window {
 namespace {
@@ -243,19 +245,24 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     commands.give("create.copy", {[&actions](const QString&) { return actions.copy(actions.file()) ? Ran::Done : Ran::Failed; },
                                   [&actions] { return actions.whyNotShown(); }});
     // On either screen, and then told to all who show the image.
-    const auto remove = [&actions, &tools, &library](const std::string& file) {
-        if (!actions.remove(file)) return Ran::Failed;
-        tools.deleted(file);
-        library.removed(std::filesystem::path(file).filename().string());
-        return Ran::Done;
+    const auto namesOf = [](const std::vector<std::string>& files) {
+        std::vector<std::string> names;
+        for (const std::string& file : files) names.push_back(std::filesystem::path(file).filename().string());
+        return names;
     };
-    commands.give("create.delete", {[&actions, remove](const QString&) { return remove(actions.file()); },
+    const auto remove = [&actions, &tools, &library, namesOf](const std::vector<std::string>& files) {
+        const std::vector<std::string> gone = actions.remove(files);
+        for (const std::string& file : gone) tools.deleted(file);
+        library.removed(namesOf(gone));
+        return gone.empty() ? Ran::Failed : Ran::Done;
+    };
+    commands.give("create.delete", {[&actions, remove](const QString&) { return remove({actions.file()}); },
                                     [&actions] { return actions.whyNotDelete(); }});
-    commands.give("frame.undodelete", {[&actions, &library, &libraryView](const QString&) {
-                                           const std::string back = actions.undo();
+    commands.give("frame.undodelete", {[&actions, &library, &libraryView, namesOf](const QString&) {
+                                           const std::vector<std::string> back = actions.undo();
                                            if (back.empty()) return Ran::Failed;
                                            library.restored(back);
-                                           libraryView.restored(std::filesystem::path(back).filename().string());
+                                           libraryView.restored(namesOf(back));
                                            return Ran::Done;
                                        },
                                        [&actions] { return actions.whyNotUndo(); }});
@@ -341,7 +348,55 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    },
                                    openFirst});
     commands.give("library.delete",
-                  {[&libraryView, remove](const QString&) { return remove(libraryView.file()); }, openFirst});
+                  {[&library, &libraryView, remove](const QString&) {
+                       return remove(libraryView.large() ? std::vector{libraryView.file()} : library.selectedFiles());
+                   },
+                   [&libraryView] { return libraryView.whyNotDelete(); }});
+    commands.give("library.select", {[&library](const QString& name) {
+                                         return library.select(name.toStdString()) ? Ran::Done : Ran::Failed;
+                                     },
+                                     {}});
+    commands.give("library.selectto", {[&library, &libraryView](const QString& name) {
+                                           return library.selectTo(name.toStdString(), libraryView.name().toStdString())
+                                                      ? Ran::Done : Ran::Failed;
+                                       },
+                                       {}});
+    commands.give("library.selectall", {[&library, &libraryView](const QString&) {
+                                            libraryView.close();
+                                            library.selectAll();
+                                            return Ran::Done;
+                                        },
+                                        {}});
+    commands.give("library.unselect", {[&library](const QString&) {
+                                           library.selectNone();
+                                           return Ran::Done;
+                                       },
+                                       [&library] {
+                                           return library.selected() > 0 ? QString()
+                                                                         : QStringLiteral("No image is selected.");
+                                       }});
+    commands.give("library.sheet", {[&jobs, &library](const QString&) {
+                                        if (!jobs.sheet("library.sheet", library.selectedFiles())) return Ran::Failed;
+                                        library.selectNone();
+                                        return Ran::Started;
+                                    },
+                                    [&libraryView] { return libraryView.whyNotSheet(); }});
+    const auto lastSheet = std::make_shared<std::string>();
+    QObject::connect(&jobs, &JobQueue::sheetMade, &commands, [&commands, &notices, lastSheet](const QString& file) {
+        *lastSheet = std::filesystem::path(file.toStdString()).filename().string();
+        commands.refresh();
+        notices.post(notice::Kind::Done, "Sheet saved", "", {"library.showsheet", "Show"});
+    });
+    commands.give("library.showsheet", {[&shell, &libraryView, lastSheet](const QString&) {
+                                            libraryView.openNew(*lastSheet);
+                                            shell.show(Shell::Library);
+                                            return Ran::Done;
+                                        },
+                                        [lastSheet] {
+                                            return lastSheet->empty() ? QStringLiteral("No sheet was made yet.")
+                                                                      : QString();
+                                        }});
+    QObject::connect(&library, &LibraryImages::selectionChanged, &commands, &Commands::refresh);
     commands.give("create.putdown", {[&tools](const QString&) {
                                          tools.putDown();
                                          return Ran::Done;

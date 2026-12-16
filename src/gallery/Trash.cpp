@@ -167,11 +167,14 @@ Deleted deleteImage(const fs::path& file, const fs::path& outputDir,
     return out;
 }
 
-std::optional<Trashed> lastDeleted(const fs::path& outputDir) {
+namespace {
+
+// `name`: null for an image of any name.
+std::optional<Trashed> lastOf(const fs::path& outputDir, const std::string* name) {
     const std::vector<Line> lines = readLines(outputDir);
     const std::map<std::string, Line> last = lastByTrashed(lines);
     for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
-        if (it->action != "deleted") continue;
+        if (it->action != "deleted" || (name && it->file != *name)) continue;
         const auto now = last.find(it->trashed);
         if (now == last.end() || now->second.action != "deleted") continue;   // taken back since
         const fs::path trashed = trashDir(outputDir) / it->trashed;
@@ -181,20 +184,30 @@ std::optional<Trashed> lastDeleted(const fs::path& outputDir) {
     return std::nullopt;
 }
 
+} // namespace
+
+std::optional<Trashed> lastDeleted(const fs::path& outputDir) { return lastOf(outputDir, nullptr); }
+std::optional<Trashed> lastDeleted(const fs::path& outputDir, const std::string& name) {
+    return lastOf(outputDir, &name);
+}
+
 Restored restoreLastDeleted(const fs::path& outputDir, std::chrono::system_clock::time_point now) {
-    Restored out;
     const std::optional<Trashed> last = lastDeleted(outputDir);
-    if (!last) {
-        out.error = "nothing to restore";
-        return out;
-    }
-    const fs::path target = outputDir / last->name;
+    if (last) return restore(*last, outputDir, now);
+    Restored none;
+    none.error = "nothing to restore";
+    return none;
+}
+
+Restored restore(const Trashed& image, const fs::path& outputDir, std::chrono::system_clock::time_point now) {
+    Restored       out;
+    const fs::path target = outputDir / image.name;
     std::error_code ec;
     if (fs::exists(target, ec)) {
-        out.error = "an image named " + last->name + " is in the output folder";
+        out.error = "an image named " + image.name + " is in the output folder";
         return out;
     }
-    fs::rename(last->trashed, target, ec);
+    fs::rename(image.trashed, target, ec);
     if (ec) {
         out.error = ec.message();
         return out;
@@ -204,8 +217,8 @@ Restored restoreLastDeleted(const fs::path& outputDir, std::chrono::system_clock
     appendLine(outputDir, {{"time", utcText(now)},
                            {"unix", unixSeconds(now)},
                            {"action", "restored"},
-                           {"file", last->name},
-                           {"trashed", fs::path(last->trashed).filename().string()}});
+                           {"file", image.name},
+                           {"trashed", fs::path(image.trashed).filename().string()}});
     return out;
 }
 

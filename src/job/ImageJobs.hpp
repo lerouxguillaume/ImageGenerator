@@ -6,6 +6,7 @@
 #include "../upscale/UpscalePlan.hpp"
 
 #include <string>
+#include <vector>
 
 // The Upscale action: one file of the gallery enlarged into a new file.
 struct UpscaleJob {
@@ -27,4 +28,10 @@ struct DetailJob {
 // (SharpenJobBuilder.hpp).
 struct SharpenJob {
     sd::SharpenRequest request;
+};
+
+// A contact sheet: files of the gallery side by side in a new file.
+struct SheetJob {
+    std::vector<std::string> sourcePaths;
+    std::string              outputPath;
 };
