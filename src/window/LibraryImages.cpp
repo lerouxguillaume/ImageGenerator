@@ -3,6 +3,7 @@
 #include "FavouriteImages.hpp"
 #include "LibraryThumbs.hpp"
 #include "Session.hpp"
+#include "../gallery/ImageMetadata.hpp"
 #include "../gallery/ThumbCache.hpp"
 #include "../library/View.hpp"
 #include "../managers/Logger.hpp"
@@ -23,6 +24,51 @@ namespace window {
 namespace {
 
 constexpr std::chrono::seconds kLookEvery{1};
+// How long the files' data is read before what was found is shown.
+constexpr std::chrono::milliseconds kReadFor{250};
+
+library::Facts readFacts(const gallery::ImageEntry& image) {
+    // A file nothing can be read of is an image without data.
+    try {
+        return library::factsOf(image.filename, gallery::readAnyRecord(image.path));
+    } catch (const std::exception& e) {
+        Logger::warn("Library: the data of " + image.filename + " could not be read: " + e.what());
+        return library::factsOf(image.filename, std::nullopt);
+    }
+}
+
+QStringList namesOf(const std::vector<library::Choice>& choices, const QString& any) {
+    QStringList out{any};
+    for (const library::Choice& choice : choices) out.push_back(QString::fromStdString(choice.maker.name));
+    return out;
+}
+
+QStringList notesOf(const std::vector<library::Choice>& choices) {
+    QStringList out{QString()};
+    for (const library::Choice& choice : choices)
+        out.push_back(QString::fromStdString(library::countText(static_cast<std::size_t>(choice.count))));
+    return out;
+}
+
+// In the menu, whose first row is "any".
+int rowOfKey(const std::vector<library::Choice>& choices, const std::string& key) {
+    for (std::size_t i = 0; i < choices.size(); ++i)
+        if (choices[i].maker.key == key) return static_cast<int>(i) + 1;
+    return 0;
+}
+
+QString keyAt(const std::vector<library::Choice>& choices, int row) {
+    return row >= 1 && static_cast<std::size_t>(row) <= choices.size()
+               ? QString::fromStdString(choices[static_cast<std::size_t>(row) - 1].maker.key)
+               : QString::fromLatin1(LibraryImages::kAny);
+}
+
+// None: no row of that key.
+std::optional<library::Maker> makerOf(const std::vector<library::Choice>& choices, const QString& key) {
+    if (key == QLatin1String(LibraryImages::kAny)) return library::Maker{};
+    const int row = rowOfKey(choices, key.toStdString());
+    return row > 0 ? std::optional(choices[static_cast<std::size_t>(row) - 1].maker) : std::nullopt;
+}
 
 std::optional<std::filesystem::file_time_type> dateOf(const std::filesystem::path& folder) {
     std::error_code ec;
@@ -47,7 +93,11 @@ LibraryImages::LibraryImages(Session& session, FavouriteImages& favourites, QObj
     : QAbstractListModel(parent), session_(session), favourites_(favourites) {
     connect(&favourites_, &FavouriteImages::changed, this, [this] {
         if (count() > 0) emit dataChanged(index(0), index(count() - 1), {Favourite});
+        if (!filter_.favourites()) return;
+        sift();
+        emit changed();
     });
+    facts_.setMaxThreadCount(1);
     reader_.setMaxThreadCount(1);
     timer_.setInterval(kLookEvery);
     connect(&timer_, &QTimer::timeout, this, &LibraryImages::look);
@@ -71,11 +121,11 @@ std::filesystem::path LibraryImages::folder() const { return seen_.read ? seen_.
 
 void LibraryImages::removed(const std::string& name) {
     stale_        = true;
-    const int row = library::rowOf(name, images_);
+    const int row = library::rowOf(name, all_);
     if (row < 0) return;
-    beginRemoveRows({}, row, row);
-    images_.erase(images_.begin() + row);
-    endRemoveRows();
+    all_.erase(all_.begin() + row);
+    sift();
+    listChoices();
     emit changed();
 }
 
@@ -85,14 +135,13 @@ void LibraryImages::restored(const std::string& file) {
     std::error_code             ec;
     const auto                  date = std::filesystem::last_write_time(path, ec);
     const std::string           name = path.filename().string();
-    if (ec || !seen_.read || library::rowOf(name, images_) >= 0) return;
+    if (ec || !seen_.read || library::rowOf(name, all_) >= 0) return;
     const gallery::ImageEntry image{(seen_.folder / name).string(), name, date};
-    const auto at  = std::lower_bound(images_.begin(), images_.end(), image, gallery::listedBefore);
-    const int  row = static_cast<int>(at - images_.begin());
-    beginInsertRows({}, row, row);
-    images_.insert(at, image);
-    endInsertRows();
+    all_.insert(std::lower_bound(all_.begin(), all_.end(), image, gallery::listedBefore), image);
+    sift();
+    listChoices();
     emit changed();
+    readMore();
 }
 
 void LibraryImages::look() {
@@ -138,6 +187,17 @@ void LibraryImages::take(const library::Seen& seen, const std::vector<gallery::I
     seen_ = seen;
     // Their file is in the folder: one written elsewhere changes its date.
     favourites_.readAgain();
+    all_ = fresh;
+    index_.keepOnly(all_);
+    sift();
+    listChoices();
+    emit changed();
+    readMore();
+}
+
+void LibraryImages::sift() {
+    const std::vector<gallery::ImageEntry> fresh =
+        library::shownOf(all_, index_, filter_, favourites_.names(), held_);
     for (const library::Step& step : library::stepsBetween(images_, fresh)) {
         const int  last = step.at + step.count - 1;
         const auto at   = images_.begin() + step.at;
@@ -151,8 +211,129 @@ void LibraryImages::take(const library::Seen& seen, const std::vector<gallery::I
             endRemoveRows();
         }
     }
+}
+
+void LibraryImages::listChoices() {
+    std::vector<library::Choice> models = library::modelsOf(all_, index_, filter_.model());
+    std::vector<library::Choice> loras  = library::lorasOf(all_, index_, filter_.lora());
+    // Said only when they are others: a menu that is open is made again.
+    if (models == models_ && loras == loras_) return;
+    models_ = std::move(models);
+    loras_  = std::move(loras);
+    emit choicesChanged();
+}
+
+void LibraryImages::readMore() {
+    if (reading_) return;
+    std::vector<gallery::ImageEntry> missing = index_.missing(all_);
+    left_                                    = static_cast<int>(missing.size());
+    if (missing.empty()) {
+        if (read_ == 0) return;
+        const auto took = std::chrono::steady_clock::now() - readBegan_;
+        Logger::info("Library: the data of " + library::countText(static_cast<std::size_t>(read_)) + " read in "
+                     + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()) + " ms");
+        read_ = 0;
+        return;
+    }
+    if (read_ == 0) readBegan_ = std::chrono::steady_clock::now();
+    reading_ = true;
+    facts_.start([this, missing = std::move(missing)] {
+        const auto                                               until = std::chrono::steady_clock::now() + kReadFor;
+        std::vector<std::pair<gallery::ImageEntry, library::Facts>> found;
+        for (const gallery::ImageEntry& image : missing) {
+            found.emplace_back(image, readFacts(image));
+            if (std::chrono::steady_clock::now() >= until) break;
+        }
+        QMetaObject::invokeMethod(
+            this,
+            [this, found = std::move(found)]() mutable {
+                reading_ = false;
+                read_ += static_cast<int>(found.size());
+                for (auto& [image, facts] : found) index_.put(image, std::move(facts));
+                // The folder may have changed meanwhile.
+                index_.keepOnly(all_);
+                sift();
+                listChoices();
+                // Before it is said: what is said tells how many are left.
+                readMore();
+                emit changed();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void LibraryImages::asked() {
+    sift();
+    listChoices();
+    emit filterChanged();
+    emit choicesChanged();   // the row that is chosen
     emit changed();
 }
+
+void LibraryImages::search(const QString& typed) {
+    if (typed == searched()) return;
+    filter_.search(typed.toStdString());
+    asked();
+}
+
+QString LibraryImages::modelAt(int row) const { return keyAt(models_, row); }
+QString LibraryImages::loraAt(int row) const { return keyAt(loras_, row); }
+
+bool LibraryImages::chooseModel(const QString& key) {
+    const std::optional<library::Maker> model = makerOf(models_, key);
+    if (!model) return false;
+    filter_.setModel(*model);
+    asked();
+    return true;
+}
+
+bool LibraryImages::chooseLora(const QString& key) {
+    const std::optional<library::Maker> lora = makerOf(loras_, key);
+    if (!lora) return false;
+    filter_.setLora(*lora);
+    asked();
+    return true;
+}
+
+void LibraryImages::switchFavourites() {
+    filter_.setFavourites(!filter_.favourites());
+    asked();
+}
+
+void LibraryImages::switchOtherTools() {
+    filter_.setOtherTools(!filter_.otherTools());
+    asked();
+}
+
+void LibraryImages::clearFilters() {
+    filter_ = {};
+    asked();
+}
+
+void LibraryImages::hold(const std::string& name) {
+    if (name == held_) return;
+    held_             = name;
+    const int  before = count();
+    const bool there  = name.empty() || library::rowOf(name, images_) >= 0;
+    sift();
+    if (count() != before || !there) emit changed();
+}
+
+QString LibraryImages::countText() const {
+    return QString::fromStdString(library::countText(images_.size(), all_.size(), filter_.on()));
+}
+
+QString LibraryImages::readingText() const {
+    // Not before the first part is in: a folder read at once says nothing.
+    return read_ > 0 && reading_ ? QStringLiteral("Reading %1 of %2").arg(total() - left_).arg(total()) : QString();
+}
+
+QStringList LibraryImages::models() const { return namesOf(models_, QStringLiteral("Any model")); }
+QStringList LibraryImages::modelNotes() const { return notesOf(models_); }
+int         LibraryImages::modelRow() const { return rowOfKey(models_, filter_.model().key); }
+QStringList LibraryImages::loras() const { return namesOf(loras_, QStringLiteral("Any LoRA")); }
+QStringList LibraryImages::loraNotes() const { return notesOf(loras_); }
+int         LibraryImages::loraRow() const { return rowOfKey(loras_, filter_.lora().key); }
 
 int LibraryImages::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
 

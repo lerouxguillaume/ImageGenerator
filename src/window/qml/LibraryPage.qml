@@ -5,6 +5,8 @@ import ImageGenerator
 
 // The Library: the images of the output folder, the newest first, as many in
 // a row as the window has room for; or the one that is open (LibraryLarge).
+// Over the grid the search, which acts as it is typed, and the filters: which
+// images they leave is library::Filter's.
 // The arrows, Home and End move the mark in the grid, Enter opens its image.
 Item {
     id: page
@@ -30,6 +32,20 @@ Item {
         function onLargeSwitched() { if (page.visible) page.takeKeyboard() }
         function onChosen() { grid.positionViewAtIndex(page.view.row, GridView.Contain) }
     }
+    Connections {
+        target: page.images
+
+        function onFilterChanged() {
+            // Let go by a chip: the field says so too.
+            if (search.text !== page.images.searched) search.text = page.images.searched
+            if (page.view.row >= 0) grid.positionViewAtIndex(page.view.row, GridView.Contain)
+            else grid.positionViewAtBeginning()
+        }
+        function onSearchAsked() {
+            search.forceActiveFocus()
+            search.selectAll()
+        }
+    }
 
     Text {
         id: heading
@@ -46,18 +62,110 @@ Item {
     Text {
         anchors.left: heading.right
         anchors.leftMargin: Theme.space12
+        anchors.right: search.left
+        anchors.rightMargin: Theme.space12
         anchors.baseline: heading.baseline
-        visible: !page.view.large && page.images.ready && page.images.count > 0
-        text: page.images.countText
+        visible: !page.view.large && page.images.ready && page.images.total > 0
+        text: [page.images.countText, page.images.readingText].filter(part => part.length > 0).join("  ·  ")
         color: Theme.textDim
         font.pixelSize: Theme.textBody
+        elide: Text.ElideRight
     }
-    Text {
-        anchors.centerIn: parent
+    Field {
+        id: search
+        visible: !page.view.large
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space24
+        anchors.verticalCenter: heading.verticalCenter
+        width: Theme.librarySearchWidth
+        name: "Search prompts"
+        controlName: "library.search"
+        live: true
+        onTextChanged: page.images.search(text)
+        onDismissed: page.takeKeyboard()
+        onAccepted: page.takeKeyboard()
+        Keys.onDownPressed: page.takeKeyboard()
+    }
+    Flow {
+        id: filters
+        visible: !page.view.large
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.space24
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space24
+        anchors.top: heading.bottom
+        anchors.topMargin: Theme.space16
+        spacing: Theme.space8
+
+        Chip {
+            text: "All"
+            checked: !page.images.filtered
+            command: "library.showall"
+        }
+        Chip {
+            width: Math.min(implicitWidth, Theme.menuWidth)
+            text: page.images.model.length > 0 ? page.images.model : "Any model"
+            arrow: true
+            checked: page.images.model.length > 0
+            controlName: "library.model"
+            acts: false
+            onClicked: models.toggle()
+
+            Menu {
+                id: models
+                choices: page.images.models
+                notes: page.images.modelNotes
+                current: page.images.modelRow
+                onPicked: (index) => Commands.run("library.model", page.images.modelAt(index))
+            }
+        }
+        Chip {
+            width: Math.min(implicitWidth, Theme.menuWidth)
+            text: page.images.lora.length > 0 ? page.images.lora : "Any LoRA"
+            arrow: true
+            checked: page.images.lora.length > 0
+            controlName: "library.lora"
+            acts: false
+            onClicked: loras.toggle()
+
+            Menu {
+                id: loras
+                choices: page.images.loras
+                notes: page.images.loraNotes
+                current: page.images.loraRow
+                onPicked: (index) => Commands.run("library.lora", page.images.loraAt(index))
+            }
+        }
+        Chip {
+            text: "Favourites"
+            checked: page.images.favouritesOnly
+            command: "library.favourites"
+        }
+        Chip {
+            text: "From other tools"
+            checked: page.images.otherToolsOnly
+            command: "library.othertools"
+        }
+    }
+    Column {
+        anchors.centerIn: grid
         visible: !page.view.large && page.images.ready && page.images.count === 0
-        text: "The images you make are kept here"
-        color: Theme.textDim
-        font.pixelSize: Theme.textLead
+        spacing: Theme.space16
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: page.images.total === 0 ? "The images you make are kept here"
+                  : page.images.readingText.length > 0 ? "No image found yet" : "No image matches"
+            color: Theme.textDim
+            font.pixelSize: Theme.textLead
+        }
+        PushButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: page.images.filtered && page.images.total > 0
+            text: "Show all images"
+            command: "library.showall"
+            controlName: ""
+        }
     }
     GridView {
         id: grid
@@ -91,7 +199,7 @@ Item {
         anchors.right: parent.right
         // Each tile has its gap at its right and under it, the last ones too.
         anchors.rightMargin: Theme.space24 - gap
-        anchors.top: heading.bottom
+        anchors.top: filters.bottom
         anchors.topMargin: Theme.space16
         anchors.bottom: parent.bottom
         cellWidth: Math.floor(width / columns)

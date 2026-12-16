@@ -218,6 +218,20 @@ inline constexpr Spec kCommands[] = {
     // the one that is open.
     {.id = "library.open", .title = "Open an image of the Library", .screen = Screen::Library,
      .takes = Takes::Value, .control = false},
+    // The search field, and the keys that go to it; one model and one LoRA by
+    // their keys (library::Maker), "any" for all; the two switches.
+    {.id = "library.search", .title = "Search the prompts", .screen = Screen::Library, .takes = Takes::Typed},
+    {.id = "library.find", .title = "Search the images", .screen = Screen::Library, .control = false,
+     .shortcut = "Ctrl+F", .icon = "search", .everywhere = false},
+    {.id = "library.model", .title = "Show the images of one model", .screen = Screen::Library,
+     .takes = Takes::Value},
+    {.id = "library.lora", .title = "Show the images of one LoRA", .screen = Screen::Library,
+     .takes = Takes::Value},
+    {.id = "library.favourites", .title = "Show favourites only, or not", .screen = Screen::Library,
+     .icon = "heart"},
+    {.id = "library.othertools", .title = "Show images from other tools only, or not", .screen = Screen::Library,
+     .icon = "library"},
+    {.id = "library.showall", .title = "Show all images", .screen = Screen::Library, .icon = "library"},
     {.id = "library.close", .title = "Back to all images", .screen = Screen::Library, .icon = "library"},
     {.id = "library.previous", .title = "Newer image", .screen = Screen::Library, .icon = "left"},
     {.id = "library.next", .title = "Older image", .screen = Screen::Library, .icon = "right"},

@@ -530,8 +530,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       tiles, and the key F. Kept in `favourites.json` of the output folder, not in the
       images (never written again; a JPEG too): one renamed or moved outside the app
       loses it, one deleted and restored has it again.
-   5. **Search and filters:** the words of the prompt, model, LoRA, favourites, other
-      tools. The images' data is read in the background.
+   5. **Search and filters:** built. A field (Ctrl+F) that acts as it is typed, on the
+      prompt as typed, the regions' texts and the file's name: each word must start a
+      word of them, so that "cat" does not find "education"; not on the negative
+      prompt nor the quality words, which would find nearly all. One model, one LoRA
+      (those the images were made with, installed or not, with their counts),
+      favourites, other tools (only images whose settings can be read, as approved by
+      Guillaume, not every file without our data). They add up and last until the app
+      closes. The open image stays in the list whatever is asked, until it is left.
+      The data is read in the background and kept in memory (`library::Index`).
    6. **Selection and trash:** several images to a sheet or to the trash, one Undo for
       all; the trash seen, and any image of it restored. The Qt window does not empty
       the trash yet: images deleted more than 30 days ago go, as in the old one.

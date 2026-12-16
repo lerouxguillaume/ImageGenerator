@@ -118,6 +118,15 @@ Windows. "Windows" means it has to be seen there.
      (seed locked); what Create has no control for is under "From the image", and its
      cross takes it away; a notice says what could not be put back, one line each.
      Faint for a file without data.
+   - The search (Ctrl+F) and the chips under "Library". Expected: the images change as
+     the words are typed, with "38 of 305 images"; the menus list the models and LoRAs of
+     the images, with their counts; the filters add up, and `All` lets go of everything,
+     the search too. To report: the log's `Library: the data of ... images read in ... ms`.
+   - With `Favourites` on, an image opened and its heart taken away. Expected: it stays
+     until it is left, then it is gone from the list. An image of "MADE FROM" that the
+     filters hide opens too, with its neighbours.
+   - A search that hides the image Create shows, then "Show in the Library" in Create.
+     Expected: the search is emptied and the image is marked.
    - Under Create's image, "Info and history" and "Show in the Library", also just after
      a run. Expected: that image, open or marked in the grid. Faint for an image dropped
      from another folder.

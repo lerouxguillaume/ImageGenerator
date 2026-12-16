@@ -194,6 +194,7 @@ set(DOMAIN_SOURCES
     src/job/Task.cpp
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp
+    src/library/Filter.cpp
     src/library/ImageList.cpp
     src/library/View.cpp
     src/create/FromImage.cpp

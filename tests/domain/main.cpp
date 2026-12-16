@@ -88,6 +88,7 @@ const std::vector<Test>& tests() {
         {"gallery", "testThumbCache", [](const Given& in) { (void)in; testThumbCache(in.tmp); }},
         {"gallery", "testFavourites", [](const Given& in) { testFavourites(in.tmp); }},
         {"gallery", "testLibraryList", [](const Given& in) { (void)in; testLibraryList(in.tmp); }},
+        {"gallery", "testLibraryFilter", [](const Given&) { testLibraryFilter(); }},
         {"gallery", "testImageFile", [](const Given& in) { (void)in; testImageFile(in.tmp); }},
         {"gallery", "testImageMetadata", [](const Given& in) { (void)in; testImageMetadata(in.tmp); }},
         {"gallery", "testParametersText", [](const Given& in) { (void)in; testParametersText(in.tmp); }},

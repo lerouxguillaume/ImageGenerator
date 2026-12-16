@@ -290,6 +290,33 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        return libraryView.open(name) ? Ran::Done : Ran::Failed;
                                    },
                                    {}});
+    // What is asked of the Library is seen in its grid: an open image is closed.
+    commands.give("library.find", {[&library, &libraryView](const QString&) {
+                                       libraryView.close();
+                                       library.askSearch();
+                                       return Ran::Done;
+                                   },
+                                   {}});
+    commands.give("library.model", {[&library, &libraryView](const QString& key) {
+                                        libraryView.close();
+                                        return library.chooseModel(key) ? Ran::Done : Ran::Failed;
+                                    },
+                                    {}});
+    commands.give("library.lora", {[&library, &libraryView](const QString& key) {
+                                       libraryView.close();
+                                       return library.chooseLora(key) ? Ran::Done : Ran::Failed;
+                                   },
+                                   {}});
+    using Switch = void (LibraryImages::*)();
+    for (const auto& [id, change] : {std::pair<const char*, Switch>{"library.favourites", &LibraryImages::switchFavourites},
+                                     std::pair<const char*, Switch>{"library.othertools", &LibraryImages::switchOtherTools},
+                                     std::pair<const char*, Switch>{"library.showall", &LibraryImages::clearFilters}})
+        commands.give(id, {[&library, &libraryView, change](const QString&) {
+                               libraryView.close();
+                               (library.*change)();
+                               return Ran::Done;
+                           },
+                           {}});
     const auto openFirst = [&libraryView] { return libraryView.whyNotOpen(); };
     commands.give("library.close", {[&libraryView](const QString&) {
                                         libraryView.close();

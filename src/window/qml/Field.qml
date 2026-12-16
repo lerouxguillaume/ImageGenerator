@@ -6,7 +6,8 @@ import QtQuick.Templates as T
 // not the one it came to; Escape puts back the
 // text it had when the keyboard came, or the one it gave last. With a name
 // for the assistant, it can be typed into (AssistantTyping), and what was
-// typed is given when the typing ends.
+// typed is given when the typing ends. One that acts as it is typed (`live`)
+// has nothing to put back: Escape empties it, and once empty leaves it (`dismissed`).
 T.TextField {
     id: field
 
@@ -17,7 +18,9 @@ T.TextField {
     property bool small: false
     // Its name for the assistant; empty: it has none.
     property string controlName
+    property bool live: false
     signal committed(string text)
+    signal dismissed()
 
     // What it held when the keyboard came, or what it gave last: for Escape.
     property string before
@@ -50,6 +53,11 @@ T.TextField {
     }
     onAccepted: give()
     Keys.onEscapePressed: {
+        if (live) {
+            if (text.length > 0) clear()
+            else dismissed()
+            return
+        }
         text = before
         selectAll()
     }

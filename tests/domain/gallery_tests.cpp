@@ -8,6 +8,7 @@
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "gallery/Favourites.hpp"
+#include "library/Filter.hpp"
 #include "library/ImageList.hpp"
 #include "library/View.hpp"
 #include "platform/ExecutablePath.hpp"
@@ -28,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -1468,6 +1470,109 @@ void testLibraryList(const fs::path& tmp) {
     CHECK(!view.large() && view.name().empty());
 
     CHECK(countText(0) == "No images" && countText(1) == "1 image" && countText(305) == "305 images");
+}
+
+// The search and the filters of the Library (library::Filter).
+void testLibraryFilter() {
+    using namespace library;
+    const auto now   = fs::file_time_type::clock::now();
+    const auto image = [now](const std::string& name, int age) {
+        return gallery::ImageEntry{"out/" + name, name, now - std::chrono::seconds(age)};
+    };
+    const auto names = [](const Images& images) {
+        std::string out;
+        for (const auto& one : images) out += (out.empty() ? "" : " ") + one.filename;
+        return out;
+    };
+
+    gallery::GenerationRecord cat;
+    cat.prompt.subject   = Token{"a Cat", 1.2f};
+    cat.prompt.positive  = {{"red-haired \xc3\x89lodie", 1.0f}, {"education", 1.0f}};
+    cat.prompt.negative  = {{"blurry", 1.0f}};
+    cat.compiledPrompt   = "masterpiece, a cat";
+    cat.compiledNegative = "blurry";
+    cat.modelId          = "dream-1";
+    cat.modelName        = "Dream";
+    cat.loras            = {{"goblin_v0.1a.safetensors", 0.8f}, {"lcm.safetensors", 1.0f}, {"lcm.safetensors", 0.5f}};
+    cat.regions          = {{0.0f, 0.0f, 0.5f, 1.0f, "a lighthouse"}};
+    gallery::GenerationRecord other;
+    other.compiledPrompt    = "cats on a roof";
+    other.modelName         = "someMix_v3";
+    other.loras             = {{"lcm.safetensors", 1.0f}};
+    other.otherTool.enabled = true;
+
+    const Facts facts = factsOf("img_12.png", cat);
+    const auto  found = [](const Facts& in, const std::string& typed) {
+        Filter filter;
+        filter.search(typed);
+        return filter.takes("img_12.png", &in, false);
+    };
+    for (const char* typed : {"cat", "CAT", "ca", "hair", "cat red", "red cat", "red-hair", "\xc3\xa9lodie",
+                              "\xc3\x89LO", "lighthouse", "img_12", "12", "", "  ", " ,"})
+        CHECK(found(facts, typed));
+    // Not in the middle of a word; not what the model adds nor what is kept
+    // out; every word is needed; not the file's extension.
+    for (const char* typed : {"at", "ducation", "masterpiece", "blurry", "cat dog", "png", "cats"})
+        CHECK(!found(facts, typed));
+    CHECK((facts.model == Maker{"dream-1", "Dream"}) && !facts.otherTool && facts.loras.size() == 2);
+    CHECK((facts.loras[0] == Maker{"goblin_v0.1a.safetensors", "goblin_v0.1a"}));
+    const Facts theirs = factsOf("x.png", other);
+    CHECK(found(theirs, "roof cat") && theirs.otherTool && (theirs.model == Maker{"someMix_v3", "someMix_v3"}));
+    const Facts bare = factsOf("photo.jpg", std::nullopt);
+    CHECK(found(bare, "photo") && bare.model.key.empty() && bare.loras.empty() && !bare.otherTool);
+
+    // What was read, by name and date.
+    const Images all{image("new.png", 0), image("cat.png", 1), image("other.png", 2), image("photo.jpg", 3)};
+    Index        index;
+    CHECK(index.missing(all).size() == 4);
+    index.put(all[1], factsOf("cat.png", cat));
+    index.put(all[2], theirs);
+    index.put(all[3], bare);
+    CHECK(names(index.missing(all)) == "new.png" && !index.find(all[0]) && index.find(all[1]));
+    CHECK(!index.find(image("cat.png", 9)));   // written again
+    const auto shown = [&](const Filter& filter, const std::set<std::string>& hearts = {}, const std::string& held = {}) {
+        return names(shownOf(all, index, filter, hearts, held));
+    };
+
+    Filter filter;
+    CHECK(!filter.on() && shown(filter) == "new.png cat.png other.png photo.jpg");
+    filter.search(" , ");
+    CHECK(!filter.on() && filter.typed() == " , ");
+    filter.search("cat");
+    CHECK(filter.on() && shown(filter) == "cat.png other.png");
+    // One not read yet is found by its name, and its heart.
+    filter.search("new");
+    CHECK(shown(filter) == "new.png");
+    filter = {};
+    filter.setFavourites(true);
+    CHECK(shown(filter).empty() && shown(filter, {"new.png", "photo.jpg"}) == "new.png photo.jpg");
+    // The open one stays at its place, not one that is not in the folder.
+    CHECK(shown(filter, {"new.png", "photo.jpg"}, "cat.png") == "new.png cat.png photo.jpg");
+    CHECK(shown(filter, {}, "gone.png").empty());
+    filter = {};
+    filter.setOtherTools(true);
+    CHECK(shown(filter) == "other.png");
+    filter = {};
+    filter.setLora({"lcm.safetensors", "lcm"});
+    CHECK(shown(filter) == "cat.png other.png");
+    filter.setModel({"dream-1", "Dream"});   // both
+    CHECK(shown(filter) == "cat.png");
+    filter.setModel({});
+    filter.setLora({});
+    CHECK(!filter.on());
+
+    // The menus: by name, capitals or not; the chosen one stays at 0.
+    CHECK((modelsOf(all, index, {}) == std::vector<Choice>{{{"dream-1", "Dream"}, 1}, {{"someMix_v3", "someMix_v3"}, 1}}));
+    CHECK((lorasOf(all, index, {}) == std::vector<Choice>{{{"goblin_v0.1a.safetensors", "goblin_v0.1a"}, 1},
+                                                          {{"lcm.safetensors", "lcm"}, 2}}));
+    const Maker gone{"gone", "a model"};
+    CHECK((modelsOf(all, index, gone).front() == Choice{gone, 0}) && modelsOf(all, index, gone).size() == 3);
+
+    index.keepOnly({all[2]});
+    CHECK(!index.find(all[1]) && index.find(all[2]));
+
+    CHECK(countText(38, 305, true) == "38 of 305 images" && countText(305, 305, false) == "305 images");
+    CHECK(countText(0, 1, true) == "0 of 1 image" && countText(0, 0, true) == "No images");
 }
 
 void testThumbCache(const fs::path& tmp) {

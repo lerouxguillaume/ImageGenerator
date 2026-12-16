@@ -44,10 +44,12 @@ class LibraryView : public QObject {
 public:
     LibraryView(Session& session, LibraryImages& images, FavouriteImages& favourites, QObject* parent = nullptr);
 
-    // By the file's name. False: the list does not have it.
+    // By the file's name, also one the filters hide. False: the folder does
+    // not have it.
     bool open(const QString& name);
     // One of the output folder that the list may not have yet.
     void openNew(const std::string& name);
+    // Marked in the grid; the filters are let go when they hide it.
     void selectNew(const std::string& name);
     void close();
     // To the newer one (-1) or the older one (1). False: there is none.

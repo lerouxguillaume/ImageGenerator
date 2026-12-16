@@ -32,10 +32,17 @@ LibraryView::LibraryView(Session& session, LibraryImages& images, FavouriteImage
     // Its data is not read again for it.
     connect(&favourites_, &FavouriteImages::changed, this, &LibraryView::changed);
     connect(&images_, &LibraryImages::changed, this, &LibraryView::follow);
+    // The marked image is hidden by what is asked now: no other is marked in
+    // its place, as one is when it is deleted.
+    connect(&images_, &LibraryImages::filterChanged, this, [this] {
+        if (view_.large()) return;
+        const bool there = library::rowOf(view_.name(), images_.images()) >= 0;
+        view_.select(there ? view_.name() : std::string(), images_.images());
+    });
 }
 
 bool LibraryView::open(const QString& name) {
-    if (library::rowOf(name.toStdString(), images_.images()) < 0) return false;
+    if (library::rowOf(name.toStdString(), images_.all()) < 0) return false;
     openNew(name.toStdString());
     return true;
 }
@@ -47,6 +54,7 @@ void LibraryView::openNew(const std::string& name) {
 
 void LibraryView::selectNew(const std::string& name) {
     view_.close();
+    if (images_.filtered() && library::rowOf(name, images_.images()) < 0) images_.clearFilters();
     view_.select(name, images_.images());
     tell(true);
 }
@@ -152,18 +160,21 @@ void LibraryView::read() {
     const std::vector<gallery::HistoryStep> steps = gallery::history(path);
     if (steps.size() < 2) return;
     for (auto step = steps.rbegin(); step != steps.rend(); ++step) {
-        const int row  = library::rowOf(step->file, images_.images());
+        const int row  = library::rowOf(step->file, images_.all());
         QString   what = QString::fromStdString(step->what);
         if (!what.isEmpty()) what[0] = what[0].toUpper();
         steps_.push_back(QVariantMap{
             {"file", QString::fromStdString(step->file)},
             {"what", what},
-            {"thumb", row >= 0 ? LibraryThumbs::urlOf(images_.images()[static_cast<std::size_t>(row)]) : QString()},
+            {"thumb", row >= 0 ? LibraryThumbs::urlOf(images_.all()[static_cast<std::size_t>(row)]) : QString()},
             {"here", step->file == view_.name()}});
     }
 }
 
 void LibraryView::tell(bool chosen) {
+    // The open one has its row whatever is asked. The list says so when that
+    // changes it, and follow() is then done within this.
+    images_.hold(view_.large() ? view_.name() : std::string());
     read();
     emit changed();
     if (wasLarge_ != view_.large()) {
