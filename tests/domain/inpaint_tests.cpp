@@ -587,6 +587,12 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.edit().mask().width() > t.edit().mask().height() && !t.edit().extend().any());
     CHECK(t.edit().brushSize() == 20 && t.edit().fill() == MaskFill::Noise && t.edit().softEdge() == 12);
     CHECK(t.edit().strength() == 0.6f);
+    // At 1 too: the area is replaced whole, on the next result as well.
+    dot(t);
+    t.edit().setStrength(1.0);
+    CHECK(t.beginStroke(b, size, false) && t.edit().strength() == 1.0f);
+    dot(t);
+    CHECK(t.beginStroke(a, wide, false) && t.edit().strength() == 1.0f);
     dot(t);
     t.putDown();
     CHECK(!t.beginStroke(b, size, false) && t.edit().source() == a);

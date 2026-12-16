@@ -48,10 +48,6 @@ public:
     bool        brushThere() const { return painting_ && there_; }
     bool        stroking() const { return held_ != Qt::NoButton; }
 
-    // The press being given out closes a menu or a card that was open: it
-    // paints nothing, wherever it falls.
-    Q_INVOKABLE void passPress();
-
 signals:
     void toolsChanged();
     void paintingChanged();
@@ -85,7 +81,6 @@ private:
     bool                 fresh_    = false; // the texture is not of this picture yet
     QPointF              brush_;
     bool                 there_    = false;
-    bool                 passed_   = false;   // this press (passPress)
     Qt::MouseButton      held_     = Qt::NoButton;   // the stroke's
     QPointF              last_;
 };

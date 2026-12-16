@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Templates as T
 import ImageGenerator
 
 // The middle of Create: the image (the last one made, or one dropped here),
@@ -176,7 +175,6 @@ Item {
                 tools: area.tools
                 painting: area.painting
                 color: Theme.painted
-                T.Overlay.onPressed: passPress()
 
                 // The brush, as large as what it paints: light and dark, to be
                 // seen on any image.

@@ -555,12 +555,9 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       over the other, more than two, a map of the changed pixels, the zoom in the large
       view (it can take `zoom::Zoom`).
    Moved out: "Add to a dataset" to step 8, whose screen shows the dataset; the filter
-   "With text" to step 10. To check on
-   Windows then: a PNG of another tool in the A1111 form (`qa.md`, check 5 of the next
-   pass, for `info`): its Info starts with `MADE BY another tool`, with the model "(as
-   the other tool names it)"; Reuse fills the prompts, steps, guidance and seed, keeps
-   the model selected and says what it did not take; Fix faces, Vary and Sharpen are
-   faint with their reason.
+   "With text" to step 10.
+   Seen on Windows by QA pass 43 (build `d828f38`), with about 320 images; what that pass
+   changed waits in `qa.md`.
 7. **Models and profiles, Import, Settings.** The Import screen is designed for the
    PyTorch import (a .safetensors file in, a diffusers folder out, no ONNX export):
    decided 2026-12-15, `research_runtime_report.md`. To check on Windows then: an output

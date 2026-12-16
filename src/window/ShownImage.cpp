@@ -16,6 +16,7 @@
 namespace window {
 
 imagesize::Size ShownImage::sizeOf(const QString& path) {
+    if (path.isEmpty()) return {};   // no image is shown: Qt would warn of it
     QImageReader reader(path);
     QSize        size = reader.size();
     if (!reader.canRead() || !size.isValid()) return {};

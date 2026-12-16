@@ -51,7 +51,8 @@ public:
     void begin(const std::string& path, imagesize::Size size);
     // The painting goes on from another image (a result): it is the source,
     // with a canvas of its own and no side to extend; the brush, what the area
-    // starts from, the soft edge and the strength stay as they were set.
+    // starts from, the soft edge and the strength stay as they were set, also a
+    // strength of 1, which replaces a painted area whole.
     void goOn(const std::string& path, imagesize::Size size);
 
     // How much may change, within kStrengthRange. Every Edit that follows

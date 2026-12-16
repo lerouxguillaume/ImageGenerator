@@ -295,8 +295,9 @@ std::optional<GenerationRecord> recordFromParametersText(const std::string& text
         r.hires.strength = denoising.value_or(0.7f);   // A1111's default for the pass
         if (const auto hs = wholeNumber<int>(value("Hires steps")); hs && *hs > 0) r.hires.steps = *hs;
         hiresUpscalerOf(value("Hires upscaler"), r.hires);
-    } else if (denoising) {
-        // Made from an image (img2img), which the text does not name.
+    } else if (denoising && *denoising > 0.0f) {
+        // Made from an image (img2img), which the text does not name. Forge writes
+        // 0 on an image made from its prompt alone.
         r.img2img.enabled  = true;
         r.img2img.strength = *denoising;
     }

@@ -753,6 +753,13 @@ void testParametersText(const fs::path& tmp) {
         CHECK(r && r->hires.enabled && r->hires.width == 1024 && r->hires.height == 768 && r->hires.scale == 2.0f
               && r->hires.mode == "latent" && r->hires.strength == 0.7f && r->cfg == 7.0f);
     }
+    // A strength without a hires pass: made from an image; at 0 from the prompt alone.
+    {
+        const auto from = recordFromParametersText("x\nSteps: 20, Denoising strength: 0.4");
+        const auto none = recordFromParametersText("x\nSteps: 20, Denoising strength: 0");
+        CHECK(from && from->img2img.enabled && from->img2img.strength == 0.4f);
+        CHECK(none && !none->img2img.enabled && !none->hires.enabled);
+    }
     // The tags taken out of the prompt, the commas and spaces left tidy.
     {
         const auto prompt = [](const std::string& text, float* weight = nullptr) {

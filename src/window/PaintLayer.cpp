@@ -124,14 +124,9 @@ void PaintLayer::end() {
     emit strokingChanged();
 }
 
-void PaintLayer::passPress() {
-    passed_ = true;
-    // Until that press is given out: it may fall on another item.
-    QMetaObject::invokeMethod(this, [this] { passed_ = false; }, Qt::QueuedConnection);
-}
-
+// Also the press that closes a menu or a card that was open: it starts the
+// stroke, as it would press a button (QA pass 43).
 void PaintLayer::mousePressEvent(QMouseEvent* event) {
-    if (passed_) return;
     // One button at a time makes a stroke: another one pressed meanwhile is
     // nothing.
     if (!tools_ || held_ != Qt::NoButton) return;
