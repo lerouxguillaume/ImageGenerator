@@ -100,6 +100,11 @@ QString LibraryView::whyNotStep(int way) const {
                                                                  : QStringLiteral("It is the oldest image.");
 }
 
+QString LibraryView::whyNotCreate() const {
+    if (const QString none = whyNotOpen(); !none.isEmpty()) return none;
+    return rows_.isEmpty() ? QStringLiteral("This file has no generation data.") : QString();
+}
+
 QString LibraryView::position() const {
     return view_.row() >= 0 ? QStringLiteral("%1 of %2").arg(view_.row() + 1).arg(images_.count()) : QString();
 }

@@ -39,6 +39,8 @@ struct Screen {
     // The CONTROLNET card as a run takes it, and the boxes of Regions as typed.
     ControlConfig               control;
     std::vector<region::Region> regions;
+    // The weight of the prompt alone over them, which an opened image gives.
+    float                       regionBase = 0.0f;
 
     // The seed's switch and field, and a seed drawn for the case where the
     // field gives none.

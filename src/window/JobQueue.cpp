@@ -132,6 +132,23 @@ bool JobQueue::generate(std::string_view command) {
     screen.panel.numImages     = run.images;
     screen.panel.contactSheet  = run.sheet;
     if (run.sharpen) screen.panel.hires = sharpen::duringRun(run.size, model->type, create_.cardMb());
+    // What an opened image gives that Create has no control for. Its pass may
+    // have an upscaler of its own: the only one the request is offered.
+    const create::Given& given = run.given;
+    if (given.sampling) {
+        screen.panel.sampler  = given.sampling->sampler;
+        screen.panel.schedule = given.sampling->schedule;
+    }
+    screen.panel.negativeGuidanceScale = given.negativeGuidance;
+    screen.panel.cfgRescale            = given.rescale;
+    screen.regionBase                  = given.regionBase;
+    std::vector<upscale::UpscalerInfo> upscalers;
+    if (given.pass) {
+        screen.panel.hires = *given.pass;
+        if (given.pass->mode == UpscaleMode::Upscaler) upscalers.push_back(given.pass->upscaler);
+    }
+    for (const create::Given::Item& item : given.items())
+        Logger::info("Generation: given by the opened image: " + item.text);
     screen.loras      = create_.loras();
     // The seed that is locked, before the harness's.
     const std::optional<std::int64_t> seed = run.seed ? run.seed : seed_;
@@ -141,7 +158,7 @@ bool JobQueue::generate(std::string_view command) {
     jobbuilder::startFrom(screen, create_.edit());
     screen.control = jobbuilder::guideOf(create_.guide());
     screen.regions = create_.regions();
-    return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
+    return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), upscalers), run);
 }
 
 bool JobQueue::vary(std::string_view command, const std::string& image, const std::vector<std::string>& loras) {

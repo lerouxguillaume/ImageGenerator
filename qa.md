@@ -108,6 +108,12 @@ Windows. "Windows" means it has to be seen there.
      (the search, "Undo the last delete"): Create keeps the image it shows.
    - In Create, a box of Regions drawn, then the Library opened and Delete pressed with
      no image open. Expected: the box is still there.
+   - "Open in Create" on images of the app before, then Generate at once: one with
+     another sampler, one with the hires pass (pixel, latent, upscaler), one with a
+     LoRA, one with regions, one with a ControlNet. Expected: the same image again
+     (seed locked); what Create has no control for is under "From the image", and its
+     cross takes it away; a notice says what could not be put back, one line each.
+     Faint for a file without data.
    - Under Create's image, "Info and history" and "Show in the Library", also just after
      a run. Expected: that image, open or marked in the grid. Faint for an image dropped
      from another folder.

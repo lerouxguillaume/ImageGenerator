@@ -50,6 +50,12 @@ public:
     // The form, kept in the settings.
     void setBlocks(bool blocks);
     void setNegativeOpen(bool open);
+    // An image opened: its prompt with its blocks, or two texts. The form is
+    // the image's, kept in the settings as one chosen.
+    void load(const Prompt& prompt) { loaded(form_.load(prompt)); }
+    void loadText(const std::string& positive, const std::string& negative) {
+        loaded(form_.loadClassic(positive, negative));
+    }
     // At the end of the text, or of the first block. False: it is there.
     bool addWord(const QString& word);
     // Another model is selected: its count is another (its boosters).
@@ -78,6 +84,7 @@ signals:
 private:
     // After a change of the fields or the model.
     void read();
+    void loaded(const prompt_blocks::Fields& fields);
     // Takes the fields, and has the page write them.
     void put(const prompt_blocks::Fields& fields);
 

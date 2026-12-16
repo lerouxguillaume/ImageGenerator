@@ -22,7 +22,7 @@ struct InfoRow {
 // from another image, not upscaled) are left out.
 std::vector<InfoRow> summarize(const GenerationRecord& record, bool modelInstalled);
 
-// ── "Reuse": the settings of an image put back in the settings panel ─────────
+// ── "Open in Create" (Reuse): the settings of an image put back in the panel ──
 
 struct ReuseModel {
     std::string id;
@@ -30,17 +30,16 @@ struct ReuseModel {
 };
 
 // What Reuse does with the parts of a record that depend on what is installed
-// now. The plain values (steps, CFG, size, seed, hires) are taken from the
-// record as they are.
+// now. The plain values (steps, CFG, size, seed, hires) are create::openedOf's.
 struct ReusePlan {
     std::string positive;      // text for the prompt fields: as typed, or the
     std::string negative;      // compiled strings when the record has no typed prompt
     // The typed prompt was written in blocks: the panel takes `record.prompt`
-    // itself (SettingsPanel::setPrompt) and shows its blocks.
+    // itself (prompt_blocks::Form::load) and shows its blocks.
     bool        inBlocks = false;
     int         modelIndex = -1;   // model to select; `currentModel` when the record's is not installed
                                    // or the record is another tool's (its model is a name only)
-    // Another tool's sampler that the app does not have: the panel keeps its own.
+    // Another tool's sampler that the app does not have: the app's own is used.
     bool        keepSampler = false;
     // A record without a size (another tool's text without "Size"): the panel keeps its own.
     bool        keepSize = false;
@@ -53,10 +52,8 @@ struct ReusePlan {
     // The record's pose or depth detector is not installed: the card takes
     // the first one installed in its place (an empty id).
     bool        controlOtherDetector = false;
-    // A prompt per region: the REGIONS card that gives the record's regions,
-    // when they are the parts of one of its layouts. The card is turned on
-    // with it; without it the card is turned off.
-    std::optional<region::Card> regions;
+    // A prompt per region: the record's, as boxes; none when they cannot be run.
+    std::vector<region::Region> regions;
     // One sentence per thing that could not be restored; empty when all was.
     std::vector<std::string> notes;
 };

@@ -49,6 +49,9 @@ class RunSettings : public QObject {
     // Every run has the same seed; and which, "" for a new one each time.
     Q_PROPERTY(bool seedLocked READ seedLocked NOTIFY changed)
     Q_PROPERTY(QString seed READ seed NOTIFY changed)
+    // What the opened image gives that has no control here, in words, each with
+    // its cross.
+    Q_PROPERTY(QStringList given READ given NOTIFY changed)
     // Fine-tune is open; and its values in a few words, for when it is not.
     Q_PROPERTY(bool tuneOpen READ tuneOpen NOTIFY changed)
     Q_PROPERTY(QString tuneText READ tuneText NOTIFY changed)
@@ -80,6 +83,10 @@ public:
     // The size of the image to redraw and the sides it is extended by; none:
     // the runs start from nothing.
     void    setSource(std::optional<imagesize::Size> source, const outpaint::Sides& extend);
+    void    open(const create::Opened& image);
+    // As create.dropgiven is asked. False: the image gives no such thing.
+    bool    dropGiven(const QString& id);
+    Q_INVOKABLE QString givenIdAt(int index) const;
     // The seed of an image for every run; none: a new one for each.
     void    lockSeed(std::optional<std::int64_t> seed);
     // As typed; empty: a new one for each. What is no seed changes nothing,
@@ -104,6 +111,7 @@ public:
     bool        sheet() const { return choices_.sheetTicked(); }
     bool        seedLocked() const { return choices_.seedLocked(); }
     QString     seed() const { return QString::fromStdString(choices_.seedText()); }
+    QStringList given() const;
     bool        tuneOpen() const { return tuneOpen_; }
     QString     tuneText() const;
 

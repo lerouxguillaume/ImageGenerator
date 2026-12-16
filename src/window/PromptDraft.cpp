@@ -33,6 +33,16 @@ void PromptDraft::setBlocks(bool blocks) {
     emit formChanged();
 }
 
+void PromptDraft::loaded(const prompt_blocks::Fields& fields) {
+    const bool blocks = form_.blocks();
+    if (blocks != session_.settings.get().promptBlocks)
+        session_.settings.change([blocks](AppConfig& config) { config.promptBlocks = blocks; });
+    // Not out of sight: it counts.
+    negativeOpen_ = !fields.negative.empty();
+    put(fields);
+    emit formChanged();
+}
+
 void PromptDraft::setNegativeOpen(bool open) {
     if (open == negativeOpen_) return;
     negativeOpen_ = open;

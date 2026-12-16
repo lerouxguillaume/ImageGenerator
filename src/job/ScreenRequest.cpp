@@ -80,6 +80,7 @@ Request requestOf(const Screen& screen, const AppConfig& settings,
     // A prompt per region: the boxes, their texts as the text encoder gets
     // them.
     request.givenRegions = prompt::compiledRegions(screen.regions, screen.model.type);
+    request.givenRegionBase = request.givenRegions.empty() ? 0.0f : screen.regionBase;
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (screen.mask && !screen.mask->empty()) {
         request.maskGrey = &screen.mask->grey();

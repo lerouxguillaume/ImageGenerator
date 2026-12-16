@@ -126,7 +126,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.bottom: buttons.top
+            anchors.bottom: toCreate.top
             anchors.bottomMargin: Theme.space16
             contentHeight: data.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -206,6 +206,16 @@ FocusScope {
             anchors.left: scroll.right
             anchors.top: scroll.top
             anchors.bottom: scroll.bottom
+        }
+        PushButton {
+            id: toCreate
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: buttons.top
+            anchors.bottomMargin: Theme.space8
+            look: PushButton.Look.Primary
+            text: "Open in Create"
+            command: "library.tocreate"
         }
         Row {
             id: buttons

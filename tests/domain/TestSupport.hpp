@@ -103,6 +103,7 @@ void testColourPick();
 void testSliderValue();
 void testCommands();
 void testRunChoices();
+void testOpenedImage();
 void testRunProgress();
 void testImageStrip();
 void testWaitingLine();

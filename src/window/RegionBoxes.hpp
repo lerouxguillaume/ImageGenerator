@@ -49,6 +49,7 @@ public:
     bool select(const QString& number);   // "1" for the first
     void removeSelected();
     void clear();
+    void put(const std::vector<region::Region>& boxes);
     void setText(const QString& text);
     // Whether the runs have the negative prompt's own pass (the cost).
     void setGuided(bool guided);

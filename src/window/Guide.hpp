@@ -5,6 +5,7 @@
 // and keeps the guide in the settings.
 #include "GuidePreview.hpp"
 #include "../detect/DetectorCatalog.hpp"
+#include "../gallery/ImageMetadata.hpp"
 #include "../notice/NoticeList.hpp"
 #include "../size/ImageSize.hpp"
 
@@ -91,6 +92,9 @@ public:
     // As the commands are asked; false: refused, and nothing changed.
     bool setPicture(const QString& file);
     void remove();
+    // An image opened: the guide it was made with, its picture being `picture`.
+    // `otherDetector`: its own is not installed, the first one reads it.
+    void put(const gallery::GenerationRecord::Control& control, const std::string& picture, bool otherDetector);
     bool setKind(const QString& name);
     bool setNet(const QString& id);
     bool setWay(const QString& name);

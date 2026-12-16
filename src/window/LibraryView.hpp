@@ -63,6 +63,7 @@ public:
     std::string file() const;
     QString     whyNotOpen() const;       // no image is open
     QString     whyNotStep(int way) const;
+    QString     whyNotCreate() const;     // none is open, or it has no data
 
     int          row() const { return view_.row(); }
     bool         large() const { return view_.large(); }

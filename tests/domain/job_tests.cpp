@@ -1393,7 +1393,7 @@ void testCommands() {
     CHECK(ids(match("gen")) == "create.generate");
     CHECK(ids(match("GEN")) == ids(match("gen")));
     // First the title that starts with it, then a word that does, then inside.
-    CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings library.copy library.delete");
+    CHECK(ids(match("open")) == "library.tocreate nav.create nav.train nav.library nav.models nav.settings library.copy library.delete");
     CHECK(ids(match("lib")) == "create.inlibrary nav.library");
     CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.info create.inlibrary library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete");
     CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary nav.assistant frame.activity create.guideshown");
@@ -1531,6 +1531,41 @@ void testRunChoices() {
     choices.setSource(std::nullopt);
     CHECK((choices.size() == Size{512, 768}) && choices.sizeFixed().empty() && choices.run().sharpen);
 
+    // An image opened: its values, also past the sliders; what has no control
+    // is given until it is crossed.
+    create::Opened image;
+    image.steps    = 90;
+    image.guidance = 0.5f;
+    image.seed     = 5;
+    image.given.size     = Size{640, 448};
+    image.given.sampling = create::Sampling{Sampler::Euler, NoiseSchedule::Normal};
+    image.given.rescale  = 0.7f;
+    HiresConfig pass;
+    pass.enabled = true;
+    pass.scale   = 1.25f;
+    image.given.pass = pass;
+    choices.open(image);
+    CHECK((choices.size() == Size{640, 448}) && choices.sizeIndex() == -1 && choices.run().seed == 5);
+    CHECK(choices.steps() == 90 && choices.stepsRange().max == 90.0 && choices.guidanceRange().min == 0.5);
+    CHECK(!choices.sharpens() && choices.run().given.pass && !choices.run().given.size);
+    const auto givenIds = [&choices] {
+        std::string ids;
+        for (const auto& item : choices.given().items()) ids += item.id + " ";
+        return ids;
+    };
+    CHECK(givenIds() == "size sampler rescale pass ");
+    // Not with an image to redraw; a named size and the tick take their place.
+    choices.setSource(Size{512, 512});
+    CHECK(givenIds() == "sampler rescale " && !choices.run().given.pass);
+    choices.setSource(std::nullopt);
+    choices.setModel(&xl, settings);
+    CHECK((choices.size() == Size{1280, 896}));
+    choices.setModel(&sd, settings);
+    CHECK((choices.size() == Size{640, 448}));
+    CHECK(choices.setSize("Portrait") && choices.setSharpens(true) && givenIds() == "sampler rescale ");
+    CHECK(choices.dropGiven("sampler") && !choices.dropGiven("sampler") && !choices.dropGiven("x"));
+    CHECK(choices.dropGiven("rescale") && choices.run().given == create::Given{});
+
     // What is shown once a run is over.
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "domain_tests_shown_after";
@@ -1552,6 +1587,49 @@ void testRunChoices() {
     three.sheet = false;
     CHECK(create::shownAfter(base, three) == gallery::batchImagePath(base, 2, 3));
     fs::remove_all(dir);
+}
+
+// An image opened in Create (create::openedOf): what it gives a run.
+void testOpenedImage() {
+    models::Entry sd;
+    sd.id = "sd";
+    sd.capabilities.hiresCapable = sd.capabilities.pixelHiresCapable = true;
+    gallery::GenerationRecord r;
+    r.modelId = "sd"; r.compiledPrompt = "a cat";
+    r.steps = 20; r.cfg = 7.0f; r.seed = 9; r.width = 512; r.height = 768;
+    const auto opened = [&](const std::string& now = "a cat", const std::vector<upscale::UpscalerInfo>& upscalers = {}) {
+        return create::openedOf(r, gallery::planReuse(r, {{"sd", true}}, 0, {}), sd, now, upscalers, 12282);
+    };
+    // A plain one: all of it has a control.
+    create::Opened o = opened();
+    CHECK((o.size == imagesize::Size{512, 768}) && o.steps == 20 && o.guidance == 7.0f && o.seed == 9);
+    CHECK(o.given == create::Given{} && o.notes.empty() && !o.sharpens);
+    CHECK(opened("a cat, masterpiece").notes.size() == 1);
+
+    r.width = 640; r.sampler = "euler"; r.schedule = "normal"; r.negativeCfg = 7.0f; r.cfgRescale = 0.7f;
+    o = opened();
+    CHECK(!o.size && (o.given.size == imagesize::Size{640, 768}) && o.given.sampling && o.given.negativeGuidance == 0.0f);
+    CHECK(o.given.items().size() == 3 && o.given.items()[0].text == "Size 640 \xc3\x97 768");
+
+    // The pass of the tick is the tick; another is given; one given to the
+    // finished image is none of the run's.
+    r = {}; r.modelId = "sd"; r.compiledPrompt = "a cat"; r.width = r.height = 512;
+    const HiresConfig own = sharpen::duringRun({512, 512}, ModelType::SD15, 12282);
+    CHECK(own.enabled);
+    r.hires.enabled = true; r.hires.mode = "latent"; r.hires.scale = own.scale; r.hires.strength = own.strength;
+    CHECK(opened().sharpens && !opened().given.pass);
+    r.hires.strength = 0.3f;
+    CHECK(!opened().sharpens && opened().given.pass && opened().given.pass->strength == 0.3f);
+    r.hires.source = "img_1.png";
+    const std::vector<gallery::ReuseModel> there = {{"sd", true}};
+    const gallery::ReusePlan               after = gallery::planReuse(r, there, 0, {});
+    CHECK(!opened().given.pass && after.notes.size() == 1);
+    // With an upscaler: the image's own, or none and it is said.
+    r.hires.source.clear(); r.hires.mode = "upscaler"; r.hires.upscaler = "u2";
+    CHECK(!opened().given.pass && opened().notes.size() == 1);
+    upscale::UpscalerInfo one, two;
+    one.id = "u1"; two.id = "u2";
+    CHECK(opened("a cat", {one, two}).given.pass && opened("a cat", {one, two}).given.pass->upscaler.id == "u2");
 }
 
 // How far a run is and its time left (jobs::RunProgress), on a made-up clock.

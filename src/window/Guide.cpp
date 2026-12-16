@@ -176,6 +176,20 @@ void Guide::remove() {
     touched();
 }
 
+void Guide::put(const gallery::GenerationRecord::Control& control, const std::string& picture, bool otherDetector) {
+    // What the record does not say (how many edges, in an old one) stays.
+    controlnet::CardSettings card = card_.settings();
+    card.id       = control.model;
+    card.image    = picture;
+    card.strength = control.strength;
+    controlnet::applyImageSpec(control.image, card);
+    if (otherDetector) card.detector.clear();
+    card_.setOn(true);
+    card_.put(card, familyOf(session_));
+    preview_ = {};
+    touched();
+}
+
 bool Guide::setKind(const QString& name) {
     for (const Kind& kind : kKinds) {
         if (name != QLatin1String(kind.name) || !card_.setKind(kind.reads)) continue;

@@ -194,28 +194,22 @@ void testRegionPlan(const fs::path& tmp) {
             CHECK(found && found->text == "a bird");
             CHECK(region::regionAt(both, 0.8f, 0.5f) == nullptr);
             CHECK(region::regionAt({}, 0.5f, 0.5f) == nullptr);
-            // One region that is no layout's part: the note in the singular.
-            gallery::GenerationRecord one;
-            one.regions = {corner};
-            const auto notes = gallery::planReuse(one, {}, 0, {}).notes;
-            CHECK(!notes.empty()
-                  && notes.back() == "Made with 1 region that is not a layout of the Regions card: not restored");
         }
 
-        // Reuse: these two are not the parts of one layout of the card.
+        // Opened in Create: the boxes as they were run, any rectangles.
         const auto plan = gallery::planReuse(r, {}, 0, {});
-        CHECK(!plan.regions && plan.notes.size() == 2
-              && plan.notes.back() == "Made with 2 regions that are not a layout of the Regions card: not restored");
-        // The two halves are: the card comes back, and the weight of the
-        // prompt alone, which the card does not have, is said.
-        r.regions = {right, left};
-        const auto halves = gallery::planReuse(r, {}, 0, {});
-        CHECK(halves.regions && halves.regions->layout == region::Layout::Columns2
-              && halves.regions->texts[0] == "an elf" && halves.regions->texts[1] == "a wolf");
-        CHECK(halves.notes.size() == 2 && halves.notes.back() == "Regions: the weight of the prompt alone (0.2) is not restored");
-        r.regionBase = 0.0f;
-        CHECK(gallery::planReuse(r, {}, 0, {}).notes.size() == 1);
-        r.regions = {left, region::rounded(third)};
+        CHECK(plan.regions == r.regions && plan.notes.size() == 1);
+        region::Boxes boxes;
+        boxes.setLayout(region::Layout::Columns3);
+        boxes.put(plan.regions);
+        CHECK(boxes.all() == r.regions && boxes.selected() == -1 && boxes.whyNotRun().empty());
+        boxes.put(std::vector<Region>(6, left));
+        CHECK(boxes.all().size() == static_cast<std::size_t>(region::kMaxRegions));
+        // Some that cannot be run: said, and none.
+        gallery::GenerationRecord five;
+        five.regions.assign(5, left);
+        const auto many = gallery::planReuse(five, {}, 0, {});
+        CHECK(many.regions.empty() && many.notes.back() == "Its regions cannot be run: not restored");
 
         // No base: no key. Regions that cannot be run (a hand-made file): none.
         r.regionBase = 0.0f;

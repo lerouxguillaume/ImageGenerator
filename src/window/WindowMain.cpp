@@ -17,6 +17,7 @@
 #include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
 #include "Notices.hpp"
+#include "OpenInCreate.hpp"
 #include "Palette.hpp"
 #include "PromptDraft.hpp"
 #include "RegionBoxes.hpp"
@@ -138,6 +139,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
+                  std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -284,6 +286,14 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                return libraryView.step(way) ? Ran::Done : Ran::Failed;
                            },
                            [&libraryView, way] { return libraryView.whyNotStep(way); }});
+    commands.give("library.tocreate", {[&shell, &libraryView, openImage = std::move(openImage)](const QString&) {
+                                           if (!openImage(libraryView.file())) return Ran::Failed;
+                                           shell.show(Shell::Create);
+                                           return Ran::Done;
+                                       },
+                                       [&libraryView] { return libraryView.whyNotCreate(); }});
+    commands.give("create.dropgiven",
+                  {[&run](const QString& id) { return run.dropGiven(id) ? Ran::Done : Ran::Failed; }, {}});
     commands.give("library.copy", {[&actions, &libraryView](const QString&) {
                                        return actions.copy(libraryView.file()) ? Ran::Done : Ran::Failed;
                                    },
@@ -697,6 +707,10 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     const auto guided = [&run, &regions] { regions.setGuided(run.guidance() != 1.0); };
     QObject::connect(&run, &RunSettings::changed, &regions, guided);
     guided();
+    // The weight of the prompt over the regions of an opened image goes with them.
+    QObject::connect(&regions, &RegionBoxes::changed, &run, [&run, &regions] {
+        if (regions.count() == 0) run.dropGiven(QStringLiteral("regions"));
+    });
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); },
@@ -761,7 +775,12 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, activity,
+                     upscale, library, libraryView,
+                     [&](const std::string& file) {
+                         return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
+                                                    shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
+                     },
+                     activity,
                      palette);
     if (!options.components) disk.start();
 

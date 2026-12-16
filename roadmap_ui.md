@@ -517,11 +517,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       the grid the arrows, Home, End and Enter. A key alone (Delete, the brackets,
       Ctrl+Z) acts on its own screen only. An image made by Sharpen detail now says
       what it was made from, also in the `info` command.
-   3. **Open in Create** (Reuse): the prompt, model, LoRAs, size, steps, guidance, seed,
+   3. **Open in Create** (Reuse): built. The prompt, model, LoRAs, size, steps, guidance, seed,
       guide and regions go back in the panel; a notice says what could not. It must
       give the same image again: Create has no place for a sampler or for a size that
       is not a named one, so those of an image that differ are shown as "from the
-      image", with a cross.
+      image", with a cross. So are a guidance rescale, a negative guidance, a pass that
+      is not the one of "Sharpen during the run", and the weight of the prompt alone
+      over the regions (`create::Given`). The source of an Edit is not put back, nor
+      what was done to the finished image (faces, upscale, sharpen): the notice says
+      it. An image being redrawn in Create is let go, with what was painted on it.
    4. **Favourite:** a heart in Create, in the large view and on the tiles. Kept in a
       small file of the output folder, not in the images (never written again; a JPEG
       too): one renamed or moved outside the app loses it.

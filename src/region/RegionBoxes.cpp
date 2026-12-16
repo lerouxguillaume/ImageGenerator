@@ -55,6 +55,12 @@ bool Boxes::remove(int index) {
 
 void Boxes::clear() { *this = Boxes{}; }
 
+void Boxes::put(std::vector<Region> boxes) {
+    clear();
+    boxes_ = std::move(boxes);
+    if (boxes_.size() > static_cast<std::size_t>(kMaxRegions)) boxes_.resize(static_cast<std::size_t>(kMaxRegions));
+}
+
 bool Boxes::setText(int index, const std::string& text) {
     if (index < 0 || static_cast<std::size_t>(index) >= boxes_.size()) return false;
     boxes_[static_cast<std::size_t>(index)].text = text;

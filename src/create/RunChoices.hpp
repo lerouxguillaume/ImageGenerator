@@ -23,6 +23,11 @@
 //  - An image to redraw (edit::Session's source): the run has its size, as
 //    the model can run it, with what is added on its sides, and no pass that sharpens. What was chosen comes
 //    back when it is let go.
+//  - An image opened (open()): its values are the choices, the seed locked, and
+//    what has no control here is given by the image (create::Given) until it is
+//    crossed. A size chosen, or the tick of the pass, takes the place of the
+//    one given.
+#include "FromImage.hpp"
 #include "../config/AppConfig.hpp"
 #include "../models/ModelSelection.hpp"
 #include "../sheet/SheetLayout.hpp"
@@ -47,6 +52,8 @@ struct Run {
     bool            sheet    = false;   // the images side by side in one more file
     std::optional<std::int64_t> seed = std::nullopt;   // the one locked; none: a fresh one
     bool            sharpen  = false;   // each image sharpened as it is made (sharpen::duringRun)
+    // What an opened image gives beside these; its size is in `size`.
+    Given           given   = {};
     bool operator==(const Run&) const = default;
 };
 
@@ -67,7 +74,13 @@ public:
     // The model now selected; null: none, and the choices stay as they are.
     void setModel(const models::Entry* model, const AppConfig& settings);
 
-    Run run() const { return {size(), steps(), guidance(), images(), sheet(), seed_, sharpens()}; }
+    Run run() const { return {size(), steps(), guidance(), images(), sheet(), seed_, sharpens(), givenToRun()}; }
+
+    void open(const Opened& image);
+    // What counts now of what the image gives: no size and no pass with a
+    // source, or on a model of one size.
+    Given given() const;
+    bool  dropGiven(std::string_view id) { return given_.drop(id); }
 
     imagesize::Size size() const;
     // Which of imagesize::named() it is; -1: none of them (a source's).
@@ -115,10 +128,15 @@ public:
     slider::Range guidanceRange() const;
 
 private:
+    Given givenToRun() const;
+
     struct Tuned {
         std::optional<int>   steps;
         std::optional<float> guidance;
         bool                 sharpens = false;
+        // An opened image's: the sliders reach them.
+        std::optional<int>   stepsGiven;
+        std::optional<float> guidanceGiven;
     };
 
     ModelType                    family_ = ModelType::SD15;
@@ -127,6 +145,7 @@ private:
     std::optional<imagesize::Size> source_;
     outpaint::Sides              extend_;
     imagesize::Size              chosen_  = imagesize::native(ModelType::SD15);
+    Given                        given_;
     std::string                  model_;            // its id, "" before the first one
     int                          ownSteps_    = 25;
     float                        ownGuidance_ = 7.0f;

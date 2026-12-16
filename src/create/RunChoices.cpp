@@ -60,6 +60,13 @@ bool RunChoices::setSeed(std::string_view typed) {
 void RunChoices::setModel(const models::Entry* model, const AppConfig& settings) {
     if (!model) return;
     chosen_      = imagesize::fitFamily(chosen_, model->type, family_);
+    if (given_.size) {
+        given_.size = imagesize::fitFamily(*given_.size, model->type, family_);
+        if (imagesize::namedIndex(*given_.size, model->type) >= 0) {
+            chosen_ = *given_.size;
+            given_.size.reset();
+        }
+    }
     family_      = model->type;
     anySize_     = model->capabilities.hiresCapable;
     capable_     = jobbuilder::capableOf(model->capabilities);
@@ -69,7 +76,7 @@ void RunChoices::setModel(const models::Entry* model, const AppConfig& settings)
 }
 
 imagesize::Size RunChoices::size() const {
-    if (!source_) return anySize_ ? chosen_ : imagesize::native(family_);
+    if (!source_) return anySize_ ? given_.size.value_or(chosen_) : imagesize::native(family_);
     imagesize::SizeInput in;
     in.family  = family_;
     in.own     = imagesize::native(family_);
@@ -94,9 +101,35 @@ bool RunChoices::setSize(std::string_view name) {
     for (const imagesize::NamedSize& named : imagesize::named(family_)) {
         if (name != named.name) continue;
         chosen_ = named.size;
+        given_.size.reset();
         return true;
     }
     return false;
+}
+
+void RunChoices::open(const Opened& image) {
+    if (image.size) chosen_ = *image.size;
+    given_       = image.given;
+    seed_        = image.seed;
+    Tuned& tuned = tuned_[model_];
+    tuned.steps = tuned.stepsGiven = image.steps;
+    tuned.guidance = tuned.guidanceGiven = image.guidance;
+    tuned.sharpens = image.sharpens;
+}
+
+Given RunChoices::given() const {
+    Given out = given_;
+    if (!sizeFixed().empty()) {
+        out.size.reset();
+        out.pass.reset();
+    }
+    return out;
+}
+
+Given RunChoices::givenToRun() const {
+    Given out = given();
+    out.size.reset();
+    return out;
 }
 
 int RunChoices::steps() const {
@@ -129,12 +162,15 @@ bool RunChoices::sharpens() const {
 bool RunChoices::setSharpens(bool sharpens) {
     if (!sharpenFixed().empty()) return false;
     tuned_[model_].sharpens = sharpens;
+    if (sharpens) given_.pass.reset();
     return true;
 }
 
 slider::Range RunChoices::stepsRange() const {
     slider::Range range = kSteps;
     range.max = std::max(range.max, static_cast<double>(ownSteps_));
+    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end() && tuned->second.stepsGiven)
+        range.max = std::max(range.max, static_cast<double>(*tuned->second.stepsGiven));
     return range;
 }
 
@@ -142,6 +178,10 @@ slider::Range RunChoices::guidanceRange() const {
     slider::Range range = kGuidance;
     range.min = std::min(range.min, static_cast<double>(ownGuidance_));
     range.max = std::max(range.max, static_cast<double>(ownGuidance_));
+    if (const auto tuned = tuned_.find(model_); tuned != tuned_.end() && tuned->second.guidanceGiven) {
+        range.min = std::min(range.min, static_cast<double>(*tuned->second.guidanceGiven));
+        range.max = std::max(range.max, static_cast<double>(*tuned->second.guidanceGiven));
+    }
     return range;
 }
 

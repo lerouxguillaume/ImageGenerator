@@ -61,6 +61,9 @@ public:
     // is not (drop, setStrengthAsked).
     bool add(const QString& file);
     bool drop(const QString& file);
+    // An image opened: its LoRAs in place of those in use, by their row in
+    // files().
+    void put(const std::vector<lora_catalog::Picks::Pick>& picks);
     // "FILE=0.8".
     bool setStrengthAsked(const QString& asked);
 

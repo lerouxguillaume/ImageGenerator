@@ -814,7 +814,7 @@ void testParametersText(const fs::path& tmp) {
             const auto oddPlan = gallery::planReuse(odd, models, 0, {});
             CHECK(oddPlan.keepSampler && !oddPlan.keepSize);
             CHECK(std::find(oddPlan.notes.begin(), oddPlan.notes.end(),
-                            "Sampler not in the app: Heun (the selected one is kept)") != oddPlan.notes.end());
+                            "Sampler not in the app: Heun (DPM++ 2M Karras is used)") != oddPlan.notes.end());
             CHECK(std::find(oddPlan.notes.begin(), oddPlan.notes.end(),
                             "Made from an image the text does not name: it is not restored") != oddPlan.notes.end());
         }

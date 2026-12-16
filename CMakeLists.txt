@@ -195,6 +195,7 @@ set(DOMAIN_SOURCES
     src/create/ImageStrip.cpp
     src/library/ImageList.cpp
     src/library/View.cpp
+    src/create/FromImage.cpp
     src/create/RunChoices.cpp
     src/create/Tools.cpp
     src/notice/NoticeList.cpp
@@ -292,6 +293,7 @@ set(WINDOW_SOURCES
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
+    src/window/OpenInCreate.cpp
     src/window/PaintLayer.cpp
     src/window/Palette.cpp
     src/window/PromptDraft.cpp

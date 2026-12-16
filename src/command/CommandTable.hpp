@@ -87,6 +87,10 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.addlora", .title = "Add a LoRA", .screen = Screen::Create, .takes = Takes::Value},
     {.id = "create.droplora", .title = "Remove a LoRA", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
+    // What an image opened in Create gives that has no control there, by its
+    // name (create::Given).
+    {.id = "create.dropgiven", .title = "Let go of a setting of the opened image", .screen = Screen::Create,
+     .takes = Takes::Value, .control = false},
     {.id = "create.lorastrength", .title = "Set a LoRA's strength", .screen = Screen::Create,
      .takes = Takes::Value, .control = false},
     {.id = "create.addword", .title = "Add a LoRA's word to the prompt", .screen = Screen::Create, .takes = Takes::Value,
@@ -215,6 +219,7 @@ inline constexpr Spec kCommands[] = {
     {.id = "library.close", .title = "Back to all images", .screen = Screen::Library, .icon = "library"},
     {.id = "library.previous", .title = "Newer image", .screen = Screen::Library, .icon = "left"},
     {.id = "library.next", .title = "Older image", .screen = Screen::Library, .icon = "right"},
+    {.id = "library.tocreate", .title = "Open in Create", .screen = Screen::Library, .icon = "create"},
     {.id = "library.copy", .title = "Copy the open image", .screen = Screen::Library, .icon = "copy"},
     {.id = "library.delete", .title = "Delete the open image", .screen = Screen::Library, .kind = Kind::Asks,
      .shortcut = "Delete", .icon = "trash", .everywhere = false},

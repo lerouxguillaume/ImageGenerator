@@ -66,6 +66,11 @@ void RegionBoxes::clear() {
     emit changed();
 }
 
+void RegionBoxes::put(const std::vector<region::Region>& boxes) {
+    boxes_.put(boxes);
+    emit changed();
+}
+
 void RegionBoxes::setText(const QString& text) {
     if (text == this->text() || !boxes_.setText(boxes_.selected(), text.toStdString())) return;
     emit changed();

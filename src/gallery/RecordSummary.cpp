@@ -80,10 +80,8 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
     plan.keepSize = r.width <= 0 || r.height <= 0;
     if (!r.otherTool.sampler.empty()) {
         plan.keepSampler = true;
-        plan.notes.push_back("Sampler not in the app: " + r.otherTool.sampler + " (the selected one is kept)");
+        plan.notes.push_back("Sampler not in the app: " + r.otherTool.sampler + " (DPM++ 2M Karras is used)");
     }
-    if (r.otherTool.enabled && r.hires.enabled && r.hires.mode == "upscaler")
-        plan.notes.push_back("Hires upscaler of the image: " + r.hires.upscalerName + " (the one chosen here is used)");
 
     const bool lorasUsable = plan.modelIndex >= 0 && plan.modelIndex < static_cast<int>(models.size())
                           && models[static_cast<std::size_t>(plan.modelIndex)].loraCompatible;
@@ -99,19 +97,20 @@ ReusePlan planReuse(const GenerationRecord& r, const std::vector<ReuseModel>& mo
         if (!missing.empty()) plan.notes.push_back("LoRA not found: " + missing);
     }
 
-    // A prompt per region: the card takes the parts of its layouts only, and
-    // has no weight for the prompt alone.
     if (!r.regions.empty()) {
-        plan.regions = region::cardOf(r.regions);
-        if (!plan.regions)
-            plan.notes.push_back(r.regions.size() == 1
-                ? std::string("Made with 1 region that is not a layout of the Regions card: not restored")
-                : "Made with " + std::to_string(r.regions.size())
-                      + " regions that are not a layout of the Regions card: not restored");
-        else if (r.regionBase > 0.0f)
-            plan.notes.push_back("Regions: the weight of the prompt alone (" + number(r.regionBase)
-                                 + ") is not restored");
+        if (region::check(r.regions, r.regionBase)) plan.regions = r.regions;
+        else plan.notes.push_back("Its regions cannot be run: not restored");
     }
+    // Done to the finished image: a run makes the one before it.
+    std::string after;
+    const auto  add = [&after](bool done, const char* what) {
+        if (done) after += (after.empty() ? "" : ", ") + std::string(what);
+    };
+    add(r.hires.enabled && !r.hires.source.empty(), "sharpened");
+    add(r.detail.enabled, "faces fixed");
+    add(r.upscale.enabled, "enlarged");
+    add(r.recolour.enabled, "recoloured");
+    if (!after.empty()) plan.notes.push_back("Done after it was made, and not by a run: " + after);
     if (r.img2img.enabled && r.img2img.source.empty())
         plan.notes.push_back("Made from an image the text does not name: it is not restored");
     else if (r.img2img.enabled)

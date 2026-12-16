@@ -2,6 +2,8 @@
 
 #include "Session.hpp"
 
+#include <cstddef>
+
 namespace window {
 
 RunSettings::RunSettings(Session& session, QObject* parent) : QObject(parent), session_(session) { readModel(); }
@@ -58,6 +60,30 @@ void RunSettings::setSeed(const QString& typed) {
 void RunSettings::setSource(std::optional<imagesize::Size> source, const outpaint::Sides& extend) {
     choices_.setSource(source, extend);
     emit changed();
+}
+
+void RunSettings::open(const create::Opened& image) {
+    choices_.open(image);
+    emit changed();
+}
+
+bool RunSettings::dropGiven(const QString& id) {
+    if (!choices_.dropGiven(id.toStdString())) return false;
+    emit changed();
+    return true;
+}
+
+QString RunSettings::givenIdAt(int index) const {
+    const auto items = choices_.given().items();
+    return index >= 0 && static_cast<std::size_t>(index) < items.size()
+               ? QString::fromStdString(items[static_cast<std::size_t>(index)].id)
+               : QString();
+}
+
+QStringList RunSettings::given() const {
+    QStringList out;
+    for (const create::Given::Item& item : choices_.given().items()) out.push_back(QString::fromStdString(item.text));
+    return out;
 }
 
 void RunSettings::setTuneOpen(bool open) {

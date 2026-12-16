@@ -34,6 +34,9 @@ public:
     bool select(int index);
     bool remove(int index);
     void clear();
+    // An image opened: its boxes in place of these; none is selected. Those
+    // past kMaxRegions are left out.
+    void put(std::vector<Region> boxes);
     bool setText(int index, const std::string& text);
     // The parts of a layout in place of the boxes. The texts follow their part
     // (withLayout) when the boxes are those of a layout, else they go in the

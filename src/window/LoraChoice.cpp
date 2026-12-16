@@ -89,6 +89,11 @@ bool LoraChoice::toggle(const QString& file, bool ticked) {
 bool LoraChoice::add(const QString& file) { return toggle(file, false); }
 bool LoraChoice::drop(const QString& file) { return toggle(file, true); }
 
+void LoraChoice::put(const std::vector<lora_catalog::Picks::Pick>& picks) {
+    picks_.replaceShown(picks);
+    sort();
+}
+
 bool LoraChoice::setStrengthAsked(const QString& asked) {
     const auto read = lora_catalog::strengthAsked(asked.toStdString());
     if (!read) {

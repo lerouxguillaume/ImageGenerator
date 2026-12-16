@@ -103,6 +103,31 @@ Rectangle {
             Column {
                 width: parent.width
                 spacing: Theme.space8
+                visible: panel.run.given.length > 0
+
+                Label { text: "From the image" }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.space6
+
+                    Repeater {
+                        model: panel.run.given
+
+                        Chip {
+                            required property int index
+                            required property string modelData
+
+                            text: modelData
+                            cross: true
+                            controlName: ""
+                            onClicked: Commands.run("create.dropgiven", panel.run.givenIdAt(index))
+                        }
+                    }
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.space8
 
                 Item {
                     width: parent.width
