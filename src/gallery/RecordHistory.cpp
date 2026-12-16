@@ -17,15 +17,15 @@ std::string number(float v) {
     return s;
 }
 
-enum class Made { FromPrompt, Edit, Upscale, Detail, Recolour };
+enum class Made { FromPrompt, Edit, Sharpen, Upscale, Detail, Recolour };
 
 // The last thing done to make the image of `record`, and the file it was done
-// to. An upscale, a detail and a recolour copy the data of their source and
+// to. A sharpening, an upscale, a detail and a recolour copy the data of their source and
 // add their own entry, so one record can hold an Edit and several of them.
 // The last one done is the one whose source already carries the others as
 // they are here (the same source names: an image upscaled twice keeps one
 // upscale entry, the second); when no file can tell: the recolour, then the
-// detail, then the upscale.
+// detail, then the upscale, then the sharpening.
 struct Parent { Made made = Made::FromPrompt; std::string file; };
 Parent parentOf(const GenerationRecord& record, const HistoryReader& read) {
     std::vector<Parent> after;   // what was done after the generation
@@ -35,6 +35,8 @@ Parent parentOf(const GenerationRecord& record, const HistoryReader& read) {
         after.push_back({Made::Detail, record.detail.source});
     if (record.upscale.enabled && !record.upscale.source.empty())
         after.push_back({Made::Upscale, record.upscale.source});
+    if (record.hires.enabled && !record.hires.source.empty())
+        after.push_back({Made::Sharpen, record.hires.source});
     if (after.empty()) {
         if (record.img2img.enabled && !record.img2img.source.empty()) return {Made::Edit, record.img2img.source};
         return {};
@@ -44,6 +46,7 @@ Parent parentOf(const GenerationRecord& record, const HistoryReader& read) {
     const auto sourceOf = [](const GenerationRecord& r, Made made) {
         return made == Made::Recolour ? (r.recolour.enabled ? r.recolour.source : std::string())
              : made == Made::Detail   ? (r.detail.enabled ? r.detail.source : std::string())
+             : made == Made::Sharpen  ? (r.hires.enabled ? r.hires.source : std::string())
                                       : (r.upscale.enabled ? r.upscale.source : std::string());
     };
     for (const Parent& candidate : after) {
@@ -61,6 +64,9 @@ std::string describe(const GenerationRecord& r, Made made) {
     switch (made) {
         case Made::Recolour:
             return "an area recoloured in #" + r.recolour.colour;
+        case Made::Sharpen:
+            return "sharpened to " + std::to_string(r.hires.width) + " \xc3\x97 " + std::to_string(r.hires.height)
+                   + ", strength " + number(r.hires.strength);
         case Made::Upscale:
             return "upscaled \xc3\x97" + std::to_string(r.upscale.scale);
         case Made::Detail: {

@@ -508,12 +508,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    1. **The grid:** built. The images of the output folder, the newest first, cut to
       squares, with their count; a change of the folder is shown within a second while
       the Library is open (`library::ImageList`), and the thumbnails are made as their
-      rows come in sight. "All in Library" at the end of Create's strip. A click on an
-      image does nothing until piece 2.
-   2. **The large view:** an image opened with its data and what it was made from,
-      previous and next, Copy, Delete. "Info and history" and "Show in the Library" in
-      Create's toolbar. One Undo for both screens (today it is the strip's). The keys
-      of the grid.
+      rows come in sight. "All in Library" at the end of Create's strip.
+   2. **The large view:** built. An image opened with its data and what it was made
+      from, each of which opens (`library::View`); the newer and the older one, Copy,
+      Delete, which goes on to the next older. "Info and history" and "Show in the
+      Library" in Create's toolbar. One Undo for both screens; an image deleted in the
+      Library and brought back changes what Create shows only if Create showed it. In
+      the grid the arrows, Home, End and Enter. A key alone (Delete, the brackets,
+      Ctrl+Z) acts on its own screen only. An image made by Sharpen detail now says
+      what it was made from, also in the `info` command.
    3. **Open in Create** (Reuse): the prompt, model, LoRAs, size, steps, guidance, seed,
       guide and regions go back in the panel; a notice says what could not. It must
       give the same image again: Create has no place for a sampler or for a size that

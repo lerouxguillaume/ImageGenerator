@@ -3,11 +3,13 @@
 #include "LibraryThumbs.hpp"
 #include "Session.hpp"
 #include "../gallery/ThumbCache.hpp"
+#include "../library/View.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/ExecutablePath.hpp"
 
 #include <QMetaObject>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -56,11 +58,43 @@ void LibraryImages::setShown(bool shown) {
     look();
 }
 
+std::filesystem::path LibraryImages::folderOfSettings() const {
+    return gallery::absoluteOutputDir(session_.settings.get().outputDir, platform::executableDir());
+}
+
+std::filesystem::path LibraryImages::folder() const { return seen_.read ? seen_.folder : folderOfSettings(); }
+
+void LibraryImages::removed(const std::string& name) {
+    stale_        = true;
+    const int row = library::rowOf(name, images_);
+    if (row < 0) return;
+    beginRemoveRows({}, row, row);
+    images_.erase(images_.begin() + row);
+    endRemoveRows();
+    emit changed();
+}
+
+void LibraryImages::restored(const std::string& file) {
+    stale_ = true;
+    const std::filesystem::path path(file);
+    std::error_code             ec;
+    const auto                  date = std::filesystem::last_write_time(path, ec);
+    const std::string           name = path.filename().string();
+    if (ec || !seen_.read || library::rowOf(name, images_) >= 0) return;
+    const gallery::ImageEntry image{(seen_.folder / name).string(), name, date};
+    const auto at  = std::lower_bound(images_.begin(), images_.end(), image, gallery::listedBefore);
+    const int  row = static_cast<int>(at - images_.begin());
+    beginInsertRows({}, row, row);
+    images_.insert(at, image);
+    endInsertRows();
+    emit changed();
+}
+
 void LibraryImages::look() {
     if (looking_) return;
     looking_ = true;
-    const std::filesystem::path folder =
-        gallery::absoluteOutputDir(session_.settings.get().outputDir, platform::executableDir());
+    stale_   = false;
+    const std::filesystem::path folder = folderOfSettings();
     reader_.start([this, folder, seen = seen_] {
         const auto begin = std::chrono::steady_clock::now();
         // Before the read: a file that lands during it is seen at the next look.
@@ -88,7 +122,8 @@ void LibraryImages::look() {
             this,
             [this, due, now = std::move(now), fresh = std::move(fresh)] {
                 looking_ = false;
-                if (due) take(now, fresh);
+                if (stale_) look();
+                else if (due) take(now, fresh);
             },
             Qt::QueuedConnection);
     });

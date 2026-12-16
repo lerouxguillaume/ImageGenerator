@@ -194,6 +194,7 @@ set(DOMAIN_SOURCES
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp
     src/library/ImageList.cpp
+    src/library/View.cpp
     src/create/RunChoices.cpp
     src/create/Tools.cpp
     src/notice/NoticeList.cpp
@@ -287,6 +288,7 @@ set(WINDOW_SOURCES
     src/window/JobQueue.cpp
     src/window/LibraryImages.cpp
     src/window/LibraryThumbs.cpp
+    src/window/LibraryView.cpp
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
@@ -337,6 +339,9 @@ set(WINDOW_QML
     StripTile.qml
     MemoryMeter.qml
     Menu.qml
+    HistoryStep.qml
+    InfoText.qml
+    LibraryLarge.qml
     LibraryPage.qml
     LibraryTile.qml
     LoraPicker.qml

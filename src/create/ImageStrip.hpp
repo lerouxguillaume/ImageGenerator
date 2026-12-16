@@ -50,7 +50,8 @@ public:
     // The file is gone (deleted): when it was shown, the one after it in the
     // strip is, else the one before.
     void removed(const std::string& file);
-    // It is back: at its place, and shown.
+    // It is back: at its place, and shown when it was as it went (one deleted
+    // in the Library leaves the view of Create alone).
     void restored(const std::string& file);
     // The files removed and not restored, the last one last: what Undo can
     // bring back.
@@ -62,6 +63,7 @@ private:
     struct Gone {
         std::string file;
         int         index = -1;   // -1: it was not in the strip
+        bool        shown = false;
     };
 
     std::vector<std::string> files_;

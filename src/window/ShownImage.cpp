@@ -15,10 +15,7 @@
 
 namespace window {
 
-namespace {
-
-// From the header alone. {0, 0}: no image the window reads.
-imagesize::Size sizeOf(const QString& path) {
+imagesize::Size ShownImage::sizeOf(const QString& path) {
     QImageReader reader(path);
     QSize        size = reader.size();
     if (!reader.canRead() || !size.isValid()) return {};
@@ -26,8 +23,6 @@ imagesize::Size sizeOf(const QString& path) {
     if (reader.transformation() & QImageIOHandler::TransformationRotate90) size.transpose();
     return {size.width(), size.height()};
 }
-
-}  // namespace
 
 ShownImage::ShownImage(Raise raise, QObject* parent) : QObject(parent), raise_(std::move(raise)) {}
 

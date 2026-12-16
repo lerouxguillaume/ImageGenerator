@@ -8,6 +8,7 @@
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "library/ImageList.hpp"
+#include "library/View.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sd/core/RecordParams.hpp"
@@ -1045,6 +1046,25 @@ void testRecordHistory() {
     CHECK(whats("i.png").size() == 6 && whats("i.png")[0] == "i.png: upscaled \xc3\x97" "2"
           && whats("i.png")[1] == "h.png: an area recoloured in #2040c0");
 
+    // Sharpen detail, which names its source; not a pass made during the run.
+    GenerationRecord sharp = first;
+    sharp.hires.enabled = true; sharp.hires.source = "a.png"; sharp.hires.strength = 0.35f;
+    sharp.hires.width = 768; sharp.hires.height = 1152;
+    files["s.png"] = sharp;
+    CHECK(whats("s.png") == std::vector<std::string>({
+        "s.png: sharpened to 768 \xc3\x97 1152, strength 0.35", "a.png: from the prompt, seed 41"}));
+    GenerationRecord during = sharp;
+    during.hires.source.clear();
+    files["t.png"] = during;
+    CHECK(whats("t.png").size() == 1);
+    // Then its faces fixed.
+    GenerationRecord sharpDet = sharp;
+    sharpDet.detail.enabled = true; sharpDet.detail.source = "s.png"; sharpDet.detail.faces = 1;
+    sharpDet.detail.strength = 0.4f;
+    files["u.png"] = sharpDet;
+    CHECK(whats("u.png").size() == 3 && whats("u.png")[0] == "u.png: 1 face redrawn, strength 0.4"
+          && whats("u.png")[1].starts_with("s.png: sharpened"));
+
     // A plain Edit; a source that is gone; a source without data; two files
     // that name each other.
     GenerationRecord edit;
@@ -1380,6 +1400,38 @@ void testLibraryList(const fs::path& tmp) {
     fs::last_write_time(out / "d.png", now);
     const Images after = gallery::scan(out);
     CHECK(before.size() == 3 && after.size() == 3 && same(applied(before, after), after));
+
+    // Which image is looked at (library::View).
+    View view;
+    CHECK(view.name().empty() && view.row() == -1 && !view.large());
+    view.follow(three);
+    CHECK(view.row() == -1);
+    CHECK(!view.step(gallery::Step::RowDown, 2, three) && view.step(gallery::Step::First, 2, three));
+    CHECK(view.name() == "c" && view.row() == 0 && !view.large());
+    CHECK(view.step(gallery::Step::RowDown, 2, three) && view.name() == "a" && !view.step(gallery::Step::Next, 2, three));
+    view.open("b", three);
+    CHECK(view.large() && view.row() == 1 && view.step(gallery::Step::Previous, 0, three) && view.name() == "c");
+    // Two come before it: its row moves, the image does not.
+    view.follow(later);
+    CHECK(view.large() && view.name() == "c" && view.row() == 2);
+    // It goes: the older one takes its row; at the end the last; none left, none.
+    view.follow({later[0], later[1], later[3]});
+    CHECK(view.large() && view.name() == "a" && view.row() == 2);
+    view.follow({later[0], later[1]});
+    CHECK(view.name() == "d" && view.row() == 1);
+    view.close();
+    CHECK(view.name() == "d" && !view.large());
+    view.open("d", later);
+    view.follow({});
+    CHECK(view.name().empty() && !view.large());
+    // One the list does not have yet: found at the next read, or let go.
+    view.open("e", three);
+    CHECK(view.large() && view.row() == -1);
+    view.follow(later);
+    CHECK(view.large() && view.name() == "e" && view.row() == 0);
+    view.open("nowhere", three);
+    view.follow(later);
+    CHECK(!view.large() && view.name().empty());
 
     CHECK(countText(0) == "No images" && countText(1) == "1 image" && countText(305) == "305 images");
 }

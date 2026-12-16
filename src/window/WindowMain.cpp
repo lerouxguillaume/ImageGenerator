@@ -13,6 +13,7 @@
 #include "JobQueue.hpp"
 #include "LibraryImages.hpp"
 #include "LibraryThumbs.hpp"
+#include "LibraryView.hpp"
 #include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
 #include "Notices.hpp"
@@ -45,6 +46,7 @@
 #include <QVariant>
 
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -109,6 +111,12 @@ void loadTextFont() {
     Logger::info("Window: text in " + family.toStdString() + ", " + std::to_string(loaded) + " weights loaded");
 }
 
+// The table's screens are Shell's in the same order, after Any: what the keys
+// of a command are made with (Commands::shortcuts).
+static_assert(static_cast<int>(command::Screen::Create) - 1 == Shell::Create
+              && static_cast<int>(command::Screen::Library) - 1 == Shell::Library
+              && static_cast<int>(command::Screen::Settings) - 1 == Shell::Settings);
+
 // The screen of a command, as the frame names it. Any has none: Create stands
 // for it and is not read.
 Shell::Screen screenOf(command::Screen screen) {
@@ -129,7 +137,7 @@ Shell::Screen screenOf(command::Screen screen) {
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
-                  UpscaleChoice& upscale,
+                  UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -228,17 +236,60 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                             return run.seedLocked() ? QString()
                                                                     : QStringLiteral("The seed is not locked.");
                                         }});
-    commands.give("create.copy", {[&actions](const QString&) { return actions.copy() ? Ran::Done : Ran::Failed; },
+    commands.give("create.copy", {[&actions](const QString&) { return actions.copy(actions.file()) ? Ran::Done : Ran::Failed; },
                                   [&actions] { return actions.whyNotShown(); }});
-    commands.give("create.delete", {[&actions, &tools](const QString&) {
-                                        const std::string file = actions.file();
-                                        if (!actions.remove()) return Ran::Failed;
-                                        tools.deleted(file);
+    // On either screen, and then told to all who show the image.
+    const auto remove = [&actions, &tools, &library](const std::string& file) {
+        if (!actions.remove(file)) return Ran::Failed;
+        tools.deleted(file);
+        library.removed(std::filesystem::path(file).filename().string());
+        return Ran::Done;
+    };
+    commands.give("create.delete", {[&actions, remove](const QString&) { return remove(actions.file()); },
+                                    [&actions] { return actions.whyNotDelete(); }});
+    commands.give("frame.undodelete", {[&actions, &library, &libraryView](const QString&) {
+                                           const std::string back = actions.undo();
+                                           if (back.empty()) return Ran::Failed;
+                                           library.restored(back);
+                                           libraryView.restored(std::filesystem::path(back).filename().string());
+                                           return Ran::Done;
+                                       },
+                                       [&actions] { return actions.whyNotUndo(); }});
+    // An image of another folder (one dropped) is not in the Library.
+    const auto nameShown = [&actions] { return std::filesystem::path(actions.file()).filename().string(); };
+    commands.give("create.info", {[&shell, &libraryView, nameShown](const QString&) {
+                                      libraryView.openNew(nameShown());
+                                      shell.show(Shell::Library);
+                                      return Ran::Done;
+                                  },
+                                  [&actions] { return actions.whyNotDelete(); }});
+    commands.give("create.inlibrary", {[&shell, &libraryView, nameShown](const QString&) {
+                                           libraryView.selectNew(nameShown());
+                                           shell.show(Shell::Library);
+                                           return Ran::Done;
+                                       },
+                                       [&actions] { return actions.whyNotDelete(); }});
+    commands.give("library.open", {[&libraryView](const QString& name) {
+                                       return libraryView.open(name) ? Ran::Done : Ran::Failed;
+                                   },
+                                   {}});
+    const auto openFirst = [&libraryView] { return libraryView.whyNotOpen(); };
+    commands.give("library.close", {[&libraryView](const QString&) {
+                                        libraryView.close();
                                         return Ran::Done;
                                     },
-                                    [&actions] { return actions.whyNotDelete(); }});
-    commands.give("create.undodelete", {[&actions](const QString&) { return actions.undo() ? Ran::Done : Ran::Failed; },
-                                        [&actions] { return actions.whyNotUndo(); }});
+                                    openFirst});
+    for (const auto& [id, way] : {std::pair{"library.previous", -1}, std::pair{"library.next", 1}})
+        commands.give(id, {[&libraryView, way](const QString&) {
+                               return libraryView.step(way) ? Ran::Done : Ran::Failed;
+                           },
+                           [&libraryView, way] { return libraryView.whyNotStep(way); }});
+    commands.give("library.copy", {[&actions, &libraryView](const QString&) {
+                                       return actions.copy(libraryView.file()) ? Ran::Done : Ran::Failed;
+                                   },
+                                   openFirst});
+    commands.give("library.delete",
+                  {[&libraryView, remove](const QString&) { return remove(libraryView.file()); }, openFirst});
     commands.give("create.putdown", {[&tools](const QString&) {
                                          tools.putDown();
                                          return Ran::Done;
@@ -502,7 +553,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    {}});
     instant("nav.create", [&shell] { shell.show(Shell::Create); });
     instant("nav.train", [&shell] { shell.show(Shell::Train); });
-    instant("nav.library", [&shell] { shell.show(Shell::Library); });
+    // All of it, on the image looked at last.
+    instant("nav.library", [&shell, &libraryView] {
+        libraryView.close();
+        shell.show(Shell::Library);
+    });
     instant("nav.models", [&shell] { shell.show(Shell::Models); });
     instant("nav.settings", [&shell] { shell.show(Shell::Settings); });
     instant("nav.assistant", [&shell] { shell.setAssistantOpen(!shell.assistantOpen()); });
@@ -539,6 +594,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&upscale, &UpscaleChoice::changed, &commands, &Commands::refresh);
     QObject::connect(&tools, &ImageTools::changed, &commands, &Commands::refresh);
     QObject::connect(&guide, &Guide::changed, &commands, &Commands::refresh);
+    QObject::connect(&libraryView, &LibraryView::changed, &commands, &Commands::refresh);
     QObject::connect(&regions, &RegionBoxes::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
@@ -679,6 +735,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // Whether there is a model at all is what Generate is offered on.
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
     LibraryImages library(session);
+    LibraryView   libraryView(session, library);
     QObject::connect(&shell, &Shell::screenChanged, &library,
                      [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
     CardQuestion  question(pipeline, options.busyCard);
@@ -704,7 +761,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, activity,
+                     upscale, library, libraryView, activity,
                      palette);
     if (!options.components) disk.start();
 
@@ -735,6 +792,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"guide", QVariant::fromValue(&guide)},
                                      {"regions", QVariant::fromValue(&regions)},
                                      {"library", QVariant::fromValue(&library)},
+                                     {"libraryView", QVariant::fromValue(&libraryView)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

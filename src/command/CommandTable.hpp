@@ -55,9 +55,10 @@ struct Spec {
     // Its icon in the search, a name of src/window/icons.json; "": the search
     // does not list it (it takes a value, or it only tidies the frame).
     std::string_view icon = "";
-    // Its keys act while a text is written too. False: they are the text's
-    // there (its own undo, a bracket).
-    bool inTexts = true;
+    // Its keys act on any screen, and while a text is written too. False: on
+    // its own screen only, and in a text they are the text's (its own undo, a
+    // bracket): a key alone means another thing on another screen.
+    bool everywhere = true;
 
     constexpr bool listed() const { return !icon.empty(); }
 };
@@ -150,7 +151,7 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.regiontext", .title = "Write what is drawn in the region", .screen = Screen::Create,
      .takes = Takes::Typed},
     {.id = "create.regionremove", .title = "Remove the selected region", .screen = Screen::Create,
-     .shortcut = "Delete", .icon = "x", .inTexts = false},
+     .shortcut = "Delete", .icon = "x", .everywhere = false},
     {.id = "create.regionsclear", .title = "Remove all regions", .screen = Screen::Create, .icon = "x"},
     // Paint's own: what the brush does, its size (by a typed value, or a
     // little by its keys), and what was painted.
@@ -158,11 +159,11 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.erase", .title = "Erase with the brush", .screen = Screen::Create},
     {.id = "create.brushsize", .title = "Set the size of the brush", .screen = Screen::Create, .takes = Takes::Typed},
     {.id = "create.smallerbrush", .title = "Make the brush smaller", .screen = Screen::Create, .control = false,
-     .shortcut = "[", .inTexts = false},
+     .shortcut = "[", .everywhere = false},
     {.id = "create.largerbrush", .title = "Make the brush larger", .screen = Screen::Create, .control = false,
-     .shortcut = "]", .inTexts = false},
+     .shortcut = "]", .everywhere = false},
     {.id = "create.undostroke", .title = "Undo the last stroke", .screen = Screen::Create, .shortcut = "Ctrl+Z",
-     .icon = "undo", .inTexts = false},
+     .icon = "undo", .everywhere = false},
     {.id = "create.clearpaint", .title = "Clear the painted area", .screen = Screen::Create, .icon = "x"},
     // Their values: "original", "surroundings", "colour" or "noise"; six hex
     // digits, typed; a count of pixels, or "auto".
@@ -197,14 +198,26 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.copy", .title = "Copy the image", .screen = Screen::Create, .icon = "copy"},
     {.id = "create.delete", .title = "Delete the image", .screen = Screen::Create, .kind = Kind::Asks,
      .icon = "trash"},
-    {.id = "create.undodelete", .title = "Undo the last delete", .screen = Screen::Create, .control = false,
-     .icon = "redraw"},
+    // The image shown, in the Library: open with its data, or its place there.
+    {.id = "create.info", .title = "Info and history of the image", .screen = Screen::Create, .icon = "info"},
+    {.id = "create.inlibrary", .title = "Show the image in the Library", .screen = Screen::Create,
+     .icon = "library"},
     // An image of the strip, by its file; the run that goes on.
     {.id = "create.show", .title = "Show an image of the strip", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
     {.id = "create.watch", .title = "Show the image being made", .screen = Screen::Create},
     {.id = "create.image", .title = "Show an image file", .screen = Screen::Create, .takes = Takes::Value,
      .control = false},
+    // The Library: an image opened, by its file's name; then what is done with
+    // the one that is open.
+    {.id = "library.open", .title = "Open an image of the Library", .screen = Screen::Library,
+     .takes = Takes::Value, .control = false},
+    {.id = "library.close", .title = "Back to all images", .screen = Screen::Library, .icon = "library"},
+    {.id = "library.previous", .title = "Newer image", .screen = Screen::Library, .icon = "left"},
+    {.id = "library.next", .title = "Older image", .screen = Screen::Library, .icon = "right"},
+    {.id = "library.copy", .title = "Copy the open image", .screen = Screen::Library, .icon = "copy"},
+    {.id = "library.delete", .title = "Delete the open image", .screen = Screen::Library, .kind = Kind::Asks,
+     .shortcut = "Delete", .icon = "trash", .everywhere = false},
     {.id = "nav.create", .title = "Open Create", .icon = "create"},
     {.id = "nav.train", .title = "Open Train", .icon = "train"},
     {.id = "nav.library", .title = "Open the Library", .icon = "library"},
@@ -219,6 +232,8 @@ inline constexpr Spec kCommands[] = {
     {.id = "activity.remove", .title = "Remove a waiting request", .takes = Takes::Value, .control = false},
     {.id = "activity.clear", .title = "Clear the waiting line", .control = false, .icon = "x"},
     {.id = "notice.close", .title = "Close a notice", .takes = Takes::Value, .control = false},
+    // Of either screen that deletes: the last image deleted since the start.
+    {.id = "frame.undodelete", .title = "Undo the last delete", .control = false, .icon = "redraw"},
     {.id = "frame.search", .title = "Search or run a command", .shortcut = "Ctrl+K"},
     {.id = "search.close", .title = "Close the search", .control = false},
 };

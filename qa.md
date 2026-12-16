@@ -97,6 +97,20 @@ Windows. "Windows" means it has to be seen there.
    - Scrolled down, then an image copied into the folder and another removed by hand.
      Expected: both are seen within about a second, and the page does not go back to
      its top.
+   - An image opened by a click, and by the arrows then Enter. Expected: its data at the
+     right, whose text can be selected; Left and Right go to the newer and the older
+     one; Escape goes back to the grid, on that image, also after a click in the data.
+   - An image that was upscaled, sharpened or had its faces fixed. Expected: "MADE FROM"
+     lists each image before it, the first one first, and a click opens it; one that was
+     deleted is said "Not in this folder".
+   - Delete (the button, then the key) in the open view, then Undo. Expected: the next
+     older image is shown, then the deleted one again. The same with Undo from Create
+     (the search, "Undo the last delete"): Create keeps the image it shows.
+   - In Create, a box of Regions drawn, then the Library opened and Delete pressed with
+     no image open. Expected: the box is still there.
+   - Under Create's image, "Info and history" and "Show in the Library", also just after
+     a run. Expected: that image, open or marked in the grid. Faint for an image dropped
+     from another folder.
 
 ## To report if ever seen
 

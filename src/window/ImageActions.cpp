@@ -14,6 +14,7 @@
 #include <QImage>
 
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace window {
@@ -104,10 +105,10 @@ QString ImageActions::whyNotUndo() const {
     return shown_.strip().gone().empty() ? QStringLiteral("Nothing was deleted.") : QString();
 }
 
-bool ImageActions::copy() {
-    const QImage picture(QString::fromStdString(file_));
+bool ImageActions::copy(const std::string& file) {
+    const QImage picture(QString::fromStdString(file));
     if (picture.isNull()) {
-        Logger::warn("Copy: the image could not be read: " + file_);
+        Logger::warn("Copy: the image could not be read: " + file);
         notices_.post(notice::Kind::Error, "Not copied", "The image could not be read.");
         return false;
     }
@@ -116,8 +117,11 @@ bool ImageActions::copy() {
     return true;
 }
 
-bool ImageActions::remove() {
-    const std::string      file    = file_;
+bool ImageActions::remove(const std::string& asked) {
+    // The one shown by that name, however its path is written (one dropped):
+    // the strip knows it so.
+    std::error_code   ec;
+    const std::string file = std::filesystem::equivalent(asked, file_, ec) ? file_ : asked;
     const gallery::Deleted deleted = gallery::deleteImage(std::filesystem::path(file), outputDir());
     if (!deleted.ok) {
         const std::string why = deleted.refused ? "It is not an image of the output folder." : deleted.error;
@@ -129,18 +133,18 @@ bool ImageActions::remove() {
     shown_.change([&file](create::ImageStrip& strip) { strip.removed(file); });
     // One card for several in a row: its Undo takes back the last of them,
     // then the one before.
-    undoNotice_ = notices_.post(notice::Kind::Done, "Image deleted", "", {"create.undodelete", "Undo"});
+    undoNotice_ = notices_.post(notice::Kind::Done, "Image deleted", "", {"frame.undodelete", "Undo"});
     return true;
 }
 
-bool ImageActions::undo() {
+std::string ImageActions::undo() {
     const std::vector<std::string> gone = shown_.strip().gone();
-    if (gone.empty()) return false;
+    if (gone.empty()) return {};
     const std::string& file = gone.back();
     const auto         fail = [this, &file](const std::string& why) {
         Logger::error("Image not restored: " + file + ": " + why);
         notices_.post(notice::Kind::Error, "Image not restored", why);
-        return false;
+        return std::string();
     };
     // The record's last deletion can be another program's (the delete command).
     const auto last = gallery::lastDeleted(outputDir());
@@ -151,7 +155,7 @@ bool ImageActions::undo() {
     Logger::info("Image restored: " + restored.path);
     shown_.change([&file](create::ImageStrip& strip) { strip.restored(file); });
     if (shown_.strip().gone().empty()) notices_.close(undoNotice_);
-    return true;
+    return restored.path;
 }
 
 }  // namespace window

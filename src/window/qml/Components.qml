@@ -366,6 +366,12 @@ Window {
                 }
                 Heading { text: "Image of the Library: before its thumbnail is there" }
                 LibraryTile { width: Theme.libraryTile; height: width; name: "img_1.png" }
+                Heading { text: "What an image was made from: one that opens, one that is gone, the image itself" }
+                HistoryStep { what: "From the prompt, seed 42"; file: "img_1.png"; thumb: "image://thumbs/0/00" }
+                HistoryStep { what: "Not in this folder"; file: "img_0.png" }
+                HistoryStep { what: "Upscaled ×2"; file: "img_2.png"; here: true }
+                Heading { text: "Text that is read and can be copied" }
+                InfoText { width: Theme.infoWidth; text: "A travel cloak, forest path, morning sun" }
                 Heading { text: "Question before a run" }
                 QuestionCard {
                     title: "The graphics card is already in use"

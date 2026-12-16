@@ -1,6 +1,7 @@
 #pragma once
 // What the toolbar of Create does with the image shown, but for the runs
-// (JobQueue's): copy it, delete it, bring back the last one deleted, and its
+// (JobQueue's): copy it, delete it, bring back the last one deleted (these
+// three the Library's too), and its
 // data, which Vary and the reuse of its seed go by. Each action is a command, with why it is not
 // offered; the pages read only what a tip says of the image. The rules are
 // gallery::Trash's, vary::requestFromRecord's, sharpen::requestFromRecord's and
@@ -63,10 +64,12 @@ public:
     QString whyNotUndo() const;
 
     // False: not done, which a notice says.
-    bool copy();
-    bool remove();
-    // The last image deleted since the app was opened.
-    bool undo();
+    // `file`: any image, the one shown or one of the Library.
+    bool copy(const std::string& file);
+    bool remove(const std::string& file);
+    // The last image deleted since the app was opened, on either screen.
+    // Returns its path; "": not done.
+    std::string undo();
 
 signals:
     // Another image is shown, or its place changed.

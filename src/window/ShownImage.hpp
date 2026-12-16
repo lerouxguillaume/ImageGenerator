@@ -61,6 +61,8 @@ public:
     // The file of a tile, which create.show is asked with.
     Q_INVOKABLE QString fileOfTile(int tile) const;
 
+    // Of any image, from its header alone; {0, 0}: none the window reads.
+    static imagesize::Size sizeOf(const QString& path);
     // As it is seen: a photo's orientation applied. 0 x 0: none, or not read.
     imagesize::Size size() const { return size_; }
 

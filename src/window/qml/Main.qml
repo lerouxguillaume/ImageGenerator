@@ -23,6 +23,7 @@ Window {
     required property Guide guide
     required property RegionBoxes regions
     required property LibraryImages library
+    required property LibraryView libraryView
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -98,7 +99,7 @@ Window {
             }
         }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
-        LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library }
+        LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library; view: root.libraryView }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Models; title: "Models" }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; title: "Settings" }
     }
@@ -200,7 +201,7 @@ Window {
 
             sequences: modelData.keys
             context: Qt.ApplicationShortcut
-            enabled: modelData.inTexts || !root.writing
+            enabled: modelData.everywhere || (!root.writing && Shell.screen === modelData.screen)
             // Held down it is one press: each adds a request to the line.
             autoRepeat: false
             onActivated: {

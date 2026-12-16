@@ -15,6 +15,8 @@ T.Button {
 
     property int look: PushButton.Look.Plain
     property int size: PushButton.Size.Normal
+    // An icon before its text; empty: none.
+    property string path
     // The command it runs when clicked ("create.generate"), of the window's
     // table; empty: it has none, and its page says what a click does. With
     // one it is offered when the command is.
@@ -75,6 +77,13 @@ T.Button {
             anchors.centerIn: parent
             spacing: Theme.space8
 
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: button.path.length > 0
+                path: button.path
+                size: Theme.iconSmall
+                color: label.color
+            }
             Text {
                 id: label
                 anchors.verticalCenter: parent.verticalCenter

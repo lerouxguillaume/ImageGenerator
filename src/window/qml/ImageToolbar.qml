@@ -81,6 +81,8 @@ Rectangle {
                 color: Theme.line
             }
         }
+        ImageTool { path: Icons.info; tip: "Info and history"; command: "create.info" }
+        ImageTool { path: Icons.library; tip: "Show in the Library"; command: "create.inlibrary" }
         ImageTool { path: Icons.copy; tip: "Copy"; command: "create.copy" }
         ImageTool { path: Icons.trash; tip: "Delete"; command: "create.delete" }
     }

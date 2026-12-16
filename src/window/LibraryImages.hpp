@@ -15,6 +15,8 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include <filesystem>
+#include <string>
 #include <vector>
 
 namespace window {
@@ -40,6 +42,16 @@ public:
     // The Library is the screen shown, or no longer.
     void setShown(bool shown);
 
+    // The folder listed, and its images. Before the first read, the one of the
+    // settings and none.
+    std::filesystem::path                   folder() const;
+    const std::vector<gallery::ImageEntry>& images() const { return images_; }
+
+    // An image was deleted, or is back: seen at once, without the folder's
+    // next read. By its file's name; by its path.
+    void removed(const std::string& name);
+    void restored(const std::string& file);
+
     bool    ready() const { return seen_.read; }
     int     count() const { return static_cast<int>(images_.size()); }
     QString countText() const { return QString::fromStdString(library::countText(images_.size())); }
@@ -52,6 +64,7 @@ signals:
     void changed();
 
 private:
+    std::filesystem::path folderOfSettings() const;
     void look();
     void take(const library::Seen& seen, const std::vector<gallery::ImageEntry>& fresh);
 
@@ -60,6 +73,7 @@ private:
     library::Seen                    seen_;
     std::vector<gallery::ImageEntry> images_;
     bool                             looking_ = false;
+    bool                             stale_   = false;   // what is being read is of before a delete or an undo
     QThreadPool                      reader_;   // last: its end waits for a read that goes on
 };
 

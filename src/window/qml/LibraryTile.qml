@@ -1,15 +1,19 @@
 import QtQuick
 
 // An image of the Library, cut to a square: its thumbnail, once it is made.
-// Under the mouse its border is lighter and its tip is the file's name.
+// Under the mouse its border is lighter and its tip is the file's name; a
+// click asks for it. `current`: the one the keys are on.
 Item {
     id: tile
 
     property url thumb
     property string name
+    property bool current: false
+    signal clicked()
 
-    Accessible.role: Accessible.Graphic
+    Accessible.role: Accessible.Button
     Accessible.name: name
+    Accessible.onPressAction: clicked()
 
     Rectangle {
         anchors.fill: parent
@@ -38,10 +42,11 @@ Item {
         anchors.fill: parent
         radius: Theme.radiusSmall
         color: "transparent"
-        border.width: Theme.hairline
-        border.color: mouse.hovered ? Theme.textDim : Theme.line
+        border.width: tile.current ? Theme.litBorder : Theme.hairline
+        border.color: tile.current ? Theme.accentLit : mouse.hovered ? Theme.textDim : Theme.line
     }
-    HoverHandler { id: mouse }
+    HoverHandler { id: mouse; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: tile.clicked() }
     Tooltip {
         text: tile.name
         visible: mouse.hovered && text.length > 0

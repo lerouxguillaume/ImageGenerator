@@ -1107,7 +1107,7 @@ void testNotices() {
     // One that offers something is not the same as one that does not.
     {
         notice::List offers;
-        const notice::Action undo{"create.undodelete", "Undo"};
+        const notice::Action undo{"frame.undodelete", "Undo"};
         const int one = offers.post(Kind::Done, "Image deleted", "", t0, w0, undo);
         CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0, undo) == one);
         CHECK(offers.post(Kind::Done, "Image deleted", "", t0 + 1s, w0) != one);
@@ -1158,7 +1158,7 @@ void testNotices() {
 
     // What a notice offers stays in the record, on the latest that offers it.
     notice::List undo;
-    const notice::Action back{"create.undodelete", "Undo"};
+    const notice::Action back{"frame.undodelete", "Undo"};
     undo.post(Kind::Done, "Image deleted", "", t0, w0, back);
     CHECK(undo.expire(t0 + stays) && undo.kept().size() == 1 && undo.kept()[0].action == back);
     undo.post(Kind::Done, "Image copied", "", t0 + 10s, w0 + 10s);
@@ -1356,15 +1356,22 @@ void testCommands() {
     CHECK(plan.runs() && plan.showScreen && !plan.light);
     CHECK(nameOf(Origin::Shortcut) == "shortcut");
 
-    // The shortcuts: no two commands have the same.
+    // The shortcuts: no two commands have the same, but keys that act on their
+    // own screen alone, on two screens.
     for (const Spec& spec : all())
         CHECK(spec.shortcut.empty()
               || std::count_if(all().begin(), all().end(),
-                               [&](const Spec& other) { return other.shortcut == spec.shortcut; }) == 1);
+                               [&](const Spec& other) {
+                                   return other.shortcut == spec.shortcut
+                                          && (other.everywhere || spec.everywhere || other.screen == spec.screen);
+                               }) == 1);
+    CHECK(find("library.delete")->shortcut == "Delete" && find("create.regionremove")->shortcut == "Delete");
+    // A command of the frame has no screen of its own for its keys.
+    for (const Spec& spec : all()) CHECK(spec.everywhere || spec.screen != Screen::Any);
     // In a text a key that writes, and the text's own undo, are the text's.
     for (const Spec& spec : all())
         if (!spec.shortcut.empty())
-            CHECK(spec.inTexts == (spec.shortcut.starts_with("Ctrl+") && spec.shortcut != "Ctrl+Z"));
+            CHECK(spec.everywhere == (spec.shortcut.starts_with("Ctrl+") && spec.shortcut != "Ctrl+Z"));
     CHECK(generate.shortcut == "Ctrl+Return" && shortcutLabel(generate.shortcut) == "Ctrl ↵");
     CHECK(shortcutLabel("Ctrl+K") == "Ctrl K" && shortcutLabel("") == "" && shortcutLabel("F2") == "F2");
 
@@ -1386,12 +1393,11 @@ void testCommands() {
     CHECK(ids(match("gen")) == "create.generate");
     CHECK(ids(match("GEN")) == ids(match("gen")));
     // First the title that starts with it, then a word that does, then inside.
-    CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings");
-    CHECK(ids(match("lib")) == "nav.library");
-    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy "
-                               "create.delete create.undodelete nav.library nav.assistant activity.clear");
-    CHECK(ids(match("show")) == "create.keepout create.tune create.source nav.assistant frame.activity create.guideshown");
-    CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour nav.assistant frame.activity"));
+    CHECK(ids(match("open")) == "nav.create nav.train nav.library nav.models nav.settings library.copy library.delete");
+    CHECK(ids(match("lib")) == "create.inlibrary nav.library");
+    CHECK(ids(match("the")) == "create.cancel create.keepout create.sharpenrun create.putdown create.paint create.extend create.guideshown create.guideremove create.regionremove create.undostroke create.clearpaint create.recolour create.redraw create.source create.vary create.sharpen create.faces create.upscale create.copy create.delete create.info create.inlibrary library.copy library.delete nav.library nav.assistant activity.clear frame.undodelete");
+    CHECK(ids(match("show")) == "create.keepout create.tune create.source create.inlibrary nav.assistant frame.activity create.guideshown");
+    CHECK(ids(match("a")).starts_with("create.paint create.regions create.regionsclear create.clearpaint create.recolour create.info library.close nav.assistant frame.activity"));
     // Each word typed must be there, in any order.
     CHECK(ids(match("activity show")) == "frame.activity");
     CHECK(ids(match("open  train ")) == "nav.train");
@@ -1722,6 +1728,14 @@ void testImageStrip() {
     CHECK(strip.shown() == "c");
     strip.restored("drop");
     CHECK(strip.shown() == "drop" && strip.files().size() == 2 && (strip.gone() == Files{"a"}));
+
+    // Deleted in the Library: back, it does not take the view of Create.
+    strip.removed("elsewhere");
+    strip.removed("b");
+    CHECK(strip.shown() == "drop" && strip.files() == Files{"c"});
+    strip.restored("b");
+    strip.restored("elsewhere");
+    CHECK(strip.shown() == "drop" && (strip.files() == Files{"c", "b"}) && (strip.gone() == Files{"a"}));
 }
 
 // The requests behind the run that goes on (jobs::WaitingLine).

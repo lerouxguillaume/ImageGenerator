@@ -28,8 +28,9 @@ class Commands : public QObject {
     // not in it is offered.
     Q_PROPERTY(QVariantMap why READ why NOTIFY changed)
     // The shortcuts of the table, for the page that makes the keys; each a
-    // map: id, keys (a list: Qt's names of the sequences that run it), inTexts
-    // (they act while a text is written too).
+    // map: id, keys (a list: Qt's names of the sequences that run it),
+    // everywhere (they act on any screen and while a text is written too) and
+    // screen (the one they act on otherwise, as Shell numbers them).
     Q_PROPERTY(QVariantList shortcuts READ shortcuts CONSTANT)
 
 public:

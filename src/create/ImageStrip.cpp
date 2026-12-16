@@ -58,7 +58,7 @@ void ImageStrip::showOther(const std::string& file) {
 
 void ImageStrip::removed(const std::string& file) {
     const int index = indexOf(files_, file);
-    gone_.push_back({file, index});
+    gone_.push_back({file, index, file == shown_});
     if (file == source_) source_.clear();
     if (index >= 0) files_.erase(files_.begin() + index);
     if (shown_ != file) return;
@@ -72,13 +72,15 @@ void ImageStrip::removed(const std::string& file) {
 }
 
 void ImageStrip::restored(const std::string& file) {
-    const auto was = std::find_if(gone_.rbegin(), gone_.rend(), [&](const Gone& g) { return g.file == file; });
+    bool       show = true;
+    const auto was  = std::find_if(gone_.rbegin(), gone_.rend(), [&](const Gone& g) { return g.file == file; });
     if (was != gone_.rend()) {
         if (was->index >= 0 && indexOf(files_, file) < 0)
             files_.insert(files_.begin() + std::min(was->index, static_cast<int>(files_.size())), file);
+        show = was->shown;
         gone_.erase(std::next(was).base());
     }
-    showOther(file);
+    if (show) showOther(file);
 }
 
 std::vector<std::string> ImageStrip::gone() const {

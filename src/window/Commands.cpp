@@ -77,7 +77,9 @@ QVariantList Commands::shortcuts() const {
         if (keys.endsWith(QLatin1String("Return"))) all.push_back(keys.chopped(6) + QLatin1String("Enter"));
         out.push_back(QVariantMap{{"id", QString::fromUtf8(spec.id.data(), static_cast<qsizetype>(spec.id.size()))},
                                   {"keys", all},
-                                  {"inTexts", spec.inTexts}});
+                                  {"everywhere", spec.everywhere},
+                                  // Shell's, which has no Any (WindowMain.cpp checks it).
+                                  {"screen", static_cast<int>(spec.screen) - 1}});
     }
     return out;
 }
