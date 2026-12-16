@@ -276,6 +276,8 @@ set(WINDOW_SOURCES
     src/window/DiskWatch.cpp
     src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
+    src/window/Guide.cpp
+    src/window/GuidePreview.cpp
     src/window/ImageActions.cpp
     src/window/ImageTools.cpp
     src/window/JobQueue.cpp
@@ -321,6 +323,7 @@ set(WINDOW_QML
     ToolRow.qml
     PaintOptions.qml
     ExtendOptions.qml
+    GuideOptions.qml
     StripTile.qml
     MemoryMeter.qml
     Menu.qml

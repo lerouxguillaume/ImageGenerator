@@ -20,6 +20,7 @@ Window {
     required property UpscaleChoice upscale
     required property ImageActions actions
     required property ImageTools tools
+    required property Guide guide
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -83,6 +84,7 @@ Window {
                 upscale: root.upscale
                 actions: root.actions
                 tools: root.tools
+                guide: root.guide
                 run: root.run
                 anchors.left: parent.left
                 anchors.right: promptPanel.left

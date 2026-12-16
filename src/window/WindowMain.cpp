@@ -7,6 +7,7 @@
 #include "DiskWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
+#include "Guide.hpp"
 #include "ImageActions.hpp"
 #include "ImageTools.hpp"
 #include "JobQueue.hpp"
@@ -124,7 +125,7 @@ Shell::Screen screenOf(command::Screen screen) {
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
-                  ImageActions& actions, ImageTools& tools, UpscaleChoice& upscale,
+                  ImageActions& actions, ImageTools& tools, Guide& guide, UpscaleChoice& upscale,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -134,9 +135,10 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                            },
                            {}});
     };
-    const auto cannotRun = [&jobs, &draft, &tools] {
+    const auto cannotRun = [&jobs, &draft, &tools, &guide] {
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
         if (const QString why = tools.whyNotRun(); !why.isEmpty()) return why;
+        if (const QString why = guide.whyNotRun(); !why.isEmpty()) return why;
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
     // Asked at the press and for a run that starts now: one that waits finds
@@ -241,6 +243,47 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         },
                                         extendFirst});
     commands.give("create.extendamount", {{}, extendFirst});
+    commands.give("create.guide", {[&tools](const QString&) {
+                                       tools.takeGuide();
+                                       return Ran::Done;
+                                   },
+                                   [&guide] { return guide.whyNot(); }});
+    const auto guideFirst = [&tools] { return tools.guide() ? QString() : QStringLiteral("Take Guide first."); };
+    const auto ofGuide = [&commands, &guide, guideFirst](std::string_view id, bool (Guide::*set)(const QString&)) {
+        commands.give(id, {[&guide, set](const QString& value) {
+                               return (guide.*set)(value) ? Ran::Done : Ran::Failed;
+                           },
+                           guideFirst});
+    };
+    ofGuide("create.guidepicture", &Guide::setPicture);
+    ofGuide("create.guidekind", &Guide::setKind);
+    ofGuide("create.guidenet", &Guide::setNet);
+    ofGuide("create.guideway", &Guide::setWay);
+    ofGuide("create.guidedetector", &Guide::setDetector);
+    commands.give("create.guidestrength", {{}, guideFirst});
+    commands.give("create.guidedetail", {{}, [&guide, guideFirst] {
+                                             if (const QString why = guideFirst(); !why.isEmpty()) return why;
+                                             return guide.readsEdges()
+                                                        ? QString()
+                                                        : QStringLiteral("No edges are looked for in the picture.");
+                                         }});
+    commands.give("create.guideshown", {[&guide, &actions](const QString&) {
+                                            return guide.setPicture(QString::fromStdString(actions.file()))
+                                                       ? Ran::Done : Ran::Failed;
+                                        },
+                                        [&actions, guideFirst] {
+                                            const QString why = guideFirst();
+                                            return why.isEmpty() ? actions.whyNotShown() : why;
+                                        }});
+    // With any tool in hand: the chip that says a guide is on takes it away.
+    commands.give("create.guideremove", {[&guide](const QString&) {
+                                             guide.remove();
+                                             return Ran::Done;
+                                         },
+                                         [&guide] {
+                                             return guide.hasPicture() ? QString()
+                                                                       : QStringLiteral("There is no guide.");
+                                         }});
     const auto paintFirst = [&tools] { return tools.paint() ? QString() : QStringLiteral("Take Paint first."); };
     const auto ofPaint    = [&commands, paintFirst](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -436,6 +479,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&loras, &LoraChoice::listChanged, &commands, &Commands::refresh);
     QObject::connect(&upscale, &UpscaleChoice::changed, &commands, &Commands::refresh);
     QObject::connect(&tools, &ImageTools::changed, &commands, &Commands::refresh);
+    QObject::connect(&guide, &Guide::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
@@ -514,10 +558,29 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
         run.setSource(tools.redraws() ? std::optional(tools.edit().sourceSize()) : std::nullopt,
                       tools.edit().extend());
     });
+    Guide         guide(session, raise);
+    QObject::connect(&model, &ModelChoice::changed, &guide, &Guide::readModel);
+    QObject::connect(&disk, &DiskWatch::controlNetsChanged, &guide,
+                     [&disk, &guide] { guide.refill(disk.controlNets()); });
+    QObject::connect(&disk, &DiskWatch::detectorsChanged, &guide,
+                     [&disk, &guide] { guide.refillDetectors(disk.detectors()); });
+    QObject::connect(&tools, &ImageTools::changed, &guide, [&tools, &guide] { guide.setInHand(tools.guide()); });
+    // Its ControlNets are gone, with the model or from the folder.
+    QObject::connect(&guide, &Guide::changed, &tools, [&tools, &guide] {
+        if (tools.guide() && !guide.installed()) tools.select();
+    });
+    // The preview has the size of the run.
+    const auto guideRun = [&run, &guide] {
+        const create::Run now = run.run();
+        guide.setRun(now.size, now.steps);
+    };
+    QObject::connect(&run, &RunSettings::changed, &guide, guideRun);
+    guideRun();
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); },
-                        [&tools]() -> const edit::Session& { return tools.edit(); }},
+                        [&tools]() -> const edit::Session& { return tools.edit(); },
+                        [&guide]() -> const controlnet::CardState& { return guide.card(); }},
                        raise,
                        {[&shown](bool asked, const std::string& source) {
                             shown.change([asked, &source](create::ImageStrip& strip) {
@@ -532,6 +595,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                             shown.change([&left](create::ImageStrip& strip) { strip.runEnded(left); });
                         }},
                        options.seed);
+    QObject::connect(&jobs, &JobQueue::changed, &guide, [&jobs, &guide] { guide.setBusy(jobs.busy()); });
     UpscaleChoice upscale(session);
     ImageActions  actions(session, shown, notices, [&loras] { return loras.files(); },
                           [&disk] { return disk.detectors(); }, [&upscale] { return upscale.upscaler(); },
@@ -567,7 +631,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, upscale, activity,
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, upscale, activity,
                      palette);
     if (!options.components) disk.start();
 
@@ -594,6 +658,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"upscale", QVariant::fromValue(&upscale)},
                                      {"actions", QVariant::fromValue(&actions)},
                                      {"tools", QVariant::fromValue(&tools)},
+                                     {"guide", QVariant::fromValue(&guide)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

@@ -9,8 +9,12 @@ Item {
     required property ImageTools tools
     required property ShownImage shown
     required property RunSettings run
+    required property Guide guide
     // The tool in hand has options of its own here.
     readonly property bool options: tools.paint || tools.extend
+    // What is said of the image the runs start from; not with Guide in hand,
+    // whose picture is another one.
+    readonly property bool redraws: tools.redraws && !tools.guide
     // The file shown is what is looked at, and not a run.
     property bool atFile: true
 
@@ -42,18 +46,18 @@ Item {
         spacing: Theme.space12
 
         Words {
-            visible: !row.tools.redraws && row.atFile && text.length > 0
+            visible: !row.tools.redraws && !row.tools.guide && row.atFile && text.length > 0
             width: Math.min(implicitWidth, flow.width)
             elide: Text.ElideMiddle
             text: row.shown.name
             color: Theme.text
         }
         Words {
-            visible: !row.tools.redraws && row.atFile && text.length > 0
+            visible: !row.tools.redraws && !row.tools.guide && row.atFile && text.length > 0
             text: row.shown.sizeText
         }
         StripTile {
-            visible: row.tools.redraws
+            visible: row.redraws
             width: Theme.control
             height: Theme.control
             current: row.tools.sourceShown
@@ -72,7 +76,7 @@ Item {
             }
         }
         Words {
-            visible: row.tools.redraws && !row.options
+            visible: row.redraws && !row.options
             width: Math.min(implicitWidth, flow.width, Theme.menuWidth)
             elide: Text.ElideMiddle
             text: row.tools.sourceShown ? "Starting from this image" : "Starting from " + row.tools.sourceName
@@ -91,9 +95,14 @@ Item {
                                      ? flow.width - Theme.control - flow.spacing : flow.width)
             tools: row.tools
         }
+        GuideOptions {
+            visible: row.tools.guide
+            width: Math.min(oneLine, flow.width)
+            guide: row.guide
+        }
         // The words go with their slider, on whichever line.
         Row {
-            visible: row.tools.redraws
+            visible: row.redraws
             spacing: flow.spacing
 
             Words { text: row.options ? "Change" : "How much may change" }
@@ -121,6 +130,21 @@ Item {
             text: "Grainy under 0.9"
             color: Theme.warn
         }
+        // A guide is never on unseen.
+        Item {
+            visible: row.guide.active && !row.tools.guide
+            width: guided.implicitWidth
+            height: Theme.control
+
+            Chip {
+                id: guided
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.guide.chipText
+                checked: true
+                cross: true
+                command: "create.guideremove"
+            }
+        }
         Item {
             visible: row.run.keeps
             width: kept.implicitWidth
@@ -140,7 +164,7 @@ Item {
     }
     PushButton {
         id: stop
-        visible: row.tools.redraws
+        visible: row.redraws
         anchors.right: parent.right
         anchors.rightMargin: Theme.space16
         anchors.top: flow.top

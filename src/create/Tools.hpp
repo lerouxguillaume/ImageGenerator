@@ -15,7 +15,9 @@ namespace create {
 // Select: the image is looked at, and the mouse changes nothing on it.
 // Paint: the mouse paints the area to redraw on the image the runs start from.
 // Extend: that image gets more room on the sides chosen, which a run draws.
-enum class Tool { Select, Paint, Extend };
+// Guide: a picture is read as a pose, edges or depth, which the run follows
+// (controlnet::CardState holds it); it needs no image to start from.
+enum class Tool { Select, Paint, Extend, Guide };
 
 struct ToolSpec {
     Tool             tool;
@@ -25,6 +27,7 @@ inline constexpr ToolSpec kTools[] = {
     {Tool::Select, "select"},
     {Tool::Paint, "paint"},
     {Tool::Extend, "extend"},
+    {Tool::Guide, "guide"},
 };
 
 constexpr std::string_view idOf(Tool tool) {
@@ -51,10 +54,12 @@ public:
     void paint(const std::string& shown, imagesize::Size size);
     // Extend is put in hand, on the image Paint would take.
     void extend(const std::string& shown, imagesize::Size size);
+    // Guide is put in hand, whatever is shown.
+    void guide() { tool_ = Tool::Guide; }
     // The image shown becomes the source, with the tool in hand.
     void redraw(const std::string& shown, imagesize::Size size);
 
-    // The ways out: no source, and Select in hand.
+    // The ways out: no source, and Select in hand, but for Guide, which needs none.
     void stop();
     bool imageDeleted(const std::filesystem::path& deleted);
     bool modelCannotEdit();
@@ -77,6 +82,7 @@ public:
 
 private:
     void start(const std::string& image, imagesize::Size size);
+    void dropTool() { if (tool_ != Tool::Guide) tool_ = Tool::Select; }
     void take(Tool tool, const std::string& shown, imagesize::Size size);
 
     Tool          tool_ = Tool::Select;

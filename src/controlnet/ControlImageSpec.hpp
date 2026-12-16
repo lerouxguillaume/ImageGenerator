@@ -138,22 +138,10 @@ inline constexpr int   kFewSteps         = 8;
 inline constexpr float kFewStepsStrength = 0.5f;
 std::string fewStepsNote(int steps, float strength);
 
-// The choices the card's method button goes through for a ControlNet of this
-// kind, in order. "Already a control image" is always the last. The photo
+// The ways to read a picture for a ControlNet of this kind, in order. "Already a control image" is always the last. The photo
 // method of another kind is not offered: its control image would be one the
 // ControlNet was not trained on.
 std::vector<ImageMethod> methodsFor(Reads reads);
-
-// Which kinds of detector are installed.
-struct DetectorsInstalled {
-    bool pose  = false;
-    bool depth = false;
-};
-
-// The method after a click on the button: the next of methodsFor(reads) after
-// `current` (the first when `current` is not one of them). A method whose
-// detector is not installed is skipped.
-ImageMethod nextMethod(Reads reads, ImageMethod current, DetectorsInstalled installed);
 
 // The method after the user chose another ControlNet: a photo method becomes
 // the photo method of the new kind; "already a control image" and an unknown

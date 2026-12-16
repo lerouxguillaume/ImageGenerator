@@ -17,6 +17,17 @@ void startFrom(Screen& screen, const edit::Session& edit) {
     screen.mask = &edit.mask();
 }
 
+ControlConfig guideOf(const controlnet::CardState& guide) {
+    ControlConfig out;
+    if (!guide.active()) return out;
+    out.modelDir  = guide.selected()->dir;
+    out.modelName = guide.selected()->name;
+    out.imagePath = guide.image();
+    out.image     = controlnet::imageSpec(guide.settings());
+    out.strength  = guide.strength();
+    return out;
+}
+
 recolour::Request recolourOf(const edit::Session& edit, const std::string& outputPath) {
     recolour::Request out;
     out.sourcePath = edit.source();

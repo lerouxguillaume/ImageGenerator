@@ -73,6 +73,8 @@ class ImageTools : public QObject {
     // nothing is added), and the source's width over its height.
     Q_PROPERTY(QRectF extended READ extended NOTIFY changed)
     Q_PROPERTY(double sourceShape READ sourceShape NOTIFY changed)
+    // Guide is in hand (window::Guide has the rest).
+    Q_PROPERTY(bool guide READ guide NOTIFY changed)
     // What the painted area starts from: the choices, the one chosen, the
     // colour of a plain one (six hex digits), and that noise would show.
     Q_PROPERTY(QStringList fills READ fills CONSTANT)
@@ -99,6 +101,7 @@ public:
     void select();
     void takePaint();
     void takeExtend();
+    void takeGuide();
     // The image shown becomes the one to redraw.
     void redraw();
     void stop();
@@ -146,6 +149,7 @@ public:
     double  brushMax() const { return edit::kBrushRange.max; }
     double  brushStep() const { return edit::kBrushRange.step; }
     bool    extend() const { return tools_.tool() == create::Tool::Extend; }
+    bool    guide() const { return tools_.tool() == create::Tool::Guide; }
     QStringList sides() const;
     QList<bool> sidesOn() const;
     double  extendAmount() const { return edit().extendAmount(); }

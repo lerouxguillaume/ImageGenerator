@@ -112,6 +112,25 @@ inline constexpr Spec kCommands[] = {
     {.id = "create.extendside", .title = "Extend on a side, or not", .screen = Screen::Create, .takes = Takes::Value},
     {.id = "create.extendamount", .title = "Set how much a side adds", .screen = Screen::Create,
      .takes = Takes::Typed},
+    {.id = "create.guide", .title = "Guide by pose, edges or depth", .screen = Screen::Create, .icon = "pose"},
+    // Guide's own: the picture, a file's path; the one shown; none. What is
+    // read in it ("pose", "edges", "depth"), by which ControlNet and which
+    // detector (their ids), how (by its name in the settings: "pose",
+    // "none"...), how strongly, and how many edges, typed.
+    {.id = "create.guidepicture", .title = "Choose the picture to guide by", .screen = Screen::Create,
+     .takes = Takes::Value},
+    {.id = "create.guideshown", .title = "Guide by the image shown", .screen = Screen::Create, .icon = "pose"},
+    {.id = "create.guideremove", .title = "Remove the guide", .screen = Screen::Create, .icon = "x"},
+    {.id = "create.guidekind", .title = "Choose what is read in the picture", .screen = Screen::Create,
+     .takes = Takes::Value},
+    {.id = "create.guidenet", .title = "Choose the ControlNet", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.guideway", .title = "Choose how the picture is read", .screen = Screen::Create,
+     .takes = Takes::Value},
+    {.id = "create.guidedetector", .title = "Choose the detector", .screen = Screen::Create, .takes = Takes::Value},
+    {.id = "create.guidestrength", .title = "Set how strongly it guides", .screen = Screen::Create,
+     .takes = Takes::Typed},
+    {.id = "create.guidedetail", .title = "Set how many edges are read", .screen = Screen::Create,
+     .takes = Takes::Typed},
     // Paint's own: what the brush does, its size (by a typed value, or a
     // little by its keys), and what was painted.
     {.id = "create.brush", .title = "Paint with the brush", .screen = Screen::Create},

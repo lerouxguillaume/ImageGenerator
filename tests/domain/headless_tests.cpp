@@ -1180,6 +1180,43 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(recolour.maskGrey == edit.mask().grey() && recolour.maskW == 640 && recolour.maskH == 512);
     }
 
+    // A guide: the ControlNet, the picture, how it is read, how strongly.
+    {
+        Screen sc;
+        sc.positive = "a red fox";
+        sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
+        const std::string picture = (root / "dancer.png").string();
+        const auto net = [&root](const char* id) { return (root / id).string(); };
+        controlnet::CardState guide;
+        guide.setInstalled({{"c_canny", net("c_canny"), "c_canny", ModelType::SD15, controlnet::Reads::Edges},
+                            {"c_depth", net("c_depth"), "c_depth", ModelType::SD15, controlnet::Reads::Depth},
+                            {"c_pose", net("c_pose"), "c_pose", ModelType::SD15, controlnet::Reads::Pose}});
+        guide.setDetectors({{"p1", "One"}}, {{"d1", "One"}});
+        CHECK(!jobbuilder::guideOf(guide).enabled());   // no picture
+        guide.setImage(picture);
+        const auto sameAs = [&](std::vector<std::string> flags) {
+            std::vector<std::string> args = {"--model-dir", m1, "--out", out, "--prompt", sc.positive, "--seed", "42",
+                                             "--steps", "12", "--guidance", "7", "--control-image", picture};
+            args.insert(args.end(), flags.begin(), flags.end());
+            jobbuilder::Screen screen = screenOf(sc);
+            screen.control = jobbuilder::guideOf(guide);
+            const ControlConfig window =
+                jobbuilder::build(jobbuilder::requestOf(screen, AppConfig{}, noUpscaler)).job.params.control;
+            const ControlConfig command = commandJob(none, args).params.control;
+            return window.enabled() && window.modelDir == command.modelDir && window.imagePath == command.imagePath
+                   && window.image == command.image && window.strength == command.strength;
+        };
+        CHECK(sameAs({"--controlnet-dir", net("c_canny"), "--control-canny"}));
+        guide.setStrength(0.6f);
+        CHECK(guide.setKind(controlnet::Reads::Pose));
+        CHECK(sameAs({"--controlnet-dir", net("c_pose"), "--control-pose", "--control-strength", "0.6"}));
+        CHECK(guide.setKind(controlnet::Reads::Depth) && guide.setDetector("d1"));
+        CHECK(sameAs({"--controlnet-dir", net("c_depth"), "--control-depth", "--detector", "d1", "--control-strength",
+                      "0.6"}));
+        CHECK(guide.setMethod(controlnet::ImageMethod::AsGiven));
+        CHECK(sameAs({"--controlnet-dir", net("c_depth"), "--control-strength", "0.6"}));
+    }
+
     // What requestOf decides between the screen and the builder.
     const AppConfig settings;   // upscalerId: the built-in one
     // The seed: the switch left on over an empty field locks nothing, and the

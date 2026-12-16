@@ -39,6 +39,11 @@ void ImageTools::takeExtend() {
     tell();
 }
 
+void ImageTools::takeGuide() {
+    tools_.guide();
+    tell();
+}
+
 void ImageTools::redraw() {
     tools_.redraw(shown_.strip().shown(), shown_.size());
     Logger::info("Redraw from " + edit().source() + " (" + std::to_string(edit().sourceSize().w) + "x"

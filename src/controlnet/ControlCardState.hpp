@@ -1,5 +1,5 @@
 #pragma once
-// The CONTROLNET card in the window: whether it is on, the ControlNet chosen
+// The guide of Create (the CONTROLNET card of the window of before): whether it is on, the ControlNet chosen
 // for each model family, the image given and how it is read, the list the
 // selected model's family can run with, and what the card's preview was last
 // asked for. One owner: the window draws it and calls it, and nothing else
@@ -7,6 +7,7 @@
 // detector) is made by the window's worker from what previewStep() asks.
 #include "ControlImageSpec.hpp"
 #include "ControlNetCatalog.hpp"
+#include "../slider/SliderValue.hpp"
 
 #include <array>
 #include <cstddef>
@@ -15,6 +16,10 @@
 #include <vector>
 
 namespace controlnet {
+
+// The ends and the step of its two sliders (clamped()).
+inline constexpr slider::Range kStrengthRange{0.0, kStrengthMax, 0.05};
+inline constexpr slider::Range kDetailRange{0.0, 1.0, 0.05};
 
 // The card as config.json keeps it, so a restart comes back on it.
 // `settings.id` is the ControlNet of the family in use when it was written;
@@ -61,7 +66,7 @@ public:
     // Reuse select their model first): the way a photo is read is matched to
     // the ControlNet of that family, not of the one before.
     // As it was left at the last run of the app. An image that is no longer on
-    // disk is not put back.
+    // disk is not put back, nor that of a card that was off.
     void restore(const SavedCard& saved, ModelType family);
     // A preset, Reuse: the image, the method, the edge detail, the strength
     // and the detector (clamped), and the ControlNet `card.id` selected for
@@ -70,20 +75,23 @@ public:
     void put(const CardSettings& card, ModelType family);
     void setOn(bool on) { on_ = on; }
 
-    // ── The card's controls ───────────────────────────────────────────────────
-    // The switch: live only with a ControlNet installed for the family.
-    void toggle();
-    // "Type": the next ControlNet of the list. A photo is then read the way
-    // the new one was trained on.
-    void nextNet();
-    // The method button: the next way to read the image (controlnet::nextMethod).
-    void nextMethod();
-    // "Detector": the next of the method's detectors.
-    void nextDetector();
-    void setImage(const std::string& path) { image_ = path; }
-    void clearImage();   // the card's × button
-    void setEdgeDetail(float detail);   // 0 to 1
-    void setStrength(float strength);   // 0 to kStrengthMax
+    // ── The guide's controls ──────────────────────────────────────────────────
+    // A picture given turns it on, and taking it away (clearImage) off: the
+    // window has no switch.
+    void setImage(const std::string& path);
+    void clearImage();
+    // What is read in the picture: the family's first ControlNet of that kind,
+    // or the one in use when it is one. False: none is installed.
+    bool setKind(Reads kind);
+    // One of the family's by its id. A photo is then read the way the new one
+    // was trained on. False: not one.
+    bool setNet(const std::string& id);
+    // How the picture is read: one of methods(). False: not one.
+    bool setMethod(ImageMethod method);
+    // One of detectorChoices() by its id. False: not one.
+    bool setDetector(const std::string& id);
+    void setEdgeDetail(float detail);   // within kDetailRange
+    void setStrength(float strength);   // within kStrengthRange
 
     // ── What the card holds ───────────────────────────────────────────────────
     bool on() const { return on_; }
@@ -94,6 +102,12 @@ public:
     const std::vector<Entry>& nets() const { return nets_; }   // of the family only
     std::size_t  netIndex() const { return index_; }
     const Entry* selected() const { return index_ < nets_.size() ? &nets_[index_] : nullptr; }
+    // The family's that read what the selected one reads; whether one reads it.
+    std::vector<Entry> netsOfKind() const;
+    bool               has(Reads kind) const;
+    // Why no run can be asked for: Guide is in hand without a picture, or a
+    // photo is to be read by a detector that is not installed; "" when one can.
+    std::string whyNotRun(bool inHand) const;
     // What the selected ControlNet reads; Unknown when none is listed.
     Reads reads() const { return selected() ? selected()->reads : Reads::Unknown; }
     const std::string& image() const { return image_; }
@@ -101,6 +115,9 @@ public:
     float              edgeDetail() const { return edgeDetail_; }
     float              strength() const { return strength_; }
     const std::string& detector() const { return detector_; }
+    // The ways to read a picture that can be used now (methodsFor, without
+    // those whose detector is not installed).
+    std::vector<ImageMethod> methods() const;
     // The detectors the method chooses among; none for a method that runs no
     // detector. The one in use is detectorIndex() (the first when the card's
     // id is empty or not in the list).

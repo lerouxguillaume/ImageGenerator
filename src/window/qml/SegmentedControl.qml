@@ -15,6 +15,8 @@ Rectangle {
     // The command each choice runs, of the window's table, which is its name
     // for the assistant too; empty: `picked` says what was asked for.
     property list<string> commands
+    // Which can be chosen, in their order; empty: all of them.
+    property list<bool> offered
     signal picked(int index)
 
     implicitWidth: textsWidth + around
@@ -71,6 +73,8 @@ Rectangle {
                 required property string modelData
                 readonly property bool chosen: index === control.current
 
+                enabled: control.offered[index] ?? true
+                opacity: enabled ? 1 : Theme.offOpacity
                 implicitWidth: words.implicitWidth + 2 * Theme.space10
                 implicitHeight: Theme.controlChip
                 width: control.even ? control.room / control.choices.length

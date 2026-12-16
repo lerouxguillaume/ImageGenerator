@@ -121,25 +121,12 @@ void testControlImageSpec(const fs::path& tmp) {
         CHECK(fewStepsNote(4, 0.5f).empty() && fewStepsNote(4, 0.25f).empty());
         CHECK(fewStepsNote(9, 1.0f).empty() && fewStepsNote(25, 2.0f).empty());
 
-        // The button's choices for each kind, and the click.
+        // The ways to read a picture for each kind.
         using M = ImageMethod;
         CHECK((methodsFor(Reads::Edges) == std::vector<M>{M::Canny, M::AsGiven}));
         CHECK((methodsFor(Reads::Pose) == std::vector<M>{M::Pose, M::AsGiven}));
         CHECK((methodsFor(Reads::Depth) == std::vector<M>{M::Depth, M::AsGiven}));
         CHECK((methodsFor(Reads::Unknown) == std::vector<M>{M::Canny, M::Pose, M::Depth, M::AsGiven}));
-        const DetectorsInstalled all{true, true}, none{false, false}, poseOnly{true, false};
-        CHECK(nextMethod(Reads::Edges, M::Canny, all) == M::AsGiven && nextMethod(Reads::Edges, M::AsGiven, all) == M::Canny);
-        CHECK(nextMethod(Reads::Pose, M::Pose, all) == M::AsGiven && nextMethod(Reads::Pose, M::AsGiven, all) == M::Pose);
-        CHECK(nextMethod(Reads::Depth, M::Depth, all) == M::AsGiven && nextMethod(Reads::Depth, M::AsGiven, all) == M::Depth);
-        CHECK(nextMethod(Reads::Unknown, M::Canny, all) == M::Pose && nextMethod(Reads::Unknown, M::Pose, all) == M::Depth);
-        CHECK(nextMethod(Reads::Unknown, M::Depth, all) == M::AsGiven && nextMethod(Reads::Unknown, M::AsGiven, all) == M::Canny);
-        CHECK(nextMethod(Reads::Pose, M::Canny, all) == M::Pose);        // a method the kind does not offer: its first
-        CHECK(nextMethod(Reads::Edges, M::Pose, all) == M::Canny);
-        // A method whose detector is not installed is passed over.
-        CHECK(nextMethod(Reads::Unknown, M::Canny, none) == M::AsGiven);
-        CHECK(nextMethod(Reads::Unknown, M::Canny, poseOnly) == M::Pose && nextMethod(Reads::Unknown, M::Pose, poseOnly) == M::AsGiven);
-        CHECK(nextMethod(Reads::Pose, M::AsGiven, none) == M::AsGiven && nextMethod(Reads::Pose, M::Pose, none) == M::AsGiven);
-        CHECK(nextMethod(Reads::Depth, M::AsGiven, poseOnly) == M::AsGiven);
 
         // Another ControlNet chosen: a photo method follows its kind.
         CHECK(methodForNet(Reads::Pose, M::Canny) == M::Pose && methodForNet(Reads::Edges, M::Pose) == M::Canny);
@@ -439,11 +426,14 @@ void testControlCardState(const fs::path& tmp) {
     const std::vector<DetectorChoice> poses  = {{"p1", "Pose one"}, {"p2", "Pose two"}};
     const std::vector<DetectorChoice> depths = {{"d1", "Depth one"}, {"d2", "Depth two"}};
 
-    // Nothing installed: the switch is dead, nothing is selected.
+    // Nothing installed: a picture guides nothing.
     {
         CardState card;
-        card.toggle();
-        CHECK(!card.on() && !card.shownOn() && !card.active());
+        card.setImage("/p/photo.png");
+        CHECK(card.on() && !card.shownOn() && !card.active() && card.whyNotRun(false).empty());
+        CHECK(!card.setKind(Reads::Edges) && !card.has(Reads::Edges) && card.netsOfKind().empty());
+        card.clearImage();
+        CHECK(!card.on());
         CHECK(card.selected() == nullptr && card.settings().id.empty());
         CHECK(card.saved() == SavedCard{});
     }
@@ -453,31 +443,34 @@ void testControlCardState(const fs::path& tmp) {
     card.setDetectors(poses, depths);
     CHECK(card.nets().size() == 3);
     CHECK(card.selected() && card.selected()->id == "sd15_canny");
-    card.toggle();
-    CHECK(card.on() && card.shownOn() && !card.active());   // no image yet
+    CHECK(!card.on() && card.whyNotRun(false).empty() && !card.whyNotRun(true).empty());
+    card.setImage("/p/photo.png");   // a picture turns it on
+    CHECK(card.on() && card.shownOn() && card.active() && card.whyNotRun(true).empty());
+    card.clearImage();
+    CHECK(!card.on() && !card.active());
     card.setImage("/p/photo.png");
-    CHECK(card.active());
 
-    // "Type": the next ControlNet, and a photo read the way it was trained on.
-    card.nextNet();
+    // What is read: its ControlNet, and a photo read the way that one was
+    // trained on.
+    CHECK(card.setKind(Reads::Depth));
     CHECK(card.selected()->id == "sd15_depth" && card.method() == ImageMethod::Depth);
     CHECK(card.detectorChoices().size() == 2 && card.detectorIndex() == 0);
-    card.nextDetector();
-    CHECK(card.detector() == "d2" && card.detectorIndex() == 1);
-    card.nextNet();
+    CHECK(card.setDetector("d2") && card.detector() == "d2" && card.detectorIndex() == 1);
+    CHECK(!card.setDetector("p1") && card.setKind(Reads::Depth) && card.detector() == "d2");
+    CHECK(card.setNet("sd15_pose") && !card.setNet("xl_canny") && !card.setNet("gone"));
     CHECK(card.selected()->id == "sd15_pose" && card.method() == ImageMethod::Pose);
     CHECK(card.detector().empty());                          // d2 was a depth detector
-    card.nextNet();
+    CHECK(card.setKind(Reads::Edges) && !card.setKind(Reads::Unknown));
     CHECK(card.selected()->id == "sd15_canny" && card.method() == ImageMethod::Canny);
     CHECK(card.detectorChoices().empty());
-    card.nextNet();
+    CHECK(card.setKind(Reads::Depth));
     CHECK(card.selected()->id == "sd15_depth" && card.netIndex() == 1);
 
     // One choice per family: going to the other family and back keeps each.
     card.setFamily(ModelType::SDXL);
     CHECK(card.nets().size() == 2 && card.selected()->id == "xl_canny");
     CHECK(card.method() == ImageMethod::Canny);
-    card.nextNet();
+    CHECK(!card.has(Reads::Pose) && !card.setKind(Reads::Pose) && card.setKind(Reads::Depth));
     CHECK(card.selected()->id == "xl_depth" && card.method() == ImageMethod::Depth);
     card.setFamily(ModelType::SD15);
     CHECK(card.selected()->id == "sd15_depth");
@@ -529,8 +522,6 @@ void testControlCardState(const fs::path& tmp) {
         saved.idSdxl            = "xl_depth";
         back.restore(saved, ModelType::SDXL);
         CHECK(back.on() && !back.shownOn() && !back.active());
-        back.toggle();
-        CHECK(back.on());                                    // dead switch
         CHECK(back.image().empty());                         // the file is gone
         CHECK(back.nets().empty() && back.settings().id.empty());
         CHECK(back.saved().settings.id == "xl_depth" && back.saved().idSdxl == "xl_depth");
@@ -561,24 +552,35 @@ void testControlCardState(const fs::path& tmp) {
         CHECK(again.image() == image.string() && again.active());
         CHECK(again.selected()->id == "sd15_canny" && again.saved().idSd15 == "sd15_canny");
         CHECK(again.saved().idSdxl == "xl_depth");
+        // One that was off comes back without its picture.
+        saved.on = false;
+        again.restore(saved, ModelType::SD15);
+        CHECK(!again.on() && again.image().empty());
     }
 
-    // The method button: a method whose detector is not installed is skipped.
+    // The ways to read the picture: not one whose detector is not installed.
     {
+        using M = ImageMethod;
         CardState m;
-        m.setInstalled({{"custom", "/c/custom", "custom", ModelType::SD15, Reads::Unknown}});
-        CHECK(m.method() == ImageMethod::Canny);
-        m.nextMethod();
-        CHECK(m.method() == ImageMethod::AsGiven);
-        m.nextMethod();
-        CHECK(m.method() == ImageMethod::Canny);
+        m.setInstalled({{"custom", "/c/custom", "custom", ModelType::SD15, Reads::Unknown},
+                        {"b_canny", "/c/b_canny", "b", ModelType::SD15, Reads::Edges},
+                        {"c_canny", "/c/c_canny", "c", ModelType::SD15, Reads::Edges}});
+        CHECK(m.method() == M::Canny && (m.methods() == std::vector<M>{M::Canny, M::AsGiven}));
+        CHECK(!m.setMethod(M::Pose) && m.setMethod(M::AsGiven) && m.method() == M::AsGiven);
         m.setDetectors({{"p1", "Pose one"}}, {});
-        m.nextMethod();
-        CHECK(m.method() == ImageMethod::Pose);
-        m.nextDetector();
-        CHECK(m.detector().empty());                         // one detector: no choice
-        m.nextMethod();
-        CHECK(m.method() == ImageMethod::AsGiven);
+        CHECK((m.methods() == std::vector<M>{M::Canny, M::Pose, M::AsGiven}));
+        CHECK(m.setMethod(M::Pose) && m.setDetector("p1") && m.setMethod(M::Pose) && m.detector() == "p1");
+        CHECK(m.setMethod(M::AsGiven) && m.detector().empty() && !m.setDetector("p1"));
+        // Several of one kind: the one in use stays when its kind is asked.
+        CHECK(m.netsOfKind().size() == 1 && m.setKind(Reads::Edges) && m.selected()->id == "b_canny");
+        CHECK(m.method() == M::AsGiven && m.netsOfKind().size() == 2);
+        CHECK(m.setNet("c_canny") && m.setKind(Reads::Edges) && m.selected()->id == "c_canny");
+        // A run that would read a photo with no detector waits.
+        m.setInstalled({{"a_pose", "/c/a_pose", "a", ModelType::SD15, Reads::Pose}});
+        m.setImage("/p/a.png");
+        CHECK(m.setMethod(M::Pose) && m.whyNotRun(false).empty());
+        m.setDetectors({}, {});
+        CHECK(!m.whyNotRun(false).empty() && m.setMethod(M::AsGiven) && m.whyNotRun(false).empty());
         m.setEdgeDetail(3.0f);
         m.setStrength(-1.0f);
         CHECK(m.edgeDetail() == 1.0f && m.strength() == 0.0f);
@@ -589,7 +591,7 @@ void testControlCardState(const fs::path& tmp) {
         CardState p;
         p.setInstalled(all);
         CHECK(!p.previewStep(512, 512, false));              // off
-        p.toggle();
+        p.setOn(true);
         CHECK(!p.previewStep(512, 512, false));              // no image
         p.setImage("/p/a.png");
         auto ask = p.previewStep(512, 512, false);
@@ -611,10 +613,10 @@ void testControlCardState(const fs::path& tmp) {
         ask = p.previewStep(768, 512, false);
         CHECK(ask && ask->key == "/p/a.png|768x512|edges 50");
         // Given as it is: bars for an edge ControlNet, cut for a depth one.
-        p.nextMethod();
+        CHECK(p.setMethod(ImageMethod::AsGiven));
         ask = p.previewStep(768, 512, false);
         CHECK(ask && ask->key == "/p/a.png|768x512|as given");
-        p.nextNet();
+        CHECK(p.setKind(Reads::Depth));
         ask = p.previewStep(768, 512, false);
         CHECK(ask && ask->key == "/p/a.png|768x512|as given, cut");
         p.previewMade();
@@ -650,9 +652,9 @@ void testControlCardState(const fs::path& tmp) {
         p.setImage("/p/b.png");
         CHECK(p.previewStep(768, 512, false).has_value());
         p.previewMade();
-        p.toggle();
+        p.setOn(false);
         CHECK(!p.previewStep(768, 512, false) && p.picture() == Picture::None);
-        p.toggle();
+        p.setOn(true);
         CHECK(p.previewStep(768, 512, false).has_value());
         p.previewMade();
         p.clearImage();

@@ -24,18 +24,18 @@ void Toolbox::redraw(const std::string& shown, imagesize::Size size) { start(sho
 
 void Toolbox::stop() {
     edit_.leave();
-    tool_ = Tool::Select;
+    dropTool();
 }
 
 bool Toolbox::imageDeleted(const std::filesystem::path& deleted) {
     if (!edit_.imageDeleted(deleted)) return false;
-    tool_ = Tool::Select;
+    dropTool();
     return true;
 }
 
 bool Toolbox::modelCannotEdit() {
     if (!edit_.modelCannotEdit()) return false;
-    tool_ = Tool::Select;
+    dropTool();
     return true;
 }
 

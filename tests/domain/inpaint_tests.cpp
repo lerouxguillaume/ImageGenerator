@@ -579,6 +579,14 @@ void testToolbox(const fs::path& tmp) {
     // A model of one size: no side, Select in hand, and the rest stays.
     CHECK(t.modelCannotExtend() && t.tool() == Tool::Select && !t.edit().extend().any());
     CHECK(t.edit().source() == a && t.edit().painted() && !t.modelCannotExtend());
+    // Guide needs no source, and the ways out leave it in hand.
+    t.guide();
+    CHECK(t.tool() == Tool::Guide && t.runName() == "Redraw painted area" && t.whyNotRun(sd).empty() && !t.paintsOn(a));
+    CHECK(t.modelCannotEdit() && t.tool() == Tool::Guide && t.runName() == "Generate");
+    t.redraw(a, size);
+    t.stop();
+    CHECK(t.tool() == Tool::Guide);
+    t.select();
     // An image as large as the family takes, with any tool.
     t.stop();
     t.extend(b, {1024, 1024});

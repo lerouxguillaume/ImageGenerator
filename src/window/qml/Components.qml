@@ -119,7 +119,7 @@ Window {
                     Chip { text: "kael_tw"; value: "0.8"; checked: true }
                     Chip { text: "+ LoRA"; dashed: true }
                 }
-                Heading { text: "Segmented control: at its own width, at a given width, not offered" }
+                Heading { text: "Segmented control: at its own width, at a given width, one of its choices or all of it not offered" }
                 SegmentedControl {
                     id: paintModes
                     choices: ["Paint", "Erase"]
@@ -136,6 +136,11 @@ Window {
                 SegmentedControl {
                     width: Theme.panelWidth - 2 * Theme.space16
                     choices: ["Square", "Portrait", "Landscape", "Tall", "Wide"]
+                    onPicked: (index) => current = index
+                }
+                SegmentedControl {
+                    choices: ["Pose", "Edges", "Depth"]
+                    offered: [true, true, false]
                     onPicked: (index) => current = index
                 }
                 SegmentedControl {

@@ -17,6 +17,7 @@ Item {
     required property UpscaleChoice upscale
     required property ImageActions actions
     required property ImageTools tools
+    required property Guide guide
 
     // The run is what is looked at, and not an image of the strip.
     readonly property bool atRun: shown.watching
@@ -32,6 +33,10 @@ Item {
     // The image shown is drawn smaller, with the room it is given around it;
     // so too at the start of a run, until its first frame.
     readonly property bool extending: tools.sourceShown
+
+    // Guide is in hand: its picture, as the model will read it, is in the
+    // image's place.
+    readonly property bool guiding: tools.guide && guide.hasPicture && !forming.visible
 
     // The last frame stays until the finished image is read.
     property bool finishing: false
@@ -50,6 +55,7 @@ Item {
         tools: area.tools
         shown: area.shown
         run: area.run
+        guide: area.guide
         atFile: !(area.jobs.busy && area.atRun)
     }
     Rectangle {
@@ -95,7 +101,7 @@ Item {
         }
         Image {
             id: picture
-            visible: !forming.visible
+            visible: !forming.visible && !area.guiding
             width: place.wider ? place.side : place.width
             height: place.wider ? place.side / area.tools.sourceShape : place.height
             x: place.x + (place.wider ? (place.width - place.whole.width * width) / 2 - place.whole.x * width : 0)
@@ -117,6 +123,27 @@ Item {
             visible: (area.jobs.forming && area.atRun) || area.finishing
             anchors.fill: place
             frame: area.jobs.frame
+        }
+        FormingImage {
+            visible: area.guiding
+            anchors.fill: place
+            frame: area.guide.preview
+        }
+        Rectangle {
+            visible: area.guiding && said.text.length > 0
+            anchors.centerIn: place
+            width: said.implicitWidth + 2 * Theme.space16
+            height: said.implicitHeight + 2 * Theme.space12
+            radius: Theme.radiusCard
+            color: Theme.glass
+
+            Text {
+                id: said
+                anchors.centerIn: parent
+                text: area.guide.previewText
+                color: Theme.text
+                font.pixelSize: Theme.textBody
+            }
         }
         // Exactly on the image as it is drawn: what a tool draws goes here.
         Item {
@@ -166,7 +193,8 @@ Item {
             onDropped: (drop) => {
                 if (!drop.hasUrls) return
                 drop.accept()
-                Commands.run("create.image", area.shown.fileOf(drop.urls[0]))
+                Commands.run(area.tools.guide ? "create.guidepicture" : "create.image",
+                             area.shown.fileOf(drop.urls[0]))
             }
         }
     }
@@ -181,7 +209,7 @@ Item {
     ImageToolbar {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
                  && !(area.jobs.busy && area.atRun) && !area.painting
-                 && !(area.tools.extend && area.extending)
+                 && !(area.tools.extend && area.extending) && !area.guiding
         anchors.horizontalCenter: frame.horizontalCenter
         anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom

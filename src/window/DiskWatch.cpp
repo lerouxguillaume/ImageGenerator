@@ -32,6 +32,7 @@ void DiskWatch::start() {
 void DiskWatch::tell(const catalogs::Changed& changed) {
     if (changed.loras) emit lorasChanged();
     if (changed.upscalers) emit upscalersChanged();
+    if (changed.controlNets) emit controlNetsChanged();
     if (changed.detectors) emit detectorsChanged();
 }
 
@@ -48,6 +49,8 @@ catalogs::Changed DiskWatch::look() {
     }
     if (changed.upscalers)
         Logger::info("Window: " + std::to_string(upscalers().size()) + " upscalers in " + config.upscalerDir);
+    if (changed.controlNets)
+        Logger::info("Window: " + std::to_string(controlNets().size()) + " ControlNets in " + config.controlnetDir);
     if (changed.detectors)
         Logger::info("Window: " + std::to_string(detectors().size()) + " detectors in " + config.detectorDir);
     return changed;

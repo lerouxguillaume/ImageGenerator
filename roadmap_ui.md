@@ -477,8 +477,15 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       from is Paint's choice. Left out: a side dragged on the image, an amount per side.
       Seen: with the sides all off again, or taken away by a model of one size, how much
       may change stays at 0.9 for the redraw that is left. For the QA pass: SDXL.
-   6. **Guide:** a picture read as pose, edges or depth (the ControlNet), its preview.
-      (1)
+   6. **Guide:** built. A picture (a file, the image shown, or one dropped with Guide in
+      hand) read as a pose, edges or depth, which the runs follow; a picture means it is
+      on. It starts from no image and goes with Redraw, Paint and Extend. With Guide in
+      hand the middle shows the picture as the model will read it, at the run's size;
+      with another tool a chip says that it is on. It comes back at the next start, and is
+      on hold with a family that has no ControlNet. Left out: the hands on a pose.
+      Seen: with Guide in hand a result shows in the strip only, and an image picked there
+      does not come to the middle until another tool is taken. For the QA pass: SDXL, the
+      file chooser of Windows, a picture dropped.
    7. **Regions:** boxes drawn, moved and sized on the image, a text in each. (1.5)
    Text is not in this step: step 10.
 6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the

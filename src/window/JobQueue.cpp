@@ -139,6 +139,7 @@ bool JobQueue::generate(std::string_view command) {
     screen.seedText   = seed ? std::to_string(*seed) : std::string();
     screen.freshSeed  = sd::randomSeed();
     jobbuilder::startFrom(screen, create_.edit());
+    screen.control = jobbuilder::guideOf(create_.guide());
     return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
 }
 

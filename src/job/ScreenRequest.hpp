@@ -7,6 +7,7 @@
 // domain_tests runs against the command line's job. No window.
 #include "GenerationJobBuilder.hpp"
 #include "../config/AppConfig.hpp"
+#include "../controlnet/ControlCardState.hpp"
 #include "../edit/EditSession.hpp"
 #include "../inpaint/MaskCanvas.hpp"
 #include "../models/ModelSelection.hpp"
@@ -58,6 +59,10 @@ struct Screen {
 // change, the sides to extend, the mask and what its area starts from. No size is asked: the source
 // decides. Nothing when there is no Edit. The session must outlive the Request.
 void startFrom(Screen& screen, const edit::Session& edit);
+
+// The guide as a run takes it: the ControlNet, the picture, how it is read and
+// how strongly; none (not enabled) when no picture is given.
+ControlConfig guideOf(const controlnet::CardState& guide);
 
 // The painted area of that source given the session's colour, into
 // `outputPath`. It holds its own copy of the mask, so it can wait.

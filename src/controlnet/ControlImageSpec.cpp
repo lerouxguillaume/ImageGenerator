@@ -151,18 +151,6 @@ std::vector<ImageMethod> methodsFor(Reads reads) {
     return {ImageMethod::Canny, ImageMethod::Pose, ImageMethod::Depth, ImageMethod::AsGiven};
 }
 
-ImageMethod nextMethod(Reads reads, ImageMethod current, DetectorsInstalled installed) {
-    const std::vector<ImageMethod> offered = methodsFor(reads);
-    const auto usable = [&](ImageMethod m) {
-        return !(m == ImageMethod::Pose && !installed.pose) && !(m == ImageMethod::Depth && !installed.depth);
-    };
-    const auto at = std::find(offered.begin(), offered.end(), current);
-    std::size_t i = at == offered.end() ? 0 : (static_cast<std::size_t>(at - offered.begin()) + 1) % offered.size();
-    // "Already a control image" is always usable, so this ends.
-    while (!usable(offered[i])) i = (i + 1) % offered.size();
-    return offered[i];
-}
-
 ImageMethod methodForNet(Reads reads, ImageMethod current) {
     if (current == ImageMethod::AsGiven) return current;
     switch (reads) {

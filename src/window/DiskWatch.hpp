@@ -27,12 +27,14 @@ public:
 
     const lora_catalog::Catalog&              loras() const { return watcher_.loras(); }
     const std::vector<upscale::UpscalerInfo>& upscalers() const { return watcher_.upscalers(); }
+    const std::vector<controlnet::Entry>&     controlNets() const { return watcher_.controlNets(); }
     const std::vector<detect::DetectorInfo>&  detectors() const { return watcher_.detectors().detectors; }
 
 signals:
     void modelsChanged();   // the list's file: to be read again by its owner
     void lorasChanged();
     void upscalersChanged();
+    void controlNetsChanged();
     void detectorsChanged();
 
 private:

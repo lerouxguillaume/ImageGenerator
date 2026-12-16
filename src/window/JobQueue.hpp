@@ -33,6 +33,7 @@ struct LoraEntry;
 struct Prompt;
 namespace jobbuilder { struct Request; }
 namespace edit { class Session; }
+namespace controlnet { class CardState; }
 
 namespace window {
 
@@ -74,13 +75,14 @@ public:
     // What Create holds when Generate is called, each asked then: the prompt
     // as typed; the size, the steps and the guidance; the LoRAs in use; the
     // card's memory (MiB, 0 = not known), which the size of a sharpen goes by;
-    // and the image to redraw.
+    // the image to redraw; and the guide.
     struct Create {
         std::function<Prompt()>                 prompt;
         std::function<create::Run()>            run;
         std::function<std::vector<LoraEntry>()> loras;
         std::function<long long()>              cardMb;
         std::function<const edit::Session&()>   edit;
+        std::function<const controlnet::CardState&()> guide;
     };
 
     // Told of a run: it started (`asked`: at a press, and not from the line;

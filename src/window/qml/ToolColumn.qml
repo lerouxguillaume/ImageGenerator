@@ -41,5 +41,12 @@ Rectangle {
             checked: column.tool === "extend"
             command: "create.extend"
         }
+        IconButton {
+            path: Icons.pose
+            tip: whyNot.length > 0 ? whyNot : "Guide: pose, edges or depth from a picture"
+            tipSide: Tooltip.Side.Right
+            checked: column.tool === "guide"
+            command: "create.guide"
+        }
     }
 }

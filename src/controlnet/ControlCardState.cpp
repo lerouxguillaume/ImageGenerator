@@ -1,5 +1,6 @@
 #include "ControlCardState.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 #include <utility>
@@ -60,7 +61,7 @@ void CardState::restore(const SavedCard& saved, ModelType family) {
     family_ = family;
     CardSettings card = saved.settings;
     std::error_code ec;
-    if (card.image.empty() || !std::filesystem::is_regular_file(card.image, ec)) card.image.clear();
+    if (!saved.on || card.image.empty() || !std::filesystem::is_regular_file(card.image, ec)) card.image.clear();
     on_ = saved.on;
     setValues(card);
     // Each family comes back on its own ControlNet, whichever model the app
@@ -79,33 +80,61 @@ void CardState::put(const CardSettings& card, ModelType family) {
     refill();
 }
 
-// ── The card's controls ───────────────────────────────────────────────────────
+// ── The guide's controls ──────────────────────────────────────────────────────
 
-void CardState::toggle() {
-    if (!nets_.empty()) on_ = !on_;
-}
-
-void CardState::nextNet() {
-    if (nets_.size() < 2) return;
-    index_ = (index_ + 1) % nets_.size();
-    wanted_[slot(family_)] = nets_[index_].id;
-    matchMethodToNet();
-}
-
-void CardState::nextMethod() {
-    method_ = controlnet::nextMethod(reads(), method_, {!pose_.empty(), !depth_.empty()});
-    detector_.clear();   // the one chosen was a detector of the method left
-}
-
-void CardState::nextDetector() {
-    const auto& choices = detectorChoices();
-    if (choices.size() < 2) return;
-    detector_ = choices[(detectorIndex() + 1) % choices.size()].id;
+void CardState::setImage(const std::string& path) {
+    if (path.empty()) {
+        clearImage();
+        return;
+    }
+    image_ = path;
+    on_    = true;
+    // Read again: the file of that path may be another one now.
+    previewKey_.clear();
+    picture_ = Picture::None;
 }
 
 void CardState::clearImage() {
     image_.clear();
+    on_      = false;
     picture_ = Picture::None;
+    previewKey_.clear();
+    previewNote_.clear();
+}
+
+bool CardState::setKind(Reads kind) {
+    if (selected() && reads() == kind) return true;
+    for (const Entry& net : nets_)
+        if (net.reads == kind) return setNet(net.id);
+    return false;
+}
+
+bool CardState::setNet(const std::string& id) {
+    for (std::size_t i = 0; i < nets_.size(); ++i) {
+        if (nets_[i].id != id) continue;
+        index_                 = i;
+        wanted_[slot(family_)] = id;
+        matchMethodToNet();
+        return true;
+    }
+    return false;
+}
+
+bool CardState::setMethod(ImageMethod method) {
+    const std::vector<ImageMethod> offered = methods();
+    if (std::find(offered.begin(), offered.end(), method) == offered.end()) return false;
+    if (method != method_) detector_.clear();   // the one chosen was a detector of the method left
+    method_ = method;
+    return true;
+}
+
+bool CardState::setDetector(const std::string& id) {
+    for (const DetectorChoice& choice : detectorChoices()) {
+        if (choice.id != id) continue;
+        detector_ = id;
+        return true;
+    }
+    return false;
 }
 
 void CardState::setEdgeDetail(float detail) {
@@ -121,6 +150,33 @@ void CardState::setStrength(float strength) {
 }
 
 // ── What the card holds ───────────────────────────────────────────────────────
+
+std::vector<Entry> CardState::netsOfKind() const {
+    std::vector<Entry> out;
+    for (const Entry& net : nets_)
+        if (net.reads == reads()) out.push_back(net);
+    return out;
+}
+
+bool CardState::has(Reads kind) const {
+    return std::any_of(nets_.begin(), nets_.end(), [kind](const Entry& net) { return net.reads == kind; });
+}
+
+std::string CardState::whyNotRun(bool inHand) const {
+    if (inHand && image_.empty()) return "Choose a picture to guide by first.";
+    if (!active()) return {};
+    if (method_ == ImageMethod::Pose && pose_.empty()) return "No pose detector installed.";
+    if (method_ == ImageMethod::Depth && depth_.empty()) return "No depth detector installed.";
+    return {};
+}
+
+std::vector<ImageMethod> CardState::methods() const {
+    std::vector<ImageMethod> out = methodsFor(reads());
+    std::erase_if(out, [this](ImageMethod m) {
+        return (m == ImageMethod::Pose && pose_.empty()) || (m == ImageMethod::Depth && depth_.empty());
+    });
+    return out;
+}
 
 const std::vector<DetectorChoice>& CardState::detectorChoices() const {
     static const std::vector<DetectorChoice> none;
@@ -183,7 +239,11 @@ std::optional<PreviewRequest> CardState::previewStep(int runW, int runH, bool bu
         picture_ = Picture::None;
         return {};
     }
-    if ((pose || depth) && busy) return {};
+    if ((pose || depth) && busy) {
+        picture_ = Picture::None;   // what was shown is not of this
+        previewNote_.clear();
+        return {};
+    }
     previewKey_  = key;
     picture_     = Picture::Awaited;
     previewNote_ = pose ? "Detecting pose..." : depth ? "Estimating depth..." : "";
@@ -201,9 +261,8 @@ void CardState::previewFailed(std::string why) {
 }
 
 std::string CardState::dropUnreadableImage() {
-    std::string dropped = std::move(image_);
-    image_.clear();
-    picture_ = Picture::None;
+    std::string dropped = image_;
+    clearImage();
     previewNote_.clear();
     previewKey_.clear();
     return dropped;

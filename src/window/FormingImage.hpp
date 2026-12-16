@@ -1,7 +1,7 @@
 #pragma once
 // A small picture drawn as large as its place takes it, whole and smoothed:
 // the image a run is heading for, a frame per step (preview::Frame, an eighth
-// of the image's size). It places the picture as an Image with
+// of the image's size), or the guide's preview. It places the picture as an Image with
 // PreserveAspectFit does, so the finished image takes over where it was.
 #include <QImage>
 #include <QQuickItem>

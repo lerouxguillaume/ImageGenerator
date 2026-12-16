@@ -28,10 +28,12 @@ QSGNode* FormingImage::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         node = window()->createImageNode();
         node->setOwnsTexture(true);
         node->setFiltering(QSGTexture::Linear);
+        // Thin lines drawn smaller (a guide's) break into dots without.
+        node->setMipmapFiltering(QSGTexture::Linear);
         fresh_ = true;
     }
     if (fresh_) {
-        node->setTexture(window()->createTextureFromImage(frame_));
+        node->setTexture(window()->createTextureFromImage(frame_, QQuickWindow::TextureHasMipmaps));
         fresh_ = false;
     }
     const QSizeF size = QSizeF(frame_.size()).scaled(this->size(), Qt::KeepAspectRatio);
