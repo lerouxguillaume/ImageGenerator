@@ -41,10 +41,12 @@ T.TextField {
         before = text
         committed(text)
     }
+    // What was typed and not given yet.
+    function giveTyped() { if (text !== before) give() }
 
     onActiveFocusChanged: {
         if (activeFocus) before = text
-        else if (text !== before) give()
+        else giveTyped()
     }
     onAccepted: give()
     Keys.onEscapePressed: {

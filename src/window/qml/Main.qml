@@ -202,7 +202,12 @@ Window {
             enabled: modelData.inTexts || !root.writing
             // Held down it is one press: each adds a request to the line.
             autoRepeat: false
-            onActivated: Commands.key(modelData.id)
+            onActivated: {
+                // The keys leave the keyboard in its field: what was just
+                // typed there is given first, for a run to have it.
+                if (root.activeFocusItem instanceof Field) root.activeFocusItem.giveTyped()
+                Commands.key(modelData.id)
+            }
         }
     }
 }

@@ -72,7 +72,8 @@ Windows. "Windows" means it has to be seen there.
      `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
      the image, Fine-tune closed says `seed locked` and the count of images is faint at
      1; the cross of the field or of the chip goes back to `Random`. A seed typed and
-     Ctrl+Enter at once: the run has it. No `Keep` in the image's toolbar.
+     Ctrl+Enter at once: the run has it; so for the steps and the guidance, whose field
+     then shows the value as it is taken. No `Keep` in the image's toolbar.
 
 ## To report if ever seen
 
