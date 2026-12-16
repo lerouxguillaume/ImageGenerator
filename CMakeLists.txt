@@ -294,6 +294,7 @@ set(WINDOW_SOURCES
     src/window/LibraryImages.cpp
     src/window/LibraryThumbs.cpp
     src/window/LibraryView.cpp
+    src/window/TrashImages.cpp
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
@@ -351,6 +352,7 @@ set(WINDOW_QML
     LibraryLarge.qml
     LibraryPage.qml
     LibraryTile.qml
+    LibraryTrash.qml
     LoraPicker.qml
     ModelButton.qml
     NoticeCard.qml

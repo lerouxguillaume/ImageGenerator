@@ -10,14 +10,18 @@ import ImageGenerator
 // lets go of the ticks; while there are some, what is done with them is in a
 // bar over the bottom (SelectionBar).
 // The arrows, Home and End move the mark in the grid, Enter opens its image.
+// The trash takes the place of all this while it is open (LibraryTrash).
 Item {
     id: page
 
     required property LibraryImages images
     required property LibraryView view
+    required property TrashImages trash
+    readonly property bool atGrid: !view.large && !trash.open
 
     function takeKeyboard() {
         if (view.large) open.takeKeyboard()
+        else if (trash.open) bin.takeKeyboard()
         else grid.forceActiveFocus()
     }
     onVisibleChanged: if (visible) takeKeyboard()
@@ -60,7 +64,7 @@ Item {
 
     Text {
         id: heading
-        visible: !page.view.large
+        visible: page.atGrid
         x: Theme.space24
         y: Theme.space24
         text: "Library"
@@ -76,7 +80,7 @@ Item {
         anchors.right: search.left
         anchors.rightMargin: Theme.space12
         anchors.baseline: heading.baseline
-        visible: !page.view.large && page.images.ready && page.images.total > 0
+        visible: page.atGrid && page.images.ready && page.images.total > 0
         text: [page.images.countText, page.images.readingText].filter(part => part.length > 0).join("  ·  ")
         color: Theme.textDim
         font.pixelSize: Theme.textBody
@@ -84,7 +88,7 @@ Item {
     }
     Field {
         id: search
-        visible: !page.view.large
+        visible: page.atGrid
         anchors.right: parent.right
         anchors.rightMargin: Theme.space24
         anchors.verticalCenter: heading.verticalCenter
@@ -99,7 +103,7 @@ Item {
     }
     Flow {
         id: filters
-        visible: !page.view.large
+        visible: page.atGrid
         anchors.left: parent.left
         anchors.leftMargin: Theme.space24
         anchors.right: parent.right
@@ -157,10 +161,15 @@ Item {
             checked: page.images.otherToolsOnly
             command: "library.othertools"
         }
+        Chip {
+            visible: page.trash.count > 0
+            text: "Trash " + page.trash.count
+            command: "library.trash"
+        }
     }
     Column {
         anchors.centerIn: grid
-        visible: !page.view.large && page.images.ready && page.images.count === 0
+        visible: page.atGrid && page.images.ready && page.images.count === 0
         spacing: Theme.space16
 
         Text {
@@ -181,7 +190,7 @@ Item {
     GridView {
         id: grid
 
-        visible: !page.view.large
+        visible: page.atGrid
         activeFocusOnTab: true
         // The mark is the view's, known by its image and not by its row.
         keyNavigationEnabled: false
@@ -279,6 +288,16 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.space16
         text: page.images.selectedText
+    }
+    Connections {
+        target: page.trash
+        function onOpenChanged() { if (page.visible) page.takeKeyboard() }
+    }
+    LibraryTrash {
+        id: bin
+        anchors.fill: parent
+        visible: page.trash.open && !page.view.large
+        trash: page.trash
     }
     LibraryLarge {
         id: open

@@ -203,4 +203,33 @@ std::vector<std::string> ImageActions::undo() {
     return back;
 }
 
+std::vector<std::string> ImageActions::restore(const std::vector<gallery::Trashed>& images) {
+    std::vector<std::string> back;
+    std::vector<std::string> lost;
+    for (const gallery::Trashed& image : images) {
+        const gallery::Restored restored = gallery::restore(image, outputDir());
+        if (restored.ok) {
+            Logger::info("Image restored: " + restored.path);
+            back.push_back(restored.path);
+            continue;
+        }
+        Logger::error("Image not restored: " + image.trashed + ": " + restored.error);
+        lost.push_back(images.size() == 1 ? restored.error : image.name + ": " + restored.error);
+    }
+    if (!lost.empty()) notices_.post(notice::Kind::Error, titleOf(lost.size(), "not restored"), shortList(lost));
+    if (back.empty()) return back;
+    // Those deleted since the start are no longer Undo's, and have their
+    // place in the strip again. The others leave Create as it is.
+    shown_.change([&back](create::ImageStrip& strip) {
+        const std::vector<std::string> gone = strip.gone();
+        for (auto file = gone.rbegin(); file != gone.rend(); ++file)
+            for (const std::string& path : back)
+                if (std::filesystem::path(*file).filename() == std::filesystem::path(path).filename())
+                    strip.restored(*file);
+    });
+    if (shown_.strip().goneLast().size() != undoOf_) notices_.close(undoNotice_);
+    notices_.post(notice::Kind::Done, titleOf(back.size(), "restored"), "");
+    return back;
+}
+
 }  // namespace window

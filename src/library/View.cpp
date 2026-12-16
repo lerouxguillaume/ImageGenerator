@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <utility>
 
 namespace library {
 
@@ -28,6 +29,16 @@ bool View::step(gallery::Step step, int cols, const Images& images) {
     row_  = to;
     name_ = images[static_cast<std::size_t>(to)].filename;
     return true;
+}
+
+bool View::move(const std::string& key, int cols, const Images& images) {
+    using gallery::Step;
+    const std::pair<const char*, Step> keys[] = {{"left", Step::Previous}, {"right", Step::Next},
+                                                 {"up", Step::RowUp},      {"down", Step::RowDown},
+                                                 {"home", Step::First},    {"end", Step::Last}};
+    for (const auto& [name, step] : keys)
+        if (key == name) return this->step(row_ < 0 ? Step::First : step, cols, images);
+    return false;
 }
 
 void View::follow(const Images& images, bool read) {

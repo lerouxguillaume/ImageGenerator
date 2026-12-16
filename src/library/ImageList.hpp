@@ -6,6 +6,7 @@
 // only shows the list (window::LibraryImages).
 #include "../gallery/OutputGallery.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -43,5 +44,7 @@ std::vector<Step> stepsBetween(const std::vector<gallery::ImageEntry>& old,
 
 // "305 images", "1 image", "No images".
 std::string countText(std::size_t count);
+// "just now", "5 minutes ago", "1 day ago".
+std::string agoText(std::chrono::seconds since);
 
 }  // namespace library

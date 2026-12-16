@@ -34,6 +34,10 @@ public:
     // it goes nowhere (an end).
     bool step(gallery::Step step, int cols, const Images& images);
 
+    // The same by a key's name: "left", "right", "up", "down", "home", "end".
+    // With nothing marked yet, any key marks the first.
+    bool move(const std::string& key, int cols, const Images& images);
+
     // The list is another. `read`: the folder was read; before that, one the
     // list does not have yet is still waited for.
     void follow(const Images& images, bool read = true);

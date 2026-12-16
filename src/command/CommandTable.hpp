@@ -245,6 +245,11 @@ inline constexpr Spec kCommands[] = {
      .kind = Kind::Job, .icon = "library"},
     {.id = "library.showsheet", .title = "Show the last sheet", .screen = Screen::Library, .control = false,
      .icon = "library"},
+    // The trash shown in the place of the images, or no longer; those ticked
+    // there (by the commands above) back in the folder.
+    {.id = "library.trash", .title = "Show or hide the trash", .screen = Screen::Library, .icon = "trash"},
+    {.id = "library.restore", .title = "Restore the selected images of the trash", .screen = Screen::Library,
+     .icon = "undo"},
     {.id = "library.close", .title = "Back to all images", .screen = Screen::Library, .icon = "library"},
     {.id = "library.previous", .title = "Newer image", .screen = Screen::Library, .icon = "left"},
     {.id = "library.next", .title = "Older image", .screen = Screen::Library, .icon = "right"},

@@ -1,8 +1,11 @@
 #pragma once
+#include "OutputGallery.hpp"
+
 #include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 // Delete in the gallery: the image goes to a trash folder inside the output
 // folder, from which it can come back, and a line is added to a record of
@@ -51,6 +54,15 @@ struct Trashed {
 std::optional<Trashed> lastDeleted(const std::filesystem::path& outputDir);
 // The same of the images of that name only.
 std::optional<Trashed> lastDeleted(const std::filesystem::path& outputDir, const std::string& name);
+
+// What can be restored, the last deleted first (scan()'s order): the images
+// the record says were deleted and whose file is still there. A file put
+// there by hand is not one of them. Never throws.
+struct InTrash {
+    ImageEntry  image;   // the file in the trash; `modified`: when it was deleted
+    std::string name;    // the one it had in the output folder
+};
+std::vector<InTrash> inTrash(const std::filesystem::path& outputDir);
 
 struct Restored {
     bool        ok = false;

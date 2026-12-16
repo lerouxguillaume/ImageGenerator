@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <ctime>
 #include <fstream>
@@ -189,6 +190,21 @@ std::optional<Trashed> lastOf(const fs::path& outputDir, const std::string* name
 std::optional<Trashed> lastDeleted(const fs::path& outputDir) { return lastOf(outputDir, nullptr); }
 std::optional<Trashed> lastDeleted(const fs::path& outputDir, const std::string& name) {
     return lastOf(outputDir, &name);
+}
+
+std::vector<InTrash> inTrash(const fs::path& outputDir) {
+    std::vector<InTrash> out;
+    for (const auto& [trashed, line] : lastByTrashed(readLines(outputDir))) {
+        const fs::path file = trashDir(outputDir) / trashed;
+        if (line.action != "deleted" || !isRegularFile(file)) continue;
+        const std::chrono::sys_time<std::chrono::seconds> at{std::chrono::seconds(line.at)};
+        out.push_back({{file.string(), trashed,
+                        std::chrono::time_point_cast<fs::file_time_type::duration>(std::chrono::file_clock::from_sys(at))},
+                       line.file});
+    }
+    std::sort(out.begin(), out.end(),
+              [](const InTrash& a, const InTrash& b) { return listedBefore(a.image, b.image); });
+    return out;
 }
 
 Restored restoreLastDeleted(const fs::path& outputDir, std::chrono::system_clock::time_point now) {

@@ -7,6 +7,7 @@
 // gallery::Trash's, vary::requestFromRecord's, sharpen::requestFromRecord's and
 // create::ImageStrip's.
 #include "../gallery/ImageMetadata.hpp"
+#include "../gallery/Trash.hpp"
 #include "../job/DetailJobBuilder.hpp"
 #include "../job/SharpenJobBuilder.hpp"
 #include "../notice/NoticeList.hpp"
@@ -77,6 +78,8 @@ public:
     // The last deletion since the app was opened, on either screen. Returns
     // the images that are back; a notice says which are not.
     std::vector<std::string> undo();
+    // Those images of the trash, whenever they were deleted; the same.
+    std::vector<std::string> restore(const std::vector<gallery::Trashed>& images);
 
 signals:
     // Another image is shown, or its place changed.

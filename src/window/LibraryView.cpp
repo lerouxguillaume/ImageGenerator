@@ -80,16 +80,7 @@ void LibraryView::restored(const std::vector<std::string>& names) {
 }
 
 void LibraryView::move(const QString& key, int columns) {
-    using gallery::Step;
-    const std::pair<const char*, Step> keys[] = {{"left", Step::Previous}, {"right", Step::Next},
-                                                 {"up", Step::RowUp},      {"down", Step::RowDown},
-                                                 {"home", Step::First},    {"end", Step::Last}};
-    for (const auto& [name, step] : keys) {
-        if (key != QLatin1String(name)) continue;
-        // With nothing marked yet, any key marks the newest.
-        if (view_.step(view_.row() < 0 ? Step::First : step, columns, images_.images())) tell(true);
-        return;
-    }
+    if (view_.move(key.toStdString(), columns, images_.images())) tell(true);
 }
 
 QString LibraryView::nameAt(int row) const {

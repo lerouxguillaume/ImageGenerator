@@ -1,6 +1,7 @@
 #include "ImageList.hpp"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace library {
 
@@ -41,6 +42,17 @@ std::vector<Step> stepsBetween(const std::vector<gallery::ImageEntry>& old,
 std::string countText(std::size_t count) {
     if (count == 0) return "No images";
     return count == 1 ? "1 image" : std::to_string(count) + " images";
+}
+
+std::string agoText(std::chrono::seconds since) {
+    const auto said = [](std::int64_t count, const std::string& unit) {
+        return std::to_string(count) + " " + unit + (count == 1 ? " ago" : "s ago");
+    };
+    const std::int64_t minutes = since.count() / 60;   // a clock set back since: just now
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return said(minutes, "minute");
+    if (minutes < 24 * 60) return said(minutes / 60, "hour");
+    return said(minutes / (24 * 60), "day");
 }
 
 }  // namespace library

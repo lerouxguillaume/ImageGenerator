@@ -16,6 +16,9 @@ Item {
     property bool favourite: false
     property bool selected: false
     property bool selecting: false
+    // It can have a heart; a few words over its lower corner, "" for none.
+    property bool hearted: true
+    property string note
     signal clicked()
     signal heartClicked()
     signal tickClicked()
@@ -71,9 +74,32 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: Theme.space6
-        visible: tile.favourite || mouse.hovered
+        visible: tile.hearted && (tile.favourite || mouse.hovered)
         favourite: tile.favourite
         onClicked: tile.heartClicked()
+    }
+    Rectangle {
+        visible: tile.note.length > 0
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.space6
+        width: Math.min(words.implicitWidth, tile.width - 2 * Theme.space6)
+        height: words.implicitHeight
+        radius: Theme.radiusSmall
+        color: Theme.glass
+
+        Text {
+            id: words
+            width: parent.width
+            leftPadding: Theme.space6
+            rightPadding: Theme.space6
+            topPadding: Theme.space2
+            bottomPadding: Theme.space2
+            text: tile.note
+            color: Theme.textSoft
+            font.pixelSize: Theme.textCaption
+            elide: Text.ElideRight
+        }
     }
     Tooltip {
         text: tile.name

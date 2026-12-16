@@ -134,6 +134,10 @@ Windows. "Windows" means it has to be seen there.
    - `Sheet` on two images or more, also while a generation runs. Expected: it waits in
      Activity, then "Sheet saved" with `Show`; Create's image and strip do not change.
      Faint for one image, and for more than 64.
+   - The trash: the chip `Trash 3` after three images are deleted, none when it is empty.
+     Expected: the last deleted first, with how long ago; a click ticks, `Restore` puts
+     them back at their places, with their hearts; an image whose name is taken since
+     stays there, with a notice. Escape leaves it.
    - Under Create's image, "Info and history" and "Show in the Library", also just after
      a run. Expected: that image, open or marked in the grid. Faint for an image dropped
      from another folder.

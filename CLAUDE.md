@@ -78,7 +78,7 @@ Rules that live in one headless place; use them, do not re-derive them in a view
 - output and gallery paths: `src/gallery/OutputGallery`
 - the gallery's thumbnails on disk (where, when stale, which go): `src/gallery/ThumbCache`; made by `gallery::ensureThumb` (`src/gallery/ThumbFile`)
 - the favourites of an output folder (their file there, which a broken one never loses): `src/gallery/Favourites`; the window reads and changes them through `window::FavouriteImages`
-- deleting an image (to the output folder's trash, with a line in the record of deletions), Undo and emptying: `src/gallery/Trash` (`gallery::deleteImage`); nothing else removes an image file
+- deleting an image (to the output folder's trash, with a line in the record of deletions), Undo and emptying: `src/gallery/Trash` (`gallery::deleteImage`); nothing else removes an image file; what it holds (`gallery::inTrash`) is read by `window::TrashImages`, whose first read of a folder removes what is older than `gallery::kTrashKept`
 - pip commands and the two states of the Python packages: `src/import/PythonEnvPlan`
 - what an import leaves (`.staging`, `<id>.old`): touched only with the model store's import lock taken (`model_store::importLock`, `src/import/ModelStore`), which an import holds for its whole run; whether another instance runs is the claim `main()` takes first (`Logger::isPrimaryInstance`), never the log's opening
 - the Train screen: `src/train/TrainScreen`, `TrainDataset` (nothing deletes an image), `TrainSetup` (`gatherCheckInput`), `EpochSheet`, `TrainHistory` (a training's record, the list, what a removal removes)

@@ -26,6 +26,7 @@
 #include "ShownImage.hpp"
 #include "UpscaleChoice.hpp"
 #include "Session.hpp"
+#include "TrashImages.hpp"
 #include "Shell.hpp"
 #include "../managers/Logger.hpp"
 #include "../platform/CrashTrace.hpp"
@@ -142,7 +143,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
-                  FavouriteImages& favourites,
+                  TrashImages& trash, FavouriteImages& favourites,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -250,31 +251,35 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
         for (const std::string& file : files) names.push_back(std::filesystem::path(file).filename().string());
         return names;
     };
-    const auto remove = [&actions, &tools, &library, namesOf](const std::vector<std::string>& files) {
+    const auto remove = [&actions, &tools, &library, &trash, namesOf](const std::vector<std::string>& files) {
         const std::vector<std::string> gone = actions.remove(files);
         for (const std::string& file : gone) tools.deleted(file);
         library.removed(namesOf(gone));
+        trash.readAgain();
         return gone.empty() ? Ran::Failed : Ran::Done;
     };
     commands.give("create.delete", {[&actions, remove](const QString&) { return remove({actions.file()}); },
                                     [&actions] { return actions.whyNotDelete(); }});
-    commands.give("frame.undodelete", {[&actions, &library, &libraryView, namesOf](const QString&) {
+    commands.give("frame.undodelete", {[&actions, &library, &libraryView, &trash, namesOf](const QString&) {
                                            const std::vector<std::string> back = actions.undo();
                                            if (back.empty()) return Ran::Failed;
                                            library.restored(back);
                                            libraryView.restored(namesOf(back));
+                                           trash.readAgain();
                                            return Ran::Done;
                                        },
                                        [&actions] { return actions.whyNotUndo(); }});
     // An image of another folder (one dropped) is not in the Library.
     const auto nameShown = [&actions] { return std::filesystem::path(actions.file()).filename().string(); };
-    commands.give("create.info", {[&shell, &libraryView, nameShown](const QString&) {
+    commands.give("create.info", {[&shell, &libraryView, &trash, nameShown](const QString&) {
+                                      trash.setOpen(false);
                                       libraryView.openNew(nameShown());
                                       shell.show(Shell::Library);
                                       return Ran::Done;
                                   },
                                   [&actions] { return actions.whyNotDelete(); }});
-    commands.give("create.inlibrary", {[&shell, &libraryView, nameShown](const QString&) {
+    commands.give("create.inlibrary", {[&shell, &libraryView, &trash, nameShown](const QString&) {
+                                           trash.setOpen(false);
                                            libraryView.selectNew(nameShown());
                                            shell.show(Shell::Library);
                                            return Ran::Done;
@@ -287,7 +292,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        [&actions] { return actions.whyNotDelete(); }});
     commands.give("library.favourite",
                   {[heart, &libraryView](const QString&) { return heart(libraryView.name().toStdString()); },
-                   [&libraryView] { return libraryView.whyNotMarked(); }});
+                   [&libraryView, &trash] {
+                       return trash.isOpen() ? QStringLiteral("It is in the trash.") : libraryView.whyNotMarked();
+                   }});
     commands.give("library.heart", {[heart, &library](const QString& name) {
                                         return library::rowOf(name.toStdString(), library.images()) >= 0
                                                    ? heart(name.toStdString()) : Ran::Failed;
@@ -298,19 +305,23 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    },
                                    {}});
     // What is asked of the Library is seen in its grid: an open image is closed.
-    commands.give("library.find", {[&library, &libraryView](const QString&) {
-                                       libraryView.close();
+    const auto toGrid = [&libraryView, &trash] {
+        libraryView.close();
+        trash.setOpen(false);
+    };
+    commands.give("library.find", {[&library, toGrid](const QString&) {
+                                       toGrid();
                                        library.askSearch();
                                        return Ran::Done;
                                    },
                                    {}});
-    commands.give("library.model", {[&library, &libraryView](const QString& key) {
-                                        libraryView.close();
+    commands.give("library.model", {[&library, toGrid](const QString& key) {
+                                        toGrid();
                                         return library.chooseModel(key) ? Ran::Done : Ran::Failed;
                                     },
                                     {}});
-    commands.give("library.lora", {[&library, &libraryView](const QString& key) {
-                                       libraryView.close();
+    commands.give("library.lora", {[&library, toGrid](const QString& key) {
+                                       toGrid();
                                        return library.chooseLora(key) ? Ran::Done : Ran::Failed;
                                    },
                                    {}});
@@ -318,8 +329,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     for (const auto& [id, change] : {std::pair<const char*, Switch>{"library.favourites", &LibraryImages::switchFavourites},
                                      std::pair<const char*, Switch>{"library.othertools", &LibraryImages::switchOtherTools},
                                      std::pair<const char*, Switch>{"library.showall", &LibraryImages::clearFilters}})
-        commands.give(id, {[&library, &libraryView, change](const QString&) {
-                               libraryView.close();
+        commands.give(id, {[&library, toGrid, change](const QString&) {
+                               toGrid();
                                (library.*change)();
                                return Ran::Done;
                            },
@@ -352,27 +363,33 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                        return remove(libraryView.large() ? std::vector{libraryView.file()} : library.selectedFiles());
                    },
                    [&libraryView] { return libraryView.whyNotDelete(); }});
-    commands.give("library.select", {[&library](const QString& name) {
-                                         return library.select(name.toStdString()) ? Ran::Done : Ran::Failed;
+    commands.give("library.select", {[&library, &trash](const QString& name) {
+                                         const std::string file = name.toStdString();
+                                         return (trash.isOpen() ? trash.select(file) : library.select(file))
+                                                    ? Ran::Done : Ran::Failed;
                                      },
                                      {}});
-    commands.give("library.selectto", {[&library, &libraryView](const QString& name) {
-                                           return library.selectTo(name.toStdString(), libraryView.name().toStdString())
+    commands.give("library.selectto", {[&library, &libraryView, &trash](const QString& name) {
+                                           const std::string file = name.toStdString();
+                                           return (trash.isOpen() ? trash.selectTo(file)
+                                                                  : library.selectTo(file, libraryView.name().toStdString()))
                                                       ? Ran::Done : Ran::Failed;
                                        },
                                        {}});
-    commands.give("library.selectall", {[&library, &libraryView](const QString&) {
+    commands.give("library.selectall", {[&library, &libraryView, &trash](const QString&) {
                                             libraryView.close();
-                                            library.selectAll();
+                                            if (trash.isOpen()) trash.selectAll();
+                                            else library.selectAll();
                                             return Ran::Done;
                                         },
                                         {}});
-    commands.give("library.unselect", {[&library](const QString&) {
+    commands.give("library.unselect", {[&library, &trash](const QString&) {
                                            library.selectNone();
+                                           trash.selectNone();
                                            return Ran::Done;
                                        },
-                                       [&library] {
-                                           return library.selected() > 0 ? QString()
+                                       [&library, &trash] {
+                                           return library.selected() + trash.selected() > 0 ? QString()
                                                                          : QStringLiteral("No image is selected.");
                                        }});
     commands.give("library.sheet", {[&jobs, &library](const QString&) {
@@ -387,7 +404,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
         commands.refresh();
         notices.post(notice::Kind::Done, "Sheet saved", "", {"library.showsheet", "Show"});
     });
-    commands.give("library.showsheet", {[&shell, &libraryView, lastSheet](const QString&) {
+    commands.give("library.showsheet", {[&shell, &libraryView, &trash, lastSheet](const QString&) {
+                                            trash.setOpen(false);
                                             libraryView.openNew(*lastSheet);
                                             shell.show(Shell::Library);
                                             return Ran::Done;
@@ -396,6 +414,25 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                             return lastSheet->empty() ? QStringLiteral("No sheet was made yet.")
                                                                       : QString();
                                         }});
+    commands.give("library.trash", {[&library, &libraryView, &trash](const QString&) {
+                                        // What is no longer seen is not selected.
+                                        library.selectNone();
+                                        trash.setOpen(libraryView.large() || !trash.isOpen());
+                                        libraryView.close();
+                                        return Ran::Done;
+                                    },
+                                    {}});
+    commands.give("library.restore", {[&actions, &library, &trash](const QString&) {
+                                          const std::vector<std::string> back = actions.restore(trash.selectedImages());
+                                          library.restored(back);
+                                          trash.readAgain();
+                                          return back.empty() ? Ran::Failed : Ran::Done;
+                                      },
+                                      [&trash] {
+                                          return trash.selected() > 0
+                                                     ? QString() : QStringLiteral("Select images of the trash first.");
+                                      }});
+    QObject::connect(&trash, &TrashImages::changed, &commands, &Commands::refresh);
     QObject::connect(&library, &LibraryImages::selectionChanged, &commands, &Commands::refresh);
     commands.give("create.putdown", {[&tools](const QString&) {
                                          tools.putDown();
@@ -661,8 +698,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     instant("nav.create", [&shell] { shell.show(Shell::Create); });
     instant("nav.train", [&shell] { shell.show(Shell::Train); });
     // All of it, on the image looked at last.
-    instant("nav.library", [&shell, &libraryView] {
+    instant("nav.library", [&shell, &libraryView, &trash] {
         libraryView.close();
+        trash.setOpen(false);
         shell.show(Shell::Library);
     });
     instant("nav.models", [&shell] { shell.show(Shell::Models); });
@@ -848,6 +886,9 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
     LibraryImages library(session, favourites);
     LibraryView   libraryView(session, library, favourites);
+    TrashImages   trash(session);
+    // Another folder, or an image deleted or restored by another program.
+    QObject::connect(&library, &LibraryImages::folderRead, &trash, &TrashImages::readAgain);
     QObject::connect(&shell, &Shell::screenChanged, &library,
                      [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
     CardQuestion  question(pipeline, options.busyCard);
@@ -873,7 +914,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, favourites,
+                     upscale, library, libraryView, trash, favourites,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -910,6 +951,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"regions", QVariant::fromValue(&regions)},
                                      {"library", QVariant::fromValue(&library)},
                                      {"libraryView", QVariant::fromValue(&libraryView)},
+                                     {"trash", QVariant::fromValue(&trash)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

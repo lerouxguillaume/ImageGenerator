@@ -1446,6 +1446,9 @@ void testLibraryList(const fs::path& tmp) {
     CHECK(!view.step(gallery::Step::RowDown, 2, three) && view.step(gallery::Step::First, 2, three));
     CHECK(view.name() == "c" && view.row() == 0 && !view.large());
     CHECK(view.step(gallery::Step::RowDown, 2, three) && view.name() == "a" && !view.step(gallery::Step::Next, 2, three));
+    View keyed;
+    CHECK(keyed.move("down", 2, three) && keyed.name() == "c" && keyed.move("end", 2, three) && keyed.name() == "a");
+    CHECK(!keyed.move("sideways", 2, three) && keyed.move("left", 2, three) && keyed.name() == "b");
     view.open("b", three);
     CHECK(view.large() && view.row() == 1 && view.step(gallery::Step::Previous, 0, three) && view.name() == "c");
     // Two come before it: its row moves, the image does not.
@@ -1613,6 +1616,11 @@ void testLibrarySelection() {
     CHECK(!selection.follow(images) && text(selection) == "ad");
     CHECK(selection.follow({}) && selection.count() == 0 && !selection.follow({}));
 
+    using std::chrono::seconds;
+    CHECK(agoText(seconds(-50)) == "just now" && agoText(seconds(59)) == "just now");
+    CHECK(agoText(seconds(60)) == "1 minute ago" && agoText(seconds(3599)) == "59 minutes ago");
+    CHECK(agoText(seconds(3600)) == "1 hour ago" && agoText(seconds(86399)) == "23 hours ago");
+    CHECK(agoText(seconds(86400)) == "1 day ago" && agoText(seconds(30 * 86400)) == "30 days ago");
     CHECK(selectedText(3) == "3 selected");
     CHECK(!whyNoSheet(0).empty() && !whyNoSheet(1).empty() && whyNoSheet(2).empty());
     CHECK(whyNoSheet(64).empty() && whyNoSheet(65) == "A sheet takes 64 images at most.");
@@ -1638,6 +1646,19 @@ void testTrashRestore(const fs::path& tmp) {
     make("b.png");
     const auto b = lastDeleted(out, "b.png");
     CHECK(b && !restore(*b, out).ok && fs::exists(b->trashed));
+    // What can be restored, the last deleted first; not a file put there by hand.
+    {
+        const auto t0 = std::chrono::system_clock::now() + std::chrono::hours(1);
+        make("d.png");
+        CHECK(deleteImage(out / "d.png", out, t0).ok);
+        std::ofstream(trashDir(out) / "byhand.png") << "x";
+        const std::vector<InTrash> all = inTrash(out);
+        CHECK(all.size() == 3 && all[0].name == "d.png" && all[0].image.filename == "d.png");
+        CHECK(all[1].name != "a.png" && all[2].name != "a.png");
+        const auto off = std::chrono::file_clock::to_sys(all[0].image.modified) - t0;
+        CHECK(off > std::chrono::seconds(-2) && off < std::chrono::seconds(2));
+        CHECK(inTrash(tmp / "trash_none").empty());
+    }
     // Deleted under the same name: the last one is the one found.
     CHECK(deleteImage(out / "b.png", out).ok && lastDeleted(out, "b.png")->trashed != b->trashed);
 }

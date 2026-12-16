@@ -4,11 +4,13 @@ import ImageGenerator
 
 // What is done with the images selected in the Library, over the bottom of
 // its grid: how many they are, a sheet of them, the trash, and the cross that
-// selects none.
+// selects none. `trash`: they are in the trash, and what is done is to restore
+// them.
 Rectangle {
     id: bar
 
     property string text
+    property bool trash: false
 
     implicitWidth: row.implicitWidth + Theme.space16 + Theme.space6
     implicitHeight: row.implicitHeight + 2 * Theme.space6
@@ -44,6 +46,7 @@ Rectangle {
         }
         PushButton {
             anchors.verticalCenter: parent.verticalCenter
+            visible: !bar.trash
             look: PushButton.Look.Ghost
             path: Icons.library
             text: "Sheet"
@@ -51,11 +54,20 @@ Rectangle {
         }
         PushButton {
             anchors.verticalCenter: parent.verticalCenter
+            visible: !bar.trash
             look: PushButton.Look.Ghost
             path: Icons.trash
             text: "Delete"
             command: "library.delete"
             keys: ""
+        }
+        PushButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: bar.trash
+            look: PushButton.Look.Ghost
+            path: Icons.undo
+            text: "Restore"
+            command: "library.restore"
         }
         IconButton {
             anchors.verticalCenter: parent.verticalCenter
