@@ -77,10 +77,9 @@ Request requestOf(const Screen& screen, const AppConfig& settings,
     // ControlNet: off unless the card is on with a ControlNet and an image.
     request.control      = screen.control;
     request.detectorDir  = platform::appPath(settings.detectorDir);
-    // A prompt per region: the REGIONS card, its texts as the text encoder
-    // gets them.
-    request.regionsOn    = screen.regionsOn;
-    request.regionCard   = prompt::compiledCard(screen.regionCard, screen.model.type);
+    // A prompt per region: the boxes, their texts as the text encoder gets
+    // them.
+    request.givenRegions = prompt::compiledRegions(screen.regions, screen.model.type);
     // Inpainting: the mask painted on the Edit source goes with this run only.
     if (screen.mask && !screen.mask->empty()) {
         request.maskGrey = &screen.mask->grey();

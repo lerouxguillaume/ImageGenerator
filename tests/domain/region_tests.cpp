@@ -5,6 +5,7 @@
 #include "gallery/RecordSummary.hpp"
 #include "headless/HeadlessArgs.hpp"
 #include "presets/PresetManager.hpp"
+#include "region/RegionBoxes.hpp"
 #include "region/RegionPlan.hpp"
 #include "sd/core/RecordParams.hpp"
 #include "sd/core/TextReuse.hpp"
@@ -348,4 +349,103 @@ void testRegionPlan(const fs::path& tmp) {
                       && p.regions.card.texts[1].empty() && p.regions.card.texts[2] == "a wolf");
         }
     }
+}
+
+// The boxes of the window (RegionBoxes.hpp): drawn, moved, sized, their texts,
+// the layouts, and what a run takes of them.
+void testRegionBoxes() {
+    using region::Boxes;
+    using region::Layout;
+    using Hold = Boxes::Hold;
+    constexpr float n = 0.02f;   // how near an edge is taken
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+    const auto isAt = [near](const region::Region& r, float x0, float y0, float x1, float y1) {
+        return near(r.x0, x0) && near(r.y0, y0) && near(r.x1, x1) && near(r.y1, y1);
+    };
+    const auto drag = [](Boxes& b, float x0, float y0, float x1, float y1) {
+        b.press(x0, y0, n, n);
+        b.dragTo(x1, y1);
+        return b.release();
+    };
+
+    Boxes b;
+    CHECK(b.empty() && b.selected() == -1 && b.whyNotRun().empty() && b.costNote(true).empty());
+    // A click, or a drag too small, draws nothing.
+    CHECK(!drag(b, 0.3f, 0.3f, 0.3f, 0.3f) && !drag(b, 0.3f, 0.3f, 0.5f, 0.32f) && b.empty());
+    // Drawn from any corner; selected, and waiting for its text.
+    CHECK(drag(b, 0.5f, 0.6f, 0.2f, 0.2f) && b.all().size() == 1 && b.selected() == 0);
+    CHECK(isAt(b.all()[0], 0.2f, 0.2f, 0.5f, 0.6f) && !b.whyNotRun().empty());
+    CHECK(b.setText(0, " , ") && !b.whyNotRun().empty());
+    CHECK(b.setText(0, "an elf") && b.whyNotRun().empty() && !b.setText(1, "x") && !b.setText(-1, "x"));
+    // What the mouse is on: the edges of the one selected alone.
+    CHECK(b.holdAt(0.35f, 0.4f, n, n) == Hold::Inside && b.holdAt(0.8f, 0.8f, n, n) == Hold::Nothing);
+    CHECK(b.holdAt(0.21f, 0.4f, n, n) == Hold::Left && b.holdAt(0.49f, 0.59f, n, n) == Hold::BottomRight);
+    // Moved, whole inside the image, its size and text kept.
+    CHECK(!drag(b, 0.35f, 0.4f, 0.45f, 0.5f) && isAt(b.all()[0], 0.3f, 0.3f, 0.6f, 0.7f));
+    drag(b, 0.45f, 0.5f, 5.0f, 0.5f);
+    CHECK(isAt(b.all()[0], 0.7f, 0.3f, 1.0f, 0.7f) && b.all()[0].text == "an elf");
+    // Sized by an edge and by a corner, never too small nor turned over.
+    drag(b, 0.7f, 0.5f, 0.4f, 0.1f);
+    CHECK(isAt(b.all()[0], 0.4f, 0.3f, 1.0f, 0.7f));
+    drag(b, 0.4f, 0.3f, 2.0f, 2.0f);
+    CHECK(isAt(b.all()[0], 0.94f, 0.64f, 1.0f, 0.7f) && region::check(b.all(), 0.0f).ok());
+    // An edge let go near the image's border is on it.
+    drag(b, 0.94f, 0.64f, 0.005f, 0.008f);
+    CHECK(isAt(b.all()[0], 0.0f, 0.0f, 1.0f, 0.7f));
+
+    // While it is drawn it does not go away again; a press on nothing selects
+    // nothing.
+    b.clear();
+    b.press(0.5f, 0.5f, n, n);
+    CHECK(!b.dragTo(0.52f, 0.52f) && b.dragTo(0.8f, 0.8f) && b.dragTo(0.49f, 0.8f) && b.all().size() == 1);
+    CHECK(region::check({{b.all()[0].x0, b.all()[0].y0, b.all()[0].x1, b.all()[0].y1, "a"}}, 0.0f).ok());
+    CHECK(b.release() && !b.release());
+    b.press(0.1f, 0.1f, n, n);
+    CHECK(b.selected() == -1 && !b.release() && b.all().size() == 1);
+
+    // Of two boxes the smaller one is taken; by its number too.
+    b.clear();
+    drag(b, 0.1f, 0.1f, 0.9f, 0.9f);
+    b.press(0.0f, 0.95f, n, n);
+    b.release();
+    drag(b, 0.95f, 0.05f, 0.3f, 0.3f);
+    CHECK(b.all().size() == 2 && b.select(0) && !b.select(2));
+    b.press(0.5f, 0.2f, n, n);
+    CHECK(b.selected() == 1);
+    b.release();
+    CHECK(b.remove(0) && b.all().size() == 1 && b.selected() == -1 && !b.remove(1));
+
+    // No more than a run takes.
+    b.clear();
+    for (int i = 0; i < region::kMaxRegions + 1; ++i) {
+        const float x = 0.2f * static_cast<float>(i);
+        drag(b, x + 0.02f, 0.1f, x + 0.15f, 0.5f);
+    }
+    CHECK(static_cast<int>(b.all().size()) == region::kMaxRegions && b.full());
+
+    // The layouts: their parts; the texts follow, the middle one put aside.
+    b.clear();
+    b.setLayout(Layout::Columns3);
+    CHECK(b.all().size() == 3 && b.selected() == 0);
+    b.setText(0, "a");
+    b.setText(1, "b");
+    b.setText(2, "c");
+    CHECK(region::cardOf(b.all())->layout == Layout::Columns3);
+    b.setLayout(Layout::Columns2);
+    CHECK(b.all().size() == 2 && b.all()[0].text == "a" && b.all()[1].text == "c");
+    b.setText(1, "d");
+    b.setLayout(Layout::Rows2);
+    CHECK(b.all()[1].text == "d" && near(b.all()[1].y0, 0.5f));
+    b.setLayout(Layout::Columns3);
+    CHECK(b.all()[0].text == "a" && b.all()[1].text == "b" && b.all()[2].text == "d");
+    // From boxes of one's own: in their order.
+    CHECK(b.selected() == 0);
+    drag(b, 0.3333f, 0.5f, 0.2f, 0.5f);
+    b.setLayout(Layout::Columns2);
+    CHECK(b.all()[0].text == "a" && b.all()[1].text == "b");
+
+    // The time: the prompt alone runs too where no box is.
+    CHECK(b.costNote(true) == "About 1.5 times as long" && b.costNote(false) == "About 2 times as long");
+    b.remove(1);
+    CHECK(b.costNote(true) == "About 1.5 times as long");
 }

@@ -157,14 +157,6 @@ std::string place(const Region& r) {
 
 namespace {
 
-// The rectangle of a part, without a text.
-Region partRect(Layout layout, int part) {
-    const float n = static_cast<float>(partCount(layout));
-    const float a = rounded(static_cast<float>(part) / n);
-    const float b = rounded(static_cast<float>(part + 1) / n);
-    return layout == Layout::Rows2 ? Region{0.0f, a, 1.0f, b, {}} : Region{a, 0.0f, b, 1.0f, {}};
-}
-
 bool sameRect(const Region& a, const Region& b) {
     const auto same = [](float x, float y) { return std::fabs(x - y) < 0.005f; };
     return same(a.x0, b.x0) && same(a.y0, b.y0) && same(a.x1, b.x1) && same(a.y1, b.y1);
@@ -173,6 +165,13 @@ bool sameRect(const Region& a, const Region& b) {
 } // namespace
 
 int partCount(Layout layout) { return layout == Layout::Columns3 ? 3 : 2; }
+
+Region partRect(Layout layout, int part) {
+    const float n = static_cast<float>(partCount(layout));
+    const float a = rounded(static_cast<float>(part) / n);
+    const float b = rounded(static_cast<float>(part + 1) / n);
+    return layout == Layout::Rows2 ? Region{0.0f, a, 1.0f, b, {}} : Region{a, 0.0f, b, 1.0f, {}};
+}
 
 const char* layoutLabel(Layout layout) {
     switch (layout) {

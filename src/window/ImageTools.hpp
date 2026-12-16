@@ -75,6 +75,8 @@ class ImageTools : public QObject {
     Q_PROPERTY(double sourceShape READ sourceShape NOTIFY changed)
     // Guide is in hand (window::Guide has the rest).
     Q_PROPERTY(bool guide READ guide NOTIFY changed)
+    // Regions is in hand (window::RegionBoxes has the rest).
+    Q_PROPERTY(bool regions READ regions NOTIFY changed)
     // What the painted area starts from: the choices, the one chosen, the
     // colour of a plain one (six hex digits), and that noise would show.
     Q_PROPERTY(QStringList fills READ fills CONSTANT)
@@ -102,6 +104,9 @@ public:
     void takePaint();
     void takeExtend();
     void takeGuide();
+    void takeRegions();
+    // A run was asked, or an image picked: it is what is looked at.
+    void lookAtImage();
     // The image shown becomes the one to redraw.
     void redraw();
     void stop();
@@ -150,6 +155,7 @@ public:
     double  brushStep() const { return edit::kBrushRange.step; }
     bool    extend() const { return tools_.tool() == create::Tool::Extend; }
     bool    guide() const { return tools_.tool() == create::Tool::Guide; }
+    bool    regions() const { return tools_.tool() == create::Tool::Regions; }
     QStringList sides() const;
     QList<bool> sidesOn() const;
     double  extendAmount() const { return edit().extendAmount(); }

@@ -153,6 +153,7 @@ const std::vector<Test>& tests() {
         {"inpaint", "testToolbox", [](const Given& in) { (void)in; testToolbox(in.tmp); }},
         // region_tests.cpp
         {"region", "testRegionPlan", [](const Given& in) { (void)in; testRegionPlan(in.tmp); }},
+        {"region", "testRegionBoxes", [](const Given&) { testRegionBoxes(); }},
         // headless_tests.cpp
         {"headless", "testSheetLayout", [](const Given& in) { (void)in; testSheetLayout(); }},
         {"headless", "testHeadlessArgs", [](const Given& in) { (void)in; testHeadlessArgs(); }},

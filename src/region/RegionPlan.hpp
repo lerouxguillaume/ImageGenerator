@@ -92,6 +92,8 @@ inline constexpr std::array<Layout, 3> kLayouts = {Layout::Columns2, Layout::Col
 inline constexpr int kMaxParts = 3;
 
 int         partCount(Layout layout);
+// The rectangle of a part, without a text.
+Region      partRect(Layout layout, int part);
 // "Left | Right", "3 columns", "Top | Bottom": the button of a layout.
 const char* layoutLabel(Layout layout);
 // "Left", "Middle", "Right", "Top", "Bottom": the label of a part's field.

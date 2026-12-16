@@ -483,10 +483,19 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       hand the middle shows the picture as the model will read it, at the run's size;
       with another tool a chip says that it is on. It comes back at the next start, and is
       on hold with a family that has no ControlNet. Left out: the hands on a pose.
-      Seen: with Guide in hand a result shows in the strip only, and an image picked there
-      does not come to the middle until another tool is taken. For the QA pass: SDXL, the
-      file chooser of Windows, a picture dropped.
-   7. **Regions:** boxes drawn, moved and sized on the image, a text in each. (1.5)
+      Guide is put down (Select in hand, the guide still on) when a run asked for starts
+      at once, and when an image of the strip is clicked; not when a run that waited
+      starts. For the QA pass: SDXL, the file chooser of Windows, a picture dropped.
+   7. **Regions:** built. Up to four boxes drawn, moved and sized on what a run will make
+      (the image shown when it has the run's shape, with what Extend adds; else an empty
+      frame), with a text each, written in the row; Left | Right, 3 columns and
+      Top | Bottom place boxes that can then be changed. Generate waits for a box without
+      a text; the row says what the boxes cost. They count with the other tools (a chip)
+      and go when the app closes. Left out: a weight or a negative prompt per box, the
+      weight of the prompt alone, painted shapes. Seen: in the smallest window (700 x 550)
+      with a source, the bar of five tools is taller than the place of the image: it
+      covers part of the row's slider, and the strip hides its last tool. For the QA pass:
+      the hand's feel, SDXL.
    Text is not in this step: step 10.
 6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
    Library of Create's toolbar, the large view with its data, the selection bar, Compare, the trash with

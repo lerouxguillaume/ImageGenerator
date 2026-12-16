@@ -7,6 +7,7 @@
 // jobs::Runner and GenerationService; the job itself is jobbuilder::build()'s.
 // The worker tells it of a change through JobStatus's listener, handed over to
 // the window's thread as a queued call: no timer reads the worker's values.
+#include "../region/RegionPlan.hpp"
 #include "../job/GenerationService.hpp"
 #include "../create/RunChoices.hpp"
 #include "../job/JobRunner.hpp"
@@ -75,7 +76,7 @@ public:
     // What Create holds when Generate is called, each asked then: the prompt
     // as typed; the size, the steps and the guidance; the LoRAs in use; the
     // card's memory (MiB, 0 = not known), which the size of a sharpen goes by;
-    // the image to redraw; and the guide.
+    // the image to redraw; the guide; and the regions.
     struct Create {
         std::function<Prompt()>                 prompt;
         std::function<create::Run()>            run;
@@ -83,6 +84,7 @@ public:
         std::function<long long()>              cardMb;
         std::function<const edit::Session&()>   edit;
         std::function<const controlnet::CardState&()> guide;
+        std::function<std::vector<region::Region>()>  regions;
     };
 
     // Told of a run: it started (`asked`: at a press, and not from the line;

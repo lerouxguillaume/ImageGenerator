@@ -66,7 +66,7 @@ struct Request {
     // parts as the text encoder gets them.
     bool         regionsOn = false;
     region::Card regionCard;
-    // Regions given as rectangles (the command line), with the weight of the
+    // Regions given as rectangles (the command line, the boxes of the window), with the weight of the
     // prompt alone over the whole image: used when the card is off.
     std::vector<region::Region> givenRegions;
     float                       givenRegionBase = 0.0f;

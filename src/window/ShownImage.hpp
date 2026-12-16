@@ -28,6 +28,8 @@ class ShownImage : public QObject {
     // Its file's name, and its size ("512 × 768"); "" when none is shown.
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
+    // Its width over its height; 0 when none is shown.
+    Q_PROPERTY(double shape READ shape NOTIFY changed)
     // The strip, the newest first, as URLs; which of them is shown, -1 for
     // none of them.
     Q_PROPERTY(QStringList tiles READ tiles NOTIFY tilesChanged)
@@ -63,6 +65,7 @@ public:
     imagesize::Size size() const { return size_; }
 
     QUrl        image() const { return image_; }
+    double      shape() const { return size_.h > 0 ? static_cast<double>(size_.w) / size_.h : 0.0; }
     QString     name() const { return image_.fileName(); }
     QString     sizeText() const;
     QUrl        source() const { return source_; }

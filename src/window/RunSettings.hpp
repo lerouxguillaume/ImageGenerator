@@ -26,6 +26,8 @@ class RunSettings : public QObject {
     Q_PROPERTY(QStringList sizes READ sizes NOTIFY changed)
     Q_PROPERTY(int size READ size NOTIFY changed)
     Q_PROPERTY(QString sizeText READ sizeText NOTIFY changed)
+    // The width of what a run makes over its height.
+    Q_PROPERTY(double shape READ shape NOTIFY changed)
 
     Q_PROPERTY(double steps READ steps WRITE setSteps NOTIFY changed)
     Q_PROPERTY(double stepsMin READ stepsMin NOTIFY changed)
@@ -52,6 +54,10 @@ public:
     explicit RunSettings(Session& session, QObject* parent = nullptr);
 
     create::Run run() const { return choices_.run(); }
+    double      shape() const {
+        const imagesize::Size size = run().size;
+        return size.h > 0 ? static_cast<double>(size.w) / size.h : 1.0;
+    }
     // Another model is selected in the session.
     void readModel();
 

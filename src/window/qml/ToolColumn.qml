@@ -48,5 +48,12 @@ Rectangle {
             checked: column.tool === "guide"
             command: "create.guide"
         }
+        IconButton {
+            path: Icons.regions
+            tip: "Regions: a text for each part of the image"
+            tipSide: Tooltip.Side.Right
+            checked: column.tool === "regions"
+            command: "create.regions"
+        }
     }
 }

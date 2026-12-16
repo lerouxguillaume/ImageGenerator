@@ -75,6 +75,7 @@ void testInpaintMask();
 void testMaskFill();
 void testOutpaintPlan();
 void testRegionPlan(const fs::path& tmp);
+void testRegionBoxes();
 void testSheetLayout();
 void testRecordHistory();
 void testRecordedSettings();

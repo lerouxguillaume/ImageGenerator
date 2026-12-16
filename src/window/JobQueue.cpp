@@ -140,6 +140,7 @@ bool JobQueue::generate(std::string_view command) {
     screen.freshSeed  = sd::randomSeed();
     jobbuilder::startFrom(screen, create_.edit());
     screen.control = jobbuilder::guideOf(create_.guide());
+    screen.regions = create_.regions();
     return ask(command, jobbuilder::requestOf(screen, session_.settings.get(), {}), run);
 }
 

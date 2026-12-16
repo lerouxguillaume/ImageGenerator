@@ -172,6 +172,7 @@ set(DOMAIN_SOURCES
     src/recolour/Recolour.cpp
     src/inpaint/MaskCanvas.cpp
     src/outpaint/OutpaintPlan.cpp
+    src/region/RegionBoxes.cpp
     src/region/RegionPlan.cpp
     src/gpu/GpuMemory.cpp
     src/gpu/GpuMemoryMonitor.cpp
@@ -287,6 +288,7 @@ set(WINDOW_SOURCES
     src/window/PaintLayer.cpp
     src/window/Palette.cpp
     src/window/PromptDraft.cpp
+    src/window/RegionBoxes.cpp
     src/window/RunSettings.cpp
     src/window/Session.cpp
     src/window/Shell.cpp
@@ -324,6 +326,8 @@ set(WINDOW_QML
     PaintOptions.qml
     ExtendOptions.qml
     GuideOptions.qml
+    RegionLayer.qml
+    RegionOptions.qml
     StripTile.qml
     MemoryMeter.qml
     Menu.qml

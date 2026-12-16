@@ -11,6 +11,11 @@ region::Card compiledCard(region::Card card, ModelType type) {
     return card;
 }
 
+std::vector<region::Region> compiledRegions(std::vector<region::Region> regions, ModelType type) {
+    for (region::Region& r : regions) r.text = PromptCompiler::compile(PromptParser::parse(r.text), type);
+    return regions;
+}
+
 std::string countText(const prompt_tokens::Stats& stats) {
     const std::string n = std::to_string(stats.tokens);
     if (stats.dropped > 0) return n + " tokens: the end is not read";

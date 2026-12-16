@@ -586,6 +586,13 @@ void testToolbox(const fs::path& tmp) {
     t.redraw(a, size);
     t.stop();
     CHECK(t.tool() == Tool::Guide);
+    // An image to look at puts Guide down, and no other tool; nor does
+    // Regions need a source.
+    CHECK(t.lookAtImage() && t.tool() == Tool::Select && !t.lookAtImage());
+    t.regions();
+    CHECK(!t.lookAtImage() && t.tool() == Tool::Regions && t.runName() == "Generate" && t.whyNotRun(sd).empty());
+    t.stop();
+    CHECK(t.tool() == Tool::Regions);
     t.select();
     // An image as large as the family takes, with any tool.
     t.stop();

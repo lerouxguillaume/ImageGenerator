@@ -10,8 +10,9 @@ Item {
     required property ShownImage shown
     required property RunSettings run
     required property Guide guide
+    required property RegionBoxes regions
     // The tool in hand has options of its own here.
-    readonly property bool options: tools.paint || tools.extend
+    readonly property bool options: tools.paint || tools.extend || tools.regions
     // What is said of the image the runs start from; not with Guide in hand,
     // whose picture is another one.
     readonly property bool redraws: tools.redraws && !tools.guide
@@ -46,14 +47,14 @@ Item {
         spacing: Theme.space12
 
         Words {
-            visible: !row.tools.redraws && !row.tools.guide && row.atFile && text.length > 0
+            visible: !row.tools.redraws && !row.tools.guide && !row.tools.regions && row.atFile && text.length > 0
             width: Math.min(implicitWidth, flow.width)
             elide: Text.ElideMiddle
             text: row.shown.name
             color: Theme.text
         }
         Words {
-            visible: !row.tools.redraws && !row.tools.guide && row.atFile && text.length > 0
+            visible: !row.tools.redraws && !row.tools.guide && !row.tools.regions && row.atFile && text.length > 0
             text: row.shown.sizeText
         }
         StripTile {
@@ -100,6 +101,13 @@ Item {
             width: Math.min(oneLine, flow.width)
             guide: row.guide
         }
+        RegionOptions {
+            visible: row.tools.regions
+            room: flow.width > 2 * Theme.menuWidth && row.redraws ? flow.width - Theme.control - flow.spacing
+                                                                  : flow.width
+            width: Math.min(oneLine, room)
+            regions: row.regions
+        }
         // The words go with their slider, on whichever line.
         Row {
             visible: row.redraws
@@ -143,6 +151,21 @@ Item {
                 checked: true
                 cross: true
                 command: "create.guideremove"
+            }
+        }
+        // Nor are the regions.
+        Item {
+            visible: row.regions.count > 0 && !row.tools.regions
+            width: boxed.implicitWidth
+            height: Theme.control
+
+            Chip {
+                id: boxed
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.regions.chipText
+                checked: true
+                cross: true
+                command: "create.regionsclear"
             }
         }
         Item {

@@ -43,5 +43,7 @@ std::string countText(const prompt_tokens::Stats& stats);
 
 // A REGIONS card with its texts as the text encoder gets them.
 region::Card compiledCard(region::Card card, ModelType type);
+// The same of the boxes drawn on the image.
+std::vector<region::Region> compiledRegions(std::vector<region::Region> regions, ModelType type);
 
 } // namespace prompt

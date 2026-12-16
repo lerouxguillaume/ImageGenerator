@@ -18,6 +18,7 @@ Item {
     required property ImageActions actions
     required property ImageTools tools
     required property Guide guide
+    required property RegionBoxes regions
 
     // The run is what is looked at, and not an image of the strip.
     readonly property bool atRun: shown.watching
@@ -38,6 +39,12 @@ Item {
     // image's place.
     readonly property bool guiding: tools.guide && guide.hasPicture && !forming.visible
 
+    // Regions is in hand: its boxes are drawn on what a run will make. An image
+    // of another shape is not it: it makes place for an empty frame.
+    readonly property bool boxing: tools.regions && !forming.visible
+    readonly property bool boxesOnImage: extending
+                                         || Math.abs(shown.shape / run.shape - 1) < 0.05
+
     // The last frame stays until the finished image is read.
     property bool finishing: false
 
@@ -56,6 +63,7 @@ Item {
         shown: area.shown
         run: area.run
         guide: area.guide
+        regions: area.regions
         atFile: !(area.jobs.busy && area.atRun)
     }
     Rectangle {
@@ -101,7 +109,7 @@ Item {
         }
         Image {
             id: picture
-            visible: !forming.visible && !area.guiding
+            visible: !forming.visible && !area.guiding && !(area.boxing && !area.boxesOnImage)
             width: place.wider ? place.side : place.width
             height: place.wider ? place.side / area.tools.sourceShape : place.height
             x: place.x + (place.wider ? (place.width - place.whole.width * width) / 2 - place.whole.x * width : 0)
@@ -185,6 +193,22 @@ Item {
                 }
             }
         }
+        // What a run will make, as large as it fits.
+        Rectangle {
+            id: board
+            visible: area.boxing && !area.question.open
+            anchors.centerIn: place
+            width: Math.min(place.width, place.height * area.run.shape)
+            height: width / area.run.shape
+            color: picture.visible && picture.status === Image.Ready ? "transparent" : Theme.field
+            border.width: picture.visible && picture.status === Image.Ready ? 0 : Theme.hairline
+            border.color: Theme.line
+
+            RegionLayer {
+                anchors.fill: parent
+                regions: area.regions
+            }
+        }
         // Files only; of several, the first.
         DropArea {
             id: target
@@ -209,7 +233,7 @@ Item {
     ImageToolbar {
         visible: area.shown.image.toString().length > 0 && !area.question.open && !area.finishing
                  && !(area.jobs.busy && area.atRun) && !area.painting
-                 && !(area.tools.extend && area.extending) && !area.guiding
+                 && !(area.tools.extend && area.extending) && !area.guiding && !area.tools.regions
         anchors.horizontalCenter: frame.horizontalCenter
         anchors.horizontalCenterOffset: area.imageOffset
         anchors.bottom: frame.bottom

@@ -36,10 +36,9 @@ struct Screen {
     GenerationParams           panel;
     const inpaint::MaskCanvas* mask = nullptr;
 
-    // The CONTROLNET card as a run takes it, and the REGIONS card as typed.
-    ControlConfig control;
-    bool          regionsOn = false;
-    region::Card  regionCard;
+    // The CONTROLNET card as a run takes it, and the boxes of Regions as typed.
+    ControlConfig               control;
+    std::vector<region::Region> regions;
 
     // The seed's switch and field, and a seed drawn for the case where the
     // field gives none.

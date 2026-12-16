@@ -131,6 +131,18 @@ inline constexpr Spec kCommands[] = {
      .takes = Takes::Typed},
     {.id = "create.guidedetail", .title = "Set how many edges are read", .screen = Screen::Create,
      .takes = Takes::Typed},
+    {.id = "create.regions", .title = "Regions: a text for each part", .screen = Screen::Create, .icon = "regions"},
+    // Regions' own: the boxes of a layout ("columns2", "columns3", "rows2"), a
+    // box by its number, its text typed, and the ways to take them off.
+    {.id = "create.regionlayout", .title = "Choose a layout of regions", .screen = Screen::Create,
+     .takes = Takes::Value},
+    {.id = "create.regionselect", .title = "Select a region", .screen = Screen::Create, .takes = Takes::Value,
+     .control = false},
+    {.id = "create.regiontext", .title = "Write what is drawn in the region", .screen = Screen::Create,
+     .takes = Takes::Typed},
+    {.id = "create.regionremove", .title = "Remove the selected region", .screen = Screen::Create,
+     .shortcut = "Delete", .icon = "x", .inTexts = false},
+    {.id = "create.regionsclear", .title = "Remove all regions", .screen = Screen::Create, .icon = "x"},
     // Paint's own: what the brush does, its size (by a typed value, or a
     // little by its keys), and what was painted.
     {.id = "create.brush", .title = "Paint with the brush", .screen = Screen::Create},

@@ -16,6 +16,7 @@
 #include "Notices.hpp"
 #include "Palette.hpp"
 #include "PromptDraft.hpp"
+#include "RegionBoxes.hpp"
 #include "RunSettings.hpp"
 #include "ShownImage.hpp"
 #include "UpscaleChoice.hpp"
@@ -125,7 +126,8 @@ Shell::Screen screenOf(command::Screen screen) {
 // knows another, or the door.
 void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage& shown, JobQueue& jobs,
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
-                  ImageActions& actions, ImageTools& tools, Guide& guide, UpscaleChoice& upscale,
+                  ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
+                  UpscaleChoice& upscale,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
     const auto instant = [&commands](std::string_view id, std::function<void()> act) {
@@ -135,10 +137,11 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                            },
                            {}});
     };
-    const auto cannotRun = [&jobs, &draft, &tools, &guide] {
+    const auto cannotRun = [&jobs, &draft, &tools, &guide, &regions] {
         if (const QString why = jobs.whyNot(); !why.isEmpty()) return why;
         if (const QString why = tools.whyNotRun(); !why.isEmpty()) return why;
         if (const QString why = guide.whyNotRun(); !why.isEmpty()) return why;
+        if (const std::string why = regions.boxes().whyNotRun(); !why.empty()) return QString::fromStdString(why);
         return draft.saysNothing() ? QStringLiteral("Type a prompt first.") : QString();
     };
     // Asked at the press and for a run that starts now: one that waits finds
@@ -284,6 +287,37 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                              return guide.hasPicture() ? QString()
                                                                        : QStringLiteral("There is no guide.");
                                          }});
+    instant("create.regions", [&tools] { tools.takeRegions(); });
+    const auto regionsFirst = [&tools] {
+        return tools.regions() ? QString() : QStringLiteral("Take Regions first.");
+    };
+    const auto boxFirst = [&regions, regionsFirst] {
+        const QString why = regionsFirst();
+        return !why.isEmpty() || regions.selected() >= 0 ? why : QStringLiteral("Select a box first.");
+    };
+    commands.give("create.regionlayout", {[&regions](const QString& name) {
+                                              return regions.setLayout(name) ? Ran::Done : Ran::Failed;
+                                          },
+                                          regionsFirst});
+    commands.give("create.regionselect", {[&regions](const QString& number) {
+                                              return regions.select(number) ? Ran::Done : Ran::Failed;
+                                          },
+                                          regionsFirst});
+    commands.give("create.regiontext", {{}, boxFirst});
+    commands.give("create.regionremove", {[&regions](const QString&) {
+                                              regions.removeSelected();
+                                              return Ran::Done;
+                                          },
+                                          boxFirst});
+    // With any tool in hand: the chip that says how many there are.
+    commands.give("create.regionsclear", {[&regions](const QString&) {
+                                              regions.clear();
+                                              return Ran::Done;
+                                          },
+                                          [&regions] {
+                                              return regions.count() > 0 ? QString()
+                                                                         : QStringLiteral("There is no region.");
+                                          }});
     const auto paintFirst = [&tools] { return tools.paint() ? QString() : QStringLiteral("Take Paint first."); };
     const auto ofPaint    = [&commands, paintFirst](std::string_view id, std::function<void()> act) {
         commands.give(id, {[act = std::move(act)](const QString&) {
@@ -362,16 +396,18 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                         return Ran::Done;
                                     },
                                     redrawsNot});
-    commands.give("create.show", {[&shown](const QString& file) {
+    commands.give("create.show", {[&shown, &tools](const QString& file) {
                                       bool there = false;
                                       shown.change([&](create::ImageStrip& strip) {
                                           there = strip.pick(file.toStdString());
                                       });
+                                      if (there) tools.lookAtImage();
                                       return there ? Ran::Done : Ran::Failed;
                                   },
                                   {}});
-    commands.give("create.watch", {[&shown](const QString&) {
+    commands.give("create.watch", {[&shown, &tools](const QString&) {
                                        shown.change([](create::ImageStrip& strip) { strip.watch(); });
+                                       tools.lookAtImage();
                                        return Ran::Done;
                                    },
                                    [&shown] {
@@ -480,6 +516,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     QObject::connect(&upscale, &UpscaleChoice::changed, &commands, &Commands::refresh);
     QObject::connect(&tools, &ImageTools::changed, &commands, &Commands::refresh);
     QObject::connect(&guide, &Guide::changed, &commands, &Commands::refresh);
+    QObject::connect(&regions, &RegionBoxes::changed, &commands, &Commands::refresh);
     QObject::connect(&commands, &Commands::changed, &palette, &Palette::refresh);
     QObject::connect(&actions, &ImageActions::changed, &commands, &Commands::refresh);
     QObject::connect(&jobs, &JobQueue::ended, &commands,
@@ -576,17 +613,25 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     };
     QObject::connect(&run, &RunSettings::changed, &guide, guideRun);
     guideRun();
+    RegionBoxes   regions;
+    const auto guided = [&run, &regions] { regions.setGuided(run.guidance() != 1.0); };
+    QObject::connect(&run, &RunSettings::changed, &regions, guided);
+    guided();
     JobQueue      jobs(session,
                        {[&draft] { return draft.prompt(); }, [&run] { return run.run(); },
                         [&loras] { return loras.forRun(); }, [&gpuMeter] { return gpuMeter.cardMb(); },
                         [&tools]() -> const edit::Session& { return tools.edit(); },
-                        [&guide]() -> const controlnet::CardState& { return guide.card(); }},
+                        [&guide]() -> const controlnet::CardState& { return guide.card(); },
+                        [&regions] { return regions.boxes().all(); }},
                        raise,
-                       {[&shown](bool asked, const std::string& source) {
+                       {[&shown, &tools](bool asked, const std::string& source) {
                             shown.change([asked, &source](create::ImageStrip& strip) {
                                 if (asked) strip.runStarted(source);
                                 else strip.nextStarted(source);
                             });
+                            // Not for one that waited: another guide may be
+                            // in the making by then.
+                            if (asked) tools.lookAtImage();
                         },
                         [&shown](const std::string& file) {
                             shown.change([&file](create::ImageStrip& strip) { strip.wrote(file); });
@@ -631,7 +676,8 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // The page of the design system has no action of the app: its commands
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
-        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, upscale, activity,
+        giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
+                     upscale, activity,
                      palette);
     if (!options.components) disk.start();
 
@@ -659,6 +705,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"actions", QVariant::fromValue(&actions)},
                                      {"tools", QVariant::fromValue(&tools)},
                                      {"guide", QVariant::fromValue(&guide)},
+                                     {"regions", QVariant::fromValue(&regions)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

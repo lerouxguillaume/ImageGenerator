@@ -58,6 +58,14 @@ Windows. "Windows" means it has to be seen there.
    another folder and had a log: a copy of the dataset is needed.) The Train page's
    side: `roadmap_ui.md`, step 8.
 
+9. Step 5 of `roadmap_ui.md`, the tools of Create (Redraw, Paint, Recolour, Extend,
+   Guide, Regions), on SD 1.5 and SDXL. Expected: the window's runs have the pixels of
+   the commands' (seen on Linux on SD 1.5 only); an SDXL run with a guide or with boxes
+   stays out of the shared memory; the Windows file chooser gives a guide its picture.
+10. By Guillaume's hand, as the QA tool cannot drag: a stroke and its undo, `[` and `]`
+    on a French keyboard, a box drawn, moved and sized, a picture dropped with Guide in
+    hand.
+
 ## To report if ever seen
 
 A pass cannot make these on purpose; each is said in the report when it happens.

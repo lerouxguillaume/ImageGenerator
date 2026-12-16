@@ -46,6 +46,12 @@ bool Toolbox::modelCannotExtend() {
     return had;
 }
 
+bool Toolbox::lookAtImage() {
+    if (tool_ != Tool::Guide) return false;
+    tool_ = Tool::Select;
+    return true;
+}
+
 std::string Toolbox::runName() const {
     if (!edit_.active()) return "Generate";
     if (tool_ == Tool::Extend || edit_.extend().any()) return "Extend";

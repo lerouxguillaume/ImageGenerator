@@ -6,6 +6,7 @@
 #include "job/GenerationJobBuilder.hpp"
 #include "job/ScreenRequest.hpp"
 #include "platform/ExecutablePath.hpp"
+#include "region/RegionBoxes.hpp"
 #include "region/RegionPlan.hpp"
 #include "prompt/PromptBoosters.hpp"
 #include "prompt/PromptCompiler.hpp"
@@ -988,8 +989,7 @@ void testSameJobBothWays(const fs::path& tmp) {
         std::string     seed = "42";
         std::vector<LoraEntry>    loras;
         std::vector<std::string>  boosters;
-        bool            regionsOn = false;
-        region::Card    card;
+        std::vector<region::Region> regions;
     };
     const std::vector<upscale::UpscalerInfo> noUpscaler;
     const auto screenOf = [&](const Screen& sc) {
@@ -1002,8 +1002,7 @@ void testSameJobBothWays(const fs::path& tmp) {
         screen.outputPath  = out;
         screen.typedPrompt = PromptParser::parse(sc.positive, sc.negative);
         screen.panel       = sc.panel;
-        screen.regionsOn   = sc.regionsOn;
-        screen.regionCard  = sc.card;
+        screen.regions     = sc.regions;
         screen.seedLocked  = true;
         screen.seedText    = sc.seed;
         screen.freshSeed   = 99;
@@ -1059,16 +1058,20 @@ void testSameJobBothWays(const fs::path& tmp) {
         CHECK(cli == windowJob(sc));
         CHECK(cli.params.loras.size() == 1);
     }
-    // A prompt per region: the card's two columns, the same rectangles given.
+    // A prompt per region: two boxes, the same rectangles given.
     {
         Screen sc;
         sc.positive = "a meadow";
         sc.panel.numSteps = 12; sc.panel.guidanceScale = 7.0f;
-        sc.regionsOn = true;
-        sc.card.layout = region::Layout::Columns2;
-        sc.card.texts  = {"(a cat:1.2)", "a dog", ""};
-        const std::vector<region::Region> parts = region::fromCard(sc.card);
-        CHECK(parts.size() == 2);
+        region::Boxes boxes;
+        boxes.setLayout(region::Layout::Columns2);
+        boxes.setText(0, "(a cat:1.2)");
+        boxes.setText(1, "a dog");
+        boxes.press(0.5f, 0.5f, 0.01f, 0.01f);   // the right edge of the first
+        CHECK(boxes.dragTo(0.4321f, 0.5f));
+        sc.regions = boxes.all();
+        const std::vector<region::Region>& parts = boxes.all();
+        CHECK(parts.size() == 2 && parts[0].x1 == 0.4321f);
         std::vector<std::string> words = {"--model-dir", m1, "--out", out, "--prompt", sc.positive, "--seed", "42",
                                           "--steps", "12", "--guidance", "7"};
         for (const region::Region& part : parts) {
@@ -1251,13 +1254,12 @@ void testSameJobBothWays(const fs::path& tmp) {
     // those of the model's id only.
     {
         Screen sc;
-        sc.card.layout = region::Layout::Columns2;
-        sc.card.texts  = {"a cat,, (snow:1.234)", "a dog", ""};
+        sc.regions = {{0.0f, 0.0f, 0.5f, 1.0f, "a cat,, (snow:1.234)"}, {0.5f, 0.0f, 1.0f, 1.0f, "a dog"}};
         AppConfig withBoosters;
         withBoosters.modelConfigs["m1"].qualityBoosters    = {"masterpiece"};
         withBoosters.modelConfigs["other"].qualityBoosters = {"sharp"};
         const jobbuilder::Request r = jobbuilder::requestOf(screenOf(sc), withBoosters, noUpscaler);
-        CHECK(r.regionCard.texts.size() == 3 && r.regionCard.texts[0] == "a cat, (snow:1.23)");
+        CHECK(!r.regionsOn && r.givenRegions.size() == 2 && r.givenRegions[0].text == "a cat, (snow:1.23)");
         CHECK(r.boosters == (std::vector<std::string>{"masterpiece"}));
         CHECK(jobbuilder::requestOf(screenOf(sc), settings, noUpscaler).boosters.empty());
     }

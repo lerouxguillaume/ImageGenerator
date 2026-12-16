@@ -21,6 +21,7 @@ Window {
     required property ImageActions actions
     required property ImageTools tools
     required property Guide guide
+    required property RegionBoxes regions
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -85,6 +86,7 @@ Window {
                 actions: root.actions
                 tools: root.tools
                 guide: root.guide
+                regions: root.regions
                 run: root.run
                 anchors.left: parent.left
                 anchors.right: promptPanel.left
