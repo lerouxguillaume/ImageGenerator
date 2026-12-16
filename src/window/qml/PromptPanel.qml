@@ -255,6 +255,7 @@ Rectangle {
                 id: counter
                 count: panel.run.images
                 most: panel.run.imagesMost
+                listed: panel.run.imagesListed
                 sheet: panel.run.sheet
                 faint: !generate.enabled
                 controlName: "create.count"

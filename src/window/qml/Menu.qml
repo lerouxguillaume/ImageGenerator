@@ -26,6 +26,13 @@ T.Menu {
     property list<string> segments
     property int segment: -1
     signal segmentPicked(int index)
+    // A row after the choices where another one is typed; empty: none. Enter
+    // gives it and closes the menu; so does leaving it, which does not.
+    property string entry
+    // What the field says while it is empty, and what it holds.
+    property string entryName
+    property string entryText
+    signal entered(string typed)
     // A last row that is a tick, apart from the choices; empty: none. Its
     // press leaves the menu open.
     property string tick
@@ -53,6 +60,7 @@ T.Menu {
     // The arrows start from the row that is chosen.
     onAboutToShow: {
         currentIndex = current
+        typed.show()
         if (segments.length > 0) rows.positionViewAtBeginning()
     }
 
@@ -153,6 +161,43 @@ T.Menu {
         }
     }
 
+    Item {
+        visible: menu.entry.length > 0
+        width: menu.availableWidth
+        height: visible ? Theme.control : 0
+
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.space10
+            anchors.verticalCenter: parent.verticalCenter
+            text: menu.entry
+            color: menu.entryText.length > 0 ? Theme.accentText : Theme.text
+            font.pixelSize: Theme.textBody
+        }
+        Field {
+            id: typed
+
+            // The choice as it is, whatever was typed.
+            function show() {
+                text = menu.entryText
+                before = text
+            }
+
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space10
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.countFieldWidth
+            small: true
+            name: menu.entryName
+            Accessible.name: menu.entry + ", " + menu.entryName
+            onCommitted: (text) => {
+                if (text.length > 0) menu.entered(text)
+                show()
+            }
+            onAccepted: menu.close()
+            Keys.onEscapePressed: menu.close()
+        }
+    }
     T.MenuSeparator {
         visible: menu.tick.length > 0
         width: menu.availableWidth

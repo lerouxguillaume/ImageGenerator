@@ -11,6 +11,8 @@ T.Button {
 
     property int count: 1
     property int most: 1
+    // The counts of the list, from 1; another one, up to `most`, is typed.
+    property int listed: most
     property bool sheet: false
     // The button it is joined to is not offered: its ground is faint as that
     // one's, and its text is not, for a count can still be chosen.
@@ -82,8 +84,13 @@ T.Button {
         x: button.width - width
         width: Theme.menuWidth
         above: true
-        choices: Array.from({ length: button.most }, (_, i) => i === 0 ? "1 image" : (i + 1) + " images")
-        current: button.count - 1
+        choices: Array.from({ length: button.listed }, (_, i) => i === 0 ? "1 image" : (i + 1) + " images")
+        current: button.count <= button.listed ? button.count - 1 : -1
+        entry: button.most > button.listed ? "Other" : ""
+        entryName: "1 to " + button.most
+        entryText: button.count > button.listed ? String(button.count) : ""
+        // What is no number is 0, which is refused: the count stays.
+        onEntered: (typed) => button.picked(parseInt(typed) || 0)
         tick: "One sheet of them"
         ticked: button.sheet
         tickOffered: button.count > 1

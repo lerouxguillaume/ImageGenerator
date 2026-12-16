@@ -39,10 +39,12 @@ class RunSettings : public QObject {
     Q_PROPERTY(double guidanceStep READ guidanceStep NOTIFY changed)
     // Each image of a run is sharpened as it is made.
     Q_PROPERTY(bool sharpens READ sharpens NOTIFY changed)
-    // How many images a run makes, the most it can, and the tick of their
+    // How many images a run makes, the most it can, how many counts are chosen
+    // with a click (the others are typed), and the tick of their
     // sheet, which counts from two images on.
     Q_PROPERTY(int images READ images NOTIFY changed)
     Q_PROPERTY(int imagesMost READ imagesMost CONSTANT)
+    Q_PROPERTY(int imagesListed READ imagesListed CONSTANT)
     Q_PROPERTY(bool sheet READ sheet NOTIFY changed)
     // Every run has the same seed; and which, "" for a new one each time.
     Q_PROPERTY(bool seedLocked READ seedLocked NOTIFY changed)
@@ -98,6 +100,7 @@ public:
     bool        sharpens() const { return choices_.sharpens(); }
     int         images() const { return choices_.images(); }
     int         imagesMost() const { return create::kMaxImages; }
+    int         imagesListed() const { return create::kImagesListed; }
     bool        sheet() const { return choices_.sheetTicked(); }
     bool        seedLocked() const { return choices_.seedLocked(); }
     QString     seed() const { return QString::fromStdString(choices_.seedText()); }

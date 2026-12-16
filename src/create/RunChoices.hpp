@@ -25,6 +25,7 @@
 //    back when it is let go.
 #include "../config/AppConfig.hpp"
 #include "../models/ModelSelection.hpp"
+#include "../sheet/SheetLayout.hpp"
 #include "../size/ImageSize.hpp"
 #include "../size/RunPlan.hpp"
 #include "../slider/SliderValue.hpp"
@@ -50,7 +51,11 @@ struct Run {
 };
 
 // The most images of one press of Generate.
-inline constexpr int kMaxImages = 4;
+// What the sheet of them holds. Each is written as it is made and nothing of it
+// stays in memory, so a long run costs its time only.
+inline constexpr int kMaxImages = sheet::kMaxImages;
+// The counts chosen with one click; the others are typed.
+inline constexpr int kImagesListed = 4;
 
 // The file Create shows once a run that was asked to write at `outputPath` is
 // over, however it ended: its sheet when there is one, else the last image it
@@ -84,7 +89,7 @@ public:
     int  images() const { return seed_ ? 1 : images_; }
     // Why no other count can be chosen; "" when one can.
     std::string imagesFixed() const;
-    // False, and nothing changed: not 1 to kMaxImages.
+    // Over kMaxImages it is kMaxImages. False, and nothing changed: under 1.
     bool setImages(int images);
     // The tick is kept while one image is asked for, and means nothing then.
     bool sheet() const { return sheet_ && images() > 1; }

@@ -34,8 +34,8 @@ std::string RunChoices::imagesFixed() const {
 }
 
 bool RunChoices::setImages(int images) {
-    if (seed_ || images < 1 || images > kMaxImages) return false;
-    images_ = images;
+    if (seed_ || images < 1) return false;
+    images_ = std::min(images, kMaxImages);
     return true;
 }
 

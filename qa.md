@@ -78,6 +78,10 @@ Windows. "Windows" means it has to be seen there.
      square. Expected: a drag in the square or on the hue bar, and a click on a ready
      colour, change the square of colour and the six digits at once; digits typed move the
      handles; through grey or black the hue stays. Recolour gives the area that colour.
+   - The count beside Generate: `Other`, under ×1 to ×4. Expected: 12 and Enter: the
+     button says ×12 and a run makes 12 images; 100 gives 64; a word or 0 changes nothing.
+     Cancel in the middle: the images made so far are in the strip and the folder, and
+     there is no sheet.
    - Fine-tune's Seed line. Expected: `Random` at each start; a number typed there, or
      `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
      the image, Fine-tune closed says `seed locked` and the count of images is faint at

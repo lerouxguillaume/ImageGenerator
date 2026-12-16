@@ -53,7 +53,7 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 - **Right panel = the prompt.** Simple | Blocks,
   Simple by default; Blocks are today's six fields, stacked, with saved words offered
   under a focused block. Then Model with its LoRAs, Size, a "+ Fine-tune" fold (steps,
-  guidance), Generate with its count (1 to 4, and one sheet of them).
+  guidance), Generate with its count (1 to 4, or another one typed, up to 64, and one sheet of them).
 - **Out of the panel, at his request:** seed, sampler, schedule, hires, regions and
   ControlNet as switches. Steps, guidance and sampler live in a profile per model,
   edited on the Models page.
@@ -379,8 +379,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       word goes at the end of the text, in Blocks of Character, and is lit while the
       prompt has it. Left out: the saved words under a block (nothing stores them yet),
       and Enhance, which has no place yet.
-   4. **The run:** built. The count (1 to 4) joined to Generate, with the tick of their
-      sheet, both back to one image at each start (`create::RunChoices`); at the end
+   4. **The run:** built. The count (1 to 4, or typed up to 64 since QA pass 42) joined to
+      Generate, with the tick of their sheet, both back to one image at each start (`create::RunChoices`); at the end
       Create shows the sheet, or the last image, also the last one written before a
       Cancel or a failure; the others are in the output folder until the strip (piece
       5). The image forms in the image's place, a frame per step. The progress card

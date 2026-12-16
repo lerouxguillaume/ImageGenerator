@@ -1475,7 +1475,8 @@ void testRunChoices() {
     CHECK(choices.images() == 1 && !choices.run().sheet);
     choices.setSheet(true);
     CHECK(choices.sheetTicked() && !choices.run().sheet);
-    CHECK(choices.setImages(4) && !choices.setImages(0) && !choices.setImages(5));
+    CHECK(choices.setImages(100) && choices.images() == 64 && !choices.setImages(0) && !choices.setImages(-3));
+    CHECK(choices.images() == 64 && choices.setImages(4));
     CHECK(choices.run().images == 4 && choices.run().sheet);
     choices.setModel(&sd, settings);
     CHECK(choices.run().images == 4 && choices.run().sheet);
