@@ -445,7 +445,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    change of runtime. The size in step 4's pieces is given after each:
    1. **The tools beside the image:** built, with piece 2. Their bar at the left of the
       image (the tool in hand, pressed again, is put down: Select, which did nothing else,
-      was taken out on 2026-12-16, after QA pass 42), the row above the image (its name
+      was taken out on 2026-12-16, after QA pass 42; Paint or Extend put down with
+      nothing done lets go the source it took), the row above the image (its name
       and size, or the redraw's, and the "Seed locked" chip), which wraps in a
       narrow window. The item `canvas` of `ImageArea.qml` lies exactly on the image as it
       is drawn: the next tools draw there.

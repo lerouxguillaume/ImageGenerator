@@ -71,6 +71,9 @@ Windows. "Windows" means it has to be seen there.
    - The bar beside the image has four tools, none lit at the start. Expected: a tool
      pressed again is put down, the image's toolbar is back, and what it made (the area,
      the sides, the guide, the boxes) stays and counts; its tip says `Put Paint down`.
+     Paint or Extend put down with nothing painted and no side: the button reads
+     `Generate` again and the row says no source; after `Redraw from this image` the
+     source stays.
    - Fine-tune's Seed line. Expected: `Random` at each start; a number typed there, or
      `Use this image's seed`, gives every run that seed, the chip `Seed locked` is above
      the image, Fine-tune closed says `seed locked` and the count of images is faint at

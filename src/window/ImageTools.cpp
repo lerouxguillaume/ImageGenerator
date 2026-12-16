@@ -26,7 +26,8 @@ void ImageTools::tell() {
 
 void ImageTools::putDown() {
     tools_.putDown();
-    emit changed();
+    // The source may be gone with it.
+    tell();
 }
 
 void ImageTools::takePaint() {

@@ -560,8 +560,10 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.edit().mask().width() > t.edit().mask().height() && !t.edit().extend().any());
     CHECK(t.edit().brushSize() == 20 && t.edit().fill() == MaskFill::Noise && t.edit().softEdge() == 12);
     CHECK(t.edit().strength() == 0.6f);
+    dot(t);
     t.putDown();
     CHECK(!t.beginStroke(b, size, false) && t.edit().source() == a);
+    t.edit().clearMask();
     t.paint(b, size);
     CHECK(t.edit().source() == b && t.edit().brushSize() == edit::kBrushStartSize);
 
@@ -580,6 +582,31 @@ void testToolbox(const fs::path& tmp) {
     CHECK(t.modelCannotEdit() && t.tool() == Tool::None);
     t.redraw(b, size);
     CHECK(t.tool() == Tool::None && t.runName() == "Redraw" && t.edit().strength() == 0.5f);
+
+    // Put down with nothing done: the source the tool took goes with it, also
+    // from one to the other and for a tool that needs none.
+    t.stop();
+    t.paint(a, size);
+    t.putDown();
+    CHECK(!t.edit().active() && t.runName() == "Generate" && t.edit().strength() == edit::kStartStrength);
+    t.paint(a, size);
+    t.extend(a, size);
+    CHECK(t.edit().active());
+    t.guide();
+    CHECK(!t.edit().active() && t.tool() == Tool::Guide);
+    t.extend(a, size);
+    t.edit().toggleExtend(0);
+    t.putDown();
+    CHECK(t.edit().active() && t.runName() == "Extend");   // a side is something done
+    // One that was asked for stays, whatever tool came after.
+    t.stop();
+    t.redraw(a, size);
+    t.paint(b, size);
+    t.regions();
+    CHECK(t.edit().source() == b && t.tool() == Tool::Regions);
+    t.extend(b, size);
+    t.putDown();
+    CHECK(t.edit().active() && t.runName() == "Redraw");
 
     // Extend takes the image shown; a run waits for a side.
     const ModelType sd = ModelType::SD15;

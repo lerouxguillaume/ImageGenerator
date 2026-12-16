@@ -49,9 +49,12 @@ public:
     // one is not in hand without it.
     edit::Session& edit() { return edit_; }
 
-    // No tool is in hand; what is painted and the sides to extend stay, and
+    // No tool is in hand. Paint or Extend put down, for this or for a tool that
+    // needs no source, lets go a source it took itself when nothing was done on
+    // it: a tool taken by mistake leaves nothing behind. A source asked for by
+    // redraw() stays. What is painted and the sides to extend stay, and
     // count in the runs.
-    void putDown() { tool_ = Tool::None; }
+    void putDown() { leaveFor(Tool::None); }
     // Paint is put in hand, on the image shown, which becomes the source; an
     // area painted on another one, or its sides to extend, are not lost by it:
     // that source stays. With it in hand already nothing changes.
@@ -59,9 +62,9 @@ public:
     // Extend is put in hand, on the image Paint would take.
     void extend(const std::string& shown, imagesize::Size size);
     // Guide is put in hand, whatever is shown.
-    void guide() { tool_ = Tool::Guide; }
+    void guide() { leaveFor(Tool::Guide); }
     // So is Regions.
-    void regions() { tool_ = Tool::Regions; }
+    void regions() { leaveFor(Tool::Regions); }
     // An image is to be looked at (a run was asked, or one was picked): Guide,
     // whose picture is in its place, is put down. The guide stays on.
     bool lookAtImage();
@@ -100,9 +103,11 @@ private:
     void start(const std::string& image, imagesize::Size size);
     void dropTool() { if (tool_ == Tool::Paint || tool_ == Tool::Extend) tool_ = Tool::None; }
     void take(Tool tool, const std::string& shown, imagesize::Size size);
+    void leaveFor(Tool tool);
 
     Tool          tool_ = Tool::None;
     edit::Session edit_;
+    bool          took_ = false;   // the source came with Paint or Extend, not by redraw()
 };
 
 }  // namespace create

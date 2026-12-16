@@ -10,17 +10,27 @@ void Toolbox::start(const std::string& image, imagesize::Size size) {
 void Toolbox::take(Tool tool, const std::string& shown, imagesize::Size size) {
     if (tool_ == tool) return;
     if (!edit_.active() && shown.empty()) return;
+    if (!edit_.active()) took_ = true;
     tool_ = tool;
     const bool worked = edit_.painted() || edit_.extend().any();
     if (!worked && !shown.empty()) start(shown, size);
     else if (tool == Tool::Paint) edit_.startPainting();
 }
 
+void Toolbox::leaveFor(Tool tool) {
+    if ((tool_ == Tool::Paint || tool_ == Tool::Extend) && took_ && !edit_.painted() && !edit_.extend().any())
+        edit_.leave();
+    tool_ = tool;
+}
+
 void Toolbox::paint(const std::string& shown, imagesize::Size size) { take(Tool::Paint, shown, size); }
 
 void Toolbox::extend(const std::string& shown, imagesize::Size size) { take(Tool::Extend, shown, size); }
 
-void Toolbox::redraw(const std::string& shown, imagesize::Size size) { start(shown, size); }
+void Toolbox::redraw(const std::string& shown, imagesize::Size size) {
+    took_ = false;
+    start(shown, size);
+}
 
 void Toolbox::stop() {
     edit_.leave();
