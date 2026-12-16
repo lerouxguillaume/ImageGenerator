@@ -8,6 +8,7 @@
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
 #include "gallery/Favourites.hpp"
+#include "library/Compare.hpp"
 #include "library/Filter.hpp"
 #include "library/ImageList.hpp"
 #include "library/Selection.hpp"
@@ -15,6 +16,7 @@
 #include "platform/ExecutablePath.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sd/core/RecordParams.hpp"
+#include "zoom/ImageZoom.hpp"
 #include "prompt/PromptJson.hpp"
 
 #include <nlohmann/json.hpp>
@@ -1583,6 +1585,100 @@ void testLibraryFilter() {
 }
 
 // The images ticked in the Library (library::Selection).
+void testLibraryCompare() {
+    using namespace library;
+    using Rows = std::vector<gallery::InfoRow>;
+    const auto textOf = [](const std::vector<Part>& parts) {
+        std::string out;
+        for (const Part& part : parts) out += part.lit ? "[" + part.text + "]" : part.text;
+        return out;
+    };
+    const auto said = [&textOf](const Comparison& compared) {
+        std::string out;
+        for (const Difference& row : compared.rows)
+            out += row.label + ":" + textOf(row.left) + "|" + textOf(row.right) + ";";
+        return out;
+    };
+    const Rows one = {{"PROMPT", "a lighthouse at dusk", true}, {"MODEL", "Perfect"}, {"SEED", "1"},
+                      {"CFG", "7"}, {"SIZE", "512 x 512"}, {"LORA", "ink  0.8"}, {"LORA", "kael  1"}};
+    // Nothing differs; an enlarged image was generated at the same size.
+    CHECK(compare(one, one).rows.empty() && compare(one, one).same == "The same settings");
+    Rows enlarged = one;
+    enlarged[4].value += ", as generated";
+    enlarged.push_back({"UPSCALE", "x2 to 1024 x 1024"});
+    const Comparison larger = compare(one, enlarged);
+    CHECK(said(larger) == "UPSCALE:|x2 to 1024 x 1024;");
+    CHECK(larger.same == "Same prompt, model, seed, guidance, size and LoRAs");
+
+    // Only what differs, in the order of the data; a LoRA is known by its name,
+    // whatever its place, and a comma is not a part of a word.
+    const Rows two = {{"PROMPT", "a small lighthouse at dusk, sharp", true}, {"NEGATIVE", "blurry", true},
+                      {"MODEL", "Perfect"}, {"SEED", "2"}, {"CFG", "7"}, {"SIZE", "512 x 512"},
+                      {"LORA", "gold  1"}, {"LORA", "ink  0.6"}};
+    const Comparison both = compare(one, two);
+    CHECK(said(both) == "PROMPT:a lighthouse at dusk|a[ small] lighthouse at dusk[, sharp];NEGATIVE:|blurry;"
+                        "SEED:1|2;LORA:ink  0.8|ink  0.6;LORA:kael  1|;LORA:|gold  1;");
+    CHECK(both.rows[0].block && !both.rows[2].block);
+    CHECK(both.same == "Same model, guidance and size");
+    // A word moved is lit on both sides.
+    const Comparison moved = compare(Rows{{"PROMPT", "red fox", true}}, Rows{{"PROMPT", "fox red", true}});
+    CHECK(said(moved) == "PROMPT:[red] fox|fox[ red];" || said(moved) == "PROMPT:red[ fox]|[fox] red;");
+    CHECK(moved.same.empty());
+
+    // A file without data: the other's, and nothing is the same.
+    const Comparison alone = compare(std::nullopt, Rows{{"SEED", "2"}});
+    CHECK(said(alone) == "SEED:|2;" && alone.same.empty());
+    CHECK(compare(std::nullopt, std::nullopt).rows.empty() && compare(std::nullopt, std::nullopt).same.empty());
+
+    CHECK(whyNoCompare(2).empty() && !whyNoCompare(0).empty() && !whyNoCompare(1).empty() && !whyNoCompare(3).empty());
+}
+
+void testImageZoom() {
+    using namespace zoom;
+    const auto near = [](double a, double b) { return std::abs(a - b) < 1e-9; };
+    const Size pane{400, 300}, picture{512, 512}, twice{1024, 1024};
+    CHECK(near(fitted(picture, pane).w, 300) && near(fitted({800, 200}, pane).h, 100));
+    CHECK(fitted({0, 0}, pane).w == 0.0 && near(fullFactor(twice, pane, 1.0), 1024.0 / 300.0));
+    CHECK(near(fullFactor(twice, pane, 2.0), 512.0 / 300.0));
+
+    Zoom zoom;
+    const Rect whole = zoom.of(picture, pane);
+    CHECK(zoom.whole() && near(whole.x, 50) && near(whole.y, 0) && near(whole.w, 300));
+    // The place under the mouse stays under it.
+    const double px = 250, py = 130;
+    const double before = (py - whole.y) / whole.h;
+    zoom.wheel(4, px, py, picture, pane);
+    const Rect nearer = zoom.of(picture, pane);
+    CHECK(!zoom.whole() && nearer.w > 400 && near((py - nearer.y) / nearer.h, before));
+    // An image and its enlargement are drawn at the same place.
+    const Rect other = zoom.of(twice, pane);
+    CHECK(near(other.x, nearer.x) && near(other.y, nearer.y) && near(other.w, nearer.w));
+    // No empty band, however far it is dragged; a wider picture is held by its own edges.
+    zoom.drag(10000, 10000, picture, pane);
+    CHECK(near(zoom.of(picture, pane).x, 0) && near(zoom.of(picture, pane).y, 0));
+    const Rect wide = zoom.of({800, 200}, pane);
+    CHECK(wide.x <= 1e-9 && wide.x + wide.w >= 400 - 1e-9);
+    zoom.drag(-10000, -10000, picture, pane);
+    CHECK(near(zoom.of(picture, pane).x + zoom.of(picture, pane).w, 400));
+    // Back to whole, and no further; not past the most.
+    zoom.wheel(-100, px, py, picture, pane);
+    CHECK(zoom.whole() && near(zoom.of(picture, pane).x, whole.x));
+    zoom.wheel(1000, px, py, picture, pane);
+    CHECK(near(zoom.factor(), Zoom::kMost));
+    // A double click, and another one; a picture smaller than its pane is doubled.
+    zoom.toggle(px, py, picture, pane, 1.7);
+    CHECK(zoom.whole());
+    zoom.toggle(px, py, picture, pane, 1.7);
+    CHECK(near(zoom.factor(), 1.7));
+    zoom.reset();
+    zoom.toggle(px, py, {64, 64}, pane, 0.2);
+    CHECK(near(zoom.factor(), 2.0));
+    // Without a picture nothing moves.
+    zoom.reset();
+    zoom.wheel(3, px, py, {}, pane);
+    CHECK(zoom.whole() && zoom.of({}, pane).w == 0.0);
+}
+
 void testLibrarySelection() {
     using namespace library;
     const auto now = fs::file_time_type::clock::now();

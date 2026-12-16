@@ -10,17 +10,20 @@ import ImageGenerator
 // lets go of the ticks; while there are some, what is done with them is in a
 // bar over the bottom (SelectionBar).
 // The arrows, Home and End move the mark in the grid, Enter opens its image.
-// The trash takes the place of all this while it is open (LibraryTrash).
+// The trash takes the place of all this while it is open (LibraryTrash),
+// and so do two images side by side (LibraryCompare).
 Item {
     id: page
 
     required property LibraryImages images
     required property LibraryView view
     required property TrashImages trash
-    readonly property bool atGrid: !view.large && !trash.open
+    required property CompareImages pair
+    readonly property bool atGrid: !view.large && !trash.open && !pair.open
 
     function takeKeyboard() {
         if (view.large) open.takeKeyboard()
+        else if (pair.open) beside.takeKeyboard()
         else if (trash.open) bin.takeKeyboard()
         else grid.forceActiveFocus()
     }
@@ -292,6 +295,16 @@ Item {
     Connections {
         target: page.trash
         function onOpenChanged() { if (page.visible) page.takeKeyboard() }
+    }
+    Connections {
+        target: page.pair
+        function onOpenChanged() { if (page.visible) page.takeKeyboard() }
+    }
+    LibraryCompare {
+        id: beside
+        anchors.fill: parent
+        visible: page.pair.open && !page.view.large
+        pair: page.pair
     }
     LibraryTrash {
         id: bin

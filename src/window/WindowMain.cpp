@@ -7,6 +7,7 @@
 #include "DiskWatch.hpp"
 #include "FrameObject.hpp"
 #include "GpuMeter.hpp"
+#include "CompareImages.hpp"
 #include "FavouriteImages.hpp"
 #include "Guide.hpp"
 #include "ImageActions.hpp"
@@ -143,7 +144,7 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   PromptDraft& draft, ModelChoice& model, LoraChoice& loras, RunSettings& run, CardQuestion& question,
                   ImageActions& actions, ImageTools& tools, Guide& guide, RegionBoxes& regions,
                   UpscaleChoice& upscale, LibraryImages& library, LibraryView& libraryView,
-                  TrashImages& trash, FavouriteImages& favourites,
+                  TrashImages& trash, CompareImages& pair, FavouriteImages& favourites,
                   std::function<bool(const std::string&)> openImage,
                   Activity& activity, Palette& palette) {
     using Ran = Commands::Ran;
@@ -278,8 +279,9 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                       return Ran::Done;
                                   },
                                   [&actions] { return actions.whyNotDelete(); }});
-    commands.give("create.inlibrary", {[&shell, &libraryView, &trash, nameShown](const QString&) {
+    commands.give("create.inlibrary", {[&shell, &libraryView, &trash, &pair, nameShown](const QString&) {
                                            trash.setOpen(false);
+                                           pair.close();
                                            libraryView.selectNew(nameShown());
                                            shell.show(Shell::Library);
                                            return Ran::Done;
@@ -292,7 +294,8 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                        [&actions] { return actions.whyNotDelete(); }});
     commands.give("library.favourite",
                   {[heart, &libraryView](const QString&) { return heart(libraryView.name().toStdString()); },
-                   [&libraryView, &trash] {
+                   [&libraryView, &trash, &pair] {
+                       if (pair.isOpen()) return QStringLiteral("Press the heart of one of the two.");
                        return trash.isOpen() ? QStringLiteral("It is in the trash.") : libraryView.whyNotMarked();
                    }});
     commands.give("library.heart", {[heart, &library](const QString& name) {
@@ -305,9 +308,10 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                                    },
                                    {}});
     // What is asked of the Library is seen in its grid: an open image is closed.
-    const auto toGrid = [&libraryView, &trash] {
+    const auto toGrid = [&libraryView, &trash, &pair] {
         libraryView.close();
         trash.setOpen(false);
+        pair.close();
     };
     commands.give("library.find", {[&library, toGrid](const QString&) {
                                        toGrid();
@@ -336,11 +340,12 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                            },
                            {}});
     const auto openFirst = [&libraryView] { return libraryView.whyNotOpen(); };
-    commands.give("library.close", {[&libraryView](const QString&) {
+    commands.give("library.close", {[&libraryView, &pair](const QString&) {
                                         libraryView.close();
+                                        pair.close();
                                         return Ran::Done;
                                     },
-                                    openFirst});
+                                    [&pair, openFirst] { return pair.isOpen() ? QString() : openFirst(); }});
     for (const auto& [id, way] : {std::pair{"library.previous", -1}, std::pair{"library.next", 1}})
         commands.give(id, {[&libraryView, way](const QString&) {
                                return libraryView.step(way) ? Ran::Done : Ran::Failed;
@@ -362,7 +367,29 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
                   {[&library, &libraryView, remove](const QString&) {
                        return remove(libraryView.large() ? std::vector{libraryView.file()} : library.selectedFiles());
                    },
-                   [&libraryView] { return libraryView.whyNotDelete(); }});
+                   // Of the two compared one is meant, and which is not known.
+                   [&libraryView, &pair] {
+                       return pair.isOpen() ? QStringLiteral("Press Delete under one of the two.")
+                                            : libraryView.whyNotDelete();
+                   }});
+    commands.give("library.compare", {[&libraryView, &pair](const QString&) {
+                                          if (!pair.openSelected()) return Ran::Failed;
+                                          libraryView.close();
+                                          return Ran::Done;
+                                      },
+                                      [&pair] { return pair.whyNotOpen(); }});
+    commands.give("library.deleteone", {[&library, &libraryView, &pair, remove](const QString& name) {
+                                            const std::string kept = pair.otherThan(name.toStdString());
+                                            if (kept.empty()) return Ran::Failed;
+                                            const Ran ran = remove({(library.folder() / name.toStdString()).string()});
+                                            if (ran != Ran::Done) return ran;
+                                            // The one kept is not left ticked: the next Delete would take it.
+                                            library.selectNone();
+                                            libraryView.selectNew(kept);
+                                            return ran;
+                                        },
+                                        {}});
+    QObject::connect(&pair, &CompareImages::openChanged, &commands, &Commands::refresh);
     commands.give("library.select", {[&library, &trash](const QString& name) {
                                          const std::string file = name.toStdString();
                                          return (trash.isOpen() ? trash.select(file) : library.select(file))
@@ -698,9 +725,10 @@ void giveCommands(Commands& commands, Shell& shell, Notices& notices, ShownImage
     instant("nav.create", [&shell] { shell.show(Shell::Create); });
     instant("nav.train", [&shell] { shell.show(Shell::Train); });
     // All of it, on the image looked at last.
-    instant("nav.library", [&shell, &libraryView, &trash] {
+    instant("nav.library", [&shell, &libraryView, &trash, &pair] {
         libraryView.close();
         trash.setOpen(false);
+        pair.close();
         shell.show(Shell::Library);
     });
     instant("nav.models", [&shell] { shell.show(Shell::Models); });
@@ -887,6 +915,11 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     LibraryImages library(session, favourites);
     LibraryView   libraryView(session, library, favourites);
     TrashImages   trash(session);
+    CompareImages pair(session, library, favourites);
+    // One opened large from another screen, or by the search, is what is shown.
+    QObject::connect(&libraryView, &LibraryView::largeSwitched, &pair, [&libraryView, &pair] {
+        if (libraryView.large()) pair.close();
+    });
     // Another folder, or an image deleted or restored by another program.
     QObject::connect(&library, &LibraryImages::folderRead, &trash, &TrashImages::readAgain);
     QObject::connect(&shell, &Shell::screenChanged, &library,
@@ -914,7 +947,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     // are given nothing, and its samples are controls without a command.
     if (!options.components)
         giveCommands(commands, shell, notices, shown, jobs, draft, model, loras, run, question, actions, tools, guide, regions,
-                     upscale, library, libraryView, trash, favourites,
+                     upscale, library, libraryView, trash, pair, favourites,
                      [&](const std::string& file) {
                          return openInCreate(file, {session, disk, draft, model, loras, run, guide, regions, tools,
                                                     shown, [&gpuMeter] { return gpuMeter.cardMb(); }, raise});
@@ -952,6 +985,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"library", QVariant::fromValue(&library)},
                                      {"libraryView", QVariant::fromValue(&libraryView)},
                                      {"trash", QVariant::fromValue(&trash)},
+                                     {"pair", QVariant::fromValue(&pair)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

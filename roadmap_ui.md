@@ -548,7 +548,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       Restore puts those ticked back, and a name taken since is not replaced. What was
       deleted more than 30 days ago is removed at the start, as in the old window. Left
       out: an image of the trash opened large, a search there, a button that empties it.
-   7. **Compare:** two images side by side, with what differs.
+   7. **Compare**: built. Two selected images side by side, the older at the left; under
+      them only the settings that differ, the words of one prompt only lit, and one line
+      for what is the same. The wheel, a drag and a double click zoom both at the same
+      place of the picture. A heart and Delete for each. Left out: a slider that wipes one
+      over the other, more than two, a map of the changed pixels, the zoom in the large
+      view (it can take `zoom::Zoom`).
    Moved out: "Add to a dataset" to step 8, whose screen shows the dataset; the filter
    "With text" to step 10. To check on
    Windows then: a PNG of another tool in the A1111 form (`qa.md`, check 5 of the next

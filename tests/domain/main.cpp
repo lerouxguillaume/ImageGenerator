@@ -90,6 +90,8 @@ const std::vector<Test>& tests() {
         {"gallery", "testLibraryList", [](const Given& in) { (void)in; testLibraryList(in.tmp); }},
         {"gallery", "testLibraryFilter", [](const Given&) { testLibraryFilter(); }},
         {"gallery", "testLibrarySelection", [](const Given&) { testLibrarySelection(); }},
+        {"gallery", "testLibraryCompare", [](const Given&) { testLibraryCompare(); }},
+        {"gallery", "testImageZoom", [](const Given&) { testImageZoom(); }},
         {"gallery", "testTrashRestore", [](const Given& in) { testTrashRestore(in.tmp); }},
         {"gallery", "testImageFile", [](const Given& in) { (void)in; testImageFile(in.tmp); }},
         {"gallery", "testImageMetadata", [](const Given& in) { (void)in; testImageMetadata(in.tmp); }},

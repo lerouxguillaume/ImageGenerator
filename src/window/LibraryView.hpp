@@ -3,6 +3,7 @@
 // the grid, and when it is open its picture, its generation data and what it
 // was made from. A thin adapter over library::View (which image), and
 // gallery::summarize and gallery::history (what is said of it).
+#include "../gallery/RecordSummary.hpp"
 #include "../library/View.hpp"
 
 #include <QObject>
@@ -11,6 +12,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +21,11 @@ namespace window {
 class FavouriteImages;
 class LibraryImages;
 class Session;
+
+// The window's word for a row of an image's data.
+QString labelOf(const std::string& label);
+// The rows of an image's data; none for a file without any.
+std::optional<std::vector<gallery::InfoRow>> recordRows(const Session& session, const std::string& file);
 
 class LibraryView : public QObject {
     Q_OBJECT

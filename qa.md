@@ -138,6 +138,11 @@ Windows. "Windows" means it has to be seen there.
      Expected: the last deleted first, with how long ago; a click ticks, `Restore` puts
      them back at their places, with their hearts; an image whose name is taken since
      stays there, with a notice. Escape leaves it.
+   - `Compare` with two images selected: an image and its upscale, its sharpened one, two
+     prompts, two LoRA strengths. Expected: the older at the left; only what differs is
+     listed, the words of one side lit; the wheel, a drag and a double click act on both
+     and the same place is seen in each. `Delete` under one sends it to the trash and goes
+     back to the grid, nothing selected; the Delete key does nothing there.
    - Under Create's image, "Info and history" and "Show in the Library", also just after
      a run. Expected: that image, open or marked in the grid. Faint for an image dropped
      from another folder.

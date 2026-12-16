@@ -194,10 +194,12 @@ set(DOMAIN_SOURCES
     src/job/Task.cpp
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp
+    src/library/Compare.cpp
     src/library/Filter.cpp
     src/library/ImageList.cpp
     src/library/Selection.cpp
     src/library/View.cpp
+    src/zoom/ImageZoom.cpp
     src/create/FromImage.cpp
     src/create/RunChoices.cpp
     src/create/Tools.cpp
@@ -282,6 +284,7 @@ set(WINDOW_SOURCES
     src/window/CardQuestion.cpp
     src/window/ColourPick.cpp
     src/window/Commands.cpp
+    src/window/CompareImages.cpp
     src/window/DiskWatch.cpp
     src/window/FormingImage.cpp
     src/window/GpuMeter.cpp
@@ -349,6 +352,7 @@ set(WINDOW_QML
     HeartButton.qml
     HistoryStep.qml
     InfoText.qml
+    LibraryCompare.qml
     LibraryLarge.qml
     LibraryPage.qml
     LibraryTile.qml

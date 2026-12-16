@@ -18,14 +18,20 @@
 #include <vector>
 
 namespace window {
-namespace {
 
-// The window's word for it, as in Fine-tune; the commands keep "CFG".
+// As in Fine-tune; the commands keep "CFG".
 QString labelOf(const std::string& label) {
     return label == "CFG" ? QStringLiteral("GUIDANCE") : QString::fromStdString(label);
 }
 
-}  // namespace
+std::optional<std::vector<gallery::InfoRow>> recordRows(const Session& session, const std::string& file) {
+    const std::optional<gallery::GenerationRecord> record = gallery::readAnyRecord(file);
+    if (!record) return std::nullopt;
+    const auto& models    = session.models.list();
+    const bool  installed = std::any_of(models.begin(), models.end(),
+                                        [&](const models::Entry& m) { return m.id == record->modelId; });
+    return gallery::summarize(*record, installed);
+}
 
 LibraryView::LibraryView(Session& session, LibraryImages& images, FavouriteImages& favourites, QObject* parent)
     : QObject(parent), session_(session), images_(images), favourites_(favourites) {
@@ -152,15 +158,10 @@ void LibraryView::read() {
     if (file.empty()) return;
 
     const std::filesystem::path path(file);
-    if (const std::optional<gallery::GenerationRecord> record = gallery::readAnyRecord(path)) {
-        const auto& models    = session_.models.list();
-        const bool  installed = std::any_of(models.begin(), models.end(),
-                                            [&](const models::Entry& m) { return m.id == record->modelId; });
-        for (const gallery::InfoRow& row : gallery::summarize(*record, installed))
-            rows_.push_back(QVariantMap{{"label", labelOf(row.label)},
-                                        {"value", QString::fromStdString(row.value)},
-                                        {"block", row.block}});
-    }
+    for (const gallery::InfoRow& row : recordRows(session_, file).value_or(std::vector<gallery::InfoRow>()))
+        rows_.push_back(QVariantMap{{"label", labelOf(row.label)},
+                                    {"value", QString::fromStdString(row.value)},
+                                    {"block", row.block}});
     const std::vector<gallery::HistoryStep> steps = gallery::history(path);
     if (steps.size() < 2) return;
     for (auto step = steps.rbegin(); step != steps.rend(); ++step) {

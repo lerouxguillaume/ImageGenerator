@@ -3,7 +3,7 @@ import QtQuick.Effects
 import ImageGenerator
 
 // What is done with the images selected in the Library, over the bottom of
-// its grid: how many they are, a sheet of them, the trash, and the cross that
+// its grid: how many they are, two side by side, a sheet of them, the trash, and the cross that
 // selects none. `trash`: they are in the trash, and what is done is to restore
 // them.
 Rectangle {
@@ -43,6 +43,14 @@ Rectangle {
             color: Theme.text
             font.pixelSize: Theme.textBody
             font.weight: Theme.weightStrong
+        }
+        PushButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !bar.trash
+            look: PushButton.Look.Ghost
+            path: Icons.compare
+            text: "Compare"
+            command: "library.compare"
         }
         PushButton {
             anchors.verticalCenter: parent.verticalCenter
