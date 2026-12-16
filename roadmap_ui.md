@@ -83,9 +83,11 @@ below. Before a republish, check that the canvas was not edited on the page sinc
 - **The assistant at first start:** closed for now (2026-12-13), and nothing of the
   frame is remembered from the time before. To decide again when a brain can be set
   up: open at the first start, the last screen remembered.
-- **Profiles.** `ideas.md` says a profile per model was hard to keep by hand. Proposed: a
-  profile starts from the model's known values (`model.json`), and "Save as this
-  model's profile" is offered after a Reuse or a Fine-tune.
+- **Profiles and presets: out for now** (Guillaume, 2026-12-17: "they may come back in
+  the future but right now I don't want it in this form"). A model starts from its own
+  values, or those the settings have for it; what is changed in Fine-tune is kept per
+  model until the app closes; an image's settings come back with Open in Create. What is
+  said of a profile, a preset or a recipe elsewhere in this file is from before.
 - **A reusable character.** Proposed: "Kael" becomes a character (name, LoRA, reference
   image) offered in the Character block, when the reusable character of `roadmap.md` is
   built.
@@ -93,12 +95,6 @@ below. Before a republish, check that the canvas was not edited on the page sinc
   changes every golden. Step 0 checks byte identity with the goldens, so
   not before it; the time to round is the day the goldens are captured again for
   another reason (a runtime upgrade).
-- **Presets.** Out of the new window (Guillaume, 2026-12-13: "I don't like how it is
-  currently done", a full revisit, and first what they are for). The prototype's recipe
-  at the top of the prompt panel and "save as a recipe" are not built. To decide: their
-  point, beside Reuse from an image and a model's profile; then their form.
-  `presets.json` is a bare array without a version: whatever replaces it is an object
-  with one.
 
 ## The toolkit
 
@@ -364,7 +360,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    1. **Model, size, Fine-tune:** built. The model's list under its button, the family's
       five sizes by name, steps and guidance in a fold that says its values when closed
       (the rules: `create::RunChoices`). What is changed in the fold is kept for that
-      model until the app closes; a profile saves it (step 7). Left out: a typed size;
+      model until the app closes; nothing saves it (profiles are out). Left out: a typed size;
       a way back to the model's own steps and guidance; the models the list cannot run
       (missing folder, unknown family: the Models page, step 7).
    2. **LoRAs:** built. A chip for each in use with its strength, "+ LoRA" for the
@@ -432,8 +428,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       of the old window (on the processor, or Pixel) is not asked. Vary on an image
       sharpened by the tool or with an upscaler makes a plain one; one sharpened during its
       run is varied with its pass. The command: `sharpen`. Left out: a factor in the window
-      (the command has it). "Always sharpen" in a model's profile is decided with the
-      profiles (step 7). Its strength: `roadmap.md`, "Sharpen detail: its strength".
+      (the command has it). "Always sharpen" for a model went out with the
+      profiles. Its strength: `roadmap.md`, "Sharpen detail: its strength".
 5. **Create's tools**, in seven pieces (cut on 2026-12-15, decided with Guillaume); one
    Windows QA pass, after the last. The rules are already headless (`edit::Session`,
    `src/inpaint`, `src/outpaint`, `src/recolour`, `src/region`,
@@ -563,9 +559,12 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    "With text" to step 10.
    Seen on Windows by QA pass 43 (build `d828f38`), with about 320 images; what that pass
    changed waits in `qa.md`.
-7. **Models and profiles, Import, Settings.** The Import screen is designed for the
-   PyTorch import (a .safetensors file in, a diffusers folder out, no ONNX export):
-   decided 2026-12-15, `research_runtime_report.md`. To check on Windows then: an output
+7. **Settings, Models, Import**, in three pieces, one screen each; what each shows is
+   proposed to Guillaume first. Import is a simple screen for the import there is today
+   (a file, its progress, the result or why not): decided 2026-12-17, in place of one
+   designed for the PyTorch import, which comes with the change of engine, after the
+   merge (`research_runtime_report.md`). No profiles ("Open decisions").
+   To check on Windows then: an output
    folder typed as `C:/<folder>/out` in Settings, saved, the app started again: the
    log's `Config loaded:` line with backslashes, `config.json` as typed.
 8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
