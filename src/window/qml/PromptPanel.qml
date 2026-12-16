@@ -11,6 +11,7 @@ Rectangle {
     required property JobQueue jobs
     required property ModelChoice model
     required property RunSettings run
+    required property ImageActions actions
     required property LoraChoice loras
     required property ImageTools tools
     required property Guide guide
@@ -177,26 +178,7 @@ Rectangle {
                         value: panel.run.guidance
                         onEdited: (value) => panel.run.guidance = value
                     }
-                    Item {
-                        width: parent.width
-                        height: reuse.height
-
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Seed"
-                        }
-                        PushButton {
-                            id: reuse
-                            anchors.right: parent.right
-                            // Its text in line with the field under it.
-                            anchors.rightMargin: -sidePadding
-                            text: "Use this image's seed"
-                            look: PushButton.Look.Ghost
-                            size: PushButton.Size.Small
-                            command: "create.useseed"
-                            controlName: ""
-                        }
-                    }
+                    Label { text: "Seed" }
                     Item {
                         width: parent.width
                         height: seed.height
@@ -204,9 +186,10 @@ Rectangle {
                         Field {
                             id: seed
                             anchors.left: parent.left
-                            anchors.right: unlock.visible ? unlock.left : parent.right
-                            anchors.rightMargin: unlock.visible ? Theme.space6 : 0
-                            name: "Random"
+                            anchors.right: lock.left
+                            anchors.rightMargin: Theme.space6
+                            // Not locked: faint, the one the lock would keep.
+                            name: panel.actions.seed.length > 0 ? panel.actions.seed : "Random"
                             Accessible.name: "Seed"
                             controlName: "create.seed"
                             onCommitted: (typed) => {
@@ -231,14 +214,14 @@ Rectangle {
                             }
                         }
                         IconButton {
-                            id: unlock
-                            visible: panel.run.seedLocked
+                            id: lock
+                            checked: panel.run.seedLocked
                             anchors.right: parent.right
                             anchors.verticalCenter: seed.verticalCenter
                             side: Theme.controlField
-                            path: Icons.x
-                            tip: "Random seed for each run"
-                            command: "create.randomseed"
+                            path: checked ? Icons.lock : Icons.unlock
+                            tip: checked ? "Random seed for each run" : "Keep this seed for each run"
+                            command: checked ? "create.randomseed" : "create.useseed"
                             controlName: ""
                         }
                     }

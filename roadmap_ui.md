@@ -395,9 +395,11 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       `vary::requestFromRecord`), Copy, Delete with Undo on its notice (the session's deletions, the last first). A
       tool that is not offered says why in its tip. Left out: the prototype's keys for
       Vary (N: a letter, which a text takes), "All in Library" (since built, step 6). Keep was there
-      until 2026-12-16: after QA pass 42 it is the Seed line of Fine-tune (Random, a seed
-      typed, or "Use this image's seed"; one image a run, and a chip says "Seed locked"),
-      which undoes "seed out of the panel" at Guillaume's word.
+      until 2026-12-16: after QA pass 42 it is the Seed line of Fine-tune, which undoes
+      "seed out of the panel" at Guillaume's word. Since pass 43 it is a field and a lock:
+      open, each run has a new seed and the field shows, faint, the one of the image shown,
+      which the lock keeps; a seed typed closes it (one image a run, and a chip says "Seed
+      locked").
    6. **The waiting line** (decided 2026-12-13): built. Generate and Vary are offered
       during a generation, and a press adds the request behind it, whole: with the prompt
       and the choices of that moment (`jobs::WaitingLine`); the button says how many wait,

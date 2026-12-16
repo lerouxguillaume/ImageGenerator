@@ -68,6 +68,8 @@ std::optional<std::int64_t> ImageActions::seed() const {
     return record_ ? std::optional<std::int64_t>(record_->seed) : std::nullopt;
 }
 
+QString ImageActions::seedText() const { return record_ ? QString::number(record_->seed) : QString(); }
+
 QString ImageActions::whyNotShown() const { return file_.empty() ? QStringLiteral("No image is shown.") : QString(); }
 
 QString ImageActions::whyNotVary() const {

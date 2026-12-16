@@ -62,6 +62,11 @@ Windows. "Windows" means it has to be seen there.
    - In Compare, `Delete` under one of four. Expected: the three others stay side by side,
      on the face that was shown; under one of two: the grid, the other one marked and
      nothing selected.
+   - Fine-tune's Seed, the lock open: generate twice, then pick the first image in the strip.
+     Expected: another seed each time, and the field shows, faint, the one of the image
+     shown. The lock closed there: that seed, and the next run has it (one image, `Seed
+     locked` over the image). Opened again, or the field emptied: a new seed. A seed typed
+     closes the lock.
 4. Compare, an image of 512 and its upscale, by Guillaume's hand: a double click on the
    smaller one. Expected: both zoom. (Pass 43: nothing happened on that side, twice; on
    Linux the same two images zoom from both sides.)

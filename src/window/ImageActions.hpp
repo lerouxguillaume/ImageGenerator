@@ -39,6 +39,8 @@ class ImageActions : public QObject {
     Q_PROPERTY(bool favourite READ favourite NOTIFY changed)
     // "Sharpen detail · 1152 × 1152": the size it would make of this image.
     Q_PROPERTY(QString sharpenSaid READ sharpenSaid NOTIFY changed)
+    // Its seed, "" when it has none to give.
+    Q_PROPERTY(QString seed READ seedText NOTIFY changed)
 
 public:
     // `loras`: the files of the LoRA folder. `detectors`: those installed.
@@ -52,6 +54,7 @@ public:
     // The file shown, "" for none; its seed, when it was made by the app.
     const std::string&          file() const { return file_; }
     std::optional<std::int64_t> seed() const;
+    QString                     seedText() const;
 
     // What Fix faces looks the names of an image up in.
     detail::Installed installed() const;

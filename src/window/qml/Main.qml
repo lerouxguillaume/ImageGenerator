@@ -76,6 +76,7 @@ Window {
                 jobs: root.jobs
                 model: root.model
                 run: root.run
+                actions: root.actions
                 tools: root.tools
                 guide: root.guide
                 regions: root.regions
