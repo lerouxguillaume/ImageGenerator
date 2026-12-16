@@ -77,7 +77,8 @@ Windows. "Windows" means it has to be seen there.
    - The colour picker, in Paint's `Recolour` and, with `From a colour`, under the colour's
      square. Expected: a drag in the square or on the hue bar, and a click on a ready
      colour, change the square of colour and the six digits at once; digits typed move the
-     handles; through grey or black the hue stays. Recolour gives the area that colour.
+     handles; through grey or black the hue stays. Recolour gives the area that colour:
+     navy (`1a2050`) on a red cloth is navy in its folds and in its lights, not violet.
    - The count beside Generate: `Other`, under ×1 to ×4. Expected: 12 and Enter: the
      button says ×12 and a run makes 12 images; 100 gives 64; a word or 0 changes nothing.
      Cancel in the middle: the images made so far are in the strip and the folder, and

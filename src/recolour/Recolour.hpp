@@ -22,12 +22,16 @@ std::uint32_t rgbOf(const Lab& lab);
 // is. `mask` is w * h floats: 1 = recoloured entirely, 0 = left alone, between
 // the two = a blend (the soft edge).
 //
-// The mean colour of the area (where the mask is at least 0.5) becomes the
-// target, and each pixel keeps its own difference from that mean, in
-// lightness and in colour: the folds, the shadows and the tint of the light
-// stay, moved to the new colour. On a colour darker than the area that
-// difference is made smaller, as dark things have fainter lights. A result too vivid for a screen is made less
-// vivid, its lightness kept. An empty mask changes nothing.
+// Every pixel becomes the target colour under more or less light, as the
+// "Color" of photo editors: nothing of its own colour stays, so a pattern of
+// two colours becomes two shades of one. Until QA pass 42 each kept its
+// difference in colour from the area's mean, and a red cloth made navy came
+// out violet.
+// The mean lightness of the area (where the mask is at least 0.5) becomes the
+// target's, and each pixel keeps its own difference from that mean: the folds
+// and the shadows stay. On a colour darker than the area that difference is
+// made smaller, as dark things have fainter lights. A result too vivid for a
+// screen is made less vivid, its lightness kept. An empty mask changes nothing.
 void apply(std::uint8_t* image, const std::vector<float>& mask, int w, int h, int channels,
            std::uint32_t colour);
 

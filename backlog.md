@@ -56,6 +56,11 @@ Nothing open (QA pass 19 closed the last two).
   cause). To decide: what the app says when a write is refused with "access denied"
   (the message names the disk, not a protection), and whether the image should be
   written another way than a rename onto a picture's name.
+- Recolour: a bright rim around a dark colour (QA pass 42, C5: a blue glow on the wall and
+  the window beside a cloth made navy). The soft edge reaches past the stroke (8 px
+  there), and pixels paler than the area become a paler, brighter blue. Ways round it: paint
+  a little inside the cloth, or a smaller soft edge. Not tried: a soft edge that goes
+  inwards only, or pixels much paler than the area left alone.
 
 ## Low Priority
 

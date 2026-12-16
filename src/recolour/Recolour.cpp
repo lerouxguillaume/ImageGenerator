@@ -39,22 +39,23 @@ Linear linearOf(const Lab& lab) {
             -0.9692660f * x + 1.8760108f * y + 0.0415560f * z,
              0.0556434f * x - 0.2040259f * y + 1.0572252f * z};
 }
-bool displayable(const Linear& c) {
-    constexpr float e = 0.002f;
-    return c.r >= -e && c.r <= 1.0f + e && c.g >= -e && c.g <= 1.0f + e && c.b >= -e && c.b <= 1.0f + e;
-}
 
-// A colour a screen cannot show is brought back by making it less vivid, its
-// lightness and its hue kept: cutting each channel at 0 or 255 instead would
-// change the lightness, which is the lighting this file is there to keep.
-Lab withinGamut(Lab lab) {
-    if (displayable(linearOf(lab))) return lab;
-    float low = 0.0f, high = 1.0f;   // how much of the colour is kept
-    for (int i = 0; i < 10; ++i) {
-        const float mid = (low + high) / 2.0f;
-        (displayable(linearOf({lab.l, lab.a * mid, lab.b * mid})) ? low : high) = mid;
-    }
-    return {lab.l, lab.a * low, lab.b * low};
+// The luminance of a lightness.
+float luminanceOf(float l) { return kYn * labFInverse((l + 16.0f) / 116.0f); }
+
+// `colour` (of luminance `own`) under the light that gives it the luminance
+// `y`: its channels multiplied, which keeps its hue. One that a screen cannot
+// show is brought back towards the grey of that luminance: cutting the channel
+// at 1 instead would change the lightness, which is the lighting this file is
+// there to keep. Black has no colour to light: it gives the grey.
+Linear underLight(const Linear& colour, float own, float y) {
+    if (own <= 1e-6f) return {y, y, y};
+    const float  k = y / own;
+    const Linear lit{colour.r * k, colour.g * k, colour.b * k};
+    const float  most = std::max({lit.r, lit.g, lit.b});
+    if (most <= 1.0f) return lit;
+    const float kept = std::max(0.0f, (1.0f - y) / (most - y));
+    return {y + kept * (lit.r - y), y + kept * (lit.g - y), y + kept * (lit.b - y)};
 }
 
 } // namespace
@@ -82,22 +83,21 @@ void apply(std::uint8_t* image, const std::vector<float>& mask, int w, int h, in
     const auto        ch     = static_cast<std::size_t>(channels);
     const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
 
-    // The mean colour of the area, in Lab.
-    double sumL = 0.0, sumA = 0.0, sumB = 0.0;
+    // The mean lightness of the area.
+    double sumL = 0.0;
     std::size_t count = 0;
     for (std::size_t i = 0; i < pixels; ++i) {
         if (mask[i] < 0.5f) continue;
-        const Lab p = labOf(image[i * ch + 2], image[i * ch + 1], image[i * ch]);
-        sumL += p.l; sumA += p.a; sumB += p.b;
+        sumL += labOf(image[i * ch + 2], image[i * ch + 1], image[i * ch]).l;
         ++count;
     }
     if (count == 0) return;
-    const Lab mean{static_cast<float>(sumL / static_cast<double>(count)),
-                   static_cast<float>(sumA / static_cast<double>(count)),
-                   static_cast<float>(sumB / static_cast<double>(count))};
-    const Lab target = labOf(static_cast<std::uint8_t>((colour >> 16) & 0xFF),
-                             static_cast<std::uint8_t>((colour >> 8) & 0xFF),
-                             static_cast<std::uint8_t>(colour & 0xFF));
+    const float mean   = static_cast<float>(sumL / static_cast<double>(count));
+    const Lab   target = labOf(static_cast<std::uint8_t>((colour >> 16) & 0xFF),
+                               static_cast<std::uint8_t>((colour >> 8) & 0xFF),
+                               static_cast<std::uint8_t>(colour & 0xFF));
+    const Linear asked = linearOf(target);
+    const float  own   = luminanceOf(target.l);
 
     // How much of each pixel's difference from the mean is kept: all of it on a
     // lighter colour; on a darker one less, as a dark cloth has fainter lights
@@ -105,18 +105,17 @@ void apply(std::uint8_t* image, const std::vector<float>& mask, int w, int h, in
     // of a pale area made navy came out periwinkle (QA pass 16). The ratio is
     // of L + 16: a light multiplied by k multiplies that by the cube root of
     // k, whatever the colour.
-    const float tone = std::min(1.0f, (target.l + 16.0f) / (mean.l + 16.0f));
+    const float tone = std::min(1.0f, (target.l + 16.0f) / (mean + 16.0f));
 
     for (std::size_t i = 0; i < pixels; ++i) {
         const float m = std::clamp(mask[i], 0.0f, 1.0f);
         if (m <= 0.0f) continue;
         std::uint8_t* px = image + i * ch;
-        const Lab p = labOf(px[2], px[1], px[0]);
-        const Lab moved{std::clamp(target.l + tone * (p.l - mean.l), 0.0f, 100.0f),
-                        target.a + tone * (p.a - mean.a), target.b + tone * (p.b - mean.b)};
-        const std::uint32_t rgb = rgbOf(withinGamut(moved));
-        const float bgr[3] = {static_cast<float>(rgb & 0xFF), static_cast<float>((rgb >> 8) & 0xFF),
-                              static_cast<float>((rgb >> 16) & 0xFF)};
+        const float l  = labOf(px[2], px[1], px[0]).l;
+        const float y  = luminanceOf(std::clamp(target.l + tone * (l - mean), 0.0f, 100.0f));
+        const Linear lit = underLight(asked, own, y);
+        const float  bgr[3] = {static_cast<float>(toByte(lit.b)), static_cast<float>(toByte(lit.g)),
+                               static_cast<float>(toByte(lit.r))};
         for (int k = 0; k < 3; ++k)
             px[k] = static_cast<std::uint8_t>(
                 std::clamp(std::lround(m * bgr[k] + (1.0f - m) * static_cast<float>(px[k])), 0L, 255L));

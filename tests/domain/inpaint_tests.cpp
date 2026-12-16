@@ -9,6 +9,7 @@
 #include "inpaint/InpaintMask.hpp"
 #include "inpaint/MaskCanvas.hpp"
 #include "outpaint/OutpaintPlan.hpp"
+#include "colour/ColourPick.hpp"
 #include "recolour/Recolour.hpp"
 #include "text/TextEditBuffer.hpp"
 
@@ -449,7 +450,7 @@ void testRecolour() {
     CHECK(light.l > dark.l + 10.0f);
     CHECK(std::abs((light.l - dark.l) - (lightBefore.l - darkBefore.l)) < 4.0f);
     // The mean lightness of the area is the target's, and both are on the blue
-    // side (the dark one less vivid: a dark blue that vivid cannot be shown).
+    // side (the dark one less vivid: it has less light).
     const Lab target = recolour::labOf(0x20, 0x40, 0xC0);
     CHECK(std::abs((dark.l + light.l) / 2.0f - target.l) < 3.0f);
     CHECK(dark.b < -30.0f && light.b < -30.0f);
@@ -478,6 +479,32 @@ void testRecolour() {
         recolour::apply(pastel.data(), {1.0f, 1.0f}, 2, 1, 3, 0xA0A0A0);
         CHECK(std::abs((l(pastel, 3) - l(pastel, 0)) - (l(dim, 3) - l(dim, 0))) < 1.0f);
     }
+    // Nothing of the old colour stays, in the folds of a cloth and in the light
+    // on them, with a pale wall painted beside it or not (QA pass 42: violet).
+    for (const std::uint32_t colour : {0x1A2050u, 0x2040C0u, 0xC62828u, 0xF2C230u, 0x2E8B45u})
+        for (const bool wall : {false, true}) {
+            std::vector<std::uint8_t> cloth = {10, 17, 58, 16, 26, 89, 28, 44, 140};
+            if (wall) cloth.insert(cloth.end(), 3, 170);
+            const std::size_t pixels = cloth.size() / 3;
+            recolour::apply(cloth.data(), std::vector<float>(pixels, 1.0f), static_cast<int>(pixels), 1, 3, colour);
+            colour::Pick asked;
+            asked.set(colour);
+            float lower = -1.0f;
+            for (std::size_t i = 0; i < 3; ++i) {
+                const std::uint8_t* px = cloth.data() + 3 * i;
+                colour::Pick        is;
+                is.set(static_cast<std::uint32_t>(px[2]) << 16 | static_cast<std::uint32_t>(px[1]) << 8 | px[0]);
+                const double off = std::abs(is.hue() - asked.hue());
+                CHECK(std::min(off, 1.0 - off) < 10.0 / 360.0);
+                const float l = recolour::labOf(px[2], px[1], px[0]).l;
+                CHECK(l > lower);
+                lower = l;
+            }
+        }
+    // Black asked: greys, the lighting kept.
+    std::vector<std::uint8_t> ink = {16, 26, 89, 28, 44, 140};
+    recolour::apply(ink.data(), {1.0f, 1.0f}, 2, 1, 3, 0x000000);
+    CHECK(ink[0] == ink[1] && ink[1] == ink[2] && ink[3] == ink[4] && ink[4] == ink[5] && ink[3] >= ink[0]);
     // Nothing painted, or an image that is not in colour: nothing changes.
     std::vector<std::uint8_t> same(3 * 2, 77);
     recolour::apply(same.data(), {0.0f, 0.0f}, 2, 1, 3, 0xFF0000);

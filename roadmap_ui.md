@@ -471,7 +471,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       the row's soft edge, and waits in the line as the others. The area stays on the
       source, for another colour. The recolouring itself changed: on a colour darker than
       the area its lights and shadows are made fainter, so navy comes out navy (the
-      `recolour` command too).
+      `recolour` command too); and nothing of the old colour stays, which made navy
+      violet on a red cloth (QA pass 42, changed on 2026-12-16).
    5. **Extend:** built. It makes the image shown the source, as Paint does. The row has
       the four sides (several can be on), one amount for all of them (64 to 512 px, 256
       at first), the size before and after and how much may change (0.9 at first); the
