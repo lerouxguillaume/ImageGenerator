@@ -7,6 +7,14 @@
 
 namespace gallery {
 
+// Equal times happen (a batch on a share whose clock counts by 2 s): the
+// name decides then, so the order is the same at every scan. Descending,
+// like the times: `_2` of a batch is before `_1`.
+bool listedBefore(const ImageEntry& a, const ImageEntry& b) {
+    if (a.modified != b.modified) return a.modified > b.modified;
+    return a.filename > b.filename;
+}
+
 std::vector<ImageEntry> scan(const std::filesystem::path& dir) {
     std::vector<ImageEntry> entries;
     std::error_code ec;
@@ -23,13 +31,7 @@ std::vector<ImageEntry> scan(const std::filesystem::path& dir) {
             std::filesystem::last_write_time(entry.path(), tec)
         });
     }
-    // Equal times happen (a batch on a share whose clock counts by 2 s): the
-    // name decides then, so the order is the same at every scan. Descending,
-    // like the times: `_2` of a batch is before `_1`.
-    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
-        if (a.modified != b.modified) return a.modified > b.modified;
-        return a.filename > b.filename;
-    });
+    std::sort(entries.begin(), entries.end(), listedBefore);
     return entries;
 }
 

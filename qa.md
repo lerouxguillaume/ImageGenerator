@@ -89,6 +89,14 @@ Windows. "Windows" means it has to be seen there.
      1; the cross of the field or of the chip goes back to `Random`. A seed typed and
      Ctrl+Enter at once: the run has it; so for the steps and the guidance, whose field
      then shows the value as it is taken. No `Keep` in the image's toolbar.
+9. The Library (step 6 of `roadmap_ui.md`; the pass waits for its last piece), on the
+   main app's output folder, about 300 images:
+   - Opened from the icon bar, and by "All in Library" under Create's image. Expected:
+     the newest first, with their count; the log's `Library: ... read in ... ms`; the
+     tiles in sight have their image in a moment, and at once the second time.
+   - Scrolled down, then an image copied into the folder and another removed by hand.
+     Expected: both are seen within about a second, and the page does not go back to
+     its top.
 
 ## To report if ever seen
 

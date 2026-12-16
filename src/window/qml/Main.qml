@@ -22,6 +22,7 @@ Window {
     required property ImageTools tools
     required property Guide guide
     required property RegionBoxes regions
+    required property LibraryImages library
 
     // The keyboard is in a text.
     readonly property bool writing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -97,7 +98,7 @@ Window {
             }
         }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Train; title: "Train a LoRA" }
-        Screen { anchors.fill: parent; visible: Shell.screen === Shell.Library; title: "Library" }
+        LibraryPage { anchors.fill: parent; visible: Shell.screen === Shell.Library; images: root.library }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Models; title: "Models" }
         Screen { anchors.fill: parent; visible: Shell.screen === Shell.Settings; title: "Settings" }
     }

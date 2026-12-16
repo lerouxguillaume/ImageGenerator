@@ -18,8 +18,12 @@ struct ImageEntry {
     std::filesystem::file_time_type modified;
 };
 
+// The order of scan(): newest first; files of the same time by name,
+// descending.
+bool listedBefore(const ImageEntry& a, const ImageEntry& b);
+
 // Images (.png / .jpg / .jpeg in any case, regular files) directly inside
-// `dir`, newest first; files of the same time by name, descending. Not
+// `dir`, in the order of listedBefore. Not
 // recursive. A missing or unreadable directory gives an empty list.
 std::vector<ImageEntry> scan(const std::filesystem::path& dir);
 

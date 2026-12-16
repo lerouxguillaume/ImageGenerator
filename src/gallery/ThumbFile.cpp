@@ -28,7 +28,11 @@ std::string ensureThumb(const std::filesystem::path& image, const std::filesyste
             std::ifstream in(image, std::ios::binary);
             if (in) bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         }
-        cv::Mat src = bytes.empty() ? cv::Mat() : cv::imdecode(bytes, cv::IMREAD_UNCHANGED);
+        // A JPEG upright, as the window shows it and a run reads it: UNCHANGED,
+        // which a PNG needs for its transparency, leaves a photo on its side.
+        const bool jpeg = bytes.size() > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+        cv::Mat src = bytes.empty() ? cv::Mat()
+                                    : cv::imdecode(bytes, jpeg ? cv::IMREAD_COLOR : cv::IMREAD_UNCHANGED);
         if (src.empty()) return {};
         if (src.depth() == CV_16U) src.convertTo(src, CV_8U, 1.0 / 257.0);
         else if (src.depth() != CV_8U) return {};

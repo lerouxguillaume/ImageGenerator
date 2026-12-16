@@ -364,6 +364,8 @@ Window {
                     StripTile {}
                     StripTile { current: true }
                 }
+                Heading { text: "Image of the Library: before its thumbnail is there" }
+                LibraryTile { width: Theme.libraryTile; height: width; name: "img_1.png" }
                 Heading { text: "Question before a run" }
                 QuestionCard {
                     title: "The graphics card is already in use"

@@ -1,0 +1,49 @@
+import QtQuick
+
+// An image of the Library, cut to a square: its thumbnail, once it is made.
+// Under the mouse its border is lighter and its tip is the file's name.
+Item {
+    id: tile
+
+    property url thumb
+    property string name
+
+    Accessible.role: Accessible.Graphic
+    Accessible.name: name
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Theme.radiusSmall
+        color: Theme.card
+    }
+    Image {
+        anchors.fill: parent
+        source: tile.thumb
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        mipmap: true
+        // A tile used again for another image does not show the one before.
+        retainWhileLoading: false
+    }
+    // The page's ground around the image, which has square corners.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -Theme.space4
+        radius: Theme.radiusSmall + Theme.space4
+        color: "transparent"
+        border.width: Theme.space4
+        border.color: Theme.window
+    }
+    Rectangle {
+        anchors.fill: parent
+        radius: Theme.radiusSmall
+        color: "transparent"
+        border.width: Theme.hairline
+        border.color: mouse.hovered ? Theme.textDim : Theme.line
+    }
+    HoverHandler { id: mouse }
+    Tooltip {
+        text: tile.name
+        visible: mouse.hovered && text.length > 0
+    }
+}

@@ -7,6 +7,7 @@
 #include "gallery/ThumbCache.hpp"
 #include "gallery/Trash.hpp"
 #include "gallery/WorkQueue.hpp"
+#include "library/ImageList.hpp"
 #include "platform/ExecutablePath.hpp"
 #include "sampling/SdSampler.hpp"
 #include "sd/core/RecordParams.hpp"
@@ -1321,6 +1322,68 @@ void testTrash(const fs::path& tmp) {
 
 // The thumbnails kept on disk (ThumbCache.hpp): where one lives, when it is
 // the image's, which ones go.
+// The Library's list: when the folder is read again, and the steps from one
+// read to the next, which must give the fresh list whatever changed.
+void testLibraryList(const fs::path& tmp) {
+    using namespace library;
+    const auto now = fs::file_time_type::clock::now();
+    CHECK(due({}, "out", now) && due({}, "out", std::nullopt));
+    const Seen seen{true, "out", now};
+    CHECK(!due(seen, "out", now));
+    CHECK(due(seen, "out", now + std::chrono::seconds(1)) && due(seen, "out", now - std::chrono::seconds(1)));
+    CHECK(due(seen, "other", now));
+    CHECK(!due(seen, "out", std::nullopt));          // it does not answer: the list stays
+    CHECK(due({true, "out", std::nullopt}, "out", now));   // it was not there, and is
+
+    using Images = std::vector<gallery::ImageEntry>;
+    const auto image = [now](const std::string& name, int age) {
+        return gallery::ImageEntry{"out/" + name, name, now - std::chrono::seconds(age)};
+    };
+    const auto same = [](const Images& a, const Images& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const auto& x, const auto& y) {
+            return x.path == y.path && x.modified == y.modified;
+        });
+    };
+    // As the window does them.
+    const auto applied = [](Images list, const Images& fresh) {
+        for (const Step& step : stepsBetween(list, fresh)) {
+            const auto at = list.begin() + step.at;
+            if (step.came) list.insert(at, fresh.begin() + step.at, fresh.begin() + step.at + step.count);
+            else list.erase(at, at + step.count);
+        }
+        return list;
+    };
+    const Images three{image("c", 1), image("b", 2), image("a", 3)};
+    CHECK(stepsBetween(three, three).empty() && stepsBetween({}, {}).empty());
+    CHECK((stepsBetween({}, three) == std::vector<Step>{{true, 0, 3}}));
+    CHECK((stepsBetween(three, {}) == std::vector<Step>{{false, 0, 3}}));
+    // Two made, one deleted: the others do not move.
+    const Images later{image("e", -1), image("d", 0), image("c", 1), image("a", 3)};
+    CHECK((stepsBetween(three, later) == std::vector<Step>{{true, 0, 2}, {false, 3, 1}}));
+    // Written again under its name; the same date, another name; another folder.
+    const std::vector<Images> lists{{}, three, later, {image("a", -2), image("c", 1), image("b", 2)},
+                                    {image("z", 2), image("b", 2), image("a2", 2)},
+                                    {{"other/b", "b", now - std::chrono::seconds(2)}}};
+    for (const Images& from : lists)
+        for (const Images& to : lists) CHECK(same(applied(from, to), to));
+
+    // The steps take the order of a scan.
+    const fs::path out = tmp / "library_out";
+    fs::create_directories(out);
+    for (const char* name : {"a.png", "b.png", "c.jpg"}) {
+        { std::ofstream(out / name) << "x"; }
+        fs::last_write_time(out / name, now);
+    }
+    const Images before = gallery::scan(out);
+    fs::remove(out / "b.png");
+    { std::ofstream(out / "d.png") << "x"; }
+    fs::last_write_time(out / "d.png", now);
+    const Images after = gallery::scan(out);
+    CHECK(before.size() == 3 && after.size() == 3 && same(applied(before, after), after));
+
+    CHECK(countText(0) == "No images" && countText(1) == "1 image" && countText(305) == "305 images");
+}
+
 void testThumbCache(const fs::path& tmp) {
     using namespace gallery;
     const fs::path data = tmp / "thumb_data";

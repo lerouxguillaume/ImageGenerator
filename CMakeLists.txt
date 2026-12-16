@@ -193,6 +193,7 @@ set(DOMAIN_SOURCES
     src/job/Task.cpp
     src/command/CommandTable.cpp
     src/create/ImageStrip.cpp
+    src/library/ImageList.cpp
     src/create/RunChoices.cpp
     src/create/Tools.cpp
     src/notice/NoticeList.cpp
@@ -284,6 +285,8 @@ set(WINDOW_SOURCES
     src/window/ImageActions.cpp
     src/window/ImageTools.cpp
     src/window/JobQueue.cpp
+    src/window/LibraryImages.cpp
+    src/window/LibraryThumbs.cpp
     src/window/LoraChoice.cpp
     src/window/ModelChoice.cpp
     src/window/Notices.cpp
@@ -334,6 +337,8 @@ set(WINDOW_QML
     StripTile.qml
     MemoryMeter.qml
     Menu.qml
+    LibraryPage.qml
+    LibraryTile.qml
     LoraPicker.qml
     ModelButton.qml
     NoticeCard.qml
@@ -349,6 +354,7 @@ set(WINDOW_QML
     PushButton.qml
     QuestionCard.qml
     Screen.qml
+    ScrollMark.qml
     SegmentedControl.qml
     Slider.qml
     TextBox.qml

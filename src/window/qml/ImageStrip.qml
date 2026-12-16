@@ -54,11 +54,22 @@ Rectangle {
             color: Theme.accentLit
         }
     }
+    PushButton {
+        id: all
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.space16
+        anchors.verticalCenter: parent.verticalCenter
+        look: PushButton.Look.Ghost
+        text: "All in Library"
+        command: "nav.library"
+        // The assistant opens the Library from the icon bar, which has the name.
+        controlName: ""
+    }
     ListView {
         id: list
         anchors.left: making.visible ? making.right : parent.left
         anchors.leftMargin: making.visible ? Theme.space8 : Theme.space16
-        anchors.right: parent.right
+        anchors.right: all.left
         anchors.rightMargin: Theme.space16
         anchors.verticalCenter: parent.verticalCenter
         height: Theme.stripTile

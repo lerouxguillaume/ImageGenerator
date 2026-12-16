@@ -123,6 +123,7 @@ void testSafetensorsInspect(const fs::path& tmp);
 void testGallery(const fs::path& tmp);
 void testTrash(const fs::path& tmp);
 void testThumbCache(const fs::path& tmp);
+void testLibraryList(const fs::path& tmp);
 void testTrainDataset(const fs::path& tmp);
 void testTrainScreen(const fs::path& tmp);
 void testTrainIncoming(const fs::path& tmp);

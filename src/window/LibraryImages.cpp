@@ -1,0 +1,129 @@
+#include "LibraryImages.hpp"
+
+#include "LibraryThumbs.hpp"
+#include "Session.hpp"
+#include "../gallery/ThumbCache.hpp"
+#include "../managers/Logger.hpp"
+#include "../platform/ExecutablePath.hpp"
+
+#include <QMetaObject>
+
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <utility>
+
+namespace window {
+namespace {
+
+constexpr std::chrono::seconds kLookEvery{1};
+
+std::optional<std::filesystem::file_time_type> dateOf(const std::filesystem::path& folder) {
+    std::error_code ec;
+    const auto      date = std::filesystem::last_write_time(folder, ec);
+    return ec ? std::nullopt : std::optional(date);
+}
+
+// At the first read of a folder: where its thumbnails go is made, and those of
+// images that are gone are removed.
+void readyThumbs(const std::filesystem::path& folder, const std::vector<gallery::ImageEntry>& images) {
+    const std::filesystem::path cache = gallery::thumbCacheDir(platform::localDataDir(), folder);
+    std::error_code             ec;
+    std::filesystem::create_directories(cache, ec);
+    if (ec) Logger::warn("Library: no folder for the thumbnails: " + cache.string() + ": " + ec.message());
+    if (const int removed = gallery::pruneThumbs(cache, images); removed > 0)
+        Logger::info("Library: " + std::to_string(removed) + " thumbnails of images that are gone removed");
+}
+
+}  // namespace
+
+LibraryImages::LibraryImages(Session& session, QObject* parent) : QAbstractListModel(parent), session_(session) {
+    reader_.setMaxThreadCount(1);
+    timer_.setInterval(kLookEvery);
+    connect(&timer_, &QTimer::timeout, this, &LibraryImages::look);
+}
+
+void LibraryImages::setShown(bool shown) {
+    if (shown == timer_.isActive()) return;
+    if (!shown) {
+        timer_.stop();
+        return;
+    }
+    timer_.start();
+    look();
+}
+
+void LibraryImages::look() {
+    if (looking_) return;
+    looking_ = true;
+    const std::filesystem::path folder =
+        gallery::absoluteOutputDir(session_.settings.get().outputDir, platform::executableDir());
+    reader_.start([this, folder, seen = seen_] {
+        const auto begin = std::chrono::steady_clock::now();
+        // Before the read: a file that lands during it is seen at the next look.
+        library::Seen                    now{true, folder, dateOf(folder)};
+        const bool                       due = library::due(seen, folder, now.changed);
+        std::vector<gallery::ImageEntry> fresh;
+        if (due) {
+            // A file that goes during the read must not end the thread.
+            try {
+                fresh = gallery::scan(folder);
+            } catch (const std::exception& e) {
+                Logger::warn("Library: the folder could not be read, tried again: " + std::string(e.what()));
+                QMetaObject::invokeMethod(this, [this] { looking_ = false; }, Qt::QueuedConnection);
+                return;
+            }
+            if (!seen.read || seen.folder != folder) {
+                readyThumbs(folder, fresh);
+                const auto took = std::chrono::steady_clock::now() - begin;
+                Logger::info("Library: " + library::countText(fresh.size()) + " in " + folder.string() + ", read in "
+                             + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(took).count())
+                             + " ms");
+            }
+        }
+        QMetaObject::invokeMethod(
+            this,
+            [this, due, now = std::move(now), fresh = std::move(fresh)] {
+                looking_ = false;
+                if (due) take(now, fresh);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void LibraryImages::take(const library::Seen& seen, const std::vector<gallery::ImageEntry>& fresh) {
+    seen_ = seen;
+    for (const library::Step& step : library::stepsBetween(images_, fresh)) {
+        const int  last = step.at + step.count - 1;
+        const auto at   = images_.begin() + step.at;
+        if (step.came) {
+            beginInsertRows({}, step.at, last);
+            images_.insert(at, fresh.begin() + step.at, fresh.begin() + last + 1);
+            endInsertRows();
+        } else {
+            beginRemoveRows({}, step.at, last);
+            images_.erase(at, at + step.count);
+            endRemoveRows();
+        }
+    }
+    emit changed();
+}
+
+int LibraryImages::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
+
+QVariant LibraryImages::data(const QModelIndex& index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= count()) return {};
+    const gallery::ImageEntry& image = images_[static_cast<std::size_t>(index.row())];
+    switch (role) {
+        case Name:  return QString::fromStdString(image.filename);
+        case Thumb: return LibraryThumbs::urlOf(image);
+        default:    return {};
+    }
+}
+
+QHash<int, QByteArray> LibraryImages::roleNames() const { return {{Name, "name"}, {Thumb, "thumb"}}; }
+
+}  // namespace window

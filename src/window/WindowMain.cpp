@@ -11,6 +11,8 @@
 #include "ImageActions.hpp"
 #include "ImageTools.hpp"
 #include "JobQueue.hpp"
+#include "LibraryImages.hpp"
+#include "LibraryThumbs.hpp"
 #include "LoraChoice.hpp"
 #include "ModelChoice.hpp"
 #include "Notices.hpp"
@@ -676,6 +678,9 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                      [&disk, &upscale] { upscale.refill(disk.upscalers()); });
     // Whether there is a model at all is what Generate is offered on.
     QObject::connect(&model, &ModelChoice::changed, &jobs, &JobQueue::changed);
+    LibraryImages library(session);
+    QObject::connect(&shell, &Shell::screenChanged, &library,
+                     [&shell, &library] { library.setShown(shell.screen() == Shell::Library); });
     CardQuestion  question(pipeline, options.busyCard);
     Activity      activity(notices, jobs);
     // The search and the door name each other through functions: the search
@@ -704,6 +709,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
     if (!options.components) disk.start();
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QLatin1String(LibraryThumbs::kName), new LibraryThumbs);   // the engine's from here
     // The objects of the whole frame, which any page names without being
     // handed them. Create's own are properties of its pages.
     lendToPages(engine, HandForPages::kName, &hand);
@@ -728,6 +734,7 @@ int runWindow(char* program, const RunOptions& options, sd::Pipeline& pipeline) 
                                      {"tools", QVariant::fromValue(&tools)},
                                      {"guide", QVariant::fromValue(&guide)},
                                      {"regions", QVariant::fromValue(&regions)},
+                                     {"library", QVariant::fromValue(&library)},
                                      {"question", QVariant::fromValue(&question)}});
         engine.loadFromModule("ImageGenerator", "Main");
     }

@@ -212,8 +212,7 @@ Left in the SFML window on purpose, to settle at its step:
 - **The start reads everything on the UI thread** (the registry, the four catalogs and
   the gallery, in `update()` on the first frame; each logs its time, none was
   measured). With the port the catalogs (`catalogs::Watcher`) can be read on a worker
-  (step 7). In the Library (step 6): a texture is kept per image for the session and
-  every thumbnail is loaded, not only those in view.
+  (step 7).
 - **Four shapes of background work**: `jobs::Runner` for a generation, `jobs::Task` for
   the four long tasks, `std::async` futures for the LLM, a `WorkQueue` for thumbnails
   and checks, plus `DialogTask` for the system's dialogs. One queue across the screens
@@ -395,7 +394,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
       settings with a new seed, one image, the panel not touched:
       `vary::requestFromRecord`), Copy, Delete with Undo on its notice (the session's deletions, the last first). A
       tool that is not offered says why in its tip. Left out: the prototype's keys for
-      Vary (N: a letter, which a text takes), "All in Library" (step 6). Keep was there
+      Vary (N: a letter, which a text takes), "All in Library" (since built, step 6). Keep was there
       until 2026-12-16: after QA pass 42 it is the Seed line of Fine-tune (Random, a seed
       typed, or "Use this image's seed"; one image a run, and a chip says "Seed locked"),
       which undoes "seed out of the panel" at Guillaume's word.
@@ -501,10 +500,37 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    since, where the tools, the row and the toolbar have their place. What that pass changed
    waits in `qa.md`.
    Text is not in this step: step 10.
-6. **Library:** Favourite (nothing stores it yet), Info and history and Show in the
-   Library of Create's toolbar, the large view with its data, the selection bar, Compare, the trash with
-   Undo and the record of deletions **(A**, for the preferences**)**. To check on
-   Windows then: a PNG of another tool in the A1111 form (`qa.md`, check 6 of the next
+6. **Library**, in seven pieces (cut on 2026-12-16, decided with Guillaume); each shown
+   before its commit, one Windows QA pass after the last. Already headless: the scan, the
+   thumbnails on disk, an image's data and history, what Reuse takes back, the sheet,
+   the trash with its record of deletions (**A**, for the preferences). No database: an
+   index in memory, read from the files. The heaviest are 3 and 6:
+   1. **The grid:** built. The images of the output folder, the newest first, cut to
+      squares, with their count; a change of the folder is shown within a second while
+      the Library is open (`library::ImageList`), and the thumbnails are made as their
+      rows come in sight. "All in Library" at the end of Create's strip. A click on an
+      image does nothing until piece 2.
+   2. **The large view:** an image opened with its data and what it was made from,
+      previous and next, Copy, Delete. "Info and history" and "Show in the Library" in
+      Create's toolbar. One Undo for both screens (today it is the strip's). The keys
+      of the grid.
+   3. **Open in Create** (Reuse): the prompt, model, LoRAs, size, steps, guidance, seed,
+      guide and regions go back in the panel; a notice says what could not. It must
+      give the same image again: Create has no place for a sampler or for a size that
+      is not a named one, so those of an image that differ are shown as "from the
+      image", with a cross.
+   4. **Favourite:** a heart in Create, in the large view and on the tiles. Kept in a
+      small file of the output folder, not in the images (never written again; a JPEG
+      too): one renamed or moved outside the app loses it.
+   5. **Search and filters:** the words of the prompt, model, LoRA, favourites, other
+      tools. The images' data is read in the background.
+   6. **Selection and trash:** several images to a sheet or to the trash, one Undo for
+      all; the trash seen, and any image of it restored. The Qt window does not empty
+      the trash yet: images deleted more than 30 days ago go, as in the old one.
+   7. **Compare:** two images side by side, with what differs.
+   Moved out: "Add to a dataset" to step 8, whose screen shows the dataset; the filter
+   "With text" to step 10. To check on
+   Windows then: a PNG of another tool in the A1111 form (`qa.md`, check 5 of the next
    pass, for `info`): its Info starts with `MADE BY another tool`, with the model "(as
    the other tool names it)"; Reuse fills the prompts, steps, guidance and seed, keeps
    the model selected and says what it did not take; Fix faces, Vary and Sharpen are
@@ -514,7 +540,8 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    decided 2026-12-15, `research_runtime_report.md`. To check on Windows then: an output
    folder typed as `C:/<folder>/out` in Settings, saved, the app started again: the
    log's `Config loaded:` line with backslashes, `config.json` as typed.
-8. **Train:** a port; its rules are already headless (`src/train/`). To check on
+8. **Train:** a port; its rules are already headless (`src/train/`). With it, "Add to a
+   dataset" of the Library's selection (from step 6). To check on
    Windows then (left from QA passes 34 and 36): with a model loaded by a generation,
    the Train screen opened: the log's `Image model unloaded for the Train page (loaded
    again by the next generation)`, not `for a LoRA training`; a dataset with more
@@ -528,7 +555,7 @@ the built-in agent needs (`roadmap.md`, "A built-in agent", its blockers).
    keeps the original, and keeps the text editable): taken out of step 5 on 2026-12-15
    at Guillaume's word, as nothing is designed (`roadmap.md`, "Caption: text on an
    image or GIF"). A design round first, then the feature, about two or three of step
-   4's pieces. After the merge: the SFML window has no Text, so the merge does not wait
+   4's pieces. With it, the Library's filter "With text" (from step 6). After the merge: the SFML window has no Text, so the merge does not wait
    for it.
 
 Then the assistant, in the order of `roadmap.md`: the test set, the chat panel, the
